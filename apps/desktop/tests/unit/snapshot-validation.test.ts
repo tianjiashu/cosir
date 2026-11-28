@@ -151,7 +151,7 @@ describe("Transport snapshot validation", () => {
 
   // 目的：子会话 id 只有展示数据一份；潜在缺陷：part 顶层再带一份，两处兜底读、各说各话。
   it("子会话 id 只在展示数据里，part 顶层带它会被拒收", () => {
-    const part = {presentation: "standalone",  type: "tool-call", awaitingUser: false, toolCallId: "fork-1", toolName: "fork_session", status: "completed", args: {}, display_data: { kind: "fork-session-result", title: "前端", child_session_id: 501 } };
+    const part = {presentation: "standalone",  type: "tool-call", awaitingUser: false, toolCallId: "delegate-1", toolName: "delegate_task", status: "completed", args: {}, display_data: { kind: "delegation-result", title: "前端", child_session_id: 501 } };
     const snapshot = withToolPart(part);
     expect(parseTransportState(snapshot)).toBe(snapshot);
     expect(() => parseTransportState(withToolPart({ ...part, display_data: { ...part.display_data, child_session_id: 0 } }))).toThrow("child_session_id");
@@ -217,15 +217,35 @@ describe("Transport snapshot validation", () => {
     }))).toThrow("固定字段");
   });
 
-  it("accepts the fork display contract and rejects fields outside it", () => {
-    const fork = (display_data: Record<string, unknown>) => withToolPart({presentation: "standalone",
-      type: "tool-call", awaitingUser: false, toolCallId: "fork-1", toolName: "fork_session", status: "completed", args: {}, display_data,
+  // 目的：提议卡只认固定字段；潜在缺陷：后端多带或改名字段时卡片读到半截数据。
+  it("accepts the session proposal display contract and rejects fields outside it", () => {
+    const proposal = (display_data: Record<string, unknown>) => withToolPart({presentation: "standalone",
+      type: "tool-call", awaitingUser: false, toolCallId: "propose-1", toolName: "start_session", status: "completed", args: {}, display_data,
     });
-    const snapshot = fork({ kind: "fork-session-result", title: "前端部分", child_session_id: 41 });
+    const valid = { kind: "session-proposal", title: "前端部分", message: "只做前端", context: "fork", initiation: "own_initiative" };
+    const snapshot = proposal(valid);
     expect(parseTransportState(snapshot)).toBe(snapshot);
-    // 分叉的状态与结论都在它自己的对话里，卡片只带标题与 Session id。
-    expect(() => parseTransportState(fork({ kind: "fork-session-result", title: "前端部分", child_session_id: 41, status: "completed" }))).toThrow("固定字段");
-    expect(() => parseTransportState(fork({ kind: "fork-session-result", title: "前端部分" }))).toThrow();
+    // 提议开出的会话只在快照顶层 `started_sessions`，展示数据不带 Session id。
+    expect(() => parseTransportState(proposal({ ...valid, session_id: 41 }))).toThrow("固定字段");
+    expect(() => parseTransportState(proposal({ ...valid, context: "inherit" }))).toThrow("context");
+    expect(() => parseTransportState(proposal({ ...valid, title: " " }))).toThrow("title");
+    expect(() => parseTransportState(proposal({ ...valid, initiation: "offer" }))).toThrow("initiation");
+    // 全新会话另带背景；带了就不能是空的。
+    const fresh = proposal({ ...valid, context: "fresh", background: "目标是统一登录页" });
+    expect(parseTransportState(fresh)).toBe(fresh);
+    expect(() => parseTransportState(proposal({ ...valid, context: "fresh", background: "" }))).toThrow("background");
+  });
+
+  // 目的：卡片按调用 id 找自己开出的会话；潜在缺陷：同一调用两条条目时卡片打开哪个不确定。
+  it("started_sessions 必填，每次调用至多一条", () => {
+    const entry = { toolCallId: "propose-1", sessionId: 41 };
+    expect(parseTransportState(transportState({ started_sessions: [entry] })).started_sessions).toEqual([entry]);
+    const missing: Record<string, unknown> = transportState();
+    delete missing.started_sessions;
+    expect(() => parseTransportState(missing)).toThrow("snapshot");
+    expect(() => parseTransportState(transportState({ started_sessions: [entry, { ...entry, sessionId: 42 }] }))).toThrow("started_sessions[1].toolCallId");
+    expect(() => parseTransportState(transportState({ started_sessions: [{ ...entry, sessionId: 0 }] }))).toThrow("started_sessions[0].sessionId");
+    expect(() => parseTransportState(transportState({ started_sessions: [{ ...entry, extra: 1 } as never] }))).toThrow("started_sessions[0]");
   });
 
   it("rejects child output embedded in a parent delegation display", () => {

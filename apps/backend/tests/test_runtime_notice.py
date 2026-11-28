@@ -68,8 +68,8 @@ def _for_run(monkeypatch, space, banned=None, *, run_id: int = 7, preceding=None
     if banned is not None:
         monkeypatch.setattr(
             runtime_context_module,
-            "banned_derivation_tools",
-            lambda _type, _depth: frozenset(banned),
+            "banned_session_tools",
+            lambda *_: frozenset(banned),
         )
     return runtime_context_module.RuntimeContext.for_run(
         SimpleNamespace(id=run_id, session_id=1), preceding
@@ -94,6 +94,20 @@ def _context(
         if latest is not None and latest[1].notice_kind == kind
         else None,
         awaiting_decision_calls=lambda: list(awaiting),
+    )
+
+
+@pytest.fixture(autouse=True)
+def tool_registry(monkeypatch):
+    """准入规则按注册表里的定义判断（派生工具、需要用户界面的工具）；这里只用到名字与这一个标记。"""
+    from app.config import configuration
+
+    definitions = {
+        name: SimpleNamespace(name=name, requires_user_surface=name == "ask_user")
+        for name in ("read_file", "write_file", "delegate_task", "ask_user")
+    }
+    monkeypatch.setattr(
+        configuration, "_TOOL_REGISTRY", SimpleNamespace(get_tool_definition=definitions.get)
     )
 
 
@@ -131,28 +145,28 @@ def test_for_run_computes_admission_without_notifying(monkeypatch, banned) -> No
     assert mailbox.take_notices() == []
 
 
-def test_agent_fork_is_told_and_refused_fork_session_without_changing_its_schema(
+def test_context_copy_is_told_and_refused_user_surface_tools_without_changing_its_schema(
     monkeypatch,
 ) -> None:
-    """分叉的工具列表与来源相同，``fork_session`` 只在准入层被拒，并由工具准入通知提前告知。"""
+    """带上下文的委派的工具列表与来源相同，``ask_user`` 只在准入层被拒，并由工具准入通知提前告知。"""
     space = _space(RunMailbox())
-    space.session_tool_names = ("read_file", "fork_session", "delegate_task")
+    space.session_tool_names = ("read_file", "ask_user", "delegate_task")
     space.current_task = SimpleNamespace(
-        id=1, session_type=SessionType.AGENT_FORK, derivation_depth=1
+        id=1, session_type=SessionType.DELEGATED, derivation_depth=1
     )
 
     [notice] = _notices(monkeypatch, space)
 
-    assert notice.banned_tools == ["fork_session"]
+    assert notice.banned_tools == ["ask_user"]
     # 禁用来源是 Session 类型规则：说清「这个 Session 不能用」，而不是「这次不能用」。
-    assert "for this session: fork_session" in notice.content
+    assert "for this session: ask_user" in notice.content
     assert "round" not in notice.content
     # 可用工具不列举：它们已在 schema 与系统提示词的工具目录里，列出来只会被读成也被禁用。
     assert "read_file" not in notice.content and "delegate_task" not in notice.content
 
 
 def test_derivation_rules_do_not_announce_tools_the_session_never_had(monkeypatch) -> None:
-    """委派子 Session 的 schema 本来就没有 ``fork_session``，不能通知成「被禁用」；没有禁用就什么都不说。"""
+    """按配置新建的委派子 Session 的 schema 本来就没有 ``ask_user``，不能通知成「被禁用」；没有禁用就什么都不说。"""
     space = _space(RunMailbox())
     space.current_task = SimpleNamespace(
         id=1, session_type=SessionType.DELEGATED, derivation_depth=1
@@ -185,17 +199,21 @@ def test_tool_availability_is_said_once_per_run(monkeypatch) -> None:
 
 def test_locked_derivation_is_announced_per_session_and_never_re_enabled(monkeypatch) -> None:
     """Session 级禁用（派生封顶）配置不变时每个 Run 都成立：下一个 Run 只说 still disabled。"""
+    from app.config.settings import Settings
+
+    monkeypatch.setattr(Settings, "AGENT_MAX_DERIVATION_DEPTH", 2)
     space = _space(RunMailbox())
-    space.session_tool_names = ("read_file", "fork_session")
+    # 复制了来源 schema 的带上下文委派，深度已到上限：委派工具留在 schema 里、准入拒绝。
+    space.session_tool_names = ("read_file", "delegate_task")
     space.current_task = SimpleNamespace(
-        id=1, session_type=SessionType.AGENT_FORK, derivation_depth=1
+        id=1, session_type=SessionType.DELEGATED, derivation_depth=2
     )
 
     [first] = _notices(monkeypatch, space)
-    assert "disabled (for this session: fork_session)" in first.content
+    assert "disabled (for this session: delegate_task)" in first.content
 
-    [second] = _notices(monkeypatch, space, None, _announced(6, "fork_session"))
-    assert "still disabled (for this session: fork_session)" in second.content
+    [second] = _notices(monkeypatch, space, None, _announced(6, "delegate_task"))
+    assert "still disabled (for this session: delegate_task)" in second.content
     assert "re-enabled" not in second.content
 
 
@@ -329,8 +347,8 @@ def test_tool_availability_notice_rules() -> None:
 
     # 未知：全部可用时不通知（schema 已表达）；有禁用时完整说明，禁用清单标明是 Session 级。
     assert notice(None, f()) is None
-    assert notice(None, f("fork_session", "delegate_task")) == (
-        "Tool availability notice: disabled (for this session: delegate_task, fork_session)."
+    assert notice(None, f("delegate_task", "ask_user")) == (
+        "Tool availability notice: disabled (for this session: ask_user, delegate_task)."
     )
     # 未变化：全部可用时不通知；仍有禁用时重复提醒。
     assert notice(f(), f()) is None

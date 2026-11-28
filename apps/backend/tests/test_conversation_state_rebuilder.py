@@ -48,6 +48,7 @@ def test_rebuild_empty_session_returns_valid_empty_snapshot() -> None:
         "background_tasks": [],
         "foreground_waits": [],
         "deliverables": [],
+        "started_sessions": [],
         "terminal_permission_mode": "request_approval",
         "queued_messages": [],
     }
@@ -173,6 +174,7 @@ def test_validate_snapshot_rejects_outcome_of_non_terminal_status() -> None:
         "background_tasks": [],
         "foreground_waits": [],
         "deliverables": [],
+        "started_sessions": [],
         "terminal_permission_mode": "request_approval",
         "queued_messages": [],
     }
@@ -210,6 +212,7 @@ def test_validate_snapshot_rejects_outcome_on_user_message() -> None:
         "background_tasks": [],
         "foreground_waits": [],
         "deliverables": [],
+        "started_sessions": [],
         "terminal_permission_mode": "request_approval",
         "queued_messages": [],
     }
@@ -449,7 +452,7 @@ def test_reasoning_stays_in_context_observation_but_not_cold_conversation() -> N
     [
         ("wait_messages", "quiet"),
         ("delegate_task", "standalone"),
-        ("fork_session", "standalone"),
+        ("start_session", "quiet"),
         ("read_file", "activity"),
         ("removed_tool", "activity"),
     ],

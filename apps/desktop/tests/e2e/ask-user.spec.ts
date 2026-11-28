@@ -52,7 +52,7 @@ function askingState(): TransportState {
       contextWindowTotal: null, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z",
     },
     queued_messages: [],
-    terminal_sessions: [], background_tasks: [], foreground_waits: [], terminal_approvals: [], deliverables: [], terminal_permission_mode: "request_approval" as const,
+    terminal_sessions: [], background_tasks: [], foreground_waits: [], terminal_approvals: [], deliverables: [], started_sessions: [], terminal_permission_mode: "request_approval" as const,
   };
 }
 
@@ -103,6 +103,8 @@ test("逐题作答：单选、多选加「其他」、批注、跳过，提交�
   await card.getByLabel(/^其他/).check();
   await card.getByLabel("其他回答").fill("管理员强制下线");
   await page.locator('[data-slot="awaiting-card"]').screenshot({ path: `${OUTPUT_DIR}/ask-user-card.png`, animations: "disabled" });
+  // 等你操作的卡与另开会话卡、任务卡同一个宽度上限（`--container-flow-card`）。
+  expect((await page.locator('[data-slot="awaiting-card"]').boundingBox())!.width).toBeLessThanOrEqual(36 * 16 + 1);
 
   // 翻回上一题：草稿还在。
   await card.getByRole("button", { name: "翻到上一题" }).click();

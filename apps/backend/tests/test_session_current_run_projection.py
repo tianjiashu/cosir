@@ -137,7 +137,7 @@ def test_awaiting_user_queries_use_the_partial_index(store):
 
 
 def test_session_responses_carry_no_execution_state(store):
-    for kind in ("user", "user_fork", "agent_fork", "delegated"):
+    for kind in ("user", "user_fork", "delegated"):
         session = store.sessions.create(
             store.workspace.id,
             kind,
@@ -147,7 +147,7 @@ def test_session_responses_carry_no_execution_state(store):
         run = store.runs.create(session.id, status="suspended")
         store.sessions.set_current_run_id(session.id, run.id)
     records = asyncio.run(list_workspace_sessions(store.workspace.id, store.service))
-    assert {record.session_type for record in records} == {"user", "user_fork", "agent_fork"}
+    assert {record.session_type for record in records} == {"user", "user_fork"}
     # 当前 Run 指针是后端内部事实；执行状态只经状态推送下发。二者都不进 Session 响应。
     for response in [*records, asyncio.run(get_session(session.id, store.service))]:
         dumped = response.model_dump()
@@ -179,11 +179,12 @@ def test_result_unread_is_rewritten_in_place_without_touching_other_extra(store)
     [
         ("user", "completed", True),
         ("user", "failed", True),
-        ("agent_fork", "completed", True),
-        # 用户自己停下的、还没结局的、委派子 Agent（结果汇报给派生方）都不算有新结果。
+        ("user_fork", "completed", True),
+        # 用户自己停下的、还没结局的、委派子 Agent（含带上下文的副本；结果汇报给派生方）都不算有新结果。
         ("user", "cancelled", False),
         ("user", "suspended", False),
         ("delegated", "completed", False),
+        ("delegated_copy", "completed", False),
     ],
 )
 def test_run_result_marks_only_results_meant_for_the_user(
@@ -196,15 +197,18 @@ def test_run_result_marks_only_results_meant_for_the_user(
     )
     parent = store.sessions.create(store.workspace.id, "父会话")
     extra = None
-    if session_type == "agent_fork":
-        extra = SessionExtra(fork=fork_extra(parent.id).fork, deriving_call_id="call-1")
+    if session_type == "user_fork":
+        extra = fork_extra(parent.id)
     elif session_type == "delegated":
         extra = SessionExtra(deriving_call_id="call-1")
+    elif session_type == "delegated_copy":
+        extra = SessionExtra(fork=fork_extra(parent.id).fork, deriving_call_id="call-1")
+    delegated = session_type.startswith("delegated")
     session = store.sessions.create(
         store.workspace.id,
         "会话",
-        session_type=session_type,
-        parent_session_id=parent.id if session_type == "delegated" else None,
+        session_type="delegated" if delegated else session_type,
+        parent_session_id=parent.id if delegated else None,
         extra=extra,
     )
     run = store.runs.create(session.id, status=status)

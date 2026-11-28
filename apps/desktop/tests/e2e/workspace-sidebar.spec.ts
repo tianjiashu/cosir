@@ -36,7 +36,7 @@ async function seedSidebar(
   const sessions = [
     { session_id: 100, workspace_id: 7, title: longTitle, session_type: "user", created_at: updatedAt, updated_at: updatedAt },
     { session_id: 101, workspace_id: 7, title: "核对运行状态", session_type: "user", created_at: updatedAt, updated_at: "2026-01-01T00:00:00Z" },
-    { session_id: 102, workspace_id: 7, title: "分支会话", session_type: "user_fork", extra: { fork: { tree_parent_session_id: 100 } }, created_at: updatedAt, updated_at: updatedAt },
+    { session_id: 102, workspace_id: 7, title: "分支会话", session_type: "user_fork", tree_parent_session_id: 100, created_at: updatedAt, updated_at: updatedAt },
   ];
   await page.route(`${origin}/workspaces/7/sessions`, (route) => route.fulfill({ json: sessions }));
   // 状态点只读状态推送：一帧整表即可（流结束后客户端重连，再拿到同一张表）。
@@ -218,14 +218,14 @@ test("Fork 挂在源会话下：缩进一层，可点击或用方向键折叠", 
   await expect(forked.getByRole("img", { name: "Fork 会话" })).toHaveCount(0);
   expect((await box(forked.locator(".workspace-tree-title"))).x).toBeGreaterThan((await box(source.locator(".workspace-tree-title"))).x);
 
-  const toggle = source.getByRole("button", { name: `收起 ${longTitle} 的 Fork`, exact: true });
+  const toggle = source.getByRole("button", { name: `收起 ${longTitle} 的子会话`, exact: true });
   await expect(page.getByRole("heading", { name: /想做什么/ })).toBeVisible();
   const newConversationUrl = page.url();
   await toggle.click();
   await expect(forked).toHaveCount(0);
   // 折叠不打开会话：仍停在新会话页。
   expect(page.url()).toBe(newConversationUrl);
-  await expect(source.getByRole("button", { name: `展开 ${longTitle} 的 Fork`, exact: true })).toHaveAttribute("aria-expanded", "false");
+  await expect(source.getByRole("button", { name: `展开 ${longTitle} 的子会话`, exact: true })).toHaveAttribute("aria-expanded", "false");
 
 
   // 点标题打开源会话并让它成为树的焦点行，再用方向键展开 / 收起。

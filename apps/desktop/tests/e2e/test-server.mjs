@@ -239,7 +239,7 @@ function toolTraceState() {
 function alternatingSequenceState(phase) {
   const turn = 79;
   // 图标、动词与标题由前端工具目录按工具名 + 参数算出，夹具只给真实形状的参数。
-  const call = (toolCallId, toolName, args, status, extra = {}) => ({presentation: ["delegate_task", "fork_session", "ask_user"].includes(toolName) ? "standalone" : toolName === "wait_messages" ? "quiet" : "activity",
+  const call = (toolCallId, toolName, args, status, extra = {}) => ({presentation: ["delegate_task", "ask_user"].includes(toolName) ? "standalone" : ["wait_messages", "start_session"].includes(toolName) ? "quiet" : "activity",
     type: "tool-call", awaitingUser: false, toolCallId, toolName, args, status, error: null,
     display_data: null, ...extra,
   });
@@ -420,6 +420,8 @@ function wireState(sessionId, state = states.get(sessionId)) {
     terminal_approvals: state.terminal_approvals ?? [],
     // 会话的终端权限（后端投影自 sessions 表）；种子没写时与新会话默认一致。
     terminal_permission_mode: state.terminal_permission_mode ?? "request_approval",
+    // 提议开出的会话（后端投影自被开出一方的 started_by）；种子没写时为空。
+    started_sessions: state.started_sessions ?? [],
   };
 }
 
@@ -496,7 +498,7 @@ function publishSessionStatus(sessionId) {
 
 /** Session 的 HTTP 响应：补齐后端恒有的字段。 */
 function sessionResponse(session) {
-  return { ...session, session_type: session.session_type ?? "user", unstarted: session.unstarted ?? false };
+  return { ...session, session_type: session.session_type ?? "user", tree_parent_session_id: session.tree_parent_session_id ?? null, unstarted: session.unstarted ?? false };
 }
 
 /** 目录失效：`workspaces` 为 true 表示工作区列表变了，否则是这个工作区的侧栏 Session 变了。 */
@@ -995,7 +997,7 @@ const server = createServer(async (req, res) => {
       created_at: "2026-01-01T00:00:00.000Z",
       updated_at: "2026-01-01T00:00:00.000Z",
       ...(body.sessionType ? { session_type: body.sessionType } : {}),
-      ...(body.extra ? { extra: body.extra } : {}),
+      ...(body.treeParentSessionId ? { tree_parent_session_id: body.treeParentSessionId } : {}),
     });
     states.set(sessionId, emptyState());
     publishSessionStatus(sessionId);
@@ -1261,6 +1263,71 @@ const server = createServer(async (req, res) => {
       publishSessionStatus(sessionId);
     }
     if (states.has(sessionId)) commit(sessionId, states.get(sessionId));
+    jsonResponse(res, 200, {});
+    return;
+  }
+  const startRoute = url.pathname.match(/^\/sessions\/(\d+)\/tool-calls\/([^/]+)\/start-session$/);
+  if (req.method === "POST" && startRoute) {
+    // 与后端 `start_proposed_session` 一致：同一次提议重复点击返回同一个会话；提议不在可见历史里（回合被撤回）409；
+    // 开出的会话进侧栏（目录失效），提议方快照的 `started_sessions` 记下它。
+    const sessionId = Number(startRoute[1]);
+    const toolCallId = decodeURIComponent(startRoute[2]);
+    telemetry.requestBodies.push({ sessionId, toolCallId, startSession: true });
+    const state = states.get(sessionId);
+    const existing = (state?.started_sessions ?? []).find((entry) => entry.toolCallId === toolCallId);
+    if (existing) {
+      jsonResponse(res, 200, sessionResponse(sessions.get(existing.sessionId)));
+      return;
+    }
+    const proposal = state?.messages.flatMap((message) => message.parts)
+      .find((part) => part.type === "tool-call" && part.toolCallId === toolCallId && part.display_data?.kind === "session-proposal");
+    if (!proposal) {
+      jsonResponse(res, 409, { error: { code: "PROPOSAL_UNAVAILABLE", message: "这次提议已不可用", retryable: false } });
+      return;
+    }
+    const startedId = Math.max(...sessions.keys()) + 1;
+    const context = proposal.display_data.context;
+    sessions.set(startedId, {
+      session_id: startedId, workspace_id: WORKSPACE_ID, title: proposal.display_data.title,
+      created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z",
+      session_type: context === "fork" ? "user_fork" : "user",
+      // 两种开法都挂在提议方下面（侧栏树）。
+      tree_parent_session_id: sessionId,
+    });
+    states.set(startedId, { ...emptyState(), title: proposal.display_data.title });
+    commit(sessionId, { ...state, started_sessions: [...(state.started_sessions ?? []), { toolCallId, sessionId: startedId }] });
+    publishCatalog();
+    jsonResponse(res, 200, sessionResponse(sessions.get(startedId)));
+    return;
+  }
+  const outcomeRoute = url.pathname.match(/^\/sessions\/(\d+)\/tool-calls\/([^/]+)\/(dismiss-proposal|do-here)$/);
+  if (req.method === "POST" && outcomeRoute) {
+    // 与后端 `SessionProposalService` 一致：只认还没开出、没有结局的提议（不要了可重复）；结局写在提议 part 上，
+    // 「在这里做」同时在本会话发出一条用户消息。
+    const sessionId = Number(outcomeRoute[1]);
+    const toolCallId = decodeURIComponent(outcomeRoute[2]);
+    const outcome = outcomeRoute[3] === "dismiss-proposal" ? "dismissed" : "done_here";
+    const body = await readJson(req);
+    telemetry.requestBodies.push({ ...body, sessionId, toolCallId, proposalOutcome: outcome });
+    const state = states.get(sessionId);
+    const proposal = state?.messages.flatMap((message) => message.parts)
+      .find((part) => part.type === "tool-call" && part.toolCallId === toolCallId && part.display_data?.kind === "session-proposal");
+    const started = (state?.started_sessions ?? []).some((entry) => entry.toolCallId === toolCallId);
+    const repeat = proposal?.proposalOutcome === "dismissed" && outcome === "dismissed";
+    if (!proposal || started || (proposal.proposalOutcome && !repeat)) {
+      jsonResponse(res, 409, { error: { code: "PROPOSAL_UNAVAILABLE", message: "这次提议已不可用", retryable: false } });
+      return;
+    }
+    const messages = state.messages.map((message) => ({
+      ...message,
+      parts: message.parts.map((part) => part === proposal ? { ...part, proposalOutcome: outcome } : part),
+    }));
+    if (outcome === "done_here") {
+      const turn = nextTurn++;
+      messages.push({ id: `user-here-${turn}`, role: "user", turn, inherited: false, clientMessageId: null, outcome: null, source: null,
+        parts: [{ type: "text", text: `在这里做：「${proposal.display_data.title}」`, status: "completed" }] });
+    }
+    commit(sessionId, { ...state, messages });
     jsonResponse(res, 200, {});
     return;
   }

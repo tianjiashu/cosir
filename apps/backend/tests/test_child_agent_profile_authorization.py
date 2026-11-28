@@ -49,6 +49,8 @@ async def test_session_send_rejects_main_profile_before_creating_run(
                 parent_session_id=7,
                 workspace_id=3,
                 current_run_id=11,
+                # 按子 Agent 配置建的委派：没有复制来源（带上下文的委派才沿用自己的 Run）。
+                extra=SimpleNamespace(fork=None),
             )
 
     class _WorkspaceService:
@@ -90,19 +92,22 @@ async def test_session_send_rejects_main_profile_before_creating_run(
     assert "no longer available" in result.content
 
 
-def test_session_send_to_a_fork_reuses_its_own_launch_without_profiles(
+def test_session_send_to_a_context_copy_reuses_its_own_launch_without_profiles(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """分叉不换身份：新 Run 沿用它当前 Run 的发起配置，不按子 Agent profile 解析。"""
+    """带上下文的委派不换身份：新 Run 沿用它当前 Run 的发起配置，不按子 Agent profile 解析。"""
 
     fork_session = SimpleNamespace(
         id=41,
         title="前端部分",
         derived_by=lambda session_id: session_id == 7,
-        session_type="agent_fork",
+        session_type="delegated",
+        parent_session_id=7,
         workspace_id=3,
         current_run_id=11,
+        # 有复制来源：它是发起方的副本，没有子 Agent 配置可解析。
+        extra=SimpleNamespace(fork=object()),
     )
     parent_session = SimpleNamespace(id=7, title="主对话", session_type="user", workspace_id=3)
     monkeypatch.setattr(

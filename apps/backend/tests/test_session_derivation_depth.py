@@ -18,10 +18,9 @@ from tests.session_extra_fixtures import fork_extra
 def test_derivations_go_one_deeper() -> None:
     parent = SimpleNamespace(derivation_depth=1)
     assert child_depth(parent, "delegate") == 2  # type: ignore[arg-type]
-    assert child_depth(parent, "fork") == 2  # type: ignore[arg-type]
+    # 带不带上下文是委派的参数，不是另一种派生；给用户开会话（start_session）不是派生。
     assert {kind: (rule.tool, rule.creates) for kind, rule in DERIVATIONS.items()} == {
         "delegate": ("delegate_task", "delegated"),
-        "fork": ("fork_session", "agent_fork"),
     }
 
 
@@ -45,9 +44,9 @@ def test_depth_limit_is_configurable_with_bounds() -> None:
 
 
 def test_only_sessions_this_agent_derived_answer_to_it() -> None:
-    """``session_send`` / ``status`` 只能寻址自己委派或 Agent fork 出的 Session。
+    """``session_send`` / ``status`` 只能寻址自己委派出的 Session（含带上下文的副本）。
 
-    不能寻址用户手动 fork 的对话。
+    不能寻址用户手动 fork 的对话；复制来源不是派生方，派生方只按所有权父认。
     """
     from datetime import UTC, datetime
 
@@ -62,8 +61,8 @@ def test_only_sessions_this_agent_derived_answer_to_it() -> None:
         )
 
     child = session("delegated", parent=1)
-    agent_fork = session("agent_fork", fork=fork_extra(1))
+    context_copy = session("delegated", parent=1, fork=fork_extra(1))
     user_fork = session("user_fork", fork=fork_extra(1))
     assert child.derived_by(1) and not child.derived_by(2)
-    assert agent_fork.derived_by(1) and not agent_fork.derived_by(2)
+    assert context_copy.derived_by(1) and not context_copy.derived_by(2)
     assert not user_fork.derived_by(1)

@@ -111,8 +111,8 @@ async def test_run_outcomes_agree(backend_env, tmp_path, monkeypatch, name):
     steps, banned = _SCENARIOS[name]
     if banned is not None:
         monkeypatch.setattr(
-            "app.core.workflow.execution_state.runtime_context.banned_derivation_tools",
-            lambda _type, _depth: banned,
+            "app.core.workflow.execution_state.runtime_context.banned_session_tools",
+            lambda *_: banned,
         )
     (tmp_path / "a.txt").write_text("x")
     env = LiveColdEnv(tmp_path, monkeypatch, steps)

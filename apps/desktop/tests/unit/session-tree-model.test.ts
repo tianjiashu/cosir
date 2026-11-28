@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { WorkspaceSession } from "@/lib/api/workspaces";
-import { buildSessionForest, forkDescendantIds } from "@/components/session-tree/session-tree-model";
+import { buildSessionForest, treeDescendantIds } from "@/components/session-tree/session-tree-model";
 
 function session(sessionId: number, title: string, options: Partial<WorkspaceSession> = {}): WorkspaceSession {
   return {
@@ -9,6 +9,7 @@ function session(sessionId: number, title: string, options: Partial<WorkspaceSes
     workspace_id: 1,
     title,
     session_type: "user",
+    tree_parent_session_id: null,
     unstarted: false,
     created_at: `2026-01-0${sessionId}T00:00:00.000Z`,
     updated_at: `2026-01-0${sessionId}T00:00:00.000Z`,
@@ -19,7 +20,7 @@ function session(sessionId: number, title: string, options: Partial<WorkspaceSes
 function fork(sessionId: number, sourceSessionId: number, title = `Fork ${sessionId}`): WorkspaceSession {
   return session(sessionId, title, {
     session_type: "user_fork",
-    extra: { fork: { tree_parent_session_id: sourceSessionId } },
+    tree_parent_session_id: sourceSessionId,
   });
 }
 
@@ -67,10 +68,10 @@ describe("session tree title", () => {
   });
 });
 
-describe("forkDescendantIds", () => {
+describe("treeDescendantIds", () => {
   it("collects forks of forks but not the node itself", () => {
     const [root] = buildSessionForest([session(1, "源会话"), fork(2, 1), fork(3, 2), fork(4, 1)]);
-    expect(forkDescendantIds(root).sort()).toEqual([2, 3, 4]);
-    expect(forkDescendantIds(root.children[0])).toEqual([3]);
+    expect(treeDescendantIds(root).sort()).toEqual([2, 3, 4]);
+    expect(treeDescendantIds(root.children[0])).toEqual([3]);
   });
 });

@@ -4,11 +4,11 @@ import type { TransportState } from "../../lib/assistant/contract";
 import { seedState } from "./transport-fixtures";
 import { API_ORIGIN as origin } from "./e2e-env";
 
+/** 手动分叉出的会话：继承来的历史只读展示，不操作来源会话（来源可能已被删除）。 */
 const LAUNCH = { modelConfigId: null, reasoningEffort: null };
 
-/** 主对话的一轮：Agent 调用 fork_session 分出一条侧栏会话，卡片带分叉的标题与 Session id。 */
 const parentState: TransportState = {
-  title: "主会话",
+  title: "分叉会话",
   messages: [
     {
       id: "1", role: "user", turn: 1, inherited: false, clientMessageId: null, outcome: null, source: null,
@@ -17,57 +17,17 @@ const parentState: TransportState = {
     {
       id: "assistant-turn-1", role: "assistant", turn: 1, inherited: false, clientMessageId: null, source: null,
       outcome: { status: "completed", endReason: "stop", error: null, usage: null, contextWindowTotal: null, durationMs: 0 },
-      parts: [{presentation: "standalone",
-        type: "tool-call", awaitingUser: false, toolCallId: "call-fork", toolName: "fork_session", status: "completed",
-        args: { title: "前端部分", message: "只做前端" },
-        display_data: { kind: "fork-session-result", title: "前端部分", child_session_id: 41 },
-      }],
+      parts: [{ type: "text", text: "好的", status: "completed" }],
     },
   ],
   messageOffset: 0,
-  activity: {modelActivity: null, turn: 1, resumable: false, status: "completed", endReason: "stop", error: null, usage: null, contextWindowTotal: null, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
-  terminal_sessions: [], background_tasks: [], foreground_waits: [], terminal_approvals: [], deliverables: [], terminal_permission_mode: "request_approval" as const,
+  activity: null,
+  terminal_sessions: [], background_tasks: [], foreground_waits: [], terminal_approvals: [], deliverables: [], started_sessions: [], terminal_permission_mode: "request_approval" as const,
 };
 
 test.beforeEach(async ({ request }) => {
   await request.post(`${origin}/__test__/reset`);
-  await request.post(`${origin}/__test__/seed-session`, { data: { sessionId: 9, title: "主会话" } });
-});
-
-test("Agent 分出的对话：经目录失效推送进侧栏，「打开」跳到它的对话", async ({ page, request }) => {
-  await page.goto("/sessions/9");
-  const sidebar = page.getByRole("navigation", { name: "工作区会话列表" });
-  await expect(sidebar.getByText("主会话")).toBeVisible();
-
-  // 分叉在主对话运行中建出：页面已加载、侧栏目录里还没有它。
-  await request.post(`${origin}/__test__/seed-session`, {
-    data: {
-      sessionId: 41, title: "前端部分", sessionType: "agent_fork",
-      extra: { fork: { tree_parent_session_id: 9 } },
-    },
-  });
-  await seedState(request, 9, parentState);
-
-  await expect(sidebar.getByText("前端部分")).toBeVisible();
-  await expect(sidebar.getByLabel("Agent 分出的对话")).toBeVisible();
-
-  // 分叉调用当场完成，不再是后台工作：它是时间线上的普通调用行，「打开」就在行上。
-  const row = page.locator('[data-tool-call-id="call-fork"]');
-  await row.hover();
-  await row.getByRole("button", { name: "打开分叉会话：前端部分" }).click();
-  await expect(page).toHaveURL(/\/sessions\/41$/);
-});
-
-test("分叉已被删除：调用行留在时间线上，不反复重读目录", async ({ page, request }) => {
-  let catalogReads = 0;
-  page.on("request", (sent) => { if (sent.method() === "GET" && /\/workspaces\/7\/sessions$/.test(sent.url())) catalogReads++; });
-  // 父对话里有 fork 行，但它指向的 Session 41 不存在（已被用户删除）。
-  await seedState(request, 9, parentState);
-  await page.goto("/sessions/9");
-  await expect(page.locator('[data-tool-call-id="call-fork"]')).toBeAttached();
-  const afterLoad = catalogReads;
-  await page.waitForTimeout(1500);
-  expect(catalogReads - afterLoad).toBe(0);
+  await request.post(`${origin}/__test__/seed-session`, { data: { sessionId: 9, title: "分叉会话" } });
 });
 
 test("手动分叉的历史可读、截图可查看，但不操作来源会话", async ({ page, request }) => {
@@ -77,26 +37,37 @@ test("手动分叉的历史可读、截图可查看，但不操作来源会话",
   await page.route(`${origin}/workspaces/7/attachments/${assetId}/content`, route => route.fulfill({ contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8n8AAAAASUVORK5CYII=", "base64") }));
   await seedState(request, 9, {
     ...parentState, activity: null,
-    fork: { sourceSessionId: 991, sourceTitle: "已删除的来源", sessionType: "user_fork", initialLaunch: LAUNCH },
+    fork: { sourceSessionId: 991, sourceTitle: "已删除的来源", cut: "reply", initialLaunch: LAUNCH },
     messages: [
       { ...parentState.messages[0], inherited: true, clientMessageId: null },
       { ...parentState.messages[1], inherited: true, clientMessageId: null,
         outcome: null,
         parts: [
-          { type: "tool-call", presentation: "standalone", toolCallId: "history-8:child", toolName: "fork_session", status: "pending", awaitingUser: false, args: {}, display_data: { kind: "fork-session-result", title: "来源子会话", child_session_id: 991 } },
+          { type: "tool-call", presentation: "quiet", toolCallId: "history-8:child", toolName: "start_session", status: "completed", awaitingUser: false, args: { title: "来源提议" }, display_data: { kind: "session-proposal", title: "来源提议", message: "来源的任务说明", context: "fresh", initiation: "own_initiative" } },
           { type: "tool-call", presentation: "activity", toolCallId: "history-8:browser", toolName: "browser_screenshot", status: "completed", awaitingUser: false, args: {}, display_data: { kind: "browser-page", tab_id: "gone", url: "https://example.com", title: "历史页面", screenshot: assetId } },
         ] },
     ],
   });
   await page.goto("/sessions/9");
   await expect(page.locator('[data-slot="turn"][data-inherited="true"]')).toBeVisible();
+  await expect(page.locator('[data-slot="session-origin"]')).toHaveText("继承自「已删除的来源」· 截至所选回复");
   await expect(page.getByRole("button", { name: "撤回" })).toHaveCount(0);
   await page.locator('[data-slot="activity-head"]').click();
   await page.locator('[data-tool-call-id="history-8:browser"] [data-slot="call-row"]').click();
   await expect(page.getByRole("img", { name: "网页截图", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: /在浏览器面板打开|打开分叉会话|停止子会话|继续运行/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /在浏览器面板打开|开始新会话|打开新会话|停止子会话|继续运行/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "在会话观测中查看本回合" })).toBeVisible();
   expect(sourceRequests).toEqual([]);
+});
+
+test("由调用发起的复制（提议开出的分叉、带上下文的委派）：头部写切在发起它的那一步", async ({ page, request }) => {
+  await seedState(request, 9, {
+    ...parentState,
+    fork: { sourceSessionId: 8, sourceTitle: "主会话", cut: "call", initialLaunch: LAUNCH },
+    messages: parentState.messages.map((message) => ({ ...message, inherited: true })),
+  });
+  await page.goto("/sessions/9");
+  await expect(page.locator('[data-slot="session-origin"]')).toHaveText("继承自「主会话」· 截至发起它的那一步 · 历史仅供上下文使用");
 });
 
 test("继承历史共用文件、终端和错误展示，展开状态跨虚拟卸载保留", async ({ page, request }) => {
@@ -150,4 +121,33 @@ test("继承历史共用文件、终端和错误展示，展开状态跨虚拟�
   await expect(terminal.getByRole("button", { name: "查看输出", exact: true })).toBeVisible();
   await expect(turn.locator('[data-slot="activity-head"]')).toHaveAttribute("aria-expanded", "true");
   expect(sourceRequests).toEqual([]);
+});
+
+test("按提议开出的会话：头部「由〈提议方〉开出」可点，任务说明画成任务卡、背景默认折叠", async ({ page, request }) => {
+  await request.post(`${origin}/__test__/seed-session`, { data: { sessionId: 8, title: "主会话" } });
+  await seedState(request, 9, {
+    ...parentState,
+    startedBy: { sessionId: 8, title: "主会话" },
+    messages: [{
+      id: "1", role: "user", turn: 1, inherited: false, clientMessageId: null, outcome: null,
+      source: { sessionId: 8, name: "主会话", report: null },
+      task: { title: "侧线排查", message: "查清 b.py 里 side() 的问题", context: "fresh", background: "主线已排除 a.py，只查 b.py。" },
+      parts: [{ type: "text", text: "查清 b.py 里 side() 的问题\n\nBackground:\n主线已排除 a.py，只查 b.py。", status: "completed" }],
+    }],
+    activity: null,
+  });
+  await page.goto("/sessions/9");
+  const header = page.locator('[data-slot="session-origin"]');
+  await expect(header).toHaveText("由「主会话」开出");
+  const card = page.locator('[data-slot="session-task-card"]');
+  await expect(card).toContainText("侧线排查");
+  await expect(card).toContainText("全新会话");
+  expect((await card.boundingBox())!.width).toBeLessThanOrEqual(36 * 16 + 1);
+  await expect(card).not.toContainText("主线已排除 a.py");
+  await card.getByRole("button", { name: "背景" }).click();
+  await expect(card).toContainText("主线已排除 a.py");
+  // 任务卡取代了折叠的「来自 X」那一行。
+  await expect(page.locator('[data-slot="agent-message-toggle"]')).toHaveCount(0);
+  await header.getByRole("button", { name: "主会话" }).click();
+  await expect(page).toHaveURL(/\/sessions\/8$/);
 });

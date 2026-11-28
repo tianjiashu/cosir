@@ -87,7 +87,6 @@ async def _run_branch(rc: SimpleNamespace) -> None:
     [
         ("user", False, True),
         ("user_fork", False, True),
-        ("agent_fork", False, True),
         ("user", True, False),
         ("delegated", False, False),
     ],

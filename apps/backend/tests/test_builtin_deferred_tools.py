@@ -28,7 +28,6 @@ from app.core.tool.multi_agent.session_tool_scope import (
 from app.core.tool.results.tool_success import tool_success
 from app.core.tool.schemas import (
     TOOL_BROWSER_NAVIGATE,
-    TOOL_FORK_SESSION,
     TOOL_PROPOSE_AGENT_CONFIGURATION,
     TOOL_READ_FILE,
     TOOL_SEARCH,
@@ -36,6 +35,7 @@ from app.core.tool.schemas import (
     TOOL_SESSION_READ,
     TOOL_SESSION_SEND,
     TOOL_SESSION_STOP,
+    TOOL_START_SESSION,
     ToolCall,
     ToolDefinition,
     ToolExecutionContext,
@@ -58,12 +58,12 @@ _BROWSER = {
     "browser_evaluate",
 }
 _SECOND_TIER = {
-    TOOL_FORK_SESSION,
     TOOL_SESSION_SEND,
     TOOL_SESSION_LIST,
     TOOL_SESSION_READ,
     TOOL_SESSION_STOP,
     TOOL_PROPOSE_AGENT_CONFIGURATION,
+    TOOL_START_SESSION,
 }
 
 
@@ -174,6 +174,7 @@ def test_child_agents_can_load_browser_and_mcp_tools() -> None:
     surface = freeze_tool_surface(tools_for_session(SessionType.DELEGATED, selected, depth=1))
     assert set(surface.deferred) >= _BROWSER
     assert TOOL_PROPOSE_AGENT_CONFIGURATION not in {s["name"] for s in surface.schemas}
+    assert TOOL_START_SESSION not in set(surface.deferred)
 
 
 # —— 请求工具集与准入 ——

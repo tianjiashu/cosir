@@ -139,7 +139,7 @@ async def test_catalog_changes_only_cover_sidebar_sessions_and_merge_per_workspa
         {
             1: _Session(7, SessionType.USER),
             2: _Session(7, SessionType.DELEGATED),
-            3: _Session(8, SessionType.AGENT_FORK),
+            3: _Session(8, SessionType.USER_FORK),
         },
     )
     subscription = feed.subscribe(asyncio.get_running_loop())

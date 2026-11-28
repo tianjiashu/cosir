@@ -57,6 +57,9 @@ class _EmptySessionSources:
     def list_by_session(self, _session_id: int) -> list[RunRecord]:
         return []
 
+    def list_started_by(self, _proposer_id: int) -> list[SessionRecord]:
+        return []
+
 
 @pytest.fixture(autouse=True)
 def _reset_process_state(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -157,6 +160,7 @@ async def test_attach_without_run_pushes_full_frame_and_stays_open() -> None:
         "background_tasks": [],
         "foreground_waits": [],
         "deliverables": [],
+        "started_sessions": [],
         "terminal_permission_mode": "request_approval",
         "queued_messages": [],
     }
@@ -325,6 +329,7 @@ async def test_attach_envelopes_encode_session_view_frames_without_run_fields() 
         "background_tasks": [],
         "foreground_waits": [],
         "deliverables": [],
+        "started_sessions": [],
         "terminal_permission_mode": "request_approval",
         "queued_messages": [],
     }

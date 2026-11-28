@@ -1,4 +1,4 @@
-"""Session metadata is typed once at storage; four kinds retain their distinct ownership."""
+"""Session metadata is typed once at storage; three kinds retain their distinct ownership."""
 
 import pytest
 from pydantic import ValidationError
@@ -6,8 +6,8 @@ from sqlalchemy import select
 
 from app.api.schemas.response.SessionResponse import SessionResponse
 from app.core.workflow.message_queue.message_bodies.run_launch import RunLaunch
-from app.models.session.session_extra import SessionExtra, SessionFork
-from app.models.session.session_kind import SessionType
+from app.models.session.session_extra import SessionExtra, SessionFork, SessionStart
+from app.models.session.session_kind import FORK_SESSION_TYPES, SessionType
 from app.models.session.session_record import SessionRecord
 from app.storage.crud.session_crud import SessionCrud
 from app.storage.crud.workspace_crud import WorkspaceCrud
@@ -20,7 +20,7 @@ from tests.session_extra_fixtures import fork_extra
 @pytest.mark.parametrize("kind", list(SessionType))
 def test_session_kind_and_typed_extra_round_trip(kind, tmp_path):
     workspace = WorkspaceCrud().create("types", str(tmp_path))
-    extra = fork_extra(123) if kind in {SessionType.USER_FORK, SessionType.AGENT_FORK} else SessionExtra()
+    extra = fork_extra(123, tree_parent=123) if kind in FORK_SESSION_TYPES else SessionExtra()
     session = SessionCrud().create(workspace.id, "session", session_type=kind, extra=extra)
     loaded = SessionCrud().get(session.id)
     assert loaded.session_type is kind and isinstance(loaded.extra, SessionExtra)
@@ -33,7 +33,7 @@ def test_session_kind_and_typed_extra_round_trip(kind, tmp_path):
     response = SessionResponse.from_record(loaded).model_dump(mode="json")
     assert response["session_type"] == kind.value
     if extra.fork is not None:
-        assert response["extra"]["fork"] == {"tree_parent_session_id": 123}
+        assert response["tree_parent_session_id"] == 123
         assert RunLaunch.from_fork(loaded) is None  # absent model does not prevent history fork
         assert loaded.extra.fork.initial_launch.reasoning_effort == "low"
 
@@ -43,14 +43,24 @@ def test_session_kind_and_typed_extra_round_trip(kind, tmp_path):
     [
         (SessionType.USER, fork_extra(1)),
         (SessionType.USER_FORK, SessionExtra()),
-        (SessionType.AGENT_FORK, SessionExtra()),
-        (SessionType.DELEGATED, fork_extra(1)),
+        (
+            SessionType.DELEGATED,
+            SessionExtra(started_by=SessionStart(session_id=1, tool_call_id="call-1", source_title="主会话")),
+        ),
+        # 侧栏树的上一级只给侧栏会话：委派在所有权子树里，不进侧栏。
+        (SessionType.DELEGATED, SessionExtra(tree_parent_session_id=1)),
         (SessionType.USER, SessionExtra(deriving_call_id="call-1")),
     ],
 )
 def test_session_metadata_must_match_its_type(kind, extra):
     with pytest.raises(ValueError):
         extra.validate_session_type(kind)
+
+
+def test_a_delegated_session_may_carry_a_copied_context():
+    """带上下文的委派带复制来源；按子 Agent 配置建的不带。两种都合法，用户新建的会话不能带。"""
+    fork_extra(1).validate_session_type(SessionType.DELEGATED)
+    SessionExtra().validate_session_type(SessionType.DELEGATED)
 
 
 def test_unknown_metadata_and_duplicate_creator_are_rejected():
@@ -66,10 +76,13 @@ def test_unknown_metadata_and_duplicate_creator_are_rejected():
 def test_reparent_changes_only_tree_relationship(tmp_path):
     workspace = WorkspaceCrud().create("tree", str(tmp_path))
     crud = SessionCrud()
-    child = crud.create(workspace.id, "child", session_type=SessionType.AGENT_FORK, extra=fork_extra(123))
+    child = crud.create(
+        workspace.id, "child", session_type=SessionType.USER_FORK, extra=fork_extra(123, tree_parent=123)
+    )
     with main_db_factory().begin() as db:
-        assert crud.reparent_forks(workspace.id, frozenset({123}), None, db) == 1
+        assert crud.reparent_tree_children(workspace.id, frozenset({123}), None, db) == 1
     after = crud.get(child.id)
-    assert after.extra.fork.tree_parent_session_id is None
-    assert after.extra.fork.source_session_id == 123 and after.deriver_id() == 123
+    assert after.extra.tree_parent_session_id is None
+    # 分叉来源只是树关系与复制来源，不是派生方。
+    assert after.extra.fork.source_session_id == 123 and after.deriver_id() is None
     assert after.extra.fork.initial_launch == child.extra.fork.initial_launch

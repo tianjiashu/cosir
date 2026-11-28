@@ -11,18 +11,19 @@ import pytest
 from app.config.configuration import get_tool_registry
 from app.config.settings import Settings
 from app.core.tool.multi_agent.derivation import DERIVATIONS
-from app.core.tool.multi_agent.session_tool_scope import banned_derivation_tools, tools_for_session
+from app.core.tool.multi_agent.session_tool_scope import banned_tools, tools_for_session
 from app.core.tool.schemas.tool_grouping import TOOL_GROUP_TERMINAL_SESSION
 from app.models.session.session_kind import SESSION_KINDS, USER_FACING_SESSION_TYPES, SessionType
 
 pytestmark = pytest.mark.usefixtures("backend_env")
 
-# 只能给用户能操作的对话：需要用户作答的 HITL、配置草稿与回复呈现。
+# 只能给用户能操作的对话：需要用户作答的 HITL、配置草稿、回复呈现与给用户提议会话。
 _USER_SURFACE_ONLY = {
     "propose_agent_configuration",
     "ask_user",
     "present_deliverables",
     "offer_next_step",
+    "start_session",
 }
 
 
@@ -41,7 +42,7 @@ def test_rule_table_is_closed_over_its_own_references() -> None:
     派生工具都在注册表里：工具改名时这里失败，而不是过滤悄悄失效。
     """
     assert {rule.creates for rule in DERIVATIONS.values()} <= set(SESSION_KINDS)
-    assert {"user", "user_fork", "agent_fork"} == USER_FACING_SESSION_TYPES
+    assert {"user", "user_fork"} == USER_FACING_SESSION_TYPES
     definitions = get_tool_registry().get_all_definitions()
     assert {rule.tool for rule in DERIVATIONS.values()} <= {tool.name for tool in definitions}
     assert all(
@@ -52,7 +53,6 @@ def test_rule_table_is_closed_over_its_own_references() -> None:
 def test_sidebar_conversations_get_every_tool() -> None:
     everything = set(get_tool_registry().get_all_tool_names())
     assert _names("user") == _names("user_fork") == everything
-    assert _names("agent_fork") == everything - {"fork_session"}
 
 
 def test_read_only_sessions_can_delegate_but_not_use_user_surfaces() -> None:
@@ -62,8 +62,6 @@ def test_read_only_sessions_can_delegate_but_not_use_user_surfaces() -> None:
     # 终端读取与停止不依赖用户界面：子 Agent 也能读、停自己的命令。
     assert {"terminal_list", "terminal_read", "terminal_stop"} <= names
     assert {"delegate_task", "session_send", "session_list", "session_read", "session_stop", "wait_messages"} <= names
-    # fork 出的是侧栏会话：只读 Session 不能 fork。
-    assert "fork_session" not in names
     assert {"read_file", "execute_terminal", "browser_navigate"} <= names
 
 
@@ -72,10 +70,10 @@ def test_unknown_session_type_is_an_assembly_defect() -> None:
         tools_for_session("mystery", [], depth=0)
 
 
-_DERIVATION_TOOLS = {"delegate_task", "fork_session"}
+_DERIVATION_TOOLS = {"delegate_task"}
 
 
-@pytest.mark.parametrize("session_type", ["user", "user_fork", "agent_fork", "delegated"])
+@pytest.mark.parametrize("session_type", ["user", "user_fork", "delegated"])
 def test_sessions_at_the_depth_limit_get_no_derivation_tools(monkeypatch, session_type: str) -> None:
     """深度到上限的 Session 创建时就拿不到派生工具；没到时按类型规则给，等待与通信工具照常保留。"""
     monkeypatch.setattr(Settings, "AGENT_MAX_DERIVATION_DEPTH", 2)
@@ -85,12 +83,25 @@ def test_sessions_at_the_depth_limit_get_no_derivation_tools(monkeypatch, sessio
     assert {"wait_messages", "read_file"} <= at_limit
 
 
-def test_agent_fork_cannot_fork_but_keeps_the_other_derivations(monkeypatch) -> None:
-    """分叉的派生限制走准入：Agent fork 少 ``fork_session``，到上限全禁，用户手动分叉不受限。"""
+def test_copied_schemas_refuse_derivation_only_at_the_depth_limit(monkeypatch) -> None:
+    """复制了 schema 的 Session 的派生限制走准入：没到上限不禁，到上限全禁；侧栏分叉没有别的禁用。"""
     monkeypatch.setattr(Settings, "AGENT_MAX_DERIVATION_DEPTH", 2)
-    assert banned_derivation_tools(SessionType.AGENT_FORK, 1) == {"fork_session"}
-    assert banned_derivation_tools(SessionType.AGENT_FORK, 2) == _DERIVATION_TOOLS
-    assert banned_derivation_tools(SessionType.USER_FORK, 0) == frozenset()
+    definitions = get_tool_registry().get_all_definitions()
+    assert banned_tools(SessionType.USER_FORK, 0, definitions) == frozenset()
+    assert banned_tools(SessionType.USER_FORK, 1, definitions) == frozenset()
+    assert banned_tools(SessionType.USER_FORK, 2, definitions) == _DERIVATION_TOOLS
+    assert _DERIVATION_TOOLS.isdisjoint(banned_tools(SessionType.DELEGATED, 1, definitions))
+    assert _DERIVATION_TOOLS <= banned_tools(SessionType.DELEGATED, 2, definitions)
+
+
+def test_copied_schemas_in_read_only_sessions_refuse_user_surface_tools() -> None:
+    """复制来源 schema 的只读 Session（带上下文的委派）留着提问、交付这类工具的声明：准入照样拒绝，
+    规则与固化时同一条。"""
+    definitions = get_tool_registry().get_all_definitions()
+    banned = banned_tools(SessionType.DELEGATED, 1, definitions)
+    user_surface = {d.name for d in definitions if d.requires_user_surface}
+    assert user_surface and user_surface <= banned
+    assert {"read_file", "delegate_task"}.isdisjoint(banned)
 
 
 def test_session_type_enum_covers_rules_and_response_schema():

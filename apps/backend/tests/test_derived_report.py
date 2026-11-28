@@ -233,6 +233,8 @@ async def test_background_work_makes_the_first_report_intermediate(derived):
     assert 'report="intermediate" status="completed"' in first
 
     _Command.gate.set()
+    # 两个会话都静止不代表父 Agent 已读到第二次汇报：汇报开出的 Run 可能还没请求模型，等它读到再断言。
+    await _until(derived.parent.id, lambda: len(derived.model.parent_reports) == 2)
     await _settle(child_id, derived.parent.id)
     assert [run.final_output for run in _runs(child_id)] == ["child result", "child done"]
     second = derived.model.parent_reports[-1]

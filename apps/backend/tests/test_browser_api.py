@@ -47,20 +47,25 @@ def test_missing_session_is_404() -> None:
     assert response.status_code == 404
 
 
-# 目的：子 Agent 的标签算在父会话页上，分叉的不算；潜在缺陷：子 Agent 在用浏览器时父会话入口不动，
-# 或分叉的标签被算进来源会话。
+# 目的：子 Agent（含带上下文的副本）的标签算在父会话页上，分叉的不算；潜在缺陷：子 Agent 在用浏览器时
+# 父会话入口不动，或分叉的标签被算进来源会话。
 def test_display_session_is_the_nearest_user_facing_owner(tmp_path: Path) -> None:
     workspace = depends.get_workspace_crud().create("ws", str(tmp_path))
     sessions = depends.get_session_crud()
     root = sessions.create(workspace.id, "root").id
     child = sessions.create(workspace.id, "child", SessionType.DELEGATED, parent_session_id=root).id
     grandchild = sessions.create(workspace.id, "grandchild", SessionType.DELEGATED, parent_session_id=child).id
-    fork = sessions.create(workspace.id, "fork", SessionType.AGENT_FORK, extra=fork_extra(root)).id
+    copy = sessions.create(
+        workspace.id, "copy", SessionType.DELEGATED, parent_session_id=root, extra=fork_extra(root)
+    ).id
+    fork = sessions.create(workspace.id, "fork", SessionType.USER_FORK, extra=fork_extra(root)).id
     client = TestClient(app, headers=TRUSTED_HEADERS)
 
     displayed = {
         name: client.get(f"/sessions/{session_id}/browser-context").json()["display_session_id"]
-        for name, session_id in {"child": child, "grandchild": grandchild, "fork": fork}.items()
+        for name, session_id in {
+            "child": child, "grandchild": grandchild, "copy": copy, "fork": fork
+        }.items()
     }
 
-    assert displayed == {"child": root, "grandchild": root, "fork": fork}
+    assert displayed == {"child": root, "grandchild": root, "copy": root, "fork": fork}

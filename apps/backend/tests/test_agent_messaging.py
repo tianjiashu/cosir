@@ -227,12 +227,13 @@ def test_target_without_first_run_inherits_its_queued_launch(env, tmp_path, monk
     ("fields", "deriver"),
     [
         ({"session_type": "delegated", "parent_session_id": 7}, 7),
-        ({"session_type": "agent_fork", "extra": fork_extra(7)}, 7),
+        # 带上下文的委派：复制来源与派生方是同一个，派生方只按所有权父认。
+        ({"session_type": "delegated", "parent_session_id": 7, "extra": fork_extra(9)}, 7),
         ({"session_type": "user_fork", "extra": fork_extra(7)}, None),
         ({"session_type": "user"}, None),
     ],
 )
-def test_deriver_is_only_the_agent_that_delegated_or_forked(fields, deriver) -> None:
+def test_deriver_is_only_the_agent_that_delegated(fields, deriver) -> None:
     assert _session(30, **fields).deriver_id() == deriver
 
 

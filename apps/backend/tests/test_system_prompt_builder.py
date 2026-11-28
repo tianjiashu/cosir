@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import get_args
 
 import pytest
+
 from app.config.constant import Constant
 from app.core.agents.agent_profile import AgentProfile, AgentProfileType
 from app.core.context import system_prompt_builder as spb
@@ -19,7 +20,7 @@ from app.core.context.prompt_sources.source import SourceContext
 from app.core.context.prompt_sources.sources import global_instructions
 from app.core.context.prompt_sources.view import PromptSourceView
 from app.core.tool.multi_agent.delegate_task import DelegateTaskTool
-from app.core.tool.multi_agent.fork_session import ForkSessionTool
+from app.core.tool.session_management.start_session import StartSessionTool
 from app.core.workflow.message_queue.session_message import MODEL_INPUT_BODIES, MessageBody
 from app.utils.path import system_cosir as paths
 from app.utils.token_estimator import TokenEstimator
@@ -186,22 +187,49 @@ def test_tool_layer_defines_untrusted_tags_once_for_any_external_content_tool():
 
 
 def test_tool_layer_states_handoff_rules_once_naming_only_present_tools():
-    """委派与分叉共用的规则有任一工具时写一次，只点名 Session 真有的工具；两个工具的描述不再各写一遍。"""
+    """委派规则有委派工具时写一次；汇报规则委派与提议共用、写一次，只点名 Session 真有的跟进工具；
+    工具描述不再各写一遍。"""
 
-    main = _tool_layer(["delegate_task", "fork_session", "wait_messages", "session_send"])
-    assert main.count("Handing work to another session (delegate_task / fork_session)") == 1
+    main = _tool_layer(["delegate_task", "start_session", "wait_messages", "session_send"])
+    assert main.count("Handing work to a child session (delegate_task)") == 1
     assert main.count("Never fabricate or predict a report") == 1
-    assert "wait for it with wait_messages" in main and "with session_send" in main
+    assert "A child you delegated to or a conversation the user started from your proposal" in main
+    assert "Wait for a delegated child with wait_messages" in main and "with session_send" in main
 
     child = _tool_layer(["delegate_task"])
-    assert "Handing work to another session (delegate_task)" in child
-    assert "fork_session" not in child
-    assert "wait_messages" not in child and "session_send" not in child
+    assert "Handing work to a child session (delegate_task)" in child
+    assert "wait_messages" not in child and "session_send" not in child and "proposal" not in child
 
-    assert "Handing work to another session" not in _tool_layer(["read_file"])
-    for tool in (DelegateTaskTool, ForkSessionTool):
+    assert "Handing work" not in _tool_layer(["read_file"])
+    assert "Never fabricate" not in _tool_layer(["read_file"])
+    # 提议开出的会话归用户：wait_messages 不等它，汇报规则不点名等待。
+    proposer = _tool_layer(["start_session", "wait_messages"])
+    assert "Handing work" not in proposer
+    assert "A conversation the user started from your proposal reports" in proposer
+    assert "wait_messages" not in proposer
+    # 汇报会开出发起方的新 Run：到达之后做什么写清楚，不让它自己越做越多。
+    assert proposer.count("Start nothing the user did not ask for.") == 1
+    for tool in (DelegateTaskTool, StartSessionTool):
         assert "Never fabricate" not in tool.description
         assert "handful of tool calls" not in tool.description
+
+
+def test_tool_layer_states_proposal_rules_only_with_start_session():
+    """提议新会话的取舍、节制、简报与提议之后写在提示词一次；工具描述只说工具做什么。没有委派时不点名委派。"""
+
+    out = _tool_layer(["start_session"])
+    assert out.count("starts or proposes a new sidebar conversation") == 1
+    assert 'initiation "user_asked" only when the user\'s own words' in out
+    assert "Propose at most three per turn" in out
+    assert "rather than only mentioning it" in out
+    assert "background carries the goal" in out
+    assert "An own_initiative proposal starts nothing" in out
+    assert "A user_asked conversation is already running" in out
+    assert "delegate_task" not in out
+    assert "delegate_task instead" in _tool_layer(["start_session", "delegate_task"])
+    assert "starts or proposes a new sidebar conversation" not in _tool_layer(["delegate_task"])
+    assert "When to use" not in StartSessionTool.description
+    assert "Propose at most" not in StartSessionTool.description
 
 
 def test_work_layer_carries_working_principles_not_tool_usage():

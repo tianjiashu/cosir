@@ -322,7 +322,7 @@ class _Actor:
 
 
 class _SessionCrud:
-    """派生树：1 是调用方，2 是它委派的子 Agent，7 是 2 委派的孙辈，8 是 2 分叉出的孙辈；5、9 与 1 无关。
+    """派生树：1 是调用方，2 是它委派的子 Agent，7 是 2 委派的孙辈，8 是 2 带上下文委派的孙辈；5、9 与 1 无关。
 
     侧栏按最近活动排在前面的顺序即插入顺序；12 是还没开始的新会话页，11 在另一个工作区。
     """
@@ -332,7 +332,7 @@ class _SessionCrud:
             1: _user_session(1),
             2: _session(2, deriver=1),
             7: _session(7, deriver=2),
-            8: _fork(8, source=2),
+            8: _context_copy(8, source=2),
             5: _user_session(5),
             9: _session(9, deriver=5),
             12: _user_session(12, started=False),
@@ -348,11 +348,6 @@ class _SessionCrud:
             for s in self.sessions.values()
             if s.session_type == SessionType.DELEGATED and s.parent_session_id == session_id
         ]
-
-    def list_by_workspace_and_type(
-        self, _workspace_id: int, session_type: SessionType
-    ) -> list[SessionRecord]:
-        return [s for s in self.sessions.values() if s.session_type == session_type]
 
     def list_by_workspace(self, workspace_id: int) -> list[SessionRecord]:
         return [
@@ -373,19 +368,21 @@ def _user_session(session_id: int, *, started: bool = True) -> SessionRecord:
     )
 
 
-def _fork(session_id: int, *, source: int) -> SessionRecord:
+def _context_copy(session_id: int, *, source: int) -> SessionRecord:
+    """带上下文的委派：复制来源与所有权父都是发起方，派生树只按所有权父认。"""
     return SessionRecord(
         id=session_id,
         workspace_id=1,
-        title="分叉",
+        title="副本",
         created_at=_START,
         updated_at=_START,
-        session_type=SessionType.AGENT_FORK,
+        session_type=SessionType.DELEGATED,
+        parent_session_id=source,
         extra=SessionExtra(
+            deriving_call_id="call-copy",
             fork=SessionFork(
                 source_session_id=source,
                 source_title="子",
-                tree_parent_session_id=None,
                 initial_launch=SessionForkLaunch(
                     agent_id=None, model_config_id=None, reasoning_effort=None
                 ),
@@ -422,7 +419,7 @@ def _stop(monkeypatch, target_id: int, run: RunRecord | None, *, caller: int = 1
     return SessionStopTool().execute(target_id, execution_context=_context(caller)), actor
 
 
-def test_derivation_tree_is_preorder_and_follows_forks() -> None:
+def test_derivation_tree_is_preorder_and_covers_context_copies() -> None:
     service = _tree_service()
 
     assert [s.id for s in service.list_derivation_tree(1)] == [2, 7, 8]
@@ -508,7 +505,7 @@ def test_list_shows_the_tree_then_the_other_conversations(monkeypatch) -> None:
         "  #7(derived_by=2) [read]",
         "  #8(derived_by=2) [read]",
     ]
-    # 第二段：自己、树里已列的分叉 8、新会话页 12、别的工作区的 11 与子 Agent 9 都不在。
+    # 第二段：自己、树里已列的副本 8、新会话页 12、别的工作区的 11 与子 Agent 9 都不在。
     assert lines[4] == ""
     assert lines[5].startswith("Other conversations in this workspace")
     assert lines[6:] == ["#5(derived_by=None) [read]"]

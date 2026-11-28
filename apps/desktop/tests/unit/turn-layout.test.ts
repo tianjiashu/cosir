@@ -252,3 +252,29 @@ describe("活动段汇总的产出", () => {
     expect(two.group.summary.diff).toEqual({ insertions: 0, deletions: 0 });
   });
 });
+
+describe("另开会话卡（start_session）", () => {
+  const proposal = (id: string, overrides: Partial<TransportToolCallPart> = {}) => toolCallPart(id, "start_session", {
+    presentation: "quiet", status: "completed",
+    display_data: { kind: "session-proposal", title: `会话 ${id}`, message: "做这件事", context: "fork", initiation: "own_initiative" },
+    ...overrides,
+  });
+
+  // 目的：同一回合的提议合成一张卡、调用行静默；潜在缺陷：卡片随过程收起，或每次调用各出一张。
+  it("同一回合的提议按顺序收进一张卡，调用行不进过程；失败的调用留在过程里、不成行", () => {
+    const failed = proposal("bad", { status: "failed", display_data: null, error: "未能开出" });
+    const parts: TransportMessagePart[] = [proposal("a"), call("r"), proposal("b"), failed, { type: "text", text: "说完了", status: "completed", finalReply: true }];
+    const layout = projectTurn(parts, "settled", outcome("completed"));
+    expect(layout.proposals.map((entry) => entry.part.toolCallId)).toEqual(["a", "b"]);
+    const calls = layout.blocks.flatMap((block) => block.kind === "activity" ? block.calls.map((item) => item.part.toolCallId) : []);
+    expect(calls).toEqual(["r", "bad"]);
+  });
+
+  // 目的：运行中就能处理提议；潜在缺陷：照搬下一步建议、只在落定后出现。
+  it("运行中也有卡；canonical part 不变时沿用上一版的条目", () => {
+    const parts: TransportMessagePart[] = [proposal("a")];
+    const running = projectTurn(parts, "running", null);
+    expect(running.proposals).toHaveLength(1);
+    expect(projectTurn(parts, "running", null, running).proposals).toBe(running.proposals);
+  });
+});

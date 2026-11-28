@@ -24,7 +24,7 @@ describe("toolHeading", () => {
     expect(toolHeading("execute_terminal", { command: `npm run ${"x".repeat(80)}` }).target).toHaveLength(61);
     expect(toolHeading("delegate_task", { agent_name: "安全审查员", child_agent_id: "reviewer" }))
       .toMatchObject({ title: "委派任务", target: "安全审查员" });
-    expect(toolHeading("fork_session", { title: "换个思路" })).toMatchObject({ title: "分叉会话", target: "换个思路" });
+    expect(toolHeading("start_session", { title: "换个思路", message: "x", context: "fresh" })).toMatchObject({ title: "另开会话", target: "换个思路" });
     expect(toolHeading("read_file", { path: "app/main.py" })).toEqual({ title: "读取文件", target: "app/main.py", targetIsPath: true });
     expect(toolHeading("execute_terminal", { command: "ls" }).targetIsPath).toBe(false);
   });

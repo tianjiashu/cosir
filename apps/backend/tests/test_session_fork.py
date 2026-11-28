@@ -5,6 +5,10 @@ import threading
 from contextlib import contextmanager
 
 import pytest
+from fastapi import HTTPException
+from pydantic import ValidationError
+from sqlalchemy import update
+
 from app.api.schemas import ForkSessionRequest
 from app.api.sessions_api import fork_session
 from app.assistant_transport.projection.snapshot_rebuild import (
@@ -27,14 +31,14 @@ from app.models.message_context.message_metadata.user_message_metadata import (
     UserInputPresentation,
     UserMessageMetadata,
 )
+from app.models.session.session_extra import SessionExtra
+from app.models.session.session_kind import SessionType
+from app.service.session.fork_source import _NOT_INHERITED_CONTENT as NOT_INHERITED_CONTENT
 from app.service.session.fork_source import ForkSource
 from app.service.session.session_service import SessionService
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
 from app.session_runtime.workspace_operation_registry import workspace_operations
 from app.storage.model.session_model import SessionModel
-from fastapi import HTTPException
-from pydantic import ValidationError
-from sqlalchemy import update
 
 # 分叉前 Agent 已看到的一份工作区规则（系统行上的初始基准）。
 _SEEN = PromptSourceEntry(fingerprint="fp", text="rules")
@@ -196,16 +200,23 @@ def call(store, run, call_id="fork-call"):
                 {
                     "id": call_id,
                     "type": "function",
-                    "function": {"name": "fork_session", "arguments": "{}"},
+                    "function": {"name": "delegate_task", "arguments": "{}"},
                 }
             ],
         },
     )
 
 
-def agent_fork(store, run, call_id="fork-call"):
-    return store.service.fork_for_agent(
-        store.session.id, run_id=run.id, tool_call_id=call_id, title="Child", derivation_depth=1
+def agent_copy(store, run, call_id="fork-call", **kwargs):
+    """带上下文的委派：Agent 发起的复制，建出只读的委派会话。"""
+    return store.service.delegate_with_context(
+        store.session.id,
+        run_id=run.id,
+        tool_call_id=call_id,
+        title=kwargs.pop("title", "Child"),
+        derivation_depth=kwargs.pop("derivation_depth", 1),
+        terminal_permission_mode="request_approval",
+        **kwargs,
     )
 
 
@@ -224,6 +235,8 @@ def test_manual_fork_keeps_the_reply_without_executable_runs(fork_store, status)
     state = snapshot(s, child)
     assert state["activity"] is None and len(state["messages"]) == 2
     assert all(m["inherited"] for m in state["messages"])
+    # 头部「截至所选回复」按切法投影，不按会话类型（提议开出的分叉也是 user_fork）。
+    assert state["fork"]["cut"] == "reply"
 
 
 @pytest.mark.parametrize("status", ["completed", "failed", "cancelled"])
@@ -321,44 +334,63 @@ def test_fork_starts_from_the_launch_of_the_replys_run(fork_store):
     assert child.extra.fork.initial_launch.agent_id == "reply-agent"
 
 
-def test_agent_forks_from_the_previous_reply_excluding_the_current_turn(fork_store):
+def _contents(store, session_id) -> list[str | None]:
+    return [r.message.get("content") for r in store.contexts.get(session_id)]
+
+
+def test_agent_copies_up_to_the_deriving_call_including_the_current_turn(fork_store):
+    """当前回合到发起调用为止都进分支；发起调用补上「未继承」结果，分支的工具协议完整。"""
     s = fork_store
     earlier = append_run(s, "completed")
     run = append_run(s, "running")
     call(s, run)
-    child = agent_fork(s, run)
-    assert [r.message.get("content") for r in s.contexts.get(child.id)] == [
+    child = agent_copy(s, run)
+    assert _contents(s, child.id) == [
         "固定系统指令",
         f"input-{earlier.id}",
         f"reply-{earlier.id}",
+        f"input-{run.id}",
+        f"reply-{run.id}",
+        "",
+        NOT_INHERITED_CONTENT,
     ]
+    assert s.contexts.get(child.id)[-1].message["tool_call_id"] == "fork-call"
     assert snapshot(s, child)["messages"] == []
+    assert snapshot(s, child)["fork"]["cut"] == "call"
     assert all(not r.project_to_transport for r in s.contexts.get(child.id))
     assert s.runs.list_by_session(child.id) == []
 
 
-def test_fork_carries_the_writable_root_and_manual_forks_inherit_it(fork_store):
-    """可写根随上下文继承：Agent 分叉写入收窄后的值，从它手动分叉出的会话原样带上。"""
+def test_fork_carries_the_writable_root_and_later_copies_inherit_it(fork_store):
+    """可写根随上下文继承：带上下文的委派写入收窄后的值，从它再复制出的委派不收窄时原样带上；侧栏会话
+    不会带可写根。"""
     s = fork_store
-    earlier = append_run(s, "completed")
+    append_run(s, "completed")
     run = append_run(s, "running")
     call(s, run)
-    child = s.service.fork_for_agent(
-        s.session.id,
-        run_id=run.id,
-        tool_call_id="fork-call",
-        title="Child",
-        derivation_depth=1,
-        narrowed_root="pkg",
-    )
+    child = agent_copy(s, run, narrowed_root="pkg")
     assert child.extra.writable_root == "pkg"
-    grandchild = s.service._fork_at_turn(child.id, turn_of_input(s, earlier.input_id))
+    source = s.session
+    s.session = child
+    child_run = s.runs.create(child.id, status="running")
+    call(s, child_run, "copy-again")
+    grandchild = agent_copy(s, child_run, "copy-again", derivation_depth=2)
     assert grandchild.extra.writable_root == "pkg"
-    assert agent_fork(s, run, "fork-call").extra.writable_root is None
+    s.session = source
+    assert agent_copy(s, run, "fork-call").extra.writable_root is None
+
+    # 侧栏会话恒为整个工作区：只有委派收窄，侧栏会话只从侧栏会话复制，所以读取边界拒绝带可写根的侧栏会话。
+    sidebar_fork = child.extra.model_copy(update={"deriving_call_id": None})
+    for session_type, extra in (
+        (SessionType.USER, SessionExtra(writable_root="pkg")),
+        (SessionType.USER_FORK, sidebar_fork),
+    ):
+        with pytest.raises(ValueError, match="writable root"):
+            extra.validate_session_type(session_type)
 
 
-def test_agent_fork_publishes_the_catalog_change_after_commit(fork_store, monkeypatch):
-    """Agent 分叉在父 Run 运行中建出，侧栏只能经目录失效推送得知。"""
+def test_agent_copy_publishes_the_catalog_change_after_commit(fork_store, monkeypatch):
+    """Agent 发起的复制在父 Run 运行中建出，只能经目录失效推送得知（委派不进侧栏，由推送那一侧过滤）。"""
     from app.service import depends
 
     published = []
@@ -369,12 +401,12 @@ def test_agent_fork_publishes_the_catalog_change_after_commit(fork_store, monkey
     s = fork_store
     run = append_run(s, "running")
     call(s, run)
-    child = agent_fork(s, run)
+    child = agent_copy(s, run)
     assert published == [(child.workspace_id, child.session_type)]
 
 
-def test_agent_in_a_run_without_input_keeps_the_previous_reply(fork_store):
-    """没有输入的回合从 Run 开头算起：上一条回复已经结束，不能跟着更早的输入一起丢掉。"""
+def test_agent_in_a_run_without_input_keeps_the_previous_reply_and_the_current_turn(fork_store):
+    """没有输入的回合：上一条回复与这一回合到发起调用为止都在。"""
     s = fork_store
     previous = append_run(s, "completed")
     run = s.runs.create(s.session.id, status="running")
@@ -387,48 +419,71 @@ def test_agent_in_a_run_without_input_keeps_the_previous_reply(fork_store):
     )
     append(s, run, {"role": "assistant", "content": "current turn"})
     call(s, run)
-    child = agent_fork(s, run)
-    assert [r.message.get("content") for r in s.contexts.get(child.id)][-2:] == [
+    child = agent_copy(s, run)
+    assert _contents(s, child.id)[-6:] == [
         f"input-{previous.id}",
         f"reply-{previous.id}",
+        "<background_result>",
+        "current turn",
+        "",
+        NOT_INHERITED_CONTENT,
     ]
 
 
-def test_agent_fork_excludes_the_whole_turn_a_letter_arrived_in(fork_store):
-    """途中来信不开回合：切点仍在用户这一轮的消息之前，和手动分叉同一条规则。"""
+def test_agent_copy_keeps_a_letter_that_arrived_before_the_call(fork_store):
+    """途中来信在发起调用之前并入：分支和发起方一样读到过它。"""
     s = fork_store
-    earlier = append_run(s, "completed")
     run = append_run(s, "running")
     input_message(s, run, "letter on the way", "agent_message")
     call(s, run)
-    child = agent_fork(s, run)
-    assert [r.message.get("content") for r in s.contexts.get(child.id)] == [
-        "固定系统指令",
-        f"input-{earlier.id}",
-        f"reply-{earlier.id}",
-    ]
+    child = agent_copy(s, run)
+    assert _contents(s, child.id)[-3:] == ["letter on the way", "", NOT_INHERITED_CONTENT]
+
+
+def test_forks_from_one_batch_share_a_byte_identical_prefix(fork_store):
+    """同一条消息里的几次派生：每个分支里这条消息的全部调用都是同一段「未继承」结果，前缀逐字节相同，
+    能共用提示词缓存；各分支只在随后的身份通知上不同。"""
+    s = fork_store
+    run = append_run(s, "running")
+    append(
+        s,
+        run,
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {"id": cid, "type": "function", "function": {"name": "delegate_task", "arguments": "{}"}}
+                for cid in ("fork-a", "fork-b")
+            ],
+        },
+    )
+    a, b = agent_copy(s, run, "fork-a"), agent_copy(s, run, "fork-b")
+    prefix_a = [r.message for r in s.contexts.get(a.id)]
+    assert prefix_a == [r.message for r in s.contexts.get(b.id)]
+    assert [m.get("tool_call_id") for m in prefix_a[-2:]] == ["fork-a", "fork-b"]
+    assert {m["content"] for m in prefix_a[-2:]} == {NOT_INHERITED_CONTENT}
 
 
 @pytest.mark.parametrize("depth", [1, 2])
-def test_agent_fork_keeps_the_source_tools_at_any_depth(fork_store, monkeypatch, depth):
+def test_agent_copy_keeps_the_source_tools_at_any_depth(fork_store, monkeypatch, depth):
     """工具列表是请求前缀的一部分：到深度上限也不改，派生限制交给运行期准入。"""
     s = fork_store
-    tools = [{"name": "read_file"}, {"name": "fork_session"}, {"name": "delegate_task"}]
+    # 需要用户界面的工具（提议会话）与派生工具都留在副本的 schema 里，由准入拒绝。
+    tools = [{"name": "read_file"}, {"name": "start_session"}, {"name": "delegate_task"}]
     with s.factory() as db:
         db.execute(
             update(SessionModel)
             .where(SessionModel.id == s.session.id)
-            .values(tool_surface={"schemas": tools, "deferred": ["fork_session"]})
+            .values(tool_surface={"schemas": tools, "deferred": ["start_session"]})
         )
         db.commit()
     monkeypatch.setattr(Settings, "AGENT_MAX_DERIVATION_DEPTH", 2)
     run = append_run(s, "running")
     call(s, run)
-    child = s.service.fork_for_agent(
-        s.session.id, run_id=run.id, tool_call_id="fork-call", title="Child", derivation_depth=depth
-    )
+    child = agent_copy(s, run, derivation_depth=depth)
+    assert child.derivation_depth == depth
     assert child.tool_surface.schemas == tools
-    assert child.tool_surface.deferred == ["fork_session"]
+    assert child.tool_surface.deferred == ["start_session"]
 
 
 def test_manual_fork_cuts_after_the_whole_reply_a_letter_arrived_in(fork_store):
@@ -442,13 +497,19 @@ def test_manual_fork_cuts_after_the_whole_reply_a_letter_arrived_in(fork_store):
     assert contents[-1] == "reply after letter" and f"input-{later.id}" not in contents
 
 
-def test_agent_on_the_first_turn_forks_to_system_only(fork_store):
+def test_agent_on_the_first_turn_forks_the_first_turn_up_to_the_call(fork_store):
     s = fork_store
     run = append_run(s, "running")
     call(s, run)
-    child = agent_fork(s, run)
+    child = agent_copy(s, run)
     rows = s.contexts.get(child.id)
-    assert [r.message.get("content") for r in rows] == ["固定系统指令"]
+    assert [r.message.get("content") for r in rows] == [
+        "固定系统指令",
+        f"input-{run.id}",
+        f"reply-{run.id}",
+        "",
+        NOT_INHERITED_CONTENT,
+    ]
     # 分叉继承 Agent 已看到的配置基准：系统行原样复制，指纹随之过来。
     assert rows[0].metadata == SystemMessageMetadata(
         prompt_sources={"workspace_instructions": {"AGENTS.md": _SEEN}}
@@ -461,41 +522,25 @@ def test_agent_in_a_branch_inherits_the_branch_history(fork_store):
     s.session = fork(s, earlier.input_id)
     run = s.runs.create(s.session.id, status="running")
     call(s, run)
-    child = agent_fork(s, run)
+    child = agent_copy(s, run)
     assert f"reply-{earlier.id}" in [r.message.get("content") for r in s.contexts.get(child.id)]
 
 
-def test_manual_fork_of_agent_restores_hidden_history_and_keeps_internal_flags(fork_store):
+def test_a_context_copy_cannot_be_forked_by_the_user(fork_store):
+    """带上下文的委派是只读会话，不能再手动分叉成侧栏会话（身份与能力会对不上）。"""
+    from app.models.session.session_fork_errors import SessionForkConflictError
+
     s = fork_store
-    earlier = append_run(s, "completed")
-    append(
-        s,
-        earlier,
-        {"role": "user", "content": "internal fact"},
-        metadata=UserMessageMetadata(kind="notice", notices=[]),
-        project=False,
-    )
     run = append_run(s, "running")
     call(s, run)
-    child = agent_fork(s, run)
+    child = agent_copy(s, run)
     s.session = child
     local = s.runs.create(child.id, status="completed")
     assignment = input_message(s, local, "child assignment", "agent_message")
     append(s, local, {"role": "assistant", "content": "child reply"})
-    manual = fork(s, assignment)
-    state = snapshot(s, manual)
-    assert [m["parts"][0]["text"] for m in state["messages"]] == [
-        f"input-{earlier.id}",
-        f"reply-{earlier.id}",
-        "child assignment",
-        "child reply",
-    ]
-    assert any(
-        r.message.get("content") == "internal fact" and not r.project_to_transport
-        for r in s.contexts.get(manual.id)
-    )
-    assert s.context_service.latest_user_input(manual.id) is None
-    assert manual.current_run_id is None
+    with pytest.raises(SessionForkConflictError) as raised:
+        fork(s, assignment)
+    assert raised.value.code == "FORK_SOURCE_UNSUPPORTED" and not raised.value.retryable
 
 
 def test_prefix_repairs_missing_tool_result_without_later_output(fork_store):
@@ -760,22 +805,17 @@ def test_runtime_controls_ignore_inherited_tool_and_scopes_pair_reused_ids(fork_
     assert entries[plans[1].slots[0].tool_index].message["content"] == "local result"
 
 
-def test_interrupted_output_survives_hidden_fork_and_manual_refork(fork_store):
+def test_interrupted_output_survives_a_hidden_context_copy(fork_store):
     s = fork_store
     earlier = append_run(s, "cancelled")
     append(s, earlier, {"role": "assistant", "content": "PARTIAL_OUTPUT"}, include=False)
     current = append_run(s, "running")
     call(s, current)
-    child = agent_fork(s, current)
+    child = agent_copy(s, current)
     copied = s.contexts.get(child.id, include_in_context=False)
     partial = next(r for r in copied if r.message.get("content") == "PARTIAL_OUTPUT")
     assert partial.retained and not partial.include_in_context and not partial.project_to_transport
-    s.session = child
-    local = s.runs.create(child.id, status="completed")
-    anchor = input_message(s, local, "new assignment", "agent_message")
-    manual = fork(s, anchor)
-    assert "PARTIAL_OUTPUT" in str(snapshot(s, manual)["messages"])
-    assert "PARTIAL_OUTPUT" not in str([r.message for r in s.contexts.get(manual.id)])
+    assert "PARTIAL_OUTPUT" not in str([r.message for r in s.contexts.get(child.id)])
 
 
 def _expired_question(s, run, call_id="ask"):
@@ -850,16 +890,16 @@ def test_question_expired_in_place_with_its_notice_after_the_cut_is_not_inherite
     assert "awaiting the user's decision" not in body and "not inherited" in body
 
 
-def test_manual_fork_of_an_agent_fork_restates_identity(fork_store):
-    """交接通知说的是来源自己的身份与汇报关系（「你是 B，结果汇报给 A」），手动分叉复制到它时，分支的身份
-    通知要声明它不再适用。"""
+def test_manual_fork_of_a_conversation_with_a_handover_restates_identity(fork_store):
+    """交接通知说的是来源自己的身份（提议开出的分叉：「你是 B，从 A 的提议开出」），手动分叉复制到它时，
+    分支的身份通知要声明它不再适用。"""
     from app.models.message_context.message_metadata.user_message_metadata import NoticeEntry
     from app.service import depends
 
     s = fork_store
-    run = append_run(s, "running")
-    call(s, run)
-    child = agent_fork(s, run)
+    run = append_run(s, "completed")
+    # 来源是一个历史里带交接通知的侧栏分叉（下面直接写入那条通知行）。
+    child = fork(s, run.input_id)
     s.session = child
     local = s.runs.create(child.id, status="completed")
     append(
@@ -909,9 +949,9 @@ def test_plain_manual_fork_is_told_its_own_id_and_scratch_dir(fork_store):
     assert str(session_scratch_dir(s.session.id)) + ";" not in message.body.content
 
 
-def test_agent_fork_is_written_with_its_handover_in_the_same_transaction(fork_store):
-    """Agent 分叉的身份声明归分叉层：分支一建好，队列里就有交接通知（身份、汇报对象、自己的临时目录），排在
-    任务说明之前；收窄了可写根时附上范围。与分支同一事务写入，不会留下不知道自己是谁的分支。"""
+def test_agent_copy_is_written_with_its_handover_in_the_same_transaction(fork_store):
+    """带上下文的委派的身份声明归分叉层：副本一建好，队列里就有交接通知（身份、派生方、自己的临时目录），排在
+    任务说明之前；收窄了可写根时附上范围。与副本同一事务写入，不会留下不知道自己是谁的副本。"""
     from app.service import depends
     from app.utils.path.system_cosir import session_scratch_dir
 
@@ -919,22 +959,20 @@ def test_agent_fork_is_written_with_its_handover_in_the_same_transaction(fork_st
     run = append_run(s, "running")
     call(s, run)
 
-    child = agent_fork(s, run)
+    child = agent_copy(s, run)
 
     [message] = depends.get_session_message_queue().pending_nowait(child.id)
     assert message.body.notice_kind == "fork_handover"
-    assert f"You are session {child.id}, a fork of session {s.session.id}" in message.body.content
+    assert (
+        f"You are session {child.id}, a background child that session {s.session.id} delegated"
+        in message.body.content
+    )
+    # 复制来的系统提示词面向用户：交接通知更正为没人在这里对话、需要用户的工具会被拒绝。
+    assert "the user does not see this conversation" in message.body.content
     assert "writable root" not in message.body.content
     assert f"Your scratch directory is {session_scratch_dir(child.id)};" in message.body.content
 
     call(s, run, "fork-narrowed")
-    narrowed = s.service.fork_for_agent(
-        s.session.id,
-        run_id=run.id,
-        tool_call_id="fork-narrowed",
-        title="Narrow",
-        derivation_depth=1,
-        narrowed_root="pkg/web",
-    )
+    narrowed = agent_copy(s, run, "fork-narrowed", title="Narrow", narrowed_root="pkg/web")
     [message] = depends.get_session_message_queue().pending_nowait(narrowed.id)
     assert "Your writable root is pkg/web" in message.body.content

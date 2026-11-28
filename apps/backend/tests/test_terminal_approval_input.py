@@ -250,12 +250,12 @@ async def test_parent_input_stops_only_drives_with_displayed_pending_approval(ha
     fork = h.store.sessions.create(
         h.store.workspace.id,
         "separate fork",
-        session_type=SessionType.AGENT_FORK,
+        session_type=SessionType.USER_FORK,
         extra=SessionExtra(
+            tree_parent_session_id=h.id,
             fork=SessionFork(
                 source_session_id=h.id,
                 source_title="source",
-                tree_parent_session_id=h.id,
                 initial_launch=SessionForkLaunch(
                     agent_id="main_agent", model_config_id="test/m1", reasoning_effort=None
                 ),

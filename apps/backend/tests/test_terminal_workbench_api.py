@@ -96,7 +96,7 @@ def test_list_shells_and_active_count(client: TestClient, terminals: _FakeTermin
     assert client.get("/terminal/sessions/active-count").json() == {"count": 3}
 
 
-@pytest.mark.parametrize("session_type", ["user", "user_fork", "agent_fork"])
+@pytest.mark.parametrize("session_type", ["user", "user_fork"])
 def test_user_creates_session_for_sidebar_session(
     client: TestClient, terminals: _FakeTerminals, workspace: Any, session_type: str
 ) -> None:

@@ -4,6 +4,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
+from sqlalchemy import func, select
+
 from app.api.sessions_api import delete_session as delete_session_endpoint
 from app.api.workspaces_api import delete_workspace as delete_workspace_endpoint
 from app.models.errors.deletion_errors import DeletionBusyError
@@ -28,8 +31,6 @@ from app.storage.model.session_model import SessionModel
 from app.storage.model.workspace_model import WorkspaceModel
 from app.storage.store_engines import init_storage, main_db_factory
 from app.utils.path import system_cosir as paths
-from fastapi import HTTPException
-from sqlalchemy import func, select
 from tests.command_job_fakes import FakeCommandJob
 from tests.session_extra_fixtures import fork_extra
 
@@ -345,7 +346,7 @@ async def test_delete_session_tree_stops_until_the_tree_stops_growing(
     # 这里的 Session id 没有记录：删除后通知派生方的读取另有用例覆盖。
     monkeypatch.setattr(service, "_active_derived", lambda _session_ids: [])
     monkeypatch.setattr(
-        service, "delete_session", lambda session_id, _fork_ids: deleted.append(session_id)
+        service, "delete_session", lambda session_id, _child_ids: deleted.append(session_id)
     )
 
     await service.delete_session_tree(1)
@@ -365,7 +366,7 @@ async def test_failed_session_deletion_restarts_the_stopped_actors(
     monkeypatch.setattr(service, "collect_session_tree_ids", lambda _session_id: {1, 2})
     monkeypatch.setattr(service, "_active_derived", lambda _session_ids: [])
 
-    def fail(_session_id: int, _fork_ids: frozenset[int]) -> None:
+    def fail(_session_id: int, _child_ids: frozenset[int]) -> None:
         raise error
 
     monkeypatch.setattr(service, "delete_session", fail)
@@ -425,14 +426,14 @@ def _fork(workspace_id: int, source_id: int) -> int:
             workspace_id,
             f"fork of {source_id}",
             session_type="user_fork",
-            extra=fork_extra(source_id),
+            extra=fork_extra(source_id, tree_parent=source_id),
         )
         .id
     )
 
 
 def _fork_source(session_id: int) -> object:
-    return get_session_crud().get(session_id).extra.fork.tree_parent_session_id
+    return get_session_crud().get(session_id).extra.tree_parent_session_id
 
 
 def test_deleting_a_fork_reparents_its_forks_to_its_source(storage, tmp_path) -> None:
@@ -494,8 +495,9 @@ def test_committed_deletion_closes_session_terminals(
 ):
     from functools import lru_cache
 
-    from app.service import depends
     from terminal_test_support import active_session_ids, make_service
+
+    from app.service import depends
 
     workspace = get_workspace_crud().create("terminal", str(tmp_path))
     session = get_session_crud().create(workspace.id, "owner")
@@ -516,8 +518,9 @@ def test_committed_deletion_closes_session_terminals(
 def test_failed_session_deletion_does_not_close_or_fence_terminal(storage, tmp_path, monkeypatch):
     from functools import lru_cache
 
-    from app.service import depends
     from terminal_test_support import make_service
+
+    from app.service import depends
 
     workspace = get_workspace_crud().create("terminal", str(tmp_path))
     session = get_session_crud().create(workspace.id, "owner")
@@ -551,9 +554,9 @@ def test_fork_descendants_include_forks_of_forks_only(storage, tmp_path) -> None
     other = get_session_crud().create(workspace.id, "other").id
     _fork(workspace.id, other)
 
-    assert get_session_service().collect_fork_descendant_ids(a) == {b, c, d}
-    assert get_session_service().collect_fork_descendant_ids(b) == {c}
-    assert get_session_service().collect_fork_descendant_ids(c) == frozenset()
+    assert get_session_service().collect_tree_descendant_ids(a) == {b, c, d}
+    assert get_session_service().collect_tree_descendant_ids(b) == {c}
+    assert get_session_service().collect_tree_descendant_ids(c) == frozenset()
 
 
 def test_deleting_with_forks_removes_fork_trees_and_their_children(storage, tmp_path) -> None:
@@ -571,7 +574,7 @@ def test_deleting_with_forks_removes_fork_trees_and_their_children(storage, tmp_
     kept = _fork(workspace.id, other)
     service = get_session_service()
 
-    deleted = service.delete_session(a, service.collect_fork_descendant_ids(a))
+    deleted = service.delete_session(a, service.collect_tree_descendant_ids(a))
 
     assert deleted == {a, b, c, child}
     for session_id in deleted:
@@ -594,7 +597,7 @@ async def test_delete_session_tree_with_forks_stops_every_fork_tree_first(
         .id
     )
 
-    deleted = await get_session_service().delete_session_tree(a, with_forks=True)
+    deleted = await get_session_service().delete_session_tree(a, with_children=True)
 
     assert actor_log.stopped == [{a, b, child}]
     assert deleted == {a, b, child}

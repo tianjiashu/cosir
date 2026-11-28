@@ -124,6 +124,9 @@ def test_cold_state_rebuild_reads_only_session_runs_and_context() -> None:
     ]
 
     class CanonicalSources:
+        def list_started_by(self, _proposer_id: int) -> list[SessionRecord]:
+            return []
+
         def get(
             self, session_id: int, include_in_context: bool = True
         ) -> SessionRecord | list[SessionContextRecord]:
@@ -184,6 +187,9 @@ def test_cold_state_rebuild_ignores_session_system_prompt() -> None:
     ]
 
     class CanonicalSources:
+        def list_started_by(self, _proposer_id: int) -> list[SessionRecord]:
+            return []
+
         def get(
             self, _session_id: int, include_in_context: bool = True
         ) -> SessionRecord | list[SessionContextRecord]:
@@ -221,6 +227,9 @@ def test_state_snapshot_is_lazily_rebuilt_once_per_session_runtime_space() -> No
     reads = {"session": 0, "runs": 0, "context": 0}
 
     class CanonicalSources:
+        def list_started_by(self, _proposer_id: int) -> list[SessionRecord]:
+            return []
+
         def get(
             self, _session_id: int, include_in_context: bool = True
         ) -> SessionRecord | list[SessionContextRecord]:
@@ -267,6 +276,9 @@ def test_memory_state_is_not_written_to_persistence_and_rebuilds_after_restart()
     ]
 
     class CanonicalSources:
+        def list_started_by(self, _proposer_id: int) -> list[SessionRecord]:
+            return []
+
         def get(
             self, _session_id: int, include_in_context: bool = True
         ) -> SessionRecord | list[SessionContextRecord]:
@@ -329,6 +341,9 @@ def test_get_state_returns_preinstalled_snapshot_without_rebuild() -> None:
     ]
 
     class CanonicalSources:
+        def list_started_by(self, _proposer_id: int) -> list[SessionRecord]:
+            return []
+
         def get(
             self, _session_id: int, include_in_context: bool = True
         ) -> SessionRecord | list[SessionContextRecord]:
@@ -444,6 +459,9 @@ async def test_cold_sse_first_frame_uses_canonical_rebuild() -> None:
     session_runtime_spaces.close()
 
     class CanonicalSources:
+        def list_started_by(self, _proposer_id: int) -> list[SessionRecord]:
+            return []
+
         def get(
             self, _session_id: int, include_in_context: bool = True
         ) -> SessionRecord | list[SessionContextRecord]:
@@ -504,6 +522,9 @@ class _RunSources:
 
     def list_by_session(self, _session_id: int) -> list[RunRecord]:
         return [self.run]
+
+    def list_started_by(self, _proposer_id: int) -> list[SessionRecord]:
+        return []
 
 
 @pytest.mark.asyncio

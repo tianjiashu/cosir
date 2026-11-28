@@ -6,7 +6,7 @@ const seedState = (request: APIRequestContext, sessionId: number, state: Transpo
 import { activity, assistantMessage, outcome, toolCallPart, transportState, userMessage } from "../unit/transport-fixtures";
 import type { TransportMessagePart, TransportOutcome } from "../../lib/assistant/contract";
 const text = (value: string, finalReply = false): TransportMessagePart => ({ type: "text", text: value, finalReply });
-const call = (id: string, standalone = false) => toolCallPart(id, standalone ? "fork_session" : "read_file", { presentation: standalone ? "standalone" : "activity", status: "completed" });
+const call = (id: string, standalone = false) => toolCallPart(id, standalone ? "delegate_task" : "read_file", { presentation: standalone ? "standalone" : "activity", status: "completed" });
 const state = (parts: TransportMessagePart[], end: TransportOutcome | null = null) => transportState({
   messages: [userMessage("u", 1, "时间线验收"), assistantMessage("a", 1, parts, end)],
   activity: activity(1, end?.status ?? "running", { endReason: end?.endReason ?? null, startedAt: new Date(Date.now() - 8000).toISOString() }),

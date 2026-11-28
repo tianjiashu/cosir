@@ -189,14 +189,15 @@ describe("CallRow kind 视图", () => {
     expect(done).not.toContain("exit 0");
   });
 
-  const fork = (overrides: Partial<ToolArtifact> = {}, props: { interactive?: boolean } = {}) => renderToStaticMarkup(
+  // 查看派生会话进度的行：有「打开」、有展开体，子会话在跑时有停止，覆盖后台与只读两种裁剪。
+  const sessionRead = (overrides: Partial<ToolArtifact> = {}, props: { interactive?: boolean } = {}) => renderToStaticMarkup(
     <MemoryRouter>
       <CallRow
         sessionId={7}
-        toolCallId="call-fork"
-        toolName="fork_session"
-        args={{ title: "前端部分", message: "只做前端" }}
-        artifact={artifact({ display_data: { kind: "fork-session-result", title: "前端部分", child_session_id: 41 }, ...overrides })}
+        toolCallId="call-read"
+        toolName="session_read"
+        args={{ session_id: 41 }}
+        artifact={artifact({ display_data: { kind: "agent-session-result", operation: "read", session_id: 41, agent_name: "前端部分", final_output: "做完了", end_reason: null }, ...overrides })}
         {...props}
       />
     </MemoryRouter>,
@@ -228,25 +229,25 @@ describe("CallRow kind 视图", () => {
 
   it("工具自身取消时不再叠子会话状态", () => {
     sessionStatuses.set(41, "cancelled");
-    const html = fork({ backendStatus: "cancelled", error: "已取消" });
+    const html = sessionRead({ backendStatus: "cancelled", error: "已取消" });
     expect(html).toContain("已取消");
     expect(html).not.toContain("已停止");
   });
 
-  it("后台分叉在时间线只留一行：点行定位看板，没有打开、停止与展开", () => {
+  it("后台调用在时间线只留一行：点行定位看板，没有打开、停止与展开", () => {
     sessionStatuses.set(41, "running");
-    const html = fork({ backendStatus: "pending", background: true });
+    const html = sessionRead({ backendStatus: "pending", background: true });
     expect(html).toContain("在后台任务中查看：");
     expect(html).toMatch(/<button[^>]*data-slot="call-row"/);
     expect(html).not.toContain("aria-expanded");
-    expect(html).not.toContain("打开分叉会话");
-    expect(html).not.toContain("停止分叉会话");
+    expect(html).not.toContain("打开会话");
+    expect(html).not.toContain("停止会话");
   });
 
-  it("只读阅读器里当前 Session 没有看板：分叉仍可打开与展开，打开悬停才显示", () => {
-    const html = fork({ background: true }, { interactive: false });
-    expect(html).toContain("打开分叉会话：前端部分");
-    expect(html.match(/<button[^>]*打开分叉会话[^>]*>/)?.[0]).toContain("opacity-0");
+  it("只读阅读器里当前 Session 没有看板：仍可打开与展开，打开悬停才显示", () => {
+    const html = sessionRead({ background: true }, { interactive: false });
+    expect(html).toContain("打开会话：前端部分");
+    expect(html.match(/<button[^>]*打开会话[^>]*>/)?.[0]).toContain("opacity-0");
     expect(html).toContain("aria-expanded");
     expect(html).not.toContain("在后台任务中查看");
   });
