@@ -300,7 +300,7 @@ def test_real_parent_stop_persists_output_without_waking_agent(stored, tmp_path)
     import asyncio
     import time
 
-    from app.core.session_recall import SessionRecall
+    from app.core.orchestration.recall import SessionRecall
     from app.core.tool.schemas import ToolExecutionContext
     from app.core.workflow.cancel.run_cancellation_registry import (
         cancellation_registry,

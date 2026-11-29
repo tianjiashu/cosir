@@ -1,14 +1,16 @@
 import { expect, test } from "@playwright/test";
 
-import type { BackgroundTaskEntry } from "@/lib/assistant/contract";
+import type { BackgroundCommandEntry } from "@/lib/assistant/contract";
 
 import { completedState, seedState } from "./transport-fixtures";
 import { API_ORIGIN as origin, OUTPUT_DIR } from "./e2e-env";
 
 const SESSION_ID = 61;
 
-function entry(toolCallId: string, overrides: Partial<BackgroundTaskEntry> = {}): BackgroundTaskEntry {
+function entry(toolCallId: string, overrides: Partial<BackgroundCommandEntry> = {}): BackgroundCommandEntry {
   return {
+    kind: "command",
+    sessionId: null,
     toolCallId,
     label: `wait ${toolCallId}`,
     status: "running",

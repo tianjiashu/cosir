@@ -32,7 +32,9 @@ def _rc(session_type: SessionType, run_id: int = 7, *, can_wait: bool = True) ->
 @pytest.fixture
 def derived(monkeypatch) -> list[SimpleNamespace]:
     sessions: list[SimpleNamespace] = []
-    monkeypatch.setattr(module, "open_derived_sessions", lambda _id: sessions)
+    monkeypatch.setattr(
+        module.OutstandingWork, "of", classmethod(lambda _cls, _id: SimpleNamespace(sessions=tuple(sessions)))
+    )
     return sessions
 
 

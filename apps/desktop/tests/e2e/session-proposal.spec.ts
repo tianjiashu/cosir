@@ -85,6 +85,27 @@ test("同一回合的两次提议合成一张卡，「全部开始」逐条开�
   expect(telemetry.requestBodies.filter((body: { startSession?: boolean }) => body.startSession)).toHaveLength(2);
 });
 
+test("「全部开始」有失败时给出提示：部分失败同时报成功数，失败的行仍可单独开始", async ({ page, request }) => {
+  await seedState(request, 9, stateWith([SIDE, OTHER]));
+  await page.route(START_ROUTE, (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "boom" }) }));
+  await page.goto("/sessions/9");
+  await card(page).getByRole("button", { name: "全部开始" }).click();
+  await expect(row(page, "文档补全").getByRole("button", { name: "打开新会话：文档补全" })).toBeVisible();
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: "已开出 1 个会话" })).toBeVisible();
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: "1 个会话没能开出" })).toBeVisible();
+  await expect(row(page, "侧线问题").getByRole("button", { name: "开始新会话：侧线问题" })).toBeEnabled();
+});
+
+test("「全部开始」全部失败时只提示失败，不报成功", async ({ page, request }) => {
+  await seedState(request, 9, stateWith([SIDE, OTHER]));
+  await page.route(`${origin}/sessions/9/tool-calls/*/start-session`, (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "boom" }) }));
+  await page.goto("/sessions/9");
+  await card(page).getByRole("button", { name: "全部开始" }).click();
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: "2 个会话没能开出" })).toBeVisible();
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: "已开出" })).toHaveCount(0);
+  await expect(card(page).getByRole("button", { name: "全部开始" })).toBeEnabled();
+});
+
 test("✕ 之后行收成「不再建议」；「在这里做」发出一条用户消息，行收成「已发到本会话」", async ({ page, request }) => {
   await seedState(request, 9, stateWith([SIDE, OTHER]));
   await page.goto("/sessions/9");

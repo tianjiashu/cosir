@@ -7,7 +7,7 @@ import { WorkbenchProvider } from "@/lib/workbench/workbench-context";
 describe("AgentConfigurationDraftTool", () => {
   it.each([true, false])("可编辑配置草稿时只显示编辑入口，不显示放弃按钮 (interactive=%s)", (interactive) => {
     const markup = renderToStaticMarkup(
-      <WorkbenchProvider workspaceId={1}>
+      <WorkbenchProvider workspaceId={1} boardSessionId={null}>
         <AgentConfigurationDraftTool
           interactive={interactive}
           artifact={{presentation: "activity",

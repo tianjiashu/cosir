@@ -9,6 +9,27 @@ test.beforeEach(async ({ request }) => {
   await request.post(`${API_ORIGIN}/__test__/seed-delegation`);
 });
 
+const workbenchOf = (page: Page) => page.getByRole("complementary", { name: "工作台" });
+
+/**
+ * 进某个子 Agent 的子会话视图（对齐 Claude Code：看板上子 Agent 与后台命令同列，点行进入它的过程）。看板在工作台的
+ * 「后台任务」标签里，还没打开时从会话侧栏卡的「在工作台查看」进去；正看着别的子会话时先返回列表。
+ */
+async function openChild(page: Page, name: string) {
+  const workbench = workbenchOf(page);
+  const back = workbench.getByRole("button", { name: "返回后台任务" });
+  if (await back.isVisible()) await back.click();
+  if (!await workbench.locator('[data-slot="background-tasks-board"]').isVisible()) {
+    const card = page.getByRole("region", { name: "后台任务" });
+    if (!await card.isVisible()) await page.getByRole("button", { name: /会话侧栏/ }).first().click();
+    await card.getByRole("button", { name: "在工作台查看" }).click();
+  }
+  const row = workbench.locator('[data-background-task][data-kind="session"]').filter({ hasText: name });
+  await row.getByRole("button", { name }).click();
+  await expect(workbench.locator('[data-slot="board-child-header"]')).toContainText(name);
+  return workbench;
+}
+
 /** 子 Agent 只读阅读页已建立的订阅（501 审查代码、502 检查测试），口径见 `openedSubscriptionCount`。 */
 const reviewerSubscriptions = (page: Page) => openedSubscriptionCount(page, { surface: "workbench", sessionId: 501 });
 const testerSubscriptions = (page: Page) => openedSubscriptionCount(page, { surface: "workbench", sessionId: 502 });
@@ -21,8 +42,7 @@ test("只读子 Agent 的配置草稿可阅读但不能打开编辑器", async (
   ]));
   await page.goto("/sessions/42");
   await expect(page.locator('[data-tool-call-id="delegate-ref-500"]')).toBeVisible();
-  await page.getByRole("button", { name: "打开子 Agent 工作台：审查代码" }).click();
-  const reader = page.getByRole("complementary", { name: "工作台" });
+  const reader = await openChild(page, "审查代码");
   await expect(reader.locator('[data-slot="agent-configuration-draft-card"]')).toContainText("只读 Agent 草稿");
   await expect(reader.getByRole("button", { name: "编辑配置" })).toHaveCount(0);
 });
@@ -36,58 +56,52 @@ test("主 Thread 委派后可在 Workbench 打开子 Agent 并接收只读流", 
 
   await page.goto("/sessions/42");
   await expect(page.getByText("子 Agent 已开始工作。", { exact: true })).toBeVisible();
-  // 这里的委派没有后台记录，行上保留悬停才显示的「打开」；有后台记录时入口在后台卡片。
-  await expect(page.locator('[data-tool-call-id="delegate-ref-500"]')).toBeVisible();
+  // 委派行只留一行、点它定位到看板；子 Agent 的状态、打开与停止都在看板。
   const row = page.locator('[data-tool-call-id="delegate-ref-500"]');
+  await expect(row).toBeVisible();
   await expect(row).toContainText("审查代码");
-  // 目标写子 Agent 的名字而不是配置 id；子会话在跑时行上说「运行中」。
+  // 目标写子 Agent 的名字而不是配置 id。
   await expect(row).not.toContainText("delegate_reviewer");
-  await expect(row).toContainText("运行中");
-  const openReviewer = page.getByRole("button", { name: "打开子 Agent 工作台：审查代码" });
-  await openReviewer.click();
-
-  await expect(page.getByRole("complementary", { name: "工作台" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: /审查代码/ })).toBeVisible();
+  await expect(row).not.toContainText("运行中");
+  // 侧栏卡只做摘要：子 Agent 一行，点它进工作台看板并定位。
+  const card = page.getByRole("region", { name: "后台任务" });
+  if (!await card.isVisible()) await page.getByRole("button", { name: /会话侧栏/ }).first().click();
+  await expect(card.locator('[data-background-task][data-kind="session"]').filter({ hasText: "审查代码" })).toBeVisible();
+  const workbench = await openChild(page, "审查代码");
+  await expect(page.getByRole("tab", { name: /后台任务/ })).toBeVisible();
   await expect.poll(() => reviewerSubscriptions(page)).toBe(1);
   await expect(page.getByText("resumed response", { exact: true })).toBeVisible();
   expect((await frontendLogs(page)).filter((entry) => entry.event === "react_recoverable_render_error")).toEqual([]);
-  const workbench = page.getByRole("complementary", { name: "工作台" });
   await expect(workbench.getByRole("button", { name: "发送", exact: true })).toHaveCount(0);
   await expect(workbench.getByRole("button", { name: "撤回" })).toHaveCount(0);
   await expect(workbench.getByRole("button", { name: "从这里分叉" })).toHaveCount(0);
-  await expect(workbench.getByRole("button", { name: "关闭 审查代码" })).toBeVisible();
   expect(businessWrites).toEqual([]);
-  await workbench.getByRole("button", { name: "关闭 审查代码" }).click();
-  await expect(page.getByRole("complementary", { name: "工作台" })).toHaveCount(0);
-  await openReviewer.click();
-  await expect(page.getByRole("complementary", { name: "工作台" })).toBeVisible();
+  // 返回列表即离开子会话视图、释放订阅；再进一次重新订阅，不触发任何业务写入。
+  await workbench.getByRole("button", { name: "返回后台任务" }).click();
+  await expect(workbench.locator('[data-slot="background-tasks-board"]')).toBeVisible();
+  await openChild(page, "审查代码");
   await expect(page.getByText("resumed response", { exact: true })).toBeVisible();
-  // 只读阅读页随标签挂载常驻订阅子 Session：关闭即释放，重新打开再订阅一次，不触发任何业务写入。
   await expect.poll(() => reviewerSubscriptions(page)).toBe(2);
   expect(businessWrites).toEqual([]);
 });
 
-test("两个并行子 Agent 分别订阅，切换回标签页重新订阅并保留内容", async ({ page }) => {
+test("两个并行子 Agent 依次进入，各自订阅，返回再进重新订阅并保留内容", async ({ page }) => {
   await page.addInitScript(() => window.localStorage.clear());
 
   await page.goto("/sessions/42");
   await expect(page.getByText("子 Agent 已开始工作。", { exact: true })).toBeVisible();
   await expect(page.locator('[data-tool-call-id="delegate-ref-500"]')).toBeVisible();
-  const reviewer = page.getByRole("button", { name: "打开子 Agent 工作台：审查代码" });
-  const tester = page.getByRole("button", { name: "打开子 Agent 工作台：检查测试" });
-  await reviewer.click();
-  await expect(page.getByRole("tab", { name: /审查代码/ })).toBeVisible();
+  await openChild(page, "审查代码");
   await expect.poll(() => reviewerSubscriptions(page)).toBe(1);
 
-  await tester.click();
-  await expect(page.getByRole("tab", { name: /检查测试/ })).toBeVisible();
+  await openChild(page, "检查测试");
   await expect.poll(() => testerSubscriptions(page)).toBe(1);
   await expect(page.getByText("resumed response", { exact: true })).toBeVisible();
 
-  await page.getByRole("tab", { name: /审查代码/ }).click();
+  await openChild(page, "审查代码");
   await expect(page.getByText("resumed response", { exact: true })).toBeVisible();
   expect((await frontendLogs(page)).filter((entry) => entry.event === "react_recoverable_render_error")).toEqual([]);
-  // 只有激活标签挂载阅读页：切回 501 时重新订阅一次，502 不受影响。
+  // 同一时刻只看一个子会话：回到 501 时重新订阅一次，502 不受影响。
   await expect.poll(() => reviewerSubscriptions(page)).toBe(2);
   expect(await testerSubscriptions(page)).toBe(1);
 });

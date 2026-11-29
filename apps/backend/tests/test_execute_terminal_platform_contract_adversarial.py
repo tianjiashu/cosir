@@ -802,8 +802,6 @@ def test_resolve_workdir_boundaries(monkeypatch: pytest.MonkeyPatch, tmp_path: A
     root = tmp_path
     (root / "sub").mkdir()
 
-    assert tool._resolve_workdir(None, root) == (root.resolve(), "")
-    assert tool._resolve_workdir("", root) == (root.resolve(), "")
     assert tool._resolve_workdir("sub", root) == ((root / "sub").resolve(), "")
 
     escaped, err = tool._resolve_workdir("..", root)

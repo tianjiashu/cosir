@@ -14,7 +14,7 @@ import pytest
 
 from app.core import session_actor as actor_module
 from app.core import session_execution as execution_module
-from app.core import session_recall
+from app.core.orchestration import recall as session_recall
 from app.core.events import SessionQueueChangedEvent
 from app.core.events.event_sink import set_event_sink
 from app.core.session_actor import SessionActor

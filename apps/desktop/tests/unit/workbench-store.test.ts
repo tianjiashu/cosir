@@ -25,28 +25,27 @@ describe("workbench store", () => {
 
   it("按工作区分桶：切换工作区不影响另一个工作区的标签与草稿", () => {
     const store = useWorkbenchStore.getState();
-    store.openAgent(7, { sessionId: 21, title: "审查" });
-    store.openAgent(7, { sessionId: 21, title: "审查（更新）" });
+    store.openBackgroundTasks(7, { ownerSessionId: 20 });
+    store.openBackgroundTasks(7, { ownerSessionId: 20 });
     store.openAgentConfigurationDraft(7, { sessionId: 20, toolCallId: "call-1", draft: agentDraft });
     agentDraftTab(7, "call-1").session.setField("description", "改过的描述");
-    store.openAgent(8, { sessionId: 30, title: "另一个工作区" });
+    store.openAgentConfigurationDraft(8, { sessionId: 30, toolCallId: "call-1", draft: agentDraft });
 
-    expect(workbench(7).tabs.map((tab) => tab.id)).toEqual(["agent-session:21", "agent-config-draft:20:call-1"]);
-    expect(workbench(7).tabs[0].title).toBe("审查（更新）");
+    expect(workbench(7).tabs.map((tab) => tab.id)).toEqual(["background-tasks", "agent-config-draft:20:call-1"]);
     expect(agentDraftTab(7, "call-1").session.store.getState().form.description).toBe("改过的描述");
-    expect(workbench(8).tabs.map((tab) => tab.id)).toEqual(["agent-session:30"]);
+    expect(workbench(8).tabs.map((tab) => tab.id)).toEqual(["agent-config-draft:30:call-1"]);
   });
 
   it("关闭标签时激活项落到相邻标签；关完后没有标签（面板随之不显示，见 useDockPanels）", () => {
     const store = useWorkbenchStore.getState();
-    store.openAgent(7, { sessionId: 1, title: "一" });
-    store.openAgent(7, { sessionId: 2, title: "二" });
-    store.openAgent(7, { sessionId: 3, title: "三" });
-    store.activateTab(7, "agent-session:2");
-    store.closeTab(7, "agent-session:2");
-    expect(workbench(7).activeTabId).toBe("agent-session:3");
-    store.closeTab(7, "agent-session:1");
-    store.closeTab(7, "agent-session:3");
+    store.openAgentConfigurationDraft(7, { sessionId: 20, toolCallId: "a", draft: agentDraft });
+    store.openAgentConfigurationDraft(7, { sessionId: 20, toolCallId: "b", draft: agentDraft });
+    store.openBackgroundTasks(7, { ownerSessionId: 20 });
+    store.activateTab(7, "agent-config-draft:20:b");
+    store.closeTab(7, "agent-config-draft:20:b");
+    expect(workbench(7).activeTabId).toBe("background-tasks");
+    store.closeTab(7, "agent-config-draft:20:a");
+    store.closeTab(7, "background-tasks");
     expect(workbench(7)).toMatchObject({ tabs: [], activeTabId: null });
   });
 
@@ -55,7 +54,7 @@ describe("workbench store", () => {
     store.openAgentConfigurationDraft(7, { sessionId: 20, toolCallId: "call-1", draft: agentDraft });
     const opened = agentDraftTab(7, "call-1").session;
     opened.setField("role", "资深审查");
-    store.openAgent(7, { sessionId: 21, title: "其他" });
+    store.openBackgroundTasks(7, { ownerSessionId: 20 });
     store.openAgentConfigurationDraft(7, { sessionId: 20, toolCallId: "call-1", draft: agentDraft });
 
     expect(agentDraftTab(7, "call-1").session).toBe(opened);
@@ -88,16 +87,15 @@ describe("workbench store", () => {
     expect(workbench(7).savedDraftIds).toEqual([]);
   });
 
-  it("删除 Session 时移除属于它的子 Agent 与草稿标签，删除工作区时丢弃整个桶", () => {
+  it("删除 Session 时移除属于它的草稿标签、看板标签保留，删除工作区时丢弃整个桶", () => {
     const store = useWorkbenchStore.getState();
-    store.openAgent(7, { sessionId: 21, title: "子 Agent" });
+    store.openBackgroundTasks(7, { ownerSessionId: 22 });
     store.openAgentConfigurationDraft(7, { sessionId: 20, toolCallId: "call-1", draft: agentDraft });
-    store.openAgent(7, { sessionId: 22, title: "保留" });
-    store.openAgent(8, { sessionId: 31, title: "保留" });
+    store.openAgentConfigurationDraft(8, { sessionId: 31, toolCallId: "call-1", draft: agentDraft });
 
     store.forgetSessions([20, 21]);
-    expect(workbench(7).tabs.map((tab) => tab.id)).toEqual(["agent-session:22"]);
-    expect(workbench(8).tabs.map((tab) => tab.id)).toEqual(["agent-session:31"]);
+    expect(workbench(7).tabs.map((tab) => tab.id)).toEqual(["background-tasks"]);
+    expect(workbench(8).tabs.map((tab) => tab.id)).toEqual(["agent-config-draft:31:call-1"]);
 
     store.forgetWorkspace(7);
     expect(workbench(7)).toBeUndefined();
@@ -107,7 +105,7 @@ describe("workbench store", () => {
     const store = useWorkbenchStore.getState();
     store.openAgentConfigurationDraft(7, { sessionId: 20, toolCallId: "call-1", draft: agentDraft });
     await agentDraftTab(7, "call-1").session.save(persistAgent, async () => { throw new Error("不应冲突"); });
-    store.openAgent(8, { sessionId: 31, title: "保留" });
+    store.openBackgroundTasks(8, { ownerSessionId: 31 });
     const untouched = workbench(8);
 
     store.forgetSessions([20]);
@@ -119,10 +117,10 @@ describe("workbench store", () => {
   // 目的：打开标签就是要看它；潜在缺陷：标签加进去了，停靠区却还停在文件或浏览器面板。
   it("打开标签把停靠区切到工作台，激活与关闭不改动停靠区", () => {
     useDockStore.getState().show("browser");
-    useWorkbenchStore.getState().openAgent(7, { sessionId: 21, title: "子会话" });
+    useWorkbenchStore.getState().openBackgroundTasks(7, { ownerSessionId: 21 });
     expect(useDockStore.getState().panel).toBe("workbench");
     useDockStore.getState().show("files");
-    useWorkbenchStore.getState().closeTab(7, "agent-session:21");
+    useWorkbenchStore.getState().closeTab(7, "background-tasks");
     expect(useDockStore.getState().panel).toBe("files");
   });
 });

@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/logging/frontend-log", () => ({ frontendLog: vi.fn().mockResolvedValue(undefined) }));
 // 服务端渲染读 store 的初始状态；组件只经 useBackgroundTasks / useForegroundWaits 读，这里换成可控的表。
-const board = vi.hoisted(() => ({ entries: new Map<number, unknown[]>(), waits: new Map<number, string[]>(), parts: new Map<string, unknown>(), open: new Set<string>() }));
+const board = vi.hoisted(() => ({ entries: new Map<number, unknown[]>(), waits: new Map<number, string[]>(), parts: new Map<string, unknown>(), open: new Set<string>(), statuses: {} as Record<number, { executionStatus: string | null }> }));
+// 子 Agent 的状态读会话状态推送：同样换成可控的表。
+vi.mock("@/lib/session-status/session-status-store", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/session-status/session-status-store")>(),
+  useSessionStatusStore: (selector: (state: { sessions: Record<number, { executionStatus: string | null }> }) => unknown) => selector({ sessions: board.statuses }),
+}));
 vi.mock("@/lib/background-tasks/background-tasks-store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/background-tasks/background-tasks-store")>(),
   useBackgroundTasks: (sessionId: number | null) => (sessionId === null ? [] : board.entries.get(sessionId) ?? []),
@@ -20,21 +25,27 @@ vi.mock("@/lib/assistant/turn/disclosure-store", async (importOriginal) => ({
 import { ForegroundWaitAction } from "@/components/conversation/tools/foreground-wait-action";
 import { readToolArtifact } from "@/lib/assistant/tools/tool-artifact";
 import { BackgroundTasksActions, BackgroundTasksBody, BackgroundTasksSummary, useBackgroundTasksHasContent } from "@/components/conversation-aside/background-tasks-card";
-import type { BackgroundTaskEntry, TransportBackgroundWork, TransportToolCallPart } from "@/lib/assistant/contract";
+import type { BackgroundCommandEntry, TransportBackgroundWork, TransportToolCallPart } from "@/lib/assistant/contract";
 import { toToolCallPart } from "@/lib/assistant/transport-message-converter";
 import { parseTransportState, TransportSnapshotValidationError } from "@/lib/assistant/transport/snapshot-validation";
 import { backgroundToolCall } from "@/lib/assistant/session-commands";
-import { callKey, resolveDisclosure, useDisclosureStore } from "@/lib/assistant/turn/disclosure-store";
-import { countRunning, useBackgroundTasksStore } from "@/lib/background-tasks/background-tasks-store";
-import { useConversationAsideStore } from "@/lib/conversation-aside/conversation-aside-store";
+import { callKey, useDisclosureStore } from "@/lib/assistant/turn/disclosure-store";
+import { useBackgroundTasksStore } from "@/lib/background-tasks/background-tasks-store";
+import { countRunning, sessionBoardStatus } from "@/lib/background-tasks/board-items";
+import { BackgroundTasksSurface } from "@/components/workbench/background-tasks/background-tasks-surface";
+import { useDockStore } from "@/lib/layout/dock-store";
+import { useWorkbenchStore } from "@/lib/workbench/workbench-store";
+import type { WorkbenchBackgroundTasksTab } from "@/lib/workbench/workbench-tab-types";
 import { createQueryClient } from "@/lib/query/query-client";
 
 import { transportState, indexedState } from "./transport-fixtures";
 
 const WORK = { label: "make watch", startedAt: "2026-10-28T08:00:00+00:00", endedAt: null } satisfies TransportBackgroundWork;
 
-function entry(toolCallId: string, overrides: Partial<BackgroundTaskEntry> = {}): BackgroundTaskEntry {
+function entry(toolCallId: string, overrides: Partial<BackgroundCommandEntry> = {}): BackgroundCommandEntry {
   return {
+    kind: "command",
+    sessionId: null,
     toolCallId,
     label: `terminal_command:${toolCallId}`,
     status: "running",
@@ -171,7 +182,32 @@ describe("后台任务卡", () => {
   });
 
   it("运行数", () => {
-    expect(countRunning([entry("a"), entry("b", { status: "cancelled" })])).toBe(1);
+    expect(countRunning([{ entry: entry("a"), status: "running" }, { entry: entry("b"), status: "cancelled" }])).toBe(1);
+  });
+
+  // 目的：对齐 Claude Code，子 Agent 与命令同列；潜在缺陷：子 Agent 的状态被当成快照里的命令状态，或推送还没到时消失。
+  it("子 Agent 的看板状态取自会话状态推送：运行或挂起、还没 Run 都算运行中", () => {
+    expect(["running", "suspended", null, undefined].map(sessionBoardStatus)).toEqual(["running", "running", "running", "running"]);
+    expect(["completed", "failed", "cancelled"].map(sessionBoardStatus)).toEqual(["completed", "failed", "cancelled"]);
+  });
+
+  it("看板列出子 Agent：运行中带停止、计入运行数；失败的收进已结束并点出失败数", () => {
+    const child = { kind: "session" as const, toolCallId: "call-child", label: "侧线审查员", status: null, startedAt: null, endedAt: null, sessionId: 9 };
+    board.statuses = {};
+    board.entries.set(1, [child]);
+    expect(renderToStaticMarkup(<BackgroundTasksSummary sessionId={1} />)).toBe("1 个运行中");
+    const html = renderToStaticMarkup(<BackgroundTasksBody sessionId={1} />);
+    expect(html).toContain('data-kind="session"');
+    expect(html).toContain('data-session-id="9"');
+    expect(html).toContain("侧线审查员");
+    expect(renderToStaticMarkup(<BackgroundTasksActions sessionId={1} />)).toContain("全部停止");
+
+    board.statuses = { 9: { executionStatus: "failed" } };
+    board.entries.set(1, [child, entry("a", { status: "completed" })]);
+    expect(renderToStaticMarkup(<BackgroundTasksSummary sessionId={1} />)).toContain("2 已结束");
+    expect(renderToStaticMarkup(<BackgroundTasksSummary sessionId={1} />)).toContain("1 失败");
+    expect(renderToStaticMarkup(<BackgroundTasksActions sessionId={1} />)).toBe("");
+    board.statuses = {};
   });
 
   it("离开 Session 置空、删除 Session 丢弃桶", () => {
@@ -210,33 +246,52 @@ describe("后台任务卡", () => {
     expect(useBackgroundTasksStore.getState().parts[1]).toEqual({});
   });
 
-  it("运行中的条目也默认收起：只有外壳，没有详情", () => {
-    board.entries.set(1, [entry("a", { label: "terminal_command:make watch" })]);
-    board.parts.set("a", terminalPart("a"));
-    const html = renderToStaticMarkup(
-      <QueryClientProvider client={createQueryClient()}><BackgroundTasksBody sessionId={1} /></QueryClientProvider>,
-    );
-    expect(html).toContain('aria-expanded="false"');
-    expect(html).not.toContain('data-slot="terminal-status-bar"');
-  });
-
-  it("定位到看板时展开这一条，并打开侧栏与卡片", () => {
-    useConversationAsideStore.setState({ open: false, collapsed: { "background-tasks": true } });
-    useConversationAsideStore.getState().revealBackground(1, "a");
-    const state = useConversationAsideStore.getState();
-    expect(state.open).toBe(true);
-    expect(state.collapsed["background-tasks"]).toBe(false);
-    expect(resolveDisclosure(1, callKey("a"), false)).toBe(true);
-  });
-
-  it("展开直接是调用详情，不再套一条调用行，停止只在外壳上", () => {
-    board.entries.set(1, [entry("a", { label: "terminal_command:make watch" })]);
+  // 目的：详情只在工作台标签里；潜在缺陷：侧栏卡又长出一份展开详情，两个阅读面各说各的。
+  it("侧栏卡只做摘要：行不展开、没有详情，已结束只是一行入口", () => {
+    board.entries.set(1, [entry("a", { label: "terminal_command:make watch" }), entry("b", { status: "completed" })]);
     board.parts.set("a", terminalPart("a"));
     board.open.add(callKey("a"));
-    // 终端命令的展开体经 `useOpenLink` 接上链接打开，需要 Query 上下文。
-    const html = renderToStaticMarkup(
-      <QueryClientProvider client={createQueryClient()}><BackgroundTasksBody sessionId={1} /></QueryClientProvider>,
-    );
+    const html = renderToStaticMarkup(<BackgroundTasksBody sessionId={1} />);
+    expect(html).toContain("terminal_command:make watch");
+    expect(html).not.toContain('aria-expanded="');
+    expect(html).not.toContain('data-slot="terminal-status-bar"');
+    expect(html).not.toContain("terminal_command:b");
+    expect(html).toContain("1 已结束");
+  });
+});
+
+const BOARD_TAB: WorkbenchBackgroundTasksTab = { id: "background-tasks", kind: "background-tasks", title: "后台任务", focus: null, reveal: null };
+
+function renderBoard(tab: WorkbenchBackgroundTasksTab = BOARD_TAB, boardSessionId: number | null = 1) {
+  // 终端命令的展开体经 `useOpenLink` 接上链接打开，需要 Query 上下文。
+  return renderToStaticMarkup(
+    <QueryClientProvider client={createQueryClient()}><BackgroundTasksSurface workspaceId={7} tab={tab} boardSessionId={boardSessionId} /></QueryClientProvider>,
+  );
+}
+
+describe("工作台「后台任务」标签", () => {
+  beforeEach(() => useWorkbenchStore.setState({ byWorkspace: {} }));
+
+  it("分「运行中」「已结束」两段，已结束的逐行列出；子 Agent 行可进入", () => {
+    board.statuses = {};
+    board.entries.set(1, [
+      entry("a"),
+      { kind: "session", toolCallId: "call-child", label: "侧线审查员", status: null, startedAt: null, endedAt: null, sessionId: 9 },
+      entry("done", { status: "completed", endedAt: "2026-10-28T08:00:42+00:00" }),
+    ]);
+    const html = renderBoard();
+    expect(html).toContain("运行中 2");
+    expect(html).toContain("已结束 1");
+    expect(html).toContain("terminal_command:done");
+    expect(html).toContain('data-session-id="9"');
+  });
+
+  it("运行中的命令也默认收起；展开直接是调用详情，不再套一条调用行，停止只在外壳上", () => {
+    board.entries.set(1, [entry("a", { label: "terminal_command:make watch" })]);
+    board.parts.set("a", terminalPart("a"));
+    expect(renderBoard()).toContain('aria-expanded="false"');
+    board.open.add(callKey("a"));
+    const html = renderBoard();
     expect(html).toContain('aria-expanded="true"');
     expect(html).not.toContain('data-tool-call-id="a"');
     expect(html).toContain('data-slot="terminal-status-bar"');
@@ -246,11 +301,41 @@ describe("后台任务卡", () => {
 
   it("对应 part 未加载（不在已加载的历史里）时只剩外壳、不可展开", () => {
     board.entries.set(1, [entry("a")]);
-    const html = renderToStaticMarkup(<BackgroundTasksBody sessionId={1} />);
+    const html = renderBoard();
     const row = html.slice(html.indexOf('data-background-task="a"'));
     expect(row).toContain("terminal_command:a");
     expect(row).not.toContain('aria-expanded="');
     expect(html).not.toContain("data-tool-call-id");
+  });
+
+  // 目的：看板跟随聚焦会话；潜在缺陷：换到别的会话后仍停在上一个会话的子会话视图。
+  it("子会话视图只在属于此刻的看板时显示，否则回到列表", () => {
+    board.entries.set(1, [entry("a")]);
+    board.entries.set(2, [entry("b")]);
+    const focused = { ...BOARD_TAB, focus: { ownerSessionId: 1, sessionId: 9, title: "侧线审查员" } };
+    expect(renderBoard(focused, 2)).toContain("terminal_command:b");
+    expect(renderBoard(focused, 2)).not.toContain("侧线审查员");
+    expect(renderBoard(BOARD_TAB, null)).toContain("打开一个会话查看它的后台任务");
+  });
+
+  it("打开标签：给子会话进子会话视图，给调用 id 回到列表并定位，两者都绑在所属会话上", () => {
+    useDockStore.getState().show("browser");
+    const store = useWorkbenchStore.getState();
+    store.openBackgroundTasks(7, { ownerSessionId: 1, focus: { sessionId: 9, title: "侧线审查员" } });
+    const board = () => useWorkbenchStore.getState().byWorkspace[7].tabs[0] as WorkbenchBackgroundTasksTab;
+    expect(useDockStore.getState().panel).toBe("workbench");
+    expect(board()).toMatchObject({ focus: { ownerSessionId: 1, sessionId: 9 }, reveal: null });
+
+    store.openBackgroundTasks(7, { ownerSessionId: 1, revealCallId: "a" });
+    expect(useWorkbenchStore.getState().byWorkspace[7].tabs).toHaveLength(1);
+    expect(board()).toMatchObject({ focus: null, reveal: { ownerSessionId: 1, callId: "a" } });
+    store.consumeBoardReveal(7);
+    expect(board().reveal).toBeNull();
+
+    // 正看着的子会话被删：回到列表。
+    store.setBoardFocus(7, { ownerSessionId: 1, sessionId: 9, title: "侧线审查员" });
+    store.forgetSessions([9]);
+    expect(board().focus).toBeNull();
   });
 });
 

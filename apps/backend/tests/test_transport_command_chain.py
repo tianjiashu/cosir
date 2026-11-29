@@ -23,7 +23,7 @@ from app.assistant_transport.service import assistant_transport_service as servi
 from app.assistant_transport.service.assistant_transport_service import AssistantTransportService
 from app.core import session_actor as actor_module
 from app.core import session_execution as execution_module
-from app.core import session_recall as recall_module
+from app.core.orchestration import recall as recall_module
 from app.core.events.event_sink import set_event_sink
 from app.core.session_actor import SessionActor
 from app.core.tool import placeholder_settlement as placeholder_module
@@ -464,13 +464,16 @@ def _register_background_work(tool_call_id: str, mode: str, calls: list[str]) ->
 async def test_cancel_background_work_while_idle_settles_now_and_tells_the_next_drive(
     chain, monkeypatch
 ) -> None:
-    """后台工作不要求 Run 在执行：撤销登记、占位立即推到 cancelled；回执留在队列里随下一次推进并入，
-    但不凭它开新 Run。"""
-    settled: list[tuple[int, list[str], str, str | None]] = []
+    """后台工作不要求 Run 在执行：撤销登记、回执入队之后按「没有活动 Run 就按结论结算」收尾（规则本身见
+    ``test_background_placeholders``）；回执留在队列里随下一次推进并入，但不凭它开新 Run。"""
+    settled: list[tuple[int, list[str]]] = []
     monkeypatch.setattr(
         placeholder_module,
-        "settle_placeholders",
-        lambda session_id, ids, status, hint, **kwargs: settled.append((session_id, list(ids), status, hint)) or 1,
+        "settle_queued_results",
+        # 结算时回执已在队列里：先入队再结算，结算失败也不丢回执。
+        lambda session_id: settled.append(
+            (session_id, [m.kind for m in chain.queue.pending_nowait(session_id)])
+        ),
     )
     calls: list[str] = []
     _register_background_work("call-bg", "background", calls)
@@ -478,8 +481,10 @@ async def test_cancel_background_work_while_idle_settles_now_and_tells_the_next_
     chain.service.cancel_tool_call(_SESSION_ID, "call-bg")
 
     assert calls == ["cancel"]
-    assert settled == [(_SESSION_ID, ["call-bg"], "cancelled", USER_CANCELLED_HINT)]
+    assert settled == [(_SESSION_ID, ["background_result"])]
     [receipt] = chain.queue.pending_nowait(_SESSION_ID)
+    assert receipt.body.placeholder_status == "cancelled"
+    assert receipt.body.placeholder_error == USER_CANCELLED_HINT
     assert receipt.kind == "background_result" and not receipt.wakes(None)
     with pytest.raises(SessionCommandConflictError):
         chain.service.cancel_tool_call(_SESSION_ID, "call-bg")

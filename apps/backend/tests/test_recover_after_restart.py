@@ -54,6 +54,11 @@ def test_recover_after_restart_runs_steps_in_order(monkeypatch: pytest.MonkeyPat
         lambda session_ids: calls.append(("interrupt", session_ids)) or {2: frozenset({"call-bg"})},
     )
     monkeypatch.setattr(
+        recover_module,
+        "settle_queued_results",
+        lambda session_id: calls.append(("settle_queued", session_id)),
+    )
+    monkeypatch.setattr(
         service,
         "notify_interrupted",
         lambda interrupted: calls.append(("notify", {k: set(v) for k, v in interrupted.items()})),
@@ -64,7 +69,9 @@ def test_recover_after_restart_runs_steps_in_order(monkeypatch: pytest.MonkeyPat
     assert steps[0] == "runs"
     assert sorted(arg for name, arg in calls if name == "space") == [3, 5]
     # 被收敛的 Run 留下的提问在结算其余占位之前作废，标「已中断」；挂起的 Run（这里的 3、5）不动。
-    assert steps[-4:] == ["expire", "interrupt", "notify", "scratch"]
+    # 结论已在队列里的占位不推到「已中断」：推完其余占位后，按结论结算队列里有结论的 Session。
+    assert steps[-6:] == ["expire", "interrupt", "settle_queued", "settle_queued", "notify", "scratch"]
+    assert [arg for name, arg in calls if name == "settle_queued"] == [3, 5]
     # 临时目录对账放最后，用会话服务筛出仍存在的会话。
     assert dict(calls)["scratch"] == {7}
     assert dict(calls)["expire"] == (1, "已中断")

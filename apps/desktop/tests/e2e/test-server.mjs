@@ -402,6 +402,20 @@ function sessionDeliverables(messages) {
   return [...latest.values()].reverse();
 }
 
+/** 种子里的后台命令条目补齐看板契约（`kind` / `sessionId`），用例只写关心的字段。 */
+function commandEntry(entry) {
+  return { kind: "command", sessionId: null, ...entry };
+}
+
+/**
+ * 与后端 `project_background_tasks` 一致：本会话（非继承）委派出去、建成了子会话的调用都在看板上，状态不在快照里。
+ */
+function delegatedSessions(messages) {
+  return messages.filter((message) => !message.inherited).flatMap((message) => message.parts)
+    .filter((part) => part.type === "tool-call" && part.toolName === "delegate_task" && Number.isInteger(part.display_data?.child_session_id))
+    .map((part) => ({ kind: "session", toolCallId: part.toolCallId, label: part.display_data.title || "子 Agent", status: null, startedAt: null, endedAt: null, sessionId: part.display_data.child_session_id }));
+}
+
 /**
  * wire 上的 Session state：模拟后端把进程内终端会话、后台工作看板与会话交付清单投影进 snapshot 顶层，并像后端
  * 一样只带最近一段消息（`messageOffset` 为前面没带的条数）。这里保存的始终是完整历史，交付清单按完整历史算。
@@ -413,7 +427,7 @@ function wireState(sessionId, state = states.get(sessionId)) {
     messages: state.messages.slice(start),
     messageOffset: start,
     terminal_sessions: (terminalSessions.get(sessionId) ?? []).map((session) => session.entry),
-    background_tasks: backgroundTasks.get(sessionId) ?? [],
+    background_tasks: [...(backgroundTasks.get(sessionId) ?? []).map(commandEntry), ...delegatedSessions(state.messages)],
     foreground_waits: (foregroundWaits.get(sessionId) ?? []).map((entry) => entry.toolCallId),
     deliverables: sessionDeliverables(state.messages),
     // 页面上等用户决定的终端批准（后端为进程内登记表）；种子没写时为空。

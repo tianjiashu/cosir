@@ -10,9 +10,9 @@ import json
 import threading
 from types import SimpleNamespace
 
-from app.core import session_recall as session_recall_module
+from app.core.orchestration import recall as session_recall_module
 from app.core.session_actor import SessionActor
-from app.core.session_recall import SessionRecall
+from app.core.orchestration.recall import SessionRecall
 from app.core.workflow.message_queue.session_message import (
     AgentMessageBody,
     RunLaunch,

@@ -371,7 +371,7 @@ def _context(caller: int = 1) -> ToolExecutionContext:
 
 def _stop(monkeypatch, target_id: int, run: RunRecord | None, *, caller: int = 1, open_below: bool = False):
     service = _tree_service(run)
-    monkeypatch.setattr(session_stop, "has_open_work", lambda _id: open_below)
+    monkeypatch.setattr(session_stop.OutstandingWork, "exists", classmethod(lambda _cls, _id: open_below))
     monkeypatch.setattr(addressing, "get_session_service", lambda: service)
     monkeypatch.setattr(session_stop, "get_session_service", lambda: service)
     actor = _Actor()
@@ -503,6 +503,17 @@ def test_read_says_report_only_to_the_direct_deriver() -> None:
         rendered = _project(_run("running"), [], reader_id=reader).render()
         assert ask in rendered and report not in rendered
     assert ask not in _project(_run("completed"), [], reader_id=5).render()
+
+
+def test_read_says_a_settled_run_with_work_still_running_is_interim() -> None:
+    """Run 落定、交出去的工作还在跑：交过的只是中间结果，读者要知道它还会再跑、再汇报，别把落定当成做完。"""
+    rendered = _project(_run("completed"), [], running_below=("跑测试", "孙A")).render()
+    assert "this run ended with work of its own still running (跑测试, 孙A)" in rendered
+    assert "may be interim" in rendered and "wait_messages" in rendered
+    elsewhere = _project(_run("completed"), [], running_below=("孙A",), reader_id=5).render()
+    assert "it does not report to you" in elsewhere and "wait_messages" not in elsewhere
+    # 下面没有在跑的：落定就是落定，不加这一行。
+    assert "still running" not in _project(_run("completed"), []).render()
 
 
 def test_progress_labels_every_session_type_and_untitled() -> None:

@@ -66,15 +66,19 @@ test("an expandable file row keeps opening the file outside the row button", asy
   await expect(row).toHaveAttribute("aria-expanded", "false");
 });
 
-test("a delegated agent says it is running, then goes quiet when done", async ({ page, request }) => {
+test("a delegated agent's state lives on the board: the timeline row stays quiet while the board row follows it", async ({ page, request }) => {
   await request.post(`${API_ORIGIN}/__test__/reset`);
   await request.post(`${API_ORIGIN}/__test__/seed-delegation`);
   const child = await readState(request, 501);
   await request.post(`${API_ORIGIN}/__test__/seed-state`, { data: { sessionId: 501, hold: true, state: { ...child, activity: activity(1, "running") } } });
   await page.goto("/sessions/42");
   const row = call(page, "delegate-ref-500");
-  await expect(row).toContainText("运行中");
-  await request.post(`${API_ORIGIN}/__test__/seed-state`, { data: { sessionId: 501, hold: true, state: { ...child, activity: activity(1, "completed") } } });
+  const boardRow = page.getByRole("region", { name: "后台任务" }).locator('[data-background-task="delegate-ref-500"]');
+  await expect(boardRow).toHaveAttribute("data-status", "running");
   await expect(row).not.toContainText("运行中");
+  await request.post(`${API_ORIGIN}/__test__/seed-state`, { data: { sessionId: 501, hold: true, state: { ...child, activity: activity(1, "completed") } } });
+  // 结束的在侧栏收成一行「N 已结束」，点它进工作台看板，那一行跟着落定。
+  await page.getByRole("region", { name: "后台任务" }).getByRole("button", { name: /已结束/ }).click();
+  await expect(page.getByRole("complementary", { name: "工作台" }).locator('[data-background-task="delegate-ref-500"]')).toHaveAttribute("data-status", "completed");
   await expect(row).not.toContainText("已完成");
 });

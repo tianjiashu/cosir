@@ -266,3 +266,13 @@ def test_workspace_config_error_is_not_silently_merged(
     assert any(
         record.message == "agent_profile_scope_load_failed" for record in caplog.records
     ), "目录级失败必须写 warning 日志留痕，否则「降级为空」无法排查"
+
+
+def test_fork_accepts_an_empty_child_agent_id_as_none():
+    """strict schema 下模型省略不了 child_agent_id，fork 时常填 ``""``：等于 null，不再被当成「填了」拒绝。"""
+    from app.core.tool.multi_agent.args.delegate_task_args import DelegateTaskArgs
+
+    args = DelegateTaskArgs.model_validate(
+        {"context": "fork", "child_agent_id": "", "agent_name": "副本", "message": "do it", "writable_root": ""}
+    )
+    assert args.child_agent_id is None and args.writable_root is None

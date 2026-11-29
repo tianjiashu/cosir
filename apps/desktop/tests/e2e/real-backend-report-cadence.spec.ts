@@ -60,6 +60,15 @@ const script: ModelScript = ({ input, toolResults, tools, raw }) => {
   if (input.includes("R1-START"))
     return callTool(tools, toolResults, "delegate_task", { context: "fresh", child_agent_id: "lead", agent_name: "R1子", message: "R1-CHILD-TASK 带人" }) ?? { content: "R1：委派了。" };
 
+  // D4：子会话答完、孙会话还在跑，父会话在等它时用户删掉子会话——父会话收到停止通知、被叫醒。
+  if (input.includes("D4-GRAND-TASK")) return callTool(tools, toolResults, "execute_terminal", background("gate-d4")) ?? { content: "D4 孙：命令在后台。" };
+  if (input.includes("D4-CHILD-TASK"))
+    return callTool(tools, toolResults, "delegate_task", { context: "fresh", child_agent_id: "runner", agent_name: "D4孙", message: "D4-GRAND-TASK 看看" })
+      ?? { content: "D4 子：先交一版。" };
+  if (input.includes("D4-START"))
+    return callTool(tools, toolResults, "delegate_task", { context: "fresh", child_agent_id: "lead", agent_name: "D4子", message: "D4-CHILD-TASK 带人" }) ?? { content: "D4：委派了。" };
+  if (input.includes("D4-WAIT")) return callTool(tools, toolResults, "wait_messages", {}) ?? { content: "D4：等完了。" };
+
   // R2：子会话被提醒后不等、只回一句短话——只有最后一条回复进汇报，前面的完整答复不在里面。
   if (input.includes("R2-GRAND-TASK")) return { content: "R2 孙结论。", hold: r2Grand.promise };
   if (input.includes("R2-CHILD-TASK")) {
@@ -255,8 +264,8 @@ test("B2：用户停止后，后台终端命令照常跑完，结论扣在队列
   expect(await backend.runs(session)).toHaveLength(1);
   expect(backend.modelRequests.length).toBe(requests);
   // ★ 结论扣着也不让看板停在「收尾中」：会话空闲，卡片按结论当场落定。
-  const board = page.getByRole("region", { name: "后台任务" });
-  await board.getByRole("button", { name: "1 已结束" }).click({ timeout: 15_000 });
+  await page.getByRole("region", { name: "后台任务" }).getByRole("button", { name: "1 已结束" }).click({ timeout: 15_000 });
+  const board = page.getByRole("complementary", { name: "工作台" });
   await expect(board.locator("[data-background-task]")).toHaveAttribute("data-status", "completed");
   await expect(board.getByText("收尾中")).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("b2-background-result-held.png") });
@@ -440,6 +449,31 @@ test("R2：子会话被提醒后不等、只回一句短话——汇报只有这
   expect(held.source.report.intermediate).toBe(true);
   r2Grand.open();
   await settledWith(child, 2);
+});
+
+test("D4：子会话只交了中间汇报、孙会话还在跑，父会话在等它；用户删掉子会话，父会话收到停止通知被叫醒", async () => {
+  const parent = await backend.unstartedSession();
+  await backend.say(parent, "D4-START");
+  await settledWith(parent, 1);
+  let child = 0;
+  await expect.poll(async () => (child = await derivedOf(parent))).toBeGreaterThan(0);
+  let grand = 0;
+  await expect.poll(async () => (grand = await derivedOf(child)), { timeout: 30_000 }).toBeGreaterThan(0);
+  // 孙会话的 Run 落定、后台命令还挂着：子会话答完了，但下级还在跑。
+  await settledWith(grand, 1);
+  await settledWith(child, 1);
+  await expect.poll(() => backend.queue(parent).map((m) => m.kind), { timeout: 30_000 }).toEqual(["agent_message"]);
+  await backend.say(parent, "D4-WAIT");
+  await expect.poll(async () => (await backend.runs(parent)).at(-1)?.status, { timeout: 30_000 }).toBe("suspended");
+
+  // ★ 子会话的 Run 早已落定，但下级还在跑，仍算没了结：删除它要通知在等的父会话。
+  const deleted = await backend.api.delete(`/sessions/${child}`);
+  expect(deleted.ok(), await deleted.text()).toBe(true);
+  await settledWith(parent, 2);
+  const runs = await backend.runs(parent);
+  expect(runs[1].changes.some((c) => c.previous_status === "suspended" && c.status === "running")).toBe(true);
+  const seen = backend.requestsWith("D4-WAIT").at(-1)!.messages.map(messageText).join("\n");
+  expect(seen).toContain("The user deleted session");
 });
 
 test("R3：子会话不理提醒交了中间汇报，父会话在等它；用户停掉孙会话，子会话开 Run 收尾、最终汇报叫醒父会话", async () => {

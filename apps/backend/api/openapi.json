@@ -103,7 +103,7 @@
       },
       "delete": {
         "summary": "Delete Session",
-        "description": "删除单个会话及其级联的轮次与运行时事件。\n\n参数:\n    session_id: 来自路由的会话标识。\n    session_service: 通过依赖注入的会话 service（负责级联清理）。\n    with_forks: 为真时连同全部 fork 后代一起删除；默认只删这一个，它的 fork 改挂到上一级。\n\n返回:\n    删除结果 ``DeleteSessionResponse``。\n\n异常:\n    HTTPException: 会话不存在时 404；删除闸门忙时 409（可重试）。\n\n副作用:\n    经 ``SessionService.delete_session_tree``：先停止所有权子树的活动执行并等待释放，再级联\n    删除；它的 fork 默认不删除、改挂到上一级，``withForks`` 时一并删除。",
+        "description": "删除单个会话及其级联的轮次与运行时事件。\n\n参数:\n    session_id: 来自路由的会话标识。\n    session_service: 通过依赖注入的会话 service（负责级联清理）。\n    with_children: 为真时连同侧栏树上挂在它下面的全部会话（分叉、提议开出的）一起删除；默认只删这一个，\n        它们改挂到上一级。\n\n返回:\n    删除结果 ``DeleteSessionResponse``。\n\n异常:\n    HTTPException: 会话不存在时 404；删除闸门忙时 409（可重试）。\n\n副作用:\n    经 ``SessionService.delete_session_tree``：先停止所有权子树的活动执行并等待释放，再级联\n    删除；挂在它下面的会话默认不删除、改挂到上一级，``withChildren`` 时一并删除。",
         "operationId": "delete_session_sessions__session_id__delete",
         "parameters": [
           {
@@ -116,13 +116,13 @@
             }
           },
           {
-            "name": "withForks",
+            "name": "withChildren",
             "in": "query",
             "required": false,
             "schema": {
               "type": "boolean",
               "default": false,
-              "title": "Withforks"
+              "title": "Withchildren"
             }
           }
         ],
@@ -183,6 +183,106 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{session_id}/tool-calls/{tool_call_id}/start-session": {
+      "post": {
+        "summary": "Start Proposed Session",
+        "description": "用户点了 ``start_session`` 的提议卡：开出会话；同一次提议重复点击返回同一个。",
+        "operationId": "start_proposed_session_sessions__session_id__tool_calls__tool_call_id__start_session_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "tool_call_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tool Call Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{session_id}/tool-calls/{tool_call_id}/dismiss-proposal": {
+      "post": {
+        "summary": "Dismiss Proposal",
+        "description": "用户不要这次提议（卡片上的 ✕）：之后不能再开；结局经快照推回。",
+        "operationId": "dismiss_proposal_sessions__session_id__tool_calls__tool_call_id__dismiss_proposal_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "tool_call_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tool Call Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Dismiss Proposal Sessions  Session Id  Tool Calls  Tool Call Id  Dismiss Proposal Post"
                 }
               }
             }
@@ -1472,7 +1572,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AgentConfigurationRequest"
+                "$ref": "#/components/schemas/AgentConfigurationUpdateRequest"
               }
             }
           }
@@ -1564,7 +1664,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GlobalInstructionUpdateRequest"
+                "$ref": "#/components/schemas/ConfigurationDocumentUpdateRequest"
               }
             }
           },
@@ -1620,7 +1720,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MainAgentPromptUpdateRequest"
+                "$ref": "#/components/schemas/ConfigurationDocumentUpdateRequest"
               }
             }
           },
@@ -1762,15 +1862,15 @@
           }
         }
       },
-      "put": {
-        "summary": "Update System Mcp Servers",
-        "description": "整表替换并保存系统级 MCP 服务配置。",
-        "operationId": "update_system_mcp_servers_configuration_mcp_servers_put",
+      "post": {
+        "summary": "Create System Mcp Server",
+        "description": "新增一个系统级 MCP 服务。",
+        "operationId": "create_system_mcp_server_configuration_mcp_servers_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MCPServersUpdateRequest"
+                "$ref": "#/components/schemas/MCPServerConfig"
               }
             }
           },
@@ -1839,10 +1939,10 @@
           }
         }
       },
-      "put": {
-        "summary": "Update Workspace Mcp Servers",
-        "description": "整表替换并保存工作区自己的 MCP 服务配置。",
-        "operationId": "update_workspace_mcp_servers_workspaces__workspace_id__configuration_mcp_servers_put",
+      "post": {
+        "summary": "Create Workspace Mcp Server",
+        "description": "新增一个工作区自己的 MCP 服务。",
+        "operationId": "create_workspace_mcp_server_workspaces__workspace_id__configuration_mcp_servers_post",
         "parameters": [
           {
             "name": "workspace_id",
@@ -1859,11 +1959,310 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MCPServersUpdateRequest"
+                "$ref": "#/components/schemas/MCPServerConfig"
               }
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MCPServersResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/configuration/mcp-servers/{name}": {
+      "put": {
+        "summary": "Replace System Mcp Server",
+        "description": "替换一个系统级 MCP 服务的定义（``payload.name`` 不同即改名）。",
+        "operationId": "replace_system_mcp_server_configuration_mcp_servers__name__put",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MCPServerConfig"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MCPServersResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Set System Mcp Server Enabled",
+        "description": "启用或停用一个系统级 MCP 服务。",
+        "operationId": "set_system_mcp_server_enabled_configuration_mcp_servers__name__patch",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MCPServerEnabledUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MCPServersResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete System Mcp Server",
+        "description": "删除一个系统级 MCP 服务；已经不在时照常返回列表。",
+        "operationId": "delete_system_mcp_server_configuration_mcp_servers__name__delete",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MCPServersResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace_id}/configuration/mcp-servers/{name}": {
+      "put": {
+        "summary": "Replace Workspace Mcp Server",
+        "description": "替换一个工作区 MCP 服务的定义（``payload.name`` 不同即改名）。",
+        "operationId": "replace_workspace_mcp_server_workspaces__workspace_id__configuration_mcp_servers__name__put",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MCPServerConfig"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MCPServersResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Set Workspace Mcp Server Enabled",
+        "description": "启用或停用一个工作区 MCP 服务。",
+        "operationId": "set_workspace_mcp_server_enabled_workspaces__workspace_id__configuration_mcp_servers__name__patch",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MCPServerEnabledUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MCPServersResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Workspace Mcp Server",
+        "description": "删除一个工作区 MCP 服务；已经不在时照常返回列表。",
+        "operationId": "delete_workspace_mcp_server_workspaces__workspace_id__configuration_mcp_servers__name__delete",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2804,7 +3203,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AgentConfigurationRequest"
+                "$ref": "#/components/schemas/AgentConfigurationUpdateRequest"
               }
             }
           }
@@ -2941,7 +3340,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GlobalInstructionUpdateRequest"
+                "$ref": "#/components/schemas/ConfigurationDocumentUpdateRequest"
               }
             }
           }
@@ -3029,7 +3428,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GlobalInstructionUpdateRequest"
+                "$ref": "#/components/schemas/ConfigurationDocumentUpdateRequest"
               }
             }
           }
@@ -3219,7 +3618,7 @@
     "/sessions/{session_id}/browser-context": {
       "get": {
         "summary": "Get Browser Context",
-        "description": "返回该 Session 的标签上限与下载目录；Session 不存在时 404。",
+        "description": "返回该 Session 的标签上限、下载目录与显示会话；Session 不存在时 404。",
         "operationId": "get_browser_context_sessions__session_id__browser_context_get",
         "parameters": [
           {
@@ -3387,7 +3786,7 @@
     "/sessions/{session_id}/messages": {
       "post": {
         "summary": "Send Message",
-        "description": "发送消息：有活动 Run（含挂起）时排队，当前 Run 结束后每个 Run 一条依次处理；空闲时立即处理。",
+        "description": "发送消息：默认立即处理（运行中插话，下一次模型请求前并入）；请求 ``queue`` 时，有活动 Run 就排队到\n它结束后每个 Run 一条依次处理（规则见 ``SessionActor.user_input_delivery``）。",
         "operationId": "send_message_sessions__session_id__messages_post",
         "parameters": [
           {
@@ -3435,7 +3834,7 @@
     "/sessions/{session_id}/queued-messages/{message_id}/send-now": {
       "post": {
         "summary": "Send Queued Message Now",
-        "description": "把排队中的用户消息改为立即处理：运行中并入当前 Run，挂起时唤醒，空闲时开新 Run（已并入时\n409 ``MESSAGE_CONSUMED``）。",
+        "description": "立即发送一条还没并入的用户消息：转为立即处理并停下当前执行中的工具调用（已并入时\n409 ``MESSAGE_CONSUMED``）。",
         "operationId": "send_queued_message_now_sessions__session_id__queued_messages__message_id__send_now_post",
         "parameters": [
           {
@@ -3642,6 +4041,63 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/DecisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{session_id}/tool-calls/{tool_call_id}/do-here": {
+      "post": {
+        "summary": "Do Proposal Here",
+        "description": "「在这里做」一张 ``start_session`` 提议卡：在本会话发出「在这里做」的用户消息并记下结局；409\n``PROPOSAL_UNAVAILABLE``（已开出、已有结局或所在回合已撤回）。",
+        "operationId": "do_proposal_here_sessions__session_id__tool_calls__tool_call_id__do_here_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "tool_call_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tool Call Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposalHereRequest"
               }
             }
           }
@@ -4115,6 +4571,17 @@
             ],
             "title": "Path"
           },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
           "deletable": {
             "type": "boolean",
             "title": "Deletable"
@@ -4159,7 +4626,78 @@
           "validation_status"
         ],
         "title": "AgentConfigurationResponse",
-        "description": "校验并序列化 Agent 配置响应。\n\n参数:\n    agent_id: Agent 标识。\n    role: Agent 角色描述。\n    description: Agent 用途说明。\n    system_prompt: 系统提示词正文。\n    allowed_tool_groups: 允许使用的工具分组名称列表。\n    max_steps: 单次运行的最大推理步数。\n    model_config_id: 可选，数据库模型连接配置标识。\n    model_settings: 模型参数覆盖项。\n    source: ``builtin`` 为系统内置子 Agent（来自配置文件，可以修改、不能删除），否则为 ``user_file``。\n    path: 配置文件路径；无文件时为 None。\n    deletable: 是否可删除。\n    validation_status: 配置校验状态。\n    validation_error: 校验失败原因；通过时为 None。\n    file_name: 配置文件名；缺失时为 None。\n\n返回:\n    Pydantic 响应模型。\n\n异常:\n    无。\n\n副作用:\n    无。"
+        "description": "校验并序列化 Agent 配置响应。\n\n参数:\n    agent_id: Agent 标识。\n    role: Agent 角色描述。\n    description: Agent 用途说明。\n    system_prompt: 系统提示词正文。\n    allowed_tool_groups: 允许使用的工具分组名称列表。\n    max_steps: 单次运行的最大推理步数。\n    model_config_id: 可选，数据库模型连接配置标识。\n    model_settings: 模型参数覆盖项。\n    source: ``builtin`` 为系统内置子 Agent（来自配置文件，可以修改、不能删除），否则为 ``user_file``。\n    path: 配置文件路径；无文件时为 None。\n    revision: 配置文件的内容版本；无文件时为 None。更新时作为 ``base_revision`` 带回。\n    deletable: 是否可删除。\n    validation_status: 配置校验状态。\n    validation_error: 校验失败原因；通过时为 None。\n    file_name: 配置文件名；缺失时为 None。\n\n返回:\n    Pydantic 响应模型。\n\n异常:\n    无。\n\n副作用:\n    无。"
+      },
+      "AgentConfigurationUpdateRequest": {
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "title": "Agent Id"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "system_prompt": {
+            "type": "string",
+            "title": "System Prompt"
+          },
+          "allowed_tool_groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Allowed Tool Groups"
+          },
+          "max_steps": {
+            "type": "integer",
+            "title": "Max Steps",
+            "default": 100
+          },
+          "model_config_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Config Id"
+          },
+          "model_settings": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Model Settings"
+          },
+          "base_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "agent_id",
+          "role",
+          "description",
+          "system_prompt",
+          "allowed_tool_groups",
+          "base_revision"
+        ],
+        "title": "AgentConfigurationUpdateRequest",
+        "description": "更新是整份替换：在新建请求的字段之外必须带上编辑开始时读到的 ``revision``，对不上就 409。"
       },
       "AssistantImagePart": {
         "properties": {
@@ -4265,12 +4803,17 @@
           "download_dir": {
             "type": "string",
             "title": "Download Dir"
+          },
+          "display_session_id": {
+            "type": "integer",
+            "title": "Display Session Id"
           }
         },
         "type": "object",
         "required": [
           "limits",
-          "download_dir"
+          "download_dir",
+          "display_session_id"
         ],
         "title": "BrowserContextResponse"
       },
@@ -4312,6 +4855,33 @@
           "revision"
         ],
         "title": "BrowserVisibilityResponse"
+      },
+      "ConfigurationDocumentUpdateRequest": {
+        "properties": {
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "base_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "content",
+          "base_revision"
+        ],
+        "title": "ConfigurationDocumentUpdateRequest",
+        "description": "新正文与它所基于的版本。\n\n``base_revision`` 是前端开始编辑时读到的 ``revision``（文件不存在时为 ``null``），必填：整份替换\n没有按字段合并的余地，基准对不上就 409，交给用户选覆盖还是载入。"
       },
       "ConversationBackgroundWork": {
         "properties": {
@@ -4551,6 +5121,20 @@
                 "type": "null"
               }
             ]
+          },
+          "clientMessageId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clientmessageid"
+          },
+          "task": {
+            "$ref": "#/components/schemas/ConversationStateTask"
           }
         },
         "type": "object",
@@ -4561,7 +5145,8 @@
           "turn",
           "inherited",
           "outcome",
-          "source"
+          "source",
+          "clientMessageId"
         ],
         "title": "ConversationStateMessage",
         "description": "一条 user / assistant 消息；一个回合是「开启它的输入（可没有）+ 一条回复」。\n\nRun 不在 wire 上：``turn`` 是消息所在的回合号（回复的 id 由它编码），``inherited`` 表示这条消息\n来自分叉继承的历史（没有本地 Run，不可交互、不可撤回）。``outcome`` 只在 Run 终态后挂在它最后\n一个可见回合的回复上，user 消息恒为 ``None``。``source`` 只有开启回合的 Agent 消息非空：它不是\n用户说的话，前端另行渲染、不可编辑；用户消息与助手消息恒为 ``None``。``parts`` 保留各自的流式与\n工具执行生命周期。"
@@ -4684,6 +5269,38 @@
         "title": "ConversationStateReport",
         "description": "派生 Session 的汇报：它的 Run 以什么结局落定，以及这是不是中间结果（之后还会再汇报）。"
       },
+      "ConversationStateTask": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "context": {
+            "type": "string",
+            "enum": [
+              "fresh",
+              "fork"
+            ],
+            "title": "Context"
+          },
+          "background": {
+            "type": "string",
+            "title": "Background"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "message",
+          "context"
+        ],
+        "title": "ConversationStateTask",
+        "description": "按提议开出的会话收到的任务说明（只在开启首个回合的那条 Agent 消息上）：前端画成任务卡。投影自展示绑定\n``UserInputPresentation.task``，不解析正文。"
+      },
       "ConversationStateTextPart": {
         "properties": {
           "type": {
@@ -4796,6 +5413,14 @@
             },
             "type": "array",
             "title": "Deliverables"
+          },
+          "proposalOutcome": {
+            "type": "string",
+            "enum": [
+              "dismissed",
+              "done_here"
+            ],
+            "title": "Proposaloutcome"
           },
           "startedAt": {
             "anyOf": [
@@ -5491,6 +6116,17 @@
             "type": "string",
             "title": "Content"
           },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
           "path": {
             "type": "string",
             "title": "Path"
@@ -5513,27 +6149,13 @@
         "type": "object",
         "required": [
           "content",
+          "revision",
           "path",
           "token_length",
           "max_tokens"
         ],
         "title": "GlobalInstructionResponse",
-        "description": "校验并序列化全局指令响应。\n\n参数:\n    content: 全局指令正文。\n    path: 指令文件路径。\n    token_length: 正文 token 估算数。\n    max_tokens: 允许的最大 token 数。\n    effective_on: 生效时机，固定为下一次运行（``next_run``）。\n\n返回:\n    Pydantic 响应模型。\n\n异常:\n    无。\n\n副作用:\n    无。"
-      },
-      "GlobalInstructionUpdateRequest": {
-        "properties": {
-          "content": {
-            "type": "string",
-            "title": "Content"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "content"
-        ],
-        "title": "GlobalInstructionUpdateRequest",
-        "description": "校验全局指令更新请求体。\n\n参数:\n    content: 新的全局指令正文。\n\n返回:\n    Pydantic 请求模型。\n\n异常:\n    ValueError: 字段类型不符或携带额外字段时由 Pydantic 校验抛出。\n\n副作用:\n    无（只做结构校验，不读写文件）。"
+        "description": "校验并序列化全局指令响应。\n\n参数:\n    content: 全局指令正文。\n    revision: 正文的内容版本，文件不存在时为 None；保存时作为 ``base_revision`` 带回。\n    path: 指令文件路径。\n    token_length: 正文 token 估算数。\n    max_tokens: 允许的最大 token 数。\n    effective_on: 生效时机，固定为下一次运行（``next_run``）。\n\n返回:\n    Pydantic 响应模型。\n\n异常:\n    无。\n\n副作用:\n    无。"
       },
       "HTTPValidationError": {
         "properties": {
@@ -5574,15 +6196,20 @@
           "messageOffset": {
             "type": "integer",
             "title": "Messageoffset"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
           }
         },
         "type": "object",
         "required": [
           "messages",
-          "messageOffset"
+          "messageOffset",
+          "revision"
         ],
         "title": "HistoryPage",
-        "description": "``messages`` 是完整历史里 ``[messageOffset, end)`` 的一段。"
+        "description": "``messages`` 是完整历史里 ``[messageOffset, end)`` 的一段；``revision`` 是读取时已发布到的帧号。"
       },
       "MCPAuthorizationPendingResponse": {
         "properties": {
@@ -5832,6 +6459,21 @@
         "title": "MCPServerConfigResponse",
         "description": "返回给配置界面的一个可见 MCP 服务：连接定义加上本机状态。\n\n``status`` 是由本机事实推出的主状态（规则见 ``configuration_view``）；``scope`` 与 ``overrides`` 的含义同\nSkill 列表项：workspace 配置页里 ``scope == \"system\"`` 的条目是继承来的，只读。``variables`` 与\n``literal_fields`` 见 ``MCPServerEntry``。"
       },
+      "MCPServerEnabledUpdateRequest": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "MCPServerEnabledUpdateRequest",
+        "description": "只改启用开关：服务定义的其余部分以配置文件为准，不由界面回传。"
+      },
       "MCPServerTestResponse": {
         "properties": {
           "status": {
@@ -5910,24 +6552,6 @@
         "title": "MCPServersResponse",
         "description": "当前作用域可见的 MCP 服务列表。"
       },
-      "MCPServersUpdateRequest": {
-        "properties": {
-          "servers": {
-            "items": {
-              "$ref": "#/components/schemas/MCPServerConfig"
-            },
-            "type": "array",
-            "title": "Servers"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "servers"
-        ],
-        "title": "MCPServersUpdateRequest",
-        "description": "待保存的本作用域完整服务列表（不含继承来的系统级服务）。\n\n单个服务直接使用领域契约 ``MCPServerConfig``：字段与校验只此一份，接入层不另抄一遍。"
-      },
       "MCPVariableStatusResponse": {
         "properties": {
           "name": {
@@ -5963,6 +6587,17 @@
             "type": "string",
             "title": "Content"
           },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
           "path": {
             "type": "string",
             "title": "Path"
@@ -5990,6 +6625,7 @@
         "type": "object",
         "required": [
           "content",
+          "revision",
           "path",
           "token_length",
           "max_tokens",
@@ -5997,21 +6633,6 @@
         ],
         "title": "MainAgentPromptResponse",
         "description": "把主 Agent prompt 配置文档投影为配置中心响应。"
-      },
-      "MainAgentPromptUpdateRequest": {
-        "properties": {
-          "content": {
-            "type": "string",
-            "title": "Content"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "content"
-        ],
-        "title": "MainAgentPromptUpdateRequest",
-        "description": "校验主 Agent prompt 更新请求的字段形状。"
       },
       "ModelConfigFieldsRequest": {
         "properties": {
@@ -6663,6 +7284,38 @@
         "title": "ObservedStatusChangeResponse",
         "description": "一个运行节点：Run 在 ``at`` 从 ``previous_status`` 到达 ``status``；创建那一条没有来源。"
       },
+      "ProposalHereRequest": {
+        "properties": {
+          "modelConfigId": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Modelconfigid"
+          },
+          "reasoningEffort": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "high",
+                  "max"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoningeffort"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "modelConfigId"
+        ],
+        "title": "ProposalHereRequest",
+        "description": "「在这里做」一张提议卡：后端在提议所在的会话里发出一条「在这里做」的用户消息，发起配置同发送。\n\n消息正文由后端按提议标题写，请求只带这条消息开新 Run 时用的配置；不做乐观消息，消息随快照推送出现。"
+      },
       "RunError": {
         "properties": {
           "code": {
@@ -6837,16 +7490,28 @@
               }
             ],
             "title": "Reasoningeffort"
+          },
+          "queue": {
+            "type": "boolean",
+            "title": "Queue",
+            "default": false
+          },
+          "clientMessageId": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Clientmessageid"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "message",
-          "modelConfigId"
+          "modelConfigId",
+          "clientMessageId"
         ],
         "title": "SendMessageRequest",
-        "description": "发送消息；并入时机不由请求决定：后端按 Session 是否有活动 Run 定排队还是立即处理。\n\n发起配置随消息携带，只在这条消息开新 Run 时生效（见 ``RunLaunch``）。"
+        "description": "发送消息；``queue`` 只表达用户意图（⌘回车「加入队列」），并入时机由后端结合 Session 阶段判定：\n等用户回答或有终端审批时仍立即处理（见 ``SessionActor.user_input_delivery``）。\n\n发起配置随消息携带，只在这条消息开新 Run 时生效（见 ``RunLaunch``）。"
       },
       "SessionObservationResponse": {
         "properties": {
@@ -6897,8 +7562,16 @@
             "type": "string",
             "title": "Title"
           },
-          "extra": {
-            "$ref": "#/components/schemas/SessionResponseExtra"
+          "tree_parent_session_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tree Parent Session Id"
           },
           "session_type": {
             "$ref": "#/components/schemas/SessionType",
@@ -6938,52 +7611,13 @@
           "updated_at"
         ],
         "title": "SessionResponse",
-        "description": "校验并序列化会话状态响应。\n\nSession 不绑定 Agent：本响应不含 agent_id，Agent 身份固化在各 Run 上。不下发 ``current_run_id``\n（后端的当前 Run 指针，对话界面的 Run 身份只在 snapshot 里供诊断），也不下发执行状态：\n界面的 Session 状态只来自 ``GET /session-feed/stream``，不在这里留第二个读取口。\n\n参数:\n    session_id: 会话标识。\n    workspace_id: 所属工作区标识。\n    title: 会话标题。\n    session_type: 会话类型，取值见 ``models.session.session_kind.SESSION_KINDS``：``\"user\"`` 为用户创建，\n        ``\"user_fork\"`` / ``\"agent_fork\"`` 区分分叉发起方，``\"delegated\"`` 为委派子会话。\n    parent_session_id: 父会话标识，委派子会话有值。\n    unstarted: 未开始的会话（``SessionRecord.unstarted``）：前端目录据此不把它放进侧栏、把它当作\n        所在工作区的新会话页。\n    created_at: 创建时间文本。\n    updated_at: 更新时间文本。\n\n返回:\n    Pydantic 响应模型。\n\n异常:\n    无。\n\n副作用:\n    无。"
-      },
-      "SessionResponseExtra": {
-        "properties": {
-          "fork": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SessionResponseFork"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "type": "object",
-        "title": "SessionResponseExtra",
-        "description": "Session 附属数据的 UI 投影。"
-      },
-      "SessionResponseFork": {
-        "properties": {
-          "tree_parent_session_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tree Parent Session Id"
-          }
-        },
-        "type": "object",
-        "required": [
-          "tree_parent_session_id"
-        ],
-        "title": "SessionResponseFork",
-        "description": "侧栏只读取树关系；来源和初始配置由对话 snapshot 提供。"
+        "description": "校验并序列化会话状态响应。\n\nSession 不绑定 Agent：本响应不含 agent_id，Agent 身份固化在各 Run 上。不下发 ``current_run_id``\n（后端的当前 Run 指针，对话界面的 Run 身份只在 snapshot 里供诊断），也不下发执行状态：\n界面的 Session 状态只来自 ``GET /session-feed/stream``，不在这里留第二个读取口。\n\n参数:\n    session_id: 会话标识。\n    workspace_id: 所属工作区标识。\n    title: 会话标题。\n    session_type: 会话类型，取值见 ``models.session.session_kind.SESSION_KINDS``：``\"user\"`` 为用户创建，\n        ``\"user_fork\"`` 为用户分叉（含带上下文的提议开出的），``\"delegated\"`` 为委派子会话。\n    parent_session_id: 父会话标识（所有权），委派子会话有值。\n    unstarted: 未开始的会话（``SessionRecord.unstarted``）：前端目录据此不把它放进侧栏、把它当作\n        所在工作区的新会话页。\n    created_at: 创建时间文本。\n    updated_at: 更新时间文本。\n\n返回:\n    Pydantic 响应模型。\n\n异常:\n    无。\n\n副作用:\n    无。"
       },
       "SessionType": {
         "type": "string",
         "enum": [
           "user",
           "user_fork",
-          "agent_fork",
           "delegated"
         ],
         "title": "SessionType",
@@ -7660,6 +8294,17 @@
             "type": "string",
             "title": "Content"
           },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
           "path": {
             "type": "string",
             "title": "Path"
@@ -7680,6 +8325,7 @@
         "type": "object",
         "required": [
           "content",
+          "revision",
           "path",
           "exists",
           "rule_count",
@@ -7693,6 +8339,17 @@
           "content": {
             "type": "string",
             "title": "Content"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
           },
           "path": {
             "type": "string",
@@ -7723,6 +8380,7 @@
         "type": "object",
         "required": [
           "content",
+          "revision",
           "path",
           "relative_path",
           "token_length",

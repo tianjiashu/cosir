@@ -16,7 +16,7 @@ vi.mock("@/lib/session-status/session-status-store", async (importOriginal) => (
 }));
 
 // 开合与前台等待同样读 store：换成可控的表（终端卡片在展开体里，去留操作看前台等待）。
-const surface = vi.hoisted(() => ({ open: new Set<string>(), waits: new Map<number, string[]>() }));
+const surface = vi.hoisted(() => ({ open: new Set<string>(), waits: new Map<number, string[]>(), board: new Map<number, unknown[]>() }));
 vi.mock("@/lib/assistant/turn/disclosure-store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/assistant/turn/disclosure-store")>(),
   useDisclosure: (_sessionId: number, key: string, defaultOpen: boolean) => [surface.open.has(key) || defaultOpen, () => undefined],
@@ -24,7 +24,13 @@ vi.mock("@/lib/assistant/turn/disclosure-store", async (importOriginal) => ({
 vi.mock("@/lib/background-tasks/background-tasks-store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/background-tasks/background-tasks-store")>(),
   useForegroundWaits: (sessionId: number | null) => (sessionId === null ? [] : surface.waits.get(sessionId) ?? []),
+  // 看板条目：在看板上的调用归侧栏。
+  useBackgroundTasksStore: (selector: (state: { sessions: Record<number, unknown[]> }) => unknown) => selector({ sessions: Object.fromEntries(surface.board) }),
 }));
+
+const onBoard = (sessionId: number, entry: Record<string, unknown>) => surface.board.set(sessionId, [entry]);
+const commandEntry = (toolCallId: string) => ({ kind: "command", toolCallId, label: "make", status: "running", startedAt: "2026-01-01", endedAt: null, sessionId: null });
+const childEntry = (toolCallId: string, sessionId: number) => ({ kind: "session", toolCallId, label: "审查代码", status: null, startedAt: null, endedAt: null, sessionId });
 
 import { CallRow } from "@/components/conversation/tools/call-row";
 import { callKey, useDisclosureStore } from "@/lib/assistant/turn/disclosure-store";
@@ -57,6 +63,7 @@ beforeEach(() => {
   useDisclosureStore.setState({ sessions: {} });
   surface.open.clear();
   surface.waits.clear();
+  surface.board.clear();
   sessionStatuses.clear();
   awaitingCalls.clear();
 });
@@ -203,28 +210,22 @@ describe("CallRow kind 视图", () => {
     </MemoryRouter>,
   );
 
-  // 目的：派生调用当场完成、行上没有扫光，子会话还在跑只能由行说；完成是常态不说话；推送没到不猜。
-  it.each([["running", "运行中"], ["completed", null], [null, null]])("子会话 %s 时委派行说 %s，且不读展示数据", (status, label) => {
-    sessionStatuses.set(501, status);
-    const html = render({
-      display_data: { kind: "delegation-result", title: "审查代码", child_session_id: 501, status: "completed" },
-    });
-    if (label) expect(html).toContain(label);
-    else expect(html).not.toMatch(/运行中|已完成/);
-  });
-
-  it.each([["failed", "运行失败"], ["cancelled", "已停止"], ["suspended", "等待结果"]])("子会话 %s 时委派行报异常", (status, label) => {
-    sessionStatuses.set(501, status);
-    const html = render({ display_data: { kind: "delegation-result", title: "审查代码", child_session_id: 501 } });
-    expect(html).toContain(label);
-  });
-
-  it("子会话在等你回答时，不论它的 Run 怎样，调用行都写明待回答", () => {
-    sessionStatuses.set(501, "completed");
+  // 目的：对齐 Claude Code，子 Agent 的状态、打开与停止都在看板；时间线的委派行只留一行、点击定位过去。
+  it("委派行在看板上：只留一行、点行定位看板，不再说子会话状态，也没有打开与停止", () => {
+    sessionStatuses.set(501, "running");
     awaitingCalls.set(501, 1);
-    const html = render({ display_data: { kind: "delegation-result", title: "审查代码", child_session_id: 501 } });
-    expect(html).toContain("待回答");
-    expect(html).not.toContain("已完成");
+    onBoard(7, childEntry("call-1", 501));
+    const html = render({ display_data: { kind: "delegation-result", title: "审查代码", child_session_id: 501 } }, { toolName: "delegate_task", args: { agent_name: "审查代码", message: "看看" } });
+    expect(html).toContain("在后台任务中查看：");
+    expect(html).not.toMatch(/运行中|待回答|打开子 Agent|停止会话/);
+    expect(html).not.toContain("aria-expanded");
+  });
+
+  it("看板之外（只读阅读器里的下级委派）：委派行只能展开看委派指令", () => {
+    sessionStatuses.set(501, "running");
+    const html = render({ display_data: { kind: "delegation-result", title: "审查代码", child_session_id: 501 } }, { toolName: "delegate_task", args: { message: "看看" }, interactive: false });
+    expect(html).toContain("aria-expanded");
+    expect(html).not.toMatch(/运行中|打开子 Agent|停止会话|在后台任务中查看/);
   });
 
   it("工具自身取消时不再叠子会话状态", () => {
@@ -234,29 +235,27 @@ describe("CallRow kind 视图", () => {
     expect(html).not.toContain("已停止");
   });
 
-  it("后台调用在时间线只留一行：点行定位看板，没有打开、停止与展开", () => {
-    sessionStatuses.set(41, "running");
-    const html = sessionRead({ backendStatus: "pending", background: true });
-    expect(html).toContain("在后台任务中查看：");
-    expect(html).toMatch(/<button[^>]*data-slot="call-row"/);
-    expect(html).not.toContain("aria-expanded");
-    expect(html).not.toContain("打开会话");
-    expect(html).not.toContain("停止会话");
-  });
-
   it("只读阅读器里当前 Session 没有看板：仍可打开与展开，打开悬停才显示", () => {
-    const html = sessionRead({ background: true }, { interactive: false });
+    onBoard(7, commandEntry("call-read"));
+    const html = sessionRead({}, { interactive: false });
     expect(html).toContain("打开会话：前端部分");
     expect(html.match(/<button[^>]*打开会话[^>]*>/)?.[0]).toContain("opacity-0");
     expect(html).toContain("aria-expanded");
     expect(html).not.toContain("在后台任务中查看");
   });
 
-  it("后台命令同样只留一行，输出与停止都在看板", () => {
+  it("后台命令在看板上：只留一行、点行定位看板，输出与停止都在看板", () => {
+    onBoard(7, commandEntry("call-1"));
     const html = render({ backendStatus: "pending", background: true, display_data: { kind: "terminal-result", command: "make", output: "x" } }, { toolName: "execute_terminal" });
     expect(html).toContain("在后台任务中查看：");
+    expect(html).toMatch(/<button[^>]*data-slot="call-row"/);
     expect(html).not.toContain("停止终端命令");
     expect(html).not.toContain("aria-expanded");
+  });
+
+  it("不在看板上的后台记录（早已滑出看板的旧命令）就地展开，不指向找不到它的看板", () => {
+    const html = render({ backendStatus: "completed", background: true, display_data: { kind: "terminal-result", command: "make", output: "x" } }, { toolName: "execute_terminal" });
+    expect(html).not.toContain("在后台任务中查看");
   });
 
   it("消息卡片可以打开收件方，但不授予停止对方的能力", () => {
@@ -275,7 +274,7 @@ describe("CallRow kind 视图", () => {
     expect(html).not.toContain("停止会话");
   });
 
-  it("进度读取行保留停止：子会话被消息唤醒后这里是单独停止它的入口", () => {
+  it("进度读取行不再有停止：停止只在看板与工作台", () => {
     sessionStatuses.set(41, "running");
     const html = renderToStaticMarkup(
       <MemoryRouter>
@@ -285,7 +284,8 @@ describe("CallRow kind 视图", () => {
         />
       </MemoryRouter>,
     );
-    expect(html).toContain("停止会话：前端部分");
+    expect(html).toContain("打开会话：前端部分");
+    expect(html).not.toContain("停止会话");
   });
 
   it("只读面不渲染停止与转到后台", () => {

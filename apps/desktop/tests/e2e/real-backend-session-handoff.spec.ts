@@ -193,9 +193,9 @@ test("带上下文的委派：工作台里只看到它自己的部分，结论�
 
   // 委派卡同样随过程收起：展开发起委派的那个回合（第一个）。
   await page.getByRole("button", { name: /展开过程/ }).first().click();
-  const row = page.locator('[data-tool-call-id]').filter({ hasText: "核对助手" }).first();
-  await row.hover();
-  await row.getByRole("button", { name: /打开/ }).first().click();
+  // 子 Agent 在看板上：侧栏的「已结束」进工作台看板，点它进子会话视图。
+  await page.getByRole("region", { name: "后台任务" }).getByRole("button", { name: /已结束/ }).click();
+  await page.getByRole("complementary", { name: "工作台" }).locator('[data-kind="session"]').filter({ hasText: "核对助手" }).getByRole("button", { name: "核对助手" }).click();
   const workbench = page.locator('[data-slot="session-origin"]');
   await expect(workbench).toContainText("截至发起它的那一步 · 历史仅供上下文使用");
   await expect(page.getByText("核对完毕", { exact: false })).toBeVisible();

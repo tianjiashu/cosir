@@ -196,7 +196,9 @@ LONG_BACKGROUND = "x" * 80
 @pytest.mark.parametrize(
     ("context", "background", "accepted"),
     [("fresh", LONG_BACKGROUND, True), ("fresh", None, False), ("fresh", "  ", False),
-     ("fresh", "too short to help", False), ("fork", None, True), ("fork", LONG_BACKGROUND, False)],
+     ("fresh", "too short to help", False), ("fork", None, True), ("fork", LONG_BACKGROUND, False),
+     # strict schema 下模型省略不了字段，常把「不填」写成 ""：等于 null；纯空白不是不填，按「填了」拒绝。
+     ("fork", "", True), ("fork", "  ", False)],
 )
 def test_background_comes_with_a_fresh_proposal_only(context, background, accepted):
     """全新会话只有任务说明与背景，背景必填且不少于 80 字；带上下文的看得到整段对话，背景省略（与历史重复）。"""
@@ -212,6 +214,37 @@ def test_background_comes_with_a_fresh_proposal_only(context, background, accept
     else:
         with pytest.raises(ValidationError, match="start_session.background"):
             StartSessionArgs.model_validate(args)
+
+
+class _EmptyBackgroundModel(_ProposingModel):
+    """提议方把 fork 的 background 填成 ``""``（模型省略不了字段时的常见写法）。"""
+
+    async def stream(self, messages, *, tools):
+        if len([m for m in messages if m["role"] == "tool"]) == 1:
+            args = {"title": "侧线", "message": SIDE_TASK, "context": "fork",
+                    "initiation": "own_initiative", "background": ""}
+            for frame in sdk_events([{"tool_calls": [_call("call-propose", "start_session", args)]}],
+                                    finish_reason="tool_calls"):
+                yield frame
+            return
+        async for frame in super().stream(messages, tools=tools):
+            yield frame
+
+
+async def test_an_empty_fork_background_is_no_background(derived):
+    """空串在参数边界就成了 null：任务说明没有空的背景段，开出会话的快照照常可读（曾因任务卡带空背景永久读不出）。"""
+    derived.model = _EmptyBackgroundModel("fork")
+    _send(derived.parent.id, derived.model_config.id, "start")
+    await _until(derived.parent.id, lambda: _last_output(derived.parent.id) == "proposed")
+    await _settle(derived.parent.id)
+    started = await asyncio.to_thread(_start(), derived.parent.id, "call-propose")
+    await _until(started.id, lambda: _runs(started.id) and _runs(started.id)[-1].status == "completed")
+    await _settle(started.id, derived.parent.id)
+
+    assert not any("Background (from session" in text for text in derived.model.started_inputs)
+    snapshot = depends.get_conversation_state_service().get_state(started.id)
+    [task] = [m["task"] for m in snapshot["messages"] if "task" in m]
+    assert "background" not in task
 
 
 def test_initiation_is_required_and_closed():

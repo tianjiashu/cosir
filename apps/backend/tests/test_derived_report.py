@@ -331,30 +331,32 @@ async def _waiting_parent(derived) -> int:
     return _child_id(derived.parent.id)
 
 
-@pytest.mark.parametrize("ending", ["user_stop", "delete"])
-async def test_a_deriver_waiting_on_a_stopped_child_wakes_up(derived, ending):
-    """父 Agent 挂起等子 Session 时，子 Session 被用户停止或删除都不会再汇报：停止通知唤醒同一个父 Run，
+async def test_a_deriver_waiting_on_a_stopped_child_wakes_up(derived):
+    """父 Agent 挂起等子 Session 时，子 Session 被用户停止就不会再汇报：停止通知唤醒同一个父 Run，
     父 Agent 读到通知后自行收尾，不会一直挂着。"""
     child_id = await _waiting_parent(derived)
-    if ending == "user_stop":
-        await AssistantTransportService().cancel(child_id)
-        derived.model.child_gate.set()
-    else:
-        # 删除先停下子 Session 并等它落定：停止信号打上之后再放行替身模型，驱动在下一个检查点看到
-        # 停止（先放行的话子 Session 会抢先答完并汇报，测的就不是删除了）。
-        deletion = asyncio.create_task(depends.get_session_service().delete_session_tree(child_id))
-        async with asyncio.timeout(8):
-            while not cancellation_registry.is_cancelled(child_id):  # noqa: ASYNC110 - 登记表没有可等的事件
-                await asyncio.sleep(0.01)
-        derived.model.child_gate.set()
-        assert await deletion == frozenset({child_id})
+    await AssistantTransportService().cancel(child_id)
+    derived.model.child_gate.set()
     await _settle(derived.parent.id)
 
     [run] = _runs(derived.parent.id)
     assert run.status == "completed" and run.final_output == "parent saw 0 reports"
     [notice] = [text for text in derived.model.parent_notices if "which you derived" in text]
-    assert f"session {child_id}" in notice
-    assert ("deleted" if ending == "delete" else "stopped") in notice
+    assert f"session {child_id}" in notice and "stopped" in notice
+
+
+async def test_a_delegated_child_cannot_be_deleted_on_its_own(derived):
+    """委派子 Agent 归派生方所有、只随它删除：单独删除被拒，子会话与派生方的等待都不受影响。"""
+    from app.models.errors.deletion_errors import SessionNotDeletableError
+
+    child_id = await _waiting_parent(derived)
+    with pytest.raises(SessionNotDeletableError):
+        await depends.get_session_service().delete_session_tree(child_id)
+    assert not cancellation_registry.is_cancelled(child_id)
+    assert depends.get_session_service().get_session(child_id).id == child_id
+    derived.model.child_gate.set()
+    await _settle(child_id, derived.parent.id)
+    assert _runs(child_id)[-1].status == "completed"
 
 
 async def test_a_deriver_waiting_across_a_restart_wakes_up(derived):
@@ -460,7 +462,7 @@ async def test_withdrawal_while_the_report_is_being_delivered_drops_it(derived, 
     ``before_transaction``：汇报还没开事务，撤回整个做完（截止先提交），汇报事务随后看到截止放弃。
     ``inside_transaction``：汇报事务已持写锁，撤回写截止要排在它之后，提交后撤回事务删掉这份汇报。
     """
-    from app.core.tool.multi_agent import derived_report
+    from app.core.orchestration import derived_report
 
     arrived, release = threading.Event(), threading.Event()
 

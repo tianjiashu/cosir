@@ -6,7 +6,8 @@ import type { TransportMessagePart } from "@/lib/assistant/contract";
 import { activity, toolCallPart } from "./transport-fixtures";
 
 const T0 = "2026-11-18T04:00:00.000Z";
-const job = { toolCallId: "bg", label: "检查导出", status: "running" as const, startedAt: "2026-01-01", endedAt: null };
+const job = { kind: "command" as const, toolCallId: "bg", label: "检查导出", status: "running" as const, startedAt: "2026-01-01", endedAt: null, sessionId: null };
+const child = { kind: "session" as const, toolCallId: "call-child", label: "侧线审查员", status: null, startedAt: null, endedAt: null, sessionId: 9 };
 const none = new Set<string>();
 const segments = (layout: TurnLayout) => layout.blocks.filter((block): block is ActivityGroup => block.kind === "activity");
 const text = (value: string): TransportMessagePart => ({ type: "text", text: value });
@@ -26,6 +27,10 @@ describe("unowned activity", () => {
     expect(unownedActivity(activity(1, "suspended"))).toEqual({ icon: "clock", label: "等待继续", animated: false });
     expect(unownedActivity(activity(1, "suspended"), [job])).toEqual({ icon: "clock", label: "后台执行：检查导出", animated: false });
     expect(unownedActivity(activity(1, "suspended"), [{ ...job, status: "settling" }])).toEqual({ icon: "clock", label: "后台已结束：检查导出", animated: false });
+    expect(unownedActivity(activity(1, "suspended"), [job, { ...job, toolCallId: "bg2" }])).toMatchObject({ label: "后台执行：2 项" });
+    // 没有在跑的命令时挂起等的是子 Agent：说在等子 Agent，不点名（谁还在跑不在快照里，在看板上）。
+    expect(unownedActivity(activity(1, "suspended"), [child])).toMatchObject({ label: "等待子 Agent" });
+    expect(unownedActivity(activity(1, "suspended"), [child, job])).toMatchObject({ label: "后台执行：检查导出" });
   });
 });
 

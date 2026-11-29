@@ -95,12 +95,54 @@ def test_live_work_shows_before_its_placeholder_is_written():
     assert entries == [
         {
             "toolCallId": "call-bg",
+            "kind": "command",
             "label": "build",
             "status": "running",
             "startedAt": _START,
             "endedAt": None,
+            "sessionId": None,
         }
     ]
+
+
+def _delegation(call_id: str, child_id: int | None, title: str = "侧线审查员") -> dict[str, object]:
+    part: dict[str, object] = {
+        "presentation": "activity",
+        "type": "tool-call",
+        "toolCallId": call_id,
+        "toolName": "delegate_task",
+        "status": "completed" if child_id is not None else "failed",
+    }
+    if child_id is not None:
+        part["display_data"] = {"kind": "delegation-result", "title": title, "child_session_id": child_id}
+    return part
+
+
+def test_derived_sessions_are_listed_with_commands_and_carry_no_status():
+    """对齐 Claude Code：委派出去的子 Agent 与后台命令同列。它此刻怎样不在快照里，前端按 sessionId 读会话状态推送；
+    没建成子会话的委派不算。"""
+    done = _work("done", ended_at="2026-01-01T00:01:00+00:00")
+    entries = project_background_tasks(
+        _messages(
+            _part("done", "completed", done),
+            _delegation("call-child", 12),
+            _part("live", "running"),
+            _delegation("call-failed", None),
+        ),
+        {"live": _work("live")},
+    )
+    assert [(entry["toolCallId"], entry["kind"]) for entry in entries] == [
+        ("live", "command"),
+        ("call-child", "session"),
+        ("done", "command"),
+    ]
+    child = entries[1]
+    assert (child["label"], child["sessionId"], child["status"], child["startedAt"]) == ("侧线审查员", 12, None, None)
+    validate_background_tasks(entries)
+    with pytest.raises(ValueError):
+        validate_background_tasks([{**child, "status": "running"}])
+    with pytest.raises(ValueError):
+        validate_background_tasks([{**entries[0], "sessionId": 3}])
 
 
 def test_active_work_is_ordered_by_start_and_history_keeps_latest_endings():

@@ -112,10 +112,8 @@ test("委派、读取、补充消息与汇报：各处渲染", async ({ page }) 
   await expandAll(page);
   await shot(page, "d2-parent-read-and-send");
 
-  // 在工作台打开子会话：它收到的任务说明与补充消息。
-  const row = page.locator("[data-tool-call-id]").filter({ hasText: "侧线审查员" }).first();
-  await row.hover();
-  await row.getByRole("button", { name: /打开子 Agent 工作台/ }).click();
+  // 在工作台打开子会话（看板上点它）：它收到的任务说明与补充消息。
+  await page.getByRole("region", { name: "后台任务" }).locator('[data-kind="session"]').filter({ hasText: "侧线审查员" }).getByRole("button", { name: "侧线审查员" }).click();
   await expect(page.locator('[data-slot="agent-message"]').first()).toBeVisible();
   await shot(page, "d3-workbench-child-running");
 
@@ -159,4 +157,52 @@ test("用户停止父会话后，子 Agent 的汇报扣着等用户开口（行�
   await expect(page.getByText("汇总：已读到侧线汇报。")).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('[data-role="agent-message"][data-waiting]')).toHaveCount(0);
   await shot(page, "s2-report-taken-with-next-message");
+});
+
+test("后台任务看板：委派出去的子 Agent 与命令同列；侧栏只做摘要，时间线委派行点击进工作台看板定位，点行进子会话视图、能停", async ({ page }) => {
+  const parent = await backend.unstartedSession();
+  await page.goto(`/sessions/${parent}`);
+  childGate = gate();
+
+  await send(page, "委派一个子 Agent 去查侧线");
+  await expect(page.getByText("已经委派给侧线审查员")).toBeVisible({ timeout: 30_000 });
+  const card = page.getByRole("region", { name: "后台任务" });
+  const cardRow = card.locator('[data-background-task][data-kind="session"]').filter({ hasText: "侧线审查员" });
+  // ★ 子 Agent 进了侧栏摘要，运行中、带停止按钮。
+  await expect(cardRow).toBeVisible({ timeout: 30_000 });
+  await expect(cardRow).toHaveAttribute("data-status", "running");
+  // 页头角标把子 Agent 算进运行数（卡片展开时标题行不显示摘要）。
+  await expect(page.getByRole("button", { name: /1 个后台任务运行中/ }).first()).toBeVisible();
+  await shot(page, "b1-board-lists-delegated-child");
+
+  // ★ 时间线里的委派行只留一行，点它进工作台看板并定位；行上不再有「打开」「停止」。
+  await expandAll(page);
+  const delegationRow = page.locator("main [data-tool-call-id]").filter({ hasText: "侧线审查员" }).first();
+  await expect(delegationRow.getByRole("button", { name: /打开子 Agent 工作台|停止/ })).toHaveCount(0);
+  await delegationRow.getByRole("button", { name: /在后台任务中查看/ }).click();
+  const workbench = page.getByRole("complementary", { name: "工作台" });
+  const childRow = workbench.locator('[data-background-task][data-kind="session"]').filter({ hasText: "侧线审查员" });
+  await expect(childRow).toBeInViewport();
+
+  // ★ 点看板里的子 Agent 行：进它的子会话视图（头部带状态与模型，下面是过程）。
+  const childId = Number(await childRow.getAttribute("data-session-id"));
+  await childRow.getByRole("button", { name: "侧线审查员" }).click();
+  const header = workbench.locator('[data-slot="board-child-header"]');
+  await expect(header).toContainText("侧线审查员");
+  await expect(header.getByText(/^模型 /)).toBeVisible();
+  await expect(workbench.locator('[data-slot="agent-message"]').first()).toBeVisible();
+  await shot(page, "b2-board-opened-child-in-workbench");
+
+  // ★ 子会话视图头部的停止按会话停止子 Agent。
+  const cancelled = page.waitForResponse((response) => response.url().endsWith(`/sessions/${childId}/cancel`));
+  await header.getByRole("button", { name: "停止子 Agent" }).click();
+  expect((await cancelled).status()).toBe(202);
+  // 停止在检查点生效：放行停在模型里的那次请求，子 Agent 的 Run 才落到「已停止」。
+  childGate.open();
+  await expect.poll(async () => (await backend.runs(childId)).at(-1)?.status, { timeout: 30_000 }).toBe("cancelled");
+  // 返回列表：停下的子 Agent 在「已结束」一段，侧栏收成「1 已结束」。
+  await header.getByRole("button", { name: "返回后台任务" }).click();
+  await expect(childRow).toHaveAttribute("data-status", "cancelled", { timeout: 30_000 });
+  await expect(card.getByRole("button", { name: /1 已结束/ })).toBeVisible();
+  await shot(page, "b3-board-child-stopped");
 });

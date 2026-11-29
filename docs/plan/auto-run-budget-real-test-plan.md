@@ -26,7 +26,7 @@
 | 新 Run 由一条输入开启，并收下全部 Agent 消息 | `pending_messages.py` `for_new_run`（65） |
 | 中间汇报只唤醒活动的 Run | `message_bodies/agent_message.py` `wake_scope` |
 | 后台结论能开 Run；单停回执只唤醒 | `message_bodies/background_result.py:51` |
-| 「下游没了结」逐层判定，刚建好、还没开出 Run 的派生会话也算 | `multi_agent/derived_report.py` `has_open_work`（210）、`_derived_open`（222） |
+| 「下游没了结」逐层判定，刚建好、还没开出 Run 的派生会话也算 | `orchestration/derived_report.py` `has_open_work`（210）、`_derived_open`（222） |
 | 用户开出的 Run 不汇报；按 `opened_by` 判定 | `derived_report.py:68`、`session_management/progress.py` |
 | 用户停止委派子会话时收回下游 | `session_actor.py` `_recalls_work`（479） |
 | `session_stop` 空闲时也收回 | `session_management/session_stop.py:65` |
@@ -142,9 +142,9 @@
    - 委派刚完成、子会话的 Run 还没建起来；
    - 子会话已经答完，只剩它的后台命令或下级会话在跑。**真实环境已复现**，用例「计划 5.2（已知缺陷）」。
 
-   修法：两处改用同一个「派生会话没了结」判定（`derived_report._derived_open`）。置信度高。**已修**：口径收进 `core/tool/multi_agent/derived_work.py`，五处共用；委派子会话名下还有派生会话就停下时先被提醒一次（`finish_reminder`）；下级被用户停止的通知交给委派子会话时能开 Run 收尾，等它的上级不会一直挂着。用例 5.2 转为通过，新增 R1、R3。
+   修法：两处改用同一个「派生会话没了结」判定（`outstanding_work._derived_open`）。置信度高。**已修**：口径收进 `core/tool/multi_agent/derived_work.py`，五处共用；委派子会话名下还有派生会话就停下时先被提醒一次（`finish_reminder`）；下级被用户停止的通知交给委派子会话时能开 Run 收尾，等它的上级不会一直挂着。用例 5.2 转为通过，新增 R1、R3。
 3. **看板「收尾中」一直挂着**：用户停止后后台命令结束，结论扣在队列里，占位要等结论并入才落定，看板在这段时间显示 `settling`，看起来像卡住。**B2 已确认**，截图 `b2-background-result-held.png`。**已修**：Session 空闲时后台结论入队即按结论结算卡片（`command_results._enqueue_result`，与单停回执同一做法），有活动 Run 时仍随并入结算；B2 加看板断言。
-4. **收回不清下级交上来的汇报**（`session_recall.py` `_drop_deriver_messages`）：委派子会话被停止或收回时，只作废派生方交来的消息。孙会话在收回之前交上来的中间汇报会留在子会话队列里；之后派生方再给子会话发消息，子会话会读到一条已经收回的工作的旧汇报。影响小。B7 偶发看到。**已修**：收回截止与作废被收回子树已交来的汇报同一事务（`SessionService.mark_recalled`），撤回回合、`session_stop`、逐层收回、派生工具对账四个入口都经它；B7 收紧为子会话队列为空。
+4. **收回不清下级交上来的汇报**（`orchestration/recall.py` `_drop_deriver_messages`）：委派子会话被停止或收回时，只作废派生方交来的消息。孙会话在收回之前交上来的中间汇报会留在子会话队列里；之后派生方再给子会话发消息，子会话会读到一条已经收回的工作的旧汇报。影响小。B7 偶发看到。**已修**：收回截止与作废被收回子树已交来的汇报同一事务（`SessionService.mark_recalled`），撤回回合、`session_stop`、逐层收回、派生工具对账四个入口都经它；B7 收紧为子会话队列为空。
 
 ## 6. 执行顺序
 

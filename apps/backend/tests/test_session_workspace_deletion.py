@@ -340,11 +340,11 @@ async def test_delete_session_tree_stops_until_the_tree_stops_growing(
 ) -> None:
     """父 Agent 在停下前刚委派出的子 Session 也要先停：收集与停止反复到子树不再增长。"""
     service = get_session_service()
+    _, root = _new_workspace_and_session()
+    assert root.id == 1
     trees = iter([{1}, {1, 2}, {1, 2}])
     deleted: list[int] = []
     monkeypatch.setattr(service, "collect_session_tree_ids", lambda _session_id: next(trees))
-    # 这里的 Session id 没有记录：删除后通知派生方的读取另有用例覆盖。
-    monkeypatch.setattr(service, "_active_derived", lambda _session_ids: [])
     monkeypatch.setattr(
         service, "delete_session", lambda session_id, _child_ids: deleted.append(session_id)
     )
@@ -363,8 +363,9 @@ async def test_failed_session_deletion_restarts_the_stopped_actors(
 ) -> None:
     """删除没提交时 Session 仍在，停下的 actor 不可逆，必须换上新的调度者。"""
     service = get_session_service()
+    _, root = _new_workspace_and_session()
+    assert root.id == 1
     monkeypatch.setattr(service, "collect_session_tree_ids", lambda _session_id: {1, 2})
-    monkeypatch.setattr(service, "_active_derived", lambda _session_ids: [])
 
     def fail(_session_id: int, _child_ids: frozenset[int]) -> None:
         raise error
