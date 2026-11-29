@@ -302,6 +302,7 @@ def test_real_orphan_recovery_persists_run_and_interrupted_tool_repair(monkeypat
                     id=11,
                     session_id=7,
                     status="running",
+                    opened_by="user",
                     execution_data=ReactExecutionState().model_dump(mode="json"),
                 )
             )

@@ -968,7 +968,7 @@ def test_agent_copy_is_written_with_its_handover_in_the_same_transaction(fork_st
         in message.body.content
     )
     # 复制来的系统提示词面向用户：交接通知更正为没人在这里对话、需要用户的工具会被拒绝。
-    assert "the user does not see this conversation" in message.body.content
+    assert "the user can open this conversation to read it but cannot reply" in message.body.content
     assert "writable root" not in message.body.content
     assert f"Your scratch directory is {session_scratch_dir(child.id)};" in message.body.content
 

@@ -1,7 +1,7 @@
 """测试辅助：等一个 Session「无事可做」再断言它的落定结果。
 
 生产代码不提供「等 Session 静止」的通知，这里按短间隔轮询同一组事实：actor 空闲（无执行者、当前
-Run 不在挂起）、当前 Run 不在运行、下游没有未了结的工作（``derived_report.has_open_work``），
+Run 不在挂起）、当前 Run 不在运行、下游没有未了结的工作（``derived_work.has_open_work``），
 且外部队列里没有能开新 Run 的消息——否则 actor 还会再推进一次，测试读到的是上一次的 Run。
 """
 
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 
-from app.core.tool.multi_agent import derived_report
+from app.core.tool.multi_agent import derived_work
 from app.models.run.run_status import RunStatus
 from app.service import depends
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
@@ -23,7 +23,7 @@ def _settled_facts(session_id: int) -> bool:
     current = depends.get_session_service().require_current_run(session_id)
     if current is not None and current.status == RunStatus.RUNNING:
         return False
-    if derived_report.has_open_work(session_id):
+    if derived_work.has_open_work(session_id):
         return False
     pending = depends.get_session_message_queue().pending_nowait(session_id)
     return not any(message.wakes(None) for message in pending)

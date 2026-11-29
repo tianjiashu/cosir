@@ -28,8 +28,11 @@ from app.core.workflow.message_queue.session_message import (
 )
 from app.core.workflow.message_queue.session_message_queue import QueueRead
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
+from app.models.run.run_opener import RunOpener
 from app.models.run.run_status import RunTransition
 from app.models.session.session_command_errors import SessionCommandConflictError
+from app.models.session.session_extra import SessionExtra
+from app.models.session.session_kind import SessionType
 from app.tools.tool_handler.terminal.command_job import CommandConclusion
 from tests.command_job_fakes import FakeCommandJob
 
@@ -79,13 +82,16 @@ class _Ledger:
     def mark_recalled(self, session_id: int) -> None:
         self.recalled.append(session_id)
 
-    def create_run(self, session_id: int, launch: RunLaunch) -> SimpleNamespace:
+    def create_run(
+        self, session_id: int, launch: RunLaunch, opened_by: RunOpener = RunOpener.USER
+    ) -> SimpleNamespace:
         if self.fail_create:
             raise RuntimeError("storage unavailable")
         run = SimpleNamespace(
             id=len(self.runs) + 1,
             session_id=session_id,
             status="running",
+            opened_by=opened_by,
             agent_id=launch.agent_id,
             model_config_id=launch.model_config_id,
             reasoning_effort=launch.reasoning_effort,
@@ -108,11 +114,17 @@ class _Ledger:
     def get_run(self, run_id: int) -> SimpleNamespace:
         return self.runs[run_id]
 
+    def latest_runs(self, _session_id: int, limit: int) -> list[SimpleNamespace]:
+        return list(reversed(self.runs.values()))[:limit]
+
     def require_current_run(self, _session_id: int) -> SimpleNamespace | None:
         return self.current
 
     def list_derived_sessions(self, _session_id: int) -> list[SimpleNamespace]:
         return []
+
+    def get_session(self, session_id: int) -> SimpleNamespace:
+        return SimpleNamespace(id=session_id, session_type=SessionType.USER, extra=SessionExtra())
 
 
 class _Driver:
@@ -229,7 +241,8 @@ def harness(monkeypatch):
 
 
 async def _settle() -> None:
-    for _ in range(20):
+    # 推进路径上每次读库都是一跳 ``to_thread``：留足轮次，不按跳数精确计。
+    for _ in range(40):
         await asyncio.sleep(0)
 
 
@@ -355,10 +368,16 @@ async def test_cancelled_run_does_not_continue_until_a_new_message(harness) -> N
     await _finish(run.id, "cancelled")
     assert len(harness.ledger.created) == 1
 
-    # 「有消息就处理」：停止后新到达的后台结果照样开出新 Run，残留消息一并投递。
+    # 停止之后只有主人能让它再动：后台结果扣在队列里，也不借机消费停止前排队的输入。
     harness.queue.put(_result())
     await _settle()
+    assert len(harness.ledger.created) == 1
+
+    # 用户再开口：新 Run 由这一条开启，扣下的后台结果一并投递，停止前排队的输入仍等下一个 Run。
+    spoken = harness.queue.put(_user("again"))
+    await _settle()
     assert len(harness.ledger.created) == 2
+    assert spoken.id in _Driver.drives[-1][1]
     await harness.actor.abort()
 
 

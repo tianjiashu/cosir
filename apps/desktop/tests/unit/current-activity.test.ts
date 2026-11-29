@@ -25,7 +25,7 @@ describe("unowned activity", () => {
     expect(unownedActivity(activity(1, "cancelled"))).toBeNull();
     expect(unownedActivity(activity(1, "suspended"))).toEqual({ icon: "clock", label: "等待继续", animated: false });
     expect(unownedActivity(activity(1, "suspended"), [job])).toEqual({ icon: "clock", label: "后台执行：检查导出", animated: false });
-    expect(unownedActivity(activity(1, "suspended"), [{ ...job, status: "settling" }])).toEqual({ icon: "clock", label: "等待并入后台结果：检查导出", animated: false });
+    expect(unownedActivity(activity(1, "suspended"), [{ ...job, status: "settling" }])).toEqual({ icon: "clock", label: "后台已结束：检查导出", animated: false });
   });
 });
 

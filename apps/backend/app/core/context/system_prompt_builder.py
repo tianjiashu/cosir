@@ -57,7 +57,6 @@ from app.core.tool.schemas.tool_names import (
     TOOL_DELEGATE_TASK,
     TOOL_EXECUTE_TERMINAL,
     TOOL_FIND_FILES,
-    TOOL_FORK_SESSION,
     TOOL_OFFER_NEXT_STEP,
     TOOL_PRESENT_DELIVERABLES,
     TOOL_READ_FILE,
@@ -66,6 +65,7 @@ from app.core.tool.schemas.tool_names import (
     TOOL_SEARCH_CONTENT,
     TOOL_SESSION_SEND,
     TOOL_SKILL,
+    TOOL_START_SESSION,
     TOOL_WAIT_MESSAGES,
     TOOL_WEB_FETCH,
     TOOL_WEB_SEARCH,
@@ -440,30 +440,22 @@ class SystemPromptBuilder:
                 ]
             )
         lines.extend(SystemPromptBuilder._handoff_rules(tools))
+        lines.extend(SystemPromptBuilder._proposal_rules(tools))
+        lines.extend(SystemPromptBuilder._report_rules(tools))
         return "\n".join(lines)
 
     @staticmethod
     def _handoff_rules(tools: set[str]) -> list[str]:
-        """委派与分叉共用的「何时交出去、交出去之后怎样」，有其中任一工具时写一次。
+        """把工作交给子 Agent 的代价与取舍，有委派工具时写一次。
 
-        两个工具的描述原先各写一遍这段（对照 Claude Code 的 Agent 工具改写）；只留各自独有的部分
-        （委派：只看任务说明、适合独立复核；分叉：带着上下文、不是独立核查）。点名的工具都按在不在
-        裁剪，子 Agent 只有委派、也可能没有等待或发消息工具。
+        对照 Claude Code 的 Agent 工具改写；工具描述只留委派独有的部分（带不带上下文、适不适合独立复核）。
+        汇报怎么来、怎么对待与提议开出的会话共用，见 :meth:`_report_rules`。
         """
-        handoff = [name for name in (TOOL_DELEGATE_TASK, TOOL_FORK_SESSION) if name in tools]
-        if not handoff:
+        if TOOL_DELEGATE_TASK not in tools:
             return []
-        follow_up = ""
-        if TOOL_WAIT_MESSAGES in tools:
-            follow_up += (
-                f": wait for it with {TOOL_WAIT_MESSAGES}, or keep doing work that does not overlap"
-            )
-        follow_up += "."
-        if TOOL_SESSION_SEND in tools:
-            follow_up += f" Give it more instructions with {TOOL_SESSION_SEND}."
         return [
             (
-                f"- Handing work to another session ({' / '.join(handoff)}) costs more than it looks: "
+                f"- Handing work to a child session ({TOOL_DELEGATE_TASK}) costs more than it looks: "
                 "you get back only its report, you cannot watch it work, and its mistakes come back "
                 "as confidently as its findings. Do the work yourself when it is a handful of tool "
                 "calls or a lookup whose target you already know; when in doubt, do not hand it off, "
@@ -471,12 +463,98 @@ class SystemPromptBuilder:
                 "calls together in one response, and give sessions that write files separate "
                 "writable_root directories."
             ),
+        ]
+
+    @staticmethod
+    def _proposal_rules(tools: set[str]) -> list[str]:
+        """给用户开新会话（``start_session``）的取舍、发起方式、节制、简报写法与之后怎么做，有它时写一次。
+
+        对照 Claude Code 的「另开会话」规则改写：开出的会话归用户，所以「什么才配单开」「回复里说是后续工作就
+        给按钮」「每个回合至多几张」这些约束写在这里，工具描述只说工具做什么。只给侧栏会话（需要用户界面）；
+        带上下文的委派复制了来源的提示词也会看到这段，它的交接通知会说明这类工具被拒。
+        """
+        if TOOL_START_SESSION not in tools:
+            return []
+        delegate = (
+            f" A part of the task at hand whose result you need for your answer goes to "
+            f"{TOOL_DELEGATE_TASK} instead."
+            if TOOL_DELEGATE_TASK in tools
+            else ""
+        )
+        return [
             (
-                "- A session you started reports to you on its own with an <agent_message "
-                f"report=...> each time it finishes a run{follow_up} Never fabricate or predict a "
-                "report that has not arrived; treat a report as a lead, not proof, and check its key "
-                "claims before relying on it. The user sees reports only collapsed, so state what "
-                "matters in your own reply."
+                f"- {TOOL_START_SESSION} starts or proposes a new sidebar conversation that belongs to "
+                "the user, not to you. Use it only for a task of its own: it outlives this turn, a "
+                "short brief is enough to start it, the user may want to open, steer or review it "
+                "apart from this conversation, and it ends in a result of its own. Anything a "
+                "handful of tool calls settles stays here." + delegate
+            ),
+            (
+                '- Use initiation "user_asked" only when the user\'s own words asked for a separate '
+                "or parallel conversation, or told you to start this one; anything else is "
+                '"own_initiative". A task the user tells you to do, without asking for a separate '
+                "conversation, you do here."
+            ),
+            (
+                "- When your reply calls something a follow-up, a separate piece of work or "
+                f"something for later, and it is real work worth doing next, propose it with "
+                f"{TOOL_START_SESSION} rather than only mentioning it. If it acts on what this "
+                "conversation just found and nothing else is in progress here, keep it here and ask "
+                "the user whether to do it now instead."
+            ),
+            (
+                "- Propose at most three per turn, one per independent piece, never the same work "
+                "twice, and never what you are about to do yourself. Right before the call, write a "
+                "bold one-line title and one sentence on what it would do."
+            ),
+            (
+                "- Write the brief for a reader who has not seen this conversation, in your own "
+                'words: with context "fresh", message names the task, the files or area by path and '
+                "what done looks like, and background carries the goal, the decisions and "
+                'constraints so far and how this piece fits; with "fork" it already has this '
+                "conversation, so say only which part is its own. A line like \"based on the "
+                'findings above\" points at nothing.'
+            ),
+            (
+                "- An own_initiative proposal starts nothing and the user may never start it: do not "
+                "wait for it, do not say it has started, and do not predict what it will find. A "
+                "user_asked conversation is already running: do not also do its work here."
+            ),
+        ]
+
+    @staticmethod
+    def _report_rules(tools: set[str]) -> list[str]:
+        """交出去的会话怎么回来、怎么对待汇报：委派的子会话与提议开出的会话都会汇报，有其一就写一次。
+
+        点名的跟进工具按在不在裁剪；``wait_messages`` 只等派生会话，提议开出的会话归用户、不在等待之列。
+        """
+        delegate = TOOL_DELEGATE_TASK in tools
+        if not delegate and TOOL_START_SESSION not in tools:
+            return []
+        sources = " or ".join(
+            [
+                *(["a child you delegated to"] if delegate else []),
+                *(["a conversation the user started from your proposal"]
+                  if TOOL_START_SESSION in tools else []),
+            ]
+        )
+        follow_up = ""
+        if delegate and TOOL_WAIT_MESSAGES in tools:
+            follow_up += (
+                f" Wait for a delegated child with {TOOL_WAIT_MESSAGES}, or keep doing work that "
+                "does not overlap."
+            )
+        if TOOL_SESSION_SEND in tools:
+            follow_up += f" Give it more instructions with {TOOL_SESSION_SEND}."
+        return [
+            (
+                f"- {sources[0].upper()}{sources[1:]} reports to you on its own with an "
+                f"<agent_message report=...> each time it finishes a run.{follow_up} Never fabricate "
+                "or predict a report that has not arrived; treat a report as a lead, not proof, and "
+                "check its key claims before relying on it. The user sees reports only collapsed, so "
+                "state what matters in your own reply. When a report arrives, continue with steps of the "
+                "user's request that it unblocks; otherwise tell the user the outcome in a line or two. "
+                "Start nothing the user did not ask for."
             ),
         ]
 

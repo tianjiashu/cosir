@@ -84,7 +84,7 @@ export function activity(
 }
 
 export function queuedMessage(id: string, text = "queued", delivery: TransportQueuedMessage["delivery"] = "next_run"): TransportQueuedMessage {
-  return { id, role: "user", parts: [textPart(text)], delivery, clientMessageId: null };
+  return { id, role: "user", parts: [textPart(text)], delivery, clientMessageId: null, source: null };
 }
 
 export function usage(overrides: Partial<TransportUsage> = {}): TransportUsage {

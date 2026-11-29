@@ -120,7 +120,11 @@ def open_sources(monkeypatch):
     monkeypatch.setattr(
         module, "background_commands", lambda: SimpleNamespace(pending=lambda _id: sources.commands)
     )
-    monkeypatch.setattr(module, "open_derived_titles", lambda _id: sources.derived)
+    monkeypatch.setattr(
+        module,
+        "open_derived_sessions",
+        lambda _id: [SimpleNamespace(title=title) for title in sources.derived],
+    )
     return sources
 
 

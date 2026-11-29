@@ -19,7 +19,7 @@ from app.core.workflow.message_queue.session_message import (
     SessionMessage,
 )
 from app.core.workflow.run_ledger import RunLedger
-from app.models.message_context.conversation_input import MessageSource
+from app.models.message_context.conversation_input import AgentReport, MessageSource
 from app.service import depends
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces as spaces
 from tests.sdk_fixtures import sdk_events
@@ -95,7 +95,9 @@ class _ThreeLevelModel:
 
 
 async def _three_levels(derived) -> tuple[int, int]:
-    """跑到：P 两个 Run 都完成（第二个读到 C 的中间汇报）、C 空闲、G 卡在模型里；返回 (C, G)。"""
+    """跑到：P 落定、C 交过中间汇报后空闲、G 卡在模型里；返回 (C, G)。
+
+    中间汇报不开新 Run：它要么在 P 还在跑时并入，要么扣在 P 的队列里，两种都是 P 只有一个 Run。"""
     derived.model = _ThreeLevelModel()
     _send(derived.parent.id, derived.model_config.id, "start")
     await asyncio.wait_for(derived.model.grand_started.wait(), 8)
@@ -105,8 +107,10 @@ async def _three_levels(derived) -> tuple[int, int]:
     child_actor = spaces.get_or_create(child_id).actor
     await _until(
         derived.parent.id,
-        lambda: len(_runs(derived.parent.id)) == 2
+        lambda: len(_runs(derived.parent.id)) == 1
         and _runs(derived.parent.id)[-1].status == "completed"
+        and bool(_runs(child_id))
+        and _runs(child_id)[-1].status == "completed"
         and not parent_actor.driving
         and not child_actor.driving,
     )
@@ -114,16 +118,18 @@ async def _three_levels(derived) -> tuple[int, int]:
 
 
 async def test_control_three_levels_report_up_normally(derived):
-    """对照：不收回，G 的结论经 C 再交给 P。"""
+    """对照：不收回，G 的结论经 C 再交给 P；P 的第二个 Run 把扣着的中间汇报与最终汇报一并收下。"""
     child_id, grand_id = await _three_levels(derived)
     derived.model.grand_gate.set()
     await _until(
         derived.parent.id,
-        lambda: _runs(derived.parent.id)[-1].final_output == "parent saw 2 reports",
+        lambda: len(_runs(derived.parent.id)) == 2 and _runs(derived.parent.id)[-1].status == "completed",
     )
     await _settle(grand_id, child_id, derived.parent.id)
     assert [run.final_output for run in _runs(child_id)] == ["child result", "child done"]
+    # 第二个 Run 由最终汇报开出；扣着的中间汇报若还在队列里，一并收下。
     assert _runs(derived.parent.id)[-1].final_output == "parent saw 2 reports"
+    assert _pending_kinds(derived.parent.id) == []
 
 
 async def test_grandchild_report_landing_during_the_recall_does_not_reach_the_top(derived, monkeypatch):
@@ -153,7 +159,8 @@ async def test_grandchild_report_landing_during_the_recall_does_not_reach_the_to
         recall_release.set()
     await _settle(grand_id, child_id, derived.parent.id)
 
-    assert len(_runs(derived.parent.id)) == 2, [run.final_output for run in _runs(derived.parent.id)]
+    # P 没有被拉起来，队列也是空的：收回之前那条中间汇报随截止作废，被收回的 C 之后没再交任何东西。
+    assert len(_runs(derived.parent.id)) == 1, [run.final_output for run in _runs(derived.parent.id)]
     assert _pending_kinds(derived.parent.id) == []
 
 
@@ -171,11 +178,11 @@ async def test_a_run_opened_after_the_cutoff_and_then_recalled_leaves_no_notice(
     creating, release = threading.Event(), threading.Event()
     original = RunLedger.create_run
 
-    def gated(self, session_id, launch):
+    def gated(self, session_id, launch, opened_by):
         if session_id == child_id:
             creating.set()
             assert release.wait(10), "create_run was never released"
-        return original(self, session_id, launch)
+        return original(self, session_id, launch, opened_by)
 
     monkeypatch.setattr(RunLedger, "create_run", gated)
     derived.model.child_gate.clear()
@@ -265,6 +272,36 @@ async def test_one_derived_session_failing_does_not_spare_its_siblings(monkeypat
     )
     await SessionRecall(99).recall()
     assert recalled == [2]
+
+
+def _intermediate_report(sender_id: int, model_config_id: str) -> SessionMessage:
+    """中间汇报只唤醒活动 Run：各方都空闲时它留在队列里，不会在断言之前被并入。"""
+    return SessionMessage.of(
+        AgentMessageBody(
+            text="report",
+            source=MessageSource(
+                session_id=sender_id, name="sender", report=AgentReport(status="completed", intermediate=True)
+            ),
+            launch=RunLaunch(model_config_id=model_config_id),
+        )
+    )
+
+
+async def test_recall_voids_reports_already_queued_by_the_recalled_subtree(derived):
+    """收回截止之前已交到派生方队列里的汇报一并作废，整棵子树逐层都算：P 队列里 C 的中间汇报、C 队列里 G 的
+    汇报。不在被收回子树里的来源交来的照常保留。"""
+    child_id, grand_id = await _three_levels(derived)
+    queue = depends.get_session_message_queue()
+    config = derived.model_config.id
+    queue.put(derived.parent.id, _intermediate_report(child_id, config))
+    queue.put(derived.parent.id, _intermediate_report(12345, config))
+    queue.put(child_id, _intermediate_report(grand_id, config))
+
+    await asyncio.to_thread(depends.get_session_service().mark_recalled, child_id)
+
+    kept = [message.body.source.session_id for message in queue.pending_nowait(derived.parent.id)]
+    assert kept == [12345]
+    assert queue.pending_nowait(child_id) == []
 
 
 async def test_only_derived_sessions_can_be_recalled(derived):

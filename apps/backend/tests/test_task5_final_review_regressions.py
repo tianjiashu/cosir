@@ -8,6 +8,8 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from sqlalchemy.orm import sessionmaker
+
 from app.assistant_transport.projection.snapshot_rebuild import (
     rebuild_snapshot,
 )
@@ -15,6 +17,7 @@ from app.core.events import RunInitializedEvent
 from app.core.workflow.run_ledger import RunLedger
 from app.models.message_context.message_metadata.base.message_metadata_base import MessageMetadata
 from app.models.message_context.session_context import SessionContextRecord
+from app.models.run.run_opener import RunOpener
 from app.models.run.run_record import RunRecord
 from app.models.run.run_status import RunStatus
 from app.models.session.session_record import SessionRecord
@@ -23,7 +26,6 @@ from app.storage.crud.session_crud import SessionCrud
 from app.storage.crud.workspace_crud import WorkspaceCrud
 from app.storage.engine_cache import create_sqlite_engine
 from app.storage.store_engines import initialize_app_schema
-from sqlalchemy.orm import sessionmaker
 
 # RunInitializedEvent 的 created_at 由领域侧从 Run 记录填入；测试给固定值。
 _RUN_CREATED_AT = datetime(2026, 1, 1, tzinfo=UTC)
@@ -153,7 +155,7 @@ def test_direct_create_does_not_append_user_event_after_canonical_user_write(
             )
         ),
     )
-    service.create_run(7, RunLaunch(agent_id="child_agent", model_config_id="test/m1"))
+    service.create_run(7, RunLaunch(agent_id="child_agent", model_config_id="test/m1"), RunOpener.USER)
 
     assert [getattr(event, "type", None) for event in events] == ["run_initialized"]
 

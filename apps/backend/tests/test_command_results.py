@@ -10,6 +10,7 @@ import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -223,7 +224,14 @@ def enqueued(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, Any]]:
         calls.append((session_id, message))
         return len(calls)
 
+    def current_run(session_id: int) -> Any:
+        if session_id == 404:
+            raise KeyError(session_id)
+        # 收件方正在运行：卡片随结论并入结算，这里不写库（空闲结算见 test_background_placeholders）。
+        return SimpleNamespace(status="running")
+
     monkeypatch.setattr(session_runtime_spaces, "enqueue", enqueue)
+    monkeypatch.setattr(depends, "get_session_service", lambda: SimpleNamespace(require_current_run=current_run))
     return calls
 
 

@@ -10,6 +10,7 @@ from app.config import configuration
 from app.core.agents.agent_profile import AgentProfileType
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.tool.session_management import addressing, session_send
+from app.core.workflow.dispatch_policy import Deliver
 
 
 @pytest.fixture(autouse=True)
@@ -25,7 +26,9 @@ def target_space(monkeypatch):
     monkeypatch.setattr(
         session_send.session_runtime_spaces,
         "get_or_create",
-        lambda _: SimpleNamespace(operation=nullcontext),
+        lambda _: SimpleNamespace(
+            operation=nullcontext, actor=SimpleNamespace(preview=lambda _message_id: Deliver([]))
+        ),
     )
 
 
@@ -141,7 +144,7 @@ def test_session_send_to_a_context_copy_reuses_its_own_launch_without_profiles(
     monkeypatch.setattr(
         session_send.session_runtime_spaces,
         "enqueue",
-        lambda session_id, message: enqueued.append((session_id, message)),
+        lambda session_id, message: enqueued.append((session_id, message)) or len(enqueued),
     )
 
     context = ToolExecutionContext(

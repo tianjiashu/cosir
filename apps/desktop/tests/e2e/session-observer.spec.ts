@@ -24,6 +24,7 @@ const record = (
 const TURN_RUN = {
   status: "completed",
   end_reason: "stop",
+  opened_by: "user",
   error_code: null,
   usage: { input_tokens: 1200, output_tokens: 50, total_tokens: 1250 },
   started_at: "2026-10-17T01:02:00.000Z",

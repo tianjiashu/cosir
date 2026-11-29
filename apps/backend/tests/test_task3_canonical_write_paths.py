@@ -19,6 +19,7 @@ from app.core.workflow.run_ledger import RunLedger
 from app.models.message_context.message_metadata.system_message_metadata import (
     SystemMessageMetadata,
 )
+from app.models.run.run_opener import RunOpener
 from app.models.run.run_status import RunStatus, RunTransition
 from app.service.recover_service import RecoverService
 from tests.model_config_fixtures import model_config_record, model_configs
@@ -258,7 +259,7 @@ def test_create_run_commits_inbox_and_current_run_before_projector(request, monk
         presentation=UserInputPresentation(text="hello"),
     )
     SessionMessageQueue().put(store.session.id, SessionMessage.of(body))
-    run = service.create_run(store.session.id, body.launch)
+    run = service.create_run(store.session.id, body.launch, RunOpener.USER)
     assert len(events) == 1
     assert events[0].run_id == run.id
 

@@ -10,6 +10,7 @@ import threading
 from types import SimpleNamespace
 
 import pytest
+
 from app.assistant_transport.service.assistant_transport_service import AssistantTransportService
 from app.core.tool.multi_agent.session_tool_scope import main_agent_tool_surface
 from app.core.workflow import workflow
@@ -218,27 +219,33 @@ async def test_delegation_completes_at_once_and_the_child_reports_its_run(derive
 
 
 async def test_background_work_makes_the_first_report_intermediate(derived):
-    """子 Session 答复时后台命令还在跑：先报中间结果；命令结束唤醒它再落定，再报一次最终结果。"""
+    """子 Session 答复时后台命令还在跑：先报中间结果，它不开父 Session 的新 Run、留在队列里；命令结束唤醒子
+    Session 再落定，报最终结果，开出的那一个 Run 把两条汇报一并收下。"""
     derived.model = _Model("background")
     _send(derived.parent.id, derived.model_config.id, "start")
     await asyncio.wait_for(derived.model.child_started.wait(), 8)
     child_id = _child_id(derived.parent.id)
 
+    # 下游的后台命令还在跑，「整体静止」等不到：直接等父 Session 落定、中间汇报进队列。
     await _until(
         derived.parent.id,
-        lambda: len(_runs(derived.parent.id)) == 2
+        lambda: _pending_kinds(derived.parent.id) == ["agent_message"]
         and _runs(derived.parent.id)[-1].status == "completed",
     )
-    [first] = derived.model.parent_reports
-    assert 'report="intermediate" status="completed"' in first
+    await asyncio.sleep(0.2)
+    assert [run.final_output for run in _runs(derived.parent.id)] == ["parent saw 0 reports"]
+    # 中间汇报记下落定那一刻还在跑什么，派生方读到的收尾提醒据此点名。
+    [held] = depends.get_session_message_queue().pending_nowait(derived.parent.id)
+    assert held.body.source.report.intermediate and len(held.body.source.report.still_running) == 1
 
     _Command.gate.set()
-    # 两个会话都静止不代表父 Agent 已读到第二次汇报：汇报开出的 Run 可能还没请求模型，等它读到再断言。
     await _until(derived.parent.id, lambda: len(derived.model.parent_reports) == 2)
     await _settle(child_id, derived.parent.id)
     assert [run.final_output for run in _runs(child_id)] == ["child result", "child done"]
-    second = derived.model.parent_reports[-1]
-    assert 'report="final"' in second and "child done" in second
+    assert [run.final_output for run in _runs(derived.parent.id)] == ["parent saw 0 reports", "parent saw 2 reports"]
+    first, second = derived.model.parent_reports
+    assert 'report="intermediate" status="completed"' in first and "do not present it as its conclusion" in first
+    assert 'report="final"' in second and "child done" in second and "nothing left running" in second
 
 
 @pytest.mark.parametrize("stop", ["user", "parent"])

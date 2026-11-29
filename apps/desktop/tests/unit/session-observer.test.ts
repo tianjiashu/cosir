@@ -40,6 +40,7 @@ const at = (seconds: number) => new Date(Date.UTC(2026, 9, 17, 1, 0, seconds)).t
 const run = (statuses: Array<[number, string, string?]>, patch: Partial<ObservedRun> = {}): ObservedRun => ({
   status: statuses[statuses.length - 1][1],
   end_reason: null,
+  opened_by: "user",
   error_code: null,
   usage: null,
   started_at: at(statuses[0][0]),
@@ -123,7 +124,7 @@ describe("会话观测读取投影", () => {
     expect(shape(true)).toEqual(["运行开始", "#1", "#2", "挂起", "被唤醒", "#3", "运行完成"]);
     expect(shape(false)).toEqual([...shape(true)].reverse());
     expect(nodes.map(nodeNotes)).toEqual([
-      [],
+      ["由用户开出"],
       ["运行了 3 秒"],
       ["挂起了 7 秒"],
       ["运行了 10 秒", "stop", "整个运行 46,261 tokens"],

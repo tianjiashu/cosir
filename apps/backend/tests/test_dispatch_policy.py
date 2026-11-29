@@ -9,6 +9,7 @@ from datetime import datetime
 import pytest
 
 from app.core.session_actor import SessionActor
+from app.core.workflow.auto_run_budget import AutoRunBudget
 from app.core.workflow.dispatch_policy import Action, Deliver, Phase, StartRun, Stay, Wake
 from app.core.workflow.message_queue.message_bodies.notice import NoticeKind
 from app.core.workflow.message_queue.pending_messages import PendingMessages
@@ -24,6 +25,7 @@ from app.core.workflow.message_queue.session_message import (
 )
 from app.models.message_context.conversation_input import MessageSource
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
+from app.models.run.run_opener import RunOpener
 from app.models.run.run_record import RunRecord
 from app.models.run.run_status import RunStatus
 
@@ -85,9 +87,12 @@ def _phase(current, driving) -> Phase:
     return "idle"
 
 
-def _next(current, driving, pending, fresh, available=_AVAILABLE):
+_OPEN = AutoRunBudget(exhausted=False)
+
+
+def _next(current, driving, pending, fresh, available=_AVAILABLE, budget=_OPEN):
     return Action.decide(
-        _phase(current, driving), current, PendingMessages.of(pending), fresh, available
+        _phase(current, driving), current, PendingMessages.of(pending), fresh, available, budget
     )
 
 
@@ -138,14 +143,14 @@ def test_new_run_takes_the_launch_of_the_input_it_consumes() -> None:
     """排队消息一轮一条：新 Run 用最早那条排队输入自己的配置。"""
     pending = [_user(1, _OTHER, "next_run"), _user(2, _LAUNCH, "next_run")]
     action = _next(_run("completed", _LAUNCH), False, pending, pending[-1:])
-    assert action == StartRun(_OTHER, pending[0])
+    assert action == StartRun(_OTHER, pending[0], opened_by=RunOpener.USER)
 
 
 def test_immediate_input_jumps_ahead_of_queued_inputs() -> None:
     """取消后留着排队消息时，新发送 / 立即发送的那条先跑。"""
     pending = [_user(1, _OTHER, "next_run"), _user(2, _LAUNCH, "immediate")]
     action = _next(_run("cancelled", _OTHER), False, pending, pending[-1:])
-    assert action == StartRun(_LAUNCH, pending[1])
+    assert action == StartRun(_LAUNCH, pending[1], opened_by=RunOpener.USER)
     assert PendingMessages.of(pending).for_new_run(pending[1]) == [pending[1]]
 
 
@@ -159,7 +164,7 @@ def test_input_whose_model_was_deleted_does_not_block_a_later_input() -> None:
     """停止后留下的插话用的模型被删了：它开不了 Run，用户换模型发的新输入照样开出新 Run，旧的留在队列里。"""
     pending = [_user(1, _LAUNCH), _user(2, _OTHER)]
     action = _next(_run("cancelled"), False, pending, pending[-1:], frozenset({"test/m2"}))
-    assert action == StartRun(_OTHER, pending[1], ("test/m1",))
+    assert action == StartRun(_OTHER, pending[1], ("test/m1",), RunOpener.USER)
 
 
 def test_only_inputs_whose_model_was_deleted_stay() -> None:
@@ -192,6 +197,16 @@ def test_notices_that_end_a_wait_wake_only_an_active_run(kind: NoticeKind) -> No
     assert _next(_run("suspended"), False, [notice], [notice]) == Wake()
     for latest in (None, _run("completed"), _run("cancelled")):
         assert _next(latest, False, [notice], [notice]) == Stay()
+
+
+def test_a_stop_notice_owed_to_a_delegated_session_starts_a_run() -> None:
+    """下级被用户停掉的通知交给委派子会话时能开 Run：它欠派生方一份最终汇报，空闲时不开就永远不汇报。"""
+    notice = SessionMessage.of(
+        NoticeBody(content="n", notice_kind="derived_session_stopped", starts_run=True), message_id=1
+    )
+    action = _next(_run("completed"), False, [notice], [notice])
+    assert isinstance(action, StartRun) and action.input is None
+    assert _next(_run("suspended"), False, [notice], [notice]) == Wake()
 
 
 def test_only_new_messages_trigger_leftovers_do_not() -> None:
@@ -234,15 +249,40 @@ def _agent(message_id: int, launch: RunLaunch = _OTHER) -> SessionMessage:
 def test_agent_message_starts_a_run_with_its_own_launch_without_a_current_run() -> None:
     """委派刚建的子 Session 没有 Run、无从继承：Agent 消息自带的配置开出第一个 Run。"""
     pending = [_agent(1)]
-    action = Action.decide("idle", None, PendingMessages.of(pending), pending, _AVAILABLE)
-    assert action == StartRun(_OTHER, pending[0])
+    action = Action.decide("idle", None, PendingMessages.of(pending), pending, _AVAILABLE, _OPEN)
+    assert action == StartRun(_OTHER, pending[0], opened_by=RunOpener.AGENT)
 
 
-def test_agent_message_and_user_input_share_the_one_input_per_run_channel() -> None:
-    """两类输入都携带配置、一个新 Run 只消费一条：先到的 immediate 先跑，其余留给后续 Run。"""
-    pending = [_agent(1), _user(2), _notice(3)]
+def test_one_input_opens_the_run_and_every_agent_message_rides_along() -> None:
+    """一个新 Run 由一条输入开启；用户输入一个 Run 一条，Agent 消息全部一并收下——同时到达的 K 条汇报只开
+    一个 Run。"""
+    pending = [_agent(1), _agent(2), _notice(3), _agent(4)]
     assert PendingMessages.of(pending).next_input(_AVAILABLE) is pending[0]
-    assert PendingMessages.of(pending).for_new_run(pending[0]) == [pending[0], pending[2]]
+    assert PendingMessages.of(pending).for_new_run(pending[0]) == pending
+
+
+def test_a_user_input_opens_the_run_even_behind_an_earlier_report() -> None:
+    """汇报先到、用户随后开口：由用户这句话开头，汇报随它并入同一个 Run，用户不用等下一个 Run。"""
+    pending = [_agent(1), _user(2), _notice(3), _agent(4)]
+    messages = PendingMessages.of(pending)
+    assert messages.next_input(_AVAILABLE) is pending[1]
+    assert messages.for_new_run(pending[1]) == pending
+    action = Action.decide("idle", _run("completed"), messages, [pending[1]], _AVAILABLE, _OPEN)
+    assert action == StartRun(_LAUNCH, pending[1], opened_by=RunOpener.USER)
+
+
+def test_a_queued_user_input_still_beats_an_immediate_report() -> None:
+    """排队的用户输入（``next_run``）也排在汇报前面：有用户输入就由它开头。"""
+    pending = [_agent(1), _user(2, delivery="next_run")]
+    assert PendingMessages.of(pending).next_input(_AVAILABLE) is pending[1]
+
+
+def test_a_report_opens_the_run_when_the_only_user_input_has_no_model() -> None:
+    """用户输入的模型已删除、开不了 Run：不挡住汇报，汇报开头，用户输入留在队列里等用户改。"""
+    pending = [_agent(1), _user(2, RunLaunch(model_config_id="gone/model"))]
+    messages = PendingMessages.of(pending)
+    assert messages.next_input(_AVAILABLE) is pending[0]
+    assert messages.for_new_run(pending[0]) == [pending[0]]
 
 
 @pytest.mark.parametrize(
@@ -269,3 +309,56 @@ def test_send_delivery(phase, queue: bool, awaits: bool, approval: bool, expecte
         )
         == expected
     )
+
+
+def _ran(opened_by: RunOpener, status: str = "completed", run_id: int = 10) -> RunRecord:
+    return RunRecord(id=run_id, session_id=1, status=status, opened_by=opened_by)
+
+
+def test_budget_counts_automatic_runs_since_the_principal_last_opened_one() -> None:
+    """主人（用户、派生方）开出的 Run 重置额度；之后连续 LIMIT 个自动 Run 用完额度。"""
+    limit = AutoRunBudget.LIMIT
+    auto = [_ran(RunOpener.AGENT)] * (limit - 1)
+    assert not AutoRunBudget.of([*auto, _ran(RunOpener.USER)]).exhausted
+    assert AutoRunBudget.of([_ran(RunOpener.CONTINUATION), *auto]).exhausted
+    assert not AutoRunBudget.of([*auto, _ran(RunOpener.DERIVER)]).exhausted
+    assert not AutoRunBudget.of([]).exhausted
+
+
+@pytest.mark.parametrize("status", ["cancelled", "failed"])
+def test_budget_is_gone_after_a_stopped_or_failed_run(status) -> None:
+    """上一个 Run 被停止或失败：只有主人能让会话再动（对照 Claude Code：被停止、失败后通知等下一回合）。"""
+    assert AutoRunBudget.of([_ran(RunOpener.USER, status)]).exhausted
+
+
+def test_exhausted_budget_holds_agent_messages_and_continuations() -> None:
+    """额度用完：汇报、旁人的消息与无输入续跑都不开 Run，留在队列里。"""
+    held = AutoRunBudget(exhausted=True)
+    current = _run("cancelled")
+    for pending in ([_agent(1)], [_result(1)]):
+        assert _next(current, False, pending, pending, budget=held) == Stay(held=True)
+
+
+def test_principal_input_opens_the_run_ahead_of_held_messages_and_takes_them_along() -> None:
+    """额度用完时主人开口：先到的扣下消息不挡它，随这个 Run 一并并入。"""
+    held = AutoRunBudget(exhausted=True)
+    pending = [_agent(1), _result(2), _user(3)]
+    action = _next(_run("cancelled"), False, pending, [pending[2]], budget=held)
+    assert action == StartRun(_LAUNCH, pending[2], opened_by=RunOpener.USER)
+    assert PendingMessages.of(pending).for_new_run(pending[2]) == pending
+
+
+def test_deriver_messages_are_the_principal_of_a_delegated_session() -> None:
+    body = AgentMessageBody(
+        text="追加", launch=_OTHER, source=MessageSource(session_id=1, name="parent", from_deriver=True)
+    )
+    pending = [SessionMessage.of(body, message_id=1)]
+    action = _next(_run("cancelled"), False, pending, pending, budget=AutoRunBudget(exhausted=True))
+    assert action == StartRun(_OTHER, pending[0], opened_by=RunOpener.DERIVER)
+
+
+def test_exhausted_budget_never_borrows_a_stale_principal_input() -> None:
+    """停止前排着的用户输入也不能被一条后台结论借机拉起：触发这次推进的必须是主人。"""
+    held = AutoRunBudget(exhausted=True)
+    pending = [_user(1, delivery="next_run"), _result(2)]
+    assert _next(_run("cancelled"), False, pending, [pending[1]], budget=held) == Stay(held=True)

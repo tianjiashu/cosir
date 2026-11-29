@@ -29,7 +29,7 @@ TOOL_BROWSER_TABS: Final[str] = "browser_tabs"
 TOOL_BROWSER_LOGS: Final[str] = "browser_logs"
 TOOL_BROWSER_EVALUATE: Final[str] = "browser_evaluate"
 TOOL_DELEGATE_TASK: Final[str] = "delegate_task"
-TOOL_FORK_SESSION: Final[str] = "fork_session"
+TOOL_START_SESSION: Final[str] = "start_session"
 TOOL_SESSION_SEND: Final[str] = "session_send"
 TOOL_SESSION_LIST: Final[str] = "session_list"
 TOOL_SESSION_READ: Final[str] = "session_read"
@@ -65,7 +65,7 @@ ToolName: TypeAlias = Literal[
     "browser_logs",
     "browser_evaluate",
     "delegate_task",
-    "fork_session",
+    "start_session",
     "session_send",
     "session_list",
     "session_read",
@@ -102,7 +102,7 @@ ALL_TOOL_NAMES: Final[tuple[str, ...]] = (
     TOOL_BROWSER_LOGS,
     TOOL_BROWSER_EVALUATE,
     TOOL_DELEGATE_TASK,
-    TOOL_FORK_SESSION,
+    TOOL_START_SESSION,
     TOOL_SESSION_SEND,
     TOOL_SESSION_LIST,
     TOOL_SESSION_READ,

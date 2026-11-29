@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -21,16 +21,31 @@ import { API_ORIGIN, REAL_BACKEND_ORIGIN, REAL_BACKEND_PORT } from "./e2e-env";
 
 export type ChatMessage = { role: string; content?: unknown; tool_calls?: unknown[] };
 export type ModelRequest = { messages: ChatMessage[]; tools: { function: { name: string } }[]; stream: boolean };
-/** `hold`：回应前先等它（让某个会话停在模型里，用例在这期间操作）。 */
-export type ModelTurn = { content?: string; toolCall?: { name: string; args: Record<string, unknown> }; hold?: Promise<void> };
+/** `hold`：回应前先等它（让某个会话停在模型里，用例在这期间操作）。`fail`：以这个 HTTP 状态码拒绝，让 Run 落到失败。 */
+export type ModelTurn = { content?: string; toolCall?: { name: string; args: Record<string, unknown> }; hold?: Promise<void>; fail?: number };
 /** 按请求决定这一步回什么；`input` 是本回合的输入（最后一条不是系统通知的 user 消息），`toolResults` 是它之后的工具结果数。 */
 export type ModelScript = (request: { input: string; toolResults: number; tools: Set<string>; raw: ModelRequest }) => ModelTurn;
+
+/** 子 Agent 配置文件的最小形状（后端 `parse_agent_profile_document` 的必填字段）。 */
+export type ChildAgent = { agent_id: string; role: string; description: string; system_prompt: string; allowed_tools: string[] };
 
 export function messageText(message: ChatMessage): string {
   if (typeof message.content === "string") return message.content;
   if (Array.isArray(message.content)) return message.content.map((part) => (part as { text?: string }).text ?? "").join("");
   return "";
 }
+
+/** Node 内置的 SQLite（只读查隔离数据根）；本仓 `@types/node` 还没有它的声明，只写用到的那一点。 */
+type SqliteDatabase = { prepare(sql: string): { all(...params: unknown[]): unknown[] }; close(): void };
+const { DatabaseSync } = (process as unknown as { getBuiltinModule(id: string): unknown }).getBuiltinModule("node:sqlite") as {
+  DatabaseSync: new (file: string, options: { readOnly: boolean }) => SqliteDatabase;
+};
+
+/** 本仓 `cargo build` 的 Terminal Worker 调试产物（与后端测试的 `terminal_worker_path` 同一份）。 */
+const TERMINAL_WORKER = path.resolve(process.cwd(), "../../target/debug", process.platform === "win32" ? "terminal-worker.exe" : "terminal-worker");
+
+/** 会话观测接口给出的一个 Run（`ObservedRunResponse`）。 */
+export type ObservedRunFact = { status: string; opened_by: string; end_reason: string | null; changes: { status: string; previous_status: string | null }[] };
 
 /** 后端的 OpenAI 兼容模型：流式请求按脚本回正文或一次工具调用，非流式（会话标题支线）回固定 JSON。 */
 class ScriptedModel {
@@ -77,6 +92,11 @@ class ScriptedModel {
       raw: body,
     });
     if (turn.hold) await turn.hold;
+    if (turn.fail) {
+      res.writeHead(turn.fail, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "scripted failure", type: "server_error" } }));
+      return;
+    }
     this.calls += 1;
     const id = `chatcmpl-${this.calls}`;
     const frame = (delta: Record<string, unknown>, finish: string | null) =>
@@ -106,6 +126,7 @@ export class RealConversationBackend {
   private server: ChildProcess | undefined;
   private model: ScriptedModel | undefined;
   private dataDir: string | undefined;
+  private launchEnv: Record<string, string> = {};
   private context: APIRequestContext | undefined;
   private readonly identity = { "x-cosir-capability": randomBytes(16).toString("hex") };
   workspaceRoot = "";
@@ -121,8 +142,17 @@ export class RealConversationBackend {
     return this.model?.requests ?? [];
   }
 
-  /** `supportsReasoningEffort` 是模型声明的能力；主 Agent 默认要求推理强度，声明为假时可复现它的失败路径。 */
-  async start(script: ModelScript, { supportsReasoningEffort = true } = {}): Promise<void> {
+  /**
+   * `supportsReasoningEffort` 是模型声明的能力；主 Agent 默认要求推理强度，声明为假时可复现它的失败路径。
+   * `childAgents` 写进系统级 `.cosir/agents/<agent_id>.json`（子 Agent 配置，可被 `delegate_task` 委派）。
+   * `env` 追加给后端进程（如 `AGENT_MAX_DERIVATION_DEPTH`、`MAIN_AGENT_MAX_STEPS`）；`logLevel` 默认 warning，
+   * 断言调度日志（`session_auto_run_held` 等）时设 info。本仓构建过 Terminal Worker（`target/debug/terminal-worker`）
+   * 就交给后端，`execute_terminal` 真跑命令；没构建时 `hasTerminalWorker` 为假，依赖它的用例自行跳过。
+   */
+  async start(
+    script: ModelScript,
+    { supportsReasoningEffort = true, childAgents = [] as ChildAgent[], env = {} as Record<string, string>, logLevel = "warning" } = {},
+  ): Promise<void> {
     this.model = new ScriptedModel(script);
     const baseUrl = await this.model.start();
     const dataDir = mkdtempSync(path.join(tmpdir(), "cosir-conversation-e2e-"));
@@ -134,27 +164,44 @@ export class RealConversationBackend {
     this.workspaceRoot = path.join(dataDir, "workspace");
     mkdirSync(this.workspaceRoot);
     writeFileSync(path.join(this.workspaceRoot, "b.py"), "def side():\n    return 1\n");
+    if (childAgents.length) {
+      mkdirSync(path.join(dataDir, ".cosir", "agents"), { recursive: true });
+      for (const agent of childAgents) writeFileSync(path.join(dataDir, ".cosir", "agents", `${agent.agent_id}.json`), JSON.stringify(agent));
+    }
+    this.launchEnv = { ...env, CODING_AGENT_LOG_LEVEL: logLevel };
+    await this.launch();
+    const workspace = await (await this.api.post("/workspaces", { data: { name: "集成工作区", root_path: this.workspaceRoot } })).json();
+    this.workspaceId = workspace.workspace_id;
+  }
 
+  /** 同一个数据根重启后端：先优雅停止（stdin EOF），再按原环境拉起；数据、模型替身与工作区都保留。 */
+  async restart(): Promise<void> {
+    await this.stopServer();
+    await this.launch();
+  }
+
+  private async launch(): Promise<void> {
     const backend = path.resolve(process.cwd(), "../backend");
     const python = path.join(backend, process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python");
     const server = spawn(python, ["-m", "app"], {
       cwd: backend,
       env: {
         ...process.env,
-        CODING_AGENT_DATA_DIR: dataDir,
+        CODING_AGENT_DATA_DIR: this.dataDir,
         CODING_AGENT_PORT: String(REAL_BACKEND_PORT),
         CODING_AGENT_RELOAD: "false",
-        CODING_AGENT_LOG_LEVEL: "warning",
         CODING_AGENT_API_TOKEN: this.identity["x-cosir-capability"],
         // stdin 是从不写入的管道：worker 退出时由系统关闭，后端读到 EOF 自行退出（`app/parent_watch.py`）。
         CODING_AGENT_PARENT_PIPE: "stdin",
+        ...(this.hasTerminalWorker ? { CODING_AGENT_TERMINAL_WORKER: TERMINAL_WORKER } : {}),
+        ...this.launchEnv,
       },
       stdio: "pipe",
     });
     this.server = server;
     server.stderr?.on("data", (chunk) => { this.output += String(chunk); });
     server.stdout?.on("data", (chunk) => { this.output += String(chunk); });
-    this.context = await playwrightRequest.newContext({ baseURL: REAL_BACKEND_ORIGIN, extraHTTPHeaders: this.identity });
+    this.context ??= await playwrightRequest.newContext({ baseURL: REAL_BACKEND_ORIGIN, extraHTTPHeaders: this.identity });
     await expect.poll(async () => {
       if (server.exitCode !== null) throw new Error(`后端退出：${this.output}`);
       try {
@@ -163,8 +210,53 @@ export class RealConversationBackend {
         return false;
       }
     }, { timeout: 60_000 }).toBe(true);
-    const workspace = await (await this.api.post("/workspaces", { data: { name: "集成工作区", root_path: this.workspaceRoot } })).json();
-    this.workspaceId = workspace.workspace_id;
+  }
+
+  get hasTerminalWorker(): boolean {
+    return existsSync(TERMINAL_WORKER);
+  }
+
+  /** 会话的 Run 事实（会话观测接口，按创建顺序）：状态、结局、开启方与状态迁移。 */
+  async runs(sessionId: number): Promise<ObservedRunFact[]> {
+    const response = await this.api.get(`/sessions/${sessionId}/observation`);
+    expect(response.ok()).toBe(true);
+    return (await response.json()).runs;
+  }
+
+  /** 会话外部队列里还没并入的消息（按入队顺序），只读查隔离数据根里的业务库。 */
+  queue(sessionId: number): { kind: string; delivery: string; payload: Record<string, unknown> }[] {
+    const db = new DatabaseSync(path.join(this.dataDir!, ".cosir", "storage", "app.sqlite3"), { readOnly: true });
+    try {
+      const rows = db.prepare("SELECT kind, delivery, payload FROM session_messages WHERE session_id = ? ORDER BY id").all(sessionId) as { kind: string; delivery: string; payload: string }[];
+      return rows.map((row) => ({ kind: row.kind, delivery: row.delivery, payload: JSON.parse(row.payload) as Record<string, unknown> }));
+    } finally {
+      db.close();
+    }
+  }
+
+  /** 后端日志里某个结构化事件出现的次数（需 `logLevel: "info"` 才落 info 级事件）。 */
+  logEvents(event: string): number {
+    const dir = path.join(this.dataDir!, ".cosir", "logs");
+    if (!existsSync(dir)) return 0;
+    return readdirSync(dir)
+      .filter((name) => name.startsWith("backend-"))
+      .reduce((count, name) => count + readFileSync(path.join(dir, name), "utf8").split("\n").filter((line) => line.includes(`"${event}"`)).length, 0);
+  }
+
+  /** 正文里含 `marker` 的流式模型请求（按会话特征分组：任务标记、会话里说过的话）。 */
+  requestsWith(marker: string): ModelRequest[] {
+    return this.modelRequests.filter((request) => request.stream && request.messages.some((message) => messageText(message).includes(marker)));
+  }
+
+  /** 以用户身份给会话发一条消息（与页面发送同一个命令）；`queue` 是 ⌘回车的排队意图。 */
+  async say(sessionId: number, text: string, { queue = false } = {}): Promise<void> {
+    const response = await this.api.post(`/sessions/${sessionId}/messages`, {
+      data: {
+        message: { role: "user", parts: [{ type: "text", text }] },
+        modelConfigId: "scripted/scripted-model", reasoningEffort: "high", queue, clientMessageId: randomBytes(8).toString("hex"),
+      },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
   }
 
   /** 本工作区未开始的会话（新会话页背后的那一个）。 */
@@ -179,8 +271,15 @@ export class RealConversationBackend {
   }
 
   async stop(): Promise<void> {
+    await this.stopServer();
     await this.context?.dispose();
     this.context = undefined;
+    await this.model?.stop();
+    // 排查时设 COSIR_E2E_KEEP_DATA=1 保留数据根（日志在 .cosir/logs）。
+    if (this.dataDir && !process.env.COSIR_E2E_KEEP_DATA) rmSync(this.dataDir, { recursive: true, force: true });
+  }
+
+  private async stopServer(): Promise<void> {
     const server = this.server;
     if (server && server.exitCode === null && server.signalCode === null) {
       const exited = new Promise<void>((resolve) => server.once("exit", () => resolve()));
@@ -191,9 +290,7 @@ export class RealConversationBackend {
         await exited;
       }
     }
-    await this.model?.stop();
-    // 排查时设 COSIR_E2E_KEEP_DATA=1 保留数据根（日志在 .cosir/logs）。
-    if (this.dataDir && !process.env.COSIR_E2E_KEEP_DATA) rmSync(this.dataDir, { recursive: true, force: true });
+    this.server = undefined;
   }
 
   /** 把页面发往内存测试服务的全部请求改写到真实后端，带上本机身份。 */

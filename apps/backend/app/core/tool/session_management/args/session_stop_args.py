@@ -12,6 +12,6 @@ class SessionStopArgs(BaseModel):
         gt=0,
         description=(
             "A session you derived directly (marked stop in session_list), "
-            "or an id from delegate_task or fork_session."
+            "or the child_session_id from delegate_task."
         ),
     )

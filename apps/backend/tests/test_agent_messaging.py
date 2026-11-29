@@ -12,6 +12,8 @@ from typing import Any
 import pytest
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.tool.session_management import addressing, session_send
+from app.core.workflow.dispatch_policy import Deliver, StartRun, Stay, Wake
+from app.core.workflow.message_queue.session_message import RunLaunch
 from app.models.session.session_record import SessionRecord
 from app.tools.tool_handler.terminal.command_results import command_results
 from tests.session_extra_fixtures import fork_extra
@@ -58,7 +60,8 @@ def _clean_entries():
 @pytest.fixture
 def env(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     # 收件方当前 Run 的状态，用例可改：决定 session_send 报告的去向。
-    state = SimpleNamespace(prepared=[], enqueued=[], delivered=[], run_status={})
+    # ``action``：收件方 actor 对这条消息的判定（``SessionActor.preview``），决定 session_send 报告的去向。
+    state = SimpleNamespace(prepared=[], enqueued=[], delivered=[], run_status={}, action=Deliver([]))
 
     def current(session_id):
         if _SESSIONS[session_id].current_run_id is None:
@@ -84,7 +87,9 @@ def env(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr(
         session_send.session_runtime_spaces,
         "get_or_create",
-        lambda _: SimpleNamespace(operation=nullcontext),
+        lambda _: SimpleNamespace(
+            operation=nullcontext, actor=SimpleNamespace(preview=lambda _message_id: state.action)
+        ),
     )
     monkeypatch.setattr(session_send, "get_workspace_service", lambda: None)
     monkeypatch.setattr(
@@ -99,12 +104,13 @@ def env(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 
     monkeypatch.setattr(session_send, "prepare_agent_message", prepare)
 
-    def enqueue(session_id: int, message: Any) -> None:
+    def enqueue(session_id: int, message: Any) -> int:
         # 登记表交付回复也经这里入队（background_result），按消息类型分开记。
         if isinstance(message, str):
             state.enqueued.append((session_id, message))
         else:
             state.delivered.append((session_id, message.body))
+        return len(state.enqueued) + len(state.delivered)
 
     monkeypatch.setattr(session_send.session_runtime_spaces, "enqueue", enqueue)
     return state
@@ -147,22 +153,21 @@ def test_child_tells_its_parent_without_waiting(env, tmp_path) -> None:
 
 
 def test_result_says_what_the_message_does_at_the_recipient(env, tmp_path) -> None:
-    """对照 Claude Code 的 delivered / queued：按投递时收件方的 Run 状态说清去向。"""
-    expected = {
-        "running": ("running", "it reads your message before its next step"),
-        "suspended": ("paused", "your message wakes it"),
-        "completed": ("idle", "your message starts a new run"),
-        "cancelled": ("idle", "your message starts a new run"),
-    }
-    for status, (recipient, effect) in expected.items():
-        env.run_status[_PARENT] = status
-        content = json.loads(_send(_CHILD, _PARENT, f"news-{status}", tmp_path).content)
-        assert content == {
-            "session_id": _PARENT,
-            "status": "delivered",
-            "recipient": recipient,
-            "effect": effect,
-        }
+    """对照 Claude Code 的 delivered / queued：去向照收件方 actor 的判定说，被扣下的如实说扣着。"""
+    launch = RunLaunch(model_config_id="test/m3")
+    expected = [
+        (Deliver([]), "running", "it reads your message before its next step"),
+        (Wake(), "paused", "your message wakes it"),
+        (StartRun(launch, None), "idle", "your message starts a new run"),
+        (Stay(held=True), "idle", "its user or deriver next speaks to it"),
+        (Stay(("test/gone",)), "idle", "its model is no longer configured"),
+        (Stay(), "idle", "waits in its queue"),
+    ]
+    for index, (action, recipient, effect) in enumerate(expected):
+        env.action = action
+        content = json.loads(_send(_CHILD, _PARENT, f"news-{index}", tmp_path).content)
+        assert (content["session_id"], content["status"], content["recipient"]) == (_PARENT, "delivered", recipient)
+        assert effect in content["effect"], (action, content["effect"])
 
 
 def test_question_and_explicit_reply_are_two_ordinary_messages(env, tmp_path) -> None:

@@ -104,7 +104,7 @@ for (const interjections of [0, 2]) test(`运行中上翻历史保留不连续�
   last.outcome = null;
   last.parts = [{ type: "text", text: "正在生成的末尾回复", status: "running" }];
   state.queued_messages = Array.from({ length: interjections }, (_, index) => ({
-    id: `interjection-${index}`, role: "user" as const, delivery: "immediate" as const, clientMessageId: null,
+    id: `interjection-${index}`, role: "user" as const, delivery: "immediate" as const, clientMessageId: null, source: null,
     parts: [{ type: "text" as const, text: `插话 ${index}`, status: "completed" as const }],
   }));
   await request.post(`${origin}/__test__/seed-session`, { data: { sessionId: SESSION_ID, title: "运行中长对话" } });

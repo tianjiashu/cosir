@@ -243,46 +243,6 @@ def test_read_points_to_wait_messages_only_while_a_report_is_still_coming() -> N
     assert "so do not wait for it" in user_run
 
 
-def test_run_opened_by_user_skips_notices_and_ignores_agent_input(
-    isolated_storage, tmp_path
-) -> None:
-    workspace = WorkspaceCrud().create("opened", str(tmp_path))
-    session = SessionCrud().create(workspace.id, "opened")
-    by_user = RunCrud().create(session.id, status="running")
-    by_agent = RunCrud().create(session.id, status="running")
-    store = ContextStore()
-    notice = UserMessageMetadata(kind="notice", notices=[])
-    store.append(
-        session.id, by_user.id, {"role": "user", "content": "handover"}, 1, metadata=notice, turn=1
-    )
-    store.append(
-        session.id,
-        by_user.id,
-        {"role": "user", "content": "帮我看看"},
-        2,
-        metadata=UserMessageMetadata(
-            kind="user_input",
-            presentation=UserInputPresentation(text="帮我看看")
-        ),
-        turn=1,
-    )
-    store.append(
-        session.id,
-        by_agent.id,
-        {"role": "user", "content": "继续"},
-        3,
-        metadata=UserMessageMetadata(
-            kind="agent_message",
-            presentation=UserInputPresentation(text="继续"),
-            source=MessageSource(session_id=1, name="主会话"),
-        ),
-        turn=2,
-    )
-
-    assert store.run_opened_by_user(session.id, by_user.id)
-    assert not store.run_opened_by_user(session.id, by_agent.id)
-
-
 def test_not_started_session() -> None:
     progress = _project(None, [], queued=1)
 
@@ -409,8 +369,9 @@ def _context(caller: int = 1) -> ToolExecutionContext:
     )
 
 
-def _stop(monkeypatch, target_id: int, run: RunRecord | None, *, caller: int = 1):
+def _stop(monkeypatch, target_id: int, run: RunRecord | None, *, caller: int = 1, open_below: bool = False):
     service = _tree_service(run)
+    monkeypatch.setattr(session_stop, "has_open_work", lambda _id: open_below)
     monkeypatch.setattr(addressing, "get_session_service", lambda: service)
     monkeypatch.setattr(session_stop, "get_session_service", lambda: service)
     actor = _Actor()
@@ -446,7 +407,14 @@ def test_stop_says_idle_instead_of_pretending(monkeypatch) -> None:
         observation, actor = _stop(monkeypatch, 2, run)
         assert observation.status == "success"
         assert actor.reasons == []
-        assert observation.content == "session 2 is idle; nothing to stop."
+        assert observation.content == "session 2 is idle with nothing running below it; nothing to stop."
+
+
+def test_stop_recalls_an_idle_session_whose_work_below_still_runs(monkeypatch) -> None:
+    """Run 已落定、后台命令或下级会话还在跑：照样收回，不说「没什么可停」。"""
+    observation, actor = _stop(monkeypatch, 2, _run("completed"), open_below=True)
+    assert actor.reasons == ["parent"]
+    assert "was idle, with work still running below it" in str(observation.content)
 
 
 def test_stop_never_skips_a_level(monkeypatch) -> None:

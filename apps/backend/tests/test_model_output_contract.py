@@ -101,6 +101,8 @@ def _patch_model_runtime(monkeypatch: Any, harness: _ModelHarness) -> None:
 
     monkeypatch.setattr(streaming_module, "_message_context", lambda: harness.runtime_context)
     monkeypatch.setattr(streaming_module, "emit", harness.events.append)
+    # 停下时的提醒另有用例（test_finish_reminder）；这里只测输出契约。
+    monkeypatch.setattr(model_module, "finish_reminder", lambda _rc, _context: None)
 
 
 def test_empty_model_stream_fails_loudly_without_finalizing(monkeypatch: Any) -> None:
@@ -431,3 +433,45 @@ def test_arguments_survive_model_stream_failure_or_cancellation(
     assert len(published) == 1 and published[0].args == expected
     assert harness.saved_responses[-1][0].choices[0].message.tool_calls[0].function.arguments == raw
     assert not harness.saved_responses[-1][1]
+
+
+def _reminding(monkeypatch: Any, harness: _ModelHarness) -> None:
+    from app.core.workflow.message_queue.session_message import NoticeBody
+
+    monkeypatch.setattr(model_module, "_runtime_context", lambda: harness.runtime_config)
+    monkeypatch.setattr(model_module, "_message_context", lambda: harness.runtime_context)
+    _patch_model_runtime(monkeypatch, harness)
+    monkeypatch.setattr(
+        model_module,
+        "finish_reminder",
+        lambda _rc, _context: NoticeBody(
+            content="still working", notice_kind="finish_reminder", open_items=["session:9"]
+        ),
+    )
+
+
+def test_finish_reminder_sends_the_model_back_instead_of_completing(monkeypatch: Any) -> None:
+    """委派子会话停下时名下还有派生会话：不落定 Run，提醒进 mailbox、回到 prepare_input 再走一步。"""
+    harness = _ModelHarness(sdk_completion(content="我在等孙会话。", finish_reason="stop"))
+    _reminding(monkeypatch, harness)
+
+    result = asyncio.run(model_module._model_node(_state(step_limit=5)))
+
+    assert result["next_node"] is ReactRoute.PREPARE_INPUT
+    assert harness.completed is False
+    # 这条回复照常纳入上下文、照常展示；最终回复改取之后那条。
+    assert [included for _, included in harness.saved_responses][-1] is True
+    [notice] = harness.runtime_config.mailbox.take_notices()
+    assert notice.body.notice_kind == "finish_reminder"
+
+
+def test_finish_reminder_is_skipped_on_the_last_step(monkeypatch: Any) -> None:
+    """步数到顶时不提醒：再走一步会变成「步数用完」的失败，不如照常完成。"""
+    harness = _ModelHarness(sdk_completion(content="我在等孙会话。", finish_reason="stop"))
+    _reminding(monkeypatch, harness)
+
+    result = asyncio.run(model_module._model_node(_state(step_count=4, step_limit=5)))
+
+    assert result["next_node"] is ReactRoute.END
+    assert harness.completed is True
+    assert harness.runtime_config.mailbox.isEmpty()

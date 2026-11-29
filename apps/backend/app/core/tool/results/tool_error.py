@@ -21,9 +21,9 @@ from app.core.tool.schemas.tool_names import (
     TOOL_EDIT_FILE,
     TOOL_EXECUTE_TERMINAL,
     TOOL_FIND_FILES,
-    TOOL_FORK_SESSION,
     TOOL_READ_FILE,
     TOOL_SEARCH_CONTENT,
+    TOOL_START_SESSION,
     TOOL_WEB_FETCH,
     TOOL_WEB_SEARCH,
     TOOL_WRITE_FILE,
@@ -41,7 +41,7 @@ _DEFAULT_STATUS_HINTS = {
     TOOL_WEB_SEARCH: "搜索失败",
     TOOL_WEB_FETCH: "抓取失败",
     TOOL_DELEGATE_TASK: "委派失败",
-    TOOL_FORK_SESSION: "分叉失败",
+    TOOL_START_SESSION: "未能开出",
 }
 STATUS_HINT_MAX_LENGTH = 8
 

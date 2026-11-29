@@ -164,6 +164,7 @@ def bind_node(monkeypatch, model):
     monkeypatch.setattr(streaming_module, "_message_context", lambda: context)
     monkeypatch.setattr(structured_output_node, "_message_context", lambda: context)
     monkeypatch.setattr(streaming_module, "emit", lambda event: None)
+    monkeypatch.setattr(model_node, "finish_reminder", lambda _rc, _context: None)
     state = ReactExecutionState(
         step_count=0,
         step_limit=3,

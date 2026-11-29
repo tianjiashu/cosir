@@ -1,5 +1,7 @@
 """delegate_task 的结构参数与长度预算校验。"""
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.config.logging.logger import log
@@ -17,11 +19,22 @@ class DelegateTaskArgs(BaseModel):
 
     model_config = ConfigDict(strict=True, extra="forbid")
 
-    child_agent_id: str = Field(
+    context: Literal["fresh", "fork"] = Field(
+        default="fresh",
         description=(
-            "The child agent to run the task, from the available child agents listed in your "
-            "instructions: pick the one whose description fits the task."
-        )
+            '"fresh" (default): a child agent that starts with only your message. "fork": a copy of '
+            "you that inherits this whole conversation up to this call, including the current turn, "
+            "and keeps your instructions, tools and model; it carries the full conversation into every "
+            "request, so use it only when the part needs this context."
+        ),
+    )
+    child_agent_id: str | None = Field(
+        default=None,
+        description=(
+            'Required with context "fresh", omitted with "fork". The child agent to run the task, '
+            "from the available child agents listed in your instructions: pick the one whose "
+            "description fits the task."
+        ),
     )
     agent_name: str = Field(
         description=(
@@ -33,10 +46,11 @@ class DelegateTaskArgs(BaseModel):
     # 不写「越详细越好」：它与长度上限冲突，还诱导模型把文件内容贴进来；按要素写、文件按路径指。
     message: str = Field(
         description=(
-            "The brief, passed verbatim as the child's entire input; it is all the child knows "
-            "about this task. State the goal, what done looks like and what to report back, what "
-            "you have already found or ruled out, and the scope. Point it at files and docs by "
-            "path instead of pasting their contents. "
+            "The brief, passed verbatim as the child's input. With context \"fresh\" it is all the "
+            "child knows: state the goal, what done looks like and what to report back, what you "
+            "have already found or ruled out, and the scope. With \"fork\" the child already sees "
+            "this conversation, so do not repeat it; say which part is its own and what to report. "
+            "Point it at files and docs by path instead of pasting their contents. "
             f"At most {MESSAGE_MAX} characters."
         )
     )
@@ -66,6 +80,11 @@ class DelegateTaskArgs(BaseModel):
             拒绝超限参数时写入不含正文内容的结构化 warning 日志。
         """
 
+        # 身份二选一：不带上下文要挑一个子 Agent；带上下文就是自己的副本，没有子 Agent 可挑。
+        if (self.context == "fresh") != (self.child_agent_id is not None):
+            raise ValueError(
+                "delegate_task.child_agent_id: required with context \"fresh\", omit it with \"fork\"."
+            )
         if not self.agent_name or not self.agent_name.strip():
             log.warning(
                 "delegate_task_args_over_budget",

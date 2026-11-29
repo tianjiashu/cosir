@@ -40,9 +40,11 @@ from app.core.workflow.message_queue.session_message import (
 )
 from app.core.workflow.message_queue.session_message_queue import QueueRead
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
+from app.models.run.run_opener import RunOpener
 from app.models.run.run_status import RunTransition
 from app.models.session.session_command_errors import SessionCommandConflictError
 from app.models.session.session_extra import SessionExtra
+from app.models.session.session_kind import SessionType
 from app.session_runtime import session_runtime_space_registry as registry_module
 from tests.command_job_fakes import FakeCommandJob
 
@@ -94,11 +96,14 @@ class _Ledger:
         # 落定点交给 ``SessionService.record_run_result`` 的 (run_id, status)；规则本身见投影测试。
         self.results: list[tuple[int, str]] = []
 
-    def create_run(self, session_id: int, launch: RunLaunch) -> SimpleNamespace:
+    def create_run(
+        self, session_id: int, launch: RunLaunch, opened_by: RunOpener = RunOpener.USER
+    ) -> SimpleNamespace:
         run = SimpleNamespace(
             id=len(self.runs) + 1,
             session_id=session_id,
             status="running",
+            opened_by=opened_by,
             agent_id=launch.agent_id,
             end_reason=None,
             model_config_id=launch.model_config_id,
@@ -122,6 +127,9 @@ class _Ledger:
     def get_run(self, run_id: int) -> SimpleNamespace:
         return self.runs[run_id]
 
+    def latest_runs(self, _session_id: int, limit: int) -> list[SimpleNamespace]:
+        return list(reversed(self.runs.values()))[:limit]
+
     def require_current_run(self, _session_id: int) -> SimpleNamespace | None:
         return self.current
 
@@ -132,7 +140,7 @@ class _Ledger:
         return []
 
     def get_session(self, session_id: int) -> SimpleNamespace:
-        return SimpleNamespace(id=session_id, extra=SessionExtra())
+        return SimpleNamespace(id=session_id, session_type=SessionType.USER, extra=SessionExtra())
 
     def record_run_result(self, run: SimpleNamespace) -> None:
         self.results.append((run.id, run.status))
@@ -458,11 +466,11 @@ async def test_cancel_background_work_while_idle_settles_now_and_tells_the_next_
 ) -> None:
     """后台工作不要求 Run 在执行：撤销登记、占位立即推到 cancelled；回执留在队列里随下一次推进并入，
     但不凭它开新 Run。"""
-    settled: list[tuple[int, list[str], str | None]] = []
+    settled: list[tuple[int, list[str], str, str | None]] = []
     monkeypatch.setattr(
         placeholder_module,
-        "cancel_placeholders",
-        lambda session_id, ids, hint, **kwargs: settled.append((session_id, list(ids), hint)) or 1,
+        "settle_placeholders",
+        lambda session_id, ids, status, hint, **kwargs: settled.append((session_id, list(ids), status, hint)) or 1,
     )
     calls: list[str] = []
     _register_background_work("call-bg", "background", calls)
@@ -470,7 +478,7 @@ async def test_cancel_background_work_while_idle_settles_now_and_tells_the_next_
     chain.service.cancel_tool_call(_SESSION_ID, "call-bg")
 
     assert calls == ["cancel"]
-    assert settled == [(_SESSION_ID, ["call-bg"], USER_CANCELLED_HINT)]
+    assert settled == [(_SESSION_ID, ["call-bg"], "cancelled", USER_CANCELLED_HINT)]
     [receipt] = chain.queue.pending_nowait(_SESSION_ID)
     assert receipt.kind == "background_result" and not receipt.wakes(None)
     with pytest.raises(SessionCommandConflictError):
@@ -480,8 +488,8 @@ async def test_cancel_background_work_while_idle_settles_now_and_tells_the_next_
 async def test_cancel_background_work_foreground_only_wakes_the_waiter(chain, monkeypatch) -> None:
     monkeypatch.setattr(
         placeholder_module,
-        "cancel_placeholders",
-        lambda *_a: pytest.fail("foreground entries have no placeholder"),
+        "settle_placeholders",
+        lambda *_a, **_k: pytest.fail("foreground entries have no placeholder"),
     )
     calls: list[str] = []
     _register_background_work("call-fg", "foreground", calls)
@@ -664,6 +672,29 @@ async def test_user_stop_leaves_children_alone(chain, phase) -> None:
 
 
 @pytest.mark.parametrize("phase", ["running", "suspended", "idle"])
+async def test_user_stop_of_a_delegated_session_recalls_its_children(chain, phase) -> None:
+    """用户不能在委派子会话里接着说话：停它就连同它的下级一起收回，下级的结论没人接收。"""
+    chain.ledger.list_derived_sessions = lambda _session_id: [SimpleNamespace(id=_CHILD_SESSION_ID)]
+    chain.ledger.get_session = lambda session_id: SimpleNamespace(
+        id=session_id, session_type=SessionType.DELEGATED, extra=SessionExtra()
+    )
+    if phase == "running":
+        await chain.service.send(_SESSION_ID, _send_request("first"))
+        await _settle()
+        run = chain.ledger.current
+    else:
+        run = chain.ledger.create_run(_SESSION_ID, RunLaunch(model_config_id="test/m1"))
+        run.status = "suspended" if phase == "suspended" else "completed"
+
+    await chain.service.cancel(_SESSION_ID)
+    if phase == "running":
+        await _finish(run.id, "cancelled")
+
+    assert chain.child_cancels == [(_CHILD_SESSION_ID, "parent")]
+    assert run.status == ("completed" if phase == "idle" else "cancelled")
+
+
+@pytest.mark.parametrize("phase", ["running", "suspended", "idle"])
 async def test_parent_stop_recalls_children_at_once(chain, phase) -> None:
     chain.ledger.list_derived_sessions = lambda _session_id: [SimpleNamespace(id=_CHILD_SESSION_ID)]
     if phase == "running":
@@ -774,7 +805,9 @@ async def test_cancel_reads_state_off_the_event_loop(chain) -> None:
 # ---------------------------------------------------------------------------
 
 
-async def test_background_result_after_stop_starts_a_run(chain) -> None:
+async def test_background_result_after_stop_waits_for_the_user(chain) -> None:
+    """用户停止之后，后台结论不再自己开出新 Run（自动续跑额度为 0，见 ``AutoRunBudget``）：扣在队列里，用户下一条
+    消息开出的 Run 一并收下。"""
     await chain.service.send(_SESSION_ID, _send_request("first"))
     await _settle()
     await chain.service.cancel(_SESSION_ID)
@@ -792,8 +825,14 @@ async def test_background_result_after_stop_starts_a_run(chain) -> None:
         ),
     )
     await _settle()
+    assert len(chain.ledger.runs) == 1
+    assert [message.kind for message in chain.queue.rows] == ["background_result"]
 
+    await chain.service.send(_SESSION_ID, _send_request("next"))
+    await _settle()
     assert len(chain.ledger.runs) == 2
+    assert chain.ledger.current.opened_by is RunOpener.USER
+    assert chain.queue.rows == []
 
 
 # ---------------------------------------------------------------------------

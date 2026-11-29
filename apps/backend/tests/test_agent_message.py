@@ -20,13 +20,14 @@ from app.core.events import InputConsumedEvent
 from app.core.tool.multi_agent import agent_message as agent_message_module
 from app.core.workflow.message_queue.session_message import AgentMessageBody, RunLaunch
 from app.models.errors.input_errors import UserInputRejectedError
-from app.models.message_context.conversation_input import MessageSource
+from app.models.message_context.conversation_input import AgentReport, MessageSource
 from app.models.message_context.message_metadata.user_message_metadata import (
     UserInputPresentation,
     UserMessageMetadata,
 )
 from app.models.message_context.session_context import SessionContextRecord
 from app.models.run.run_record import RunRecord
+from app.models.session.session_proposal import SessionProposal
 from app.models.session.session_record import SessionRecord
 
 _SOURCE = MessageSource(session_id=4, name='主会话 "A"')
@@ -62,9 +63,34 @@ def test_only_reports_end_with_the_follow_up_reminder_outside_the_tag() -> None:
     )
     content = report.render()[0]["content"]
     tail = content.split("</agent_message>", 1)[1]
-    assert tail == "\n" + AgentMessageBody.REPORT_FOLLOW_UP
-    assert "Start nothing the user did not ask for." in tail
+    assert tail == f"\n{AgentMessageBody.REPORT_TRUST} {AgentMessageBody.FINAL_FOLLOW_UP}"
+    assert "nothing left running" in tail and "Start nothing the user did not ask for." in tail
     assert _body().render()[0]["content"].endswith("</agent_message>")
+
+
+def test_an_intermediate_report_says_it_is_not_the_conclusion_and_names_what_still_runs() -> None:
+    """中间结果不能像最终结果那样让上层「告诉用户结果」：说清它还在跑什么、之后会再汇报、要结果就 wait_messages
+    （对照 Claude Code 给子 Agent 中间通知的附注）。"""
+    from app.models.message_context.conversation_input import AgentReport
+
+    def tail_of(still_running: tuple[str, ...]) -> str:
+        body = AgentMessageBody(
+            text="先交一版",
+            launch=RunLaunch(model_config_id="test/m1"),
+            source=MessageSource(
+                session_id=9,
+                name="侧线",
+                report=AgentReport(status="completed", intermediate=True, still_running=still_running),
+            ),
+        )
+        return body.render()[0]["content"].split("</agent_message>", 1)[1]
+
+    named = tail_of(("跑测试", "孙会话\n审查"))
+    assert "still running (跑测试, 孙会话 审查)." in named
+    assert "do not present it as its conclusion" in named and "wait_messages" in named
+    assert "tell the user the outcome" not in named
+    # 结论正写入队列时名单可能为空：照样说清是中间结果，只是不点名。
+    assert "still running. It resumes" in tail_of(())
 
 
 def test_render_marks_messages_from_the_deriver_as_parent() -> None:
@@ -77,6 +103,32 @@ def test_render_marks_messages_from_the_deriver_as_parent() -> None:
 
     assert 'relation="parent"' in body.render()[0]["content"]
     assert "relation=" not in _body().render()[0]["content"]
+
+
+def test_started_session_brief_is_its_assignment_but_the_proposer_is_not_its_principal() -> None:
+    """提议开出的任务说明是这个会话的工作（parent）；提议方不是主人，之后发来的只是信息。"""
+    proposer = MessageSource(session_id=4, name="main")
+    task = SessionProposal(title="侧线", message="查侧线", context="fresh", initiation="own_initiative")
+    brief = AgentMessageBody(
+        text="查侧线", launch=RunLaunch(model_config_id="test/m1"), source=proposer, task=task
+    )
+
+    assert 'relation="parent"' in brief.render()[0]["content"]
+    assert brief.assignment and not brief.from_principal
+    assert not _body().assignment
+
+
+def test_only_intermediate_reports_stay_from_opening_a_run() -> None:
+    """中间汇报只唤醒等它的派生方；最终汇报与普通消息可开新 Run。"""
+
+    def report(intermediate: bool) -> AgentMessageBody:
+        report = AgentReport(status="completed", intermediate=intermediate)
+        source = MessageSource(session_id=9, name="侧线", report=report)
+        return AgentMessageBody(text="结论", launch=RunLaunch(model_config_id="test/m1"), source=source)
+
+    assert report(True).wake_scope() == "active"
+    assert report(False).wake_scope() == "new_or_active"
+    assert _body().wake_scope() == "new_or_active"
 
 
 def test_source_belongs_only_to_agent_messages() -> None:
@@ -180,8 +232,10 @@ def _consumed(message_id: int = 11) -> InputConsumedEvent:
 def test_agent_message_arriving_mid_run_joins_the_current_reply() -> None:
     state = _reply_state([{"type": "text", "text": "进展", "status": "completed"}])
 
-    [mutation] = plan_input_consumed(_consumed(), state)  # type: ignore[arg-type]
+    # 它等着并入时在排队投影里（见 ``ConversationStateService._queued_messages``）：并进回复的同时移出。
+    mutation, dequeued = plan_input_consumed(_consumed(), state)  # type: ignore[arg-type]
 
+    assert dequeued.path == ("queued_messages",) and dequeued.value == []
     assert mutation.path == ("messages", 1, "parts", 1)
     assert mutation.value == {
         "type": "agent-message",

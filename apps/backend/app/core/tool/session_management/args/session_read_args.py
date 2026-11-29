@@ -12,7 +12,7 @@ class SessionReadArgs(BaseModel):
         gt=0,
         description=(
             "A session in this workspace: an id from session_list, the child_session_id from "
-            "delegate_task, the fork_session_id from fork_session or the source_session_id of an "
+            "delegate_task or the source_session_id of an "
             "agent message."
         ),
     )

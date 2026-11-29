@@ -240,7 +240,8 @@ def test_consumed_result_leaves_other_rows_alone(monkeypatch, metadata) -> None:
 
 
 def test_result_arriving_while_user_stopping_is_still_delivered(stored) -> None:
-    """用户停止只打断当前驱动：停止信号在时后台工作完成，结论照常入队，占位不被撤销。"""
+    """用户停止只打断当前驱动：停止信号在时后台工作完成，结论照常入队，占位按结论结算为完成、不被撤销
+    （会话没有活动 Run，卡片当场落定，不等结论并入）。"""
     from app.core.workflow.cancel.run_cancellation_registry import (
         cancellation_registry,
     )
@@ -265,7 +266,7 @@ def test_result_arriving_while_user_stopping_is_still_delivered(stored) -> None:
         cancellation_registry.consume(stored.session_id)
         command_results.drop_session(stored.session_id)
 
-    assert _metadata(stored, "call-bg").status == "pending"
+    assert _metadata(stored, "call-bg").status == "completed"
     queued = depends.get_session_message_queue().pending_nowait(stored.session_id)
     assert [message.kind for message in queued] == ["background_result"]
 
@@ -344,3 +345,44 @@ def test_real_parent_stop_persists_output_without_waking_agent(stored, tmp_path)
     assert fields["status"] == "cancelled"
     assert "完整取消输出" in fields["display_data"]["output"]
     assert depends.get_session_message_queue().pending_nowait(stored.session_id) == []
+
+
+def test_result_arriving_while_idle_settles_the_card_at_once(stored) -> None:
+    """会话空闲时到达的结论可能被扣很久（额度用完、停止过）：卡片按结论自带的终态与最近输出当场落定，
+    不停在「收尾中」；结论照常入队，之后并入时占位已不是 ``pending``、不再结算。"""
+    from app.tools.tool_handler.terminal.command_results import command_results
+
+    display = {"kind": "terminal-result", "output": "done"}
+    command_results.register(
+        "call-bg", session_id=stored.session_id, run_id=None, label="terminal:make", job=FakeCommandJob()
+    )
+    try:
+        assert command_results.complete(
+            stored.session_id, "call-bg", CommandConclusion({"exit_code": 0}, display_data=display)
+        )
+    finally:
+        command_results.drop_session(stored.session_id)
+
+    settled = _metadata(stored, "call-bg")
+    assert (settled.status, settled.error, settled.display_data) == ("completed", None, display)
+    assert settled.background is not None and settled.background.ended_at is not None
+    assert [m.kind for m in depends.get_session_message_queue().pending_nowait(stored.session_id)] == [
+        "background_result"
+    ]
+
+
+def test_result_arriving_during_an_active_run_is_settled_when_merged(stored) -> None:
+    """有活动 Run 时，那个 Run 的上下文工作副本拥有占位行：卡片随结论并入结算，入队时不从外面改库。"""
+    from app.tools.tool_handler.terminal.command_results import command_results
+
+    running = depends.get_run_crud().create(stored.session_id, "running")
+    depends.get_session_crud().set_current_run_id(stored.session_id, running.id)
+    command_results.register(
+        "call-bg", session_id=stored.session_id, run_id=None, label="terminal:make", job=FakeCommandJob()
+    )
+    try:
+        assert command_results.complete(stored.session_id, "call-bg", CommandConclusion({"exit_code": 0}))
+    finally:
+        command_results.drop_session(stored.session_id)
+
+    assert _metadata(stored, "call-bg").status == "pending"
