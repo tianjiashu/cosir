@@ -17,23 +17,28 @@ from app.assistant_transport.projection.user_input_projection import (
     build_presentation_parts,
     wire_source,
 )
-from app.assistant_transport.state.conversation_state_background_task import (
+from app.assistant_transport.state.conversation_state_background import (
     ConversationBackgroundTask,
+    ConversationStateBackground,
     project_background_tasks,
     project_subtasks,
 )
 from app.assistant_transport.state.conversation_state_deliverable import (
     project_session_deliverables,
 )
+from app.assistant_transport.state.conversation_state_lineage import ConversationStartedSession
 from app.assistant_transport.state.conversation_state_message import ConversationQueuedMessage
-from app.assistant_transport.state.conversation_state_mutation import ConversationStateMutation
+from app.assistant_transport.state.conversation_state_mutation import (
+    ConversationStateMutation,
+    SnapshotPath,
+)
 from app.assistant_transport.state.conversation_state_snapshot import (
-    ConversationStartedSession,
     ConversationStateSnapshot,
     validate_mutated,
     validate_snapshot,
 )
-from app.assistant_transport.state.conversation_state_terminal_session import (
+from app.assistant_transport.state.conversation_state_terminal import (
+    ConversationTerminalApproval,
     ConversationTerminalSession,
     to_terminal_session,
 )
@@ -55,7 +60,7 @@ from app.session_runtime.session_runtime_space import SessionRuntimeSpace
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
 from app.tools.tool_handler.terminal.command_results import command_results
 
-# 整表刷新的一个字段：从已物化的工作副本（看板要读其中的工具 part）算出最新值。
+# 整表刷新的一个字段（按快照路径）：从已物化的工作副本（看板要读其中的工具 part）算出最新值。
 _FieldProducer = Callable[[ConversationStateSnapshot], object]
 
 
@@ -141,7 +146,7 @@ class ConversationStateService:
 
         try:
             self._refresh(
-                session_id, {"queued_messages": lambda _state: self._queued_messages(session_id)}
+                session_id, {("queuedMessages",): lambda _state: self._queued_messages(session_id)}
             )
         except Exception as exc:
             log.exception(
@@ -158,23 +163,26 @@ class ConversationStateService:
         （非 PTY 读线程、锁外），任意线程可调。条目在写入工作副本时按字段校验（见 ``_refresh``）。"""
 
         self._refresh(
-            session_id, {"terminal_sessions": lambda _state: self._terminal_sessions(session_id)}
+            session_id,
+            {("terminal", "sessions"): lambda _state: self._terminal_sessions(session_id)},
         )
 
     def refresh_terminal_approvals(self, session_id: int) -> None:
         """重投影尚未决的执行批准；重启时自然为空。"""
         self._refresh(
-            session_id, {"terminal_approvals": lambda _state: terminal_approvals.views(session_id)}
+            session_id,
+            {("terminal", "approvals"): lambda _state: terminal_approvals.views(session_id)},
         )
 
     def refresh_terminal_permission(self, session_id: int, mode: TerminalPermissionMode) -> None:
         """会话终端权限切换后投影新值（事实已写库，未物化的快照重建时自会读到）。"""
-        self._refresh(session_id, {"terminal_permission_mode": lambda _state: mode})
+        self._refresh(session_id, {("terminal", "permissionMode"): lambda _state: mode})
 
     def refresh_started_sessions(self, session_id: int) -> None:
         """提议方的一张提议卡开出了会话（``SessionProposalService`` 开出后调用）。"""
         self._refresh(
-            session_id, {"started_sessions": lambda _state: self._started_sessions(session_id)}
+            session_id,
+            {("lineage", "startedSessions"): lambda _state: self._started_sessions(session_id)},
         )
 
     def _started_sessions(self, session_id: int) -> list[ConversationStartedSession]:
@@ -192,8 +200,10 @@ class ConversationStateService:
         self._refresh(
             session_id,
             {
-                "background_tasks": self._board_of(session_id),
-                "foreground_waits": lambda _state: command_results.foreground_calls(session_id),
+                ("background", "tasks"): self._board_of(session_id),
+                ("background", "foregroundWaits"): lambda _state: command_results.foreground_calls(
+                    session_id
+                ),
             },
         )
 
@@ -209,10 +219,10 @@ class ConversationStateService:
         except KeyError:
             return
         for deriver in self._session_source.list_deriver_chain(session):
-            self._refresh(deriver.id, {"background_tasks": self._board_of(deriver.id)})
+            self._refresh(deriver.id, {("background", "tasks"): self._board_of(deriver.id)})
 
-    def _refresh(self, session_id: int, producers: Mapping[str, _FieldProducer]) -> None:
-        """整表重读这几个顶层字段，有变化的各发一条 ``set`` mutation（同一帧）。
+    def _refresh(self, session_id: int, producers: Mapping[SnapshotPath, _FieldProducer]) -> None:
+        """整表重读这几个字段（按快照路径），有变化的各发一条 ``set`` mutation（同一帧）。
 
         只更新已物化的快照：未物化时之后的懒重建自会读到最新值；Session 已删除或 space 不存在时静默
         返回——删除收尾（关会话、撤后台工作）也会触发通知，此时已无人订阅。不用 ``get_or_create``，
@@ -230,8 +240,8 @@ class ConversationStateService:
                 state = space.get_working_snapshot(lambda: self._materialize(session_id))
                 mutations = tuple(
                     mutation
-                    for key, produce in producers.items()
-                    if (mutation := ConversationStateMutation("set", (key,), produce(state))).changes(
+                    for path, produce in producers.items()
+                    if (mutation := ConversationStateMutation("set", path, produce(state))).changes(
                         state
                     )
                 )
@@ -346,7 +356,7 @@ class ConversationStateService:
                     deliverables = project_session_deliverables(state["messages"])
                     apply(
                         (
-                            ConversationStateMutation("set", ("background_tasks",), background),
+                            ConversationStateMutation("set", ("background", "tasks"), background),
                             ConversationStateMutation("set", ("deliverables",), deliverables),
                         )
                     )
@@ -523,13 +533,17 @@ class ConversationStateService:
                 presentation_catalog(get_tool_registry()),
                 reply_tools=get_tool_registry().reply_tool_names(),
             )
-            state["queued_messages"] = self._queued_messages(session_id)
-            state["terminal_sessions"] = self._terminal_sessions(session_id)
-            state["background_tasks"] = self._background_tasks(session_id, state)
-            state["foreground_waits"] = command_results.foreground_calls(session_id)
-            state["terminal_approvals"] = terminal_approvals.views(session_id)
+            state["queuedMessages"] = self._queued_messages(session_id)
             state["deliverables"] = project_session_deliverables(state["messages"])
-            state["started_sessions"] = self._started_sessions(session_id)
+            state["lineage"]["startedSessions"] = self._started_sessions(session_id)
+            state["terminal"]["sessions"] = self._terminal_sessions(session_id)
+            state["terminal"]["approvals"] = cast(
+                list[ConversationTerminalApproval], terminal_approvals.views(session_id)
+            )
+            state["background"] = ConversationStateBackground(
+                tasks=self._background_tasks(session_id, state),
+                foregroundWaits=command_results.foreground_calls(session_id),
+            )
         except Exception as exc:
             log.exception(
                 "state_rebuild_failed",

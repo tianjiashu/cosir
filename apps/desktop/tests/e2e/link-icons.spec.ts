@@ -19,7 +19,7 @@ const search = toolCallPart("search", "web_search", {
   status: "completed",
  
   args: { query: "icons" },
-  display_data: { kind: "web-search-results", results: [{ url: "https://icon.example/result", title: "搜索结果" }] },
+  displayData: { kind: "web-search-results", results: [{ url: "https://icon.example/result", title: "搜索结果" }] },
 });
 
 test.beforeEach(async ({ request }) => {

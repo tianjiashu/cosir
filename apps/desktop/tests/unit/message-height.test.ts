@@ -139,7 +139,7 @@ describe("estimateMessageHeight", () => {
     const settled = assistant(call("c", "completed", { presentation: "standalone" }));
     const waiting = assistant(call("c", "pending", { presentation: "standalone", awaitingUser: true }));
     expect(estimateMessageHeight(waiting)).toBeGreaterThan(estimateMessageHeight(settled) + 60);
-    const changes = (paths: string[]) => assistant(call("w", "completed", { display_data: { kind: "file-changes", changes: paths.map((path) => ({ path, status: "modified" })) } }));
+    const changes = (paths: string[]) => assistant(call("w", "completed", { displayData: { kind: "file-changes", changes: paths.map((path) => ({ path, status: "modified" })) } }));
     expect(estimateMessageHeight(changes(["a", "b", "c"])) - estimateMessageHeight(changes(["a"]))).toBe(56);
   });
 
@@ -150,9 +150,9 @@ describe("estimateMessageHeight", () => {
     expect(estimateMessageHeight(assistant(text("完"), present(1))) - base).toBe(36 + 12);
     expect(estimateMessageHeight(assistant(text("完"), present(3)))).toBe(estimateMessageHeight(assistant(text("完"), present(1))));
     expect(estimateMessageHeight(assistant(text("完"), present(4))) - estimateMessageHeight(assistant(text("完"), present(3)))).toBe(44);
-    const change = call("w", "completed", { display_data: { kind: "file-changes", changes: [{ path: "a", status: "added" }] } });
+    const change = call("w", "completed", { displayData: { kind: "file-changes", changes: [{ path: "a", status: "added" }] } });
     expect(estimateMessageHeight(assistant(text("完"), change, present(1))) - estimateMessageHeight(assistant(text("完"), change))).toBe(36 + 12);
-    const noted = (note: string) => ({ ...present(1), display_data: { kind: "deliverables", note } });
+    const noted = (note: string) => ({ ...present(1), displayData: { kind: "deliverables", note } });
     // 说明一行 24、与胶囊之间 gap-2；长说明按每行约 52 个汉字折行。
     expect(estimateMessageHeight(assistant(text("完"), noted("报告"))) - estimateMessageHeight(assistant(text("完"), present(1)))).toBe(24 + 8);
     expect(estimateMessageHeight(assistant(text("完"), noted("长".repeat(60)))) - estimateMessageHeight(assistant(text("完"), noted("报告")))).toBe(24);

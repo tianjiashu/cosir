@@ -23,9 +23,9 @@ const running = (messages: TransportMessage[]): TransportState => transportState
 // 帧号按到达顺序递增；用例里的历史页默认读在这些帧之前（revision 0），专门测先后的用例另给号。
 let revision = 0;
 const mutation = (mutations: TransportFrameEnvelope["mutations"]): TransportFrameEnvelope => ({
-  session_id: 1, kind: "mutation", mutations, revision: ++revision,
+  sessionId: 1, kind: "mutation", mutations, revision: ++revision,
 });
-const full = (state: TransportState): TransportFrameEnvelope => ({ session_id: 1, kind: "full", mutations: [], state, revision: 0 });
+const full = (state: TransportState): TransportFrameEnvelope => ({ sessionId: 1, kind: "full", mutations: [], state, revision: 0 });
 
 describe("增量与完整快照遵守同一当前契约", () => {
   const validTool = () => toolCallPart("c", "read_file");
@@ -84,7 +84,7 @@ describe("增量与完整快照遵守同一当前契约", () => {
     expect(store.completeHistoryFetch(fetch, { messageOffset: 0, messages: [assistantMessage("earlier", 1, [toolCallPart("e", "read_file")])], revision: 3 })).toBe(true);
     expect(rejected).not.toHaveBeenCalled();
     // 号 4 的帧追上了页：窗口内的增量合法；落在页里的那条比页新、要回放，回放后违约。
-    expect(() => store.applyFrame({ session_id: 1, kind: "mutation", revision: 4, mutations: [
+    expect(() => store.applyFrame({ sessionId: 1, kind: "mutation", revision: 4, mutations: [
       { kind: "set", path: ["messages", 1, "parts", 0, "status"], value: "completed" },
       { kind: "set", path: ["messages", 0, "parts", 0, "status"], value: "future-status" },
     ] })).not.toThrow();
@@ -99,7 +99,7 @@ describe("增量与完整快照遵守同一当前契约", () => {
     const fetch = store.beginHistoryFetch()!;
     expect(store.completeHistoryFetch(fetch, { messageOffset: 0, messages: [assistantMessage("earlier", 1)], revision: 5 })).toBe(true);
     expect(store.beginHistoryFetch()).toBeNull();
-    store.applyFrame({ session_id: 1, kind: "resync_required", revision: 0, mutations: [], resync_reason: "subscriber_backpressure" });
+    store.applyFrame({ sessionId: 1, kind: "resync_required", revision: 0, mutations: [], resyncReason: "subscriber_backpressure" });
     expect(store.getSnapshot().state.messageOffset).toBe(1);
     store.applyFrame({ ...full(transportState({ messageOffset: 1, messages: [assistantMessage("later", 1)] })), revision: 7 });
     const again = store.beginHistoryFetch()!;
@@ -172,7 +172,7 @@ describe("TransportFrameStore", () => {
   });
 
   it("正文更新保留排队和乐观消息的包装身份，队列内容/投递方式变化仍刷新", () => {
-    const store = new TransportFrameStore({ ...running([streaming("active", "正文")]), queued_messages: [queuedMessage("q1")] });
+    const store = new TransportFrameStore({ ...running([streaming("active", "正文")]), queuedMessages: [queuedMessage("q1")] });
     const pending = command("尚未确认");
     store.setPendingCommands([pending]);
     const before = store.getSnapshot();
@@ -182,16 +182,16 @@ describe("TransportFrameStore", () => {
     expect(store.getSnapshot().items[2]).toBe(before.items[2]);
 
     store.applyFrame(mutation([
-      { kind: "set", path: ["queued_messages", 0, "parts", 0, "text"], value: "修改后的排队内容" },
-      { kind: "set", path: ["queued_messages", 0, "delivery"], value: "immediate" },
+      { kind: "set", path: ["queuedMessages", 0, "parts", 0, "text"], value: "修改后的排队内容" },
+      { kind: "set", path: ["queuedMessages", 0, "delivery"], value: "immediate" },
     ]));
     const changed = store.getSnapshot();
     expect(changed.items[1]).not.toBe(before.items[1]);
     expect(convertFrameStoreItem(changed.items[1])).toMatchObject({ content: [{ type: "text", text: "修改后的排队内容" }] });
-    expect(changed.state.queued_messages?.[0].delivery).toBe("immediate");
+    expect(changed.state.queuedMessages?.[0].delivery).toBe("immediate");
     expect(changed.items[2]).toBe(before.items[2]);
 
-    store.applyFrame(mutation([{ kind: "set", path: ["queued_messages"], value: [] }]));
+    store.applyFrame(mutation([{ kind: "set", path: ["queuedMessages"], value: [] }]));
     expect(store.getSnapshot().items).toEqual([changed.items[0], before.items[2]]);
     store.clearPendingCommand(pending);
     expect(store.getSnapshot().items).toEqual([changed.items[0]]);
@@ -199,24 +199,24 @@ describe("TransportFrameStore", () => {
 
   it("重排队列复用各条身份，新确认消息替换乐观包装，完整快照更新不读旧缓存", () => {
     const q1 = queuedMessage("q1"), q2 = queuedMessage("q2");
-    const store = new TransportFrameStore({ ...running([streaming("active", "正文")]), queued_messages: [q1, q2] });
+    const store = new TransportFrameStore({ ...running([streaming("active", "正文")]), queuedMessages: [q1, q2] });
     const before = store.getSnapshot().items;
-    store.applyFrame(mutation([{ kind: "set", path: ["queued_messages"], value: [q2, q1] }]));
+    store.applyFrame(mutation([{ kind: "set", path: ["queuedMessages"], value: [q2, q1] }]));
     expect(store.getSnapshot().items).toEqual([before[0], before[2], before[1]]);
     expect(store.getSnapshot().items[1]).toBe(before[2]);
     const sent = command("新消息");
     store.setPendingCommands([sent]);
-    store.applyFrame(mutation([{ kind: "set", path: ["queued_messages", 2], value: echoed(queuedMessage("q3", "新消息"), sent) }]));
+    store.applyFrame(mutation([{ kind: "set", path: ["queuedMessages", 2], value: echoed(queuedMessage("q3", "新消息"), sent) }]));
     expect(store.getSnapshot().pendingCommands).toHaveLength(0);
     expect(store.getSnapshot().items).toHaveLength(4);
-    store.applyFrame(full({ ...running([streaming("active", "重连正文")]), queued_messages: [queuedMessage("q1", "重连内容")] }));
+    store.applyFrame(full({ ...running([streaming("active", "重连正文")]), queuedMessages: [queuedMessage("q1", "重连内容")] }));
     expect(convertFrameStoreItem(store.getSnapshot().items[1])).toMatchObject({ id: "q1", content: [{ text: "重连内容" }] });
   });
 
   it("rejects malformed wire frames before projection", () => {
-    expect(() => parseTransportFrame({ kind: "mutation", mutations: [] })).toThrow("session_id");
+    expect(() => parseTransportFrame({ kind: "mutation", mutations: [] })).toThrow("sessionId");
     expect(() => parseTransportFrame({
-      session_id: 1,
+      sessionId: 1,
       kind: "mutation",
       mutations: [{ kind: "append-text", path: ["messages", { invalid: true }], value: "x" }],
     })).toThrow("path");
@@ -287,7 +287,7 @@ describe("TransportFrameStore", () => {
   it("marks a slow connection for resync and ignores later mutations until a full frame", () => {
     const store = new TransportFrameStore(running([streaming("m-1", "old")]));
     const before = store.getSnapshot();
-    store.applyFrame({ session_id: 1, kind: "resync_required", revision: 0, mutations: [], resync_reason: "subscriber_backpressure" });
+    store.applyFrame({ sessionId: 1, kind: "resync_required", revision: 0, mutations: [], resyncReason: "subscriber_backpressure" });
     expect(store.getSnapshot().resyncRequired).toBe(true);
     expect(store.getSnapshot().state).toBe(before.state);
 
@@ -335,11 +335,11 @@ describe("TransportFrameStore", () => {
   });
 
   it("moves a queued message into the conversation without duplicating its stable identity", () => {
-    const store = new TransportFrameStore({ ...running([streaming("a1", "working")]), queued_messages: [queuedMessage("q1", "later", "immediate")] });
+    const store = new TransportFrameStore({ ...running([streaming("a1", "working")]), queuedMessages: [queuedMessage("q1", "later", "immediate")] });
     const ids = () => store.getSnapshot().items.map((item) => item.kind === "canonical" ? item.message.id : item.kind);
     expect(ids()).toEqual(["a1", "q1"]);
     store.applyFrame(mutation([
-      { kind: "set", path: ["queued_messages"], value: [] },
+      { kind: "set", path: ["queuedMessages"], value: [] },
       { kind: "set", path: ["messages", 1], value: userMessage("q1", 1, "later") },
     ]));
     expect(ids()).toEqual(["a1", "q1"]);
@@ -361,7 +361,7 @@ describe("完整快照的结构共享", () => {
     expect(after.state.messages[0]).toBe(initial.messages[0]);
     expect(after.state.messages[1]).toBe(initial.messages[1]);
     expect(after.state.messages[2]).not.toBe(initial.messages[2]);
-    expect(after.state.terminal_sessions).toBe(initial.terminal_sessions);
+    expect(after.state.terminal).toBe(initial.terminal);
     expect(after.items[0]).toBe(before.items[0]);
     expect(after.items[1]).toBe(before.items[1]);
     expect(after.items[2]).not.toBe(before.items[2]);
@@ -445,7 +445,7 @@ describe("TransportFrameStore 乐观命令收敛（D8）", () => {
     expect(store.getSnapshot().pendingCommands).toHaveLength(2);
 
     // 后发的先到：只清它自己，不按先发先收误收前一条。
-    store.applyFrame(mutation([{ kind: "set", path: ["queued_messages"], value: [echoed(queuedMessage("3", "second"), second)] }]));
+    store.applyFrame(mutation([{ kind: "set", path: ["queuedMessages"], value: [echoed(queuedMessage("3", "second"), second)] }]));
     expect(store.getSnapshot().pendingCommands).toEqual([first]);
 
     store.applyFrame(mutation([{ kind: "set", path: ["messages", 1], value: echoed(userMessage("2", 2, "first"), first) }]));
@@ -456,16 +456,16 @@ describe("TransportFrameStore 乐观命令收敛（D8）", () => {
     const earlier = command("earlier");
     const store = new TransportFrameStore(transportState({
       messages: [userMessage("1", 1)], activity: activity(1, "running"),
-      queued_messages: [echoed(queuedMessage("q-1", "earlier"), earlier)],
+      queuedMessages: [echoed(queuedMessage("q-1", "earlier"), earlier)],
     }));
     const mine = command("mine");
     store.setPendingCommands([mine]);
 
     store.applyFrame(mutation([{ kind: "set", path: ["messages", 1], value: agentMessage("2", 2) }]));
     // 立即发送：排队条目以新身份重新入队，客户端 id 随正文保留。
-    store.applyFrame(mutation([{ kind: "set", path: ["queued_messages"], value: [echoed(queuedMessage("q-2", "earlier", "immediate"), earlier)] }]));
+    store.applyFrame(mutation([{ kind: "set", path: ["queuedMessages"], value: [echoed(queuedMessage("q-2", "earlier", "immediate"), earlier)] }]));
     // 确认删除后排队刷新先到、并入投影后到：消息一帧两头都不在，下一帧才出现在消息流里。
-    store.applyFrame(mutation([{ kind: "set", path: ["queued_messages"], value: [] }]));
+    store.applyFrame(mutation([{ kind: "set", path: ["queuedMessages"], value: [] }]));
     store.applyFrame(mutation([{ kind: "set", path: ["messages", 2], value: echoed(userMessage("q-2", 2, "earlier"), earlier) }]));
     expect(store.getSnapshot().pendingCommands).toEqual([mine]);
 
@@ -556,17 +556,17 @@ describe("历史页与增量按 revision 排定先后", () => {
   const old = (output: string, seq: number) => assistantMessage("old", 1, [toolCallPart("cmd", "execute_terminal", {
     status: "pending",
     background: { label: "command", startedAt: "2026-10-27T00:00:00.000Z", endedAt: null },
-    display_data: { kind: "terminal-result", output },
-    terminal_output_seq: seq,
+    displayData: { kind: "terminal-result", output },
+    terminalOutputSeq: seq,
   })]);
-  const appendB: TransportFrameEnvelope = { session_id: 1, kind: "mutation", revision: 2, mutations: [
-    { kind: "append-text", path: ["messages", 0, "parts", 0, "display_data", "output"], value: "B" },
-    { kind: "set", path: ["messages", 0, "parts", 0, "terminal_output_seq"], value: 2 },
+  const appendB: TransportFrameEnvelope = { sessionId: 1, kind: "mutation", revision: 2, mutations: [
+    { kind: "append-text", path: ["messages", 0, "parts", 0, "displayData", "output"], value: "B" },
+    { kind: "set", path: ["messages", 0, "parts", 0, "terminalOutputSeq"], value: 2 },
   ] };
   const pageWithB = { messageOffset: 0, messages: [old("AB", 2)], revision: 2 };
   const pageWithoutB = { messageOffset: 0, messages: [old("A", 1)], revision: 1 };
   const output = (store: TransportFrameStore) =>
-    (store.getSnapshot().state.messages[0].parts[0] as unknown as { display_data: { output: string } }).display_data.output;
+    (store.getSnapshot().state.messages[0].parts[0] as unknown as { displayData: { output: string } }).displayData.output;
   const opened = () => new TransportFrameStore(
     transportState({ messageOffset: 1, messages: [assistantMessage("new", 2)] }),
     { revision: 1 },

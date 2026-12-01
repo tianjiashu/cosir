@@ -163,7 +163,7 @@ function nextStepHeight(offer: NextStepOffer, open: boolean, scale: number): num
 
 /** 等你操作的调用就地画成卡片：提问卡片随当前那一题的选项数变化，其余等待卡是固定的一两行。 */
 function awaitingHeight(part: TransportToolCallPart, sessionId?: number): number {
-  const display = readUserQuestionDisplay(part.display_data);
+  const display = readUserQuestionDisplay(part.displayData);
   if (!display) return AWAITING_CARD;
   const index = sessionId === undefined ? 0 : useQuestionDraftStore.getState().sessions[sessionId]?.[part.toolCallId]?.index ?? 0;
   return questionCardHeight(display.questions[Math.min(index, display.questions.length - 1)]);

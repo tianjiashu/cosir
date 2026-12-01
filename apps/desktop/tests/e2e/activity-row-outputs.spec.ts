@@ -11,13 +11,13 @@ import type { TransportMessagePart, TransportState } from "../../lib/assistant/c
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="teal"/></svg>';
 const asset = (i: number) => i.toString(16).padStart(64, "0");
 const edit = (id: string, insertions: number, deletions: number) => toolCallPart(id, "edit_file", {
-  status: "completed", display_data: { kind: "file-changes", changes: [{ path: `src/${id}.ts`, status: "modified", patch: null, insertions, deletions }] },
+  status: "completed", displayData: { kind: "file-changes", changes: [{ path: `src/${id}.ts`, status: "modified", patch: null, insertions, deletions }] },
 });
 const shot = (id: string, i: number) => toolCallPart(id, "browser_screenshot", {
-  status: "completed", display_data: { kind: "browser-page", tab_id: "t1", url: "https://example.com", title: `截图 ${i}`, screenshot: asset(i) },
+  status: "completed", displayData: { kind: "browser-page", tab_id: "t1", url: "https://example.com", title: `截图 ${i}`, screenshot: asset(i) },
 });
 const read = (id: string, from: number, count: number) => Array.from({ length: count }, (_, k) => toolCallPart(`${id}-${k}`, "read_file", {
-  status: "completed", display_data: { kind: "image-read", path: `img/${from + k}.png`, asset_id: asset(from + k), width: 320, height: 200 },
+  status: "completed", displayData: { kind: "image-read", path: `img/${from + k}.png`, asset_id: asset(from + k), width: 320, height: 200 },
 }));
 const busy: TransportMessagePart[] = [
   { type: "text", text: "开始排查。" },

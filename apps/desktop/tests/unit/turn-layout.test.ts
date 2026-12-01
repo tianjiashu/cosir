@@ -105,27 +105,27 @@ describe("stable conversation projection", () => {
   });
   it("completed result warnings are counted per call, not per failed item", () => {
     const layout = projectTurn([
-      call("terminal", { display_data: { kind: "terminal-result", exit_code: 1 } }),
-      call("browser", { display_data: { kind: "browser-page", steps: [{ status: "skipped" }] } }),
-      call("web", { display_data: { kind: "web-fetch-urls", partial: true } }),
+      call("terminal", { displayData: { kind: "terminal-result", exit_code: 1 } }),
+      call("browser", { displayData: { kind: "browser-page", steps: [{ status: "skipped" }] } }),
+      call("web", { displayData: { kind: "web-fetch-urls", partial: true } }),
     ], "settled");
     expect(firstGroupSummary(layout).failedCount).toBe(0);
     expect(describeCallProblems(firstGroupSummary(layout))).toBeNull();
     expect(firstGroupSummary(layout).verbs.map(({ label, count }) => ({ label, count }))).toEqual([{ label: "读取文件", count: 3 }]);
   });
   it("unknown tools remain visible and do not acquire invented result semantics", () => {
-    const layout = projectTurn([call("future", { toolName: "future_tool", status: "completed", display_data: { kind: "future-result" } })], "settled");
+    const layout = projectTurn([call("future", { toolName: "future_tool", status: "completed", displayData: { kind: "future-result" } })], "settled");
     expect(describeVerbGroups(firstGroupSummary(layout))).toBe("future_tool");
   });
   it("keeps every file operation in order, including repeated edits of one path", () => {
-    const change = (id: string, status: string, insertions: number) => call(id, { display_data: { kind: "file-changes", changes: [{ path: "a", status, insertions }] } });
+    const change = (id: string, status: string, insertions: number) => call(id, { displayData: { kind: "file-changes", changes: [{ path: "a", status, insertions }] } });
     const card = aggregateChanges([{ index: 0, part: change("edit", "modified", 3) }, { index: 1, part: change("new", "added", 12) }]);
     expect(card.totals).toEqual({ files: 1, calls: 2 });
     expect(card.files[0].operations.map((op) => [op.toolCallId, op.change.status, op.change.insertions])).toEqual([["edit", "modified", 3], ["new", "added", 12]]);
   });
   it("keeps artifacts and required decisions available independently of process folding", () => {
-    const question = call("question", { toolName: "ask_user", presentation: "standalone", awaitingUser: true, status: "pending", display_data: { kind: "user-question" } });
-    const draft = call("draft", { display_data: { kind: "agent-configuration-draft" } });
+    const question = call("question", { toolName: "ask_user", presentation: "standalone", awaitingUser: true, status: "pending", displayData: { kind: "user-question" } });
+    const draft = call("draft", { displayData: { kind: "agent-configuration-draft" } });
     const layout = projectTurn([question, draft, text("回复", true)], "settled", outcome("completed"));
     expect(layout.defaultProcessOpen).toBe(false);
     // 过程收起时，等你操作的调用仍在原位置常显；决定之后随过程开合。
@@ -136,7 +136,7 @@ describe("stable conversation projection", () => {
 });
 
 it("reuses unchanged tool groups and file aggregation across prose versions, but refreshes changed calls", () => {
-  const change = toolCallPart("write", "write_file", { status: "completed", display_data: { kind: "file-changes", changes: [{ path: "a.ts", status: "modified", insertions: 2 }] } });
+  const change = toolCallPart("write", "write_file", { status: "completed", displayData: { kind: "file-changes", changes: [{ path: "a.ts", status: "modified", insertions: 2 }] } });
   const first = projectTurn([change, { type: "text", text: "a" }], "running");
   const streamed = projectTurn([change, { type: "text", text: "ab" }], "running", null, first);
   expect(streamed.blocks[0]).toBe(first.blocks[0]);
@@ -145,7 +145,7 @@ it("reuses unchanged tool groups and file aggregation across prose versions, but
   const failed = projectTurn([{ ...change, status: "failed" }, { type: "text", text: "ab" }], "settled", null, streamed);
   expect(failed.blocks[0]).not.toBe(first.blocks[0]);
   expect(firstGroupSummary(failed).failedCount).toBe(1);
-  const updated = projectTurn([{ ...change, display_data: { kind: "file-changes", changes: [{ path: "b.ts", status: "added" }] } }], "settled", null, failed);
+  const updated = projectTurn([{ ...change, displayData: { kind: "file-changes", changes: [{ path: "b.ts", status: "added" }] } }], "settled", null, failed);
   expect(updated.artifacts[0]).toMatchObject({ files: [{ path: "b.ts" }] });
 });
 
@@ -153,7 +153,7 @@ describe("回复呈现工具", () => {
   const present = (id: string, paths: string[]) => call(id, { toolName: "present_deliverables", presentation: "quiet", deliverables: paths.map((path) => deliveredFile(path)) });
   const files = present("files", ["a.md"]);
   const offer = (id: string, ask: string, overrides: Partial<TransportToolCallPart> = {}) =>
-    call(id, { toolName: "offer_next_step", presentation: "quiet", display_data: { kind: "next-step", ask, replies: ["好"], recap: "做完了。" }, ...overrides });
+    call(id, { toolName: "offer_next_step", presentation: "quiet", displayData: { kind: "next-step", ask, replies: ["好"], recap: "做完了。" }, ...overrides });
 
   // 目的：卡片就是这两个工具的呈现；潜在缺陷：静默调用又在过程里多出一行，或交付卡随过程折叠消失。
   it("交付卡是回合里的块、过程收起也常显；建议单独给出；两者都不在过程里留调用行", () => {
@@ -167,7 +167,7 @@ describe("回复呈现工具", () => {
 
   // 目的：一次交付一张卡、放在调用的位置，运行中就出现；潜在缺陷：说明对不上那批成果、卡片要等落定才出现，或流式追加正文时卡片重建导致胶囊重挂载。
   it("每次交付一张卡、在调用的位置，运行中就在，正文流式追加时保持同一引用", () => {
-    const change = call("w", { display_data: { kind: "file-changes", changes: [{ path: "a.md", status: "added" }] } });
+    const change = call("w", { displayData: { kind: "file-changes", changes: [{ path: "a.md", status: "added" }] } });
     const parts = [change, present("p1", ["a.md"]), call("r", {}), present("p2", ["b.md", "a.md"]), text("a")];
     const kinds = (layout: ReturnType<typeof projectTurn>) => layout.blocks.map((block) => block.kind === "deliverables" ? block.part.toolCallId : block.kind);
     const running = projectTurn(parts, "running");
@@ -191,14 +191,14 @@ describe("回复呈现工具", () => {
   });
 
   it("同一回合多次建议只认最后一次，失败的调用没有展示数据、不算", () => {
-    const failed = offer("o3", "", { status: "failed", display_data: null });
+    const failed = offer("o3", "", { status: "failed", displayData: null });
     const layout = projectTurn([offer("o1", "先问"), offer("o2", "后问"), failed, text("完", true)], "settled", outcome("completed"));
     expect(layout.nextStep?.part.toolCallId).toBe("o2");
     // 失败的静默调用照常露出，让人看得到出了问题。
     expect(layout.process.items).toHaveLength(1);
     expect(projectTurn([text("完", true)], "settled", outcome("completed")).nextStep).toBeNull();
     // 展示数据形状不对（缺回顾）时不算建议，卡片与痕迹都不画。
-    const malformed = offer("o4", "问", { display_data: { kind: "next-step", ask: "问", replies: ["好"] } });
+    const malformed = offer("o4", "问", { displayData: { kind: "next-step", ask: "问", replies: ["好"] } });
     expect(projectTurn([malformed, text("完", true)], "settled", outcome("completed")).nextStep).toBeNull();
   });
 
@@ -212,13 +212,13 @@ describe("回复呈现工具", () => {
 describe("活动段汇总的产出", () => {
   const SHA = (c: string) => c.repeat(64);
   const edit = (id: string, changes: { path: string; insertions: number; deletions: number }[]) => toolCallPart(id, "edit_file", {
-    status: "completed", display_data: { kind: "file-changes", changes: changes.map((change) => ({ ...change, status: "modified", patch: null })) },
+    status: "completed", displayData: { kind: "file-changes", changes: changes.map((change) => ({ ...change, status: "modified", patch: null })) },
   });
   const read = (id: string, assets: string[]) => assets.map((asset, i) => toolCallPart(`${id}-${i}`, "read_file", {
-    status: "completed", display_data: { kind: "image-read", path: `img/${id}-${i}.png`, asset_id: asset, width: 1, height: 1 },
+    status: "completed", displayData: { kind: "image-read", path: `img/${id}-${i}.png`, asset_id: asset, width: 1, height: 1 },
   }));
   const shot = (id: string, asset: string) => toolCallPart(id, "browser_screenshot", {
-    status: "completed", display_data: { kind: "browser-page", tab_id: "t1", url: "https://example.com", title: "示例", screenshot: asset },
+    status: "completed", displayData: { kind: "browser-page", tab_id: "t1", url: "https://example.com", title: "示例", screenshot: asset },
   });
   const group = (parts: TransportMessagePart[], previous?: TurnLayout) => {
     const layout = projectTurn(parts, "running", null, previous ?? null);
@@ -227,8 +227,8 @@ describe("活动段汇总的产出", () => {
 
   // 目的：汇总行的「改了多少、看到了什么」与调用行同源；潜在缺陷：只数第一个文件、图片顺序乱、失败调用冒出图片。
   it("sums every file operation and lists images in the order they appeared", () => {
-    const failed = toolCallPart("bad", "read_file", { status: "failed", display_data: null });
-    const mcp = toolCallPart("m1", "mcp__figma__render", { status: "completed", display_data: { kind: "mcp-tool-result", server_name: "figma", tool_name: "render", scope: "system", images: [SHA("d")] } });
+    const failed = toolCallPart("bad", "read_file", { status: "failed", displayData: null });
+    const mcp = toolCallPart("m1", "mcp__figma__render", { status: "completed", displayData: { kind: "mcp-tool-result", server_name: "figma", tool_name: "render", scope: "system", images: [SHA("d")] } });
     const { group: g } = group([
       edit("e1", [{ path: "a.ts", insertions: 3, deletions: 1 }, { path: "b.ts", insertions: 2, deletions: 0 }]),
       ...read("r1", [SHA("a"), SHA("b")]), failed, shot("s1", SHA("c")), mcp,
@@ -255,13 +255,13 @@ describe("活动段汇总的产出", () => {
 describe("另开会话卡（start_session）", () => {
   const proposal = (id: string, overrides: Partial<TransportToolCallPart> = {}) => toolCallPart(id, "start_session", {
     presentation: "quiet", status: "completed",
-    display_data: { kind: "session-proposal", title: `会话 ${id}`, message: "做这件事", context: "fork", initiation: "own_initiative" },
+    displayData: { kind: "session-proposal", title: `会话 ${id}`, message: "做这件事", context: "fork", initiation: "own_initiative" },
     ...overrides,
   });
 
   // 目的：同一回合的提议合成一张卡、调用行静默；潜在缺陷：卡片随过程收起，或每次调用各出一张。
   it("同一回合的提议按顺序收进一张卡，调用行不进过程；失败的调用留在过程里、不成行", () => {
-    const failed = proposal("bad", { status: "failed", display_data: null, error: "未能开出" });
+    const failed = proposal("bad", { status: "failed", displayData: null, error: "未能开出" });
     const parts: TransportMessagePart[] = [proposal("a"), call("r"), proposal("b"), failed, { type: "text", text: "说完了", status: "completed", finalReply: true }];
     const layout = projectTurn(parts, "settled", outcome("completed"));
     expect(layout.proposals.map((entry) => entry.part.toolCallId)).toEqual(["a", "b"]);

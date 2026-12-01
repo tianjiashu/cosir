@@ -5,7 +5,7 @@ import { API_ORIGIN as origin } from "./e2e-env";
 const terminal = (status: string) => ["completed", "failed", "cancelled"].includes(status);
 /** Session 视角 snapshot：一轮回复 + 当前活动；终态时结局写在回复上。 */
 function snapshot(turn: number | null, status = "completed", text = "阅读内容") {
-  if (turn === null) return { title: "子 Agent", messages: [], messageOffset: 0, activity: null, terminal_sessions: [], background_tasks: [], foreground_waits: [], terminal_approvals: [], deliverables: [], started_sessions: [], terminal_permission_mode: "request_approval" };
+  if (turn === null) return { title: "子 Agent", messages: [], messageOffset: 0, activity: null, queuedMessages: [], deliverables: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] } };
   const ended = terminal(status);
   return {
     title: "子 Agent",
@@ -18,7 +18,7 @@ function snapshot(turn: number | null, status = "completed", text = "阅读内�
     messageOffset: 0,
     activity: {modelActivity: null, turn, resumable: status === "cancelled" || status === "failed", status, endReason: null, error: null, usage: null, contextWindowTotal: null,
       launch: { modelConfigId: "demo/demo-model", reasoningEffort: null }, startedAt: "2026-10-27T00:00:00.000Z" },
-    terminal_sessions: [], background_tasks: [], foreground_waits: [], terminal_approvals: [], deliverables: [], started_sessions: [], terminal_permission_mode: "request_approval",
+    queuedMessages: [], deliverables: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
   };
 }
 type Snapshot = ReturnType<typeof snapshot>;
@@ -39,7 +39,7 @@ const test = base.extend<{ agent: Fixture }>({
   agent: async ({ page }, use) => {
     const fixture: Fixture = {
       // 501、502 是会话 100 派生的子 Agent（在它的看板上）：子会话视图只给自己派生的子 Agent 停止键。
-      states: new Map([[100, { ...snapshot(null), background_tasks: [owned(501), owned(502)] as never[] }], [501, snapshot(1, "running")], [502, snapshot(2, "completed")]]),
+      states: new Map([[100, { ...snapshot(null), background: { tasks: [owned(501), owned(502)] as never[], foregroundWaits: [] } }], [501, snapshot(1, "running")], [502, snapshot(2, "completed")]]),
       attaches: new Map(), connections: new Map(), statusConnections: new Set(),
       dropStreams: false, refuseStatus: false,
       push(id, state) {
@@ -56,7 +56,7 @@ const test = base.extend<{ agent: Fixture }>({
       },
     };
     function frame(id: number, state: Snapshot) {
-      return `data: ${JSON.stringify({ kind: "full", session_id: id, state, mutations: [], revision: 0 })}\n\n`;
+      return `data: ${JSON.stringify({ kind: "full", sessionId: id, state, mutations: [], revision: 0 })}\n\n`;
     }
     const server = createServer((req, res) => {
       res.setHeader("Access-Control-Allow-Origin", req.headers.origin ?? "*");

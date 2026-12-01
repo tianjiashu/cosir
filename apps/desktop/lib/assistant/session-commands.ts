@@ -71,7 +71,7 @@ async function postSessionCommand(
 
 /**
  * 发送消息。默认立即处理：空闲开新 Run，运行中插话（下一步并入当前 Run）；`queue` 时有活动 Run 就排到它结束后，
- * 每个 Run 一条依次处理。还没并入的消息经 snapshot 的 `queued_messages` 投影，`delivery` 区分插话与排队。
+ * 每个 Run 一条依次处理。还没并入的消息经 snapshot 的 `queuedMessages` 投影，`delivery` 区分插话与排队。
  */
 export function sendSessionMessage(
   sessionId: number,

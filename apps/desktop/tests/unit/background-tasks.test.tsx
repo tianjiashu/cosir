@@ -25,7 +25,7 @@ vi.mock("@/lib/assistant/turn/disclosure-store", async (importOriginal) => ({
 import { ForegroundWaitAction } from "@/components/conversation/tools/foreground-wait-action";
 import { readToolArtifact } from "@/lib/assistant/tools/tool-artifact";
 import { BackgroundTasksActions, BackgroundTasksBody, BackgroundTasksSummary, useBackgroundTasksHasContent } from "@/components/conversation-aside/background-tasks-card";
-import type { BackgroundCommandEntry, TransportBackgroundWork, TransportToolCallPart } from "@/lib/assistant/contract";
+import type { BackgroundCommandEntry, TransportBackground, TransportBackgroundWork, TransportToolCallPart } from "@/lib/assistant/contract";
 import { toToolCallPart } from "@/lib/assistant/transport-message-converter";
 import { parseTransportState, TransportSnapshotValidationError } from "@/lib/assistant/transport/snapshot-validation";
 import { backgroundToolCall } from "@/lib/assistant/session-commands";
@@ -63,14 +63,14 @@ function terminalPart(toolCallId: string, overrides: Partial<TransportToolCallPa
     args: { command: "make watch" },
     status: "pending",
     awaitingUser: false,
-    display_data: { kind: "terminal-result", command: "make watch", workdir: "/work" },
+    displayData: { kind: "terminal-result", command: "make watch", workdir: "/work" },
     background: WORK,
     ...overrides,
   };
 }
 
-function withParts(...parts: TransportToolCallPart[]) {
-  return transportState({ messages: [{ id: "m1", role: "assistant", turn: 1, inherited: false, clientMessageId: null, source: null, outcome: null, parts }] as never });
+function withParts(parts: TransportToolCallPart[], background: Partial<TransportBackground> = {}) {
+  return transportState({ messages: [{ id: "m1", role: "assistant", turn: 1, inherited: false, clientMessageId: null, source: null, outcome: null, parts }] as never, background });
 }
 
 beforeEach(() => {
@@ -83,20 +83,20 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe("snapshot background_tasks 与工具 part background", () => {
-  it("background_tasks 是必填数组，条目按固定字段校验", () => {
-    const withoutEntries: Record<string, unknown> = { ...transportState() };
-    delete withoutEntries.background_tasks;
+describe("snapshot background.tasks 与工具 part background", () => {
+  it("background.tasks 是必填数组，条目按固定字段校验", () => {
+    const withoutEntries = transportState();
+    delete (withoutEntries.background as Partial<TransportBackground>).tasks;
     expect(() => parseTransportState(withoutEntries)).toThrow(TransportSnapshotValidationError);
 
     const snapshot = transportState({
-      background_tasks: [entry("a"), entry("b", { status: "completed", endedAt: "2026-10-28T08:01:00+00:00" })],
+      background: { tasks: [entry("a"), entry("b", { status: "completed", endedAt: "2026-10-28T08:01:00+00:00" })] },
     });
     expect(parseTransportState(snapshot)).toBe(snapshot);
-    expect(() => parseTransportState(transportState({ background_tasks: [entry("a"), entry("a")] })))
-      .toThrow(/background_tasks\[1\]\.toolCallId/);
-    expect(() => parseTransportState(transportState({ background_tasks: [{ ...entry("a"), mode: "background" } as never] })))
-      .toThrow(/background_tasks\[0\]/);
+    expect(() => parseTransportState(transportState({ background: { tasks: [entry("a"), entry("a")] } })))
+      .toThrow(/background\.tasks\[1\]\.toolCallId/);
+    expect(() => parseTransportState(transportState({ background: { tasks: [{ ...entry("a"), mode: "background" } as never] } })))
+      .toThrow(/background\.tasks\[0\]/);
   });
 
   // 目的：part 的 background 是后端 BackgroundWork 的固定形状；潜在缺陷：沿用旧的 true 或缺字段时卡片仍显示「后台」、看板却没有记录可读。
@@ -112,14 +112,14 @@ describe("snapshot background_tasks 与工具 part background", () => {
     expect(() => parseTransportState(withPart({ ...WORK, kind: "terminal_command" }))).toThrow(/background/);
   });
 
-  it("foreground_waits 是必填的唯一 id 数组", () => {
-    const withoutWaits: Record<string, unknown> = { ...transportState() };
-    delete withoutWaits.foreground_waits;
+  it("background.foregroundWaits 是必填的唯一 id 数组", () => {
+    const withoutWaits = transportState();
+    delete (withoutWaits.background as Partial<TransportBackground>).foregroundWaits;
     expect(() => parseTransportState(withoutWaits)).toThrow(TransportSnapshotValidationError);
-    const snapshot = transportState({ foreground_waits: ["c1"] });
+    const snapshot = transportState({ background: { foregroundWaits: ["c1"] } });
     expect(parseTransportState(snapshot)).toBe(snapshot);
-    expect(() => parseTransportState(transportState({ foreground_waits: ["c1", "c1"] })))
-      .toThrow(/foreground_waits\[1\]/);
+    expect(() => parseTransportState(transportState({ background: { foregroundWaits: ["c1", "c1"] } })))
+      .toThrow(/background\.foregroundWaits\[1\]/);
   });
 
   it("converter 把 part 的 background 交给卡片，作为所有工具共用的「在后台」事实", () => {
@@ -136,7 +136,7 @@ describe("snapshot background_tasks 与工具 part background", () => {
 });
 
 describe("ForegroundWaitAction", () => {
-  it("只在 foreground_waits 列出该调用时提供「转到后台」", () => {
+  it("只在 background.foregroundWaits 列出该调用时提供「转到后台」", () => {
     expect(renderToStaticMarkup(<ForegroundWaitAction sessionId={1} toolCallId="c1" />)).toBe("");
     board.waits.set(1, ["c1"]);
     expect(renderToStaticMarkup(<ForegroundWaitAction sessionId={1} toolCallId="c1" />)).toContain("转到后台");
@@ -233,7 +233,7 @@ describe("后台任务卡", () => {
 
   it("离开 Session 置空、删除 Session 丢弃桶", () => {
     const store = useBackgroundTasksStore.getState();
-    store.sync(1, indexedState({ ...withParts(terminalPart("a")), background_tasks: [entry("a")], foreground_waits: ["c1"] }));
+    store.sync(1, indexedState(withParts([terminalPart("a")], { tasks: [entry("a")], foregroundWaits: ["c1"] })));
     store.sync(1, null);
     expect(useBackgroundTasksStore.getState().sessions[1]).toBeNull();
     expect(useBackgroundTasksStore.getState().foregroundWaits[1]).toBeNull();
@@ -247,7 +247,7 @@ describe("后台任务卡", () => {
   it("按条目 id 镜像同一个 snapshot 工具 part，part 未变时表的引用不变", () => {
     const store = useBackgroundTasksStore.getState();
     const part = terminalPart("a");
-    const first = { ...withParts(part, terminalPart("other")), background_tasks: [entry("a")] };
+    const first = withParts([part, terminalPart("other")], { tasks: [entry("a")] });
     store.sync(1, indexedState(first));
     const parts = useBackgroundTasksStore.getState().parts[1];
     expect(parts).toEqual({ a: part });
@@ -259,11 +259,11 @@ describe("后台任务卡", () => {
 
     // part 变了（如输出追加）就换成新的 part。
     const updated = { ...part, status: "completed" as const };
-    store.sync(1, indexedState({ ...withParts(updated), background_tasks: [entry("a")] }));
+    store.sync(1, indexedState(withParts([updated], { tasks: [entry("a")] })));
     expect(useBackgroundTasksStore.getState().parts[1]?.a).toBe(updated);
 
     // 那一轮已不在对话里：条目还在，part 缺失。
-    store.sync(1, indexedState({ ...withParts(), background_tasks: [entry("a")] }));
+    store.sync(1, indexedState(withParts([], { tasks: [entry("a")] })));
     expect(useBackgroundTasksStore.getState().parts[1]).toEqual({});
   });
 

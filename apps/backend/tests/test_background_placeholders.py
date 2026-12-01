@@ -294,7 +294,7 @@ def test_cancelled_placeholder_persists_final_display_for_cold_rebuild(stored):
     metadata = _metadata(stored, "call-bg")
     assert metadata.status == "cancelled"
     assert metadata.display_data == display
-    assert project_tool_result(metadata)["display_data"] == display
+    assert project_tool_result(metadata)["displayData"] == display
 
 
 def test_real_parent_stop_persists_output_without_waking_agent(stored, tmp_path):
@@ -344,7 +344,7 @@ def test_real_parent_stop_persists_output_without_waking_agent(stored, tmp_path)
     # 从 SQLite 重新读取，走实时和冷重建共用的投影器，而不是断言进程内缓存。
     fields = project_tool_result(_metadata(stored, "call-bg"))
     assert fields["status"] == "cancelled"
-    assert "完整取消输出" in fields["display_data"]["output"]
+    assert "完整取消输出" in fields["displayData"]["output"]
     assert depends.get_session_message_queue().pending_nowait(stored.session_id) == []
 
 

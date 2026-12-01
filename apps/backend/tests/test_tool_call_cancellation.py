@@ -511,7 +511,7 @@ def test_placeholder_overwrite_transition_cancelled_to_completed_is_applied() ->
     base = ("messages", 0, "parts", 0)
 
     assert mutations[(*base, "status")] == "completed"
-    assert mutations[(*base, "display_data")] == {"kind": "read-file-meta", "path": "a.py"}
+    assert mutations[(*base, "displayData")] == {"kind": "read-file-meta", "path": "a.py"}
 
 
 def test_late_event_cannot_revive_a_completed_part_and_is_logged(caplog: Any) -> None:

@@ -62,7 +62,7 @@ export const VirtualizedThreadMessages: FC<VirtualizedThreadMessagesProps> = mem
     const queued = new Set(queuedIdsKey.split("|"));
     return threadMessageIds.filter((id) => id !== optimisticId && !queued.has(id));
   }, [queuedIdsKey, optimisticId, threadMessageIds]);
-  const forked = useAuiState((state) => readRuntimeTransportState(state.thread.state)?.fork !== undefined);
+  const forked = useAuiState((state) => readRuntimeTransportState(state.thread.state)?.lineage.fork !== undefined);
   const inheritedIdsKey = useAuiState((state) => forked
     ? state.thread.messages.filter((message) => message.metadata.custom?.inherited === true).map((message) => message.id).join("|")
     : "");

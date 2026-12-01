@@ -39,8 +39,8 @@ describe("browser-page display", () => {
   });
 
   it("routes browser tools by display kind, falling back on bad payloads", () => {
-    const artifact = (display_data: Record<string, unknown>): ToolArtifact => ({presentation: "activity",
-      backendStatus: "completed", awaitingUser: false, background: false, display_data, error: null,
+    const artifact = (displayData: Record<string, unknown>): ToolArtifact => ({presentation: "activity",
+      backendStatus: "completed", awaitingUser: false, background: false, displayData, error: null,
     });
     expect(resolveCallView({ artifact: artifact(PAGE) } as CallViewContext)).toMatchObject({ meta: expect.anything() });
     expect(resolveCallView({ artifact: artifact({ kind: "browser-page" }) } as CallViewContext)).toBeNull();

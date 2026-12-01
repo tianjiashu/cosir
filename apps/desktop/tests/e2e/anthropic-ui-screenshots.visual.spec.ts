@@ -148,7 +148,7 @@ function narrationParts(running: boolean): TransportMessagePart[] {
     text("先看调度循环写在哪里，再决定配置项放哪。"),
     toolCallPart("search", "search_content", {
       status: "completed", args: { pattern: "setInterval|tick", path: "src/" },
-      display_data: { kind: "content-search-results", pattern: "tick", path: "src", match_count: 2, matches: [
+      displayData: { kind: "content-search-results", pattern: "tick", path: "src", match_count: 2, matches: [
         { path: "src/session.ts", line: 22, content: "const TICK_MS = 250", is_match: true },
         { path: "src/config.ts", line: 31, content: "tick", is_match: true },
       ] },
@@ -156,7 +156,7 @@ function narrationParts(running: boolean): TransportMessagePart[] {
     text("tick 是写死的常量，配置模块已有读取工具，直接加一个 `scheduler.tickMs` 字段，然后跑一遍测试确认。"),
     toolCallPart("test", "execute_terminal", {
       status: running ? "running" : "completed", args: { intent: "运行单元测试", command: "bun test tests/session.test.ts" },
-      display_data: { kind: "terminal-result", command: "bun test tests/session.test.ts", workdir: "/work", output: "bun test v1.1\n\ntests/session.test.ts:\n✓ tick reads config\n✓ tick falls back to 250\n", ...(running ? {} : { exit_code: 0 }) },
+      displayData: { kind: "terminal-result", command: "bun test tests/session.test.ts", workdir: "/work", output: "bun test v1.1\n\ntests/session.test.ts:\n✓ tick reads config\n✓ tick falls back to 250\n", ...(running ? {} : { exit_code: 0 }) },
     }),
     ...(running ? [] : [text("已把调度间隔改为读配置项 `scheduler.tickMs`，默认值仍是 250；两个单测都通过。", true)]),
   ];

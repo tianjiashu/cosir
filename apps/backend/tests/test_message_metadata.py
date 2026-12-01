@@ -183,7 +183,7 @@ def test_live_and_cold_tool_results_share_persisted_fields(metadata, monkeypatch
     initial["status"] = "running"
     # 结果带展示数据时取代旧值；不带时表示「不变」（``merged_onto``），旧值只可能来自已有结果行
     # （HITL / 后台占位），冷重建也会读到它，所以这里只在结果带展示数据时预置旧值。
-    initial["display_data"] = (
+    initial["displayData"] = (
         {"kind": "read-file-meta", "path": "old.txt"} if metadata.display_data else None
     )
     initial["error"] = "old error"
@@ -203,9 +203,9 @@ def test_live_and_cold_tool_results_share_persisted_fields(metadata, monkeypatch
     assert initial == cold
     assert "model-only result" not in str(cold)
     if metadata.display_data is not None:
-        initial["display_data"]["mutated"] = True
+        initial["displayData"]["mutated"] = True
         assert "mutated" not in metadata.display_data
-        assert "mutated" not in cold["display_data"]
+        assert "mutated" not in cold["displayData"]
 
 
 def test_final_tool_metadata_uses_authoritative_terminal_output():
@@ -215,8 +215,8 @@ def test_final_tool_metadata_uses_authoritative_terminal_output():
         "type": "tool-call",
         "toolCallId": "call-1",
         "status": "running",
-        "display_data": {"kind": "terminal-result", "output": "full output"},
-        "terminal_output_seq": 3,
+        "displayData": {"kind": "terminal-result", "output": "full output"},
+        "terminalOutputSeq": 3,
     }
     state = _running_state(part)
     event = ToolCallStatusChangedEvent(
@@ -230,7 +230,7 @@ def test_final_tool_metadata_uses_authoritative_terminal_output():
     for mutation in plan_event(event, state, {}):
         part[mutation.path[-1]] = mutation.value
     assert part["status"] == "completed"
-    assert part["display_data"]["output"] == "truncated"
+    assert part["displayData"]["output"] == "truncated"
     assert event.result.display_data["output"] == "truncated"
 
 

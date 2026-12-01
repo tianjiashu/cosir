@@ -4,7 +4,7 @@ import { activity, assistantMessage, outcome, toolCallPart, transportState, user
 import type { TransportState, TransportMessagePart } from "../../lib/assistant/contract";
 
 const seed = async (request: APIRequestContext, state: TransportState) => {
-  await request.post(`${API_ORIGIN}/__test__/seed-background-tasks`, { data: { sessionId: 42, entries: state.background_tasks } });
+  await request.post(`${API_ORIGIN}/__test__/seed-background-tasks`, { data: { sessionId: 42, entries: state.background.tasks } });
   return request.post(`${API_ORIGIN}/__test__/seed-state`, { data: { sessionId: 42, state, hold: true } });
 };
 const model = (parts: TransportMessagePart[], phase: "reasoning" | "responding" | null = null) => transportState({ messages: [userMessage("u", 1, "统一意图验收"), assistantMessage("a", 1, parts)], activity: activity(1, "running", { modelActivity: phase ? { stepId: "s", phase, startedAt: new Date().toISOString() } : null }) });
@@ -57,8 +57,8 @@ for (const colorScheme of ["light", "dark"] as const) test(`I6–I9 ${colorSchem
 
 test("I5/I7/I8 background settling disables stop and updates the rail reader", async ({ page, request }) => {
   const job = { kind: "command" as const, turn: 1, inherited: false, toolCallId: "cmd", label: "检查导出", status: "running" as const, startedAt: "2026-01-01", endedAt: null, sessionId: null, outstanding: null, subtasks: null };
-  const command = toolCallPart("cmd", "execute_terminal", { status: "pending", args: { intent: "检查导出", command: "knip" }, background: { label: "检查导出", startedAt: "2026-01-01", endedAt: null }, display_data: { kind: "terminal-result", command: "knip", output: "first\n" } });
-  const state = model([command], "reasoning"); state.background_tasks = [job];
+  const command = toolCallPart("cmd", "execute_terminal", { status: "pending", args: { intent: "检查导出", command: "knip" }, background: { label: "检查导出", startedAt: "2026-01-01", endedAt: null }, displayData: { kind: "terminal-result", command: "knip", output: "first\n" } });
+  const state = model([command], "reasoning"); state.background.tasks = [job];
   await seed(request, state); await page.goto("/sessions/42");
   const head = page.locator('[data-slot="activity-head"]'); await head.click();
   const row = page.locator('[data-slot="turn"] [data-tool-call-id="cmd"]');
@@ -70,7 +70,7 @@ test("I5/I7/I8 background settling disables stop and updates the rail reader", a
   const readerButton = board.getByRole("button", { name: "查看输出" });
   await readerButton.click();
   const dialog = page.getByRole("dialog"); await expect(dialog).toBeVisible();
-  const settling = { ...state, background_tasks: [{ ...job, status: "settling" as const }], messages: [state.messages[0], assistantMessage("a", 1, [{ ...command, display_data: { ...command.display_data, output: "first\nlast\n" } }])] };
+  const settling = { ...state, background: { ...state.background, tasks: [{ ...job, status: "settling" as const }] }, messages: [state.messages[0], assistantMessage("a", 1, [{ ...command, displayData: { ...command.displayData, output: "first\nlast\n" } }])] };
   await seed(request, settling);
   await expect(dialog).toContainText("后台结果收尾中");
   await expect(dialog).toContainText("last");
@@ -78,6 +78,6 @@ test("I5/I7/I8 background settling disables stop and updates the rail reader", a
   await expect(readerButton).toBeFocused();
   await expect(row.getByRole("button", { name: "停止终端命令" })).toHaveCount(0);
   await expect(row).toContainText("后台结果收尾中");
-  const done = { ...settling, activity: activity(1, "completed"), background_tasks: [{ ...job, status: "completed" as const }], messages: [state.messages[0], assistantMessage("a", 1, [{ ...command, status: "completed" }, { type: "text" as const, text: "验收完成", finalReply: true }], outcome("completed"))] };
+  const done = { ...settling, activity: activity(1, "completed"), background: { ...settling.background, tasks: [{ ...job, status: "completed" as const }] }, messages: [state.messages[0], assistantMessage("a", 1, [{ ...command, status: "completed" }, { type: "text" as const, text: "验收完成", finalReply: true }], outcome("completed"))] };
   await seed(request, done); await expect(page.locator('[data-slot="current-activity"]')).toHaveCount(0);
 });

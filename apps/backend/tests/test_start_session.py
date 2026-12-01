@@ -115,7 +115,7 @@ async def test_a_started_session_belongs_to_the_user_and_reports_to_the_proposer
     if context == "fork":
         assert started.session_type == SessionType.USER_FORK
         assert started.extra.fork.source_session_id == derived.parent.id
-        assert depends.get_conversation_state_service().get_state(started.id)["fork"]["sourceSessionId"] == (
+        assert depends.get_conversation_state_service().get_state(started.id)["lineage"]["fork"]["sourceSessionId"] == (
             derived.parent.id
         )
     else:
@@ -142,10 +142,10 @@ async def test_a_started_session_belongs_to_the_user_and_reports_to_the_proposer
     assert "lead it with the outcome" in identity and "ask it one short question" in identity
 
     state = depends.get_conversation_state_service().get_state(derived.parent.id)
-    assert state["started_sessions"] == [{"toolCallId": "call-propose", "sessionId": started.id}]
+    assert state["lineage"]["startedSessions"] == [{"toolCallId": "call-propose", "sessionId": started.id}]
     # 被开出的会话页：头部「由〈提议方〉开出」，任务说明是带结构的任务卡（实时与冷重建一致），模型读的正文不变。
     for started_state in (_state_of(started.id), _state_of(started.id, cold=True)):
-        assert started_state["startedBy"] == {"sessionId": derived.parent.id, "title": derived.parent.title}
+        assert started_state["lineage"]["startedBy"] == {"sessionId": derived.parent.id, "title": derived.parent.title}
         [brief] = [m for m in started_state["messages"] if m.get("task")]
         assert brief["task"]["title"] == "侧线" and brief["task"]["message"] == SIDE_TASK
         assert ("background" in brief["task"]) == (context == "fresh")
@@ -291,7 +291,7 @@ async def test_a_user_asked_session_starts_inside_the_call(derived, context):
     again = await asyncio.to_thread(_start(), derived.parent.id, "call-propose")
     assert again.id == started.id
     state = depends.get_conversation_state_service().get_state(derived.parent.id)
-    assert state["started_sessions"] == [{"toolCallId": "call-propose", "sessionId": started.id}]
+    assert state["lineage"]["startedSessions"] == [{"toolCallId": "call-propose", "sessionId": started.id}]
 
 
 def _state_of(session_id: int, *, cold: bool = False) -> dict:
@@ -384,17 +384,17 @@ async def test_start_and_dismiss_racing_settle_on_exactly_one(derived):
 
 
 async def test_deleting_a_started_session_refreshes_the_proposers_card(derived):
-    """开出的会话删掉后，提议方快照的 started_sessions 随之刷新，卡片回到「开始」；这次提议可以再开。"""
+    """开出的会话删掉后，提议方快照的 lineage.startedSessions 随之刷新，卡片回到「开始」；这次提议可以再开。"""
     await _proposed(derived, "fresh")
     started = await asyncio.to_thread(_start(), derived.parent.id, "call-propose")
     await _until(started.id, lambda: _runs(started.id) and _runs(started.id)[-1].status == "completed")
     await _until(derived.parent.id, lambda: _last_output(derived.parent.id) == "parent saw report")
     await _settle(started.id, derived.parent.id)
     states = depends.get_conversation_state_service()
-    assert states.get_state(derived.parent.id)["started_sessions"] != []
+    assert states.get_state(derived.parent.id)["lineage"]["startedSessions"] != []
 
     await depends.get_session_service().delete_session_tree(started.id)
-    assert states.get_state(derived.parent.id)["started_sessions"] == []
+    assert states.get_state(derived.parent.id)["lineage"]["startedSessions"] == []
     again = await asyncio.to_thread(_start(), derived.parent.id, "call-propose")
     assert again.id != started.id
     await _until(again.id, lambda: _runs(again.id) and _runs(again.id)[-1].status == "completed")

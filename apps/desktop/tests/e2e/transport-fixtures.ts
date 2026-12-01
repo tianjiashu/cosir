@@ -22,13 +22,23 @@ export function completedState(
       { id: `assistant-turn-${turn}`, role: "assistant", parts: assistantParts, turn, inherited: false, clientMessageId: null, outcome, source: null },
     ],
     messageOffset: 0, activity: { modelActivity: null, turn, resumable: false, ...activityOutcome, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
-    terminal_sessions: [], background_tasks: [], foreground_waits: [], terminal_approvals: [], deliverables: [], started_sessions: [], terminal_permission_mode: "request_approval" as const,
+    queuedMessages: [], deliverables: [],
+    lineage: { startedSessions: [] },
+    terminal: { permissionMode: "request_approval", sessions: [], approvals: [] },
+    background: { tasks: [], foregroundWaits: [] },
   };
 }
 
-/** 种子 state 可省略进程内事实（终端会话、看板、前台等待）与 `messageOffset`：模拟后端注入它们，并按历史窗口裁剪。 */
-type ProcessFacts = "terminal_sessions" | "background_tasks" | "foreground_waits" | "terminal_approvals" | "deliverables" | "messageOffset" | "terminal_permission_mode" | "started_sessions";
-type SeedState = Omit<TransportState, ProcessFacts> & Partial<Pick<TransportState, ProcessFacts>>;
+/**
+ * 种子 state 可省略模拟后端会补上的事实：排队消息、交付清单与 `messageOffset`（按历史窗口裁剪），各组也可以只给
+ * 要改的字段（终端会话、看板、前台等待始终由模拟后端注入，见 test-server.mjs 的 `wireState`）。
+ */
+type SeedState = Omit<TransportState, "queuedMessages" | "deliverables" | "messageOffset" | "lineage" | "terminal" | "background"> & {
+  queuedMessages?: TransportState["queuedMessages"];
+  messageOffset?: number;
+  lineage?: Partial<TransportState["lineage"]>;
+  terminal?: Partial<Pick<TransportState["terminal"], "permissionMode" | "approvals">>;
+};
 
 /** 让模拟后端持有这份 state：attach 首帧与 `readState` 读到的是同一份事实。 */
 export async function seedState(request: APIRequestContext, sessionId: number, state: SeedState): Promise<void> {

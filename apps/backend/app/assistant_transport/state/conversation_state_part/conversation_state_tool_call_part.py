@@ -62,16 +62,16 @@ class ConversationStateToolCallPart(TypedDict):
     error: NotRequired[str | None]
     # 图标、动词与调用行标题都由前端按 ``toolName`` / ``args`` 查工具目录表得出，
     # part 不带展示外壳。
-    display_data: NotRequired[dict[str, object] | None]
+    displayData: NotRequired[dict[str, object] | None]
     # 后台占位的工作记录：存在即后台占位，``pending`` 即「后台执行中」；投影自占位行 metadata。
     background: NotRequired[ConversationBackgroundWork]
     # 交付记录（只有 ``present_deliverables``）：投影自结果行 metadata，交付卡与产出清单都读它。
     deliverables: NotRequired[list[ConversationDeliverable]]
     # 提议的用户结局（只有 ``start_session``）：投影自结果行 metadata；「已开始」不在这里，
-    # 见快照顶层 ``started_sessions``。
+    # 见快照的 ``lineage.startedSessions``。
     proposalOutcome: NotRequired[SessionProposalOutcome]
     # 进入 ``running`` 的时刻（ISO 8601，取自状态事件），前端据此本地计时运行时长；其余时候为
     # ``None``（建 part、冷重建与离开 running 时）。冷重建没有运行中的调用，所以恒为 ``None``。
     startedAt: NotRequired[str | None]
     # 运行期终端输出的序号，挡住陈旧或重复的输出块。
-    terminal_output_seq: NotRequired[int]
+    terminalOutputSeq: NotRequired[int]

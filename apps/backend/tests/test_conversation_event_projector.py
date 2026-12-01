@@ -193,7 +193,7 @@ def test_delegation_status_event_projects_display_data_to_target_tool(
     part = _messages(snapshots.states[1], 1)[1]["parts"][0]
 
     assert change is not None
-    assert part["display_data"] == {
+    assert part["displayData"] == {
         "kind": "delegation-result",
         "child_agent_id": "delegate_reviewer",
         "child_session_id": 22,

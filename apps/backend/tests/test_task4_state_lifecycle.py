@@ -396,11 +396,14 @@ def test_get_state_returns_preinstalled_snapshot_without_rebuild() -> None:
             ],
             "messageOffset": 0,
             "activity": _activity(2, "running"),
-            "terminal_sessions": [],
-            "background_tasks": [],
-            "foreground_waits": [],
+            "queuedMessages": [],
             "deliverables": [],
-            "queued_messages": [],
+            "terminal": {
+                "permissionMode": "request_approval",
+                "sessions": [],
+                "approvals": [],
+            },
+            "background": {"tasks": [], "foregroundWaits": []},
         }
     )
 
@@ -642,4 +645,4 @@ def test_result_without_display_data_keeps_the_placeholder_preview() -> None:
     status(ToolMessageMetadata(status="running", display_data=preview))
     status(ToolMessageMetadata(status="completed"))
     [part] = service.get_state(7)["messages"][-1]["parts"]
-    assert (part["status"], part["display_data"]) == ("completed", preview)
+    assert (part["status"], part["displayData"]) == ("completed", preview)

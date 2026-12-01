@@ -35,10 +35,10 @@ let failNextAttach = false;
  * Agent 持有输入与 shell 退出经 `__test__/terminal/*` 直接改 snapshot 条目。
  */
 const terminalSessions = new Map();
-/** sessionId → 后台工作看板条目（snapshot `background_tasks`），由 e2e 经 `__test__/seed-background-tasks` 种入。 */
+/** sessionId → 后台工作看板条目（snapshot `background.tasks`），由 e2e 经 `__test__/seed-background-tasks` 种入。 */
 const backgroundTasks = new Map();
 /**
- * sessionId → 前台等待（登记表里的前台条目，wire 上只投影 id 到 `foreground_waits`）。条目带看板字段，
+ * sessionId → 前台等待（登记表里的前台条目，wire 上只投影 id 到 `background.foregroundWaits`）。条目带看板字段，
  * 转到后台时原样移入 `backgroundTasks`，与后端「转后台后才算后台工作」一致。
  */
 const foregroundWaits = new Map();
@@ -144,7 +144,7 @@ function stateWithExchange(previous, text, turn, assistantText, status, clientMe
 function settle(state, status, overrides = {}) {
   // 与后端一致：Run 被停下或失败时，还在等回答的提问一并作废（用户停止标「已停止」，失败标「未作答」）；
   // 正常完成不作废，提问照常等回答。
-  const next = structuredClone(status === "completed" ? state : settleAwaiting(state, (part) => part.display_data?.kind === "user-question", (part) => ({
+  const next = structuredClone(status === "completed" ? state : settleAwaiting(state, (part) => part.displayData?.kind === "user-question", (part) => ({
     ...part, status: "cancelled", awaitingUser: false, error: status === "cancelled" ? "已停止" : "未作答",
   })));
   next.activity = { ...next.activity, ...activityOf(next.activity.turn, status), usage: next.activity.usage, contextWindowTotal: next.activity.contextWindowTotal, ...overrides };
@@ -165,7 +165,7 @@ function toolLifecycleParts(turn, status, toolStatus) {
       args: { pattern: "lifecycle" },
       status: toolStatus,
       error: null,
-      display_data: toolStatus === "completed"
+      displayData: toolStatus === "completed"
         ? {
             kind: "content-search-results",
             pattern: "lifecycle",
@@ -219,7 +219,7 @@ function toolTraceState() {
       args: { path: "README.md" },
       status: "completed",
       error: null,
-      display_data: null,
+      displayData: null,
     },
     {presentation: "activity",
       type: "tool-call", awaitingUser: false,
@@ -228,7 +228,7 @@ function toolTraceState() {
       args: { pattern: "assistant-ui" },
       status: "completed",
       error: null,
-      display_data: null,
+      displayData: null,
     },
     { type: "text", text: "检查完成", status: "completed", finalReply: true },
   ]);
@@ -243,22 +243,22 @@ function alternatingSequenceState(phase) {
   // 图标、动词与标题由前端工具目录按工具名 + 参数算出，夹具只给真实形状的参数。
   const call = (toolCallId, toolName, args, status, extra = {}) => ({presentation: ["delegate_task", "ask_user"].includes(toolName) ? "standalone" : ["wait_messages", "start_session"].includes(toolName) ? "quiet" : "activity",
     type: "tool-call", awaitingUser: false, toolCallId, toolName, args, status, error: null,
-    display_data: null, ...extra,
+    displayData: null, ...extra,
   });
   const parts = [
     { type: "text", text: "先找调度循环在哪里。", status: "completed" },
     call("alt-search", "search_content", { pattern: "setInterval|tick", path: "src/" }, "completed", {
-      display_data: {
+      displayData: {
         kind: "content-search-results", pattern: "tick", path: "src", match_count: 2,
         matches: [{ path: "src/session.ts", line: 22, content: "const TICK_MS = 250", is_match: true }, { path: "src/config.ts", line: 31, content: "tick", is_match: true }],
       },
     }),
     { type: "text", text: "tick 是写死的常量，配置模块已有校验工具，可以直接加字段。", status: "completed" },
     call("alt-typecheck", "execute_terminal", { intent: "运行类型检查", command: "bun run typecheck" }, "failed", {
-      error: "命令执行失败", display_data: { status_hint: "命令执行失败" },
+      error: "命令执行失败", displayData: { status_hint: "命令执行失败" },
     }),
     call("alt-patch", "apply_patch", { patch: "diff --git a/src/config.ts b/src/config.ts\n" }, "completed", {
-      display_data: {
+      displayData: {
         kind: "file-changes",
         changes: [
           { path: "src/config.ts", status: "modified", insertions: 9, deletions: 2, patch: "diff --git a/src/config.ts b/src/config.ts\n--- a/src/config.ts\n+++ b/src/config.ts\n@@ -31 +31,2 @@\n-export const tick = 250\n+export const tickMs = read('scheduler.tickMs', 250)\n+export const tickRange = [50, 5000]\n" },
@@ -269,13 +269,13 @@ function alternatingSequenceState(phase) {
   ];
   if (phase === "running") {
     parts.push(call("alt-test", "execute_terminal", { intent: "运行单元测试", command: "bun test tests/session.test.ts" }, "running", {
-      display_data: { kind: "terminal-result", command: "bun test tests/session.test.ts", workdir: "/work", output: "bun test v1.1\n\ntests/session.test.ts:\n✓ tick reads config\n" },
+      displayData: { kind: "terminal-result", command: "bun test tests/session.test.ts", workdir: "/work", output: "bun test v1.1\n\ntests/session.test.ts:\n✓ tick reads config\n" },
     }));
   } else {
     parts.push(
       call("alt-question", "ask_user", { questions: [] }, "pending", {
         awaitingUser: true,
-        display_data: {
+        displayData: {
           kind: "user-question",
           questions: [{ question: "默认间隔要改吗？", header: "间隔", multi_select: false, options: [
             { label: "保持 250", description: "与现在一致" },
@@ -310,7 +310,7 @@ function webSearchState() {
       args: { query: "assistant-ui" },
       status: "completed",
       error: null,
-      display_data: {
+      displayData: {
         kind: "web-search-results",
         query: "assistant-ui",
         results: [{ title: "Assistant UI 官方文档", url: "https://assistant-ui.com/docs" }],
@@ -346,7 +346,7 @@ function delegationState() {
       toolName: "delegate_task",
       args: { child_agent_id: "delegate_reviewer", agent_name: "审查代码", message: "请审查当前改动" },
       status: "completed",
-      display_data: { kind: "delegation-result", title: "审查代码", role: "Reviewer", child_session_id: 501 },
+      displayData: { kind: "delegation-result", title: "审查代码", role: "Reviewer", child_session_id: 501 },
     },
     {presentation: "standalone",
       type: "tool-call", awaitingUser: false,
@@ -354,7 +354,7 @@ function delegationState() {
       toolName: "delegate_task",
       args: { child_agent_id: "delegate_tester", agent_name: "检查测试", message: "请检查相关测试" },
       status: "completed",
-      display_data: { kind: "delegation-result", title: "检查测试", role: "Tester", child_session_id: 502 },
+      displayData: { kind: "delegation-result", title: "检查测试", role: "Tester", child_session_id: 502 },
     },
     { type: "text", text: "子 Agent 已开始工作。", status: "completed" },
   ]);
@@ -419,13 +419,13 @@ function commandEntry(entry, messages) {
  */
 function delegatedSessions(messages) {
   return messages.flatMap((message) => message.parts.map((part) => ({ message, part })))
-    .filter(({ part }) => part.type === "tool-call" && part.toolName === "delegate_task" && Number.isInteger(part.display_data?.child_session_id))
-    .map(({ message, part }) => ({ kind: "session", turn: message.turn, inherited: message.inherited, toolCallId: part.toolCallId, label: part.display_data.title || "子 Agent",
-      status: message.inherited ? "completed" : null, startedAt: null, endedAt: null, sessionId: part.display_data.child_session_id, outstanding: false, subtasks: [] }));
+    .filter(({ part }) => part.type === "tool-call" && part.toolName === "delegate_task" && Number.isInteger(part.displayData?.child_session_id))
+    .map(({ message, part }) => ({ kind: "session", turn: message.turn, inherited: message.inherited, toolCallId: part.toolCallId, label: part.displayData.title || "子 Agent",
+      status: message.inherited ? "completed" : null, startedAt: null, endedAt: null, sessionId: part.displayData.child_session_id, outstanding: false, subtasks: [] }));
 }
 
 /**
- * wire 上的 Session state：模拟后端把进程内终端会话、后台工作看板与会话交付清单投影进 snapshot 顶层，并像后端
+ * wire 上的 Session state：模拟后端把进程内终端会话、后台工作看板与会话交付清单投影进 snapshot（与后端同一分组），并像后端
  * 一样只带最近一段消息（`messageOffset` 为前面没带的条数）。这里保存的始终是完整历史，交付清单按完整历史算。
  */
 function wireState(sessionId, state = states.get(sessionId)) {
@@ -434,16 +434,21 @@ function wireState(sessionId, state = states.get(sessionId)) {
     ...state,
     messages: state.messages.slice(start),
     messageOffset: start,
-    terminal_sessions: (terminalSessions.get(sessionId) ?? []).map((session) => session.entry),
-    background_tasks: [...(backgroundTasks.get(sessionId) ?? []).map((entry) => commandEntry(entry, state.messages)), ...delegatedSessions(state.messages)],
-    foreground_waits: (foregroundWaits.get(sessionId) ?? []).map((entry) => entry.toolCallId),
+    queuedMessages: state.queuedMessages ?? [],
     deliverables: sessionDeliverables(state.messages),
-    // 页面上等用户决定的终端批准（后端为进程内登记表）；种子没写时为空。
-    terminal_approvals: state.terminal_approvals ?? [],
-    // 会话的终端权限（后端投影自 sessions 表）；种子没写时与新会话默认一致。
-    terminal_permission_mode: state.terminal_permission_mode ?? "request_approval",
-    // 提议开出的会话（后端投影自被开出一方的 started_by）；种子没写时为空。
-    started_sessions: state.started_sessions ?? [],
+    // 来源关系（后端投影自 SessionExtra）；提议开出的会话（投影自被开出一方的 started_by）种子没写时为空。
+    lineage: { ...state.lineage, startedSessions: state.lineage?.startedSessions ?? [] },
+    terminal: {
+      // 会话的终端权限（后端投影自 sessions 表）；种子没写时与新会话默认一致。
+      permissionMode: state.terminal?.permissionMode ?? "request_approval",
+      sessions: (terminalSessions.get(sessionId) ?? []).map((session) => session.entry),
+      // 页面上等用户决定的终端批准（后端为进程内登记表）；种子没写时为空。
+      approvals: state.terminal?.approvals ?? [],
+    },
+    background: {
+      tasks: [...(backgroundTasks.get(sessionId) ?? []).map((entry) => commandEntry(entry, state.messages)), ...delegatedSessions(state.messages)],
+      foregroundWaits: (foregroundWaits.get(sessionId) ?? []).map((entry) => entry.toolCallId),
+    },
   };
 }
 
@@ -474,7 +479,7 @@ function publish(sessionId, frame) {
 function commit(sessionId, state) {
   markUnreadOnSettle(sessionId, states.get(sessionId)?.activity?.status, state.activity?.status);
   states.set(sessionId, state);
-  publish(sessionId, { session_id: sessionId, kind: "full", mutations: [], state: wireState(sessionId) });
+  publish(sessionId, { sessionId: sessionId, kind: "full", mutations: [], state: wireState(sessionId) });
   publishSessionStatus(sessionId);
 }
 
@@ -490,7 +495,7 @@ const executionStatus = (sessionId) => states.get(sessionId)?.activity?.status ?
 const awaitingDecisions = (sessionId) => (states.get(sessionId)?.messages ?? [])
   .flatMap((message) => message.parts ?? [])
   .filter((part) => part.type === "tool-call" && part.awaitingUser).length;
-const awaitingApprovals = (sessionId) => (states.get(sessionId)?.terminal_approvals ?? []).length;
+const awaitingApprovals = (sessionId) => (states.get(sessionId)?.terminal?.approvals ?? []).length;
 const sessionStatus = (sessionId) => ({
   executionStatus: executionStatus(sessionId),
   awaitingDecisions: awaitingDecisions(sessionId),
@@ -567,7 +572,7 @@ async function execute(sessionId, { initialState, chunks, finalState }) {
     parts[textIndex].text += chunk;
     mutations.push({ kind: "append-text", path: ["messages", assistantIndex, "parts", textIndex, "text"], value: chunk });
     states.set(sessionId, state);
-    publish(sessionId, { session_id: sessionId, kind: "mutation", mutations });
+    publish(sessionId, { sessionId: sessionId, kind: "mutation", mutations });
     await wait(420);
   }
   if (!stillCurrent()) return;
@@ -652,7 +657,7 @@ function handleMessage(res, body, sessionId) {
     reasoningEffort: body.reasoningEffort ?? null,
   };
   // 与后端一致：用户发了新消息，等用户回应的等待（提问）作废为「未作答」。
-  const base = settleAwaiting(states.get(sessionId) ?? emptyState(), (part) => part.display_data?.kind === "user-question", (part) => ({
+  const base = settleAwaiting(states.get(sessionId) ?? emptyState(), (part) => part.displayData?.kind === "user-question", (part) => ({
     ...part, status: "cancelled", awaitingUser: false, error: "未作答",
   }));
   accepted(res);
@@ -760,7 +765,7 @@ function handleAttach(res, sessionId) {
   subscribers.set(sessionId, set);
   set.add(res);
   res.on("close", () => set.delete(res));
-  writeSse(res, { session_id: sessionId, kind: "full", mutations: [], state: wireState(sessionId), revision: revisions.get(sessionId) ?? 0 });
+  writeSse(res, { sessionId: sessionId, kind: "full", mutations: [], state: wireState(sessionId), revision: revisions.get(sessionId) ?? 0 });
   // seeded 的运行中 Run 没有执行者：首个订阅到来时模拟后端继续执行它。
   if (isActive(states.get(sessionId).activity?.status) && states.get(sessionId).activity.status === "running" && !executors.has(sessionId)) {
     continueRun(sessionId);
@@ -776,7 +781,7 @@ function handleAttach(res, sessionId) {
 function handleQueuedWithdraw(res, sessionId, messageId, sendNow) {
   telemetry.requestBodies.push({ sessionId, queuedMessageId: messageId, operation: sendNow ? "send_now" : "delete" });
   const state = states.get(sessionId);
-  const queued = state?.queued_messages?.find((message) => message.id === messageId);
+  const queued = state?.queuedMessages?.find((message) => message.id === messageId);
   if (!queued) {
     jsonResponse(res, 409, { detail: { code: "MESSAGE_CONSUMED", message: "消息已被处理", retryable: false } });
     return;
@@ -786,9 +791,9 @@ function handleQueuedWithdraw(res, sessionId, messageId, sendNow) {
     return;
   }
   const next = structuredClone(state);
-  next.queued_messages = sendNow
-    ? next.queued_messages.map((message) => message.id === messageId ? { ...message, delivery: "immediate" } : message)
-    : next.queued_messages.filter((message) => message.id !== messageId);
+  next.queuedMessages = sendNow
+    ? next.queuedMessages.map((message) => message.id === messageId ? { ...message, delivery: "immediate" } : message)
+    : next.queuedMessages.filter((message) => message.id !== messageId);
   jsonResponse(res, 200, {});
   commit(sessionId, next);
 }
@@ -1050,7 +1055,7 @@ const server = createServer(async (req, res) => {
     const { sessionId, messageIndex, partIndex, text } = await readJson(req);
     const state = states.get(Number(sessionId));
     state.messages[messageIndex].parts[partIndex].text += text;
-    publish(Number(sessionId), { session_id: Number(sessionId), kind: "mutation", mutations: [
+    publish(Number(sessionId), { sessionId: Number(sessionId), kind: "mutation", mutations: [
       { kind: "append-text", path: ["messages", messageIndex, "parts", partIndex, "text"], value: text },
     ] });
     jsonResponse(res, 200, { ok: true });
@@ -1291,33 +1296,33 @@ const server = createServer(async (req, res) => {
   const startRoute = url.pathname.match(/^\/sessions\/(\d+)\/tool-calls\/([^/]+)\/start-session$/);
   if (req.method === "POST" && startRoute) {
     // 与后端 `start_proposed_session` 一致：同一次提议重复点击返回同一个会话；提议不在可见历史里（回合被撤回）409；
-    // 开出的会话进侧栏（目录失效），提议方快照的 `started_sessions` 记下它。
+    // 开出的会话进侧栏（目录失效），提议方快照的 `lineage.startedSessions` 记下它。
     const sessionId = Number(startRoute[1]);
     const toolCallId = decodeURIComponent(startRoute[2]);
     telemetry.requestBodies.push({ sessionId, toolCallId, startSession: true });
     const state = states.get(sessionId);
-    const existing = (state?.started_sessions ?? []).find((entry) => entry.toolCallId === toolCallId);
+    const existing = (state?.lineage?.startedSessions ?? []).find((entry) => entry.toolCallId === toolCallId);
     if (existing) {
       jsonResponse(res, 200, sessionResponse(sessions.get(existing.sessionId)));
       return;
     }
     const proposal = state?.messages.flatMap((message) => message.parts)
-      .find((part) => part.type === "tool-call" && part.toolCallId === toolCallId && part.display_data?.kind === "session-proposal");
+      .find((part) => part.type === "tool-call" && part.toolCallId === toolCallId && part.displayData?.kind === "session-proposal");
     if (!proposal) {
       jsonResponse(res, 409, { detail: { code: "PROPOSAL_UNAVAILABLE", message: "这次提议已不可用", retryable: false } });
       return;
     }
     const startedId = Math.max(...sessions.keys()) + 1;
-    const context = proposal.display_data.context;
+    const context = proposal.displayData.context;
     sessions.set(startedId, {
-      session_id: startedId, workspace_id: WORKSPACE_ID, title: proposal.display_data.title,
+      session_id: startedId, workspace_id: WORKSPACE_ID, title: proposal.displayData.title,
       created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z",
       session_type: context === "fork" ? "user_fork" : "user",
       // 两种开法都挂在提议方下面（侧栏树）。
       sidebar_parent_session_id: sessionId,
     });
-    states.set(startedId, { ...emptyState(), title: proposal.display_data.title });
-    commit(sessionId, { ...state, started_sessions: [...(state.started_sessions ?? []), { toolCallId, sessionId: startedId }] });
+    states.set(startedId, { ...emptyState(), title: proposal.displayData.title });
+    commit(sessionId, { ...state, lineage: { ...state.lineage, startedSessions: [...(state.lineage?.startedSessions ?? []), { toolCallId, sessionId: startedId }] } });
     publishCatalog();
     jsonResponse(res, 200, sessionResponse(sessions.get(startedId)));
     return;
@@ -1333,8 +1338,8 @@ const server = createServer(async (req, res) => {
     telemetry.requestBodies.push({ ...body, sessionId, toolCallId, proposalOutcome: outcome });
     const state = states.get(sessionId);
     const proposal = state?.messages.flatMap((message) => message.parts)
-      .find((part) => part.type === "tool-call" && part.toolCallId === toolCallId && part.display_data?.kind === "session-proposal");
-    const started = (state?.started_sessions ?? []).some((entry) => entry.toolCallId === toolCallId);
+      .find((part) => part.type === "tool-call" && part.toolCallId === toolCallId && part.displayData?.kind === "session-proposal");
+    const started = (state?.lineage?.startedSessions ?? []).some((entry) => entry.toolCallId === toolCallId);
     const repeat = proposal?.proposalOutcome === "dismissed" && outcome === "dismissed";
     if (!proposal || started || (proposal.proposalOutcome && !repeat)) {
       jsonResponse(res, 409, { detail: { code: "PROPOSAL_UNAVAILABLE", message: "这次提议已不可用", retryable: false } });
@@ -1347,7 +1352,7 @@ const server = createServer(async (req, res) => {
     if (outcome === "done_here") {
       const turn = nextTurn++;
       messages.push({ id: `user-here-${turn}`, role: "user", turn, inherited: false, clientMessageId: null, outcome: null, source: null,
-        parts: [{ type: "text", text: `在这里做：「${proposal.display_data.title}」`, status: "completed" }] });
+        parts: [{ type: "text", text: `在这里做：「${proposal.displayData.title}」`, status: "completed" }] });
     }
     commit(sessionId, { ...state, messages });
     jsonResponse(res, 200, {});
@@ -1368,7 +1373,7 @@ const server = createServer(async (req, res) => {
     }
     commit(sessionId, settleAwaiting(state, (part) => part.toolCallId === toolCallId, (part) => ({
       ...part, status: "completed", awaitingUser: false,
-      display_data: { ...part.display_data, decision: body.decision, ...(body.data ?? {}) },
+      displayData: { ...part.displayData, decision: body.decision, ...(body.data ?? {}) },
     })));
     jsonResponse(res, 200, {});
     return;
@@ -1385,7 +1390,7 @@ const server = createServer(async (req, res) => {
     const body = await readJson(req);
     telemetry.requestBodies.push({ ...body, sessionId, terminalPermission: true });
     const state = states.get(sessionId);
-    if (state) commit(sessionId, { ...state, terminal_permission_mode: body.mode });
+    if (state) commit(sessionId, { ...state, terminal: { ...state.terminal, permissionMode: body.mode } });
     jsonResponse(res, 200, {});
     return;
   }
@@ -1397,11 +1402,11 @@ const server = createServer(async (req, res) => {
     const body = await readJson(req);
     telemetry.requestBodies.push({ ...body, sessionId, approvalId: requestId });
     const state = states.get(sessionId);
-    if (!state?.terminal_approvals?.some((approval) => approval.id === requestId)) {
+    if (!state?.terminal?.approvals?.some((approval) => approval.id === requestId)) {
       jsonResponse(res, 409, { detail: { code: "TERMINAL_APPROVAL_EXPIRED", message: "这次终端批准已失效", retryable: false } });
       return;
     }
-    commit(sessionId, { ...state, terminal_approvals: state.terminal_approvals.filter((approval) => approval.id !== requestId) });
+    commit(sessionId, { ...state, terminal: { ...state.terminal, approvals: state.terminal.approvals.filter((approval) => approval.id !== requestId) } });
     jsonResponse(res, 200, {});
     return;
   }

@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>配置提议 · 界面设计稿</title>
+<style>
+/* 令牌照抄 apps/desktop/styles/globals.css，设计稿与产品同源 */
+:root{
+  --background:oklch(1 0 0);--foreground:oklch(0.145 0 0);--card:oklch(1 0 0);
+  --muted:oklch(0.97 0 0);--muted-foreground:oklch(0.556 0 0);--primary:oklch(0.205 0 0);--primary-foreground:oklch(0.985 0 0);
+  --border:oklch(0.922 0 0);--destructive:oklch(0.577 0.245 27.325);--warning:oklch(0.555 0.163 48.998);
+  --success:oklch(0.508 0.118 165.612);--info:oklch(0.5 0.134 242.749);
+  --link:oklch(0.45 0.13 255);--canvas:oklch(0.97 0.002 90);--radius:0.625rem;
+  --surface:color-mix(in oklab,var(--muted) 70%,transparent);
+  --sans:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+:root[data-theme="dark"]{
+  --background:oklch(0.145 0 0);--foreground:oklch(0.985 0 0);--card:oklch(0.205 0 0);
+  --muted:oklch(0.269 0 0);--muted-foreground:oklch(0.708 0 0);--primary:oklch(0.922 0 0);--primary-foreground:oklch(0.205 0 0);
+  --border:oklch(1 0 0 / 10%);--destructive:oklch(0.704 0.191 22.216);--warning:oklch(0.828 0.189 84.429);
+  --success:oklch(0.765 0.177 163.223);--info:oklch(0.746 0.16 232.661);
+  --link:oklch(0.76 0.1 250);--canvas:oklch(0.115 0 0);--surface:var(--card);
+}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.6 var(--sans);background:var(--canvas);color:var(--foreground)}
+button{font:inherit;color:inherit;cursor:pointer}
+.bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 16px;background:var(--background);border-bottom:1px solid var(--border)}
+.bar b{margin-right:8px}
+.bar button{border:1px solid var(--border);background:var(--background);border-radius:999px;padding:3px 12px;font-size:12px}
+.bar button[aria-pressed="true"]{background:var(--primary);color:var(--primary-foreground);border-color:var(--primary)}
+.bar .sp{flex:1}
+main{max-width:1180px;margin:0 auto;padding:24px 16px 80px}
+.note{color:var(--muted-foreground);font-size:12px;margin:0 0 16px}
+.view{display:none}.view.on{display:block}
+
+/* 会话页 */
+.thread{max-width:760px;margin:0 auto;background:var(--background);border:1px solid var(--border);border-radius:12px;padding:24px 28px}
+.user{display:flex;justify-content:flex-end;margin:0 0 18px}
+.user .bubble{background:var(--muted);border-radius:16px;padding:8px 14px;max-width:70%}
+.prose{font-size:16px;line-height:1.75;margin:0 0 14px}
+.callrow{display:flex;gap:8px;align-items:center;color:var(--muted-foreground);font-size:13px;margin:0 0 6px}
+.callrow i{font-style:normal;width:16px;text-align:center}
+.callrow .t{color:var(--foreground)}
+
+/* 等用户卡：AwaitingFrame */
+.await{border:1px solid color-mix(in oklab,var(--info) 38%,transparent);border-radius:8px;overflow:hidden;background:var(--background);font-size:14px;max-width:680px;margin:4px 0 14px}
+.await-h{background:color-mix(in oklab,var(--info) 7%,transparent);padding:12px 16px}
+.eyebrow{color:var(--info);font-size:12px;display:flex;gap:6px;align-items:center}
+.await-h .title{font-size:16px;font-weight:600;margin-top:4px}
+.items{padding:6px 0}
+.item{display:grid;grid-template-columns:auto auto 1fr auto;gap:10px;align-items:center;padding:7px 16px}
+.item+.item{border-top:1px solid color-mix(in oklab,var(--border) 60%,transparent)}
+.badge{font-size:11px;border-radius:4px;padding:1px 6px;border:1px solid var(--border);color:var(--muted-foreground);white-space:nowrap}
+.badge.add{color:var(--success);border-color:color-mix(in oklab,var(--success) 40%,transparent)}
+.badge.mod{color:var(--info);border-color:color-mix(in oklab,var(--info) 40%,transparent)}
+.badge.del{color:var(--destructive);border-color:color-mix(in oklab,var(--destructive) 40%,transparent)}
+.kind{color:var(--muted-foreground);font-size:13px;white-space:nowrap}
+.target{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.target code{font-family:var(--mono);font-size:13px}
+.scope{color:var(--muted-foreground);font-size:12px;margin-left:6px}
+.stat{font-size:12px;color:var(--muted-foreground);white-space:nowrap}
+.stat.ok{color:var(--success)}.stat.warn{color:var(--warning)}.stat.err{color:var(--destructive)}.stat.info{color:var(--info)}
+.diffn{font-family:var(--mono);font-size:12px}.diffn .p{color:var(--success)}.diffn .m{color:var(--destructive)}
+.shimmer{background:linear-gradient(90deg,var(--muted-foreground) 30%,var(--foreground) 50%,var(--muted-foreground) 70%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sh 1.6s linear infinite}
+@keyframes sh{from{background-position:100% 0}to{background-position:-100% 0}}
+@media (prefers-reduced-motion:reduce){.shimmer{animation:none;color:var(--muted-foreground)}}
+.subrow{grid-column:1/-1;display:flex;gap:8px;align-items:center;padding:6px 0 2px 0;font-size:13px}
+.subrow .grow{flex:1;color:var(--muted-foreground)}
+
+.slots{padding:4px 16px 12px}
+.slot{border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--surface)}
+.slot+.slot{margin-top:8px}
+.slot-h{display:flex;gap:8px;align-items:baseline}
+.slot-h .lab{font-weight:600;font-size:13px}
+.slot-h .hint{color:var(--muted-foreground);font-size:12px;flex:1}
+.slot-h a{color:var(--link);font-size:12px;text-decoration:none}
+.pw{display:flex;margin-top:8px;border:1px solid var(--border);border-radius:6px;background:var(--background)}
+.pw input{flex:1;border:0;background:transparent;padding:6px 10px;font:13px var(--mono);color:var(--foreground);outline:none}
+.pw:focus-within{box-shadow:0 0 0 2px color-mix(in oklab,var(--info) 35%,transparent)}
+.pw button{border:0;background:transparent;padding:0 10px;color:var(--muted-foreground)}
+.lock{margin-top:6px;font-size:12px;color:var(--muted-foreground)}
+
+.foot{display:flex;gap:6px;align-items:center;border-top:1px solid color-mix(in oklab,var(--border) 60%,transparent);padding:10px 16px}
+.foot .grow{flex:1;font-size:12px;color:var(--muted-foreground)}
+.btn{border:1px solid var(--border);background:var(--background);border-radius:6px;padding:4px 12px;font-size:13px}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.ghost:hover{background:var(--muted)}
+.btn.primary{background:var(--primary);color:var(--primary-foreground);border-color:var(--primary)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn.sm{padding:2px 10px;font-size:12px}
+
+/* 结局：普通卡 */
+.done{background:var(--surface);border-radius:8px;max-width:680px;margin:4px 0 14px}
+.done-h{display:flex;gap:8px;align-items:center;padding:9px 14px;font-size:14px}
+.done-h .grow{flex:1;min-width:0}
+.done-h .ok{color:var(--success)}
+.done-h .sum{color:var(--muted-foreground);font-size:13px}
+.done .items{border-top:1px solid color-mix(in oklab,var(--border) 60%,transparent)}
+.trace{color:var(--muted-foreground);font-size:13px;display:flex;gap:8px;align-items:center;margin:4px 0 14px}
+.trace s{text-decoration:none;opacity:.8}
+
+.applied-row{display:flex;justify-content:flex-end;margin:0 0 16px}
+.applied-row span{background:var(--surface);border-radius:8px;padding:5px 12px;font-size:13px;color:var(--muted-foreground)}
+.applied-row b{color:var(--success);font-weight:500}
+
+/* 工作台 */
+.dock{display:grid;grid-template-columns:260px 1fr;min-height:620px;background:var(--background);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.dock-h{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border)}
+.dock-h .tab{font-size:13px;padding:3px 10px;border-radius:6px;background:var(--muted)}
+.dock-h .tab.dim{background:transparent;color:var(--muted-foreground)}
+.list{border-right:1px solid var(--border);padding:8px}
+.li{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;padding:8px;border-radius:6px;font-size:13px}
+.li.sel{background:var(--muted)}
+.li .sub{grid-column:2/-1;color:var(--muted-foreground);font-size:12px;margin-top:-4px}
+.dot{width:7px;height:7px;border-radius:50%}
+.dot.need{background:var(--info)}.dot.edit{background:var(--warning)}.dot.ok{background:var(--success)}
+.pane{display:flex;flex-direction:column;min-width:0}
+.pane-b{flex:1;padding:18px 22px;overflow:auto}
+.pane-b h3{margin:0 0 2px;font-size:15px}
+.pane-b .lead{color:var(--muted-foreground);font-size:12px;margin:0 0 16px}
+.field{margin:0 0 14px}
+.field label{display:block;font-size:12px;color:var(--muted-foreground);margin-bottom:4px}
+.input{border:1px solid var(--border);border-radius:6px;padding:6px 10px;font:13px var(--mono);background:var(--background)}
+.input.changed{border-color:color-mix(in oklab,var(--warning) 60%,transparent);background:color-mix(in oklab,var(--warning) 6%,transparent)}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.seg span{padding:4px 12px;font-size:12px}.seg span.on{background:var(--muted);font-weight:600}
+.warnline{font-size:12px;color:var(--warning);margin-top:6px}
+.ref{color:var(--link);font-family:var(--mono)}
+.diff{border:1px solid var(--border);border-radius:8px;overflow:hidden;font:12.5px/1.7 var(--mono)}
+.diff div{padding:0 12px;white-space:pre-wrap}
+.diff .a{background:color-mix(in oklab,var(--success) 12%,transparent)}
+.diff .r{background:color-mix(in oklab,var(--destructive) 10%,transparent);text-decoration:line-through;opacity:.8}
+.diff .c{color:var(--muted-foreground)}
+
+/* 配置页 */
+.cfg{background:var(--background);border:1px solid var(--border);border-radius:12px;padding:22px 26px;max-width:900px;margin:0 auto}
+.cfg-h{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.cfg-h h2{margin:0;font-size:18px;flex:1}
+.row{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:10px 4px;border-top:1px solid var(--border);font-size:14px}
+.row .meta{color:var(--muted-foreground);font-size:12px}
+.linkbtn{border:0;background:none;color:var(--link);font-size:13px;padding:0}
+.cap{font-size:12px;color:var(--muted-foreground);margin:18px 0 8px}
+</style>
+</head>
+<body>
+<div class="bar" role="toolbar" aria-label="切换">
+  <b>配置提议 · 界面稿</b>
+  <button data-v="pending" aria-pressed="true">① 待应用</button>
+  <button data-v="applying">② 应用中 / 差一步</button>
+  <button data-v="done">③ 已应用与痕迹</button>
+  <button data-v="review">④ 工作台审阅</button>
+  <button data-v="doc">⑤ 文档 diff</button>
+  <button data-v="entry">⑥ 配置页入口</button>
+  <span class="sp"></span>
+  <button id="theme">深色</button>
+</div>
+<main>
+
+<!-- ① 待应用 -->
+<section class="view on" id="pending">
+  <p class="note">场景 S1：用户说「帮我接上 GitHub」。卡片位于回复正文下方，用的是等用户卡（信息蓝），条目清单里每行是「动作 · 类型 · 目标 · 作用域」。密钥槽就在卡片里，填完即可应用；要逐项修改时进入工作台。</p>
+  <div class="thread">
+    <div class="user"><div class="bubble">帮我接上 GitHub，我想让你直接看 PR</div></div>
+    <div class="callrow"><i>⌕</i><span class="t">查找 MCP 服务</span> · github · 3 个结果</div>
+    <div class="callrow"><i>⚙</i><span class="t">读取配置</span> · MCP 服务、环境变量</div>
+    <p class="prose">GitHub 官方的 MCP 服务用远程 HTTP 接入，需要一个个人访问令牌。我把配置准备好了：填入令牌后点「应用并验证」，我会确认能连上，再接着看你的 PR。</p>
+
+    <section class="await" aria-label="等你操作：接入 GitHub MCP">
+      <div class="await-h">
+        <div class="eyebrow">⚙ Cosir 提议修改配置</div>
+        <div class="title">接入 GitHub MCP</div>
+      </div>
+      <div class="items">
+        <div class="item"><span class="badge add">新增</span><span class="kind">MCP 服务</span><span class="target"><code>github</code><span class="scope">所有工作区</span></span><span class="stat">HTTP</span></div>
+        <div class="item"><span class="badge add">新增</span><span class="kind">密钥</span><span class="target"><code>GITHUB_TOKEN</code><span class="scope">本机</span></span><span class="stat info">待填写</span></div>
+      </div>
+      <div class="slots">
+        <div class="slot">
+          <div class="slot-h"><span class="lab">GitHub 个人访问令牌</span><span class="hint">需要 repo、read:org 权限</span><a href="#">去 GitHub 创建 ↗</a></div>
+          <div class="pw"><input type="password" placeholder="ghp_…" aria-label="GitHub 个人访问令牌" /><button aria-label="显示">👁</button></div>
+          <div class="lock">🔒 只保存在这台电脑上，Cosir 和模型都看不到。</div>
+        </div>
+      </div>
+      <div class="foot">
+        <button class="btn ghost">在工作台中审阅</button>
+        <span class="grow">还需要填写：GitHub 个人访问令牌</span>
+        <button class="btn ghost">不用了</button>
+        <button class="btn primary" disabled>应用并验证</button>
+      </div>
+    </section>
+    <p class="note" style="margin-top:12px">用户这时还可以继续追问（「这个令牌给什么权限就够？」），卡片不会作废。</p>
+  </div>
+</section>
+
+<!-- ② 应用中 / 差一步 -->
+<section class="view" id="applying">
+  <p class="note">点下「应用并验证」后仍是同一张卡：条目行右侧依次显示写入、验证（扫光）、结果。上：令牌方式（S1）。下：OAuth 方式（S2），需要登录的条目就地展开授权操作。</p>
+  <div class="thread">
+    <section class="await" aria-live="polite">
+      <div class="await-h"><div class="eyebrow">⚙ Cosir 提议修改配置</div><div class="title">接入 GitHub MCP</div></div>
+      <div class="items">
+        <div class="item"><span class="badge add">新增</span><span class="kind">MCP 服务</span><span class="target"><code>github</code><span class="scope">所有工作区</span></span><span class="stat shimmer">正在连接…</span></div>
+        <div class="item"><span class="badge add">新增</span><span class="kind">密钥</span><span class="target"><code>GITHUB_TOKEN</code></span><span class="stat ok">✓ 已保存</span></div>
+      </div>
+      <div class="foot"><span class="grow">正在应用…</span></div>
+    </section>
+
+    <section class="await" aria-live="polite">
+      <div class="await-h"><div class="eyebrow">⚙ Cosir 提议修改配置</div><div class="title">接入 Notion MCP</div></div>
+      <div class="items">
+        <div class="item"><span class="badge add">新增</span><span class="kind">MCP 服务</span><span class="target"><code>notion</code><span class="scope">所有工作区</span></span><span class="stat warn">需要登录授权</span>
+          <div class="subrow"><span class="grow">Notion 要求你在浏览器里登录并授权一次。</span><button class="btn ghost sm">跳过</button><button class="btn primary sm">登录授权</button></div>
+        </div>
+      </div>
+      <div class="foot"><span class="grow">已写入 · 还差一步</span></div>
+    </section>
+
+    <section class="await">
+      <div class="await-h"><div class="eyebrow">⚙ Cosir 提议修改配置</div><div class="title">接入 Notion MCP</div></div>
+      <div class="items">
+        <div class="item"><span class="badge add">新增</span><span class="kind">MCP 服务</span><span class="target"><code>notion</code></span><span class="stat shimmer">等待浏览器授权…</span>
+          <div class="subrow"><span class="grow">已在浏览器中打开，完成后回到这里。</span><button class="btn ghost sm">取消</button></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</section>
+
+<!-- ③ 已应用与痕迹 -->
+<section class="view" id="done">
+  <p class="note">应用完成后卡片收成普通卡（不再用信息蓝，因为不需要你再做什么），同时用户侧出现一行「你应用了配置」，Agent 据此接着工作。下方依次是：部分失败、已过期、已放弃 / 被取代 / 已还原的痕迹。</p>
+  <div class="thread">
+    <div class="done">
+      <div class="done-h"><span class="ok">✓</span><span class="grow">已应用 · 接入 GitHub MCP <span class="sum">· 2 项 · 已连接 26 个工具</span></span><button class="btn ghost sm">还原</button><button class="btn ghost sm">展开</button></div>
+    </div>
+    <div class="applied-row"><span><b>✓</b> 你应用了配置：接入 GitHub MCP · 2 项 · 已验证</span></div>
+    <div class="callrow"><i>⚡</i><span class="t">调用 github.list_pull_requests</span> · cosir · 4 个</div>
+    <p class="prose">连上了。你有 4 个打开的 PR，先看 #212……</p>
+
+    <div class="done">
+      <div class="done-h"><span class="stat err">!</span><span class="grow">已应用 · 接入本地文件检索 MCP <span class="sum" style="color:var(--warning)">· 1 项失败</span></span><button class="btn ghost sm">还原</button><button class="btn ghost sm">让 Cosir 修复</button></div>
+      <div class="items">
+        <div class="item"><span class="badge add">新增</span><span class="kind">MCP 服务</span><span class="target"><code>everything</code></span><span class="stat err">命令不存在：npx</span></div>
+      </div>
+    </div>
+
+    <section class="await">
+      <div class="await-h"><div class="eyebrow">⚙ Cosir 提议修改配置</div><div class="title">更新代码审查子 Agent</div></div>
+      <div class="items">
+        <div class="item"><span class="badge mod">修改</span><span class="kind">子 Agent</span><span class="target"><code>reviewer</code><span class="scope">这个工作区</span></span><span class="stat warn">配置已变化</span></div>
+        <div class="item"><span class="badge mod">修改</span><span class="kind">AGENTS.md</span><span class="target">工作区</span><span class="stat diffn"><span class="p">+8</span> <span class="m">−2</span></span></div>
+      </div>
+      <div class="foot"><span class="grow">reviewer 在提议之后被改过</span><button class="btn ghost">让 Cosir 重新提议</button><button class="btn primary">只应用其余</button></div>
+    </section>
+
+    <div class="trace">⚙ <s>已放弃 · 启用 Skill weekly-report</s> <button class="linkbtn">展开</button></div>
+    <div class="trace">⚙ <s>已被新的提议取代 · 接入 GitHub MCP</s></div>
+    <div class="trace">⚙ <s>已还原 · 修改主 Agent 提示词</s></div>
+  </div>
+</section>
+
+<!-- ④ 工作台 -->
+<section class="view" id="review">
+  <p class="note">点「在工作台中审阅」打开工作台的「配置变更」标签。左栏是条目清单（复选框、状态点），右栏直接复用配置页表单的草稿模式：Agent 给的值已预填，改过的字段高亮，作用域可以切换。卡片与工作台共用同一份编辑状态。</p>
+  <div class="dock">
+    <div class="dock-h"><span class="tab dim">后台任务</span><span class="tab">配置变更 · 配置代码审查</span></div>
+    <div class="list">
+      <div class="li sel"><input type="checkbox" checked aria-label="选中" /><span>MCP 服务 · <code>github</code></span><span class="dot need" title="待填写"></span><span class="sub">新增 · 所有工作区</span></div>
+      <div class="li"><input type="checkbox" checked aria-label="选中" /><span>子 Agent · <code>reviewer</code></span><span class="dot edit" title="已改"></span><span class="sub">新增 · 这个工作区 · 你改了 1 处</span></div>
+      <div class="li"><input type="checkbox" checked aria-label="选中" /><span>AGENTS.md</span><span></span><span class="sub">修改 · 工作区 · +8 −2</span></div>
+      <div class="li"><input type="checkbox" aria-label="选中" /><span>模型 · deepseek-chat</span><span></span><span class="sub">新增 · 已取消勾选</span></div>
+    </div>
+    <div class="pane">
+      <div class="pane-b">
+        <h3>MCP 服务 · github</h3>
+        <p class="lead">由 Cosir 根据 GitHub 官方注册表信息预填 · 改动会高亮</p>
+        <div class="field"><label>作用域</label><div class="seg"><span class="on">所有工作区</span><span>仅这个工作区</span></div></div>
+        <div class="field"><label>传输方式</label><div class="seg"><span>stdio</span><span class="on">HTTP</span><span>SSE</span></div></div>
+        <div class="field"><label>地址</label><div class="input">https://api.githubcopilot.com/mcp/</div></div>
+        <div class="field"><label>请求头</label><div class="input">Authorization: Bearer <span class="ref">${GITHUB_TOKEN}</span></div><div class="lock"><span class="ref">${GITHUB_TOKEN}</span> 来自密钥槽：GitHub 个人访问令牌（待填写）</div></div>
+        <div class="field"><label>GitHub 个人访问令牌</label><div class="pw" style="max-width:420px"><input type="password" placeholder="ghp_…" /><button>👁</button></div><div class="lock">🔒 只保存在这台电脑上，Cosir 和模型都看不到。</div></div>
+        <div class="field"><button class="btn">测试连接</button> <span class="stat" style="margin-left:8px">草稿测试，不会写入配置</span></div>
+      </div>
+      <div class="foot"><span class="grow">已选 3 / 4 项 · 还需要填写 1 个密钥</span><button class="btn ghost">不用了</button><button class="btn primary" disabled>应用所选并验证</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ⑤ 文档 diff -->
+<section class="view" id="doc">
+  <p class="note">场景 S7：文档条目在卡片里只显示 +/− 行数；工作台右栏显示 diff，可切换「只看改动 / 全文」，也可以直接编辑新内容。</p>
+  <div class="dock">
+    <div class="dock-h"><span class="tab">配置变更 · 写入团队规范</span></div>
+    <div class="list">
+      <div class="li sel"><input type="checkbox" checked /><span>AGENTS.md</span><span class="dot ok"></span><span class="sub">修改 · 工作区 · +8 −2</span></div>
+    </div>
+    <div class="pane">
+      <div class="pane-b">
+        <h3>工作区 AGENTS.md</h3>
+        <p class="lead"><span class="seg"><span class="on">只看改动</span><span>全文</span><span>编辑</span></span></p>
+        <div class="diff">
+          <div class="c">## 开发约定</div>
+          <div class="r">- 提交前跑一次测试</div>
+          <div class="a">- 提交前运行 `pnpm test` 与 `uv run pytest`，两者都通过才提交</div>
+          <div class="a">- 提交信息用中文，第一行不超过 50 字</div>
+          <div class="c">…</div>
+          <div class="a">## 代码审查</div>
+          <div class="a">- 每个 PR 至少一位审查人</div>
+          <div class="a">- 改动超过 400 行先拆分</div>
+        </div>
+      </div>
+      <div class="foot"><span class="grow">应用后，Cosir 会在下一次请求时看到新内容</span><button class="btn ghost">不用了</button><button class="btn primary">应用</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ⑥ 配置页入口 -->
+<section class="view" id="entry">
+  <p class="note">配置页把用户引到 Agent：页头有「让 Cosir 帮我添加」，失败或需要授权的行上有「让 Cosir 排查」。点击后打开当前工作区的新会话，输入框已预填并获得焦点，用户可以改完再发。</p>
+  <div class="cfg">
+    <div class="cfg-h"><h2>MCP 服务</h2><button class="btn">✦ 让 Cosir 帮我添加</button><button class="btn primary">添加服务</button></div>
+    <div class="row"><div><b>github</b> <span class="meta">HTTP · 所有工作区</span></div><span class="stat ok">已连接 · 26 个工具</span><span></span></div>
+    <div class="row"><div><b>everything</b> <span class="meta">stdio · npx @modelcontextprotocol/server-everything</span></div><span class="stat err">命令不存在：npx</span><button class="linkbtn">让 Cosir 排查</button></div>
+    <div class="row"><div><b>notion</b> <span class="meta">HTTP · 所有工作区</span></div><span class="stat warn">需要登录授权</span><button class="linkbtn">登录授权</button></div>
+    <p class="cap">点「让 Cosir 排查」后，新会话的输入框里预填：</p>
+    <div class="input" style="font-family:var(--sans)">MCP 服务 everything 连不上（命令不存在：npx），帮我排查并修好。</div>
+  </div>
+</section>
+
+</main>
+<script>
+const views=[...document.querySelectorAll('.view')];
+document.querySelectorAll('.bar [data-v]').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('.bar [data-v]').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  views.forEach(v=>v.classList.toggle('on',v.id===b.dataset.v));
+}));
+const t=document.getElementById('theme');
+t.addEventListener('click',()=>{const d=document.documentElement;const dark=d.dataset.theme==='dark';d.dataset.theme=dark?'':'dark';t.textContent=dark?'深色':'浅色';});
+// 待应用：填了密钥才能应用
+document.querySelectorAll('#pending .pw input').forEach(i=>i.addEventListener('input',()=>{
+  const card=i.closest('.await');const ok=i.value.trim().length>0;
+  card.querySelector('.btn.primary').disabled=!ok;
+  card.querySelector('.foot .grow').textContent=ok?'':'还需要填写：GitHub 个人访问令牌';
+  card.querySelector('.stat.info').textContent=ok?'已填写':'待填写';
+}));
+</script>
+</body>
+</html>

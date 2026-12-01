@@ -1,6 +1,6 @@
 import type { ToolDecision } from "@/lib/assistant/session-commands";
 
-/** `display_data.kind = "user-question"` 的载荷（后端 `core/tool/handler/question/`）。 */
+/** `displayData.kind = "user-question"` 的载荷（后端 `core/tool/handler/question/`）。 */
 export type QuestionOption = { label: string; description: string };
 export type UserQuestion = { question: string; header: string; options: QuestionOption[]; multiSelect: boolean };
 export type QuestionAnswer = string | string[];

@@ -248,7 +248,7 @@ def test_manual_fork_keeps_the_reply_without_executable_runs(fork_store, status)
     state = snapshot(s, child)
     assert state["activity"] is None and len(state["messages"]) == 2
     assert all(m["inherited"] for m in state["messages"])
-    assert state["fork"]["sourceSessionId"] == s.session.id
+    assert state["lineage"]["fork"]["sourceSessionId"] == s.session.id
 
 
 @pytest.mark.parametrize("status", ["completed", "failed", "cancelled"])
@@ -1200,7 +1200,7 @@ def test_a_fork_board_carries_the_inherited_work_frozen(fork_store):
     _report(s, run, failed, "failed")
     quiet = _delegated_child(s, run, "dlg-b", "Quiet")
     child = fork(s, run.input_id)
-    from app.assistant_transport.state.conversation_state_background_task import (
+    from app.assistant_transport.state.conversation_state_background import (
         project_background_tasks,
         validate_background_tasks,
     )

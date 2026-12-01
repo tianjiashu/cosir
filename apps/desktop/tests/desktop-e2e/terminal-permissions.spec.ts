@@ -68,7 +68,7 @@ test("approves the exact command, runs it in Rust and switches the next run to f
     // 权限归会话、随时可切（下一条命令生效），运行中不再锁定选择器。
     await expect(page.getByRole("button", { name: "终端权限：请求批准" })).toBeEnabled();
     const snapshot = await attachFirstFrame(base, session);
-    const requestId = snapshot.terminal_approvals[0].id;
+    const requestId = snapshot.terminal.approvals[0].id;
     // 原生 HTTP 客户端不受 CORS 限制，仍必须无法代替用户批准。
     const forged = await fetch(`${base}/sessions/${session}/terminal-approvals/${requestId}/decision`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision: "approve" }) });
     expect(forged.status).toBe(403);
@@ -88,7 +88,7 @@ test("approves the exact command, runs it in Rust and switches the next run to f
     await expect(page.getByText("Full access verified.", { exact: true })).toBeVisible();
     await expect(card).toHaveCount(0);
     const after = await attachFirstFrame(base, session);
-    expect(after.terminal_permission_mode).toBe("full_access");
+    expect(after.terminal.permissionMode).toBe("full_access");
     await page.getByRole("button", { name: "终端权限：完全访问权限" }).click();
     await page.getByRole("option", { name: /请求批准/ }).click();
     await expect(page.getByRole("button", { name: "终端权限：请求批准" })).toBeVisible();

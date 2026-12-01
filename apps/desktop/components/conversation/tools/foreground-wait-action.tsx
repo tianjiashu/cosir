@@ -9,7 +9,7 @@ import { useForegroundWaits } from "@/lib/background-tasks/background-tasks-stor
 /**
  * 前台等待的「转到后台」：放在拥有实时内容的卡片底部状态条（目前只有终端卡片），看着输出决定不再等它。
  *
- * 只认 snapshot `foreground_waits` 这个通用事实，不按工具名判断；哪天别的 kind 也有前台等待，在它自己的视图里
+ * 只认 snapshot `background.foregroundWaits` 这个通用事实，不按工具名判断；哪天别的 kind 也有前台等待，在它自己的视图里
  * 放这个组件即可。前台等待不进看板，卡片是唯一入口；转到后台之后不再渲染，停止只在后台看板，避免同一调用
  * 出现语义不同的多个停止入口。按钮只发命令，不做乐观更新。
  *

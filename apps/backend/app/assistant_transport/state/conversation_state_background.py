@@ -1,4 +1,4 @@
-"""后台看板的 wire 契约与投影：snapshot 顶层 ``background_tasks`` 与 ``foreground_waits``。
+"""后台工作的 wire 契约与投影：snapshot 的 ``background`` 组（看板 ``tasks`` 与前台等待 ``foregroundWaits``）。
 
 看板列这个 Session 交出去的工作（对齐 Claude Code 的 Background tasks：子 Agent 与后台命令同列），两种：
 
@@ -17,7 +17,7 @@
 所以它们都是终态、不能停，状态停在分叉那一刻。命令的状态本来就取复制来的占位；子 Agent 属于来源，它此刻的状态
 不代表分叉，冻结结局取继承历史里它最后一份最终汇报（:func:`_inherited_outcomes`），没有汇报时是「已结束」。
 
-``foreground_waits`` 是另一种事实：正在前台等待、可转到后台的调用，只服务工具卡片的「转到后台」，
+``foregroundWaits`` 是另一种事实：正在前台等待、可转到后台的调用，只服务工具卡片的「转到后台」，
 只存在于登记表。工具卡片的状态不读这里——卡片状态的事实源是占位行（part 的 ``status`` /
 ``background``）。
 """
@@ -255,7 +255,7 @@ def _derived_session(part: ConversationStateToolCallPart) -> tuple[int, str] | N
     """委派调用派生出的子会话（id 与名字）；没建成子会话的委派（失败、还在执行）不算。"""
     if part["toolName"] != TOOL_DELEGATE_TASK:
         return None
-    data = part.get("display_data") or {}
+    data = part.get("displayData") or {}
     child_id = data.get("child_session_id")
     if not isinstance(child_id, int) or isinstance(child_id, bool):
         return None
@@ -277,7 +277,7 @@ def validate_background_work(value: object) -> None:
 
 
 def validate_background_tasks(value: object) -> None:
-    """精确校验 ``background_tasks``：字段集合与取值词表。
+    """精确校验看板 ``tasks``：字段集合与取值词表。
 
     同一调用可能先作为进行中条目、后作为结束条目出现在不同时刻的列表里，但同一份列表里不会重复
     （一次调用只有一个 part），这里仍校验唯一，防止投影拼接出错。
@@ -287,7 +287,7 @@ def validate_background_tasks(value: object) -> None:
     """
 
     seen: set[str] = set()
-    for entry in require_list(value, "snapshot background_tasks"):
+    for entry in require_list(value, "snapshot background tasks"):
         task = as_shape(entry, ConversationBackgroundTask, "snapshot background result entry")
         tool_call_id = require_non_empty_str(task["toolCallId"], "background result toolCallId")
         if tool_call_id in seen:
@@ -334,14 +334,37 @@ def _validate_subtask(value: object) -> None:
 
 
 def validate_foreground_waits(value: object) -> None:
-    """精确校验 ``foreground_waits``：互不重复的非空 ``tool_call_id`` 列表。
+    """精确校验 ``foregroundWaits``：互不重复的非空调用 id 列表。
 
     异常:
         ValueError: 不满足契约。
     """
 
-    waits = require_list(value, "snapshot foreground_waits")
+    waits = require_list(value, "snapshot background foregroundWaits")
     if any(not isinstance(item, str) or not item.strip() for item in waits):
-        raise ValueError("foreground_waits entries must be non-empty strings")
+        raise ValueError("background foregroundWaits entries must be non-empty strings")
     if len(set(waits)) != len(waits):
-        raise ValueError("snapshot contains duplicate foreground_waits toolCallId")
+        raise ValueError("snapshot contains duplicate background foregroundWaits toolCallId")
+
+
+class ConversationStateBackground(TypedDict):
+    """snapshot 的后台工作组：看板 ``tasks`` 与可转到后台的前台等待 ``foregroundWaits``。
+
+    看板的历史来自持久化占位、活状态来自后台结果登记表；前台等待只在登记表（进程内）。两者由
+    ``ConversationStateService.refresh_background_results`` 同一帧刷新。
+    """
+
+    tasks: list[ConversationBackgroundTask]
+    foregroundWaits: list[str]
+
+
+def validate_background(value: object) -> None:
+    """精确校验 snapshot 的 ``background`` 组。
+
+    异常:
+        ValueError: 不满足契约。
+    """
+
+    background = as_shape(value, ConversationStateBackground, "snapshot background")
+    validate_background_tasks(background["tasks"])
+    validate_foreground_waits(background["foregroundWaits"])

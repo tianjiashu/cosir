@@ -12,7 +12,7 @@ import { sessionDisplayTitle } from "@/lib/session-title/session-display-title";
  */
 export function ForkBoundary({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   const openSession = useOpenSession();
-  const fork = useAuiState((state) => readRuntimeTransportState(state.thread.state)?.fork);
+  const fork = useAuiState((state) => readRuntimeTransportState(state.thread.state)?.lineage.fork);
   if (!fork) return null;
   const title = sessionDisplayTitle(fork.sourceTitle);
   return (

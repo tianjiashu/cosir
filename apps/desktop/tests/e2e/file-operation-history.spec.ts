@@ -10,7 +10,7 @@ test("一次调用中的同路径操作在汇总与过程详情中都逐条保�
   page.on("console", message => { if (/same key|unique.*key/i.test(message.text())) keyErrors.push(message.text()); });
   await seedState(request, 49, transportState({
     messages: [userMessage("u", 1), assistantMessage("a", 1, [toolCallPart("changes", "apply_patch", {
-      status: "completed", display_data: { kind: "file-changes", changes: [
+      status: "completed", displayData: { kind: "file-changes", changes: [
         { path: "a.ts", status: "modified", insertions: 1, deletions: 1, patch: "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-a\n+b\n" },
         { path: "a.ts", status: "modified", insertions: 1, deletions: 1, patch: "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-b\n+c\n" },
       ] },

@@ -21,7 +21,7 @@ const QUEUE_KEY = process.platform === "darwin" ? "Meta+Enter" : "Control+Enter"
 // 活动 Run 冻结的发起配置：运行中发送沿用它，而不是 composer 里的选择。
 const RUN_LAUNCH = { modelConfigId: "demo/demo-model", reasoningEffort: null };
 
-function activeState(queued: TransportState["queued_messages"] = []): TransportState {
+function activeState(queued: TransportState["queuedMessages"] = []): TransportState {
   return {
     title: "测试对话",
     messages: [
@@ -34,8 +34,8 @@ function activeState(queued: TransportState["queued_messages"] = []): TransportS
       turn: 1, resumable: false, status: "suspended", endReason: null, error: null, usage: null,
       contextWindowTotal: null, launch: RUN_LAUNCH, startedAt: "2026-10-27T00:00:00.000Z",
     },
-    queued_messages: queued,
-    terminal_sessions: [], background_tasks: [], foreground_waits: [], terminal_approvals: [], deliverables: [], started_sessions: [], terminal_permission_mode: "request_approval" as const,
+    queuedMessages: queued,
+    deliverables: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
   };
 }
 

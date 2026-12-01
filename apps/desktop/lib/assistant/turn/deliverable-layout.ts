@@ -14,7 +14,7 @@ export type DeliverablesBatch = { kind: "deliverables"; index: number; part: Tra
 export const CAPSULES_PER_ROW = 3;
 
 /** 这批交付的说明（后端已去空白、空串为 null）；不是交付卡的展示数据时为 null。 */
-export function deliverablesNote(data: TransportToolCallPart["display_data"]): string | null {
+export function deliverablesNote(data: TransportToolCallPart["displayData"]): string | null {
   return data?.kind === "deliverables" && typeof data.note === "string" ? data.note : null;
 }
 
@@ -29,7 +29,7 @@ export function collectDeliverableBatches(calls: ReadonlyArray<{ index: number; 
   return calls.flatMap(({ index, part }) => {
     const items = (part.deliverables ?? []).filter((deliverable) => latest.get(deliverable.key) === part.toolCallId)
       .map((deliverable) => ({ deliverable, toolCallId: part.toolCallId }));
-    return items.length ? [{ kind: "deliverables" as const, index, part, note: deliverablesNote(part.display_data), items }] : [];
+    return items.length ? [{ kind: "deliverables" as const, index, part, note: deliverablesNote(part.displayData), items }] : [];
   });
 }
 

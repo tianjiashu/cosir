@@ -13,7 +13,7 @@ export function CurrentActivity({ cancelling }: { cancelling: boolean }) {
     if (!state || (last?.role === "assistant" && last.turn === state.activity?.turn)) return null;
     return state;
   });
-  const result = state && unownedActivity(state.activity, state.background_tasks);
+  const result = state && unownedActivity(state.activity, state.background.tasks);
   const feedback = result && cancelling ? STOPPING_FEEDBACK : result;
   return feedback && <div className={cn(CURRENT_ACTIVITY_SLOT, "gap-1.5 px-2 pb-6")}><ActivityStatus feedback={feedback} /><CallElapsed startedAt={feedback.since} /></div>;
 }

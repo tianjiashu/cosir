@@ -5,7 +5,7 @@ import { activity, assistantMessage, outcome, toolCallPart, transportState, user
 test("耗时只刷新标题；正文增量不重绘未变工具，工具终态仍立即更新", async ({ page, request }) => {
   await request.post(`${API_ORIGIN}/__test__/reset`);
   await request.post(`${API_ORIGIN}/__test__/seed-session`, { data: { sessionId: 42, title: "渲染隔离" } });
-  const call = toolCallPart("read", "read_file", { status: "running", display_data: { kind: "read-file-meta", file_size: 12, line_range: { start: 1, end: 2 } } });
+  const call = toolCallPart("read", "read_file", { status: "running", displayData: { kind: "read-file-meta", file_size: 12, line_range: { start: 1, end: 2 } } });
   const state = transportState({
     messages: [userMessage("u", 1), assistantMessage("a", 1, [call, { type: "text", text: "正在解释", status: "running" }])],
     activity: activity(1, "running", { startedAt: new Date(Date.now() - 5000).toISOString() }),

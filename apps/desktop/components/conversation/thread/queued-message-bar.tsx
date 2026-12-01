@@ -17,7 +17,7 @@ type QueuedMessageBarProps = {
  * 另加说明。插话（默认发送）不在这里，
  * 它们是对话流末尾的用户气泡，操作两处共用（见 `QueuedMessageActions`）。
  *
- * 条目仍是 assistant-ui 线程里的消息（frame store 把 `queued_messages` 与正在提交的命令接在已并入消息之后），
+ * 条目仍是 assistant-ui 线程里的消息（frame store 把 `queuedMessages` 与正在提交的命令接在已并入消息之后），
  * 按 id 在消息作用域里渲染，正文与胶囊沿用消息行的展示；哪些在这里只由 `queueBarMessageIdsKey` 判定。
  */
 export const QueuedMessageBar: FC<QueuedMessageBarProps> = memo(function QueuedMessageBar({ components }) {

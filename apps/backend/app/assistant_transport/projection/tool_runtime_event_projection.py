@@ -62,9 +62,9 @@ def _plan_terminal_started(
 ) -> Sequence[ConversationStateMutation]:
     """建立卡片的初始展示数据；part 已有展示（重复投递）时不覆盖。"""
 
-    if part.get("display_data") is not None:
+    if part.get("displayData") is not None:
         return []
-    return [ConversationStateMutation("set", (*base, "display_data"), dict(data.display_data))]
+    return [ConversationStateMutation("set", (*base, "displayData"), dict(data.display_data))]
 
 
 def _plan_terminal_output(
@@ -80,11 +80,11 @@ def _plan_terminal_output(
     数据同源（``trim_output_window``）；终态展示数据到达后整体覆盖实时预览。
     """
 
-    previous_seq = part.get("terminal_output_seq")
+    previous_seq = part.get("terminalOutputSeq")
     if isinstance(previous_seq, int) and previous_seq >= event.seq:
         return []
 
-    display_data = part.get("display_data")
+    display_data = part.get("displayData")
     if display_data is None or display_data.get("kind") != "terminal-result":
         log.warning(
             "terminal_output_display_missing",
@@ -106,17 +106,17 @@ def _plan_terminal_output(
     mutations: list[ConversationStateMutation]
     if isinstance(current_output, str) and dropped == 0:
         mutations = [
-            ConversationStateMutation("append-text", (*base, "display_data", "output"), data.text)
+            ConversationStateMutation("append-text", (*base, "displayData", "output"), data.text)
         ]
     else:
-        mutations = [ConversationStateMutation("set", (*base, "display_data", "output"), kept)]
+        mutations = [ConversationStateMutation("set", (*base, "displayData", "output"), kept)]
         if dropped > 0:
             previous = display_data.get("output_omitted_lines")
             omitted = (previous if isinstance(previous, int) else 0) + dropped
             mutations.append(
                 ConversationStateMutation(
-                    "set", (*base, "display_data", "output_omitted_lines"), omitted
+                    "set", (*base, "displayData", "output_omitted_lines"), omitted
                 )
             )
-    mutations.append(ConversationStateMutation("set", (*base, "terminal_output_seq"), event.seq))
+    mutations.append(ConversationStateMutation("set", (*base, "terminalOutputSeq"), event.seq))
     return mutations

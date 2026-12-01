@@ -1043,8 +1043,8 @@ def test_completed_terminal_event_uses_authoritative_output() -> None:
         )
 
     streamed_part = _part(owner, 9, "call-t")
-    assert streamed_part["display_data"]["output"] == streamed
-    assert streamed_part["terminal_output_seq"] == last_seq
+    assert streamed_part["displayData"]["output"] == streamed
+    assert streamed_part["terminalOutputSeq"] == last_seq
     assert last_seq >= 2, "本用例需覆盖多 chunk 场景"
 
     # 最终完整 output 是权威事实，模型上下文预算不应参与这里的展示载荷。
@@ -1067,10 +1067,10 @@ def test_completed_terminal_event_uses_authoritative_output() -> None:
 
     part = _part(owner, 9, "call-t")
     assert part["status"] == "completed"
-    assert part["display_data"]["output"] == "authoritative final output"
-    assert part["terminal_output_seq"] == last_seq, "终态投影不得改写终端输出序号"
+    assert part["displayData"]["output"] == "authoritative final output"
+    assert part["terminalOutputSeq"] == last_seq, "终态投影不得改写终端输出序号"
     # 终态事件自带的 exit_code 仍应保留（展示事实合并）。
-    assert part["display_data"]["exit_code"] == 0
+    assert part["displayData"]["exit_code"] == 0
 
 
 # ---------------------------------------------------------------------------
@@ -1243,7 +1243,7 @@ def test_real_storage_backed_terminal_event_updates_snapshot(
 
     part = _part_from_state(get_conversation_state_service().get_state(session_id), 5, "call-r")
     assert part["status"] == "completed"
-    assert part["display_data"] == {"kind": "read-file-meta"}
+    assert part["displayData"] == {"kind": "read-file-meta"}
     session_runtime_spaces.close()
 
 

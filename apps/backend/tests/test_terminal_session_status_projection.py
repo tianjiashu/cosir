@@ -1,4 +1,4 @@
-"""snapshot ``terminal_sessions`` 的契约校验与投影：重建整表填入、变化通知推送 set mutation。
+"""snapshot ``terminal.sessions`` 的契约校验与投影：重建整表填入、变化通知推送 set mutation。
 
 终端会话是进程内事实：重建与刷新只读 ``TerminalSessionService.session_runtimes`` 各会话的 ``snapshot()``，不回写
 工具卡片，也不为未物化 / 已删除的 Session 物化 space。
@@ -115,13 +115,13 @@ def session_id(tmp_path) -> int:
 
 def test_empty_snapshot_carries_required_terminal_sessions() -> None:
     state = empty_snapshot()
-    assert state["terminal_sessions"] == []
+    assert state["terminal"]["sessions"] == []
     validate_snapshot(state)
 
 
-def test_snapshot_without_terminal_sessions_is_rejected() -> None:
+def test_snapshot_without_terminal_group_is_rejected() -> None:
     state: dict[str, Any] = dict(empty_snapshot())
-    del state["terminal_sessions"]
+    del state["terminal"]["sessions"]
     with pytest.raises(ValueError):
         validate_snapshot(state)  # type: ignore[arg-type]
 
@@ -142,14 +142,14 @@ def test_snapshot_without_terminal_sessions_is_rejected() -> None:
 )
 def test_invalid_terminal_session_entries_are_rejected(entry: dict[str, Any]) -> None:
     state = empty_snapshot()
-    state["terminal_sessions"] = [entry]  # type: ignore[list-item]
+    state["terminal"]["sessions"] = [entry]  # type: ignore[list-item]
     with pytest.raises(ValueError):
         validate_snapshot(state)
 
 
 def test_valid_entries_including_exit_pass() -> None:
     state = empty_snapshot()
-    state["terminal_sessions"] = [  # type: ignore[list-item]
+    state["terminal"]["sessions"] = [  # type: ignore[list-item]
         _entry("a"),
         _entry("b", status="exited", endReason="shell_exited", exitCode=0, integration="off"),
     ]
@@ -158,7 +158,7 @@ def test_valid_entries_including_exit_pass() -> None:
 
 def test_duplicate_session_ids_are_rejected() -> None:
     state = empty_snapshot()
-    state["terminal_sessions"] = [_entry("a"), _entry("a")]  # type: ignore[list-item]
+    state["terminal"]["sessions"] = [_entry("a"), _entry("a")]  # type: ignore[list-item]
     with pytest.raises(ValueError):
         validate_snapshot(state)
 
@@ -171,7 +171,7 @@ def test_rebuild_fills_terminal_sessions_from_service(
 ) -> None:
     terminals.sessions[session_id] = [_entry()]
     state = ConversationStateService().get_state(session_id)
-    assert state["terminal_sessions"] == [_entry()]
+    assert state["terminal"]["sessions"] == [_entry()]
 
 
 def test_refresh_publishes_set_mutation_only_on_change(
@@ -187,9 +187,9 @@ def test_refresh_publishes_set_mutation_only_on_change(
     frame = published[0]
     assert frame.kind == "mutation"
     assert [(m.kind, m.path, m.value) for m in frame.mutations] == [
-        ("set", ("terminal_sessions",), [_entry()])
+        ("set", ("terminal", "sessions"), [_entry()])
     ]
-    assert service.get_state(session_id)["terminal_sessions"] == [_entry()]
+    assert service.get_state(session_id)["terminal"]["sessions"] == [_entry()]
 
     service.refresh_terminal_sessions(session_id)
     assert len(published) == 1, "列表未变化不应再发 mutation"
@@ -197,7 +197,7 @@ def test_refresh_publishes_set_mutation_only_on_change(
     terminals.sessions[session_id] = [_entry(status="exited", exitCode=0, endReason="shell_exited")]
     service.refresh_terminal_sessions(session_id)
     assert len(published) == 2
-    assert service.get_state(session_id)["terminal_sessions"][0]["status"] == "exited"
+    assert service.get_state(session_id)["terminal"]["sessions"][0]["status"] == "exited"
 
 
 def test_refresh_skips_unmaterialized_session_without_creating_space(

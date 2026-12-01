@@ -13,7 +13,7 @@ import { terminalSessionView } from "./call-views/terminal-session-view";
 import { userQuestionView } from "./call-views/user-question-view";
 
 /**
- * `display_data.kind` → 调用行视图。这是前端唯一的工具展示路由：只按 kind，不按工具名、不按静态展示声明。
+ * `displayData.kind` → 调用行视图。这是前端唯一的工具展示路由：只按 kind，不按工具名、不按静态展示声明。
  * 新增一种工具展示只需在这里登记一个 kind。
  * 配置草稿仍在产物区成卡。
  */
@@ -37,7 +37,7 @@ export const CALL_VIEWS: Readonly<Record<string, CallView>> = {
 
 /** 按 kind 解析一次；未知 kind 或无效载荷退化纯行，不猜工具名。在看板上的调用在这里收成一行，新视图无需自己判断。 */
 export function resolveCallView(context: CallViewContext): CallPresentation | null {
-  const data = asRecord(context.artifact.display_data);
+  const data = asRecord(context.artifact.displayData);
   if (typeof data.kind !== "string" || !Object.hasOwn(CALL_VIEWS, data.kind)) return null;
   const view = CALL_VIEWS[data.kind]?.(data, context) ?? null;
   return view && detailsLiveOnBoard(context) ? { ...view, detail: undefined, actions: undefined, overlay: undefined, awaiting: undefined } : view;

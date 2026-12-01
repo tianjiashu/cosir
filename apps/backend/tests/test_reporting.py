@@ -434,7 +434,7 @@ async def test_the_parent_board_carries_the_childs_running_command_until_it_ends
     child_id = _child_id(derived.parent.id)
 
     def child_entry():
-        board = state_service.get_state(derived.parent.id)["background_tasks"]
+        board = state_service.get_state(derived.parent.id)["background"]["tasks"]
         [entry] = [item for item in board if item["kind"] == "session"]
         return entry
 

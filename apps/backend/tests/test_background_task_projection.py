@@ -10,7 +10,7 @@ import pytest
 from app.assistant_transport.service.conversation_state_service import (
     ConversationStateService,
 )
-from app.assistant_transport.state.conversation_state_background_task import (
+from app.assistant_transport.state.conversation_state_background import (
     project_background_tasks,
     project_subtasks,
     validate_background_tasks,
@@ -120,7 +120,7 @@ def _delegation(call_id: str, child_id: int | None, title: str = "侧线审查�
         "status": "completed" if child_id is not None else "failed",
     }
     if child_id is not None:
-        part["display_data"] = {"kind": "delegation-result", "title": title, "child_session_id": child_id}
+        part["displayData"] = {"kind": "delegation-result", "title": title, "child_session_id": child_id}
     return part
 
 
@@ -245,7 +245,7 @@ def test_hot_projection_matches_cold_rebuild_through_cancellation(
         )
     )
     service = ConversationStateService()
-    assert service.get_state(session.id)["background_tasks"] == []
+    assert service.get_state(session.id)["background"]["tasks"] == []
     work = command_results.register(
         "call-bg",
         session_id=session.id,
@@ -254,7 +254,7 @@ def test_hot_projection_matches_cold_rebuild_through_cancellation(
         job=FakeCommandJob(),
     )
     service.refresh_background_results(session.id)
-    assert [entry["status"] for entry in service.get_state(session.id)["background_tasks"]] == [
+    assert [entry["status"] for entry in service.get_state(session.id)["background"]["tasks"]] == [
         "running"
     ]
     crud.create(
@@ -276,14 +276,14 @@ def test_hot_projection_matches_cold_rebuild_through_cancellation(
             result=ToolMessageMetadata(status="pending", background=work),
         )
     )
-    hot = service.get_state(session.id)["background_tasks"]
+    hot = service.get_state(session.id)["background"]["tasks"]
     assert hot[0]["status"] == "running"
     service.republish_from_canonical(session.id)
-    assert hot == service.get_state(session.id)["background_tasks"]
+    assert hot == service.get_state(session.id)["background"]["tasks"]
 
     command_results.withdraw_calls(session.id, ["call-bg"])
     service.refresh_background_results(session.id)
-    assert service.get_state(session.id)["background_tasks"][0]["status"] == "settling"
+    assert service.get_state(session.id)["background"]["tasks"][0]["status"] == "settling"
     monkeypatch.setattr(
         depends.get_conversation_event_projector(),
         "process",
@@ -292,10 +292,10 @@ def test_hot_projection_matches_cold_rebuild_through_cancellation(
     assert cancel_placeholders(session.id, ["call-bg"], "cancelled") == {
         session.id: frozenset({"call-bg"})
     }
-    hot = service.get_state(session.id)["background_tasks"]
+    hot = service.get_state(session.id)["background"]["tasks"]
     assert hot[0]["status"] == "cancelled" and hot[0]["endedAt"] is not None
     service.republish_from_canonical(session.id)
-    assert hot == service.get_state(session.id)["background_tasks"]
+    assert hot == service.get_state(session.id)["background"]["tasks"]
 
 
 # 目的：看板由工具 part 派生，任何工具状态事件之后都要重算；潜在缺陷：只在事件带后台记录时才重算，
@@ -339,10 +339,10 @@ def test_status_event_without_background_still_updates_the_board(tmp_path, isola
         )
     )
     service = ConversationStateService()
-    assert service.get_state(session.id)["background_tasks"][0]["status"] == "running"
+    assert service.get_state(session.id)["background"]["tasks"][0]["status"] == "running"
     command_results.withdraw_calls(session.id, ["call-bg"])
     service.refresh_background_results(session.id)
-    assert service.get_state(session.id)["background_tasks"][0]["status"] == "settling"
+    assert service.get_state(session.id)["background"]["tasks"][0]["status"] == "settling"
 
     service.apply_planned(
         ToolCallStatusChangedEvent(
@@ -353,7 +353,7 @@ def test_status_event_without_background_still_updates_the_board(tmp_path, isola
         )
     )
 
-    assert service.get_state(session.id)["background_tasks"][0]["status"] == "cancelled"
+    assert service.get_state(session.id)["background"]["tasks"][0]["status"] == "cancelled"
 
 
 def test_withdrawn_rounds_are_not_listed(tmp_path, isolated_storage):
@@ -418,5 +418,5 @@ def test_withdrawn_rounds_are_not_listed(tmp_path, isolated_storage):
             message={"role": "tool", "tool_call_id": "gone", "content": "placeholder"},
         )
     )
-    entries = ConversationStateService().get_state(session.id)["background_tasks"]
+    entries = ConversationStateService().get_state(session.id)["background"]["tasks"]
     assert [entry["toolCallId"] for entry in entries] == ["kept"]

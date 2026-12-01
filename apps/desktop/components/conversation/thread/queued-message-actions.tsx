@@ -18,18 +18,18 @@ const QUEUED_COMMAND_FAILURE: Record<QueuedCommand, string> = {
 };
 
 /**
- * 还没并入的用户输入（snapshot 的 `queued_messages`）的操作：立即发送 / 编辑 / 删除。排队条的一行与对话流
+ * 还没并入的用户输入（snapshot 的 `queuedMessages`）的操作：立即发送 / 编辑 / 删除。排队条的一行与对话流
  * 末尾的插话气泡共用这一套——两者是同一种消息，只是摆放不同；停止或失败后留下的插话也因此能改能删。
  *
  * 立即发送 = 让它现在就被处理（后端一条命令，见 `sendQueuedSessionMessageNow`：排队的改为插话，并停下当前执行
  * 中的工具调用；Run 已结束时开新 Run）；模型已从配置删除时后端拒绝，提示随错误给出。编辑 = 删除这一条 + 把
- * 正文与附件放回输入框（`moveMessageToComposer`）。命令只投递，结果以 snapshot 的 `queued_messages` 为准；
+ * 正文与附件放回输入框（`moveMessageToComposer`）。命令只投递，结果以 snapshot 的 `queuedMessages` 为准；
  * 消息恰好已被并入时后端 409，消费投影随即把它移出。正在提交、还没有后端身份的消息三个操作都不可用。
  */
 export const QueuedMessageActions: FC<{ sessionId: number }> = ({ sessionId }) => {
   const message = useAuiState((state) => state.message);
   const messageId = message.id;
-  const canonical = useAuiState((state) => readRuntimeTransportState(state.thread.state)?.queued_messages
+  const canonical = useAuiState((state) => readRuntimeTransportState(state.thread.state)?.queuedMessages
     ?.find((item) => item.id === messageId));
   const [busy, setBusy] = useState<QueuedCommand | null>(null);
 

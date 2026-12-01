@@ -54,8 +54,8 @@ describe("activity group", () => {
 describe("activity row outputs", () => {
   const asset = (c: string) => c.repeat(64);
   const parts: TransportMessagePart[] = [
-    toolCallPart("e", "edit_file", { status: "completed", display_data: { kind: "file-changes", changes: [{ path: "a.ts", status: "modified", patch: null, insertions: 12, deletions: 3 }] } }),
-    ...["a", "b", "c", "d", "e"].map((c) => toolCallPart(`r-${c}`, "read_file", { status: "completed", display_data: { kind: "image-read", path: `${c}.png`, asset_id: asset(c), width: 1, height: 1 } })),
+    toolCallPart("e", "edit_file", { status: "completed", displayData: { kind: "file-changes", changes: [{ path: "a.ts", status: "modified", patch: null, insertions: 12, deletions: 3 }] } }),
+    ...["a", "b", "c", "d", "e"].map((c) => toolCallPart(`r-${c}`, "read_file", { status: "completed", displayData: { kind: "image-read", path: `${c}.png`, asset_id: asset(c), width: 1, height: 1 } })),
   ];
   it("shows the summed diff in the head and the latest three images beside it", () => {
     const group = projectTurn(parts, "settled").blocks[0];

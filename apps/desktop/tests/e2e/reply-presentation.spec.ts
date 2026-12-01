@@ -35,7 +35,7 @@ const OFFER: TransportMessagePart = {
   type: "tool-call", toolCallId: "call-offer", toolName: "offer_next_step", presentation: "quiet",
   args: { ask: "要把同样的修复应用到移动端吗？", replies: ["好，应用", "先不用"] },
   status: "completed", error: null, awaitingUser: false,
-  display_data: { kind: "next-step", ask: "要把同样的修复应用到移动端吗？", replies: ["好，应用", "先不用"], recap: "桌面端的修复已合入，测试通过；移动端还没改。" },
+  displayData: { kind: "next-step", ask: "要把同样的修复应用到移动端吗？", replies: ["好，应用", "先不用"], recap: "桌面端的修复已合入，测试通过；移动端还没改。" },
 };
 
 function deliveredState(): TransportState {
@@ -355,11 +355,11 @@ test("侧栏「产出」卡列出整个会话的交付物：去重、最近在�
 /** 一次交付：调用带这批的说明（展示数据 `note`），回合里还有一段过程。 */
 const presentCall = (id: string, deliverables: TransportDeliverable[], note: string | null): TransportMessagePart => ({
   ...(FILES as Extract<TransportMessagePart, { type: "tool-call" }>), toolCallId: id,
-  args: { items: deliverables.map((item) => ({ target: item.key })), note }, display_data: { kind: "deliverables", note }, deliverables,
+  args: { items: deliverables.map((item) => ({ target: item.key })), note }, displayData: { kind: "deliverables", note }, deliverables,
 });
 const READ: TransportMessagePart = {
   type: "tool-call", toolCallId: "call-read", toolName: "read_file", presentation: "activity", args: { path: "docs/report.md" },
-  status: "completed", error: null, awaitingUser: false, display_data: null,
+  status: "completed", error: null, awaitingUser: false, displayData: null,
 };
 const slots = (page: Page) => page.locator('[data-role="assistant"] [data-slot="turn"] > div:not([hidden])').evaluateAll((nodes) =>
   nodes.map((node) => node.getAttribute("data-slot") ?? "").filter((slot) => ["prose-part", "deliverables-part", "process-part"].includes(slot)));

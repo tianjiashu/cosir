@@ -55,7 +55,7 @@ const ROW_HOVER_TEXT = "group-hover/row:text-foreground";
  * 等你操作、实体异常（视图的 `status`）的优先级出现在元信息。
  *
  * 等你操作时例外：视图给了等待卡片（`CallPresentation.awaiting`，如提问）就原地画成卡片，决定之后变回这一行。
- * 元信息与展开体由 kind 视图注册表按 `display_data.kind` 给出（没有 kind 时只有标题与状态）；已有结构化部分
+ * 元信息与展开体由 kind 视图注册表按 `displayData.kind` 给出（没有 kind 时只有标题与状态）；已有结构化部分
  * 结果仍可展开。在看板上的工作没有详情与操作，整行是进工作台看板的按钮（子 Agent 进它的子会话视图，命令定位并展开）。
  * 可展开时整行是折叠按钮，视图给的行尾动作渲染在按钮之外（避免按钮嵌套），悬停范围因此放在外层；开合记在
  * disclosure store，虚拟列表卸载再挂载不丢，时间线详情默认折叠，显式开合跨状态保留。
@@ -95,7 +95,7 @@ function CallRowContent({ sessionId, toolCallId, toolName, args, artifact, inter
   const { title, target, targetIsPath } = toolHeading(toolName, args);
   const feedback = projectCallStatus(status, artifact.awaitingUser, artifact.background, workStatus);
   const kindMeta = resolved?.meta;
-  const signal = failed || cancelled ? null : toolResultSignal(artifact.display_data);
+  const signal = failed || cancelled ? null : toolResultSignal(artifact.displayData);
   const stateMeta: ReactNode = failed
     ? <span className="text-destructive">{artifact.error ?? "执行失败"}</span>
     : cancelled

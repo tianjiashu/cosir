@@ -4,6 +4,7 @@ const http = vi.hoisted(() => ({ base: "http://127.0.0.1:1", requestJson: vi.fn(
 vi.mock("@/lib/http/client", () => ({ getApiBaseUrl: () => http.base, requestJson: http.requestJson }));
 
 import { parseTransportState, TransportSnapshotValidationError } from "@/lib/assistant/transport/snapshot-validation";
+import type { TransportTerminal } from "@/lib/assistant/contract";
 import { transportState } from "./transport-fixtures";
 
 const approval = (id: string) => ({ id, originSessionId: 2, originTitle: "子 Agent", toolCallId: `call-${id}`, command: "npm i", shell: "sh", cwd: "/w", intent: "装依赖" });
@@ -32,10 +33,11 @@ describe("sandbox capability", () => {
 
 describe("terminal permission snapshot", () => {
   it("requires the session-level mode and rejects duplicate approval ids", () => {
-    expect(parseTransportState(transportState({ terminal_permission_mode: "full_access" })).terminal_permission_mode).toBe("full_access");
-    const { terminal_permission_mode: _omitted, ...missing } = transportState();
+    expect(parseTransportState(transportState({ terminal: { permissionMode: "full_access" } })).terminal.permissionMode).toBe("full_access");
+    const missing = transportState();
+    delete (missing.terminal as Partial<TransportTerminal>).permissionMode;
     expect(() => parseTransportState(missing)).toThrow(TransportSnapshotValidationError);
-    expect(() => parseTransportState(transportState({ terminal_approvals: [approval("a"), approval("a")] }))).toThrow(TransportSnapshotValidationError);
-    expect(parseTransportState(transportState({ terminal_approvals: [approval("a"), approval("b")] })).terminal_approvals).toHaveLength(2);
+    expect(() => parseTransportState(transportState({ terminal: { approvals: [approval("a"), approval("a")] } }))).toThrow(TransportSnapshotValidationError);
+    expect(parseTransportState(transportState({ terminal: { approvals: [approval("a"), approval("b")] } })).terminal.approvals).toHaveLength(2);
   });
 });

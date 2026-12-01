@@ -100,7 +100,7 @@ for (const delivery of ["direct", "send-now", "child"] as const) {
       }
       await expect(card).toBeVisible({ timeout: 30_000 });
       const before = await attachFirstFrame(base, session);
-      const oldRequest = before.terminal_approvals[0];
+      const oldRequest = before.terminal.approvals[0];
       expect(fs.existsSync(path.join(outside, delivery === "child" ? "child-old.txt" : "old.txt"))).toBe(false);
       if (delivery === "child") expect(oldRequest.originSessionId).not.toBe(session);
       await card.screenshot({ path: path.join(home, `approval-${delivery}-before.png`) });
@@ -116,9 +116,9 @@ for (const delivery of ["direct", "send-now", "child"] as const) {
         path.join(workspacePath, "remainder.txt"), path.join(workspacePath, "child-remainder.txt")]) expect(fs.existsSync(file)).toBe(false);
       const after = await attachFirstFrame(base, session);
       expect(after.activity?.startedAt).toBe(before.activity?.startedAt);
-      expect(after.terminal_permission_mode).toBe("request_approval");
-      expect(after.terminal_approvals).toEqual([]);
-      expect(after.queued_messages ?? []).toEqual([]);
+      expect(after.terminal.permissionMode).toBe("request_approval");
+      expect(after.terminal.approvals).toEqual([]);
+      expect(after.queuedMessages).toEqual([]);
       if (delivery !== "child") {
         expect(closedOldCalls).toHaveLength(delivery === "send-now" ? 4 : 3);
         for (const message of closedOldCalls.filter((m) => m.tool_call_id !== "old-queue-gate")) expect(String(message.content)).toContain("cancelled:");

@@ -209,7 +209,7 @@ def test_p2_terminal_result_prefers_final_output() -> None:
     """
 
     state, projector = _seed_tool_part()
-    assert _tool_part(state)["display_data"] == {
+    assert _tool_part(state)["displayData"] == {
         "kind": "terminal-result",
         "command": "make",
         "workdir": "/w",
@@ -229,8 +229,8 @@ def test_p2_terminal_result_prefers_final_output() -> None:
     )
 
     part = _tool_part(state)
-    assert part["display_data"]["output"] == "", f"实际={part['display_data']}"
-    assert part["display_data"]["exit_code"] == 0
+    assert part["displayData"]["output"] == "", f"实际={part['displayData']}"
+    assert part["displayData"]["exit_code"] == 0
 
 
 def test_p2_empty_display_data_keeps_streamed_terminal_output() -> None:
@@ -238,7 +238,7 @@ def test_p2_empty_display_data_keeps_streamed_terminal_output() -> None:
     终端输出保留，终态只叠加自带字段。"""
 
     state, projector = _seed_tool_part()
-    assert _tool_part(state)["display_data"]["output"] == "streamed"
+    assert _tool_part(state)["displayData"]["output"] == "streamed"
 
     projector.process(
         ToolCallStatusChangedEvent(
@@ -251,7 +251,7 @@ def test_p2_empty_display_data_keeps_streamed_terminal_output() -> None:
 
     part = _tool_part(state)
     assert part["status"] == "cancelled"
-    assert part["display_data"]["output"] == "streamed"
+    assert part["displayData"]["output"] == "streamed"
 
 
 def test_p2_explicit_kind_display_replaces_streamed_terminal_output() -> None:
@@ -272,11 +272,11 @@ def test_p2_explicit_kind_display_replaces_streamed_terminal_output() -> None:
     )
 
     part = _tool_part(state)
-    assert part["display_data"] == {
+    assert part["displayData"] == {
         "kind": "terminal-session",
         "status_hint": "执行失败",
-    }, f"实际={part['display_data']}"
-    assert "output" not in part["display_data"]
+    }, f"实际={part['displayData']}"
+    assert "output" not in part["displayData"]
 
 
 # ============================================================================

@@ -491,6 +491,6 @@ def test_t4_delegation_display_data_backfills_child_locators(
 
     part = pair_tool_parts(rows, {})["delegate-1"]
 
-    assert part["display_data"]["child_session_id"] == 22
+    assert part["displayData"]["child_session_id"] == 22
     assert "child_session_id" not in part
-    assert part["display_data"]["role"] == "workspace-reviewer"
+    assert part["displayData"]["role"] == "workspace-reviewer"

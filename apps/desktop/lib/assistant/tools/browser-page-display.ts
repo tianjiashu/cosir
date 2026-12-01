@@ -9,7 +9,7 @@ export type BrowserActStep = {
   hint?: string;
 };
 
-/** `display_data.kind = "browser-page"` 的载荷（后端 `app/tools/display/browser_display.py`）。 */
+/** `displayData.kind = "browser-page"` 的载荷（后端 `app/tools/display/browser_display.py`）。 */
 export type BrowserPageDisplay = {
   tabId: string;
   url: string;

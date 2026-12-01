@@ -20,12 +20,12 @@ const MODE_TITLES: Record<TerminalPermissionMode, string> = {
 };
 
 /**
- * 会话的终端权限：事实在后端会话上（snapshot `terminal_permission_mode`），运行中也可切换，Agent 的下一条命令
+ * 会话的终端权限：事实在后端会话上（snapshot `terminal.permissionMode`），运行中也可切换，Agent 的下一条命令
  * 生效。安全设置要让人看得懂，所以是带说明的菜单而不是原生下拉；完全访问权限时触发按钮用警示色。
  * 本机确定不支持沙箱时「请求批准」不可选（后端同样拒绝），说明里写原因。
  */
 export function TerminalPermissionSelector({ sessionId }: { sessionId: number }) {
-  const mode = useAuiState((s) => readRuntimeTransportState(s.thread.state)?.terminal_permission_mode ?? null);
+  const mode = useAuiState((s) => readRuntimeTransportState(s.thread.state)?.terminal.permissionMode ?? null);
   const { capability, error: probeError } = useSandboxCapability();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);

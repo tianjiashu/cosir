@@ -12,7 +12,7 @@ import { useWorkbenchActions } from "@/lib/workbench/workbench-context";
 
 /**
  * 「后台任务」卡（会话侧栏）：这个 Session 交出去的工作——后台命令与直接派生的子 Agent 同列（对齐 Claude Code
- * 的 Background tasks）。条目读 snapshot `background_tasks`，子 Agent 的状态合自会话状态推送（`useBoardItems`）。
+ * 的 Background tasks）。条目读 snapshot `background.tasks`，子 Agent 的状态合自会话状态推送（`useBoardItems`）。
  * 卡片只做摘要与入口：详情在工作台的「后台任务」标签，点行、点已结束、点标题行的打开都进标签（点行定位到那一条）。
  * 这个 Session 交出去过工作（含已结束的）才算有内容，所以一个 Session 里它只出现一次、不来回闪；没有时卡片
  * 不渲染。折叠、拖拽由侧栏的卡片外壳负责，这里只给内容判定、摘要与正文。

@@ -29,11 +29,11 @@ const ESCALATION_DETAIL = "这条命令将升级运行：可联网（含 localho
 const REVEAL_ON_COMMAND_HOVER = "opacity-0 group-hover/approval-command:opacity-100 group-has-[:focus-visible]/approval-command:opacity-100 [@media(hover:none)]:opacity-100";
 
 /**
- * 页面上等用户决定的终端批准（snapshot 顶层 `terminal_approvals`），画在对话底部：批准是进程内状态，
+ * 页面上等用户决定的终端批准（snapshot `terminal.approvals`），画在对话底部：批准是进程内状态，
  * 可能来自子 Agent 的会话，没有调用位置可依附。卡片只在 snapshot 里有这条请求时渲染，决定后随推送消失。
  */
 export function TerminalApprovalCards({ sessionId }: { sessionId: number }) {
-  const requests = useAuiState((s) => readRuntimeTransportState(s.thread.state)?.terminal_approvals ?? EMPTY_APPROVALS);
+  const requests = useAuiState((s) => readRuntimeTransportState(s.thread.state)?.terminal.approvals ?? EMPTY_APPROVALS);
   return <div className="space-y-3">{requests.map((request) => <TerminalApprovalCard key={request.id} sessionId={sessionId} request={request} />)}</div>;
 }
 

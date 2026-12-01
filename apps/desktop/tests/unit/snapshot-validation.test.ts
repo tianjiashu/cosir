@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { parseHistoryPage, parseTransportState, TransportSnapshotValidationError } from "@/lib/assistant/transport/snapshot-validation";
-import type { TransportMessagePart } from "@/lib/assistant/contract";
+import type { TransportLineage, TransportMessagePart, TransportTerminal } from "@/lib/assistant/contract";
 import {
   activity,
   agentMessage, agentMessagePart,
@@ -43,7 +43,7 @@ describe("Transport snapshot validation", () => {
     const snapshot = transportState({
       messages: [userMessage("1", 1), assistantMessage("assistant-1", 1, undefined, outcome("completed"))],
       activity: activity(1, "completed", { endReason: "end", contextWindowTotal: 128_000 }),
-      queued_messages: [queuedMessage("2")],
+      queuedMessages: [queuedMessage("2")],
     });
     expect(parseTransportState(snapshot)).toBe(snapshot);
   });
@@ -59,32 +59,32 @@ describe("Transport snapshot validation", () => {
     expect(() => parseTransportState({ ...transportState(), [field]: [] })).toThrow(TransportSnapshotValidationError);
   });
 
-  it("terminal_sessions 是必填数组，条目按固定字段校验", () => {
-    const withoutSessions: Record<string, unknown> = { ...transportState() };
-    delete withoutSessions.terminal_sessions;
+  it("terminal.sessions 是必填数组，条目按固定字段校验", () => {
+    const withoutSessions = transportState();
+    delete (withoutSessions.terminal as Partial<TransportTerminal>).sessions;
     expect(() => parseTransportState(withoutSessions)).toThrow(TransportSnapshotValidationError);
 
     const snapshot = transportState({
-      terminal_sessions: [
+      terminal: { sessions: [
         terminalSession("t1"),
         terminalSession("t2", { status: "exited", exitCode: 0, endReason: "shell_exited", integration: "unavailable" }),
-      ],
+      ] },
     });
     expect(parseTransportState(snapshot)).toBe(snapshot);
   });
 
   it("拒绝重复会话、未知状态与多余字段", () => {
-    expect(() => parseTransportState(transportState({ terminal_sessions: [terminalSession("t1"), terminalSession("t1")] })))
-      .toThrow(/terminal_sessions\[1\]\.terminalSessionId/);
+    expect(() => parseTransportState(transportState({ terminal: { sessions: [terminalSession("t1"), terminalSession("t1")] } })))
+      .toThrow(/terminal\.sessions\[1\]\.terminalSessionId/);
     expect(() => parseTransportState(transportState({
-      terminal_sessions: [{ ...terminalSession("t1"), status: "interrupted" } as never],
-    }))).toThrow(/terminal_sessions\[0\]\.status/);
+      terminal: { sessions: [{ ...terminalSession("t1"), status: "interrupted" } as never] },
+    }))).toThrow(/terminal\.sessions\[0\]\.status/);
     expect(() => parseTransportState(transportState({
-      terminal_sessions: [{ ...terminalSession("t1"), generation: "g1" } as never],
+      terminal: { sessions: [{ ...terminalSession("t1"), generation: "g1" } as never] },
     }))).toThrow(TransportSnapshotValidationError);
     // 会话只由用户创建，不再有创建者字段。
     expect(() => parseTransportState(transportState({
-      terminal_sessions: [{ ...terminalSession("t1"), createdBy: "user" } as never],
+      terminal: { sessions: [{ ...terminalSession("t1"), createdBy: "user" } as never] },
     }))).toThrow(TransportSnapshotValidationError);
   });
 
@@ -143,13 +143,13 @@ describe("Transport snapshot validation", () => {
   });
 
   it("消息 id 在消息与排队消息之间唯一", () => {
-    const snapshot = transportState({ messages: [userMessage("1", 1)], queued_messages: [queuedMessage("1")] });
-    expect(() => parseTransportState(snapshot)).toThrow("queued_messages[0].id");
+    const snapshot = transportState({ messages: [userMessage("1", 1)], queuedMessages: [queuedMessage("1")] });
+    expect(() => parseTransportState(snapshot)).toThrow("queuedMessages[0].id");
   });
 
   it("排队消息只携带 id、role、parts、delivery", () => {
-    const snapshot = transportState({ queued_messages: [{ ...queuedMessage("2"), runId: 1 } as never] });
-    expect(() => parseTransportState(snapshot)).toThrow("queued_messages[0]");
+    const snapshot = transportState({ queuedMessages: [{ ...queuedMessage("2"), runId: 1 } as never] });
+    expect(() => parseTransportState(snapshot)).toThrow("queuedMessages[0]");
   });
 
   it("rejects invalid tool lifecycle state with a diagnostic path", () => {
@@ -159,18 +159,18 @@ describe("Transport snapshot validation", () => {
 
   // 目的：子会话 id 只有展示数据一份；潜在缺陷：part 顶层再带一份，两处兜底读、各说各话。
   it("子会话 id 只在展示数据里，part 顶层带它会被拒收", () => {
-    const part = {presentation: "standalone",  type: "tool-call", awaitingUser: false, toolCallId: "delegate-1", toolName: "delegate_task", status: "completed", args: {}, display_data: { kind: "delegation-result", title: "前端", child_session_id: 501 } };
+    const part = {presentation: "standalone",  type: "tool-call", awaitingUser: false, toolCallId: "delegate-1", toolName: "delegate_task", status: "completed", args: {}, displayData: { kind: "delegation-result", title: "前端", child_session_id: 501 } };
     const snapshot = withToolPart(part);
     expect(parseTransportState(snapshot)).toBe(snapshot);
-    expect(() => parseTransportState(withToolPart({ ...part, display_data: { ...part.display_data, child_session_id: 0 } }))).toThrow("child_session_id");
+    expect(() => parseTransportState(withToolPart({ ...part, displayData: { ...part.displayData, child_session_id: 0 } }))).toThrow("child_session_id");
     expect(() => parseTransportState(withToolPart({ ...part, child_session_id: 501 }))).toThrow("已知字段");
   });
 
-  it("接受后端 execute_terminal 流式输出的去重序号 terminal_output_seq", () => {
-    const part = {presentation: "activity",  type: "tool-call", awaitingUser: false, toolCallId: "exec-1", toolName: "execute_terminal", status: "running", args: {}, terminal_output_seq: 3 };
+  it("接受后端 execute_terminal 流式输出的去重序号 terminalOutputSeq", () => {
+    const part = {presentation: "activity",  type: "tool-call", awaitingUser: false, toolCallId: "exec-1", toolName: "execute_terminal", status: "running", args: {}, terminalOutputSeq: 3 };
     const snapshot = withToolPart(part);
     expect(parseTransportState(snapshot)).toBe(snapshot);
-    expect(() => parseTransportState(withToolPart({ ...part, terminal_output_seq: -1 }))).toThrow("terminal_output_seq");
+    expect(() => parseTransportState(withToolPart({ ...part, terminalOutputSeq: -1 }))).toThrow("terminalOutputSeq");
   });
 
   // 目的：交付记录是卡片的唯一来源，漂移的形状要在入口被拦下；潜在缺陷：多余或错类型字段一路传到胶囊里才崩。
@@ -192,14 +192,14 @@ describe("Transport snapshot validation", () => {
   it("accepts the minimal child session display contract", () => {
     const snapshot = withToolPart({presentation: "standalone",
       type: "tool-call", awaitingUser: false, toolCallId: "delegate-1", toolName: "delegate_task", status: "completed", args: {},
-      display_data: { kind: "delegation-result", title: "审查代码", role: "Reviewer", child_session_id: 501, status: "completed" },
+      displayData: { kind: "delegation-result", title: "审查代码", role: "Reviewer", child_session_id: 501, status: "completed" },
     });
     expect(parseTransportState(snapshot)).toBe(snapshot);
   });
 
   it("accepts the session_send / session_read / session_stop result contract", () => {
-    const part = (display_data: Record<string, unknown>) => withToolPart({presentation: "activity",
-      type: "tool-call", awaitingUser: false, toolCallId: "read-1", toolName: "session_read", status: "completed", args: {}, display_data,
+    const part = (displayData: Record<string, unknown>) => withToolPart({presentation: "activity",
+      type: "tool-call", awaitingUser: false, toolCallId: "read-1", toolName: "session_read", status: "completed", args: {}, displayData,
     });
     const snapshot = part({
       kind: "agent-session-result", operation: "read", session_id: 501,
@@ -227,13 +227,13 @@ describe("Transport snapshot validation", () => {
 
   // 目的：提议卡只认固定字段；潜在缺陷：后端多带或改名字段时卡片读到半截数据。
   it("accepts the session proposal display contract and rejects fields outside it", () => {
-    const proposal = (display_data: Record<string, unknown>) => withToolPart({presentation: "standalone",
-      type: "tool-call", awaitingUser: false, toolCallId: "propose-1", toolName: "start_session", status: "completed", args: {}, display_data,
+    const proposal = (displayData: Record<string, unknown>) => withToolPart({presentation: "standalone",
+      type: "tool-call", awaitingUser: false, toolCallId: "propose-1", toolName: "start_session", status: "completed", args: {}, displayData,
     });
     const valid = { kind: "session-proposal", title: "前端部分", message: "只做前端", context: "fork", initiation: "own_initiative" };
     const snapshot = proposal(valid);
     expect(parseTransportState(snapshot)).toBe(snapshot);
-    // 提议开出的会话只在快照顶层 `started_sessions`，展示数据不带 Session id。
+    // 提议开出的会话只在快照的 `lineage.startedSessions`，展示数据不带 Session id。
     expect(() => parseTransportState(proposal({ ...valid, session_id: 41 }))).toThrow("固定字段");
     expect(() => parseTransportState(proposal({ ...valid, context: "inherit" }))).toThrow("context");
     expect(() => parseTransportState(proposal({ ...valid, title: " " }))).toThrow("title");
@@ -245,21 +245,21 @@ describe("Transport snapshot validation", () => {
   });
 
   // 目的：卡片按调用 id 找自己开出的会话；潜在缺陷：同一调用两条条目时卡片打开哪个不确定。
-  it("started_sessions 必填，每次调用至多一条", () => {
+  it("lineage.startedSessions 必填，每次调用至多一条", () => {
     const entry = { toolCallId: "propose-1", sessionId: 41 };
-    expect(parseTransportState(transportState({ started_sessions: [entry] })).started_sessions).toEqual([entry]);
-    const missing: Record<string, unknown> = transportState();
-    delete missing.started_sessions;
-    expect(() => parseTransportState(missing)).toThrow("snapshot");
-    expect(() => parseTransportState(transportState({ started_sessions: [entry, { ...entry, sessionId: 42 }] }))).toThrow("started_sessions[1].toolCallId");
-    expect(() => parseTransportState(transportState({ started_sessions: [{ ...entry, sessionId: 0 }] }))).toThrow("started_sessions[0].sessionId");
-    expect(() => parseTransportState(transportState({ started_sessions: [{ ...entry, extra: 1 } as never] }))).toThrow("started_sessions[0]");
+    expect(parseTransportState(transportState({ lineage: { startedSessions: [entry] } })).lineage.startedSessions).toEqual([entry]);
+    const missing = transportState();
+    delete (missing.lineage as Partial<TransportLineage>).startedSessions;
+    expect(() => parseTransportState(missing)).toThrow("lineage");
+    expect(() => parseTransportState(transportState({ lineage: { startedSessions: [entry, { ...entry, sessionId: 42 }] } }))).toThrow("lineage.startedSessions[1].toolCallId");
+    expect(() => parseTransportState(transportState({ lineage: { startedSessions: [{ ...entry, sessionId: 0 }] } }))).toThrow("lineage.startedSessions[0].sessionId");
+    expect(() => parseTransportState(transportState({ lineage: { startedSessions: [{ ...entry, extra: 1 } as never] } }))).toThrow("lineage.startedSessions[0]");
   });
 
   it("rejects child output embedded in a parent delegation display", () => {
     const snapshot = withToolPart({presentation: "standalone",
       type: "tool-call", awaitingUser: false, toolCallId: "delegate-1", toolName: "delegate_task", status: "completed", args: {},
-      display_data: { kind: "delegation-result", title: "审查代码", child_session_id: 501, status: "completed", final_output: "不应进入父级委派卡片" },
+      displayData: { kind: "delegation-result", title: "审查代码", child_session_id: 501, status: "completed", final_output: "不应进入父级委派卡片" },
     });
     expect(() => parseTransportState(snapshot)).toThrow("已知字段");
   });

@@ -18,7 +18,7 @@ async function seedCommand(request: APIRequestContext) {
     presentation: "activity", type: "tool-call", awaitingUser: false, toolCallId: "bg", toolName: "execute_terminal",
     args: { command: "make watch" }, status: "pending",
     background: { label: "make watch", startedAt: started, endedAt: null },
-    display_data: { kind: "terminal-result", command: "make watch", output: "line 1\nline 2\n" },
+    displayData: { kind: "terminal-result", command: "make watch", output: "line 1\nline 2\n" },
   }]));
   await request.post(`${origin}/__test__/seed-background-tasks`, { data: { sessionId: SESSION, entries: [running], foregroundWaits: [] } });
 }

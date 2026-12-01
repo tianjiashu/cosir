@@ -65,7 +65,7 @@ test("Agent messages are compact, explicitly expandable and never human edit tar
 });
 
 test("completed reply folds prose in place and keeps the result signal on its call row", async ({ page, request }) => {
-  await seedState(request, 42, state([text("正在运行测试。"), toolCallPart("cmd", "execute_terminal", { status: "completed", display_data: { kind: "terminal-result", command: "test", output: "assertion", exit_code: 1 } }), text("测试有一个断言需要修复。", true)], "completed"));
+  await seedState(request, 42, state([text("正在运行测试。"), toolCallPart("cmd", "execute_terminal", { status: "completed", displayData: { kind: "terminal-result", command: "test", output: "assertion", exit_code: 1 } }), text("测试有一个断言需要修复。", true)], "completed"));
   await page.goto("/sessions/42");
   await expect(page.getByText("正在运行测试。", { exact: true })).toBeHidden();
   await expect(page.getByText("测试有一个断言需要修复。", { exact: true })).toBeVisible();

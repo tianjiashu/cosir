@@ -44,7 +44,7 @@ function longConversation(): TransportState {
   }
   return {
     title: "长对话", messages, messageOffset: 0, activity: { modelActivity: null, turn: PAIRS, resumable: false, ...ACTIVITY_OUTCOME, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
-    terminal_sessions: [], background_tasks: [], foreground_waits: [], terminal_approvals: [], deliverables: [], started_sessions: [], terminal_permission_mode: "request_approval" as const,
+    queuedMessages: [], deliverables: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
   };
 }
 
@@ -103,7 +103,7 @@ for (const interjections of [0, 2]) test(`运行中上翻历史保留不连续�
   const last = state.messages.at(-1)!;
   last.outcome = null;
   last.parts = [{ type: "text", text: "正在生成的末尾回复", status: "running" }];
-  state.queued_messages = Array.from({ length: interjections }, (_, index) => ({
+  state.queuedMessages = Array.from({ length: interjections }, (_, index) => ({
     id: `interjection-${index}`, role: "user" as const, delivery: "immediate" as const, clientMessageId: null, source: null,
     parts: [{ type: "text" as const, text: `插话 ${index}`, status: "completed" as const }],
   }));

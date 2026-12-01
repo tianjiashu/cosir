@@ -136,13 +136,13 @@ def plan_tool_call_status_changed(
         )
         return []
     fields = project_tool_result(event.result)
-    display = fields["display_data"]
-    current_display = part.get("display_data")
+    display = fields["displayData"]
+    current_display = part.get("displayData")
     if not display:
         # 与持久化侧 ``ToolMessageMetadata.merged_onto`` 同一规则：结果没带展示数据表示「不变」。
         # 否则决定重放这类「执行结果不带展示数据」的调用，会在实时终态时清掉占位的预览、结算后又被
         # 持久化的合并结果写回，卡片闪一下。
-        fields["display_data"] = copy.deepcopy(current_display)
+        fields["displayData"] = copy.deepcopy(current_display)
     elif isinstance(current_display, dict) and current_display.get("kind") == "terminal-result":
         # 运行中的 terminal-result 只来自实时通道（启动时就建立，见 ``LiveOutputChannel.start``）。
         # 最终 ExecutionResult 的展示数据是权威值；实时通道可能尚未送达尾部。
@@ -151,7 +151,7 @@ def plan_tool_call_status_changed(
             if "output" in current_display:
                 display["output"] = current_display["output"]
         elif "kind" not in display:
-            fields["display_data"] = {**copy.deepcopy(current_display), **display}
+            fields["displayData"] = {**copy.deepcopy(current_display), **display}
     mutations = [
         ConversationStateMutation("set", (*base, key), value) for key, value in fields.items()
     ]

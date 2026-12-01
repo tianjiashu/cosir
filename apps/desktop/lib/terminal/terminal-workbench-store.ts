@@ -7,7 +7,7 @@ import { isActiveTerminalSession, newlyPrefilled, terminalBadge } from "@/lib/te
 /**
  * 每个 Session 的终端工作台 UI 状态。
  *
- * - `sessions` 是 snapshot `terminal_sessions` 的只读镜像（由 Session 的 Assistant 会话在每次提交
+ * - `sessions` 是 snapshot `terminal.sessions` 的只读镜像（由 Session 的 Assistant 会话在每次提交
  *   state 时写入），null 表示本页还没收到 snapshot；它不是事实源，也不被前端修改。离开 Session 页时
  *   由 SessionPage 置回 null（不能挂在 Assistant 会话卸载上：渲染恢复会重挂会话而终端面板不动，清空
  *   会卸掉正在使用的 xterm），再回来时不按过期列表挂载窗格、判定自动新建。

@@ -12,7 +12,7 @@ describe("transport state operations", () => {
   it("counts canonical messages without queued inputs", () => {
     const snapshot = transportState({
       messages: [userMessage("1", 1), assistantMessage("assistant-1", 1)],
-      queued_messages: [queuedMessage("2")],
+      queuedMessages: [queuedMessage("2")],
     });
     expect(transportMessageCount(snapshot)).toBe(2);
   });

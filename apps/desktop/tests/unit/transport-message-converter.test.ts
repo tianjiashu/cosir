@@ -44,10 +44,10 @@ describe("assistant transport converter", () => {
     const first = before.content[0];
     if (first.type !== "tool-call") throw new Error("expected tool call");
     expect(readToolArtifact(first.artifact)).toBe(first.artifact);
-    const settled = toToolCallPart({ ...source, status: "completed", display_data: { kind: "terminal-result", output: "done" } });
+    const settled = toToolCallPart({ ...source, status: "completed", displayData: { kind: "terminal-result", output: "done" } });
     expect(settled).not.toBe(first);
     if (settled.type !== "tool-call") throw new Error("expected tool call");
-    expect(readToolArtifact(settled.artifact)).toMatchObject({ backendStatus: "completed", display_data: { output: "done" } });
+    expect(readToolArtifact(settled.artifact)).toMatchObject({ backendStatus: "completed", displayData: { output: "done" } });
     expect(readToolArtifact(first.artifact).backendStatus).toBe("running");
   });
   it("乐观用户消息复用渲染上下文，正文胶囊与图片原样投影", () => {
@@ -205,15 +205,15 @@ describe("assistant transport converter", () => {
   it("maps all backend tool lifecycle states and preserves artifact data", () => {
     const pending = toToolCallPart(tool("pending"));
     const running = toToolCallPart(tool("running"));
-    const completed = toToolCallPart(tool("completed", { display_data: { kind: "terminal-result" } }));
-    const failed = toToolCallPart(tool("failed", { error: "权限不足", display_data: { status_hint: "权限不足" } }));
+    const completed = toToolCallPart(tool("completed", { displayData: { kind: "terminal-result" } }));
+    const failed = toToolCallPart(tool("failed", { error: "权限不足", displayData: { status_hint: "权限不足" } }));
     // 重启收尾的失败只带后端写入的 part.error，没有 status_hint，前端不得改写。
     const settled = toToolCallPart(tool("failed", { error: "执行异常" }));
     const cancelled = toToolCallPart(tool("cancelled"));
 
     expect(pending).toMatchObject({ type: "tool-call", argsText: '{"command":"npm test"}', artifact: {presentation: "activity",  backendStatus: "pending" } });
     expect(running).toMatchObject({ artifact: {presentation: "activity",  backendStatus: "running" } });
-    expect(completed).toMatchObject({ isError: false, artifact: {presentation: "activity",  backendStatus: "completed", display_data: { kind: "terminal-result" } } });
+    expect(completed).toMatchObject({ isError: false, artifact: {presentation: "activity",  backendStatus: "completed", displayData: { kind: "terminal-result" } } });
     expect(failed).toMatchObject({ isError: true, artifact: {presentation: "activity",  backendStatus: "failed", error: "权限不足" } });
     expect(failed).toMatchObject({ artifact: { error: "权限不足" } });
     expect(settled).toMatchObject({ artifact: { error: "执行异常" } });
@@ -237,13 +237,13 @@ describe("assistant transport converter", () => {
 
     const completed = toToolCallPart(tool("completed", {
       toolName: "web_fetch",
-      display_data: { kind: "web-fetch-urls", urls: [{ url: "https://example.com" }] },
+      displayData: { kind: "web-fetch-urls", urls: [{ url: "https://example.com" }] },
     }));
     expect(completed).not.toHaveProperty("result");
     expect(completed).toMatchObject({
       artifact: {
         awaitingUser: false,
-        display_data: { kind: "web-fetch-urls", urls: [{ url: "https://example.com" }] },
+        displayData: { kind: "web-fetch-urls", urls: [{ url: "https://example.com" }] },
       },
     });
   });

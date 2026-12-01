@@ -56,8 +56,8 @@ export const Assistant = ({
     performanceProbe,
     onStateCommit: (state: TransportState, toolCalls: ToolCalls) => {
       // 终端会话、后台工作与交付清单是 snapshot 投影；镜像给 runtime 之外的页头按钮、终端工作台与侧栏。
-      useTerminalWorkbenchStore.getState().syncSessions(sessionId, state.terminal_sessions);
-      useBackgroundTasksStore.getState().sync(sessionId, { ...state, toolCalls });
+      useTerminalWorkbenchStore.getState().syncSessions(sessionId, state.terminal.sessions);
+      useBackgroundTasksStore.getState().sync(sessionId, { ...state.background, toolCalls });
       useDeliverablesStore.getState().sync(sessionId, state.deliverables);
     },
   });

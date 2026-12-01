@@ -147,7 +147,7 @@ function SubtaskRow({ row, revealed, onRevealed, onOpenSession }: {
 
 /**
  * 后台命令一行：展开后是这次调用的详情。详情读同一个 snapshot 工具 part（按 `toolCallId` 镜像，见
- * `useBackgroundTaskPart`），由 kind 视图注册表按 `display_data.kind` 决定长什么样，以只读方式解析，同一调用只留
+ * `useBackgroundTaskPart`），由 kind 视图注册表按 `displayData.kind` 决定长什么样，以只读方式解析，同一调用只留
  * 外壳上这一个停止入口。对应 part 已不在对话里（如那一回合被撤回）时只剩外壳。开合与调用行共用 `call:` 键：时间线
  * 的后台行没有展开体，这个键只归看板，运行中转到已结束重挂载也不丢。
  */

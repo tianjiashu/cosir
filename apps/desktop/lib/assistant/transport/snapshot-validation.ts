@@ -192,7 +192,7 @@ function validatePart(value: unknown, path: string): void {
     return;
   }
   if (type !== "tool-call") throw new TransportSnapshotValidationError(`${path}.type`, "已知消息 part 类型");
-  const allowed = ["type", "toolCallId", "toolName", "presentation", "status", "args", "error", "awaitingUser", "display_data", "background", "deliverables", "proposalOutcome", "startedAt", "terminal_output_seq"];
+  const allowed = ["type", "toolCallId", "toolName", "presentation", "status", "args", "error", "awaitingUser", "displayData", "background", "deliverables", "proposalOutcome", "startedAt", "terminalOutputSeq"];
   if (Object.keys(part).some((key) => !allowed.includes(key))) throw new TransportSnapshotValidationError(path, "已知字段");
   requireString(part.toolCallId, `${path}.toolCallId`);
   requireString(part.toolName, `${path}.toolName`);
@@ -205,12 +205,12 @@ function validatePart(value: unknown, path: string): void {
   if (hasOwn(part, "error") && part.error !== null && typeof part.error !== "string") throw new TransportSnapshotValidationError(`${path}.error`, "字符串或 null");
   // 后端每次显式写：缺省会让「排队待执行」与「等你操作」再次混在 pending 里。
   if (typeof part.awaitingUser !== "boolean") throw new TransportSnapshotValidationError(`${path}.awaitingUser`, "布尔值");
-  if (hasOwn(part, "display_data")) validateDisplayData(part.display_data, `${path}.display_data`);
+  if (hasOwn(part, "displayData")) validateDisplayData(part.displayData, `${path}.displayData`);
   if (hasOwn(part, "background")) validateBackgroundWork(part.background, `${path}.background`);
   if (hasOwn(part, "deliverables")) validateDeliverables(part.deliverables, `${path}.deliverables`);
   if (hasOwn(part, "proposalOutcome") && part.proposalOutcome !== "dismissed" && part.proposalOutcome !== "done_here") throw new TransportSnapshotValidationError(`${path}.proposalOutcome`, "dismissed 或 done_here");
   if (hasOwn(part, "startedAt") && part.startedAt !== null && (typeof part.startedAt !== "string" || !part.startedAt)) throw new TransportSnapshotValidationError(`${path}.startedAt`, "非空字符串或 null");
-  if (hasOwn(part, "terminal_output_seq") && (!Number.isInteger(part.terminal_output_seq) || (part.terminal_output_seq as number) < 0)) throw new TransportSnapshotValidationError(`${path}.terminal_output_seq`, "非负整数");
+  if (hasOwn(part, "terminalOutputSeq") && (!Number.isInteger(part.terminalOutputSeq) || (part.terminalOutputSeq as number) < 0)) throw new TransportSnapshotValidationError(`${path}.terminalOutputSeq`, "非负整数");
 }
 
 const RUN_STATUSES = ["running", "suspended", "completed", "failed", "cancelled"] as const;
@@ -443,7 +443,7 @@ function validateSource(value: unknown, path: string): void {
 /**
  * 整帧增量应用后复用快照契约校验，成功后才能提交。普通消息增量只检查受影响的消息；
  * 消息身份变化时才核对其与其余消息的唯一性，逐 token 更新不扫描整段历史。
- * 根对象、消息列表或其他顶层字段被替换时走完整校验。
+ * 根对象、消息列表、其他顶层字段或组被替换时走完整校验。
  */
 export function validateTransportUpdate(previous: TransportState, next: TransportState, paths: readonly (readonly (string | number)[])[]): void {
   if (paths.some((path) => path[0] !== "messages" || typeof path[1] !== "number")) {
@@ -455,18 +455,32 @@ export function validateTransportUpdate(previous: TransportState, next: Transpor
   const ids = identityChanged
     ? new Set([
       ...previous.messages.filter((_, index) => !indexes.has(index)).map((message) => message.id),
-      ...(next.queued_messages ?? []).map((message) => message.id),
+      ...next.queuedMessages.map((message) => message.id),
     ])
     : new Set<string>();
   for (const index of indexes) validateMessage(next.messages[index], `messages[${index}]`, ids);
 }
 
-/** 已接受的新会话提议：每次调用至多一条（卡片按 `toolCallId` 找自己的条目）。 */
-function validateStartedSessions(value: unknown): void {
-  if (!Array.isArray(value)) throw new TransportSnapshotValidationError("started_sessions", "数组");
+/** 会话之间的来源与开出关系；已接受的提议每次调用至多一条（卡片按 `toolCallId` 找自己的条目）。 */
+function validateLineage(value: unknown): void {
+  const lineage = requireRecord(value, "lineage");
+  requireExactKeys(lineage, ["startedSessions", ...(lineage.fork === undefined ? [] : ["fork"]), ...(lineage.startedBy === undefined ? [] : ["startedBy"])], "lineage");
+  if (lineage.fork !== undefined) {
+    const fork = requireRecord(lineage.fork, "lineage.fork");
+    requireExactKeys(fork, ["sourceSessionId", "sourceTitle", "initialLaunch"], "lineage.fork");
+    if (requireNullableNonNegativeInteger(fork.sourceSessionId, "lineage.fork.sourceSessionId") === null || typeof fork.sourceTitle !== "string") throw new TransportSnapshotValidationError("lineage.fork", "有效来源");
+    validateLaunch(fork.initialLaunch, "lineage.fork.initialLaunch");
+  }
+  if (lineage.startedBy !== undefined) {
+    const startedBy = requireRecord(lineage.startedBy, "lineage.startedBy");
+    requireExactKeys(startedBy, ["sessionId", "title"], "lineage.startedBy");
+    requirePositiveInteger(startedBy.sessionId, "lineage.startedBy.sessionId");
+    if (startedBy.title !== null && typeof startedBy.title !== "string") throw new TransportSnapshotValidationError("lineage.startedBy.title", "字符串或 null");
+  }
+  if (!Array.isArray(lineage.startedSessions)) throw new TransportSnapshotValidationError("lineage.startedSessions", "数组");
   const toolCallIds = new Set<string>();
-  value.forEach((raw, index) => {
-    const path = `started_sessions[${index}]`;
+  lineage.startedSessions.forEach((raw, index) => {
+    const path = `lineage.startedSessions[${index}]`;
     const entry = requireRecord(raw, path);
     requireExactKeys(entry, ["toolCallId", "sessionId"], path);
     const toolCallId = requireString(entry.toolCallId, `${path}.toolCallId`);
@@ -476,68 +490,67 @@ function validateStartedSessions(value: unknown): void {
   });
 }
 
+function validateTerminal(value: unknown): void {
+  const terminal = requireRecord(value, "terminal");
+  requireExactKeys(terminal, ["permissionMode", "sessions", "approvals"], "terminal");
+  if (!["request_approval", "full_access"].includes(terminal.permissionMode as string)) throw new TransportSnapshotValidationError("terminal.permissionMode", "终端权限模式");
+  if (!Array.isArray(terminal.sessions)) throw new TransportSnapshotValidationError("terminal.sessions", "数组");
+  const sessionIds = new Set<string>();
+  terminal.sessions.forEach((session, index) => validateTerminalSession(session, `terminal.sessions[${index}]`, sessionIds));
+  if (!Array.isArray(terminal.approvals)) throw new TransportSnapshotValidationError("terminal.approvals", "数组");
+  const approvalIds = new Set<string>();
+  terminal.approvals.forEach((value, index) => {
+    const path = `terminal.approvals[${index}]`;
+    const row = requireRecord(value, path);
+    requireExactKeys(row, ["id", "originSessionId", "originTitle", "toolCallId", "command", "shell", "cwd", "intent"], path);
+    for (const key of ["id", "originTitle", "toolCallId", "command", "shell", "cwd", "intent"]) requireString(row[key], `${path}.${key}`);
+    if (typeof row.originSessionId !== "number" || !Number.isInteger(row.originSessionId) || row.originSessionId < 1) throw new TransportSnapshotValidationError(`${path}.originSessionId`, "有效的发起会话");
+    // 与后端同一口径：id 非空且唯一（卡片按它作 key）。
+    if (row.id === "" || approvalIds.has(row.id as string)) throw new TransportSnapshotValidationError(`${path}.id`, "非空且唯一");
+    approvalIds.add(row.id as string);
+  });
+}
+
+function validateBackground(value: unknown): void {
+  const background = requireRecord(value, "background");
+  requireExactKeys(background, ["tasks", "foregroundWaits"], "background");
+  if (!Array.isArray(background.tasks)) throw new TransportSnapshotValidationError("background.tasks", "数组");
+  const taskIds = new Set<string>();
+  background.tasks.forEach((entry, index) => validateBackgroundTask(entry, `background.tasks[${index}]`, taskIds));
+  if (!Array.isArray(background.foregroundWaits)) throw new TransportSnapshotValidationError("background.foregroundWaits", "数组");
+  const foregroundIds = new Set<string>();
+  background.foregroundWaits.forEach((value, index) => {
+    const toolCallId = requireString(value, `background.foregroundWaits[${index}]`);
+    if (toolCallId === "" || foregroundIds.has(toolCallId)) throw new TransportSnapshotValidationError(`background.foregroundWaits[${index}]`, "非空且在 Session 内唯一");
+    foregroundIds.add(toolCallId);
+  });
+}
+
 export function parseTransportState(value: unknown): TransportState {
   const state = requireRecord(value, "snapshot");
-  requireExactKeys(state, ["title", "messages", "messageOffset", "activity", "terminal_sessions", "background_tasks", "foreground_waits", "terminal_approvals", "deliverables", "started_sessions", "terminal_permission_mode", ...(state.fork === undefined ? [] : ["fork"]), ...(state.startedBy === undefined ? [] : ["startedBy"]), ...(state.queued_messages === undefined ? [] : ["queued_messages"])], "snapshot");
+  requireExactKeys(state, ["title", "messages", "messageOffset", "queuedMessages", "activity", "deliverables", "lineage", "terminal", "background"], "snapshot");
   // 允许为空：未开始的会话还没有标题，首条用户输入并入时才命名。
   if (typeof state.title !== "string") throw new TransportSnapshotValidationError("title", "字符串");
-  if (state.fork !== undefined) {
-    const fork = requireRecord(state.fork, "fork");
-    requireExactKeys(fork, ["sourceSessionId", "sourceTitle", "initialLaunch"], "fork");
-    if (requireNullableNonNegativeInteger(fork.sourceSessionId, "fork.sourceSessionId") === null || typeof fork.sourceTitle !== "string") throw new TransportSnapshotValidationError("fork", "有效来源");
-    validateLaunch(fork.initialLaunch, "fork.initialLaunch");
-  }
-  if (state.startedBy !== undefined) {
-    const startedBy = requireRecord(state.startedBy, "startedBy");
-    requireExactKeys(startedBy, ["sessionId", "title"], "startedBy");
-    requirePositiveInteger(startedBy.sessionId, "startedBy.sessionId");
-    if (startedBy.title !== null && typeof startedBy.title !== "string") throw new TransportSnapshotValidationError("startedBy.title", "字符串或 null");
-  }
   const ids = new Set<string>();
   validateMessages(state.messages, "messages", ids);
   if (requireNullableNonNegativeInteger(state.messageOffset, "messageOffset") === null) throw new TransportSnapshotValidationError("messageOffset", "非负整数");
-  if (state.queued_messages !== undefined) {
-    if (!Array.isArray(state.queued_messages)) throw new TransportSnapshotValidationError("queued_messages", "数组");
-    state.queued_messages.forEach((rawMessage, index) => {
-      const path = `queued_messages[${index}]`;
-      const message = requireRecord(rawMessage, path);
-      requireExactKeys(message, ["id", "role", "parts", "delivery", "clientMessageId", "source"], path);
-      if (message.clientMessageId !== null) requireString(message.clientMessageId, `${path}.clientMessageId`);
-      if (message.source !== null) validateSource(message.source, `${path}.source`);
-      validateMessageBody(message, path, ids);
-      if (message.delivery !== "immediate" && message.delivery !== "next_run") throw new TransportSnapshotValidationError(`${path}.delivery`, "immediate 或 next_run");
-      if (message.role !== "user") throw new TransportSnapshotValidationError(`${path}.role`, "user");
-    });
-  }
+  if (!Array.isArray(state.queuedMessages)) throw new TransportSnapshotValidationError("queuedMessages", "数组");
+  state.queuedMessages.forEach((rawMessage, index) => {
+    const path = `queuedMessages[${index}]`;
+    const message = requireRecord(rawMessage, path);
+    requireExactKeys(message, ["id", "role", "parts", "delivery", "clientMessageId", "source"], path);
+    if (message.clientMessageId !== null) requireString(message.clientMessageId, `${path}.clientMessageId`);
+    if (message.source !== null) validateSource(message.source, `${path}.source`);
+    validateMessageBody(message, path, ids);
+    if (message.delivery !== "immediate" && message.delivery !== "next_run") throw new TransportSnapshotValidationError(`${path}.delivery`, "immediate 或 next_run");
+    if (message.role !== "user") throw new TransportSnapshotValidationError(`${path}.role`, "user");
+  });
   if (state.activity !== null) validateActivity(state.activity, "activity");
-  if (!Array.isArray(state.terminal_sessions)) throw new TransportSnapshotValidationError("terminal_sessions", "数组");
-  const sessionIds = new Set<string>();
-  state.terminal_sessions.forEach((session, index) => validateTerminalSession(session, `terminal_sessions[${index}]`, sessionIds));
-  if (!Array.isArray(state.background_tasks)) throw new TransportSnapshotValidationError("background_tasks", "数组");
-  const backgroundTaskIds = new Set<string>();
-  state.background_tasks.forEach((entry, index) => validateBackgroundTask(entry, `background_tasks[${index}]`, backgroundTaskIds));
   validateDeliverables(state.deliverables, "deliverables");
   const deliverableKeys = new Set((state.deliverables as { key: string }[]).map((item) => item.key));
   if (deliverableKeys.size !== (state.deliverables as unknown[]).length) throw new TransportSnapshotValidationError("deliverables", "key 不重复");
-  validateStartedSessions(state.started_sessions);
-  if (!Array.isArray(state.terminal_approvals)) throw new TransportSnapshotValidationError("terminal_approvals", "数组");
-  const approvalIds = new Set<string>();
-  for (const value of state.terminal_approvals) {
-    const row = requireRecord(value, "terminal approval");
-    requireExactKeys(row, ["id", "originSessionId", "originTitle", "toolCallId", "command", "shell", "cwd", "intent"], "terminal approval");
-    for (const key of ["id", "originTitle", "toolCallId", "command", "shell", "cwd", "intent"]) requireString(row[key], `terminal approval ${key}`);
-    if (typeof row.originSessionId !== "number" || !Number.isInteger(row.originSessionId) || row.originSessionId < 1) throw new TransportSnapshotValidationError("terminal approval", "有效的发起会话");
-    // 与后端同一口径：id 非空且唯一（卡片按它作 key）。
-    if (row.id === "" || approvalIds.has(row.id as string)) throw new TransportSnapshotValidationError("terminal approval id", "非空且唯一");
-    approvalIds.add(row.id as string);
-  }
-  if (!["request_approval", "full_access"].includes(state.terminal_permission_mode as string)) throw new TransportSnapshotValidationError("terminal_permission_mode", "终端权限模式");
-  if (!Array.isArray(state.foreground_waits)) throw new TransportSnapshotValidationError("foreground_waits", "数组");
-  const foregroundIds = new Set<string>();
-  state.foreground_waits.forEach((value, index) => {
-    const toolCallId = requireString(value, `foreground_waits[${index}]`);
-    if (toolCallId === "" || foregroundIds.has(toolCallId)) throw new TransportSnapshotValidationError(`foreground_waits[${index}]`, "非空且在 Session 内唯一");
-    foregroundIds.add(toolCallId);
-  });
+  validateLineage(state.lineage);
+  validateTerminal(state.terminal);
+  validateBackground(state.background);
   return state as unknown as TransportState;
 }

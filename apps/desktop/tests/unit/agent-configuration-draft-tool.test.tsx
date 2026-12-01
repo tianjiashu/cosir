@@ -14,7 +14,7 @@ describe("AgentConfigurationDraftTool", () => {
             backendStatus: "completed",
             awaitingUser: false,
             background: false,
-            display_data: {
+            displayData: {
               kind: "agent-configuration-draft",
               status: "draft",
               agent_id: "backend-runtime-investigator",

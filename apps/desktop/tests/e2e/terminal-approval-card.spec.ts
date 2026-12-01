@@ -31,9 +31,9 @@ function state(approvals: TerminalApproval[]): TransportState {
     messageOffset: 0,
     activity: { modelActivity: null, turn: 1, resumable: false, status: "suspended", endReason: null, error: null, usage: null,
       contextWindowTotal: null, launch: { modelConfigId: "demo/demo-model", reasoningEffort: null }, startedAt: "2026-10-27T00:00:00.000Z" },
-    queued_messages: [],
-    terminal_sessions: [], background_tasks: [], foreground_waits: [], deliverables: [], started_sessions: [], terminal_permission_mode: "request_approval",
-    terminal_approvals: approvals,
+    queuedMessages: [],
+    deliverables: [], lineage: { startedSessions: [] },
+    terminal: { permissionMode: "request_approval", sessions: [], approvals }, background: { tasks: [], foregroundWaits: [] },
   };
 }
 

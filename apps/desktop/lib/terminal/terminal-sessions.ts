@@ -3,7 +3,7 @@ import type { TerminalSessionEntry, TerminalSessionStatus } from "@/lib/assistan
 /**
  * 终端会话的展示规则（纯函数）：生命周期分组、状态文案与标签命名。
  *
- * 会话事实只来自 snapshot 的 `terminal_sessions`，这里不做任何推断，只决定「怎么显示」；
+ * 会话事实只来自 snapshot 的 `terminal.sessions`，这里不做任何推断，只决定「怎么显示」；
  * 标签栏、菜单与页头角标共用同一套规则。
  */
 

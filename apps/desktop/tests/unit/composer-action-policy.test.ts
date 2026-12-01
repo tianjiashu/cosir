@@ -58,7 +58,7 @@ it("queued messages are not withdrawable and do not block withdrawing the latest
   const snapshot = transportState({
     messages: [userMessage("consumed", 1)],
     activity: activity(1, "cancelled"),
-    queued_messages: [queuedMessage("q1", "a", "next_run"), queuedMessage("q2", "b", "immediate")],
+    queuedMessages: [queuedMessage("q1", "a", "next_run"), queuedMessage("q2", "b", "immediate")],
   });
   expect(isWithdrawableLatestUserMessage(snapshot, "consumed")).toBe(true);
   expect(isWithdrawableLatestUserMessage(snapshot, "q2")).toBe(false);

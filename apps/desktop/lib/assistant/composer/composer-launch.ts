@@ -46,7 +46,7 @@ export const COMPOSER_LAUNCH_BLOCKER_TEXT: Record<ComposerLaunchBlocker, string>
 
 /** 回落链里取自会话快照的两项发起配置（见 `resolveModelSelection`）。 */
 export function sessionLaunchFacts(state: TransportState | null): SessionLaunchFacts {
-  return { lastLaunch: state?.activity?.launch ?? null, inheritedLaunch: state?.fork?.initialLaunch ?? null };
+  return { lastLaunch: state?.activity?.launch ?? null, inheritedLaunch: state?.lineage.fork?.initialLaunch ?? null };
 }
 
 /**
@@ -79,7 +79,7 @@ export function useComposerLaunch(scope: ModelSelectionScope): ComposerLaunch {
   const workspaces = useModelSelectionStore((store) => store.workspaces);
   const runLaunch = useActiveRunLaunch();
   const lastLaunch = useAuiState((aui) => readRuntimeTransportState(aui.thread.state)?.activity?.launch ?? null);
-  const inheritedLaunch = useAuiState((aui) => readRuntimeTransportState(aui.thread.state)?.fork?.initialLaunch ?? null);
+  const inheritedLaunch = useAuiState((aui) => readRuntimeTransportState(aui.thread.state)?.lineage.fork?.initialLaunch ?? null);
   return resolveComposerLaunch({
     catalog,
     selections: { sessions, workspaces },

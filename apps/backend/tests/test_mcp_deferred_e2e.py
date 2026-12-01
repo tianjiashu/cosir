@@ -164,8 +164,8 @@ async def test_search_loads_the_tool_for_the_next_request_and_calls_the_real_ser
         assert '"echo": "hi"' in _tool_message(env, "c2")
         echo = _part(env, "c2")
         assert echo["status"] == "completed"
-        assert echo["display_data"]["kind"] == "mcp-tool-result"
-        assert (echo["display_data"]["server_name"], echo["display_data"]["tool_name"]) == ("echo", "echo")
+        assert echo["displayData"]["kind"] == "mcp-tool-result"
+        assert (echo["displayData"]["server_name"], echo["displayData"]["tool_name"]) == ("echo", "echo")
         env.assert_parity()
     finally:
         await env.close()

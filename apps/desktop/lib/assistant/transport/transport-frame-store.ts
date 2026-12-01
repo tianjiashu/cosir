@@ -24,7 +24,7 @@ import {
 import { parseTransportState, validateTransportUpdate } from "@/lib/assistant/transport/snapshot-validation";
 
 type TransportFrameBase = {
-  session_id: number;
+  sessionId: number;
   /** 本 Session 已发布到第几帧（后端工作副本锁内递增）；只用来与历史页的 `revision` 比先后。 */
   revision: number;
   mutations: Array<{
@@ -32,7 +32,7 @@ type TransportFrameBase = {
     path: Array<string | number>;
     value: unknown;
   }>;
-  resync_reason?: string | null;
+  resyncReason?: string | null;
 };
 
 /** full 帧必带 state（`parseTransportFrame` 是唯一入口，在那里强制）；其余帧的 state 可有可无。 */
@@ -100,7 +100,7 @@ export function parseTransportFrame(value: unknown): TransportFrameEnvelope {
     throw new Error("transport frame must be an object");
   }
   const frame = value as Record<string, unknown>;
-  if (!Number.isInteger(frame.session_id)) throw new Error("transport frame session_id is invalid");
+  if (!Number.isInteger(frame.sessionId)) throw new Error("transport frame sessionId is invalid");
   if (frame.kind !== "full" && frame.kind !== "mutation" && frame.kind !== "resync_required") {
     throw new Error("transport frame kind is invalid");
   }
@@ -128,15 +128,15 @@ export function parseTransportFrame(value: unknown): TransportFrameEnvelope {
   if (kind === "full" && frame.state === undefined) {
     throw new Error("full transport frame must include state");
   }
-  if (frame.resync_reason !== undefined && frame.resync_reason !== null && typeof frame.resync_reason !== "string") {
-    throw new Error("transport frame resync_reason is invalid");
+  if (frame.resyncReason !== undefined && frame.resyncReason !== null && typeof frame.resyncReason !== "string") {
+    throw new Error("transport frame resyncReason is invalid");
   }
   if (!Number.isInteger(frame.revision) || (frame.revision as number) < 0) throw new Error("transport frame revision is invalid");
   const base = {
-    session_id: frame.session_id as number,
+    sessionId: frame.sessionId as number,
     revision: frame.revision as number,
     mutations,
-    resync_reason: frame.resync_reason as string | null | undefined,
+    resyncReason: frame.resyncReason as string | null | undefined,
   };
   if (kind === "full") return { ...base, kind, state: parseTransportState(frame.state) };
   return { ...base, kind, state: frame.state === undefined ? undefined : parseTransportState(frame.state) };
@@ -475,7 +475,7 @@ export class TransportFrameStore {
       task: message.task,
       outcome: message.outcome,
       activity: isCurrentReply(message, activity) ? activity : null,
-      backgroundTasks: isLastReply ? this.state.background_tasks : undefined,
+      backgroundTasks: isLastReply ? this.state.background.tasks : undefined,
     };
   }
 
@@ -490,7 +490,7 @@ export class TransportFrameStore {
       }
       return item;
     });
-    const queued = (this.state.queued_messages ?? []).map((message) => {
+    const queued = this.state.queuedMessages.map((message) => {
       let item = this.queuedItems.get(message);
       if (!item) {
         item = canonicalItem(message, message.source === null ? QUEUED_CONTEXT : { ...QUEUED_CONTEXT, source: message.source });
@@ -603,7 +603,7 @@ function isMessageContentMutation(
 function clientMessageIds(state: TransportState): Set<string> {
   const ids = new Set<string>();
   for (const message of state.messages) if (message.clientMessageId !== null) ids.add(message.clientMessageId);
-  for (const message of state.queued_messages ?? []) if (message.clientMessageId !== null) ids.add(message.clientMessageId);
+  for (const message of state.queuedMessages) if (message.clientMessageId !== null) ids.add(message.clientMessageId);
   return ids;
 }
 

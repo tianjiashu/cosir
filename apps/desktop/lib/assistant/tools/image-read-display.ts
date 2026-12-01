@@ -1,6 +1,6 @@
 import { ATTACHMENT_ASSET_ID } from "@/lib/assistant/attachments/attachment-locator";
 
-/** `display_data.kind = "image-read"`：`read_file` 读到的一张图片（后端 `build_read_image_display_data`）。 */
+/** `displayData.kind = "image-read"`：`read_file` 读到的一张图片（后端 `build_read_image_displayData`）。 */
 export type ImageReadDisplay = {
   path: string;
   assetId: string;

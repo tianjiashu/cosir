@@ -185,7 +185,7 @@ def test_prepare_carries_launch_and_rejects_empty_text(monkeypatch: pytest.Monke
 
 
 def test_consumed_agent_message_projects_plain_text_with_its_source() -> None:
-    state = {"messages": [], "queued_messages": [], "activity": None}
+    state = {"messages": [], "queuedMessages": [], "activity": None}
     event = InputConsumedEvent(
         session_id=7,
         run_id=2,
@@ -227,7 +227,7 @@ def _reply_state(parts: list) -> dict:
                 "clientMessageId": None,
             },
         ],
-        "queued_messages": [],
+        "queuedMessages": [],
         "activity": None,
     }
 
@@ -250,7 +250,7 @@ def test_agent_message_arriving_mid_run_joins_the_current_reply() -> None:
     # 它等着并入时在排队投影里（见 ``ConversationStateService._queued_messages``）：并进回复的同时移出。
     mutation, dequeued = plan_input_consumed(_consumed(), state)  # type: ignore[arg-type]
 
-    assert dequeued.path == ("queued_messages",) and dequeued.value == []
+    assert dequeued.path == ("queuedMessages",) and dequeued.value == []
     assert mutation.path == ("messages", 1, "parts", 1)
     assert mutation.value == {
         "type": "agent-message",
@@ -324,14 +324,15 @@ def test_snapshot_rejects_a_source_on_assistant_messages() -> None:
         ],
         "messageOffset": 0,
         "activity": None,
-        "terminal_sessions": [],
-        "terminal_approvals": [],
-        "background_tasks": [],
-        "foreground_waits": [],
+        "queuedMessages": [],
         "deliverables": [],
-        "started_sessions": [],
-        "terminal_permission_mode": "request_approval",
-        "queued_messages": [],
+        "lineage": {"startedSessions": []},
+        "terminal": {
+            "permissionMode": "request_approval",
+            "sessions": [],
+            "approvals": [],
+        },
+        "background": {"tasks": [], "foregroundWaits": []},
     }
     with pytest.raises(ValueError, match="only user messages carry a source"):
         validate_snapshot(state)  # type: ignore[arg-type]

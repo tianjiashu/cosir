@@ -11,12 +11,12 @@ import type { TransportMessagePart, TransportState } from "../../lib/assistant/c
 const longPath = "src/scheduler/configuration/runtime/tick-settings/defaults/range-validated-tick-settings-loader.ts";
 const parts: TransportMessagePart[] = [
   { type: "text", text: "开始改。" },
-  toolCallPart("edit", "edit_file", { status: "failed", args: { path: longPath }, error: "原文未匹配", display_data: { status_hint: "原文未匹配" } }),
+  toolCallPart("edit", "edit_file", { status: "failed", args: { path: longPath }, error: "原文未匹配", displayData: { status_hint: "原文未匹配" } }),
   toolCallPart("patch", "apply_patch", {
     status: "failed", error: "部分已写入",
-    display_data: { kind: "file-changes", status_hint: "部分已写入", changes: [{ path: "src/router.ts", status: "modified", patch: null, insertions: 12, deletions: 3 }] },
+    displayData: { kind: "file-changes", status_hint: "部分已写入", changes: [{ path: "src/router.ts", status: "modified", patch: null, insertions: 12, deletions: 3 }] },
   }),
-  toolCallPart("cmd", "execute_terminal", { status: "completed", args: { command: "npm test --watch=false\necho done" }, display_data: { kind: "terminal-result", command: "npm test", workdir: "/w", output: "ok\n", end: "exited", exit_code: 0 } }),
+  toolCallPart("cmd", "execute_terminal", { status: "completed", args: { command: "npm test --watch=false\necho done" }, displayData: { kind: "terminal-result", command: "npm test", workdir: "/w", output: "ok\n", end: "exited", exit_code: 0 } }),
   { type: "text", text: "告一段落。" },
 ];
 

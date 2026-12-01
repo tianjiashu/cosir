@@ -14,7 +14,7 @@ export function listTerminalShells(options?: RequestOptions) {
 }
 
 /**
- * 用户新建终端会话。返回后会话还要经 Session 长订阅的 snapshot 出现在 `terminal_sessions`；
+ * 用户新建终端会话。返回后会话还要经 Session 长订阅的 snapshot 出现在 `terminal.sessions`；
  * 调用方只用返回的 terminalSessionId 选中标签，不据此推断会话存活。
  */
 export function createTerminalSession(sessionId: number, shell = "auto") {

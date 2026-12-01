@@ -21,9 +21,9 @@ def queue_user_input(
     presentation: UserInputPresentation,
     delivery: Delivery = "immediate",
 ) -> None:
-    """把一条用户输入按生产口径投影进 ``state["queued_messages"]``（wire id 是行 id 的字符串）。"""
+    """把一条用户输入按生产口径投影进 ``state["queuedMessages"]``（wire id 是行 id 的字符串）。"""
 
-    state.setdefault("queued_messages", []).append(
+    state.setdefault("queuedMessages", []).append(
         {
             "id": str(message_id),
             "role": "user",

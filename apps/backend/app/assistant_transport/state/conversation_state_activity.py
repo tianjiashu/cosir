@@ -2,6 +2,7 @@
 
 from typing_extensions import TypedDict
 
+from app.assistant_transport.state.wire_shape import as_shape, require_str
 from app.core.events.model_activity_event import ModelActivityPhase
 from app.models.enums.reasoning_effort import ReasoningEffort
 from app.models.run.run_record import RunError
@@ -29,6 +30,14 @@ class ConversationStateLaunch(TypedDict):
 
     modelConfigId: str | None
     reasoningEffort: str | None
+
+
+def validate_launch(value: object) -> None:
+    """精确校验一份发起配置（当前活动与分叉继承共用）。"""
+
+    launch = as_shape(value, ConversationStateLaunch, "snapshot launch")
+    require_str(launch["modelConfigId"], "snapshot launch modelConfigId", nullable=True)
+    require_str(launch["reasoningEffort"], "snapshot launch reasoningEffort", nullable=True)
 
 
 def run_launch_snapshot(

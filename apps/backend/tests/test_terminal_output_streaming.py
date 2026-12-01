@@ -446,13 +446,13 @@ def test_runtime_update_appends_terminal_output_and_rejects_stale_sequences() ->
     projector.process(_terminal_output_update(2, "tail"))
 
     part = state["messages"][1]["parts"][0]
-    assert part["display_data"] == {
+    assert part["displayData"] == {
         "kind": "terminal-result",
         "command": "make",
         "workdir": "/w",
         "output": "newtail",
     }
-    assert part["terminal_output_seq"] == 2
+    assert part["terminalOutputSeq"] == 2
 
 
 def test_runtime_update_trims_terminal_output_window(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -489,8 +489,8 @@ def test_runtime_update_trims_terminal_output_window(monkeypatch: pytest.MonkeyP
     projector.process(_terminal_output_update(2, "b\n" * 20))
 
     part = state["messages"][1]["parts"][0]
-    assert part["display_data"]["output"] == "b\n" * 9
-    assert part["display_data"]["output_omitted_lines"] == 31
+    assert part["displayData"]["output"] == "b\n" * 9
+    assert part["displayData"]["output_omitted_lines"] == 31
 
 
 def test_background_placeholder_keeps_streaming_after_its_run_suspends() -> None:
@@ -550,7 +550,7 @@ def test_background_placeholder_keeps_streaming_after_its_run_suspends() -> None
     projector.process(_terminal_output_update(1, "after"))
 
     part = state["messages"][1]["parts"][0]
-    assert part["display_data"]["output"] == "before after"
+    assert part["displayData"]["output"] == "before after"
 
     # 结论并入：完整终态写回卡片，实时累计的输出仍是展示上的权威值；之后的迟到块丢弃。
     projector.process(
@@ -574,8 +574,8 @@ def test_background_placeholder_keeps_streaming_after_its_run_suspends() -> None
     projector.process(_terminal_output_update(2, " late"))
     part = state["messages"][1]["parts"][0]
     assert part["status"] == "completed" and "background" in part
-    assert part["display_data"]["output"] == "before after"
-    assert part["display_data"]["exit_code"] == 0
+    assert part["displayData"]["output"] == "before after"
+    assert part["displayData"]["exit_code"] == 0
 
 
 def test_runtime_update_skips_a_pending_part_that_is_not_a_background_placeholder() -> None:
@@ -599,7 +599,7 @@ def test_runtime_update_skips_a_pending_part_that_is_not_a_background_placeholde
     projector.process(_terminal_output_update(0, "early"))
 
     part = state["messages"][1]["parts"][0]
-    assert part.get("display_data") in (None, {}) or "output" not in part["display_data"]
+    assert part.get("displayData") in (None, {}) or "output" not in part["displayData"]
 
 
 def test_final_terminal_status_uses_authoritative_output_including_unstreamed_tail() -> None:
@@ -654,7 +654,7 @@ def test_final_terminal_status_uses_authoritative_output_including_unstreamed_ta
     )
 
     part = state["messages"][1]["parts"][0]
-    assert part["display_data"] == {
+    assert part["displayData"] == {
         "kind": "terminal-result",
         "output": streamed_output + "final unstreamed tail",
         "exit_code": 0,
@@ -785,8 +785,8 @@ def test_terminal_replay_is_idempotent_for_streamed_part(
     part = state["messages"][1]["parts"][0]
     assert part["status"] == expected_status
     assert part.get("error") == expected_error
-    assert part["display_data"]["kind"] == "terminal-result"
-    assert part["display_data"]["output"] == (
+    assert part["displayData"]["kind"] == "terminal-result"
+    assert part["displayData"]["output"] == (
         observation.display_data["output"] if expected_status == "completed" else streamed_output
     )
 
@@ -870,11 +870,11 @@ def test_started_update_makes_a_card_without_any_output() -> None:
 
     projector.process(_terminal_started_update())
     part = state["messages"][1]["parts"][0]
-    assert part["display_data"] == {"kind": "terminal-result", "command": "make", "workdir": "/w"}
+    assert part["displayData"] == {"kind": "terminal-result", "command": "make", "workdir": "/w"}
 
     projector.process(_terminal_output_update(0, "out"))
     projector.process(_terminal_started_update())
-    assert state["messages"][1]["parts"][0]["display_data"]["output"] == "out"
+    assert state["messages"][1]["parts"][0]["displayData"]["output"] == "out"
 
 
 def test_cancelling_a_command_without_output_keeps_its_command() -> None:
@@ -898,8 +898,8 @@ def test_cancelling_a_command_without_output_keeps_its_command() -> None:
 
     part = state["messages"][1]["parts"][0]
     assert part["status"] == "cancelled"
-    assert part["display_data"]["kind"] == "terminal-result"
-    assert part["display_data"]["command"] == "make"
+    assert part["displayData"]["kind"] == "terminal-result"
+    assert part["displayData"]["command"] == "make"
 
 
 def test_output_without_a_started_display_is_dropped() -> None:
@@ -909,8 +909,8 @@ def test_output_without_a_started_display_is_dropped() -> None:
     projector.process(_terminal_output_update(0, "orphan"))
 
     part = state["messages"][1]["parts"][0]
-    assert part.get("display_data") is None
-    assert "terminal_output_seq" not in part
+    assert part.get("displayData") is None
+    assert "terminalOutputSeq" not in part
 
 
 def test_duplicate_running_event_keeps_the_original_start_time() -> None:

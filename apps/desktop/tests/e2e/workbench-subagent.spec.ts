@@ -44,7 +44,7 @@ const testerSubscriptions = (page: Page) => openedSubscriptionCount(page, { surf
 test("只读子 Agent 的配置草稿可阅读但不能打开编辑器", async ({ page, request }) => {
   await seedState(request, 501, completedState(3, { id: "draft-input", parts: [{ type: "text", text: "准备配置" }] }, [
     {presentation: "activity",  type: "tool-call", toolCallId: "agent-draft", toolName: "propose_agent_configuration", args: {}, status: "completed", awaitingUser: false,
-      display_data: { kind: "agent-configuration-draft", status: "draft", agent_id: "只读 Agent 草稿", role: "审查", description: "检查配置", system_prompt: "Review." } },
+      displayData: { kind: "agent-configuration-draft", status: "draft", agent_id: "只读 Agent 草稿", role: "审查", description: "检查配置", system_prompt: "Review." } },
     { type: "text", text: "配置草稿已准备。" },
   ]));
   await page.goto("/sessions/42");
@@ -115,7 +115,7 @@ test("两个并行子 Agent 依次进入，各自订阅，返回再进重新订�
 
 test("工作台首存子 Agent 草稿：保存中 Agent ID 不可改，之后的更新以同一 ID 寻址", async ({ page, request }) => {
   await seedState(request, 42, completedState(3, { id: "command", parts: [{ type: "text", text: "配置草稿" }] }, [
-    { presentation: "activity", type: "tool-call", toolCallId: "agent-draft", toolName: "propose_agent_configuration", args: {}, status: "completed", awaitingUser: false, display_data: { kind: "agent-configuration-draft", status: "draft", agent_id: "draft_first", role: "review", description: "audit", system_prompt: "Review." } },
+    { presentation: "activity", type: "tool-call", toolCallId: "agent-draft", toolName: "propose_agent_configuration", args: {}, status: "completed", awaitingUser: false, displayData: { kind: "agent-configuration-draft", status: "draft", agent_id: "draft_first", role: "review", description: "audit", system_prompt: "Review." } },
     { type: "text", text: "配置草稿已准备。" },
   ] as never));
   await page.route("**/tools/groups", (route) => route.fulfill({ json: { groups: [] } }));
@@ -157,7 +157,7 @@ test("工作台首存子 Agent 草稿：保存中 Agent ID 不可改，之后的
 // 目的：工作台草稿首存后与配置页写同一份文件；之后的更新带首存版本，外部改过就冲突，选覆盖以最新版本为基准再存。
 test("工作台草稿首存后文件被改：更新得到冲突，选覆盖以最新版本重存", async ({ page, request }) => {
   await seedState(request, 42, completedState(3, { id: "command", parts: [{ type: "text", text: "配置草稿" }] }, [
-    { presentation: "activity", type: "tool-call", toolCallId: "agent-draft", toolName: "propose_agent_configuration", args: {}, status: "completed", awaitingUser: false, display_data: { kind: "agent-configuration-draft", status: "draft", agent_id: "draft_first", role: "review", description: "audit", system_prompt: "Review." } },
+    { presentation: "activity", type: "tool-call", toolCallId: "agent-draft", toolName: "propose_agent_configuration", args: {}, status: "completed", awaitingUser: false, displayData: { kind: "agent-configuration-draft", status: "draft", agent_id: "draft_first", role: "review", description: "audit", system_prompt: "Review." } },
     { type: "text", text: "配置草稿已准备。" },
   ] as never));
   await page.route("**/tools/groups", (route) => route.fulfill({ json: { groups: [] } }));

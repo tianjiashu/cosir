@@ -12,7 +12,7 @@ export type ToolArtifact = {
   presentation: "activity" | "standalone" | "quiet";
   /** 是否在等用户决定；投影自 part `awaitingUser`，不从 `pending` 推断。 */
   awaitingUser: boolean;
-  display_data: TransportToolDisplayData | null;
+  displayData: TransportToolDisplayData | null;
   error: string | null;
   /** 后台结果的后台占位（投影自 part `background`，结算后保留）：所有工具共用的「在后台」事实。 */
   background: boolean;

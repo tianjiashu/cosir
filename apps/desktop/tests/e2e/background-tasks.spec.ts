@@ -28,7 +28,7 @@ test.beforeEach(async ({ request }) => {
     { id: "user-1", parts: [{ type: "text", text: "跑一下构建" }] },
     [
       {presentation: "activity",  type: "tool-call", awaitingUser: false, toolCallId: "call-bg", toolName: "execute_terminal", args: {}, status: "pending", background: { label: "make watch", startedAt: "2026-10-28T08:00:00+00:00", endedAt: null } },
-      {presentation: "activity",  type: "tool-call", awaitingUser: false, toolCallId: "call-fg", toolName: "execute_terminal", args: { command: "npm test" }, status: "running", startedAt: new Date(Date.now() - 12_000).toISOString(), display_data: { kind: "terminal-result", command: "npm test", workdir: "/work" } },
+      {presentation: "activity",  type: "tool-call", awaitingUser: false, toolCallId: "call-fg", toolName: "execute_terminal", args: { command: "npm test" }, status: "running", startedAt: new Date(Date.now() - 12_000).toISOString(), displayData: { kind: "terminal-result", command: "npm test", workdir: "/work" } },
     ],
   ));
   await request.post(`${origin}/__test__/seed-background-tasks`, {

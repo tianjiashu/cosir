@@ -189,7 +189,7 @@ def session_view(
 
 def session_entries(service: TerminalSessionService, session_id: int = 1) -> list[dict[str, Any]]:
     """该 Session 的 Transport 会话条目（生产投影同一路径：快照 → ``to_terminal_session``）。"""
-    from app.assistant_transport.state.conversation_state_terminal_session import (
+    from app.assistant_transport.state.conversation_state_terminal import (
         to_terminal_session,
     )
 

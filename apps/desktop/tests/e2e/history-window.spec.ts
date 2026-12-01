@@ -14,7 +14,7 @@ const PAIRS = 160;
 const OUTCOME = { status: "completed" as const, endReason: "end", error: null, usage: null, contextWindowTotal: null, durationMs: 0 };
 const LAUNCH = { modelConfigId: null, reasoningEffort: null };
 
-type SeedState = Omit<TransportState, "messageOffset" | "terminal_sessions" | "background_tasks" | "foreground_waits" | "terminal_approvals" | "deliverables" | "terminal_permission_mode" | "started_sessions">;
+type SeedState = Omit<TransportState, "messageOffset" | "queuedMessages" | "deliverables" | "lineage" | "terminal" | "background">;
 
 function longConversation(pairs = PAIRS): SeedState {
   const messages: TransportState["messages"] = [];

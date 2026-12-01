@@ -12,8 +12,8 @@ import type { TerminalSessionEntry } from "@/lib/assistant/contract";
  * 调用行规则：每行只有「标题 · 目标 · 一个结果量 · 一个问题信号」。潜在缺陷：元信息重复目标、
  * 行上出现没用的量、问题说法含糊、路径从尾部截掉文件名、终端只露 id。
  */
-const view = (display_data: Record<string, unknown>, args: Record<string, unknown> = {}) => {
-  const artifact: ToolArtifact = { presentation: "activity", backendStatus: "completed", awaitingUser: false, background: false, display_data, error: null };
+const view = (displayData: Record<string, unknown>, args: Record<string, unknown> = {}) => {
+  const artifact: ToolArtifact = { presentation: "activity", backendStatus: "completed", awaitingUser: false, background: false, displayData, error: null };
   const context: CallViewContext = { artifact, sessionId: 1, toolCallId: "c", toolName: "probe", args, interactive: true, sessionCancelling: false };
   return resolveCallView(context);
 };

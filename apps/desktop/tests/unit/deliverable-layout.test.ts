@@ -29,10 +29,10 @@ describe("collectDeliverableBatches", () => {
 
   // 潜在缺陷：说明读错地方（参数里的原文），或别的展示数据被当成说明。
   it("说明只取交付卡展示数据的 note", () => {
-    const noted = { ...present("p", [deliveredFile("a.md")]), display_data: { kind: "deliverables", note: "报告与原始数据" } };
+    const noted = { ...present("p", [deliveredFile("a.md")]), displayData: { kind: "deliverables", note: "报告与原始数据" } };
     expect(batches(noted)[0].note).toBe("报告与原始数据");
-    expect(batches({ ...noted, display_data: { kind: "deliverables", note: null } })[0].note).toBeNull();
-    expect(batches({ ...noted, display_data: { kind: "next-step", note: "x" } })[0].note).toBeNull();
+    expect(batches({ ...noted, displayData: { kind: "deliverables", note: null } })[0].note).toBeNull();
+    expect(batches({ ...noted, displayData: { kind: "next-step", note: "x" } })[0].note).toBeNull();
   });
 
   it("胶囊按每行固定枚数估算行数", () => {

@@ -159,14 +159,15 @@ async def test_attach_without_run_pushes_full_frame_and_stays_open() -> None:
         "messages": [],
         "messageOffset": 0,
         "activity": None,
-        "terminal_sessions": [],
-        "terminal_approvals": [],
-        "background_tasks": [],
-        "foreground_waits": [],
+        "queuedMessages": [],
         "deliverables": [],
-        "started_sessions": [],
-        "terminal_permission_mode": "request_approval",
-        "queued_messages": [],
+        "lineage": {"startedSessions": []},
+        "terminal": {
+            "permissionMode": "request_approval",
+            "sessions": [],
+            "approvals": [],
+        },
+        "background": {"tasks": [], "foregroundWaits": []},
     }
     await _settle()
     assert not collector.task.done()
@@ -328,13 +329,14 @@ async def test_attach_envelopes_encode_session_view_frames_without_run_fields() 
         "messages": [],
         "messageOffset": 0,
         "activity": None,
-        "terminal_sessions": [],
-        "terminal_approvals": [],
-        "background_tasks": [],
-        "foreground_waits": [],
+        "queuedMessages": [],
         "deliverables": [],
-        "started_sessions": [],
-        "terminal_permission_mode": "request_approval",
-        "queued_messages": [],
+        "lineage": {"startedSessions": []},
+        "terminal": {
+            "permissionMode": "request_approval",
+            "sessions": [],
+            "approvals": [],
+        },
+        "background": {"tasks": [], "foregroundWaits": []},
     }
-    assert set(first) == {"session_id", "kind", "mutations", "resync_reason", "revision", "state"}
+    assert set(first) == {"sessionId", "kind", "mutations", "resyncReason", "revision", "state"}

@@ -102,7 +102,7 @@ export function callVerb(part: TransportToolCallPart): string { return toolVerb(
 export function isUnfinished(part: TransportToolCallPart): boolean { return part.status === "pending" || part.status === "running"; }
 export function visibleCall(part: TransportToolCallPart): boolean {
   return part.presentation !== "quiet" || part.status === "failed" || part.status === "cancelled"
-    || Boolean(part.background) || toolResultSignal(part.display_data) !== null;
+    || Boolean(part.background) || toolResultSignal(part.displayData) !== null;
 }
 
 /**
@@ -152,10 +152,10 @@ export function summarizeCalls(calls: readonly CallItem[]): CallSummary {
     }
     if (part.status === "failed") failedCount++;
     else if (part.status === "cancelled") cancelledCount++;
-    if (part.display_data?.kind === CHANGES_KIND) {
-      for (const change of readFileChanges(part.display_data.changes)) { insertions += change.insertions; deletions += change.deletions; }
+    if (part.displayData?.kind === CHANGES_KIND) {
+      for (const change of readFileChanges(part.displayData.changes)) { insertions += change.insertions; deletions += change.deletions; }
     }
-    images.push(...callImages(part.display_data));
+    images.push(...callImages(part.displayData));
   }
   return { verbs: [...verbs.values()], failedCount, cancelledCount, diff: { insertions, deletions }, images };
 }
@@ -207,13 +207,13 @@ export function projectTurn(parts: readonly TransportMessagePart[], phase: TurnP
       if (!group) { group = { kind: "activity", key: `interval:${segmentStart}`, index, calls: [], summary: summarizeCalls([]), live: null }; blocks.push(group); }
       const item: CallItem = { kind: "call", index, part };
       if (visibleCall(part)) { group.calls.push(item); items.push(item); }
-      const kind = part.display_data?.kind;
+      const kind = part.displayData?.kind;
       if (kind === CHANGES_KIND) changes.push(item);
       else if (kind === SESSION_PROPOSAL_KIND) proposalCalls.push(item);
       else if (kind === NEXT_STEP_KIND) {
         if (previous?.nextStep?.part === part) nextStep = previous.nextStep;
         else {
-          const offer = readNextStepOffer(part.display_data);
+          const offer = readNextStepOffer(part.displayData);
           if (offer) nextStep = { index, part, offer };
         }
       }
@@ -326,7 +326,7 @@ function sameCalls(oldIndexes: readonly number[], calls: readonly CallItem[], pr
 export function aggregateChanges(calls: ReadonlyArray<{ index: number; part: TransportToolCallPart }>): ChangesCard {
   const files = new Map<string, ChangedFile>();
   for (const { part } of calls) {
-    for (const change of readFileChanges(part.display_data?.changes)) {
+    for (const change of readFileChanges(part.displayData?.changes)) {
       const file = files.get(change.path) ?? { path: change.path, operations: [] };
       file.operations.push({ toolCallId: part.toolCallId, change });
       files.set(file.path, file);

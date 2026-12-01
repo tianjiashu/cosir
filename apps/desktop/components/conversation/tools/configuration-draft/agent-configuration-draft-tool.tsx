@@ -10,7 +10,7 @@ import type { ArtifactCardProps } from "../artifact-card-props";
 
 /** 产物区的只读配置提案卡；编辑和保存都委托给 Workbench。 */
 export function AgentConfigurationDraftTool({ artifact, sessionId, toolCallId, interactive = true, inherited = false }: ArtifactCardProps) {
-  const draft = readAgentConfigurationDraftDisplay(artifact.display_data);
+  const draft = readAgentConfigurationDraftDisplay(artifact.displayData);
   const actions = useWorkbenchActions();
   if (!draft) return null;
   const canEdit = !inherited && interactive && actions !== null;

@@ -38,7 +38,7 @@ function state(deliverables: TransportDeliverable[], withOffer = false): Transpo
   const offer: TransportMessagePart = {
     type: "tool-call", toolCallId: "call-offer", toolName: "offer_next_step", presentation: "quiet",
     args: { ask: "要导出成 PDF 吗？", replies: ["好，导出", "先不用"] }, status: "completed", error: null, awaitingUser: false,
-    display_data: { kind: "next-step", ask: "要导出成 PDF 吗？", replies: ["好，导出", "先不用"], recap: "报告已写好并交付，还没导出 PDF。" },
+    displayData: { kind: "next-step", ask: "要导出成 PDF 吗？", replies: ["好，导出", "先不用"], recap: "报告已写好并交付，还没导出 PDF。" },
   };
   const base = completedState(1, { id: "u-1", parts: [{ type: "text", text: "整理成报告", status: "completed" }] }, [
     present, ...(withOffer ? [offer] : []), { type: "text", text: "报告整理好了，结论在第 2 节。", status: "completed", finalReply: true },
@@ -158,7 +158,7 @@ for (const theme of ["light", "dark"] as const) {
       const noted = (id: string, deliverables: TransportDeliverable[], note: string): TransportMessagePart => ({
         type: "tool-call", toolCallId: id, toolName: "present_deliverables", presentation: "quiet",
         args: { items: deliverables.map((item) => ({ target: item.key })), note }, status: "completed", error: null, awaitingUser: false,
-        display_data: { kind: "deliverables", note }, deliverables,
+        displayData: { kind: "deliverables", note }, deliverables,
       });
       const base = completedState(1, { id: "u-1", parts: [{ type: "text", text: "整理成报告", status: "completed" }] }, [
         noted("p1", [COMMON[3]], "本地起好的预览站，改完的三个页面都能点进去看。"),

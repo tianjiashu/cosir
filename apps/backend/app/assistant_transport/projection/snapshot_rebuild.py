@@ -224,13 +224,13 @@ def rebuild_snapshot(
             )
     started_by = session.extra.started_by
     if started_by is not None:
-        snapshot["startedBy"] = {
+        snapshot["lineage"]["startedBy"] = {
             "sessionId": started_by.session_id,
             "title": started_by.source_title,
         }
     fork = session.extra.fork
     if fork:
-        snapshot["fork"] = {
+        snapshot["lineage"]["fork"] = {
             "sourceSessionId": fork.source_session_id,
             "sourceTitle": fork.source_title,
             "initialLaunch": run_launch_snapshot(

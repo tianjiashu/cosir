@@ -119,7 +119,7 @@ function QuestionPreview({ question }: { question: UserQuestion }) {
  * 输入框照常可用——用户不理卡片直接发消息，提问由后端作废，卡片随 snapshot 收成「未作答」的一行。
  */
 export function QuestionCard({ sessionId, toolCallId, toolName, args, artifact, interactive }: CallViewContext) {
-  const display = readUserQuestionDisplay(artifact.display_data);
+  const display = readUserQuestionDisplay(artifact.displayData);
   const progress = useQuestionProgress(sessionId, toolCallId);
   const submitting = commandPending(useCommandRequest(sessionId, decisionTarget(toolCallId)));
   const { title } = toolHeading(toolName, args);

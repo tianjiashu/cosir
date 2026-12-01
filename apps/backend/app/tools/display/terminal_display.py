@@ -59,7 +59,7 @@ def build_terminal_started_display_data(*, command: str, workdir: Path) -> dict[
 
 
 def build_terminal_list_display_data(terminal_count: int) -> dict[str, object]:
-    """只展示本次发现数量；会话实时状态由 snapshot 的 terminal_sessions 提供。"""
+    """只展示本次发现数量；会话实时状态由 snapshot 的 terminal.sessions 提供。"""
 
     return {"kind": "terminal-session", "terminal_count": terminal_count}
 

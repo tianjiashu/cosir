@@ -44,7 +44,7 @@ function artifact(overrides: Partial<ToolArtifact> = {}): ToolArtifact {
     backendStatus: "completed",
     awaitingUser: false,
     background: false,
-    display_data: null,
+    displayData: null,
     error: null,
     ...overrides,
   };
@@ -120,7 +120,7 @@ describe("CallRow 状态位", () => {
   });
 
   it("失败把后端短提示放在元信息、标题变红且不可展开；取消保持中性、不抹去操作记录", () => {
-    const failed = render({presentation: "activity",  backendStatus: "failed", error: "路径无效", display_data: { kind: "read-file-meta", path: "a.ts" } });
+    const failed = render({presentation: "activity",  backendStatus: "failed", error: "路径无效", displayData: { kind: "read-file-meta", path: "a.ts" } });
     expect(failed).toContain("路径无效");
     expect(failed).toContain("text-destructive");
     expect(failed).not.toContain("aria-expanded");
@@ -148,14 +148,14 @@ describe("CallRow 附加态", () => {
 describe("CallRow kind 视图", () => {
   it("有展开体的 kind 整行是折叠按钮，元信息来自视图", () => {
     const html = render({
-      display_data: { kind: "content-search-results", pattern: "tick", match_count: 3, matches: [{ path: "a.ts", line: 1, content: "tick" }] },
+      displayData: { kind: "content-search-results", pattern: "tick", match_count: 3, matches: [{ path: "a.ts", line: 1, content: "tick" }] },
     });
     expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*data-slot="call-row"/);
     expect(html).toContain("3 个命中");
   });
 
   it.each(["failed", "cancelled"] as const)("%s 保留实际终端输出的展开入口", (backendStatus) => {
-    const html = render({presentation: "activity",  backendStatus, error: "已停止", display_data: {
+    const html = render({presentation: "activity",  backendStatus, error: "已停止", displayData: {
       kind: "terminal-result", command: "make", output: "partial", end: backendStatus === "failed" ? "timed_out" : "cancelled",
     } }, { toolName: "execute_terminal" });
     expect(html).not.toContain('data-terminal-viewport="true"');
@@ -165,7 +165,7 @@ describe("CallRow kind 视图", () => {
   });
 
   it("未知 kind 不崩溃、没有元信息也不可展开", () => {
-    const html = render({ display_data: { kind: "future-kind", payload: "x" } });
+    const html = render({ displayData: { kind: "future-kind", payload: "x" } });
     expect(html).toContain("读取文件");
     expect(html).not.toContain("aria-expanded");
     expect(html).not.toContain("payload");
@@ -173,22 +173,22 @@ describe("CallRow kind 视图", () => {
 
   it("命令退出码非 0 时元信息给 exit N 并保留折叠输出入口", () => {
     const html = render({
-      display_data: { kind: "terminal-result", command: "bun run typecheck", output: "error TS2304", exit_code: 2, workdir: "/w" },
+      displayData: { kind: "terminal-result", command: "bun run typecheck", output: "error TS2304", exit_code: 2, workdir: "/w" },
     }, { toolName: "execute_terminal", args: { description: "运行类型检查", command: "bun run typecheck" } });
     expect(html).toContain("exit 2");
     expect(html).not.toContain('data-terminal-viewport="true"');
   });
 
   it("被信号结束的命令显示信号而不是退出码", () => {
-    const html = render({ display_data: { kind: "terminal-result", command: "./server", output: "", end: "signaled", signal: 9 } }, { toolName: "execute_terminal" });
+    const html = render({ displayData: { kind: "terminal-result", command: "./server", output: "", end: "signaled", signal: 9 } }, { toolName: "execute_terminal" });
     expect(html).toContain("signal 9");
     expect(html).not.toContain("exit ");
   });
 
   it("命令运行中与结束后都默认折叠（没有用户覆盖时）", () => {
-    const running = render({presentation: "activity",  backendStatus: "running", display_data: { kind: "terminal-result", command: "make", output: "building" } });
+    const running = render({presentation: "activity",  backendStatus: "running", displayData: { kind: "terminal-result", command: "make", output: "building" } });
     expect(running).not.toContain('data-terminal-viewport="true"');
-    const done = render({ display_data: { kind: "terminal-result", command: "make", output: "built", end: "exited", exit_code: 0 } });
+    const done = render({ displayData: { kind: "terminal-result", command: "make", output: "built", end: "exited", exit_code: 0 } });
     expect(done).not.toContain('data-terminal-viewport="true"');
     expect(done).not.toContain("exit 0");
   });
@@ -201,7 +201,7 @@ describe("CallRow kind 视图", () => {
         toolCallId="call-read"
         toolName="session_read"
         args={{ session_id: 41 }}
-        artifact={artifact({ display_data: { kind: "agent-session-result", operation: "read", session_id: 41, agent_name: "前端部分", final_output: "做完了", end_reason: null }, ...overrides })}
+        artifact={artifact({ displayData: { kind: "agent-session-result", operation: "read", session_id: 41, agent_name: "前端部分", final_output: "做完了", end_reason: null }, ...overrides })}
         {...props}
       />
     </MemoryRouter>,
@@ -212,7 +212,7 @@ describe("CallRow kind 视图", () => {
     sessionStatuses.set(501, "running");
     awaitingCalls.set(501, 1);
     onBoard(7, childEntry("call-1", 501));
-    const html = render({ display_data: { kind: "delegation-result", title: "审查代码", child_session_id: 501 } }, { toolName: "delegate_task", args: { agent_name: "审查代码", message: "看看" } });
+    const html = render({ displayData: { kind: "delegation-result", title: "审查代码", child_session_id: 501 } }, { toolName: "delegate_task", args: { agent_name: "审查代码", message: "看看" } });
     expect(html).toContain("在后台任务中查看：");
     expect(html).not.toMatch(/运行中|待回答|打开子 Agent|停止会话/);
     expect(html).not.toContain("aria-expanded");
@@ -222,7 +222,7 @@ describe("CallRow kind 视图", () => {
   it("分叉里继承来的委派行同样在看板上：点行进看板，不显示子会话此刻的状态", () => {
     sessionStatuses.set(501, "running");
     onBoard(7, { ...childEntry("call-1", 501), inherited: true, status: "completed" });
-    const html = render({ display_data: { kind: "delegation-result", title: "审查代码", child_session_id: 501 } }, { toolName: "delegate_task", inherited: true, interactive: false });
+    const html = render({ displayData: { kind: "delegation-result", title: "审查代码", child_session_id: 501 } }, { toolName: "delegate_task", inherited: true, interactive: false });
     expect(html).toContain("在后台任务中查看：");
     expect(html).not.toMatch(/运行中|待回答/);
   });
@@ -231,7 +231,7 @@ describe("CallRow kind 视图", () => {
   it("看板入口只在工作台就绪时可点", () => {
     onBoard(7, childEntry("call-1", 501));
     const row = (wrap: (node: React.ReactNode) => React.ReactNode) => renderToStaticMarkup(<QueryClientProvider client={createQueryClient()}>{wrap(
-      <CallRow sessionId={7} toolCallId="call-1" toolName="delegate_task" args={{ message: "看看" }} artifact={artifact({ display_data: { kind: "delegation-result", title: "审查代码", child_session_id: 501 } })} />,
+      <CallRow sessionId={7} toolCallId="call-1" toolName="delegate_task" args={{ message: "看看" }} artifact={artifact({ displayData: { kind: "delegation-result", title: "审查代码", child_session_id: 501 } })} />,
     )}</QueryClientProvider>);
     const button = (html: string) => html.match(/<button[^>]*data-slot="call-row"[^>]*>/)?.[0] ?? "";
     expect(button(row((node) => node))).toContain("disabled");
@@ -242,7 +242,7 @@ describe("CallRow kind 视图", () => {
   it("看板之外（只读阅读器里的下级委派）：展开看委派指令，行上有子会话状态与「打开」", () => {
     sessionStatuses.set(501, "running");
     const html = renderToStaticMarkup(<MemoryRouter><QueryClientProvider client={createQueryClient()}>
-      <CallRow sessionId={7} toolCallId="call-1" toolName="delegate_task" args={{ message: "看看" }} interactive={false} artifact={artifact({ display_data: { kind: "delegation-result", title: "审查代码", child_session_id: 501 } })} />
+      <CallRow sessionId={7} toolCallId="call-1" toolName="delegate_task" args={{ message: "看看" }} interactive={false} artifact={artifact({ displayData: { kind: "delegation-result", title: "审查代码", child_session_id: 501 } })} />
     </QueryClientProvider></MemoryRouter>);
     expect(html).toContain("aria-expanded");
     expect(html).toContain("运行中");
@@ -268,7 +268,7 @@ describe("CallRow kind 视图", () => {
 
   it("后台命令在看板上：只留一行、点行定位看板，输出与停止都在看板", () => {
     onBoard(7, commandEntry("call-1"));
-    const html = render({ backendStatus: "pending", background: true, display_data: { kind: "terminal-result", command: "make", output: "x" } }, { toolName: "execute_terminal" });
+    const html = render({ backendStatus: "pending", background: true, displayData: { kind: "terminal-result", command: "make", output: "x" } }, { toolName: "execute_terminal" });
     expect(html).toContain("在后台任务中查看：");
     expect(html).toMatch(/<button[^>]*data-slot="call-row"/);
     expect(html).not.toContain("停止终端命令");
@@ -276,7 +276,7 @@ describe("CallRow kind 视图", () => {
   });
 
   it("不在看板上的后台记录（早已滑出看板的旧命令）就地展开，不指向找不到它的看板", () => {
-    const html = render({ backendStatus: "completed", background: true, display_data: { kind: "terminal-result", command: "make", output: "x" } }, { toolName: "execute_terminal" });
+    const html = render({ backendStatus: "completed", background: true, displayData: { kind: "terminal-result", command: "make", output: "x" } }, { toolName: "execute_terminal" });
     expect(html).not.toContain("在后台任务中查看");
   });
 
@@ -286,7 +286,7 @@ describe("CallRow kind 视图", () => {
       <MemoryRouter>
         <CallRow sessionId={9} toolCallId="call-send" toolName="session_send"
           args={{ session_id: 41, message: "进展" }}
-          artifact={artifact({ display_data: {
+          artifact={artifact({ displayData: {
             kind: "agent-session-result", operation: "send", session_id: 41, agent_name: "前端部分",
           } })}
         />
@@ -302,7 +302,7 @@ describe("CallRow kind 视图", () => {
       <MemoryRouter>
         <CallRow sessionId={9} toolCallId="call-read" toolName="session_read"
           args={{ session_id: 41 }}
-          artifact={artifact({ display_data: { kind: "agent-session-result", operation: "read", session_id: 41, agent_name: "前端部分" } })}
+          artifact={artifact({ displayData: { kind: "agent-session-result", operation: "read", session_id: 41, agent_name: "前端部分" } })}
         />
       </MemoryRouter>,
     );
@@ -311,7 +311,7 @@ describe("CallRow kind 视图", () => {
   });
 
   it("只读面不渲染停止与转到后台", () => {
-    const html = render({presentation: "activity",  backendStatus: "running", display_data: { kind: "terminal-result", command: "make", output: "" } }, { interactive: false });
+    const html = render({presentation: "activity",  backendStatus: "running", displayData: { kind: "terminal-result", command: "make", output: "" } }, { interactive: false });
     expect(html).not.toContain("停止终端命令");
     expect(html).not.toContain("转到后台");
   });
@@ -333,7 +333,7 @@ describe("CallRow 运行时长", () => {
 });
 
 describe("终端卡片", () => {
-  const running = { backendStatus: "running" as const, display_data: { kind: "terminal-result", command: "git pull origin main", workdir: "/w" } };
+  const running = { backendStatus: "running" as const, displayData: { kind: "terminal-result", command: "git pull origin main", workdir: "/w" } };
 
   it("行上没有停止与转到后台：去留操作在卡片底部状态条", () => {
     surface.waits.set(7, ["call-1"]);
@@ -378,7 +378,7 @@ describe("终端卡片", () => {
     const live = render(running, { toolName: "execute_terminal" });
     expect(live).not.toContain("转到后台");
     expect(live).toContain("停止终端命令");
-    const done = render({ display_data: { ...running.display_data, output: "Already up to date.\n", end: "exited", exit_code: 0 } }, { toolName: "execute_terminal" });
+    const done = render({ displayData: { ...running.displayData, output: "Already up to date.\n", end: "exited", exit_code: 0 } }, { toolName: "execute_terminal" });
     expect(done).not.toContain("停止终端命令");
     expect(done).toContain("已结束");
   });
@@ -393,7 +393,7 @@ describe("终端卡片", () => {
 
 describe("CallRow 等你操作：就地画成卡片", () => {
   const question = { kind: "user-question", questions: [{ question: "用哪种存储？", header: "存储", options: [{ label: "Cookie", description: "后端下发" }, { label: "本地", description: "实现最快" }], multi_select: false }] };
-  const awaiting = (display_data: Record<string, unknown>): Partial<ToolArtifact> => ({ presentation: "standalone", backendStatus: "pending", awaitingUser: true, display_data });
+  const awaiting = (displayData: Record<string, unknown>): Partial<ToolArtifact> => ({ presentation: "standalone", backendStatus: "pending", awaitingUser: true, displayData });
 
   it("提问：卡片取代调用行；是对话流里唯一用信息蓝边框的容器", () => {
     const html = render(awaiting(question), { toolName: "ask_user", args: { questions: question.questions } });
@@ -405,7 +405,7 @@ describe("CallRow 等你操作：就地画成卡片", () => {
   });
 
   it("决定之后变回一行；没有等待卡片的 kind 等待时仍是一行、标「等你操作」", () => {
-    const settled = render({ presentation: "standalone", display_data: { ...question, decision: "approve", answers: { "用哪种存储？": "Cookie" } } }, { toolName: "ask_user" });
+    const settled = render({ presentation: "standalone", displayData: { ...question, decision: "approve", answers: { "用哪种存储？": "Cookie" } } }, { toolName: "ask_user" });
     expect(settled).toContain('data-slot="call-row"');
     expect(settled).toContain("已作答");
     const generic = render(awaiting({ kind: "future-decision" }), { toolName: "future_tool" });

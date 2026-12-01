@@ -3,6 +3,8 @@ import type {
   TerminalSessionEntry,
   TransportDeliverable,
   TransportActivity,
+  TransportBackground,
+  TransportLineage,
   TransportMessage,
   TransportMessagePart,
   TransportOutcome,
@@ -10,6 +12,7 @@ import type {
   TransportRunLaunch,
   TransportRunStatus,
   TransportState,
+  TransportTerminal,
   TransportTerminalRunStatus,
   TransportToolCallPart,
 } from "@/lib/assistant/contract";
@@ -17,9 +20,22 @@ import type { TokenUsage } from "@/lib/model/token-usage";
 
 const EMPTY_LAUNCH: TransportRunLaunch = { modelConfigId: null, reasoningEffort: null };
 
+/** 构造器的覆盖项：组可以只给要改的字段，其余取空默认值。 */
+export type TransportStateOverrides = Partial<Omit<TransportState, "lineage" | "terminal" | "background">> & {
+  lineage?: Partial<TransportLineage>;
+  terminal?: Partial<TransportTerminal>;
+  background?: Partial<TransportBackground>;
+};
+
 /** 单测共用的 Session 视角 snapshot 构造器：只填契约必填字段，调用方覆盖需要的部分。 */
-export function transportState(overrides: Partial<TransportState> = {}): TransportState {
-  return { title: "测试对话", messages: [], messageOffset: 0, activity: null, terminal_sessions: [], background_tasks: [], foreground_waits: [], terminal_approvals: [], deliverables: [], started_sessions: [], ...overrides, terminal_permission_mode: overrides.terminal_permission_mode ?? "request_approval" };
+export function transportState(overrides: TransportStateOverrides = {}): TransportState {
+  const { lineage, terminal, background, ...rest } = overrides;
+  return {
+    title: "测试对话", messages: [], messageOffset: 0, queuedMessages: [], activity: null, deliverables: [], ...rest,
+    lineage: { startedSessions: [], ...lineage },
+    terminal: { permissionMode: "request_approval", sessions: [], approvals: [], ...terminal },
+    background: { tasks: [], foregroundWaits: [], ...background },
+  };
 }
 
 function textPart(text: string): TransportMessagePart {
@@ -100,7 +116,7 @@ export function usage(overrides: Partial<TokenUsage> = {}): TokenUsage {
   };
 }
 
-/** snapshot `terminal_sessions` 条目：默认是用户新建、运行中的 zsh 会话。 */
+/** snapshot `terminal.sessions` 条目：默认是用户新建、运行中的 zsh 会话。 */
 export function terminalSession(terminalSessionId: string, overrides: Partial<TerminalSessionEntry> = {}): TerminalSessionEntry {
   return {
     terminalSessionId,
@@ -117,10 +133,11 @@ export function terminalSession(terminalSessionId: string, overrides: Partial<Te
 }
 
 /** 与 frame store 相同的完整快照派生入口，供独立镜像/命令单测使用。 */
+/** 后台结果 store 的输入：快照的 `background` 组加上它的工具调用索引（与 Assistant 会话写入时同形）。 */
 export function indexedState(state: TransportState) {
   const index = new ToolCallIndex();
   index.replace(state.messages);
-  return { ...state, toolCalls: index.snapshot };
+  return { ...state.background, toolCalls: index.snapshot };
 }
 
 /** 交付记录（wire 形状）：`key` 默认取绝对路径或网址，与后端的判等值同一来源。 */

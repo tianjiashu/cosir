@@ -42,7 +42,7 @@ def session_id(tmp_path) -> int:
 
 def _queued_texts(service: ConversationStateService, session_id: int) -> list[str]:
     return [
-        message["parts"][0]["text"] for message in service.get_state(session_id)["queued_messages"]
+        message["parts"][0]["text"] for message in service.get_state(session_id)["queuedMessages"]
     ]
 
 
@@ -77,7 +77,7 @@ def test_consumption_builds_the_message_without_a_queued_entry() -> None:
     user = mutations[0].value
     assert (user["id"], user["role"], user["turn"]) == ("7", "user", 4)
     assert user["parts"] == [{"type": "text", "text": "你好", "status": "completed"}]
-    assert mutations[-1].path == ("queued_messages",)
+    assert mutations[-1].path == ("queuedMessages",)
     assert mutations[-1].value == []
 
 
@@ -99,7 +99,7 @@ def test_client_message_id_survives_queueing_and_consumption(session_id: int) ->
         ),
     )
     service.refresh_queued_messages(session_id)
-    [queued] = service.get_state(session_id)["queued_messages"]
+    [queued] = service.get_state(session_id)["queuedMessages"]
     assert queued["clientMessageId"] == "pending-abc"
 
     event = InputConsumedEvent(

@@ -6,7 +6,7 @@ import { API_ORIGIN as origin } from "./e2e-env";
 
 /**
  * `start_session` 的另开会话卡：同一回合的提议合成一张，画在回复下方，回合落定、过程收起后也常显。每行的去向只读后端
- * 事实：开出了（快照 `started_sessions`，行上是状态与「打开」）、不要了 / 已发到本会话（part 的 `proposalOutcome`）、
+ * 事实：开出了（快照 `lineage.startedSessions`，行上是状态与「打开」）、不要了 / 已发到本会话（part 的 `proposalOutcome`）、
  * 待开始（✕ / 在这里做 / 开始）。用户要求开出的在调用里就开出了，行上标明「按你的要求开出」。
  */
 const LAUNCH = { modelConfigId: null, reasoningEffort: null };
@@ -19,10 +19,10 @@ function proposalPart({ id, title, context, initiation }: Proposal) {
     kind: "session-proposal", title, message: `查清 ${title} 相关的问题`, context, initiation,
     ...(context === "fresh" ? { background: "主线在重构调用方，侧线只查这一块，不改主线文件。".repeat(3) } : {}),
   };
-  return { presentation: "quiet" as const, type: "tool-call" as const, awaitingUser: false, toolCallId: id, toolName: "start_session", status: "completed" as const, args: display, display_data: display };
+  return { presentation: "quiet" as const, type: "tool-call" as const, awaitingUser: false, toolCallId: id, toolName: "start_session", status: "completed" as const, args: display, displayData: display };
 }
 
-function stateWith(proposals: Proposal[], startedSessions: TransportState["started_sessions"] = []): TransportState {
+function stateWith(proposals: Proposal[], startedSessions: TransportState["lineage"]["startedSessions"] = []): TransportState {
   return {
     title: "主会话",
     messages: [
@@ -39,7 +39,7 @@ function stateWith(proposals: Proposal[], startedSessions: TransportState["start
     ],
     messageOffset: 0,
     activity: { modelActivity: null, turn: 1, resumable: false, status: "completed", endReason: "end", error: null, usage: null, contextWindowTotal: null, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
-    terminal_sessions: [], background_tasks: [], foreground_waits: [], terminal_approvals: [], deliverables: [], started_sessions: startedSessions, terminal_permission_mode: "request_approval" as const,
+    queuedMessages: [], deliverables: [], lineage: { startedSessions }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
   };
 }
 

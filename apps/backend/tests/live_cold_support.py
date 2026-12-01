@@ -286,7 +286,7 @@ def tool_parts(state: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _part(part: dict[str, Any]) -> dict[str, Any]:
     kept = {k: v for k, v in part.items() if v not in (None, False, [], {}) or k == "status"}
-    kept.pop("terminal_output_seq", None)
+    kept.pop("terminalOutputSeq", None)
     return kept
 
 
@@ -309,4 +309,4 @@ def normalized(state: dict[str, Any]) -> dict[str, Any]:
     activity = state["activity"]
     if activity:
         activity = {k: v for k, v in activity.items() if k != "usage"}
-    return {"messages": messages, "activity": activity, "background": state["background_tasks"]}
+    return {"messages": messages, "activity": activity, "background": state["background"]["tasks"]}

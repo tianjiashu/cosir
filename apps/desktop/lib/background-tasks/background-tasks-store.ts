@@ -1,13 +1,13 @@
 import type { ToolCalls } from "@/lib/assistant/tools/tool-call-index";
 import { create } from "zustand";
 
-import type { BackgroundTaskEntry, TransportState, TransportToolCallPart } from "@/lib/assistant/contract";
+import type { BackgroundTaskEntry, TransportBackground, TransportToolCallPart } from "@/lib/assistant/contract";
 
-type BackgroundResults = Pick<TransportState, "background_tasks" | "foreground_waits"> & { toolCalls: ToolCalls };
+type BackgroundResults = TransportBackground & { toolCalls: ToolCalls };
 type ToolParts = Readonly<Record<string, TransportToolCallPart>>;
 
 /**
- * 每个 Session 的后台结果：snapshot `background_tasks`（看板）与 `foreground_waits`（可转后台的前台等待）
+ * 每个 Session 的后台结果：snapshot `background` 组（看板 `tasks` 与可转后台的前台等待 `foregroundWaits`）
  * 的只读镜像，外加看板条目对应的工具 part（`parts`，按 `toolCallId`）：看板展开即渲染对话里的同一张
  * 卡片，两处读同一个 snapshot part，不另存展示数据。
  *
@@ -30,9 +30,9 @@ export const useBackgroundTasksStore = create<BackgroundTasksStore>()((set) => (
   foregroundWaits: {},
   parts: {},
   sync: (sessionId, results) => set((state) => {
-    const entries = results?.background_tasks ?? null;
-    const waits = results?.foreground_waits ?? null;
-    const parts = results === null ? null : collectParts(results.toolCalls, results.background_tasks, state.parts[sessionId] ?? null);
+    const entries = results?.tasks ?? null;
+    const waits = results?.foregroundWaits ?? null;
+    const parts = results === null ? null : collectParts(results.toolCalls, results.tasks, state.parts[sessionId] ?? null);
     if (state.sessions[sessionId] === entries && state.foregroundWaits[sessionId] === waits && state.parts[sessionId] === parts) return state;
     if (results === null && !(sessionId in state.sessions)) return state;
     return {

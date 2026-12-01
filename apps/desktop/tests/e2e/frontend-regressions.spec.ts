@@ -4,7 +4,7 @@ import type { TransportState } from "../../lib/assistant/contract";
 import { readState, seedState } from "./transport-fixtures";
 import { API_ORIGIN, OUTPUT_DIR } from "./e2e-env";
 
-const emptyState = (): TransportState => ({ title: "测试对话", messages: [], messageOffset: 0, activity: null, terminal_sessions: [], background_tasks: [], foreground_waits: [], terminal_approvals: [], deliverables: [], started_sessions: [], terminal_permission_mode: "request_approval" as const });
+const emptyState = (): TransportState => ({ title: "测试对话", messages: [], messageOffset: 0, activity: null, queuedMessages: [], deliverables: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] } });
 
 test.beforeEach(async ({ request }) => {
   await request.post(`${API_ORIGIN}/__test__/reset`);
@@ -107,7 +107,7 @@ test("工具运行中保持单行，完成拿到展示数据后才可展开且�
   const assistant = page.locator('[data-role="assistant"]').last();
   await expect(assistant.getByText("搜索内容", { exact: true })).toBeVisible();
   await assistant.locator('[data-slot="activity-head"]').click();
-  // 无 display_data 的执行期不展开空详情，也不渲染「未找到匹配」之类的伪结果。
+  // 无 displayData 的执行期不展开空详情，也不渲染「未找到匹配」之类的伪结果。
   await expect(assistant.getByText("未找到匹配", { exact: true })).toHaveCount(0);
   // Fork belongs to inputs now; use canonical activity to wait for the terminal outcome.
   await expect.poll(async () => (await readState(request, 42)).activity?.status).toBe("completed");

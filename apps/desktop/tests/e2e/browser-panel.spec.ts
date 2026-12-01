@@ -125,7 +125,7 @@ test("面板在一次对话里新开标签后，切到别的会话仍跟随当�
 test("工具卡片「打开」把面板定位到子 Agent 的标签：本次对话里一直有效，切到别的会话才回到跟随", async ({ page, request }) => {
   await request.post(`${api}/__test__/seed-session`, { data: { sessionId: 101, title: "另一个会话" } });
   await seedState(request, 100, completedState(3, { id: "command", parts: [{ type: "text", text: "看看子 Agent 的页面" }] }, [
-    { presentation: "activity", type: "tool-call", toolCallId: "page-call", toolName: "browser_navigate", args: { url: "https://example.com/child" }, status: "completed", awaitingUser: false, display_data: { kind: "browser-page", tab_id: "t-child", url: "https://example.com/child", title: "子 Agent 的页面" } },
+    { presentation: "activity", type: "tool-call", toolCallId: "page-call", toolName: "browser_navigate", args: { url: "https://example.com/child" }, status: "completed", awaitingUser: false, displayData: { kind: "browser-page", tab_id: "t-child", url: "https://example.com/child", title: "子 Agent 的页面" } },
     { type: "text", text: "已打开。" },
   ] as never));
   await page.route("**/browser-context", (route) => route.fulfill({ json: { limits: { per_session: 4, total: 10 }, download_dir: "/tmp" } }));
@@ -152,7 +152,7 @@ test("工具卡片「打开」把面板定位到子 Agent 的标签：本次对�
 // 标签后，子会话仍留着「Agent 打开了 1 个标签页」。
 test("在父会话里经卡片看过子 Agent 新开的标签：子会话的「没看过」随即清掉", async ({ page, request }) => {
   await seedState(request, 100, completedState(3, { id: "command", parts: [{ type: "text", text: "看看子 Agent 的页面" }] }, [
-    { presentation: "activity", type: "tool-call", toolCallId: "page-call", toolName: "browser_navigate", args: { url: "https://example.com/child" }, status: "completed", awaitingUser: false, display_data: { kind: "browser-page", tab_id: "t-child", url: "https://example.com/child", title: "子 Agent 的页面" } },
+    { presentation: "activity", type: "tool-call", toolCallId: "page-call", toolName: "browser_navigate", args: { url: "https://example.com/child" }, status: "completed", awaitingUser: false, displayData: { kind: "browser-page", tab_id: "t-child", url: "https://example.com/child", title: "子 Agent 的页面" } },
     { type: "text", text: "已打开。" },
   ] as never));
   const own = tab("t100", "甲的页面", null, 100);

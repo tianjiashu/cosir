@@ -14,7 +14,7 @@ export type SessionProposalEntry = { index: number; part: TransportToolCallPart;
 
 export const SESSION_PROPOSAL_KIND = "session-proposal";
 
-export function readSessionProposal(data: TransportToolCallPart["display_data"]): SessionProposal | null {
+export function readSessionProposal(data: TransportToolCallPart["displayData"]): SessionProposal | null {
   if (data?.kind !== SESSION_PROPOSAL_KIND) return null;
   if (typeof data.title !== "string" || typeof data.message !== "string") return null;
   if (data.context !== "fresh" && data.context !== "fork") return null;
@@ -28,7 +28,7 @@ export function readSessionProposal(data: TransportToolCallPart["display_data"])
 /**
  * 一个回合里成功的提议，按调用顺序合成回复下方的一张卡（同一回复里提了几次就是几行）。不像下一步建议那样只在落定后、
  * 只认最后一次、新消息即过期：提议运行中就该看得到，持续到用户处理（开始、在这里做、不要了）或所在回合被撤回；
- * 每一行的去向来自后端事实（快照顶层 `started_sessions` 与 part 的 `proposalOutcome`），这里只收集。失败的调用没有
+ * 每一行的去向来自后端事实（快照的 `lineage.startedSessions` 与 part 的 `proposalOutcome`），这里只收集。失败的调用没有
  * 展示数据，留在过程里的调用行上。上一版的条目在 canonical part 不变时原样沿用，卡片据此不必重渲。
  */
 export function collectSessionProposals(
@@ -39,7 +39,7 @@ export function collectSessionProposals(
   return calls.flatMap(({ index, part }) => {
     const reused = old.get(index);
     if (reused?.part === part) return [reused];
-    const proposal = part.status === "completed" ? readSessionProposal(part.display_data) : null;
+    const proposal = part.status === "completed" ? readSessionProposal(part.displayData) : null;
     return proposal ? [{ index, part, proposal }] : [];
   });
 }

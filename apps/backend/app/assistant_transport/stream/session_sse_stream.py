@@ -129,13 +129,13 @@ class SessionSseStream:
                 yield _IDLE_FLUSH
                 continue
             payload: dict[str, Any] = {
-                "session_id": frame.session_id,
+                "sessionId": frame.session_id,
                 "kind": frame.kind,
                 "mutations": [
                     {"kind": mutation.kind, "path": list(mutation.path), "value": mutation.value}
                     for mutation in frame.mutations
                 ],
-                "resync_reason": frame.resync_reason,
+                "resyncReason": frame.resync_reason,
                 "revision": frame.revision,
             }
             if frame.state is not None:

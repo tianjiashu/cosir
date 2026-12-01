@@ -28,7 +28,7 @@ class BackgroundResultBody(EnqueuedMessageBody):
     调用被取消；工作本身成功、失败或超时记在结论里。
     ``placeholder_display_data`` 只供结算这次调用的后台占位卡片（终端命令的完整输出等），不渲染给模型；
     没有卡片终态的工作为 ``None``。卡片怎么由结论结算只在 :meth:`settled_placeholder`。
-    不投影：结论落在原调用的卡片上，终端状态走 snapshot ``terminal_sessions``。
+    不投影：结论落在原调用的卡片上，终端状态走 snapshot ``terminal.sessions``。
     """
 
     KIND: ClassVar[SessionMessageKind] = "background_result"

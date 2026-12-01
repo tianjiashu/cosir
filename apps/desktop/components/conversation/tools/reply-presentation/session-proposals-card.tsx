@@ -22,9 +22,9 @@ import { cn } from "@/lib/utils";
 
 type Props = { entries: readonly SessionProposalEntry[]; sessionId: number; interactive: boolean };
 
-/** 这次会话里各提议开出的会话：快照顶层 `started_sessions`（事实在被开出一方的 `started_by`），按调用 id 查。 */
+/** 这次会话里各提议开出的会话：快照的 `lineage.startedSessions`（事实在被开出一方的 `started_by`），按调用 id 查。 */
 function useStartedSessions(): ReadonlyMap<string, number> {
-  const started = useAuiState((state) => readRuntimeTransportState(state.thread.state)?.started_sessions);
+  const started = useAuiState((state) => readRuntimeTransportState(state.thread.state)?.lineage.startedSessions);
   return new Map((started ?? []).map((entry) => [entry.toolCallId, entry.sessionId]));
 }
 

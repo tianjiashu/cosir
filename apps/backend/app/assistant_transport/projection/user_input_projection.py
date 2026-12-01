@@ -131,9 +131,9 @@ def plan_input_consumed(
         return []
     tracked = track_turn(state, event.turn)
     existing = reply_index(state, event.turn)
-    queued = state["queued_messages"]
+    queued = state["queuedMessages"]
     dequeued = ConversationStateMutation(
-        "set", ("queued_messages",), [m for m in queued if m["id"] != message_id]
+        "set", ("queuedMessages",), [m for m in queued if m["id"] != message_id]
     )
     if existing is not None:
         # 不开回合的输入只会是途中来信（用户输入总开回合），必带来源；它在排队投影里等过（见

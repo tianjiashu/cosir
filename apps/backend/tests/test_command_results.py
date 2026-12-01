@@ -452,7 +452,7 @@ def test_listener_is_notified_off_the_caller_thread(delivered) -> None:
 
 
 def test_foreground_waits_contract() -> None:
-    from app.assistant_transport.state.conversation_state_background_task import (
+    from app.assistant_transport.state.conversation_state_background import (
         validate_foreground_waits,
     )
 

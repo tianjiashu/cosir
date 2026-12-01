@@ -3,7 +3,7 @@
 from copy import deepcopy
 from typing import NotRequired, TypedDict
 
-from app.assistant_transport.state.conversation_state_background_task import (
+from app.assistant_transport.state.conversation_state_background import (
     project_background_work,
 )
 from app.assistant_transport.state.conversation_state_deliverable import project_deliverables
@@ -20,7 +20,7 @@ class ToolResultFields(TypedDict):
     status: ToolCallEventStatus
     error: str | None
     awaitingUser: bool
-    display_data: dict[str, object] | None
+    displayData: dict[str, object] | None
     background: NotRequired[ConversationBackgroundWork]
     deliverables: NotRequired[list[ConversationDeliverable]]
     proposalOutcome: NotRequired[SessionProposalOutcome]
@@ -38,7 +38,7 @@ def project_tool_result(metadata: ToolMessageMetadata) -> ToolResultFields:
         status=metadata.status,
         error=metadata.error if metadata.status in {"failed", "cancelled"} else None,
         awaitingUser=metadata.awaiting_decision,
-        display_data=deepcopy(metadata.display_data),
+        displayData=deepcopy(metadata.display_data),
     )
     # 只在有记录时写入：不带记录的事件不能把 part 上已有的记录清掉。
     if metadata.background is not None:

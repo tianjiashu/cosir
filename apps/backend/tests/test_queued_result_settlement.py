@@ -92,7 +92,7 @@ async def test_a_result_the_run_never_merged_settles_its_card_when_the_run_ends(
 
     assert _runs(session_id)[-1].status == run_status
     assert _placeholder(session_id).status == "completed"
-    board = depends.get_conversation_state_service().get_state(session_id)["background_tasks"]
+    board = depends.get_conversation_state_service().get_state(session_id)["background"]["tasks"]
     assert [(t["toolCallId"], t["status"]) for t in board] == [("call-bg", "completed")]
     # 结论本身仍等主人开口时交给 Agent。
     assert _queued(session_id) == ["background_result"]

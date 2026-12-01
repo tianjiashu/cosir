@@ -136,5 +136,5 @@ def test_cold_rebuild_uses_persisted_delegation_display_data_without_inference(
     # 历史展示仅来自持久化载荷，未保存 role 时不从当前配置推断。
     parts = pair_tool_parts(rows, {})
 
-    assert parts["delegate-call"]["display_data"] == rows[1].metadata.display_data
-    assert "final_output" not in parts["delegate-call"]["display_data"]
+    assert parts["delegate-call"]["displayData"] == rows[1].metadata.display_data
+    assert "final_output" not in parts["delegate-call"]["displayData"]

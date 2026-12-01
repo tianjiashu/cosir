@@ -7,7 +7,7 @@ Run 的结论汇报回来（``SessionRecord.report_to``）。
 两种发起方式（``initiation``）：``user_asked`` 在调用里经 ``SessionProposalService.start_requested`` 开出；
 ``own_initiative`` 只返回卡片，用户点开始走 ``POST /sessions/{id}/tool-calls/{call_id}/start-session``
 （``SessionProposalService.start_proposed``）。两种都把提议记在结果行的 ``ToolResultFacts.session_proposal``，
-卡片是否已开出由快照顶层 ``started_sessions`` 投影。需要用户界面，只给侧栏会话。
+卡片是否已开出由快照的 ``lineage.startedSessions`` 投影。需要用户界面，只给侧栏会话。
 """
 
 import json

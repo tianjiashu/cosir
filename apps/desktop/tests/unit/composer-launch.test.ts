@@ -48,7 +48,7 @@ describe("resolveComposerLaunch", () => {
   });
 
   it("回落事实取自会话快照的最近 Run 与分叉继承", () => {
-    const state = { activity: { launch: { modelConfigId: "c/second", reasoningEffort: null } }, fork: { initialLaunch: { modelConfigId: "c/first", reasoningEffort: "low" } } } as unknown as TransportState;
+    const state = { activity: { launch: { modelConfigId: "c/second", reasoningEffort: null } }, lineage: { fork: { initialLaunch: { modelConfigId: "c/first", reasoningEffort: "low" } } } } as unknown as TransportState;
     expect(sessionLaunchFacts(state)).toEqual({
       lastLaunch: { modelConfigId: "c/second", reasoningEffort: null },
       inheritedLaunch: { modelConfigId: "c/first", reasoningEffort: "low" },

@@ -22,7 +22,7 @@ const parentState: TransportState = {
   ],
   messageOffset: 0,
   activity: null,
-  terminal_sessions: [], background_tasks: [], foreground_waits: [], terminal_approvals: [], deliverables: [], started_sessions: [], terminal_permission_mode: "request_approval" as const,
+  queuedMessages: [], deliverables: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
 };
 
 test.beforeEach(async ({ request }) => {
@@ -37,14 +37,14 @@ test("手动分叉的历史可读、截图可查看，但不操作来源会话",
   await page.route(`${origin}/workspaces/7/attachments/${assetId}/content`, route => route.fulfill({ contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8n8AAAAASUVORK5CYII=", "base64") }));
   await seedState(request, 9, {
     ...parentState, activity: null,
-    fork: { sourceSessionId: 991, sourceTitle: "已删除的来源", initialLaunch: LAUNCH },
+    lineage: { startedSessions: [], fork: { sourceSessionId: 991, sourceTitle: "已删除的来源", initialLaunch: LAUNCH } },
     messages: [
       { ...parentState.messages[0], inherited: true, clientMessageId: null },
       { ...parentState.messages[1], inherited: true, clientMessageId: null,
         outcome: null,
         parts: [
-          { type: "tool-call", presentation: "quiet", toolCallId: "history-8:child", toolName: "start_session", status: "completed", awaitingUser: false, args: { title: "来源提议" }, display_data: { kind: "session-proposal", title: "来源提议", message: "来源的任务说明", context: "fresh", initiation: "own_initiative" } },
-          { type: "tool-call", presentation: "activity", toolCallId: "history-8:browser", toolName: "browser_screenshot", status: "completed", awaitingUser: false, args: {}, display_data: { kind: "browser-page", tab_id: "gone", url: "https://example.com", title: "历史页面", screenshot: assetId } },
+          { type: "tool-call", presentation: "quiet", toolCallId: "history-8:child", toolName: "start_session", status: "completed", awaitingUser: false, args: { title: "来源提议" }, displayData: { kind: "session-proposal", title: "来源提议", message: "来源的任务说明", context: "fresh", initiation: "own_initiative" } },
+          { type: "tool-call", presentation: "activity", toolCallId: "history-8:browser", toolName: "browser_screenshot", status: "completed", awaitingUser: false, args: {}, displayData: { kind: "browser-page", tab_id: "gone", url: "https://example.com", title: "历史页面", screenshot: assetId } },
         ] },
     ],
   });
@@ -69,7 +69,7 @@ test("三种分叉同一种切点分隔行：复制来的历史默认收起，�
   await request.post(`${origin}/__test__/seed-session`, { data: { sessionId: 8, title: "主会话" } });
   await seedState(request, 9, {
     ...parentState,
-    fork: { sourceSessionId: 8, sourceTitle: "主会话", initialLaunch: LAUNCH },
+    lineage: { startedSessions: [], fork: { sourceSessionId: 8, sourceTitle: "主会话", initialLaunch: LAUNCH } },
     messages: [
       ...parentState.messages.map((message) => ({ ...message, inherited: true })),
       { id: "2", role: "user", turn: 2, inherited: false, clientMessageId: null, outcome: null, source: null, parts: [{ type: "text", text: "分叉后的新问题", status: "completed" }] },
@@ -110,11 +110,11 @@ test("继承历史共用文件、终端和错误展示，展开状态跨虚拟�
     messages: [...history, { id: "assistant-turn-101", role: "assistant", turn: 101, inherited: true, clientMessageId: null, outcome: null, source: null, parts: [
       { type: "text", text: "继承展示验收", status: "completed" },
       { type: "tool-call", presentation: "activity", toolCallId: "context-file", toolName: "read_file", status: "completed", awaitingUser: false,
-        args: { path: "src/review.py" }, display_data: { kind: "read-file-meta", path: "src/review.py", file_size: 4096, line_range: { start: 12, end: 24 } } },
+        args: { path: "src/review.py" }, displayData: { kind: "read-file-meta", path: "src/review.py", file_size: 4096, line_range: { start: 12, end: 24 } } },
       { type: "tool-call", presentation: "activity", toolCallId: "context-terminal", toolName: "execute_terminal", status: "failed", awaitingUser: false,
-        error: "失败后仍保留输出", args: { intent: "执行验收命令", command: "printf review-output" }, display_data: { kind: "terminal-result", output: "review-output\nretained-output", command: "printf review-output", exit_code: 2 } },
+        error: "失败后仍保留输出", args: { intent: "执行验收命令", command: "printf review-output" }, displayData: { kind: "terminal-result", output: "review-output\nretained-output", command: "printf review-output", exit_code: 2 } },
       { type: "tool-call", presentation: "activity", toolCallId: "context-draft", toolName: "propose_agent_configuration", status: "completed", awaitingUser: false, args: {},
-        display_data: { kind: "agent-configuration-draft", status: "draft", agent_id: "historical-helper", role: "历史角色", description: "历史说明", system_prompt: "历史指令" } },
+        displayData: { kind: "agent-configuration-draft", status: "draft", agent_id: "historical-helper", role: "历史角色", description: "历史说明", system_prompt: "历史指令" } },
       { type: "tool-call", presentation: "quiet", toolCallId: "context-wait", toolName: "wait_messages", status: "completed", awaitingUser: false, args: {} },
     ] }],
   });
@@ -154,7 +154,7 @@ test("按提议开出的会话：头部「由〈提议方〉开出」可点，�
   await request.post(`${origin}/__test__/seed-session`, { data: { sessionId: 8, title: "主会话" } });
   await seedState(request, 9, {
     ...parentState,
-    startedBy: { sessionId: 8, title: "主会话" },
+    lineage: { startedSessions: [], startedBy: { sessionId: 8, title: "主会话" } },
     messages: [{
       id: "1", role: "user", turn: 1, inherited: false, clientMessageId: null, outcome: null,
       source: { sessionId: 8, name: "主会话", report: null },

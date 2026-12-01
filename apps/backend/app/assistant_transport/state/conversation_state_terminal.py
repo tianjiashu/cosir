@@ -1,9 +1,12 @@
-"""Session 终端会话列表的 Transport 契约（snapshot 顶层 ``terminal_sessions`` 的条目）。
+"""snapshot ``terminal`` 组的 Transport 契约：本会话的终端权限、交互终端会话与待决的执行批准。
 
-事实源是进程内的 ``TerminalSessionService``（``session_runtimes`` 各会话的 ``snapshot()``，由
-:func:`to_terminal_session` 映射成本契约的 camelCase 条目）：会话不持久化、不跨后端
-重启，所以列表不从 canonical 记录重建，只在 snapshot 物化与会话变化通知时整表读取。终端画面与输入
-标记的实时细节走每会话 WebSocket，这里只给工作台标签栏与生命周期所需的摘要。
+- ``permissionMode`` 投影自 ``sessions.terminal_permission_mode``（随时可切、下一条命令生效，选择器只读它）。
+- ``sessions`` 的事实源是进程内的 ``TerminalSessionService``（``session_runtimes`` 各会话的 ``snapshot()``，由
+  :func:`to_terminal_session` 映射成 camelCase 条目）：会话不持久化、不跨后端重启，所以列表不从 canonical
+  记录重建，只在 snapshot 物化与会话变化通知时整表读取。终端画面与输入标记的实时细节走每会话 WebSocket，
+  这里只给工作台标签栏与生命周期所需的摘要。
+- ``approvals`` 是进程内的单次批准登记（``core/tool/terminal_approval``）：等用户裁决的原终端调用，不携带可跨
+  重启执行的作业，重启即空。
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from app.assistant_transport.state.wire_shape import (
     require_one_of,
     require_str,
 )
+from app.models.terminal_permissions import TerminalPermissionMode
 
 if TYPE_CHECKING:
     from app.tools.terminal_runtime.session.session_runtime import TerminalSessionSnapshot
@@ -45,8 +49,28 @@ class ConversationTerminalSession(TypedDict):
     createdAt: str
 
 
+class ConversationTerminalApproval(TypedDict):
+    """一条等用户裁决的终端批准；``origin*`` 是发起它的会话（子 Agent 的批准显示在最近的面向用户的会话上）。"""
+
+    id: str
+    originSessionId: int
+    toolCallId: str
+    command: str
+    shell: str
+    cwd: str
+    intent: str
+    originTitle: str
+
+
+class ConversationStateTerminal(TypedDict):
+    permissionMode: TerminalPermissionMode
+    sessions: list[ConversationTerminalSession]
+    approvals: list[ConversationTerminalApproval]
+
+
 _STATUSES = frozenset(get_args(TerminalSessionStatus))
 _INTEGRATIONS = frozenset(get_args(TerminalSessionIntegration))
+_PERMISSION_MODES = frozenset(get_args(TerminalPermissionMode))
 
 
 def to_terminal_session(session: TerminalSessionSnapshot) -> ConversationTerminalSession:
@@ -69,14 +93,14 @@ def to_terminal_session(session: TerminalSessionSnapshot) -> ConversationTermina
 
 
 def validate_terminal_sessions(value: object) -> None:
-    """精确校验 ``terminal_sessions``：字段集合、取值词表与会话身份唯一。
+    """精确校验 ``terminal.sessions``：字段集合、取值词表与会话身份唯一。
 
     异常:
         ValueError: 任一条目不满足契约（字段缺失或多余、取值越界、``terminalSessionId`` 重复）。
     """
 
     seen: set[str] = set()
-    for entry in require_list(value, "snapshot terminal_sessions"):
+    for entry in require_list(value, "snapshot terminal sessions"):
         session = as_shape(entry, ConversationTerminalSession, "snapshot terminal session entry")
         terminal_session_id = require_non_empty_str(session["terminalSessionId"], "terminal session terminalSessionId")
         if terminal_session_id in seen:
@@ -90,3 +114,30 @@ def validate_terminal_sessions(value: object) -> None:
         require_bool(session["prefillPending"], "terminal session prefillPending")
         require_str(session["endReason"], "terminal session endReason", nullable=True)
         require_int(session["exitCode"], "terminal session exitCode", nullable=True)
+
+
+def validate_terminal_approvals(value: object) -> None:
+    """精确校验 ``terminal.approvals``：字段集合与 id 非空唯一（卡片按它作 key）。"""
+
+    seen: set[str] = set()
+    for item in require_list(value, "terminal approvals"):
+        row = as_shape(item, ConversationTerminalApproval, "terminal approval")
+        for field in ("id", "toolCallId", "command", "shell", "cwd", "intent", "originTitle"):
+            require_str(row[field], f"terminal approval {field}")
+        require_int(row["originSessionId"], "terminal approval origin", minimum=1)
+        if not row["id"] or row["id"] in seen:
+            raise ValueError("terminal approval ids must be unique and nonempty")
+        seen.add(row["id"])
+
+
+def validate_terminal(value: object) -> None:
+    """精确校验 snapshot 的 ``terminal`` 组。
+
+    异常:
+        ValueError: 不满足契约。
+    """
+
+    terminal = as_shape(value, ConversationStateTerminal, "snapshot terminal")
+    require_one_of(terminal["permissionMode"], _PERMISSION_MODES, "snapshot terminal permissionMode")
+    validate_terminal_sessions(terminal["sessions"])
+    validate_terminal_approvals(terminal["approvals"])

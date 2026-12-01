@@ -228,7 +228,7 @@ def test_real_cancel_projection_keeps_streamed_output(
             data=TerminalOutputDeltaData(kind="terminal_output_delta", text=streamed),
         )
     )
-    assert owner.state["messages"][1]["parts"][0]["display_data"]["output"] == streamed
+    assert owner.state["messages"][1]["parts"][0]["displayData"]["output"] == streamed
 
     event = _project_cancelled_via_real_path(monkeypatch, projector, "call-t")
 
@@ -240,5 +240,5 @@ def test_real_cancel_projection_keeps_streamed_output(
     part = owner.state["messages"][1]["parts"][0]
     assert part["status"] == "cancelled"
     assert part["error"] == "已取消"
-    assert part["display_data"]["kind"] == "terminal-result"
-    assert part["display_data"]["output"] == streamed
+    assert part["displayData"]["kind"] == "terminal-result"
+    assert part["displayData"]["output"] == streamed

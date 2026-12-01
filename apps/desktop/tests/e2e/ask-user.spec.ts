@@ -43,7 +43,7 @@ function askingState(): TransportState {
           {
             type: "tool-call", toolCallId: CALL_ID, toolName: "ask_user", presentation: "standalone",
             args: { questions: QUESTIONS }, status: "pending", error: null,
-            awaitingUser: true, display_data: { kind: "user-question", questions: QUESTIONS },
+            awaitingUser: true, displayData: { kind: "user-question", questions: QUESTIONS },
           },
         ] },
     ],
@@ -51,8 +51,8 @@ function askingState(): TransportState {
       turn: 1, resumable: false, status: "suspended", endReason: null, error: null, usage: null,
       contextWindowTotal: null, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z",
     },
-    queued_messages: [],
-    terminal_sessions: [], background_tasks: [], foreground_waits: [], terminal_approvals: [], deliverables: [], started_sessions: [], terminal_permission_mode: "request_approval" as const,
+    queuedMessages: [],
+    deliverables: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
   };
 }
 
