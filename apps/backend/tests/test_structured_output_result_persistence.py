@@ -33,7 +33,7 @@ def test_structured_result_only_updates_completed_fields(
     run = run_crud.create(session.id, status="running")
     state = get_run_ledger()
 
-    state.transition(run.id, RunTransition.COMPLETE, final_output="自然回答", end_reason="stop")
+    state.transition(run.id, RunTransition.COMPLETE, final_output="自然回答", end_reason="end")
     if succeeds:
         state.update_completed_result(run.id, final_output='{"ok":true}')
     else:
@@ -42,9 +42,9 @@ def test_structured_result_only_updates_completed_fields(
     stored = run_crud.get(run.id)
     assert stored.status == "completed"
     assert stored.final_output == ('{"ok":true}' if succeeds else "自然回答")
-    assert stored.end_reason == ("stop" if succeeds else "structured_output_failed")
+    assert stored.end_reason == ("end" if succeeds else "structured_output_failed")
     assert [type(event) for event in events] == [RunStatusChangedEvent, RunResultUpdatedEvent]
-    assert events[0].end_reason == "stop"
+    assert events[0].end_reason == "end"
 
     other = run_crud.create(session.id, status="running")
     assert state.update_completed_result(other.id, end_reason="structured_output_failed") is None

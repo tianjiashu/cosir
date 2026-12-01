@@ -28,28 +28,25 @@ from app.core.workflow.nodes import prepare_input_node
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
 from app.service import depends as service_depends
 from app.utils.datetime_utils import SESSION_TITLE_LIMIT
+from tests.model_fixtures import model_response
 from tests.runtime_context_stub import runtime_stub
 
 # prepare_input 用替身上下文：每步的配置对账另有专门测试。
 pytestmark = pytest.mark.usefixtures("skip_request_reconcile")
 
 
-def _completion(content: str) -> SimpleNamespace:
-    return SimpleNamespace(
-        choices=[SimpleNamespace(message=SimpleNamespace(content=content))], usage=None
-    )
-
-
 class _Model:
     def __init__(self, content: str | Exception = '{"title": "重构登录模块"}') -> None:
         self.content = content
         self.requests: list[list[Any]] = []
+        self.tools: list[Any] = []
 
-    async def complete(self, messages, *, tools, response_format):
+    async def complete_json(self, messages, *, tools):
         self.requests.append(list(messages))
+        self.tools.append(tools)
         if isinstance(self.content, Exception):
             raise self.content
-        return _completion(self.content)
+        return model_response(self.content)
 
 
 def _titled_rc(model: _Model | None = None, *, session_type: str = "user") -> SimpleNamespace:
@@ -192,6 +189,8 @@ async def test_generated_title_is_written_then_projected(titles) -> None:
     assert [(type(e), e.title) for e in rc.events] == [(SessionTitleUpdatedEvent, "重构登录模块")]
     # 指令只追加在请求副本末尾，带上当前标题供模型保持稳定。
     assert '"你好"' in model.requests[0][-1]["content"]
+    # 带与主线相同的请求工具集，才能接上提示词缓存前缀。
+    assert model.tools == [rc.request_tools(None)]
 
 
 @pytest.mark.parametrize(

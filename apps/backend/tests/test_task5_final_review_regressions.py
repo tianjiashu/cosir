@@ -148,7 +148,7 @@ def test_direct_create_does_not_append_user_event_after_canonical_user_write(
         lambda: SimpleNamespace(
             get_config=lambda _config_id: SimpleNamespace(
                 model=SimpleNamespace(
-                    supports_reasoning_effort=False,
+                    effort_levels=(),
                     supports_image=False,
                     context_window_k=128,
                 )
@@ -200,6 +200,7 @@ def test_resume_cancelled_run_clears_terminal_fields_and_preserves_progress(
         "output_tokens": 2,
         "total_tokens": 5,
         "cache_hit_tokens": 1,
+        "cache_write_tokens": 1,
         "cache_miss_tokens": 1,
         "reasoning_tokens": 0,
     }

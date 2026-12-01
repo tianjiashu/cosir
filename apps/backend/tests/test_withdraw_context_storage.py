@@ -5,6 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+
 from app.core.context.context_store import ContextStore
 from app.models.message_context.conversation_input import MessageSource
 from app.models.message_context.message_metadata.user_message_metadata import (

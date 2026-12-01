@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import pytest
+
 from app.assistant_transport.projection.user_input_projection import plan_input_consumed
 from app.assistant_transport.service.conversation_state_service import (
     ConversationStateService,

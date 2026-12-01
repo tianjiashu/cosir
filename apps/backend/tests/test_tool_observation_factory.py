@@ -1,6 +1,7 @@
 """ToolObservation 工厂：模型正文与 UI 展示数据隔离，以及等待（占位）的推导与落库往返。"""
 
 import pytest
+
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.results.tool_success import tool_success
 from app.core.tool.schemas import AwaitDecision, AwaitMessages, RunInBackground, ToolObservation

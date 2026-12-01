@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+
 from app.assistant_transport.projection.event_projection import plan_event
 from app.assistant_transport.service.conversation_event_projector import (
     ConversationEventProjector,
@@ -106,6 +107,9 @@ class _MemorySnapshotOwner:
 
     def get_state(self, _session_id: int) -> ConversationStateSnapshot:
         return copy.deepcopy(self.state)
+
+    def refresh_ancestor_boards(self, _session_id: int) -> None:
+        """单测只投影一个 Session，没有上级看板。"""
 
     def apply_planned(self, event: Any) -> TransportFrame:
         mutations = tuple(plan_event(event, copy.deepcopy(self.state), {}))

@@ -18,9 +18,9 @@ from app.session_runtime.session_runtime_space_registry import session_runtime_s
 from app.tools.tool_handler.terminal.command_job import CommandConclusion
 from app.tools.tool_handler.terminal.command_results import command_results
 from tests.command_job_fakes import FakeCommandJob
-from tests.sdk_fixtures import sdk_events
+from tests.model_fixtures import stream_frames
 from tests.test_background_placeholders import _ENDED_AT, _metadata, stored  # noqa: F401
-from tests.test_derived_report import _call, _Command, _runs, _send, _until, derived  # noqa: F401
+from tests.test_reporting import _call, _Command, _runs, _send, _until, derived  # noqa: F401
 
 
 class _StreamingModel:
@@ -36,15 +36,15 @@ class _StreamingModel:
         inputs = [str(m.get("content")) for m in messages if m["role"] == "user"]
         if not any(m["role"] == "tool" for m in messages):
             call = _call("call-bg", "execute_terminal", {"intent": "build", "command": "build", "background": True})
-            for frame in sdk_events([{"tool_calls": [call]}], finish_reason="tool_calls"):
+            for frame in stream_frames([{"tool_calls": [call]}], finish_reason="tool_calls"):
                 yield frame
             return
         if any("<background_result" in text for text in inputs):
-            for frame in sdk_events([{"content": "saw result"}]):
+            for frame in stream_frames([{"content": "saw result"}]):
                 yield frame
             return
         self.streaming.set()
-        for frame in sdk_events([{"content": "."}] * 400):
+        for frame in stream_frames([{"content": "."}] * 400):
             yield frame
             if self.broken.is_set():
                 raise RuntimeError("provider stream broke")

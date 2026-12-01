@@ -1,4 +1,4 @@
-# ruff: noqa: F811 - ``derived`` 夹具从 test_derived_report 导入后作参数
+# ruff: noqa: F811 - ``derived`` 夹具从 test_reporting 导入后作参数
 """上游收回的边界：截止之外开出的 Run、三层派生里孙会话的迟到汇报、刚物化的 space、兄弟互不连累。
 
 真实 actor、ReAct、delegate_task、撤回服务、派生汇报与隔离 SQLite；模型是按输入路由的确定性替身。
@@ -10,9 +10,9 @@ import json
 import threading
 from types import SimpleNamespace
 
-from app.core.orchestration import recall as session_recall_module
+from app.core.orchestration import session_recall as session_recall_module
+from app.core.orchestration.session_recall import SessionRecall
 from app.core.session_actor import SessionActor
-from app.core.orchestration.recall import SessionRecall
 from app.core.workflow.message_queue.session_message import (
     AgentMessageBody,
     RunLaunch,
@@ -22,8 +22,8 @@ from app.core.workflow.run_ledger import RunLedger
 from app.models.message_context.conversation_input import AgentReport, MessageSource
 from app.service import depends
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces as spaces
-from tests.sdk_fixtures import sdk_events
-from tests.test_derived_report import (  # noqa: F401 - derived 是夹具
+from tests.model_fixtures import stream_frames
+from tests.test_reporting import (  # noqa: F401 - derived 是夹具
     ASSIGNMENT,
     _child_id,
     _Model,
@@ -67,26 +67,26 @@ class _ThreeLevelModel:
         if any(GRAND_ASSIGNMENT in text for text in inputs):
             self.grand_started.set()
             await self.grand_gate.wait()
-            frames = sdk_events([{"content": "grand result"}])
+            frames = stream_frames([{"content": "grand result"}])
         elif any(ASSIGNMENT in text and 'from="parent"' in text for text in inputs):
             if not tools_done:
-                frames = sdk_events(
+                frames = stream_frames(
                     [{"tool_calls": [_delegate("call-grand", "grand", GRAND_ASSIGNMENT)]}],
                     finish_reason="tool_calls",
                 )
             else:
                 done = any("grand result" in text for text in inputs)
-                frames = sdk_events([{"content": "child done" if done else "child result"}])
+                frames = stream_frames([{"content": "child done" if done else "child result"}])
         else:
             reports = [text for text in inputs if "report=" in text]
             if not tools_done and not reports:
-                frames = sdk_events(
+                frames = stream_frames(
                     [{"tool_calls": [_delegate("call-delegate", "review", ASSIGNMENT)]}],
                     finish_reason="tool_calls",
                 )
             else:
                 self.parent_reports = reports
-                frames = sdk_events([{"content": f"parent saw {len(reports)} reports"}])
+                frames = stream_frames([{"content": f"parent saw {len(reports)} reports"}])
         for frame in frames:
             yield frame
 
@@ -297,7 +297,7 @@ async def test_recall_voids_reports_already_queued_by_the_recalled_subtree(deriv
     queue.put(derived.parent.id, _intermediate_report(12345, config))
     queue.put(child_id, _intermediate_report(grand_id, config))
 
-    await asyncio.to_thread(depends.get_session_service().mark_recalled, child_id)
+    await asyncio.to_thread(SessionRecall(child_id).mark_cutoff)
 
     kept = [message.body.source.session_id for message in queue.pending_nowait(derived.parent.id)]
     assert kept == [12345]
@@ -309,7 +309,7 @@ async def test_only_derived_sessions_can_be_recalled(derived):
     import pytest
 
     with pytest.raises(ValueError):
-        await asyncio.to_thread(depends.get_session_service().mark_recalled, derived.parent.id)
+        await asyncio.to_thread(SessionRecall(derived.parent.id).mark_cutoff)
     assert depends.get_session_service().get_session(derived.parent.id).extra.recalled_through_run_id is None
 
 

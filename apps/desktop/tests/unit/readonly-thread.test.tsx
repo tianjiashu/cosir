@@ -29,7 +29,7 @@ describe("ReadonlyThread", () => {
     expect(captured.thread).toMatchObject({ readonly: true, sessionId: 501 });
   });
 
-  // 目的：只读线程里的图片（用户上传图、read_image、浏览器截图）按工作区解析附件地址。潜在缺陷：
+  // 目的：只读线程里的图片（用户上传图、read_file 读到的图、浏览器截图）按工作区解析附件地址。潜在缺陷：
   // 不把工作区交给 Thread 时，附件上下文为空，这些图片都解析不出地址、只显示占位。
   it("把工作区交给 Thread，供附件图片解析地址", () => {
     renderToStaticMarkup(<ReadonlyThread sessionId={501} workspaceId={7} />);

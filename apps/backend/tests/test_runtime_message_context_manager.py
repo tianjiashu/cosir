@@ -2,9 +2,17 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from openai.types.chat import (
+    ChatCompletionAssistantMessageParam,
+)
+
 from app.core.context.context_entry import ContextEntry
 from app.core.context.runtime_message_context_manager import RuntimeMessageContextManager
+from app.core.llm_provider.base.model_usage import ModelUsage
 from app.models.deliverable_file import DeliveredUrl
+from app.models.message_context.message_metadata.assistant_message_metadata import (
+    AssistantMessageMetadata,
+)
 from app.models.message_context.message_metadata.base.message_metadata_base import (
     EmptyMessageMetadata,
 )
@@ -20,10 +28,7 @@ from app.models.message_context.message_metadata.user_message_metadata import (
     UserInputPresentation,
     UserMessageMetadata,
 )
-from openai.types.chat import (
-    ChatCompletionAssistantMessageParam,
-)
-from tests.sdk_fixtures import sdk_completion
+from tests.model_fixtures import model_response
 
 
 def _user_meta(text: str) -> UserMessageMetadata:
@@ -249,7 +254,7 @@ def test_save_model_response_writes_once_and_controls_context_membership(include
     context_store = _ContextStore(max_sequence=4)
     manager = _manager(context_store, next_sequence=5)
     manager.current_run_id = 2
-    response = sdk_completion(content="最后收到的内容")
+    response = model_response(content="最后收到的内容")
     manager.save_model_response(response, include_in_context=include_in_context)
     assert len(context_store.appended) == 1
     assert context_store.appended[0][2]["content"] == "最后收到的内容"
@@ -262,12 +267,12 @@ def test_stream_snapshots_replace_one_identity_until_context_admission():
     context_store = _ContextStore(max_sequence=4)
     manager = _manager(context_store, next_sequence=5)
     entry = manager.save_model_response(
-        sdk_completion(content="part"),
+        model_response(content="part"),
         include_in_context=False,
     )
     identity = entry.message_id
     entry = manager.save_model_response(
-        sdk_completion(content="part tail"),
+        model_response(content="part tail"),
         include_in_context=False,
     )
     assert manager._message_sequence == 6
@@ -278,7 +283,7 @@ def test_stream_snapshots_replace_one_identity_until_context_admission():
     assert record.message["content"] == "part tail"
     assert not record.include_in_context
     manager.save_model_response(
-        sdk_completion(content="part tail"),
+        model_response(content="part tail"),
         include_in_context=True,
     )
     assert context_store.appended[-1][2].include_in_context
@@ -292,7 +297,7 @@ def test_model_response_keeps_unknown_calls_for_the_gate():
     context_store = _ContextStore(max_sequence=0)
     manager = _manager(context_store, next_sequence=1)
     manager.current_run_id = 2
-    response = sdk_completion(
+    response = model_response(
         tool_calls=[
             {
                 "id": "known",
@@ -308,6 +313,76 @@ def test_model_response_keeps_unknown_calls_for_the_gate():
     # 不认识的工具名不在这里过滤：随响应进上下文，由准入门禁给出错误观察。
     assert [call["id"] for call in entry.message["tool_calls"]] == ["known", "unknown"]
     assert entry.message["tool_calls"][0]["function"]["arguments"] == "{"
+
+
+def test_model_response_metadata_keeps_normalized_stop_vendor_reason_and_usage():
+    """响应行的观测信息：归一后的结束原因供分支与展示，厂商原值只供排查，用量是归一后的形状。"""
+    manager = _manager(_ContextStore(max_sequence=0), next_sequence=1)
+    manager.current_run_id = 2
+
+    entry = manager.save_model_response(
+        model_response(
+            "答到一半",
+            finish_reason="length",
+            usage={
+                "prompt_tokens": 100,
+                "completion_tokens": 5,
+                "prompt_tokens_details": {"cached_tokens": 40, "cache_write_tokens": 25},
+            },
+        ),
+        include_in_context=True,
+    )
+
+    assert entry.metadata == AssistantMessageMetadata(
+        completion_id="completion-test",
+        model="test",
+        stop="truncated",
+        finish_reason="length",
+        usage=ModelUsage(
+            input_tokens=100,
+            output_tokens=5,
+            total_tokens=105,
+            cache_hit_tokens=40,
+            cache_write_tokens=25,
+            cache_miss_tokens=60,
+        ),
+    )
+
+
+def test_colliding_call_ids_are_frozen_in_place_on_the_response_message():
+    """调用 id 就地冻结在 ``response.message`` 上：调用方读返回行（同一个消息对象）拿到规范 id。
+
+    身份按调用在响应里的位置冻结：后续帧里厂商把 id 拼长了，也沿用首次出现时定下的 id。
+    """
+    manager = _manager(_ContextStore(max_sequence=0), next_sequence=1)
+    manager.current_run_id = 2
+    manager._used_call_ids = {"call_0"}
+
+    def call(call_id: str, arguments: str) -> dict:
+        return {
+            "id": call_id,
+            "type": "function",
+            "function": {"name": "read_file", "arguments": arguments},
+        }
+
+    first = model_response(tool_calls=[call("call_0", "{"), call("fresh", "{}")], finish_reason=None)
+    entry = manager.save_model_response(first, include_in_context=False)
+    assert entry.message is first.message
+    assert [c["id"] for c in first.message["tool_calls"]] == ["call_0_2", "fresh"]
+
+    later = model_response(
+        tool_calls=[call("call_0call_0", "{}"), call("fresh", "{}")], finish_reason="tool_calls"
+    )
+    entry = manager.save_model_response(later, include_in_context=True)
+    assert entry.message is later.message
+    assert [c["id"] for c in entry.message["tool_calls"]] == ["call_0_2", "fresh"]
+    assert entry.message["tool_calls"][0]["function"]["arguments"] == "{}"
+    # 提交后这次响应的位置记账清空：下一次响应里的同名 id 是新的调用，要再避让一次。
+    again = manager.save_model_response(
+        model_response(tool_calls=[call("fresh", "{}")], finish_reason="tool_calls"),
+        include_in_context=True,
+    )
+    assert [c["id"] for c in again.message["tool_calls"]] == ["fresh_2"]
 
 
 def test_add_message_replaces_paired_tool_result_row_in_place() -> None:

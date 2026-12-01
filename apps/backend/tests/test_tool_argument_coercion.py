@@ -23,13 +23,19 @@ from app.core.tool.session_management.args.session_send_args import SessionSendA
 from app.core.tool.session_management.args.session_stop_args import SessionStopArgs
 from app.core.tool.validation.argument_coercion import coerce_tool_arguments
 from app.core.tool.validation.arguments import validate_tool_arguments
-from app.tools.tool_models import EditFileArgs, ReadImageArgs, TerminalReadArgs
+from app.tools.tool_models import EditFileArgs, TerminalReadArgs
 from app.tools.tool_models.terminal.execute_terminal_args import (
     MacExecuteTerminalArgs,
     WindowsExecuteTerminalArgs,
 )
 
 _EDIT = {"path": "a.py", "old_string": "a", "new_string": "b"}
+
+
+class _PathsArgs(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    paths: list[str] = Field(min_length=1)
 
 
 class _IntOrStrModel(BaseModel):
@@ -99,7 +105,7 @@ class TestWhitelistCoercion:
     def test_list_element_coercion(self) -> None:
         """列表内部元素按声明元素类型归一。"""
 
-        adapted, facts = _coerce({"paths": ["a.png"]}, ReadImageArgs)
+        adapted, facts = _coerce({"paths": ["a.png"]}, _PathsArgs)
         assert adapted["paths"] == ["a.png"]  # type: ignore[index]
         assert facts == {}
 
@@ -269,7 +275,7 @@ class TestWhitelistBoundaries:
     def test_tuple_stays_tuple_when_no_element_coercion_needed(self) -> None:
         """元素无需归一时容器类型不被改写，交给 strict 报「应为列表」。"""
 
-        adapted, facts = _coerce({"paths": ("a.png",)}, ReadImageArgs)
+        adapted, facts = _coerce({"paths": ("a.png",)}, _PathsArgs)
         assert isinstance(adapted["paths"], tuple)
         assert facts == {}
 

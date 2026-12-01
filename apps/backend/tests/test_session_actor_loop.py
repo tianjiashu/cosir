@@ -14,9 +14,9 @@ import pytest
 
 from app.core import session_actor as actor_module
 from app.core import session_execution as execution_module
-from app.core.orchestration import recall as session_recall
 from app.core.events import SessionQueueChangedEvent
 from app.core.events.event_sink import set_event_sink
+from app.core.orchestration import session_recall as session_recall
 from app.core.session_actor import SessionActor
 from app.core.workflow.execution_state.run_mailbox import RunMailbox
 from app.core.workflow.message_queue.session_message import (
@@ -77,10 +77,6 @@ class _Ledger:
         self.current: SimpleNamespace | None = None
         self.created: list[SimpleNamespace] = []
         self.fail_create = False
-        self.recalled: list[int] = []
-
-    def mark_recalled(self, session_id: int) -> None:
-        self.recalled.append(session_id)
 
     def create_run(
         self, session_id: int, launch: RunLaunch, opened_by: RunOpener = RunOpener.USER
@@ -124,7 +120,9 @@ class _Ledger:
         return []
 
     def get_session(self, session_id: int) -> SimpleNamespace:
-        return SimpleNamespace(id=session_id, session_type=SessionType.USER, extra=SessionExtra())
+        return SimpleNamespace(
+            id=session_id, session_type=SessionType.USER, extra=SessionExtra(), deriver_session_id=None
+        )
 
 
 class _Driver:
@@ -390,12 +388,14 @@ async def test_request_recall_from_a_worker_thread_marks_then_cancels_on_the_act
         calls.append((reason, asyncio.get_running_loop()))
 
     monkeypatch.setattr(harness.actor, "_cancel", cancel)
+    recalled: list[int] = []
+    monkeypatch.setattr(harness.actor._recall, "mark_cutoff", lambda: recalled.append(_SESSION_ID))
     harness.actor.start()
 
     await asyncio.to_thread(harness.actor.request_recall)
     await _settle()
 
-    assert harness.ledger.recalled == [_SESSION_ID]
+    assert recalled == [_SESSION_ID]
     assert calls == [("parent", asyncio.get_running_loop())]
     await harness.actor.abort()
 
@@ -407,11 +407,13 @@ async def test_request_recall_before_start_still_marks_but_drops_the_stop(harnes
         calls.append(reason)
 
     monkeypatch.setattr(harness.actor, "_cancel", cancel)
+    recalled: list[int] = []
+    monkeypatch.setattr(harness.actor._recall, "mark_cutoff", lambda: recalled.append(_SESSION_ID))
 
     harness.actor.request_recall()
     await _settle()
 
-    assert harness.ledger.recalled == [_SESSION_ID]
+    assert recalled == [_SESSION_ID]
     assert calls == []
 
 

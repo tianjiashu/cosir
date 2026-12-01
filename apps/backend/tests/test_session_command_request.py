@@ -69,12 +69,12 @@ def test_send_rejects_invalid_fields(overrides: dict[str, object]) -> None:
         _send(**overrides)
 
 
-@pytest.mark.parametrize("effort", [None, "low", "high", "max"])
+@pytest.mark.parametrize("effort", [None, "low", "medium", "high", "xhigh", "max"])
 def test_reasoning_effort_uses_run_domain_values(effort: str | None) -> None:
     assert _send(reasoningEffort=effort).reasoningEffort == effort
 
 
-@pytest.mark.parametrize("effort", ["medium", "", "HIGH", 1, True])
+@pytest.mark.parametrize("effort", ["ultra", "", "HIGH", 1, True])
 def test_invalid_reasoning_effort_is_rejected(effort: object) -> None:
     with pytest.raises(ValidationError, match="reasoningEffort"):
         _send(reasoningEffort=effort)

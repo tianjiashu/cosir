@@ -38,8 +38,7 @@ describe("meta says only what the target does not", () => {
 });
 
 describe("problem signals", () => {
-  it("counts failed images and says an uncertain browser action before a failed one", () => {
-    expect(toolResultSignal({ kind: "image-read", images: [], failures: [{ path: "a", hint: "x" }] })).toBe("1 张失败");
+  it("says an uncertain browser action before a failed one", () => {
     const steps = (...statuses: string[]) => ({ kind: "browser-page", steps: statuses.map((status) => ({ action: "click", target: null, status })) });
     expect(toolResultSignal(steps("done", "unknown", "skipped"))).toBe("结果不确定");
     expect(toolResultSignal(steps("done", "failed", "skipped"))).toBe("动作未全部完成");

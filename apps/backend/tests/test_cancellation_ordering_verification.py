@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+
 from app.assistant_transport.projection.event_projection import plan_event
 from app.assistant_transport.service.conversation_event_projector import (
     ConversationEventProjector,
@@ -62,6 +63,9 @@ class _MemorySnapshotOwner:
         import copy
 
         return copy.deepcopy(self.state)
+
+    def refresh_ancestor_boards(self, _session_id: int) -> None:
+        """单测只投影一个 Session，没有上级看板。"""
 
     def apply_planned(self, event: Any) -> TransportFrame:
         import copy

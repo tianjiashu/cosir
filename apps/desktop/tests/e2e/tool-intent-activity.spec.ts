@@ -56,15 +56,17 @@ for (const colorScheme of ["light", "dark"] as const) test(`I6–I9 ${colorSchem
 });
 
 test("I5/I7/I8 background settling disables stop and updates the rail reader", async ({ page, request }) => {
-  const job = { kind: "command" as const, toolCallId: "cmd", label: "检查导出", status: "running" as const, startedAt: "2026-01-01", endedAt: null, sessionId: null };
+  const job = { kind: "command" as const, turn: 1, inherited: false, toolCallId: "cmd", label: "检查导出", status: "running" as const, startedAt: "2026-01-01", endedAt: null, sessionId: null, outstanding: null, subtasks: null };
   const command = toolCallPart("cmd", "execute_terminal", { status: "pending", args: { intent: "检查导出", command: "knip" }, background: { label: "检查导出", startedAt: "2026-01-01", endedAt: null }, display_data: { kind: "terminal-result", command: "knip", output: "first\n" } });
   const state = model([command], "reasoning"); state.background_tasks = [job];
   await seed(request, state); await page.goto("/sessions/42");
   const head = page.locator('[data-slot="activity-head"]'); await head.click();
   const row = page.locator('[data-slot="turn"] [data-tool-call-id="cmd"]');
   await expect(row).toContainText("后台运行中"); await expect(row).not.toContainText("准备执行");
-  const board = page.locator('[data-background-task="cmd"]');
-  await board.locator("button[aria-expanded]").click();
+  // 时间线这一行进工作台看板并展开这一条。
+  await row.getByRole("button", { name: /^在后台任务中查看：/ }).click();
+  const board = page.getByRole("complementary", { name: "工作台" }).locator('[data-background-task="cmd"]');
+  await expect(board.locator("button[aria-expanded]")).toHaveAttribute("aria-expanded", "true");
   const readerButton = board.getByRole("button", { name: "查看输出" });
   await readerButton.click();
   const dialog = page.getByRole("dialog"); await expect(dialog).toBeVisible();

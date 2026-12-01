@@ -16,12 +16,12 @@ const edit = (id: string, insertions: number, deletions: number) => toolCallPart
 const shot = (id: string, i: number) => toolCallPart(id, "browser_screenshot", {
   status: "completed", display_data: { kind: "browser-page", tab_id: "t1", url: "https://example.com", title: `截图 ${i}`, screenshot: asset(i) },
 });
-const read = (id: string, from: number, count: number) => toolCallPart(id, "read_image", {
-  status: "completed", display_data: { kind: "image-read", images: Array.from({ length: count }, (_, k) => ({ path: `img/${from + k}.png`, asset_id: asset(from + k), width: 320, height: 200 })), failures: [] },
-});
+const read = (id: string, from: number, count: number) => Array.from({ length: count }, (_, k) => toolCallPart(`${id}-${k}`, "read_file", {
+  status: "completed", display_data: { kind: "image-read", path: `img/${from + k}.png`, asset_id: asset(from + k), width: 320, height: 200 },
+}));
 const busy: TransportMessagePart[] = [
   { type: "text", text: "开始排查。" },
-  edit("a", 30, 6), read("r", 1, 2), toolCallPart("s1", "search_content", { status: "completed" }),
+  edit("a", 30, 6), ...read("r", 1, 2), toolCallPart("s1", "search_content", { status: "completed" }),
   toolCallPart("f1", "find_files", { status: "failed" }), toolCallPart("t1", "execute_terminal", { status: "cancelled" }),
   shot("b", 3), edit("c", 4, 0), toolCallPart("w1", "web_fetch", { status: "completed" }), shot("d", 4), shot("e", 5),
   { type: "text", text: "排查告一段落。" },
@@ -86,13 +86,13 @@ test("thumbnails open the whole segment's images; +N starts from the first; the 
 
 test("while running the row accumulates diff and images as calls land", async ({ page, request }) => {
   await page.setViewportSize({ width: 1100, height: 800 });
-  const start: TransportMessagePart[] = [{ type: "text", text: "开始。" }, edit("a", 3, 1), toolCallPart("r", "read_image", { status: "running" })];
+  const start: TransportMessagePart[] = [{ type: "text", text: "开始。" }, edit("a", 3, 1), toolCallPart("r", "read_file", { status: "running" })];
   await open(page, request, start, true);
   const row = page.locator('[data-slot="activity-row"]').first();
-  await expect(row.locator('[data-slot="current-activity-label"]')).toHaveText("查看图片");
+  await expect(row.locator('[data-slot="current-activity-label"]')).toHaveText("读取文件");
   await expect(row).toContainText("+3");
   await expect(row.locator('[data-slot="image-tile"]')).toHaveCount(0);
-  await seed(request, [...start.slice(0, 2), read("r", 1, 1), edit("c", 2, 2)], true);
+  await seed(request, [...start.slice(0, 2), ...read("r", 1, 1), edit("c", 2, 2)], true);
   await expect(row).toContainText("+5");
   await expect(row).toContainText("−3");
   await expect(row.locator('[data-slot="image-tile"]')).toHaveCount(1);

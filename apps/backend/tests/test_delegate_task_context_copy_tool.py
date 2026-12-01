@@ -16,11 +16,11 @@ from typing import Any
 import pytest
 
 from app.config.settings import Settings
-from app.core.orchestration import assignment_handover
 from app.core.tool.multi_agent.args.delegate_task_args import DelegateTaskArgs
 from app.core.tool.schemas import ToolExecutionContext
 from app.models.session.session_extra import SessionExtra, SessionFork, SessionForkLaunch
 from app.models.session.session_fork_errors import SessionForkConflictError
+from app.session_runtime import session_runtime_space_registry
 
 delegate_task = import_module("app.core.tool.multi_agent.delegate_task")
 
@@ -93,7 +93,7 @@ def env(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 
     monkeypatch.setattr(delegate_task, "prepare_agent_message", prepare)
     monkeypatch.setattr(
-        assignment_handover.session_runtime_spaces,
+        session_runtime_space_registry.session_runtime_spaces,
         "enqueue",
         lambda session_id, message: state.enqueued.append((session_id, message)),
     )

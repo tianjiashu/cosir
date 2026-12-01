@@ -43,7 +43,7 @@ def terminal(tmp_path, monkeypatch):
         "get_session_service",
         lambda: SimpleNamespace(
             get_session=lambda _: SimpleNamespace(
-                id=1, title="主会话", session_type=SessionType.USER, parent_session_id=None
+                id=1, title="主会话", session_type=SessionType.USER, deriver_session_id=None
             ),
             display_session_id=lambda _: 1,
         ),
@@ -220,7 +220,7 @@ def test_effective_mode_is_the_strictest_along_ownership_and_applies_at_once(iso
         workspace.id,
         "child",
         session_type=SessionType.DELEGATED,
-        parent_session_id=parent.id,
+        deriver_session_id=parent.id,
         terminal_permission_mode="full_access",
     )
     service = depends.get_session_service()
@@ -229,7 +229,7 @@ def test_effective_mode_is_the_strictest_along_ownership_and_applies_at_once(iso
     assert service.effective_terminal_mode(child.id) == "request_approval"
     sessions.set_terminal_permission_mode(parent.id, "full_access")
     assert service.effective_terminal_mode(child.id) == "full_access"
-    assert service.ownership_root_id(child.id) == parent.id
+    assert service.derivation_root_id(child.id) == parent.id
 
 
 def test_session_send_refuses_a_broader_session_outside_its_tree(isolated_storage, tmp_path):
@@ -256,7 +256,7 @@ def test_session_send_refuses_a_broader_session_outside_its_tree(isolated_storag
         workspace.id,
         "child",
         session_type=SessionType.DELEGATED,
-        parent_session_id=broad.id,
+        deriver_session_id=broad.id,
         terminal_permission_mode="full_access",
     )
     from dataclasses import replace

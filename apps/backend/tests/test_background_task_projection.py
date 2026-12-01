@@ -6,11 +6,13 @@
 from dataclasses import replace
 
 import pytest
+
 from app.assistant_transport.service.conversation_state_service import (
     ConversationStateService,
 )
 from app.assistant_transport.state.conversation_state_background_task import (
     project_background_tasks,
+    project_subtasks,
     validate_background_tasks,
 )
 from app.core.events import ToolCallStatusChangedEvent
@@ -74,7 +76,7 @@ def test_live_entries_win_and_unsettled_placeholders_are_settling_not_dropped():
         _part("in-transit", "pending", _work("in-transit")),
         _part("plain", "completed"),
     )
-    entries = project_background_tasks(messages, {"live": _work("live")})
+    entries = project_background_tasks(messages, {"live": _work("live")}, {}, frozenset())
     assert [(entry["toolCallId"], entry["status"]) for entry in entries] == [
         ("live", "running"),
         ("in-transit", "settling"),
@@ -90,17 +92,21 @@ def test_live_entries_win_and_unsettled_placeholders_are_settling_not_dropped():
 def test_live_work_shows_before_its_placeholder_is_written():
     # 并行批次里占位行要等整批结束才写入：part 还是 running、没有记录，名字与开始时间取自登记表。
     entries = project_background_tasks(
-        _messages(_part("call-bg", "running")), {"call-bg": _work("build")}
+        _messages(_part("call-bg", "running")), {"call-bg": _work("build")}, {}, frozenset()
     )
     assert entries == [
         {
             "toolCallId": "call-bg",
             "kind": "command",
+            "turn": 1,
+            "inherited": False,
             "label": "build",
             "status": "running",
             "startedAt": _START,
             "endedAt": None,
             "sessionId": None,
+            "outstanding": None,
+            "subtasks": None,
         }
     ]
 
@@ -130,6 +136,8 @@ def test_derived_sessions_are_listed_with_commands_and_carry_no_status():
             _delegation("call-failed", None),
         ),
         {"live": _work("live")},
+        {},
+        frozenset(),
     )
     assert [(entry["toolCallId"], entry["kind"]) for entry in entries] == [
         ("live", "command"),
@@ -138,11 +146,51 @@ def test_derived_sessions_are_listed_with_commands_and_carry_no_status():
     ]
     child = entries[1]
     assert (child["label"], child["sessionId"], child["status"], child["startedAt"]) == ("侧线审查员", 12, None, None)
+    assert child["subtasks"] == [] and child["outstanding"] is False and entries[0]["subtasks"] is None
     validate_background_tasks(entries)
     with pytest.raises(ValueError):
         validate_background_tasks([{**child, "status": "running"}])
     with pytest.raises(ValueError):
         validate_background_tasks([{**entries[0], "sessionId": 3}])
+
+
+def test_a_child_agent_carries_the_running_work_of_its_whole_subtree():
+    """对齐 Claude Code：子 Agent 名下的工作挂在它下面——它自己的命令、更深层还没了结的派生会话与它们的命令；
+    每条命令带所属会话，前端按它单停。按直接子 Agent 分组，先会话（先序）后命令（按开始先后）。已了结的更深层
+    会话不列（记录在它自己的时间线上）；子 Agent 是否没了结随条目带出（口径在 ``OutstandingWork``）。"""
+    from types import SimpleNamespace
+
+    tree = [
+        SimpleNamespace(id=12, deriver_session_id=1, title="子A"),
+        SimpleNamespace(id=13, deriver_session_id=12, title="孙A"),
+        SimpleNamespace(id=14, deriver_session_id=13, title="曾孙A"),
+        SimpleNamespace(id=15, deriver_session_id=12, title="孙B（已了结）"),
+        SimpleNamespace(id=20, deriver_session_id=1, title="子B"),
+    ]
+    open_ids = frozenset({12, 13, 14})
+    live = {
+        12: {"c12": _work("子A的命令", started_at="2026-01-01T00:02:00+00:00")},
+        14: {"c14": _work("曾孙的命令", started_at="2026-01-01T00:01:00+00:00")},
+    }
+    subtasks = project_subtasks(1, tree, live, open_ids)  # type: ignore[arg-type]
+    assert subtasks == {
+        12: [
+            {"kind": "session", "toolCallId": None, "sessionId": 13, "label": "孙A", "startedAt": None},
+            {"kind": "session", "toolCallId": None, "sessionId": 14, "label": "曾孙A", "startedAt": None},
+            {"kind": "command", "toolCallId": "c14", "sessionId": 14, "label": "曾孙的命令",
+             "startedAt": "2026-01-01T00:01:00+00:00"},
+            {"kind": "command", "toolCallId": "c12", "sessionId": 12, "label": "子A的命令",
+             "startedAt": "2026-01-01T00:02:00+00:00"},
+        ],
+    }
+    entries = project_background_tasks(
+        _messages(_delegation("call-a", 12, "子A"), _delegation("call-b", 20, "子B")), {}, subtasks, open_ids
+    )
+    assert entries[0]["subtasks"] == subtasks[12] and entries[0]["outstanding"] is True
+    assert entries[1]["subtasks"] == [] and entries[1]["outstanding"] is False
+    validate_background_tasks(entries)
+    with pytest.raises(ValueError):
+        validate_background_tasks([{**entries[0], "subtasks": [{**subtasks[12][2], "toolCallId": None}]}])
 
 
 def test_active_work_is_ordered_by_start_and_history_keeps_latest_endings():
@@ -158,7 +206,7 @@ def test_active_work_is_ordered_by_start_and_history_keeps_latest_endings():
         "early": _work("early", started_at="2026-01-01T00:01:00+00:00"),
     }
     parts.extend([_part("late", "running"), _part("early", "running")])
-    entries = project_background_tasks(_messages(*parts), live)
+    entries = project_background_tasks(_messages(*parts), live, {}, frozenset())
     assert [entry["toolCallId"] for entry in entries] == [
         "early",
         "late",

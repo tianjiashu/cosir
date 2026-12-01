@@ -1,6 +1,7 @@
 """Real SQLite tests for turn-boundary forks, frozen ownership and transaction boundaries."""
 
 import asyncio
+import json
 import threading
 from contextlib import contextmanager
 
@@ -64,6 +65,10 @@ def fork_store(request, monkeypatch):
         raise AssertionError("fork must not access runtime spaces")
 
     monkeypatch.setattr(session_runtime_spaces, "get_or_create", runtime_access_forbidden)
+    # 来源派生出的子会话默认都已了结；挡分叉的用例自己改写。
+    monkeypatch.setattr(
+        "app.core.orchestration.outstanding_work.OutstandingWork.session_open", lambda session_id: False
+    )
     yield store
 
 
@@ -178,6 +183,14 @@ def fork_api(store, reply_id):
     )
 
 
+def _identity_notice(target) -> str:
+    """分支建好时入队的身份声明正文。"""
+    from app.service import depends
+
+    [message] = depends.get_session_message_queue().pending_nowait(target.id)
+    return message.body.content
+
+
 def snapshot(store, target):
     state = rebuild_snapshot(
         target,
@@ -235,8 +248,7 @@ def test_manual_fork_keeps_the_reply_without_executable_runs(fork_store, status)
     state = snapshot(s, child)
     assert state["activity"] is None and len(state["messages"]) == 2
     assert all(m["inherited"] for m in state["messages"])
-    # 头部「截至所选回复」按切法投影，不按会话类型（提议开出的分叉也是 user_fork）。
-    assert state["fork"]["cut"] == "reply"
+    assert state["fork"]["sourceSessionId"] == s.session.id
 
 
 @pytest.mark.parametrize("status", ["completed", "failed", "cancelled"])
@@ -254,7 +266,7 @@ def test_a_reply_still_in_progress_cannot_fork(fork_store, status):
     with pytest.raises(HTTPException) as caught:
         fork_api(s, reply_of(s, run.input_id))
     assert caught.value.status_code == 409
-    assert caught.value.detail["code"] == "FORK_REPLY_ACTIVE"
+    assert caught.value.detail["code"] == "FORK_TURN_UNSETTLED"
 
 
 def conversation(state):
@@ -355,9 +367,11 @@ def test_agent_copies_up_to_the_deriving_call_including_the_current_turn(fork_st
         NOT_INHERITED_CONTENT,
     ]
     assert s.contexts.get(child.id)[-1].message["tool_call_id"] == "fork-call"
-    assert snapshot(s, child)["messages"] == []
-    assert snapshot(s, child)["fork"]["cut"] == "call"
-    assert all(not r.project_to_transport for r in s.contexts.get(child.id))
+    # 三种分叉展示同一种：继承的历史照来源投影（前端在切点处默认收起），发起调用落到「已取消 · 未继承」。
+    messages = snapshot(s, child)["messages"]
+    assert messages and all(m["inherited"] for m in messages)
+    [part] = [p for p in messages[-1]["parts"] if p["type"] == "tool-call"]
+    assert part["toolCallId"] == "fork-call" and part["status"] == "cancelled"
     assert s.runs.list_by_session(child.id) == []
 
 
@@ -579,7 +593,9 @@ def test_pending_history_is_inert_and_source_deletion_does_not_remove_it(fork_st
     assert s.contexts.list_unsettled_placeholders(child.id) == []
     part = snapshot(s, child)["messages"][-1]["parts"][-1]
     assert part["status"] == "cancelled" and part["awaitingUser"] is False
-    assert "not inherited" in str(s.contexts.get(child.id)[-1].message)
+    # 占位行的正文原样复制（来源已把它发给过模型）；结论不会来了由身份声明点名。
+    assert s.contexts.get(child.id)[-1].message["content"] == "Awaiting user"
+    assert "delegate_task (pending)" in _identity_notice(child)
     with s.factory.begin() as db:
         s.contexts.delete_by_session_ids([s.session.id], db)
         s.runs.delete_by_ids([run.id], db)
@@ -599,8 +615,12 @@ def background_placeholder(s, run, call_id, status):
     )
 
 
-def test_call_answered_after_the_cut_is_not_inherited_as_submitted(fork_store):
-    """结论写在切点后面时，占位正文只剩「已提交」，模型会以为工作还在进行。"""
+def test_call_answered_after_the_cut_keeps_its_card_and_is_named_to_the_model(fork_store):
+    """结论写在切点后面时，占位正文只剩「已提交」，模型会以为工作还在进行。
+
+    历史行不改写（分支的请求要以来源已发出的内容为前缀），所以由身份声明点名这次调用的结论不会来了；
+    卡片照来源原样。
+    """
     s = fork_store
     run = append_run(s, "running")
     background_placeholder(s, run, "bg", "completed")
@@ -614,10 +634,12 @@ def test_call_answered_after_the_cut_is_not_inherited_as_submitted(fork_store):
     )
     child = fork(s, run.input_id)
     body = str([r.message for r in s.contexts.get(child.id)])
-    assert "submitted" not in body and "real conclusion" not in body
-    assert "not inherited" in body
+    assert "real conclusion" not in body
+    notice = _identity_notice(child)
+    assert "delegate_task (bg)" in notice and "will never arrive here" in notice
+    # 卡片照来源原样：来源已把占位结算成终态，后台记录与展示都是真的；只是模型没读到结论。
     part = snapshot(s, child)["messages"][-1]["parts"][-1]
-    assert part["status"] == "cancelled" and "background" not in part
+    assert part["status"] == "completed" and part["background"]["label"] == "work"
 
 
 def test_call_answered_before_the_cut_keeps_its_placeholder_and_conclusion(fork_store):
@@ -635,6 +657,42 @@ def test_call_answered_before_the_cut_keeps_its_placeholder_and_conclusion(fork_
     child = fork(s, run.input_id)
     body = str([r.message for r in s.contexts.get(child.id)])
     assert "submitted" in body and "real conclusion" in body
+    assert "will never arrive here" not in _identity_notice(child)
+
+
+def test_copied_rows_are_byte_identical_to_what_the_source_already_sent(fork_store):
+    """分支发给模型的内容以来源已发出的内容为前缀：复制范围内的每一行正文与来源逐字节相同。
+
+    来源此前的请求里就是这些内容（提示词缓存按前缀命中；Claude 的思考块绑定在它之前的全部内容上，
+    改一个字节后面的思考块就失效）。占位结论没继承过来也不例外——那由身份声明说明，不改历史。
+    """
+    s = fork_store
+    run = append_run(s, "running")
+    call(s, run, "waiting")
+    append(
+        s,
+        run,
+        {"role": "tool", "tool_call_id": "waiting", "content": "Awaiting user"},
+        metadata=ToolMessageMetadata(status="pending"),
+    )
+    background_placeholder(s, run, "bg", "completed")
+    input_message(s, run, "next turn")
+    append(
+        s,
+        run,
+        {"role": "user", "content": "<background_result>real conclusion"},
+        metadata=UserMessageMetadata(kind="background_result", tool_call_id="bg"),
+        project=False,
+    )
+
+    child = fork(s, run.input_id)
+
+    source_rows = [r for r in s.contexts.get(s.session.id) if r.include_in_context]
+    copied = [r for r in s.contexts.get(child.id) if r.include_in_context]
+    assert copied, "分支应有复制来的历史"
+    assert [json.dumps(r.message, sort_keys=True) for r in copied] == [
+        json.dumps(r.message, sort_keys=True) for r in source_rows[: len(copied)]
+    ]
 
 
 def test_truncated_run_has_no_later_outcome(fork_store):
@@ -805,7 +863,7 @@ def test_runtime_controls_ignore_inherited_tool_and_scopes_pair_reused_ids(fork_
     assert entries[plans[1].slots[0].tool_index].message["content"] == "local result"
 
 
-def test_interrupted_output_survives_a_hidden_context_copy(fork_store):
+def test_interrupted_output_survives_a_context_copy(fork_store):
     s = fork_store
     earlier = append_run(s, "cancelled")
     append(s, earlier, {"role": "assistant", "content": "PARTIAL_OUTPUT"}, include=False)
@@ -814,7 +872,7 @@ def test_interrupted_output_survives_a_hidden_context_copy(fork_store):
     child = agent_copy(s, current)
     copied = s.contexts.get(child.id, include_in_context=False)
     partial = next(r for r in copied if r.message.get("content") == "PARTIAL_OUTPUT")
-    assert partial.retained and not partial.include_in_context and not partial.project_to_transport
+    assert partial.retained and not partial.include_in_context and partial.project_to_transport
     assert "PARTIAL_OUTPUT" not in str([r.message for r in s.contexts.get(child.id)])
 
 
@@ -856,8 +914,9 @@ def test_question_expired_in_place_with_its_notice_still_queued_is_not_inherited
 
     child = fork(s, run.input_id)
 
-    body = str([r.message for r in s.contexts.get(child.id)])
-    assert "awaiting the user's decision" not in body and "not inherited" in body
+    # 占位正文原样复制（不改写已发给过模型的历史）；提问已作废由身份声明点名，模型不会再等回答。
+    notice = _identity_notice(child)
+    assert "(ask)" in notice and "Do not wait for them" in notice
 
 
 def test_question_expired_in_place_with_its_notice_after_the_cut_is_not_inherited(fork_store):
@@ -886,8 +945,9 @@ def test_question_expired_in_place_with_its_notice_after_the_cut_is_not_inherite
 
     child = fork(s, run.input_id)
 
-    body = str([r.message for r in s.contexts.get(child.id)])
-    assert "awaiting the user's decision" not in body and "not inherited" in body
+    # 占位正文原样复制（不改写已发给过模型的历史）；提问已作废由身份声明点名，模型不会再等回答。
+    notice = _identity_notice(child)
+    assert "(ask)" in notice and "Do not wait for them" in notice
 
 
 def test_manual_fork_of_a_conversation_with_a_handover_restates_identity(fork_store):
@@ -976,3 +1036,206 @@ def test_agent_copy_is_written_with_its_handover_in_the_same_transaction(fork_st
     narrowed = agent_copy(s, run, "fork-narrowed", title="Narrow", narrowed_root="pkg/web")
     [message] = depends.get_session_message_queue().pending_nowait(narrowed.id)
     assert "Your writable root is pkg/web" in message.body.content
+
+
+# ---- 入口规则：切点之前交出去的工作必须都已了结（三种分叉同一条） ----
+
+
+def _delegated_child(s, run, call_id, title="Scout"):
+    """来源在 ``run`` 里委派出的子会话：委派调用当场完成，结果行带子会话 id（看板与卡片按它认）。"""
+    from app.models.session.session_extra import SessionExtra as Extra
+
+    call(s, run, call_id)
+    child = s.sessions.create(
+        s.session.workspace_id,
+        title,
+        session_type=SessionType.DELEGATED,
+        deriver_session_id=s.session.id,
+        extra=Extra(deriving_call_id=call_id),
+    )
+    append(
+        s,
+        run,
+        {"role": "tool", "tool_call_id": call_id, "content": '{"status":"started"}'},
+        metadata=ToolMessageMetadata(
+            status="completed",
+            display_data={"kind": "delegation-result", "child_session_id": child.id, "title": title},
+        ),
+    )
+    return child
+
+
+def _report(s, run, child, status="completed", *, intermediate=False):
+    from app.models.message_context.conversation_input import AgentReport
+
+    source = MessageSource(
+        session_id=child.id, name=child.title, report=AgentReport(status=status, intermediate=intermediate)
+    )
+    append(
+        s,
+        run,
+        {"role": "user", "content": f"report from {child.title}"},
+        metadata=UserMessageMetadata(
+            kind="agent_message", presentation=UserInputPresentation(text="report"), source=source
+        ),
+        message_id=s.context.max_sequence(s.session.id) + 500,
+    )
+
+
+def _open(monkeypatch, *session_ids):
+    monkeypatch.setattr(
+        "app.core.orchestration.outstanding_work.OutstandingWork.session_open",
+        lambda session_id: session_id in session_ids,
+    )
+
+
+def test_a_running_background_command_before_the_cut_blocks_the_fork(fork_store):
+    """切点之前还在跑的后台命令（占位仍是 pending）挡住分叉；它之前的回合照常能分叉。"""
+    s = fork_store
+    first = append_run(s, "completed")
+    run = append_run(s, "completed")
+    background_placeholder(s, run, "bg", "pending")
+    with pytest.raises(HTTPException) as caught:
+        fork_api(s, reply_of(s, run.input_id))
+    assert caught.value.status_code == 409
+    assert caught.value.detail["code"] == "FORK_TURN_UNSETTLED"
+    assert "work" in caught.value.detail["message"]
+    assert fork(s, first.input_id).session_type == SessionType.USER_FORK
+
+
+def test_an_open_child_before_the_cut_blocks_every_kind_of_fork(fork_store, monkeypatch):
+    """没了结的子会话（口径只在 OutstandingWork）同样挡住手动分叉与带上下文的委派，消息里点名它。"""
+    from app.models.session.session_fork_errors import SessionForkConflictError
+
+    s = fork_store
+    run = append_run(s, "running")
+    child = _delegated_child(s, run, "dlg")
+    _open(monkeypatch, child.id)
+    input_message(s, run, "next")
+    with pytest.raises(HTTPException) as caught:
+        fork_api(s, reply_of(s, run.input_id))
+    assert caught.value.detail["code"] == "FORK_TURN_UNSETTLED"
+    assert "Scout" in caught.value.detail["message"]
+    call(s, run, "copy")
+    with pytest.raises(SessionForkConflictError) as agent:
+        agent_copy(s, run, "copy")
+    assert agent.value.code == "FORK_TURN_UNSETTLED" and "wait_messages" in agent.value.message
+
+    _open(monkeypatch)
+    assert agent_copy(s, run, "copy").session_type == SessionType.DELEGATED
+
+
+def test_a_call_in_the_copying_message_does_not_block_its_own_fork(fork_store, monkeypatch):
+    """同一条消息里先委派、再带上下文委派：前一个子会话还没了结，但它的结果行还没写（同批调用是分叉这个动作本身），
+    不挡住这次复制。"""
+    from app.models.session.session_extra import SessionExtra as Extra
+
+    s = fork_store
+    run = append_run(s, "running")
+    append(
+        s,
+        run,
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {"id": cid, "type": "function", "function": {"name": "delegate_task", "arguments": "{}"}}
+                for cid in ("fresh", "copy")
+            ],
+        },
+    )
+    sibling = s.sessions.create(
+        s.session.workspace_id,
+        "Sibling",
+        session_type=SessionType.DELEGATED,
+        deriver_session_id=s.session.id,
+        extra=Extra(deriving_call_id="fresh"),
+    )
+    _open(monkeypatch, sibling.id)
+    assert agent_copy(s, run, "copy").session_type == SessionType.DELEGATED
+
+
+def test_an_awaiting_question_keeps_its_card_data_but_settles_as_not_inherited(fork_store):
+    """等用户回答的提问不挡分叉：分支里卡片落到「已取消 · 未继承」，展示数据照留。"""
+    s = fork_store
+    run = append_run(s, "running")
+    call(s, run, "ask")
+    append(
+        s,
+        run,
+        {"role": "tool", "tool_call_id": "ask", "content": "Awaiting user"},
+        metadata=ToolMessageMetadata(status="pending", display_data={"kind": "question", "question": "Q?"}),
+    )
+    input_message(s, run, "later")
+    child = fork(s, run.input_id)
+    copied = s.contexts.get(child.id)[-1]
+    assert copied.metadata.status == "cancelled" and copied.metadata.error == "此分叉未继承调用结果"
+    assert copied.metadata.display_data == {"kind": "question", "question": "Q?"}
+
+
+def test_the_notice_names_children_whose_final_report_stayed_in_the_source(fork_store):
+    """汇报在切点之后的子会话属于来源：身份声明点名它、让模型用 session_read；汇报已复制过来的不点名；
+    每种分叉都提醒工作区与来源共用。"""
+    s = fork_store
+    run = append_run(s, "completed")
+    reported = _delegated_child(s, run, "dlg-a", "Reported")
+    _report(s, run, reported)
+    late = _delegated_child(s, run, "dlg-b", "Late")
+    _report(s, run, late, intermediate=True)
+    later = append_run(s, "completed")
+    _report(s, later, late)
+    notice = _identity_notice(fork(s, run.input_id))
+    assert f"Late (session {late.id})" in notice and "session_read" in notice
+    assert "Reported (session" not in notice
+    assert "This workspace is shared with session" in notice
+    assert "a copy the user made" in notice and "up to the reply the user chose" in notice
+
+
+def test_a_fork_board_carries_the_inherited_work_frozen(fork_store):
+    """分叉的看板带继承来的工作：命令取复制来的占位，子 Agent 的结局取继承历史里它最后一份最终汇报，都不能停。"""
+    s = fork_store
+    run = append_run(s, "completed")
+    background_placeholder(s, run, "bg", "completed")
+    failed = _delegated_child(s, run, "dlg-a", "Failed")
+    _report(s, run, failed, "failed")
+    quiet = _delegated_child(s, run, "dlg-b", "Quiet")
+    child = fork(s, run.input_id)
+    from app.assistant_transport.state.conversation_state_background_task import (
+        project_background_tasks,
+        validate_background_tasks,
+    )
+
+    entries = project_background_tasks(snapshot(s, child)["messages"], {}, {}, frozenset())
+    validate_background_tasks(entries)
+    board = {e["toolCallId"]: e for e in entries}
+    assert board["bg"]["inherited"] is True and board["bg"]["status"] == "completed"
+    assert board["dlg-a"]["status"] == "failed" and board["dlg-a"]["sessionId"] == failed.id
+    assert board["dlg-b"]["status"] == "completed" and board["dlg-b"]["sessionId"] == quiet.id
+    assert all(e["turn"] == turn_of_input(s, run.input_id) for e in board.values())
+    assert all(e["outstanding"] in (None, False) for e in board.values())
+
+
+def test_no_inherited_call_is_left_unfinished(fork_store):
+    """分支里没有「未结束」的继承调用：被打断的草稿里的调用、发起复制那条消息里的调用都落到终态，前端不需要
+    「继承时未结束」这种兜底。"""
+    s = fork_store
+    run = append_run(s, "cancelled")
+    append(
+        s,
+        run,
+        {
+            "role": "assistant",
+            "content": "partial",
+            "tool_calls": [
+                {"id": "draft", "type": "function", "function": {"name": "execute_terminal", "arguments": "{}"}}
+            ],
+        },
+        include=False,
+    )
+    current = append_run(s, "running")
+    call(s, current)
+    for child in (fork(s, run.input_id), agent_copy(s, current)):
+        parts = [
+            p for m in snapshot(s, child)["messages"] for p in m["parts"] if p["type"] == "tool-call"
+        ]
+        assert parts and all(p["status"] not in ("pending", "running") for p in parts), parts

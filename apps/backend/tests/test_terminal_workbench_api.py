@@ -81,7 +81,7 @@ def _session(workspace: Any, session_type: str = "user") -> int:
     if session_type == "delegated":
         parent = sessions.create(workspace.id, "parent")
         return sessions.create(
-            workspace.id, "child", session_type=session_type, parent_session_id=parent.id
+            workspace.id, "child", session_type=session_type, deriver_session_id=parent.id
         ).id
     return sessions.create(
         workspace.id,

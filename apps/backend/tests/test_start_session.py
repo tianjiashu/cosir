@@ -1,4 +1,4 @@
-# ruff: noqa: F811 - ``derived`` 夹具从 test_derived_report 导入后作参数
+# ruff: noqa: F811 - ``derived`` 夹具从 test_reporting 导入后作参数
 """``start_session``：Agent 提议、用户点开始，开出的会话归用户、向提议方汇报。
 
 真实 actor、ReAct、工具检索与执行、开出会话的服务方法、派生汇报、撤回与隔离 SQLite；模型是按输入路由的
@@ -14,8 +14,8 @@ from app.assistant_transport.service.assistant_transport_service import Assistan
 from app.models.session.session_fork_errors import SessionForkConflictError
 from app.models.session.session_kind import SessionType
 from app.service import depends
-from tests.sdk_fixtures import sdk_events
-from tests.test_derived_report import (  # noqa: F401 - derived 是夹具
+from tests.model_fixtures import stream_frames
+from tests.test_reporting import (  # noqa: F401 - derived 是夹具
     _call,
     _runs,
     _send,
@@ -48,12 +48,12 @@ class _ProposingModel:
         if any(SIDE_TASK in text and "<agent_message" in text for text in inputs):
             self.started_inputs = inputs
             await self.child_gate.wait()
-            frames = sdk_events([{"content": "side done"}])
+            frames = stream_frames([{"content": "side done"}])
         elif any("report=" in text for text in inputs):
-            frames = sdk_events([{"content": "parent saw report"}])
+            frames = stream_frames([{"content": "parent saw report"}])
         elif not tools_done:
             call = _call("call-search", "tool_search", {"query": "select:start_session"})
-            frames = sdk_events(
+            frames = stream_frames(
                 [{"content": "the side issue lives in b.py"}, {"tool_calls": [call]}],
                 finish_reason="tool_calls",
             )
@@ -67,9 +67,9 @@ class _ProposingModel:
             if self.context == "fresh":
                 args["background"] = SIDE_BACKGROUND
             call = _call("call-propose", "start_session", args)
-            frames = sdk_events([{"tool_calls": [call]}], finish_reason="tool_calls")
+            frames = stream_frames([{"tool_calls": [call]}], finish_reason="tool_calls")
         else:
-            frames = sdk_events([{"content": "proposed"}])
+            frames = stream_frames([{"content": "proposed"}])
         for frame in frames:
             yield frame
 
@@ -109,14 +109,15 @@ async def test_a_started_session_belongs_to_the_user_and_reports_to_the_proposer
 
     assert started.extra.started_by.session_id == derived.parent.id
     # 两种开法都挂在提议方下面（侧栏树）。
-    assert started.extra.tree_parent_session_id == derived.parent.id
-    assert started.deriver_id() is None and started.report_to() == derived.parent.id
+    assert started.extra.sidebar_parent_session_id == derived.parent.id
+    assert started.deriver_session_id is None and started.report_to() == derived.parent.id
     assert not started.unstarted
     if context == "fork":
         assert started.session_type == SessionType.USER_FORK
         assert started.extra.fork.source_session_id == derived.parent.id
-        # 头部按切法：切在提议调用处，不是「所选回复」。
-        assert depends.get_conversation_state_service().get_state(started.id)["fork"]["cut"] == "call"
+        assert depends.get_conversation_state_service().get_state(started.id)["fork"]["sourceSessionId"] == (
+            derived.parent.id
+        )
     else:
         assert started.session_type == SessionType.USER and started.extra.fork is None
 
@@ -223,7 +224,7 @@ class _EmptyBackgroundModel(_ProposingModel):
         if len([m for m in messages if m["role"] == "tool"]) == 1:
             args = {"title": "侧线", "message": SIDE_TASK, "context": "fork",
                     "initiation": "own_initiative", "background": ""}
-            for frame in sdk_events([{"tool_calls": [_call("call-propose", "start_session", args)]}],
+            for frame in stream_frames([{"tool_calls": [_call("call-propose", "start_session", args)]}],
                                     finish_reason="tool_calls"):
                 yield frame
             return
@@ -270,7 +271,7 @@ async def test_a_user_asked_session_starts_inside_the_call(derived, context):
     await _until(derived.parent.id, lambda: len(sessions.list_started_by(derived.parent.id)) == 1)
     [started] = sessions.list_started_by(derived.parent.id)
     assert started.extra.started_by.tool_call_id == "call-propose"
-    assert started.report_to() == derived.parent.id and started.deriver_id() is None
+    assert started.report_to() == derived.parent.id and started.deriver_session_id is None
 
     await _until(started.id, lambda: _runs(started.id) and _runs(started.id)[-1].status == "completed")
     await _until(derived.parent.id, lambda: _last_output(derived.parent.id) == "parent saw report")
@@ -403,10 +404,10 @@ async def test_deleting_the_proposer_lifts_its_started_sessions_up_the_tree(deri
     await _until(derived.parent.id, lambda: _last_output(derived.parent.id) == "parent saw report")
     await _settle(started.id, derived.parent.id)
     sessions = depends.get_session_service()
-    assert sessions.collect_tree_descendant_ids(derived.parent.id) == {started.id}
+    assert sessions.collect_sidebar_descendant_ids(derived.parent.id) == {started.id}
 
     await sessions.delete_session_tree(derived.parent.id)
-    assert sessions.get_session(started.id).extra.tree_parent_session_id is None
+    assert sessions.get_session(started.id).extra.sidebar_parent_session_id is None
 
 
 async def test_the_proposal_result_says_what_to_do_next_and_lists_other_open_proposals(derived):

@@ -60,7 +60,7 @@ test("A2 auto-collapse keeps the paragraph being read in place", async ({ page, 
   expect(Math.abs((await paragraph.boundingBox())!.y - 300)).toBeLessThan(2);
 });
 
-for (const [status, reason] of [["completed", "stop"], ["completed", "length"], ["cancelled", "runtime_restarted"], ["cancelled", "user_cancelled"], ["failed", "error"]] as const) test(`A4 ${status}/${reason}: no final remains open`, async ({ page, request }) => {
+for (const [status, reason] of [["completed", "end"], ["completed", "truncated"], ["cancelled", "runtime_restarted"], ["cancelled", "user_cancelled"], ["failed", "error"]] as const) test(`A4 ${status}/${reason}: no final remains open`, async ({ page, request }) => {
   await seedState(request, 42, state([text("已产生的进展"), call("fork", true)], outcome(status, { endReason: reason })));
   await page.goto("/sessions/42");
   await expect(page.locator('[data-slot="process-head"]')).toHaveAttribute("aria-expanded", "true");

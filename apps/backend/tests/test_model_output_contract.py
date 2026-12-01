@@ -2,20 +2,25 @@
 
 import asyncio
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
 
-import app.core.workflow.node_helper.model_stream_state_machine as streaming_module
 import pytest
-from app.core.llm_provider.message_codec import assistant_message
+
+import app.core.workflow.node_helper.model_stream_state_machine as streaming_module
+from app.core.llm_provider.base.invalid_model_response import InvalidModelResponse
+from app.core.llm_provider.base.model_response import ModelResponse
+from app.core.llm_provider.base.model_stream_frame import ModelStreamFrame
+from app.core.llm_provider.model_factory import classify_model_failure
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.react_route import ReactRoute
 from app.core.workflow.nodes import model_node as model_module
+from app.core.workflow.run_failure import WorkflowRunFailure
+from app.models.enums.error_kind import ErrorKind
 from app.models.run.run_status import RunTransition
-from openai.lib.streaming.chat import ChunkEvent
-from openai.types.chat import ChatCompletion
+from tests.model_fixtures import model_response
 from tests.runtime_context_stub import admitting, run_state_stub, runtime_stub
-from tests.sdk_fixtures import sdk_completion, sdk_event
 
 
 def _state(**overrides: Any) -> ReactExecutionState:
@@ -30,19 +35,37 @@ def _state(**overrides: Any) -> ReactExecutionState:
     return ReactExecutionState(**values)
 
 
-class _ModelHarness:
-    """节点测试直接注入 SDK 事件与完整快照；真实聚合另由 HTTP mock 测试覆盖。"""
+def _frame(response: ModelResponse, **signals: Any) -> ModelStreamFrame:
+    """一帧流帧：累计响应加这一片的通道信号（``text_delta`` / ``reasoning`` / ``tool_delta``）。
 
-    def __init__(self, message: ChatCompletion, chunks: list[dict[str, Any]] | None = None) -> None:
+    每帧给一份新的消息对象，与模型契约一致（持有方会就地改它）。
+    """
+    return ModelStreamFrame(
+        response=replace(response, message=dict(response.message)),  # type: ignore[arg-type]
+        **signals,
+    )
+
+
+class _ModelHarness:
+    """节点测试直接注入流帧与累计响应；厂商分片的聚合与归一另由 ``test_openai_model`` 覆盖。
+
+    ``frames`` 是逐帧的通道信号，每帧都带同一份累计响应 ``response``。
+    """
+
+    def __init__(
+        self, response: ModelResponse, frames: list[dict[str, Any]] | None = None
+    ) -> None:
         self.messages: list[Any] = []
         self.events: list[Any] = []
         self.completed = False
         self.completion_fields: dict[str, Any] = {}
         self.failed = False
-        self._message = message
-        # 显式传空列表表示「零 chunk 流」，故不能写成 ``chunks or [...]``（空列表会被默认值吞掉）。
-        self._chunks = chunks if chunks is not None else [{"content": ""}]
-        self.saved_responses = []
+        self.usages: list[Any] = []
+        self._response = response
+        # 显式传空列表表示「零帧流」，故不能写成 ``frames or [...]``（空列表会被默认值吞掉）。
+        self._frames = frames if frames is not None else [{}]
+        self.saved_responses: list[tuple[ModelResponse, bool]] = []
+        self.abandoned: list[bool] = []
 
         def transition_run(transition: RunTransition, **kwargs: Any) -> object:
             if transition is RunTransition.COMPLETE:
@@ -62,38 +85,35 @@ class _ModelHarness:
                 transition=lambda _run_id, transition, **kw: transition_run(transition, **kw)
             ),
             model=SimpleNamespace(stream=self._astream),
-            usage_stats=SimpleNamespace(
-                add_usage_metadata=lambda _metadata: None,
-                to_dict=lambda: {},
-            ),
+            usage_stats=SimpleNamespace(add=self.usages.append, to_dict=lambda: {}),
             event_sink=self.events.append,
         )
 
         def add_message(message: Any, **_kwargs: Any) -> None:
             self.messages.append(message)
 
-        def save_model_response(snapshot, *, include_in_context):
-            self.saved_responses.append((snapshot, include_in_context))
+        def save_model_response(response: ModelResponse, *, include_in_context: bool) -> Any:
+            self.saved_responses.append((response, include_in_context))
             if include_in_context:
-                self.messages.append(
-                    assistant_message(snapshot.choices[0].message)
-                )
+                self.messages.append(response.message)
 
-            return SimpleNamespace(sequence=1, turn=1)
+            return SimpleNamespace(sequence=1, turn=1, message=response.message)
 
         self.runtime_context = SimpleNamespace(
             load_message=lambda: [],
             visible_tool_facts=tuple,
             add_message=add_message,
             save_model_response=save_model_response,
-            abandon_model_response=lambda: None,
+            abandon_model_response=lambda: self.abandoned.append(True),
             # 只有一条回复：最终回复就是刚保存的那条（多条回复的规则见 test_final_reply_rule）。
             final_reply=lambda _reply_tools: ([1], self.messages[-1].get("content") or ""),
         )
 
-    async def _astream(self, _messages: list[Any], **kwargs: Any) -> AsyncIterator[ChunkEvent]:
-        for chunk in self._chunks:
-            yield sdk_event(chunk, self._message)
+    async def _astream(
+        self, _messages: list[Any], **kwargs: Any
+    ) -> AsyncIterator[ModelStreamFrame]:
+        for signals in self._frames:
+            yield _frame(self._response, **signals)
 
 
 def _patch_model_runtime(monkeypatch: Any, harness: _ModelHarness) -> None:
@@ -106,19 +126,20 @@ def _patch_model_runtime(monkeypatch: Any, harness: _ModelHarness) -> None:
 
 
 def test_empty_model_stream_fails_loudly_without_finalizing(monkeypatch: Any) -> None:
-    """模型一个 chunk 都没产出时必须响亮失败，不得固化出一条空 assistant 消息。
+    """模型一帧都没产出时 Run 以 ``model_invalid_response`` 失败，不得固化出一条空 assistant 消息。
 
     finally 统一收口展示，但空流不会产生持久化记录。
     """
 
-    harness = _ModelHarness(sdk_completion(content="", finish_reason=None), chunks=[])
+    harness = _ModelHarness(model_response(content="", finish_reason=None), frames=[])
     _patch_model_runtime(monkeypatch, harness)
     monkeypatch.setattr(model_module, "_runtime_context", lambda: harness.runtime_config)
     monkeypatch.setattr(model_module, "_message_context", lambda: harness.runtime_context)
 
-    with pytest.raises(RuntimeError):
+    with pytest.raises(InvalidModelResponse) as raised:
         asyncio.run(model_module._model_node(_state()))
 
+    assert classify_model_failure(raised.value) is ErrorKind.MODEL_INVALID_RESPONSE
     assert harness.messages == [], "空流不得固化任何消息"
     assert harness.saved_responses == []
 
@@ -138,7 +159,7 @@ def test_model_filters_unusable_calls_without_rejecting_batch(
     monkeypatch, identities, expected_ids
 ):
     """缺失身份的残片不进入 context；工具名（含不认识的）由后续执行层裁决。"""
-    response = sdk_completion(
+    response = model_response(
         "说明",
         finish_reason="tool_calls",
         tool_calls=[
@@ -164,7 +185,7 @@ def test_model_filters_unusable_calls_without_rejecting_batch(
 
 def test_unknown_tool_call_goes_to_tools_even_without_finish_reason(monkeypatch):
     """只调了一个不认识的工具：不能当成没有调用（续写或落定），由准入门禁回一条错误观察让模型改正。"""
-    response = sdk_completion(
+    response = model_response(
         "",
         finish_reason=None,
         tool_calls=[
@@ -185,7 +206,7 @@ def test_unknown_tool_call_goes_to_tools_even_without_finish_reason(monkeypatch)
 def test_finish_reason_completes_final_response(monkeypatch: Any) -> None:
     """没有工具调用时，完成原因与最终文本一起交给 Run 完成入口。"""
 
-    message = sdk_completion(content="已完成回答。", finish_reason="stop")
+    message = model_response(content="已完成回答。", finish_reason="stop")
     harness = _ModelHarness(message)
     monkeypatch.setattr(model_module, "_runtime_context", lambda: harness.runtime_config)
     monkeypatch.setattr(model_module, "_message_context", lambda: harness.runtime_context)
@@ -200,18 +221,18 @@ def test_finish_reason_completes_final_response(monkeypatch: Any) -> None:
     assert harness.completion_fields == {
         "response_sequences": [1],
         "final_output": "已完成回答。",
-        "end_reason": "stop",
+        "end_reason": "end",
     }
     assert [item["role"] for item in harness.messages] == ["assistant"]
 
 
-@pytest.mark.parametrize("finish_reason", ["length", "content_filter", "provider_custom"])
-def test_any_finish_reason_without_tool_calls_completes_run(
+@pytest.mark.parametrize("finish_reason", ["length", "provider_custom"])
+def test_unfinished_stop_without_tool_calls_still_completes_run(
     monkeypatch: Any, finish_reason: str
 ) -> None:
-    """完成原因只要求存在；不按值或正文是否完整做额外判断。"""
+    """到了输出上限或厂商给了不认识的原因：Run 照常完成，结局记归一后的 ``truncated``（不算最终回复）。"""
 
-    message = sdk_completion(content="回答到一半", finish_reason=finish_reason)
+    message = model_response(content="回答到一半", finish_reason=finish_reason)
     harness = _ModelHarness(message)
     monkeypatch.setattr(model_module, "_runtime_context", lambda: harness.runtime_config)
     monkeypatch.setattr(model_module, "_message_context", lambda: harness.runtime_context)
@@ -225,7 +246,7 @@ def test_any_finish_reason_without_tool_calls_completes_run(
     assert harness.completion_fields == {
         "response_sequences": [1],
         "final_output": "回答到一半",
-        "end_reason": finish_reason,
+        "end_reason": "truncated",
     }
     assert [item["role"] for item in harness.messages] == ["assistant"]
     assert harness.runtime_config.mailbox.isEmpty()
@@ -234,7 +255,7 @@ def test_any_finish_reason_without_tool_calls_completes_run(
 def test_missing_finish_reason_does_not_complete_model_output(monkeypatch: Any) -> None:
     """Provider 未返回完成原因时，已有文本也不能直接标记为最终回答。"""
 
-    message = sdk_completion(content="未确认完成", finish_reason=None)
+    message = model_response(content="未确认完成", finish_reason=None)
     harness = _ModelHarness(message)
     monkeypatch.setattr(model_module, "_runtime_context", lambda: harness.runtime_config)
     monkeypatch.setattr(model_module, "_message_context", lambda: harness.runtime_context)
@@ -257,7 +278,7 @@ def test_missing_finish_reason_does_not_complete_model_output(monkeypatch: Any) 
 def test_empty_content_with_finish_reason_completes_run(monkeypatch: Any) -> None:
     """模型仅返回完成原因时，Run 也应完成并写入空的最终文本。"""
 
-    harness = _ModelHarness(sdk_completion(content="", finish_reason="stop"))
+    harness = _ModelHarness(model_response(content="", finish_reason="stop"))
     monkeypatch.setattr(model_module, "_runtime_context", lambda: harness.runtime_config)
     monkeypatch.setattr(model_module, "_message_context", lambda: harness.runtime_context)
     _patch_model_runtime(monkeypatch, harness)
@@ -270,14 +291,14 @@ def test_empty_content_with_finish_reason_completes_run(monkeypatch: Any) -> Non
     assert harness.completion_fields == {
         "response_sequences": [1],
         "final_output": "",
-        "end_reason": "stop",
+        "end_reason": "end",
     }
 
 
 def test_end_turn_is_accepted_as_normal_finish_reason(monkeypatch: Any) -> None:
-    """支持使用 Anthropic 语义的 end_turn 作为正常结束原因。"""
+    """厂商用 ``end_turn`` 表示正常说完时，同样归一为 ``end``。"""
 
-    message = sdk_completion(content="完成。", finish_reason="end_turn")
+    message = model_response(content="完成。", finish_reason="end_turn")
     harness = _ModelHarness(message)
     monkeypatch.setattr(model_module, "_runtime_context", lambda: harness.runtime_config)
     monkeypatch.setattr(model_module, "_message_context", lambda: harness.runtime_context)
@@ -287,6 +308,93 @@ def test_end_turn_is_accepted_as_normal_finish_reason(monkeypatch: Any) -> None:
 
     assert result["next_node"] is ReactRoute.END
     assert harness.completed is True
+    assert harness.completion_fields["end_reason"] == "end"
+
+
+@pytest.mark.parametrize(
+    ("response", "failure_code", "placeholders"),
+    [
+        (
+            model_response(content="不能回答", finish_reason="content_filter"),
+            "model_content_blocked",
+            [],
+        ),
+        (
+            ModelResponse(
+                message={"role": "assistant", "content": "装不下"},
+                stop="context_full",
+                stop_reason="model_context_window_exceeded",
+            ),
+            "model_context_window_exceeded",
+            [],
+        ),
+        # 拒绝时即使带着调用也不执行：整条响应都不可用，预览过的调用收敛为取消占位。
+        (
+            model_response(
+                "",
+                finish_reason="content_filter",
+                tool_calls=[
+                    {
+                        "id": "call",
+                        "type": "function",
+                        "function": {"name": "read_file", "arguments": "{}"},
+                    }
+                ],
+            ),
+            "model_content_blocked",
+            ["call"],
+        ),
+    ],
+)
+def test_unusable_stop_fails_run_and_keeps_response_out_of_context(
+    monkeypatch: Any, response: ModelResponse, failure_code: str, placeholders: list[str]
+) -> None:
+    """模型拒绝作答或上下文装不下：Run 以对应的模型错误失败，这条响应只留作展示、不进上下文。"""
+
+    harness = _ModelHarness(response, [{"text_delta": "不"}])
+    monkeypatch.setattr(model_module, "_runtime_context", lambda: harness.runtime_config)
+    monkeypatch.setattr(model_module, "_message_context", lambda: harness.runtime_context)
+    _patch_model_runtime(monkeypatch, harness)
+
+    with pytest.raises(WorkflowRunFailure) as raised:
+        asyncio.run(model_module._model_node(_state()))
+
+    assert raised.value.failure_code == failure_code
+    assert harness.completed is False
+    assert [m["tool_call_id"] for m in harness.messages if m["role"] == "tool"] == placeholders
+    assert not [m for m in harness.messages if m["role"] == "assistant"]
+    assert [included for _, included in harness.saved_responses] == [False]
+    assert harness.abandoned == [True]
+
+
+def test_response_usage_reaches_run_usage_stats(monkeypatch: Any) -> None:
+    """这一次请求的归一用量原样交给 Run 用量统计（含写缓存）。"""
+
+    response = model_response(
+        "完成。",
+        usage={
+            "prompt_tokens": 10,
+            "completion_tokens": 2,
+            "prompt_tokens_details": {"cached_tokens": 4, "cache_write_tokens": 3},
+        },
+    )
+    harness = _ModelHarness(response)
+    monkeypatch.setattr(model_module, "_runtime_context", lambda: harness.runtime_config)
+    monkeypatch.setattr(model_module, "_message_context", lambda: harness.runtime_context)
+    _patch_model_runtime(monkeypatch, harness)
+
+    asyncio.run(model_module._model_node(_state()))
+
+    [usage] = harness.usages
+    assert usage.model_dump() == {
+        "input_tokens": 10,
+        "output_tokens": 2,
+        "total_tokens": 12,
+        "cache_hit_tokens": 4,
+        "cache_write_tokens": 3,
+        "cache_miss_tokens": 6,
+        "reasoning_tokens": None,
+    }
 
 
 @pytest.mark.parametrize("arguments", ['{"path":', "[1]", "null", '{"n":NaN}'])
@@ -297,7 +405,7 @@ def test_invalid_tool_arguments_reach_executor_unparsed(monkeypatch, arguments):
     from app.core.tool.schemas import ToolObservation
     from app.core.workflow.nodes import tools_node as tools_module
 
-    response = sdk_completion(
+    response = model_response(
         "",
         finish_reason="tool_calls",
         tool_calls=[
@@ -330,7 +438,7 @@ def test_invalid_tool_arguments_reach_executor_unparsed(monkeypatch, arguments):
 @pytest.mark.parametrize("finish_reason", ["length", None])
 def test_tool_calls_take_priority_over_finish_reason(monkeypatch, finish_reason):
     """过滤后仍有调用就进入工具节点，参数与完成原因均不在此拦截。"""
-    response = sdk_completion(
+    response = model_response(
         "",
         finish_reason=finish_reason,
         tool_calls=[
@@ -352,14 +460,9 @@ def test_model_phase_tracks_output_channels_and_clears_after_failure(monkeypatch
     from app.core.events import ModelActivityEvent
 
     harness = _ModelHarness(
-        sdk_completion("答复", reasoning_content="推理"),
-        [
-            {"reasoning_content": "推"},
-            {"reasoning_content": "理"},
-            {"content": "答复"},
-        ],
+        model_response("答复", reasoning_content="推理"),
+        [{"reasoning": True}, {"reasoning": True}, {"text_delta": "答复"}],
     )
-    harness.runtime_config.thinking_channel = "reasoning_content"
     _patch_model_runtime(monkeypatch, harness)
     monkeypatch.setattr(model_module, "_runtime_context", lambda: harness.runtime_config)
     monkeypatch.setattr(model_module, "_message_context", lambda: harness.runtime_context)
@@ -369,7 +472,7 @@ def test_model_phase_tracks_output_channels_and_clears_after_failure(monkeypatch
     from app.core.events import AssistantTextDeltaEvent
 
     assert all(e.part == "text" for e in harness.events if isinstance(e, AssistantTextDeltaEvent))
-    assert harness.saved_responses[-1][0].choices[0].message.reasoning_content == "推理"
+    assert harness.saved_responses[-1][0].message["replay_state"]["payload"] == {"reasoning_content": "推理"}
 
     async def fail(_messages, *, tools):
         raise RuntimeError("stream failed")
@@ -394,7 +497,7 @@ def test_arguments_survive_model_stream_failure_or_cancellation(
     from app.core.events import ToolCallArgumentsEvent
     from app.core.workflow.node_helper.common import RunStopped
 
-    response = sdk_completion(
+    response = model_response(
         tool_calls=[
             {"id": "call", "type": "function", "function": {"name": "read_file", "arguments": raw}}
         ],
@@ -411,19 +514,7 @@ def test_arguments_survive_model_stream_failure_or_cancellation(
     )
 
     async def interrupted(_messages, **kwargs):
-        yield sdk_event(
-            {
-                "tool_calls": [
-                    {
-                        "index": 0,
-                        "id": "call",
-                        "type": "function",
-                        "function": {"name": "read_file", "arguments": raw},
-                    }
-                ]
-            },
-            response,
-        )
+        yield _frame(response, tool_delta=True)
         raise RunStopped() if cancelled else RuntimeError("stream interrupted")
 
     harness.runtime_config.model.stream = interrupted
@@ -431,7 +522,7 @@ def test_arguments_survive_model_stream_failure_or_cancellation(
         asyncio.run(model_module._model_node(_state()))
     published = [event for event in harness.events if isinstance(event, ToolCallArgumentsEvent)]
     assert len(published) == 1 and published[0].args == expected
-    assert harness.saved_responses[-1][0].choices[0].message.tool_calls[0].function.arguments == raw
+    assert harness.saved_responses[-1][0].message["tool_calls"][0]["function"]["arguments"] == raw
     assert not harness.saved_responses[-1][1]
 
 
@@ -452,7 +543,7 @@ def _reminding(monkeypatch: Any, harness: _ModelHarness) -> None:
 
 def test_finish_reminder_sends_the_model_back_instead_of_completing(monkeypatch: Any) -> None:
     """委派子会话停下时名下还有派生会话：不落定 Run，提醒进 mailbox、回到 prepare_input 再走一步。"""
-    harness = _ModelHarness(sdk_completion(content="我在等孙会话。", finish_reason="stop"))
+    harness = _ModelHarness(model_response(content="我在等孙会话。", finish_reason="stop"))
     _reminding(monkeypatch, harness)
 
     result = asyncio.run(model_module._model_node(_state(step_limit=5)))
@@ -467,7 +558,7 @@ def test_finish_reminder_sends_the_model_back_instead_of_completing(monkeypatch:
 
 def test_finish_reminder_is_skipped_on_the_last_step(monkeypatch: Any) -> None:
     """步数到顶时不提醒：再走一步会变成「步数用完」的失败，不如照常完成。"""
-    harness = _ModelHarness(sdk_completion(content="我在等孙会话。", finish_reason="stop"))
+    harness = _ModelHarness(model_response(content="我在等孙会话。", finish_reason="stop"))
     _reminding(monkeypatch, harness)
 
     result = asyncio.run(model_module._model_node(_state(step_count=4, step_limit=5)))

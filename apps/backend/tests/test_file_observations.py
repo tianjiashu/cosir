@@ -3,12 +3,12 @@
 from pathlib import Path
 
 from app.core.tool.schemas import ToolExecutionContext
+from app.tools.file_system.facts.file_facts import FileFacts
 from app.tools.tool_handler.file.apply_patch_tool import ApplyPatchTool
 from app.tools.tool_handler.file.edit_file import EditFileTool
 from app.tools.tool_handler.file.file_edit import patch_apply
 from app.tools.tool_handler.file.read_file import ReadFileTool
 from app.tools.tool_handler.file.write_file import WriteFileTool
-from app.tools.file_system.facts.file_facts import FileFacts
 from tests.file_knowledge_support import in_batch, seen, with_read_files
 from tests.live_cold_support import LiveColdEnv, tool_call
 

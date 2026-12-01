@@ -241,7 +241,8 @@ def test_model_projection_exposes_strict_function_contract() -> None:
     projection = definition.to_model_tool_definition()
 
     assert set(projection) == {"name", "description", "parameters", "strict"}
-    assert projection["strict"] is True
+    # 是否 strict 由定义声明，缺省不开。
+    assert projection["strict"] is False
     assert projection["name"] == "probe_tool"
 
 

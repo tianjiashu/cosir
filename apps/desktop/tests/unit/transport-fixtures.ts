@@ -12,8 +12,8 @@ import type {
   TransportState,
   TransportTerminalRunStatus,
   TransportToolCallPart,
-  TransportUsage,
 } from "@/lib/assistant/contract";
+import type { TokenUsage } from "@/lib/model/token-usage";
 
 const EMPTY_LAUNCH: TransportRunLaunch = { modelConfigId: null, reasoningEffort: null };
 
@@ -60,7 +60,7 @@ export function outcome(
   status: TransportTerminalRunStatus,
   overrides: Partial<TransportOutcome> = {},
 ): TransportOutcome {
-  return { status, endReason: status === "completed" ? "stop" : null, error: null, usage: null, contextWindowTotal: null, durationMs: 0, ...overrides };
+  return { status, endReason: status === "completed" ? "end" : null, error: null, usage: null, contextWindowTotal: null, durationMs: 0, ...overrides };
 }
 
 /** 当前活动；第一个参数是它最后一个可见回合（当前回复所在的回合），可否恢复默认按状态。 */
@@ -87,12 +87,13 @@ export function queuedMessage(id: string, text = "queued", delivery: TransportQu
   return { id, role: "user", parts: [textPart(text)], delivery, clientMessageId: null, source: null };
 }
 
-export function usage(overrides: Partial<TransportUsage> = {}): TransportUsage {
+export function usage(overrides: Partial<TokenUsage> = {}): TokenUsage {
   return {
     input_tokens: null,
     output_tokens: null,
     total_tokens: null,
     cache_hit_tokens: null,
+    cache_write_tokens: null,
     cache_miss_tokens: null,
     reasoning_tokens: null,
     ...overrides,

@@ -1,11 +1,11 @@
 """模型失败分类与响应消息提取的契约测试。
 
-本模块锁定当前已定稿的两条对外契约（状态码不再参与分类，理由见 ``model_failure`` 模块
-docstring：端点业务码与状态码并不统一，框架不推断业务类别）：
+本模块锁定两条对外契约：
 
-1. ``classify_model_failure`` 只按异常的**类型名**识别「没有响应体」的传输层失败（超时 / 连接），
-   输出必须是 ``ErrorKind`` 的 model 分类值；其余一律返回 ``None``——不读状态码、不读异常文本、
-   不猜 provider 业务错误。
+1. ``model_factory.classify_model_failure`` 沿异常链把模型调用异常归到 ``ErrorKind`` 的 model 分类：
+   SDK 的异常交给协议实现（按异常类型、状态码与响应体里的错误码，见 ``test_openai_model`` 的归类表）；
+   SDK 之外的异常只按**类型名**识别「没有响应体」的传输层失败（超时 / 连接），其余一律返回
+   ``None``——不读鸭子类型的状态码属性、不读异常文本、不猜业务错误。
 2. ``extract_model_response_message`` 只从异常（含异常链）的响应体数据属性里取 provider 原始
    ``message``，读不到返回 ``None``，且绝不上抛。
 
@@ -17,13 +17,14 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import httpx
+import httpx2
+import openai
 import pytest
 
 from app.config.constant import Constant
-from app.core.llm_provider.model_failure import (
-    classify_model_failure,
-    extract_model_response_message,
-)
+from app.core.llm_provider.model_factory import classify_model_failure
+from app.core.llm_provider.model_failure import extract_model_response_message
 from app.core.workflow.run_failure import run_failure_message
 from app.models.enums.error_kind import ErrorKind
 
@@ -43,7 +44,7 @@ _PROVIDER_TOKENS = (
 
 
 class _StatusError(Exception):
-    """只带 ``status_code`` 的替身：用于钉住「状态码不参与分类」。"""
+    """只带 ``status_code`` 的替身（不是 SDK 异常）：用于钉住「鸭子类型的状态码不参与分类」。"""
 
     def __init__(self, status_code: object, message: str = "") -> None:
         super().__init__(message)
@@ -51,19 +52,19 @@ class _StatusError(Exception):
 
 
 class _BodyError(Exception):
-    """带响应体数据属性的替身（OpenAI 兼容 SDK 形状）。"""
+    """带响应体数据属性的替身（OpenAI SDK 形状）。"""
 
     def __init__(self, body: object, message: str = "") -> None:
         super().__init__(message)
         self.body = body
 
 
-class _TimeoutLikeError(Exception):
-    """异常类型名含 timeout 的替身（provider SDK 超时类的通用命名）。"""
+class _TimeoutLikeError(httpx.TimeoutException):
+    """HTTP 库的超时异常（SDK 之外漏出来的传输层错误按类型归类）。"""
 
 
-class _ConnectionLikeError(Exception):
-    """异常类型名含 connect 的替身（provider SDK 连接类的通用命名）。"""
+class _ConnectionLikeError(httpx.TransportError):
+    """HTTP 库的传输错误：连接失败、读到一半断开等。"""
 
 
 def _flow_codes() -> list[str]:
@@ -82,24 +83,70 @@ def _model_codes() -> list[str]:
     return [member.value for member in ErrorKind if member.name.startswith("MODEL_")]
 
 
-# --- classify_model_failure：只认传输层类型名 --------------------------------------------
+def _sdk_status_error(status_code: int, code: str | None = None) -> openai.APIStatusError:
+    """SDK 的状态码异常；``body`` 是响应体里的错误对象（SDK 从它取 ``code``）。"""
+
+    response = httpx.Response(status_code, request=httpx.Request("POST", "http://model.test"))
+    return openai.APIStatusError("rejected", response=response, body={"code": code})
+
+
+# --- classify_model_failure：SDK 异常归协议实现，其余只认传输层类型名 ---------------------
 
 
 def test_exception_type_name_carries_timeout_and_connection_semantics() -> None:
-    """按异常类型名判定超时与网络不可达——这两类通常没有响应体。"""
+    """SDK 之外漏出来的传输层异常按类型判定超时与网络错误——这两类没有响应体。"""
 
-    assert classify_model_failure(_TimeoutLikeError("boom")) == ErrorKind.MODEL_TIMEOUT.value
-    assert (
-        classify_model_failure(_ConnectionLikeError("boom")) == ErrorKind.MODEL_NETWORK_ERROR.value
-    )
-    assert classify_model_failure(TimeoutError("boom")) == ErrorKind.MODEL_TIMEOUT.value
+    assert classify_model_failure(_TimeoutLikeError("boom")) is ErrorKind.MODEL_TIMEOUT
+    assert classify_model_failure(_ConnectionLikeError("boom")) is ErrorKind.MODEL_NETWORK_ERROR
+    assert classify_model_failure(TimeoutError("boom")) is ErrorKind.MODEL_TIMEOUT
 
 
-def test_status_code_attributes_are_ignored() -> None:
-    """状态码不参与分类：带状态码的异常同样返回 ``None``，业务类别交给响应体消息通道。"""
+@pytest.mark.parametrize(
+    ("exc", "expected"),
+    [
+        # 流读到一半断开：SDK 只在发请求阶段包装传输错误，这些是两个 HTTP 库的原生异常。
+        (httpx.ReadError("connection reset"), ErrorKind.MODEL_NETWORK_ERROR),
+        (httpx.RemoteProtocolError("peer closed connection"), ErrorKind.MODEL_NETWORK_ERROR),
+        (httpx.ReadTimeout("read timed out"), ErrorKind.MODEL_TIMEOUT),
+        (httpx2.ReadError("connection reset"), ErrorKind.MODEL_NETWORK_ERROR),
+        (httpx2.RemoteProtocolError("peer closed connection"), ErrorKind.MODEL_NETWORK_ERROR),
+        (httpx2.ReadTimeout("read timed out"), ErrorKind.MODEL_TIMEOUT),
+        (ConnectionResetError("reset"), ErrorKind.MODEL_NETWORK_ERROR),
+        # 名字像但不是传输层异常的，不归成模型错误。
+        (type("FakeTimeoutError", (Exception,), {})("boom"), None),
+    ],
+)
+def test_transport_errors_surfacing_mid_stream_are_classified(exc, expected) -> None:
+    assert classify_model_failure(exc) is expected
+
+
+def test_duck_typed_status_code_attributes_are_ignored() -> None:
+    """不是 SDK 异常时，``status_code`` 属性不参与分类：归类只认协议实现认得的异常类型。"""
 
     for status_code in (400, 401, 402, 403, 404, 408, 413, 418, 429, 500, 503, 504, True):
         assert classify_model_failure(_StatusError(status_code)) is None
+
+
+def test_sdk_exception_is_classified_through_the_exception_chain() -> None:
+    """SDK 异常被包了一层时，沿异常链找到它并交给协议实现归类；外层认得就不再往里找。"""
+
+    wrapped = RuntimeError("wrapped provider failure")
+    wrapped.__cause__ = _sdk_status_error(401)
+    assert classify_model_failure(wrapped) is ErrorKind.MODEL_AUTH_FAILED
+
+    outer = _TimeoutLikeError("gateway gave up")
+    outer.__cause__ = _sdk_status_error(429)
+    assert classify_model_failure(outer) is ErrorKind.MODEL_TIMEOUT
+
+
+def test_sdk_error_code_wins_over_status_code() -> None:
+    """响应体里的错误码比状态码具体：同是 429，额度用完与限流要分开。"""
+
+    assert classify_model_failure(_sdk_status_error(429)) is ErrorKind.MODEL_RATE_LIMITED
+    assert (
+        classify_model_failure(_sdk_status_error(429, "insufficient_quota"))
+        is ErrorKind.MODEL_INSUFFICIENT_QUOTA
+    )
 
 
 def test_error_text_is_never_guessed_into_a_business_kind() -> None:
@@ -128,15 +175,15 @@ def test_classification_result_is_always_a_usable_end_reason_identifier() -> Non
 
     for sample in samples:
         outcome = classify_model_failure(sample)
-        assert outcome is not None
-        assert outcome.isidentifier()
+        assert isinstance(outcome, ErrorKind)
+        assert outcome.value.isidentifier()
 
 
 # --- extract_model_response_message：只取响应体里的原始 message --------------------------
 
 
 def test_response_message_is_extracted_from_nested_error_body() -> None:
-    """OpenAI 兼容形状：``body["error"]["message"]`` 必须原样取出（仅去首尾空白）。"""
+    """OpenAI 协议形状：``body["error"]["message"]`` 必须原样取出（仅去首尾空白）。"""
 
     exc = _BodyError({"error": {"message": "  Insufficient Balance  ", "type": "quota"}})
 
@@ -210,14 +257,24 @@ def test_every_classifiable_code_has_its_own_message() -> None:
     """分类器可能产出的每个 code 都必须有专属文案，不得落到通用兜底。"""
 
     fallback = run_failure_message(None)
-    produced = {
-        classify_model_failure(_TimeoutLikeError("boom")),
-        classify_model_failure(_ConnectionLikeError("boom")),
-    }
-    produced.discard(None)
-    assert produced
-    for code in produced:
-        assert run_failure_message(code) != fallback
+    samples: list[BaseException] = [
+        _TimeoutLikeError("boom"),
+        _ConnectionLikeError("boom"),
+        *(
+            _sdk_status_error(status_code)
+            for status_code in (400, 401, 402, 403, 404, 405, 408, 413, 418, 422, 429, 500, 503)
+        ),
+        _sdk_status_error(400, "context_length_exceeded"),
+        _sdk_status_error(400, "content_filter"),
+        openai.APIResponseValidationError(
+            httpx.Response(200, request=httpx.Request("POST", "http://model.test")), body=None
+        ),
+    ]
+    produced = {classify_model_failure(sample) for sample in samples}
+    assert None not in produced
+    assert len(produced) > 2
+    for kind in produced:
+        assert run_failure_message(kind.value) != fallback, kind
 
 
 def test_user_messages_are_provider_agnostic() -> None:
@@ -239,7 +296,7 @@ def test_unknown_code_falls_back_to_generic_message() -> None:
     assert run_failure_message("totally_unknown_code") == fallback
 
 
-@pytest.mark.parametrize("body", [{"error": {"message": "x"}}, "{\"message\": \"x\"}"])
+@pytest.mark.parametrize("body", [{"error": {"message": "x"}}, '{"message": "x"}'])
 def test_response_message_shapes_stay_supported(body: object) -> None:
     """两种受支持形状（映射与 JSON 字符串）在参数化输入下都返回同一条消息。"""
 

@@ -323,7 +323,7 @@ async def test_send_now_after_the_run_ended_starts_a_run_with_the_stranded_inter
     ):
         monkeypatch.setattr(actor_module.service_depends, getter, lambda fake=fake: fake)
     monkeypatch.setattr(actor_module, "expire_decisions_after_run", lambda *_args: [])
-    monkeypatch.setattr(actor_module.derived_report, "report_settled", lambda _run: None)
+    monkeypatch.setattr(actor_module.DerivedReport, "deliver_settled", lambda _run: None)
     set_event_sink(lambda _event: None)  # 下一个用例由 conftest 的 autouse 夹具换回
     lock = asyncio.Lock()
     space = SimpleNamespace(session_id=session_id, mailbox=mailbox, async_operation=lambda: lock)

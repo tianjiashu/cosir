@@ -3,9 +3,9 @@
 import asyncio
 import json
 import threading
-from types import SimpleNamespace
 
 import pytest
+
 from app.assistant_transport.service.assistant_transport_service import AssistantTransportService
 from app.core.workflow import workflow
 from app.core.workflow.branch import session_title
@@ -18,7 +18,7 @@ from app.tools.tool_handler.terminal import execute_terminal
 from app.tools.tool_handler.terminal.command_results import command_results
 from tests.actor_settle_support import wait_session_settled
 from tests.model_config_fixtures import create_model_config
-from tests.sdk_fixtures import sdk_events
+from tests.model_fixtures import stream_frames
 
 
 @pytest.mark.parametrize(
@@ -32,8 +32,7 @@ async def test_background_results_reopen_the_session_after_its_run_answered(back
         api_key="test",
         model_name="test",
         context_window_k=96,
-        supports_thinking=True,
-        supports_reasoning_effort=True,
+        effort_levels=("low", "high", "max"),
         supports_image=False,
     )
     workspace = depends.get_workspace_service().create_workspace("ws", str(tmp_path))
@@ -89,9 +88,9 @@ async def test_background_results_reopen_the_session_after_its_run_answered(back
                         [("bg-A", cmd("A")), ("bg-B", cmd("B"))]
                     )
                 ]
-                frames = sdk_events([{"tool_calls": calls}], finish_reason="tool_calls")
+                frames = stream_frames([{"tool_calls": calls}], finish_reason="tool_calls")
             else:
-                frames = sdk_events([{"content": f"answer with {len(results)} results"}])
+                frames = stream_frames([{"content": f"answer with {len(results)} results"}])
             for frame in frames:
                 yield frame
 
@@ -111,8 +110,8 @@ async def test_background_results_reopen_the_session_after_its_run_answered(back
     monkeypatch.setattr(execute_terminal, "LocalExecutionBackend", Command)
     monkeypatch.setattr(
         workflow,
-        "resolve_chat_model",
-        lambda **_: SimpleNamespace(model=Model(), supports_thinking=False),
+        "build_chat_model",
+        lambda _settings: Model(),
     )
     monkeypatch.setattr(session_title, "should_launch", lambda *_: False)
     spaces.bind_loop(asyncio.get_running_loop())

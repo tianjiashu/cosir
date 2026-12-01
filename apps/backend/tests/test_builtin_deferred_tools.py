@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import BaseModel, ConfigDict
+
 from app.config.configuration import get_tool_registry
 from app.core.context.prompt_sources.source import SourceContext
 from app.core.context.prompt_sources.sources.deferred_tools import DeferredToolsSource
@@ -45,7 +47,6 @@ from app.core.tool.tool_registry import ToolRegistry
 from app.models.message_context.message_metadata.tool_message_metadata import ToolResultFacts
 from app.models.session.session_kind import SessionType
 from app.service.configuration.agents.builtin_agents import BUILTIN_CHILD_AGENTS
-from pydantic import BaseModel, ConfigDict
 from tests.live_cold_support import LiveColdEnv, tool_call, tool_parts
 
 _BROWSER = {
@@ -94,7 +95,7 @@ def _context(
         frozenset(),
         deferred_schemas=tuple(deferred),
         loaded_builtin=loaded,
-        loaded_external=external,
+        external_loads={"search": external} if external else None,
     )
     return ToolExecutionContext(
         session_id=1,

@@ -6,8 +6,10 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from openai import APITimeoutError, AsyncOpenAI
+
 from app.config.constant import Constant
-from app.core.llm_provider.openai_model import OpenAIChatModel
+from app.core.llm_provider.openai.openai_model import OpenAIChatModel
 from app.core.workflow.cancel.run_cancellation_registry import (
     RunCancellationRegistry,
 )
@@ -18,7 +20,7 @@ from app.core.workflow.node_helper import model_stream_state_machine as streamin
 from app.core.workflow.node_helper.common import RunStopped
 from app.core.workflow.nodes import model_node, structured_output_node
 from app.models.run.run_status import RunTransition
-from openai import APITimeoutError, AsyncOpenAI
+from tests.model_fixtures import OPENAI_ORIGIN
 from tests.runtime_context_stub import run_state_stub, runtime_stub
 
 
@@ -125,23 +127,28 @@ def sdk_model(body):
             ),
         ),
         {"model": "test"},
+        OPENAI_ORIGIN,
     )
 
 
 def bind_node(monkeypatch, model):
     """只替换节点的存储和展示边界，网络读取使用真实 SDK。"""
     registry = RunCancellationRegistry()
+    # 节点逐帧交来保存的累计响应，以及每次是否纳入模型上下文。
     snapshots, memberships, cancellations = [], [], []
 
-    def save(snapshot, **kwargs):
-        snapshots.append(snapshot)
+    def save(response, **kwargs):
+        snapshots.append(response)
         memberships.append(kwargs["include_in_context"])
-        return SimpleNamespace(sequence=len(snapshots), turn=1)
+        return SimpleNamespace(sequence=len(snapshots), turn=1, message=response.message)
 
     context = SimpleNamespace(
         load_message=lambda: [],
         save_model_response=save,
-        final_reply=lambda _reply_tools: ([len(snapshots)], snapshots[-1].choices[0].message.content or ""),
+        final_reply=lambda _reply_tools: (
+            [len(snapshots)],
+            snapshots[-1].message.get("content") or "",
+        ),
     )
 
     def transition_run(_run_id, transition, **kwargs):
@@ -209,9 +216,7 @@ async def test_user_cancel_waits_for_sdk_boundary_without_masking_errors(
         assert body.closed.is_set()
         assert body.read_task is body.close_task is driver
         assert len(bound.cancellations) == (0 if boundary == "timeout" else 1)
-        assert [s.choices[0].message.content for s in bound.snapshots] == (
-            ["{}"] if first_chunk else []
-        )
+        assert [s.message["content"] for s in bound.snapshots] == (["{}"] if first_chunk else [])
         assert bound.memberships == [False] * len(bound.snapshots)
     finally:
         body.release_close.set()
@@ -306,6 +311,7 @@ async def test_timeout_before_headers_is_failure_even_when_cancel_requested(monk
             http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
         ),
         {"model": "test"},
+        OPENAI_ORIGIN,
     )
     bound = bind_node(monkeypatch, model)
     driver = asyncio.create_task(model_node._model_node(bound.state))
@@ -425,7 +431,7 @@ async def test_model_timeout_keeps_persisted_snapshot_excluded_from_context(monk
         with pytest.raises(httpx.ReadTimeout):
             await asyncio.wait_for(driver, 1)
         assert body.closed.is_set()
-        assert [snapshot.choices[0].message.content for snapshot in bound.snapshots] == ["{}"]
+        assert [snapshot.message["content"] for snapshot in bound.snapshots] == ["{}"]
         assert bound.memberships == [False]
         assert not bound.cancellations
     finally:

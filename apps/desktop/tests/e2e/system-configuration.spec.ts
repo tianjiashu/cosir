@@ -126,6 +126,9 @@ test("系统配置中心从 configuration 路由打开并支持配置编辑", as
   await expect(page.getByText("未填写的参数不覆盖运行时默认值，保存时仍写入 model_settings JSON。", { exact: true })).toHaveCount(0);
   await expect(page.getByText("按工具组配置，保存时会展开为对应的工具名称。", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: /推理强度/ })).toHaveValue("");
+  await expect(page.getByRole("combobox", { name: /推理强度/ }).getByRole("option")).toHaveText(["跟随默认", "低", "中", "高", "超高", "最高"]);
+  await expect(page.getByText("所选模型没有这一档时取最接近的。", { exact: true })).toBeVisible();
+  await expect(page.getByText("温度、Top P 仅 OpenAI 协议的模型生效。", { exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "流式输出" })).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "响应格式" })).toHaveCount(0);
   await expect(page.getByText("高级模型参数", { exact: true })).toHaveCount(0);

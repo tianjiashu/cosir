@@ -54,7 +54,6 @@ def delivered(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, str]]:
         return True
 
     _patch_enqueue(monkeypatch, "_enqueue_result", enqueue)
-    _patch_enqueue(monkeypatch, "_enqueue_cancel_receipt", enqueue)
     return calls
 
 
@@ -153,7 +152,7 @@ def test_close_waits_for_in_flight_delivery(
         return True
 
     _patch_enqueue(
-        monkeypatch, "_enqueue_cancel_receipt" if user_cancel else "_enqueue_result", slow_deliver,
+        monkeypatch, "_enqueue_result", slow_deliver,
     )
     registry = CommandResultRegistry()
     cancelled: list[str] = []
@@ -279,7 +278,7 @@ def test_deliver_to_deleted_session_returns_false(enqueued: list[tuple[int, Any]
     def missing(session_id: int, *_args: Any) -> None:
         raise KeyError(session_id)
 
-    _patch_enqueue(monkeypatch, "_enqueue_cancel_receipt", missing)
+    _patch_enqueue(monkeypatch, "_enqueue_result", missing)
     _register(registry, "call-y", 404, "y")
     assert not registry.complete(404, "call-y", CANCELLED)
     assert not registry.has_work(404)

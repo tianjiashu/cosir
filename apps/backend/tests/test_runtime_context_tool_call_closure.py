@@ -13,6 +13,13 @@ from types import SimpleNamespace
 from typing import TypeVar, cast
 
 import pytest
+from openai.types.chat import (
+    ChatCompletionAssistantMessageParam,
+    ChatCompletionMessageParam,
+)
+from sqlalchemy.orm import Session as DbSession
+from sqlalchemy.orm import sessionmaker
+
 from app.assistant_transport.projection.snapshot_rebuild import (
     pair_tool_parts,
     rebuild_snapshot,
@@ -42,12 +49,6 @@ from app.storage.crud.session_crud import SessionCrud
 from app.storage.crud.workspace_crud import WorkspaceCrud
 from app.storage.engine_cache import create_sqlite_engine
 from app.storage.store_engines import initialize_app_schema
-from openai.types.chat import (
-    ChatCompletionAssistantMessageParam,
-    ChatCompletionMessageParam,
-)
-from sqlalchemy.orm import Session as DbSession
-from sqlalchemy.orm import sessionmaker
 from tests.runtime_context_stub import install_runtime_singletons, runtime_stub
 
 _TOOL_STATUS_VALUES = {"pending", "running", "completed", "failed", "cancelled"}
@@ -802,8 +803,7 @@ def test_stream_cancelled_preview_stays_display_only_after_reload(env, monkeypat
     import app.core.workflow.node_helper.model_stream_state_machine as machine_module
     from app.core.events import ToolCallStatusChangedEvent
     from app.core.workflow.node_helper import ModelStreamStateMachine
-    from openai.types.chat import ParsedFunctionToolCall
-    from tests.sdk_fixtures import sdk_completion
+    from tests.model_fixtures import model_response
 
     run = env.seed_run("running")
     manager = _manager(
@@ -813,8 +813,9 @@ def test_stream_cancelled_preview_stays_display_only_after_reload(env, monkeypat
         entries=[],
         next_sequence=1,
     )
-    completion = sdk_completion(tool_calls=_ai_message("preview")["tool_calls"])
-    manager.save_model_response(completion, include_in_context=False)
+    draft = manager.save_model_response(
+        model_response(tool_calls=_ai_message("preview")["tool_calls"]), include_in_context=False
+    )
     events: list[object] = []
     monkeypatch.setattr(machine_module, "_message_context", lambda: manager)
     runtime = SimpleNamespace(
@@ -827,15 +828,8 @@ def test_stream_cancelled_preview_stays_display_only_after_reload(env, monkeypat
         run_id=run.id,
         step_id="step-1",
     )
-    machine.tool_call(
-        [
-            ParsedFunctionToolCall(
-                id="preview",
-                type="function",
-                function={"name": "read_file", "arguments": json.dumps({})},
-            )
-        ]
-    )
+    # 与模型节点一致：预览用落库那一行里的调用身份。
+    machine.tool_call(draft.message["tool_calls"])
     machine.cancel()
     original = _rows(env)
     assert [row.message["role"] for row in original] == ["assistant", "tool"]

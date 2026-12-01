@@ -55,12 +55,15 @@ def store(tmp_path):
 
 @pytest.mark.parametrize("status", ["running", "suspended", "completed", "failed", "cancelled"])
 def test_status_follows_the_current_pointer_not_the_latest_run(store, status):
-    session = store.sessions.create(store.workspace.id, "子会话", session_type="delegated")
+    deriver = store.sessions.create(store.workspace.id, "派生方")
+    session = store.sessions.create(
+        store.workspace.id, "子会话", session_type="delegated", deriver_session_id=deriver.id
+    )
     current = store.runs.create(session.id, status=status)
     store.runs.create(session.id, status="completed")
     store.sessions.set_current_run_id(session.id, current.id)
     assert store.sessions.get_status(session.id) == SessionStatus(status, 0, 0, False)
-    assert store.sessions.list_statuses() == {session.id: SessionStatus(status, 0, 0, False)}
+    assert store.sessions.list_statuses()[session.id] == SessionStatus(status, 0, 0, False)
 
 
 def test_no_run_and_missing_session(store):
@@ -137,12 +140,14 @@ def test_awaiting_user_queries_use_the_partial_index(store):
 
 
 def test_session_responses_carry_no_execution_state(store):
+    deriver = store.sessions.create(store.workspace.id, "派生方")
     for kind in ("user", "user_fork", "delegated"):
         session = store.sessions.create(
             store.workspace.id,
             kind,
             session_type=kind,
             extra=fork_extra(987) if kind.endswith("_fork") else SessionExtra(),
+            deriver_session_id=deriver.id if kind == "delegated" else None,
         )
         run = store.runs.create(session.id, status="suspended")
         store.sessions.set_current_run_id(session.id, run.id)
@@ -208,7 +213,7 @@ def test_run_result_marks_only_results_meant_for_the_user(
         store.workspace.id,
         "会话",
         session_type="delegated" if delegated else session_type,
-        parent_session_id=parent.id if delegated else None,
+        deriver_session_id=parent.id if delegated else None,
         extra=extra,
     )
     run = store.runs.create(session.id, status=status)

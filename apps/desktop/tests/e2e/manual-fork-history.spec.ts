@@ -16,7 +16,7 @@ const parentState: TransportState = {
     },
     {
       id: "assistant-turn-1", role: "assistant", turn: 1, inherited: false, clientMessageId: null, source: null,
-      outcome: { status: "completed", endReason: "stop", error: null, usage: null, contextWindowTotal: null, durationMs: 0 },
+      outcome: { status: "completed", endReason: "end", error: null, usage: null, contextWindowTotal: null, durationMs: 0 },
       parts: [{ type: "text", text: "好的", status: "completed" }],
     },
   ],
@@ -37,7 +37,7 @@ test("手动分叉的历史可读、截图可查看，但不操作来源会话",
   await page.route(`${origin}/workspaces/7/attachments/${assetId}/content`, route => route.fulfill({ contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8n8AAAAASUVORK5CYII=", "base64") }));
   await seedState(request, 9, {
     ...parentState, activity: null,
-    fork: { sourceSessionId: 991, sourceTitle: "已删除的来源", cut: "reply", initialLaunch: LAUNCH },
+    fork: { sourceSessionId: 991, sourceTitle: "已删除的来源", initialLaunch: LAUNCH },
     messages: [
       { ...parentState.messages[0], inherited: true, clientMessageId: null },
       { ...parentState.messages[1], inherited: true, clientMessageId: null,
@@ -49,8 +49,13 @@ test("手动分叉的历史可读、截图可查看，但不操作来源会话",
     ],
   });
   await page.goto("/sessions/9");
+  // 复制来的历史在切点分隔行处默认收起，展开后可读。
+  const boundary = page.locator('[data-slot="fork-boundary"]');
+  await expect(boundary).toContainText("复制自「已删除的来源」的对话");
+  await expect(page.locator('[data-slot="turn"][data-inherited="true"]')).toHaveCount(0);
+  await boundary.getByRole("button", { name: "展开" }).click();
   await expect(page.locator('[data-slot="turn"][data-inherited="true"]')).toBeVisible();
-  await expect(page.locator('[data-slot="session-origin"]')).toHaveText("继承自「已删除的来源」· 截至所选回复");
+  await expect(page.locator('[data-slot="session-origin"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: "撤回" })).toHaveCount(0);
   await page.locator('[data-slot="activity-head"]').click();
   await page.locator('[data-tool-call-id="history-8:browser"] [data-slot="call-row"]').click();
@@ -60,14 +65,37 @@ test("手动分叉的历史可读、截图可查看，但不操作来源会话",
   expect(sourceRequests).toEqual([]);
 });
 
-test("由调用发起的复制（提议开出的分叉、带上下文的委派）：头部写切在发起它的那一步", async ({ page, request }) => {
+test("三种分叉同一种切点分隔行：复制来的历史默认收起，可展开收起，来源可点", async ({ page, request }) => {
+  await request.post(`${origin}/__test__/seed-session`, { data: { sessionId: 8, title: "主会话" } });
   await seedState(request, 9, {
     ...parentState,
-    fork: { sourceSessionId: 8, sourceTitle: "主会话", cut: "call", initialLaunch: LAUNCH },
-    messages: parentState.messages.map((message) => ({ ...message, inherited: true })),
+    fork: { sourceSessionId: 8, sourceTitle: "主会话", initialLaunch: LAUNCH },
+    messages: [
+      ...parentState.messages.map((message) => ({ ...message, inherited: true })),
+      { id: "2", role: "user", turn: 2, inherited: false, clientMessageId: null, outcome: null, source: null, parts: [{ type: "text", text: "分叉后的新问题", status: "completed" }] },
+    ],
   });
   await page.goto("/sessions/9");
-  await expect(page.locator('[data-slot="session-origin"]')).toHaveText("继承自「主会话」· 截至发起它的那一步 · 历史仅供上下文使用");
+  const boundary = page.locator('[data-slot="fork-boundary"]');
+  await expect(boundary).toContainText("复制自「主会话」的对话");
+  await expect(page.getByText("前后端一起改", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("分叉后的新问题", { exact: true })).toBeVisible();
+  await boundary.getByRole("button", { name: "展开" }).click();
+  await expect(page.getByText("前后端一起改", { exact: true })).toBeVisible();
+  await expect(boundary).toContainText("以上复制自「主会话」的对话");
+  // 分隔行在继承历史与自己的对话之间。
+  const order = await page.evaluate(() => {
+    const at = (el: Element | null) => el ? el.getBoundingClientRect().top : Number.NaN;
+    const text = (t: string) => [...document.querySelectorAll("p, span, div")].find((el) => el.textContent === t) ?? null;
+    return [at(text("前后端一起改")), at(document.querySelector('[data-slot="fork-boundary"]')), at(text("分叉后的新问题"))];
+  });
+  expect(order[0]).toBeLessThan(order[1]);
+  expect(order[1]).toBeLessThan(order[2]);
+  await page.screenshot({ path: test.info().outputPath("fork-boundary-open.png"), animations: "disabled" });
+  await boundary.getByRole("button", { name: "收起" }).click();
+  await expect(page.getByText("前后端一起改", { exact: true })).toHaveCount(0);
+  await boundary.getByRole("button", { name: "主会话" }).click();
+  await expect(page).toHaveURL(/\/sessions\/8$/);
 });
 
 test("继承历史共用文件、终端和错误展示，展开状态跨虚拟卸载保留", async ({ page, request }) => {
@@ -82,7 +110,7 @@ test("继承历史共用文件、终端和错误展示，展开状态跨虚拟�
     messages: [...history, { id: "assistant-turn-101", role: "assistant", turn: 101, inherited: true, clientMessageId: null, outcome: null, source: null, parts: [
       { type: "text", text: "继承展示验收", status: "completed" },
       { type: "tool-call", presentation: "activity", toolCallId: "context-file", toolName: "read_file", status: "completed", awaitingUser: false,
-        args: { path: "src/review.py" }, display_data: { kind: "read-file-meta", path: "src/review.py", file_size: 4096, line_range: { start: 12, end: 24 }, truncated: true } },
+        args: { path: "src/review.py" }, display_data: { kind: "read-file-meta", path: "src/review.py", file_size: 4096, line_range: { start: 12, end: 24 } } },
       { type: "tool-call", presentation: "activity", toolCallId: "context-terminal", toolName: "execute_terminal", status: "failed", awaitingUser: false,
         error: "失败后仍保留输出", args: { intent: "执行验收命令", command: "printf review-output" }, display_data: { kind: "terminal-result", output: "review-output\nretained-output", command: "printf review-output", exit_code: 2 } },
       { type: "tool-call", presentation: "activity", toolCallId: "context-draft", toolName: "propose_agent_configuration", status: "completed", awaitingUser: false, args: {},
@@ -101,7 +129,6 @@ test("继承历史共用文件、终端和错误展示，展开状态跨虚拟�
   await expect(fileRow.locator('[data-slot="call-target"]')).toContainText("review.py");
   await expect(fileRow.getByRole("button", { name: "在文件面板打开 src/review.py", exact: true })).toHaveCount(1);
   await expect(turn.getByText(/L12-L24/)).toBeVisible();
-  await expect(turn.getByText(/文件过大，已截断/)).toBeVisible();
   await expect(turn.getByText("失败后仍保留输出", { exact: true })).toBeVisible();
   await expect(turn.locator('[data-tool-call-id="context-wait"]')).toHaveCount(0);
   await expect(turn.getByText(/继承的配置提案/)).toBeVisible();

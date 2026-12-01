@@ -18,11 +18,11 @@ const snapshot: TransportState = {
     {
       id: "assistant-turn-1", role: "assistant", turn: 1, inherited: false, clientMessageId: null, source: null,
       parts: [{ type: "text", text: "检查完毕", status: "completed" }],
-      outcome: { status: "completed", endReason: "stop", error: null, usage: null, contextWindowTotal: null, durationMs: 0 },
+      outcome: { status: "completed", endReason: "end", error: null, usage: null, contextWindowTotal: null, durationMs: 0 },
     },
   ],
   messageOffset: 0,
-  activity: {modelActivity: null, turn: 1, resumable: false, status: "completed", endReason: "stop", error: null, usage: null, contextWindowTotal: null, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
+  activity: {modelActivity: null, turn: 1, resumable: false, status: "completed", endReason: "end", error: null, usage: null, contextWindowTotal: null, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
   terminal_sessions: [], background_tasks: [], foreground_waits: [], terminal_approvals: [], deliverables: [], started_sessions: [], terminal_permission_mode: "request_approval" as const,
 };
 

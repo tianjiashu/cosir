@@ -12,26 +12,17 @@ describe("model settings form conversion", () => {
       temperature: 0.2,
       top_p: 0.8,
       max_tokens: 4096,
-      drop_params: false,
-      stream: true,
-      reasoning_effort: "high",
+      reasoning_effort: "xhigh",
     })).toEqual({
       temperature: "0.2",
       top_p: "0.8",
       max_tokens: "4096",
-      drop_params: "false",
-      stream: "true",
-      reasoning_effort: "high",
+      reasoning_effort: "xhigh",
     });
   });
 
-  it("前端隐藏的配置字段在读取后再次保存时保持不变", () => {
-    const settings = {
-      stream: true,
-      drop_params: false,
-    };
-
-    expect(modelSettingsFromForm(modelSettingsToForm(settings))).toEqual(settings);
+  it("表单之外的字段不回写：后端按未知字段拒绝，读到也不带回去", () => {
+    expect(modelSettingsFromForm(modelSettingsToForm({ stream: true, drop_params: false, top_p: 0.5 }))).toEqual({ top_p: 0.5 });
   });
 
   it("将结构化表单值转换为后端 JSON，并省略未覆盖字段", () => {
@@ -39,15 +30,12 @@ describe("model settings form conversion", () => {
       temperature: "",
       top_p: "0.8",
       max_tokens: "4096",
-      drop_params: "",
-      stream: "true",
       reasoning_effort: "high",
     };
 
     expect(modelSettingsFromForm(form)).toEqual({
       top_p: 0.8,
       max_tokens: 4096,
-      stream: true,
       reasoning_effort: "high",
     });
   });

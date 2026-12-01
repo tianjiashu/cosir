@@ -6,9 +6,10 @@ import { buildModelCatalog, type ModelCatalogSnapshot } from "@/lib/model/catalo
 
 const ready: ModelCatalogSnapshot = {
   status: "ready",
-  catalog: buildModelCatalog([{ id: "c", name: "本机", base_url: "", models: [
-    { config_id: "c/first", model_name: "first", supports_reasoning_effort: true, supports_image: false },
-    { config_id: "c/second", model_name: "second", supports_reasoning_effort: false, supports_image: false },
+  catalog: buildModelCatalog([{ id: "c", name: "本机", protocol: "openai", base_url: "", models: [
+    { config_id: "c/first", model_name: "first", effort_levels: ["low", "high", "max"], supports_image: false },
+    { config_id: "c/second", model_name: "second", effort_levels: [], supports_image: false },
+    { config_id: "c/third", model_name: "third", effort_levels: ["low", "medium"], supports_image: false },
   ] }] as never),
 };
 const scope = { sessionId: 5, workspaceId: 9 };
@@ -29,6 +30,13 @@ describe("resolveComposerLaunch", () => {
     expect(resolve({})).toEqual({ selection: { modelConfigId: "c/first", reasoningEffort: "high" }, locked: false, blocker: null });
     expect(resolve({ facts: { lastLaunch: { modelConfigId: "c/second", reasoningEffort: "low" }, inheritedLaunch: null } }).selection)
       .toEqual({ modelConfigId: "c/second", reasoningEffort: null });
+  });
+
+  it("发送用的推理强度按所选模型的档位收敛：没有档位为 null，偏好不在档位里取最接近的", () => {
+    const prefer = (modelConfigId: string) => resolve({ selections: { sessions: { 5: { modelConfigId, reasoningEffort: "max" } }, workspaces: {} } }).selection;
+    expect(prefer("c/first")).toEqual({ modelConfigId: "c/first", reasoningEffort: "max" });
+    expect(prefer("c/second")).toEqual({ modelConfigId: "c/second", reasoningEffort: null });
+    expect(prefer("c/third")).toEqual({ modelConfigId: "c/third", reasoningEffort: "medium" });
   });
 
   it("运行期锁定用冻结的配置，不依赖目录；冻结配置里没有模型时不能发", () => {

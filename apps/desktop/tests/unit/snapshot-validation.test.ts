@@ -10,6 +10,7 @@ import {
   queuedMessage,
   terminalSession,
   transportState,
+  usage,
   userMessage,
 } from "./transport-fixtures";
 
@@ -41,10 +42,17 @@ describe("Transport snapshot validation", () => {
   it("接受 Session 视角的完整 snapshot：消息、结局、活动与排队消息", () => {
     const snapshot = transportState({
       messages: [userMessage("1", 1), assistantMessage("assistant-1", 1, undefined, outcome("completed"))],
-      activity: activity(1, "completed", { endReason: "stop", contextWindowTotal: 128_000 }),
+      activity: activity(1, "completed", { endReason: "end", contextWindowTotal: 128_000 }),
       queued_messages: [queuedMessage("2")],
     });
     expect(parseTransportState(snapshot)).toBe(snapshot);
+  });
+
+  it("用量是固定的七项（含缓存写入）：缺少缓存写入的旧形状被拒绝", () => {
+    const withUsage = (value: object) => transportState({ activity: activity(1, "completed", { usage: value as never }) });
+    const snapshot = withUsage(usage({ input_tokens: 2_000, cache_hit_tokens: 1_500, cache_write_tokens: 300, cache_miss_tokens: 500 }));
+    expect(parseTransportState(snapshot)).toBe(snapshot);
+    expect(() => parseTransportState(withUsage(without(usage(), "cache_write_tokens")))).toThrow(TransportSnapshotValidationError);
   });
 
   it.each(["runs", "current_run_id", "approvals", "context_window_total"])("拒绝已删除的 Run 视角字段 %s", (field) => {

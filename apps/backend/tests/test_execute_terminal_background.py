@@ -39,7 +39,7 @@ _SESSION_ID = 31
 def delivered(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str | None, str, dict[str, Any]]]:
     calls: list[tuple[str | None, str, dict[str, Any]]] = []
 
-    def deliver(session_id, tool_call_id, conclusion, *, starts_run=True) -> bool:
+    def deliver(session_id, tool_call_id, conclusion) -> bool:
         calls.append(
             (
                 tool_call_id,

@@ -1,87 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
-import { API_ORIGIN } from "./e2e-env";
 
-type Model = {
-  config_id: string;
-  connection_id: string;
-  model_name: string;
-  context_window_k: number;
-  supports_thinking: boolean;
-  supports_reasoning_effort: boolean;
-  supports_image: boolean;
-};
-type Connection = { connection_id: string; name: string; base_url: string; api_key: string; models: Model[] };
+import { CLAUDE_MODELS, FILE_PATH, ROOT, claude, contractViolations, demo, mockModelBackend, resetContractViolations, type Connection } from "./model-config-backend";
 
-const ROOT = "/configuration/model-connections";
-const FILE_PATH = "/home/test/.cosir/config/models.json";
-
-/** 有状态的模型配置后端：按真实接口形状增删改，记录每次写入与测试请求供断言。 */
-function mockModelBackend(page: Page, initial: Connection[], { failing = new Set<string>(), discovered = [] as string[], testDelayMs = 0 } = {}) {
-  const connections = structuredClone(initial);
-  const calls = { tests: [] as Record<string, unknown>[], writes: [] as { method: string; path: string; body: unknown }[] };
-  const toModel = (connectionId: string, fields: Pick<Model, "model_name" | "context_window_k"> & Partial<Model>): Model => ({
-    supports_thinking: false,
-    supports_reasoning_effort: false,
-    supports_image: false,
-    ...fields,
-    config_id: `${connectionId}/${fields.model_name}`,
-    connection_id: connectionId,
-  });
-
-  void page.route(`${API_ORIGIN}${ROOT}**`, async (route) => {
-    const request = route.request();
-    const path = decodeURIComponent(new URL(request.url()).pathname);
-    const body = request.postDataJSON() as Record<string, unknown> | null;
-    if (request.method() === "GET") return route.fulfill({ json: { path: FILE_PATH, connections } });
-    if (path === `${ROOT}/discover`) return route.fulfill({ json: { models: discovered } });
-    if (path === `${ROOT}/test`) {
-      calls.tests.push(body!);
-      if (testDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, testDelayMs));
-      const ok = !failing.has(String(body!.model_name));
-      return route.fulfill({ json: ok ? { success: true, elapsed_ms: 8 } : { success: false, elapsed_ms: 5, error_message: "模型不存在" } }).catch(() => undefined);
-    }
-    calls.writes.push({ method: request.method(), path, body });
-    if (request.method() === "DELETE" && !path.slice(ROOT.length + 1).includes("/")) {
-      connections.splice(connections.findIndex((item) => item.connection_id === path.slice(ROOT.length + 1)), 1);
-      return route.fulfill({ json: {} });
-    }
-    if (path === ROOT) {
-      const { models, ...fields } = body as Omit<Connection, "connection_id"> & { models: Model[] };
-      const id = String(fields.name).toLowerCase();
-      const created = { connection_id: id, ...fields, models: models.map((model) => toModel(id, model)) };
-      connections.push(created);
-      return route.fulfill({ json: created });
-    }
-    const [connectionId, , ...modelName] = path.slice(ROOT.length + 1).split("/");
-    const connection = connections.find((item) => item.connection_id === connectionId)!;
-    if (modelName.length > 0) {
-      const model = connection.models.find((item) => item.model_name === modelName.join("/"))!;
-      Object.assign(model, body);
-      return route.fulfill({ json: model });
-    }
-    if (path.endsWith("/models")) {
-      connection.models.push(...(body as { models: Model[] }).models.map((model) => toModel(connectionId!, model)));
-    } else {
-      Object.assign(connection, body);
-    }
-    return route.fulfill({ json: connection });
-  });
-  // `connections` 外露：测试可以模拟配置文件在外部被改（手改、git、Agent），下一次读取即可见。
-  return { calls, failing, connections };
-}
-
-const demo: Connection = {
-  connection_id: "demo",
-  name: "Demo",
-  base_url: "https://api.example.com/v1",
-  api_key: "test-api-key",
-  models: [{ config_id: "demo/demo-model", connection_id: "demo", model_name: "demo-model", context_window_k: 128, supports_thinking: false, supports_reasoning_effort: false, supports_image: false }],
-};
+// 模拟后端校验每个请求体：任何不符合契约的请求都让用例失败。
+test.beforeEach(() => resetContractViolations());
+test.afterEach(() => { expect(contractViolations()).toEqual([]); });
 
 test("新建连接：Shift 连选多个模型，测试并保存只存通过的，失败的留在编辑卡里改完再提交", async ({ page }, testInfo) => {
   const { calls, failing } = mockModelBackend(page, [], {
     failing: new Set(["qwen-bad"]),
     discovered: ["qwen-a", "qwen-b", "qwen-c", "qwen-d", "qwen-bad"],
+    vendorMessage: "The model `qwen-bad` does not exist or you do not have access to it.",
   });
 
   await page.goto("/configuration/models");
@@ -99,7 +28,10 @@ test("新建连接：Shift 连选多个模型，测试并保存只存通过的�
   await expect(picker.getByRole("checkbox", { checked: true })).toHaveCount(4);
   await expect(editor.getByText("已选 4 个模型")).toBeVisible();
 
-  // 统一设置把能力应用到全部已选模型。
+  // 能力只剩上下文窗口与「图片输入」，后者带一句说明；思考、推理强度不再是开关。
+  await expect(editor.getByText("不勾时带图的消息会被拦下")).toBeVisible();
+  await expect(editor.getByRole("checkbox", { name: /思考|推理强度/ })).toHaveCount(0);
+  // 统一设置把取值应用到全部已选模型。
   await editor.getByRole("button", { name: "统一设置" }).click();
   await editor.getByLabel("统一设置 图片输入").check();
   await editor.getByRole("button", { name: "应用到全部 4 个" }).click();
@@ -107,18 +39,25 @@ test("新建连接：Shift 连选多个模型，测试并保存只存通过的�
   await page.screenshot({ path: testInfo.outputPath("model-picker.png"), fullPage: true });
 
   await editor.getByRole("button", { name: "测试并保存 4 个模型" }).click();
+  // 失败的那一行：受控文案之下再给一行厂商原话。
   await expect(editor.getByText("模型不存在")).toBeVisible();
+  await expect(editor.getByText("The model `qwen-bad` does not exist or you do not have access to it.")).toBeVisible();
   expect(calls.tests.map((body) => body.api_key)).toEqual(["sk-packy", "sk-packy", "sk-packy", "sk-packy"]);
   expect(calls.writes).toEqual([{
     method: "POST",
     path: ROOT,
     body: expect.objectContaining({
       name: "Packy",
-      models: ["qwen-a", "qwen-b", "qwen-c"].map((model_name) => expect.objectContaining({ model_name, supports_image: true })),
+      protocol: "openai",
+      // 接口没报能力：每个模型只提交这三个字段，不带强度档位（后端写入固定档位）。
+      models: ["qwen-a", "qwen-b", "qwen-c"].map((model_name) => ({ model_name, context_window_k: 128, supports_image: true })),
     }),
   }]);
+  expect(calls.tests.find((body) => body.model_name === "qwen-a")).toEqual({ protocol: "openai", base_url: "https://packy.example/v1", api_key: "sk-packy", model_name: "qwen-a", context_window_k: 128, supports_image: true });
   const card = page.getByRole("region", { name: "连接 Packy" });
   await expect(card.getByText("3 个模型")).toBeVisible();
+  await expect(card.getByText("OpenAI", { exact: true })).toBeVisible();
+  await expect(card.getByText("128K · 图片 · 强度 3 档")).toHaveCount(3);
   await expect(editor.getByLabel("连接名称")).toBeDisabled();
   await expect(picker.getByRole("checkbox", { name: /qwen-a/ })).toBeDisabled();
 
@@ -130,11 +69,61 @@ test("新建连接：Shift 连选多个模型，测试并保存只存通过的�
   await expect(card.getByText("4 个模型")).toBeVisible();
 });
 
+test("OpenAI 接口报了能力：选中即按接口预填、仍可修改，提交带上接口报的档位；没报的模型照旧由用户填", async ({ page }) => {
+  const { calls } = mockModelBackend(page, [], {
+    discovered: [
+      { model_name: "deepseek-v4-pro", display_name: "DeepSeek-V4-Pro", context_window_k: 1048, supports_image: false, effort_levels: ["low", "high", "max"] },
+      { model_name: "deepseek-flash", display_name: "DeepSeek-V4.1-Flash", context_window_k: 1048, supports_image: true, effort_levels: ["low", "high"] },
+      "plain-model",
+    ],
+  });
+  await page.goto("/configuration/models");
+  await page.getByRole("button", { name: "添加连接" }).click();
+  const editor = page.getByRole("region", { name: "添加连接" });
+  await editor.getByLabel("连接名称").fill("DeepSeek");
+  await editor.getByLabel("API Base URL").fill("https://api.deepseek.com");
+  await editor.getByLabel("API Key", { exact: true }).fill("sk-ds");
+
+  const picker = editor.getByRole("group", { name: "可选模型" });
+  await picker.getByRole("checkbox", { name: "DeepSeek-V4-Pro" }).click();
+  await picker.getByRole("checkbox", { name: "DeepSeek-V4.1-Flash" }).click();
+  await picker.getByRole("checkbox", { name: "plain-model" }).click();
+  // 预填：上下文与图片取接口报的；没报的模型用默认值。都还能改（仍可手动输入模型名）。
+  await expect(editor.getByLabel("deepseek-v4-pro 上下文窗口")).toHaveValue("1048");
+  await expect(editor.getByLabel("deepseek-v4-pro 图片输入")).not.toBeChecked();
+  await expect(editor.getByLabel("deepseek-flash 图片输入")).toBeChecked();
+  await expect(editor.getByLabel("plain-model 上下文窗口")).toHaveValue("128");
+  await expect(editor.getByLabel("手动输入模型名称")).toBeVisible();
+  await editor.getByLabel("deepseek-flash 上下文窗口").fill("1000");
+
+  await editor.getByRole("button", { name: "测试并保存 3 个模型" }).click();
+  await expect(editor).toHaveCount(0);
+  expect(calls.writes).toEqual([{
+    method: "POST",
+    path: ROOT,
+    body: {
+      name: "DeepSeek",
+      protocol: "openai",
+      base_url: "https://api.deepseek.com",
+      api_key: "sk-ds",
+      models: [
+        { model_name: "deepseek-v4-pro", context_window_k: 1048, supports_image: false, effort_levels: ["low", "high", "max"] },
+        { model_name: "deepseek-flash", context_window_k: 1000, supports_image: true, effort_levels: ["low", "high"] },
+        { model_name: "plain-model", context_window_k: 128, supports_image: false },
+      ],
+    },
+  }]);
+  const card = page.getByRole("region", { name: "连接 DeepSeek" });
+  await expect(card.getByText("1M · 图片 · 强度 2 档")).toBeVisible();
+  await expect(card.getByText("1048K · 强度 3 档")).toBeVisible();
+});
+
 test("已有连接：添加模型时标出已添加，改 Key 先测试再保存，模型能力在行内编辑", async ({ page }, testInfo) => {
   const { calls } = mockModelBackend(page, [demo], { discovered: ["demo-model", "other-model"] });
 
   await page.goto("/configuration/models");
-  await expect(page.getByText(FILE_PATH)).toBeVisible();
+  // 配置文件路径不占页头：标题旁的按钮悬停显示、点击复制。
+  await expect(page.getByRole("button", { name: new RegExp(FILE_PATH.replaceAll(".", "\\.")) })).toBeVisible();
   const card = page.getByRole("region", { name: "连接 Demo" });
   await card.getByRole("button", { name: "添加模型" }).click();
   const editor = page.getByRole("region", { name: "给「Demo」添加模型" });
@@ -158,10 +147,220 @@ test("已有连接：添加模型时标出已添加，改 Key 先测试再保存
   await card.getByRole("button", { name: "编辑模型 demo-model" }).click();
   await card.getByLabel("demo-model 图片输入").check();
   await card.getByRole("button", { name: "测试并保存" }).click();
-  await expect(card.getByText("128K · 图片输入")).toBeVisible();
+  await expect(card.getByText("128K · 图片 · 强度 3 档")).toBeVisible();
   expect(calls.writes.at(-1)).toMatchObject({ method: "PUT", path: `${ROOT}/demo/models/demo-model`, body: { supports_image: true } });
   await card.getByText("other-model").hover();
   await page.screenshot({ path: testInfo.outputPath("model-connections.png"), fullPage: true });
+});
+
+test("模型发现失败时在可选模型区域写明原因与厂商原话；成功但没有模型才说接口没有返回列表", async ({ page }) => {
+  const backend = mockModelBackend(page, [], {
+    discoveryFailure: {
+      error_code: "model_auth_failed",
+      error_message: "鉴权失败，请检查 API Key 是否正确且有权访问该模型",
+      vendor_message: "Incorrect API key provided: sk-wrong. You can find your API key at https://platform.example/account/api-keys.",
+    },
+  });
+  await page.goto("/configuration/models");
+  await page.getByRole("button", { name: "添加连接" }).click();
+  const editor = page.getByRole("region", { name: "添加连接" });
+  await editor.getByLabel("API Base URL").fill("https://packy.example/v1");
+  await editor.getByLabel("API Key", { exact: true }).fill("sk-wrong");
+
+  const picker = editor.getByRole("group", { name: "可选模型" });
+  await expect(picker.getByText("鉴权失败，请检查 API Key 是否正确且有权访问该模型")).toBeVisible();
+  const vendor = picker.getByText(/Incorrect API key provided/);
+  await expect(vendor).toBeVisible();
+  // 厂商原话可选中复制、长句折行不撑宽。
+  await expect(vendor).toHaveCSS("user-select", "text");
+  expect(await picker.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await expect(picker.getByText("接口没有返回模型")).toHaveCount(0);
+  // 发现失败不阻断手动输入。
+  await expect(editor.getByLabel("手动输入模型名称")).toBeEnabled();
+
+  // 换了 Key 重新发现：成功但目录为空。
+  backend.discovery.failure = null;
+  await editor.getByLabel("API Key", { exact: true }).fill("sk-right");
+  await expect(picker.getByText("接口没有返回模型，可在下方手动输入")).toBeVisible();
+  await expect(picker.getByText("鉴权失败")).toHaveCount(0);
+});
+
+test("编辑连接与编辑模型时测试失败：受控文案之下给出厂商原话", async ({ page }) => {
+  mockModelBackend(page, [demo], { failing: new Set(["demo-model"]), vendorMessage: "This model requires 30-day data retention to be enabled." });
+  await page.goto("/configuration/models");
+  const card = page.getByRole("region", { name: "连接 Demo" });
+
+  await card.getByRole("button", { name: "编辑模型 demo-model" }).click({ force: true });
+  await card.getByLabel("demo-model 图片输入").check();
+  await card.getByRole("button", { name: "测试并保存" }).click();
+  await expect(card.getByText("测试未通过：模型不存在")).toBeVisible();
+  await expect(card.getByText("This model requires 30-day data retention to be enabled.")).toBeVisible();
+  await card.getByRole("button", { name: "取消" }).click();
+  await page.getByRole("button", { name: "放弃修改" }).click();
+
+  await card.getByRole("button", { name: "编辑连接 Demo" }).click();
+  await card.getByLabel("API Key", { exact: true }).fill("rotated-key");
+  await card.getByRole("button", { name: "测试并保存" }).click();
+  await expect(card.getByRole("alert")).toContainText("用「demo-model」测试未通过：模型不存在");
+  await expect(card.getByRole("alert")).toContainText("This model requires 30-day data retention to be enabled.");
+});
+
+test("Anthropic 添加连接：预填官方地址可改，能力按接口预填、仍可修改，也能手填模型名（与 OpenAI 同一套表单）", async ({ page }, testInfo) => {
+  const { calls } = mockModelBackend(page, []);
+  await page.goto("/configuration/models");
+  await page.getByRole("button", { name: "添加连接" }).click();
+  const editor = page.getByRole("region", { name: "添加连接" });
+  const protocol = editor.getByRole("group", { name: "接口协议" });
+  await expect(protocol.getByRole("button", { name: "OpenAI", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await protocol.getByRole("button", { name: "Anthropic" }).click();
+
+  // 地址预填官方地址（兼容地址直接改掉）；名称不预填；手动输入与 OpenAI 一样始终在。
+  await expect(editor.getByLabel("API Base URL")).toHaveValue("https://api.anthropic.com");
+  await expect(editor.getByLabel("连接名称")).toHaveValue("");
+  await expect(editor.getByLabel("手动输入模型名称")).toBeVisible();
+
+  // 没填 Key 不发现；缺什么不再写成一行文字，只在禁用的按钮上悬停提示。
+  const picker = editor.getByRole("group", { name: "可选模型" });
+  await expect(picker.getByText("填好地址和 Key 后自动获取模型")).toBeVisible();
+  await page.waitForTimeout(700);
+  expect(calls.discoveries).toEqual([]);
+  await expect(editor.getByText("填写连接名称、地址和 Key")).toHaveCount(0);
+  await editor.getByLabel("连接名称").fill("Anthropic");
+  await editor.getByLabel("API Key", { exact: true }).fill("sk-ant-1");
+
+  await picker.getByRole("checkbox", { name: "Claude Opus 5.5" }).click();
+  await picker.getByRole("checkbox", { name: "claude-text-1" }).click();
+  await editor.getByLabel("手动输入模型名称").fill("claude-custom");
+  await editor.getByLabel("手动输入模型名称").press("Enter");
+  expect(calls.discoveries.at(-1)).toEqual({ protocol: "anthropic", base_url: "https://api.anthropic.com", api_key: "sk-ant-1" });
+
+  // 能力按接口预填、可改；手填的模型用默认值。
+  await expect(editor.getByLabel("claude-opus-5-5 上下文窗口")).toHaveValue("1000");
+  await expect(editor.getByLabel("claude-opus-5-5 图片输入")).toBeChecked();
+  await expect(editor.getByLabel("claude-text-1 图片输入")).not.toBeChecked();
+  await editor.getByLabel("claude-text-1 上下文窗口").fill("1200");
+  await expect(editor.getByRole("button", { name: "统一设置" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("anthropic-add-connection.png"), fullPage: true });
+
+  await editor.getByRole("button", { name: "测试并保存 3 个模型" }).click();
+  await expect(editor).toHaveCount(0);
+  const opus = { model_name: "claude-opus-5-5", context_window_k: 1000, supports_image: true, effort_levels: ["low", "medium", "high", "xhigh", "max"] };
+  const text = { model_name: "claude-text-1", context_window_k: 1200, supports_image: false, effort_levels: [] };
+  const custom = { model_name: "claude-custom", context_window_k: 128, supports_image: false };
+  expect(calls.tests.find((body) => body.model_name === opus.model_name)).toEqual({ protocol: "anthropic", base_url: "https://api.anthropic.com", api_key: "sk-ant-1", ...opus });
+  expect(calls.writes).toEqual([{ method: "POST", path: ROOT, body: { name: "Anthropic", protocol: "anthropic", base_url: "https://api.anthropic.com", api_key: "sk-ant-1", models: [opus, text, custom] } }]);
+
+  // 连接卡：协议标签与主机；模型行与 OpenAI 一样可编辑。
+  const card = page.getByRole("region", { name: "连接 Anthropic" });
+  await expect(card.getByText("api.anthropic.com")).toBeVisible();
+  await expect(card.getByText("1M · 图片 · 强度 5 档")).toBeVisible();
+  await expect(card.getByRole("button", { name: "编辑模型 claude-opus-5-5" })).toBeAttached();
+  await page.screenshot({ path: testInfo.outputPath("anthropic-connection-card.png"), fullPage: true });
+});
+
+test("已有 Anthropic 连接：添加与编辑模型同 OpenAI；编辑连接时地址与 Key 都不能清空，换 Key 先测试", async ({ page }) => {
+  const { calls } = mockModelBackend(page, [claude]);
+  await page.goto("/configuration/models");
+  const card = page.getByRole("region", { name: "连接 Anthropic" });
+
+  await card.getByRole("button", { name: "添加模型" }).click();
+  const editor = page.getByRole("region", { name: "给「Anthropic」添加模型" });
+  // 协议跟随连接，不可再选；发现用这个连接的协议、地址与 Key。
+  await expect(editor.getByRole("group", { name: "接口协议" })).toHaveCount(0);
+  await expect(editor.getByLabel("手动输入模型名称")).toBeVisible();
+  await expect(editor.getByRole("checkbox", { name: /Claude Opus 5.5/ })).toBeDisabled();
+  expect(calls.discoveries.at(-1)).toEqual({ protocol: "anthropic", base_url: "https://api.anthropic.com", api_key: "sk-ant-0" });
+  await editor.getByRole("checkbox", { name: "Claude Haiku 5.5" }).click();
+  await editor.getByRole("button", { name: "测试并保存 1 个模型" }).click();
+  await expect(card.getByText("2 个模型")).toBeVisible();
+  expect(calls.writes.at(-1)).toEqual({
+    method: "POST",
+    path: `${ROOT}/anthropic/models`,
+    body: { models: [{ model_name: "claude-haiku-5-5", context_window_k: 200, supports_image: true, effort_levels: ["low", "medium", "high"] }] },
+  });
+
+  await card.getByRole("button", { name: "编辑模型 claude-haiku-5-5" }).click({ force: true });
+  await card.getByLabel("claude-haiku-5-5 上下文窗口").fill("180");
+  await card.getByRole("button", { name: "测试并保存" }).click();
+  await expect.poll(() => calls.writes.at(-1)).toMatchObject({ method: "PUT", path: `${ROOT}/anthropic/models/claude-haiku-5-5`, body: { context_window_k: 180 } });
+
+  await card.getByRole("button", { name: "编辑连接 Anthropic" }).click();
+  await card.getByLabel("API Base URL").fill("");
+  await expect(card.getByRole("button", { name: "测试并保存" })).toBeDisabled();
+  await card.getByLabel("API Base URL").fill("https://api.anthropic.com");
+  await card.getByLabel("API Key", { exact: true }).fill("");
+  await expect(card.getByRole("button", { name: "测试并保存" })).toBeDisabled();
+  await card.getByLabel("API Key", { exact: true }).fill("sk-ant-1");
+  await card.getByRole("button", { name: "测试并保存" }).click();
+  await expect.poll(() => calls.writes.at(-1)).toEqual({ method: "PUT", path: `${ROOT}/anthropic`, body: { api_key: "sk-ant-1" } });
+  expect(calls.tests.at(-1)).toEqual({
+    protocol: "anthropic", base_url: "https://api.anthropic.com", api_key: "sk-ant-1",
+    model_name: "claude-opus-5-5", context_window_k: 1000, supports_image: true, effort_levels: ["low", "medium", "high", "xhigh", "max"],
+  });
+});
+
+test("Anthropic 发现失败写明原因并可重新获取；没有模型时提示手动输入；测试失败给出厂商原话", async ({ page }) => {
+  const backend = mockModelBackend(page, [], {
+    failing: new Set(["claude-opus-5-5"]),
+    vendorMessage: "This model requires 30-day data retention to be enabled.",
+    discoveryFailure: {
+      error_code: "model_auth_failed",
+      error_message: "鉴权失败，请检查 API Key 是否正确且有权访问该模型",
+      vendor_message: "invalid x-api-key",
+    },
+  });
+  await page.goto("/configuration/models");
+  await page.getByRole("button", { name: "添加连接" }).click();
+  const editor = page.getByRole("region", { name: "添加连接" });
+  await editor.getByRole("group", { name: "接口协议" }).getByRole("button", { name: "Anthropic" }).click();
+  await editor.getByLabel("API Key", { exact: true }).fill("sk-ant-1");
+
+  const picker = editor.getByRole("group", { name: "可选模型" });
+  await expect(picker.getByText("鉴权失败，请检查 API Key 是否正确且有权访问该模型")).toBeVisible();
+  await expect(picker.getByText("invalid x-api-key")).toBeVisible();
+
+  // 字段不用改也能重拉（如 Key 刚在控制台开通权限）。这次接口成功但没有模型：兼容地址常见，提示手动输入。
+  backend.discovery.failure = null;
+  backend.discovery.claudeModels = [];
+  await picker.getByRole("button", { name: "重新获取" }).click();
+  await expect(picker.getByText("接口没有返回模型，可在下方手动输入", { exact: true })).toBeVisible();
+
+  backend.discovery.claudeModels = CLAUDE_MODELS;
+  await picker.getByRole("button", { name: "重新获取" }).click();
+  await picker.getByRole("checkbox", { name: "Claude Opus 5.5" }).click();
+  await editor.getByLabel("连接名称").fill("Claude");
+  await editor.getByRole("button", { name: "测试并保存 1 个模型" }).click();
+  const row = editor.getByRole("list", { name: "已选模型" }).getByRole("listitem");
+  await expect(row).toContainText("模型不存在");
+  await expect(row).toContainText("This model requires 30-day data retention to be enabled.");
+  expect(backend.calls.writes).toEqual([]);
+});
+
+test("切换协议会清空已选模型并换一份目录；预填的地址跟着换，改过的不动", async ({ page }) => {
+  mockModelBackend(page, [], { discovered: ["qwen-a", "qwen-b"] });
+  await page.goto("/configuration/models");
+  await page.getByRole("button", { name: "添加连接" }).click();
+  const editor = page.getByRole("region", { name: "添加连接" });
+  const protocol = editor.getByRole("group", { name: "接口协议" });
+  const baseUrl = editor.getByLabel("API Base URL");
+  const picker = editor.getByRole("group", { name: "可选模型" });
+  await expect(baseUrl).toHaveValue("");
+  await editor.getByLabel("API Key", { exact: true }).fill("sk-packy");
+
+  await protocol.getByRole("button", { name: "Anthropic" }).click();
+  await expect(baseUrl).toHaveValue("https://api.anthropic.com");
+  await picker.getByRole("checkbox", { name: "Claude Opus 5.5" }).click();
+  await expect(editor.getByText("已选 1 个模型")).toBeVisible();
+
+  await protocol.getByRole("button", { name: "OpenAI", exact: true }).click();
+  await expect(baseUrl).toHaveValue("");
+  await expect(editor.getByText("已选 1 个模型")).toHaveCount(0);
+  await expect(editor.getByText("勾选左侧模型", { exact: true })).toBeVisible();
+
+  await baseUrl.fill("https://packy.example/v1");
+  await expect(picker.getByRole("checkbox", { name: "qwen-a" })).toHaveAttribute("aria-checked", "false");
+  await protocol.getByRole("button", { name: "Anthropic" }).click();
+  await expect(baseUrl).toHaveValue("https://packy.example/v1");
 });
 
 // 潜在缺陷：删除别的连接会顺带关掉正在编辑的连接，未保存的修改不提示就丢了。
@@ -188,7 +387,7 @@ async function deleteConnection(page: Page, name: string) {
   await expect(page.getByRole("region", { name: `连接 ${name}` })).toHaveCount(0);
 }
 
-const spare: Connection = { connection_id: "spare", name: "Spare", base_url: "https://spare.example/v1", api_key: "spare-key", models: [] };
+const spare: Connection = { connection_id: "spare", name: "Spare", protocol: "openai", base_url: "https://spare.example/v1", api_key: "spare-key", models: [] };
 
 test("编辑连接期间配置文件在外部换了 Key：没碰过的字段跟着刷新，保存只提交改过的名称", async ({ page }) => {
   const { calls, connections } = mockModelBackend(page, [demo, spare]);
@@ -260,7 +459,7 @@ test("测试并保存途中离开页面并确认放弃：探活中止，修改�
   await page.goto("/configuration/models");
   const card = page.getByRole("region", { name: "连接 Demo" });
   await card.getByRole("button", { name: "编辑连接 Demo" }).click();
-  await card.getByPlaceholder("请输入 API Key").fill("typed-key");
+  await card.getByLabel("API Key", { exact: true }).fill("typed-key");
   await card.getByRole("button", { name: "测试并保存" }).click();
   await expect.poll(() => calls.tests.length).toBe(1);
 

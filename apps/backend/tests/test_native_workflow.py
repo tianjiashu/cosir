@@ -11,8 +11,8 @@ from app.core.workflow.execution_state.react_execution_state import ReactExecuti
 from app.core.workflow.execution_state.react_route import ReactRoute
 from app.core.workflow.execution_state.tool_batch import ToolBatch
 from app.models.run.run_status import RunTransition
+from tests.model_fixtures import model_response
 from tests.runtime_context_stub import admitting, run_state_stub, runtime_stub
-from tests.sdk_fixtures import sdk_completion
 
 
 @pytest.fixture
@@ -61,8 +61,8 @@ def loop(monkeypatch):
     monkeypatch.setattr(module, "_prepare_input_node", prepare_input)
     monkeypatch.setattr(
         module,
-        "resolve_chat_model",
-        lambda **kw: SimpleNamespace(model=model, supports_thinking=False),
+        "build_chat_model",
+        lambda _settings: model,
     )
     return SimpleNamespace(
         run=run, ops=operations, progress=progress, calls=calls, model=model, context=context
@@ -233,15 +233,17 @@ async def test_structured_output_updates_completed_run_result(loop, monkeypatch,
         )
         return {"next_node": ReactRoute.STRUCTURED_OUTPUT}
 
-    async def complete(messages, **kw):
+    async def complete_json(messages, *, tools):
         assert timeline == [("complete", "自然回答")]
         loop.calls.append("format")
+        # 支线带与主线相同的请求工具集，才能接上提示词缓存前缀。
+        assert tools.admitted == frozenset({"review"})
         assert all(message.get("content") is not None for message in messages)
         assert all(
             not message.get("tool_calls") for message in messages if message["role"] == "assistant"
         )
         if outcome in {"tools", "tools_empty"}:
-            return sdk_completion(
+            return model_response(
                 '{"ok":true}' if outcome == "tools" else None,
                 tool_calls=[
                     {
@@ -255,12 +257,13 @@ async def test_structured_output_updates_completed_run_result(loop, monkeypatch,
             raise ConnectionError("provider unavailable")
         if outcome == "late_cancel":
             loop.ops.cancelled = True
-        return sdk_completion(
+        return model_response(
             '{"ok":true}' if outcome != "invalid" else "invalid",
             finish_reason="length" if outcome == "truncated" else "stop",
+            usage={"prompt_tokens": 9, "completion_tokens": 1},
         )
 
-    loop.model.complete = complete
+    loop.model.complete_json = complete_json
     monkeypatch.setattr(module, "_model_node", model)
     await module.ReactLikeWorkflow().run(loop.ops)
     assert loop.calls.count("format") == (
@@ -282,4 +285,7 @@ async def test_structured_output_updates_completed_run_result(loop, monkeypatch,
         assert updates[0]["end_reason"] == "structured_output_failed"
         assert updates[0].get("final_output") is None
     assert timeline[0] == ("complete", "自然回答")
+    # 支线请求的用量并入 Run 的用量快照，随结果一起写回。
+    if outcome in {"success", "late_cancel", "truncated", "invalid", "persist_error"}:
+        assert updates[-1]["usage_stats"].to_dict()["total_tokens"] == 10
     loop.model.close.assert_awaited_once()

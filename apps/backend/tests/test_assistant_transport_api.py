@@ -47,7 +47,7 @@ async def test_session_endpoint_returns_session_response_without_session_level_f
         context_window_total=None,
         session_type="user",
         unstarted=False,
-        parent_session_id=None,
+        deriver_session_id=None,
         created_at=now,
         updated_at=now,
     )

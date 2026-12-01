@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 
 import pytest
+
 from app.assistant_transport.projection.event_projection import plan_event
 from app.assistant_transport.projection.snapshot_rebuild import (
     rebuild_snapshot,
@@ -35,17 +36,20 @@ def apply(state, event):
 
 
 @pytest.mark.parametrize(
-    "status,reason,content,expected",
+    "status,reason,stop,content,expected",
     [
-        ("completed", "stop", "最终结论", True),
-        ("completed", "length", "被截断", False),
-        ("completed", "stop", "  ", False),
-        ("cancelled", "user_cancelled", "部分内容", False),
-        ("cancelled", "runtime_restarted", "中断内容", False),
-        ("failed", "max_steps", "诊断信息", False),
+        # 完成的 Run 把最后一条响应归一后的结束原因记作 end_reason：只有正常说完才算最终回复。
+        ("completed", "end", "end", "最终结论", True),
+        ("completed", "truncated", "truncated", "被截断", False),
+        ("completed", "end", "end", "  ", False),
+        # 没有完成的 Run，end_reason 是 Run 自己的结局，最后一条响应的结束原因不参与判断。
+        ("cancelled", "user_cancelled", None, "部分内容", False),
+        ("cancelled", "runtime_restarted", "end", "中断内容", False),
+        ("failed", "max_steps", "end", "诊断信息", False),
+        ("failed", "model_content_blocked", "refusal", "不能回答", False),
     ],
 )
-def test_live_and_rebuild_agree(status, reason, content, expected):
+def test_live_and_rebuild_agree(status, reason, stop, content, expected):
     state = empty_snapshot()
     apply(state, RunInitializedEvent(session_id=7, run_id=1, created_at=NOW))
     for sequence, text in [(1, "中途进展"), (2, content)]:
@@ -78,7 +82,8 @@ def test_live_and_rebuild_agree(status, reason, content, expected):
             sequence=sequence,
             include_in_context=True,
             message={"role": "assistant", "content": text},
-            metadata=AssistantMessageMetadata(finish_reason=reason),
+            # 厂商原值只供排查：冷重建看归一后的 stop，不看 finish_reason。
+            metadata=AssistantMessageMetadata(stop=stop, finish_reason="stop"),
             turn=1,
         )
         for sequence, text in [(1, "中途进展"), (2, content)]
@@ -128,7 +133,7 @@ def test_all_text_parts_from_final_response_marked_and_structured_result_does_no
             session_id=7,
             run_id=1,
             status=RunStatus.COMPLETED,
-            end_reason="stop",
+            end_reason="end",
             response_sequences=[2],
         ),
     )
@@ -139,7 +144,7 @@ def test_all_text_parts_from_final_response_marked_and_structured_result_does_no
     validate_snapshot(state)
 
 
-def _complete_turn(state, run_id: int, turn: int, text: str, end_reason: str = "stop") -> None:
+def _complete_turn(state, run_id: int, turn: int, text: str, end_reason: str = "end") -> None:
     apply(state, RunInitializedEvent(session_id=7, run_id=run_id, created_at=NOW))
     apply(
         state,
@@ -177,5 +182,5 @@ def test_later_runs_neither_clear_earlier_final_replies_nor_receive_their_result
     assert (first["id"], second["id"]) == ("assistant-turn-1", "assistant-turn-2")
     assert [p.get("finalReply") for p in first["parts"]] == [True]
     assert [p.get("finalReply") for p in second["parts"]] == [True]
-    assert first["outcome"]["endReason"] == "stop"
+    assert first["outcome"]["endReason"] == "end"
     assert second["outcome"]["endReason"] == "structured_output_failed"

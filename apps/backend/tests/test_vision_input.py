@@ -82,7 +82,7 @@ def test_resolved_block_converts_to_provider_image_url(
     """解析结果直接满足 SDK 消息格式，无额外 provider 消息转换。"""
 
     # 通过 SDK 类型校验，确认请求副本的块形状可直接上行。
-    from app.core.llm_provider.message_codec import validate_message
+    from app.core.llm_provider.canonical_message import validate_message
 
     resolved = vision_input.resolve_messages_for_model([_human(_TEXT, _IMAGE_REF)], workspace_id=1)
 

@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+
 from app.assistant_transport.service.conversation_state_service import (
     ConversationStateService,
 )
@@ -127,6 +128,9 @@ def test_cold_state_rebuild_reads_only_session_runs_and_context() -> None:
         def list_started_by(self, _proposer_id: int) -> list[SessionRecord]:
             return []
 
+        def list_derivation_tree(self, _session_id: int) -> list[SessionRecord]:
+            return []
+
         def get(
             self, session_id: int, include_in_context: bool = True
         ) -> SessionRecord | list[SessionContextRecord]:
@@ -190,6 +194,9 @@ def test_cold_state_rebuild_ignores_session_system_prompt() -> None:
         def list_started_by(self, _proposer_id: int) -> list[SessionRecord]:
             return []
 
+        def list_derivation_tree(self, _session_id: int) -> list[SessionRecord]:
+            return []
+
         def get(
             self, _session_id: int, include_in_context: bool = True
         ) -> SessionRecord | list[SessionContextRecord]:
@@ -228,6 +235,9 @@ def test_state_snapshot_is_lazily_rebuilt_once_per_session_runtime_space() -> No
 
     class CanonicalSources:
         def list_started_by(self, _proposer_id: int) -> list[SessionRecord]:
+            return []
+
+        def list_derivation_tree(self, _session_id: int) -> list[SessionRecord]:
             return []
 
         def get(
@@ -277,6 +287,9 @@ def test_memory_state_is_not_written_to_persistence_and_rebuilds_after_restart()
 
     class CanonicalSources:
         def list_started_by(self, _proposer_id: int) -> list[SessionRecord]:
+            return []
+
+        def list_derivation_tree(self, _session_id: int) -> list[SessionRecord]:
             return []
 
         def get(
@@ -342,6 +355,9 @@ def test_get_state_returns_preinstalled_snapshot_without_rebuild() -> None:
 
     class CanonicalSources:
         def list_started_by(self, _proposer_id: int) -> list[SessionRecord]:
+            return []
+
+        def list_derivation_tree(self, _session_id: int) -> list[SessionRecord]:
             return []
 
         def get(
@@ -462,6 +478,9 @@ async def test_cold_sse_first_frame_uses_canonical_rebuild() -> None:
         def list_started_by(self, _proposer_id: int) -> list[SessionRecord]:
             return []
 
+        def list_derivation_tree(self, _session_id: int) -> list[SessionRecord]:
+            return []
+
         def get(
             self, _session_id: int, include_in_context: bool = True
         ) -> SessionRecord | list[SessionContextRecord]:
@@ -524,6 +543,9 @@ class _RunSources:
         return [self.run]
 
     def list_started_by(self, _proposer_id: int) -> list[SessionRecord]:
+        return []
+
+    def list_derivation_tree(self, _session_id: int) -> list[SessionRecord]:
         return []
 
 

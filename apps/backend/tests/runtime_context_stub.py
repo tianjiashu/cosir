@@ -151,7 +151,6 @@ def runtime_stub(**overrides: Any) -> SimpleNamespace:
         session_space=SimpleNamespace(session_tool_schemas=(), session_deferred_schemas=()),
         event_sink=lambda _event: None,
         model=None,
-        thinking_channel="",
         usage_stats=RunUsageStats(),
         title_branch=None,
         resume_decision=None,

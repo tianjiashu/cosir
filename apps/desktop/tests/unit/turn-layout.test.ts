@@ -106,13 +106,12 @@ describe("stable conversation projection", () => {
   it("completed result warnings are counted per call, not per failed item", () => {
     const layout = projectTurn([
       call("terminal", { display_data: { kind: "terminal-result", exit_code: 1 } }),
-      call("images", { display_data: { kind: "image-read", failures: ["a", "b"] } }),
       call("browser", { display_data: { kind: "browser-page", steps: [{ status: "skipped" }] } }),
       call("web", { display_data: { kind: "web-fetch-urls", partial: true } }),
     ], "settled");
     expect(firstGroupSummary(layout).failedCount).toBe(0);
     expect(describeCallProblems(firstGroupSummary(layout))).toBeNull();
-    expect(firstGroupSummary(layout).verbs.map(({ label, count }) => ({ label, count }))).toEqual([{ label: "读取文件", count: 4 }]);
+    expect(firstGroupSummary(layout).verbs.map(({ label, count }) => ({ label, count }))).toEqual([{ label: "读取文件", count: 3 }]);
   });
   it("unknown tools remain visible and do not acquire invented result semantics", () => {
     const layout = projectTurn([call("future", { toolName: "future_tool", status: "completed", display_data: { kind: "future-result" } })], "settled");
@@ -215,9 +214,9 @@ describe("活动段汇总的产出", () => {
   const edit = (id: string, changes: { path: string; insertions: number; deletions: number }[]) => toolCallPart(id, "edit_file", {
     status: "completed", display_data: { kind: "file-changes", changes: changes.map((change) => ({ ...change, status: "modified", patch: null })) },
   });
-  const read = (id: string, assets: string[]) => toolCallPart(id, "read_image", {
-    status: "completed", display_data: { kind: "image-read", images: assets.map((asset, i) => ({ path: `img/${id}-${i}.png`, asset_id: asset, width: 1, height: 1 })), failures: [] },
-  });
+  const read = (id: string, assets: string[]) => assets.map((asset, i) => toolCallPart(`${id}-${i}`, "read_file", {
+    status: "completed", display_data: { kind: "image-read", path: `img/${id}-${i}.png`, asset_id: asset, width: 1, height: 1 },
+  }));
   const shot = (id: string, asset: string) => toolCallPart(id, "browser_screenshot", {
     status: "completed", display_data: { kind: "browser-page", tab_id: "t1", url: "https://example.com", title: "示例", screenshot: asset },
   });
@@ -228,11 +227,11 @@ describe("活动段汇总的产出", () => {
 
   // 目的：汇总行的「改了多少、看到了什么」与调用行同源；潜在缺陷：只数第一个文件、图片顺序乱、失败调用冒出图片。
   it("sums every file operation and lists images in the order they appeared", () => {
-    const failed = toolCallPart("bad", "read_image", { status: "failed", display_data: null });
+    const failed = toolCallPart("bad", "read_file", { status: "failed", display_data: null });
     const mcp = toolCallPart("m1", "mcp__figma__render", { status: "completed", display_data: { kind: "mcp-tool-result", server_name: "figma", tool_name: "render", scope: "system", images: [SHA("d")] } });
     const { group: g } = group([
       edit("e1", [{ path: "a.ts", insertions: 3, deletions: 1 }, { path: "b.ts", insertions: 2, deletions: 0 }]),
-      read("r1", [SHA("a"), SHA("b")]), failed, shot("s1", SHA("c")), mcp,
+      ...read("r1", [SHA("a"), SHA("b")]), failed, shot("s1", SHA("c")), mcp,
       edit("e2", [{ path: "a.ts", insertions: 1, deletions: 4 }]),
     ]);
     expect(g.summary.diff).toEqual({ insertions: 6, deletions: 5 });
@@ -244,7 +243,7 @@ describe("活动段汇总的产出", () => {
 
   // 目的：运行中新的调用到达时汇总跟着累加，没变时沿用旧对象（行不重渲染）。
   it("grows with new calls and is reused while calls stay the same", () => {
-    const first = [read("r1", [SHA("a")])];
+    const first = [...read("r1", [SHA("a")])];
     const one = group(first);
     expect(group(first, one.layout).group).toBe(one.group);
     const two = group([...first, shot("s1", SHA("c"))], one.layout);

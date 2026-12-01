@@ -167,12 +167,12 @@ async def test_a_projection_failure_mid_stream_loses_no_text(backend_env, tmp_pa
     这是 ``_discard`` 接受的代价（见 ``ConversationStateService._unload_if_unwatched``）：文字不丢，但重建把
     草稿当成已完成的段，后续增量另起一段，触发重建的那一块重复一次；冷重建（刷新、卸载后）恢复成一段。
     """
-    from tests.sdk_fixtures import sdk_events
+    from tests.model_fixtures import stream_frames
 
     words = [f"w{index} " for index in range(12)]
 
     async def slow_stream():
-        for frame in sdk_events([{"content": word} for word in words]):
+        for frame in stream_frames([{"content": word} for word in words]):
             await asyncio.sleep(0.05)  # 留出间隔：一口气到达的块会被正文聚合成一次写入
             yield frame
 

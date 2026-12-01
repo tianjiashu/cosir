@@ -10,10 +10,12 @@ import json
 import threading
 from collections.abc import AsyncIterator, Callable, Sequence
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import update
+
 from app.config.configuration import get_tool_registry
 from app.core.tool.multi_agent.session_tool_scope import main_agent_tool_surface
 from app.core.tool.results.tool_awaiting_decision import tool_awaiting_decision
@@ -39,10 +41,8 @@ from app.storage.store_engines import main_db_factory
 from app.tools.terminal_runtime.command.execution_result import ExecutionResult
 from app.tools.tool_handler.terminal import execute_terminal
 from app.tools.tool_handler.terminal.command_results import CommandResultRegistry, command_results
-from pydantic import BaseModel, ConfigDict
-from sqlalchemy import update
 from tests.model_config_fixtures import create_model_config
-from tests.sdk_fixtures import sdk_events
+from tests.model_fixtures import stream_frames
 
 
 def tool_call(
@@ -69,7 +69,7 @@ class ScriptedModel:
 
     async def stream(self, messages: Sequence[dict[str, Any]], *, tools: Any) -> AsyncIterator[Any]:
         self.requests.append(copy.deepcopy(list(messages)))
-        self.tool_names.append([tool["name"] for tool in tools])
+        self.tool_names.append([tool["name"] for tool in tools.schemas])
         step = self.steps.pop(0)
         if isinstance(step, Exception):
             raise step
@@ -77,8 +77,8 @@ class ScriptedModel:
             async for frame in step():
                 yield frame
             return
-        # 流中异常替代收尾帧。必须逐帧取：sdk_events 复用同一个快照对象，提前取会看到未来的状态。
-        for index, frame in enumerate(sdk_events(step[0], finish_reason=step[1])):
+        # 流中异常替代收尾帧。
+        for index, frame in enumerate(stream_frames(step[0], finish_reason=step[1])):
             if len(step) > 2 and index == len(step[0]):
                 raise step[2]
             yield frame
@@ -189,8 +189,7 @@ class LiveColdEnv:
             api_key="test",
             model_name="test",
             context_window_k=96,
-            supports_thinking=True,
-            supports_reasoning_effort=True,
+            effort_levels=("low", "high", "max"),
             supports_image=False,
         )
         self.workspace = depends.get_workspace_service().create_workspace("ws", str(tmp_path))
@@ -200,8 +199,8 @@ class LiveColdEnv:
         _install_probe_tools(self.session)
         monkeypatch.setattr(
             workflow,
-            "resolve_chat_model",
-            lambda **_: SimpleNamespace(model=self.model, supports_thinking=True),
+            "build_chat_model",
+            lambda _settings: self.model,
         )
         monkeypatch.setattr(session_title, "should_launch", lambda *_: False)
         spaces.bind_loop(asyncio.get_running_loop())

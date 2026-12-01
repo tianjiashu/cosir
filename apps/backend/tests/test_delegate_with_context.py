@@ -1,4 +1,4 @@
-# ruff: noqa: F811 - ``derived`` 夹具从 test_derived_report 导入后作参数
+# ruff: noqa: F811 - ``derived`` 夹具从 test_reporting 导入后作参数
 """带上下文的委派：真实 actor、ReAct、delegate_task、派生汇报与隔离 SQLite；模型是按输入路由的确定性替身。
 
 验证的是这条能力成立的几件事：副本的请求前缀与发起方逐字节相同（接上提示词缓存）、它是挂在发起方所有权
@@ -9,8 +9,8 @@ import asyncio
 import json
 
 from app.service import depends
-from tests.sdk_fixtures import sdk_events
-from tests.test_derived_report import (  # noqa: F401 - derived 是夹具
+from tests.model_fixtures import stream_frames
+from tests.test_reporting import (  # noqa: F401 - derived 是夹具
     _call,
     _child_id,
     _runs,
@@ -32,42 +32,42 @@ class _ForkingModel:
         self.child_gate = asyncio.Event()  # 夹具收尾时放行；这里不用它挡住谁
 
     async def stream(self, messages, *, tools):
-        self.requests.append(([dict(m) for m in messages], [t["name"] for t in tools]))
+        self.requests.append(([dict(m) for m in messages], [t["name"] for t in tools.schemas]))
         inputs = [str(m.get("content")) for m in messages if m["role"] == "user"]
         tools_done = [m for m in messages if m["role"] == "tool"]
         child = any(COPY_TASK in text and "<agent_message" in text for text in inputs)
         if child:
             asked = any(m.get("tool_call_id") == "child-ask" for m in tools_done)
             if "more" in inputs[-1] and "<agent_message" in inputs[-1]:
-                frames = sdk_events([{"content": "copy more done"}])
+                frames = stream_frames([{"content": "copy more done"}])
             elif not asked:
                 question = {"questions": [{"question": "Which one?", "options": ["a", "b"]}]}
-                frames = sdk_events(
+                frames = stream_frames(
                     [{"tool_calls": [_call("child-ask", "ask_user", question)]}],
                     finish_reason="tool_calls",
                 )
             else:
-                frames = sdk_events([{"content": "copy done"}])
+                frames = stream_frames([{"content": "copy done"}])
         elif not tools_done:
             call = _call(
                 "call-copy",
                 "delegate_task",
                 {"context": "fork", "agent_name": "copy", "message": COPY_TASK},
             )
-            frames = sdk_events(
+            frames = stream_frames(
                 [{"content": "found the cause in a.py"}, {"tool_calls": [call]}],
                 finish_reason="tool_calls",
             )
         elif self.follow_up and len(tools_done) == 1 and any("report=" in t for t in inputs):
             # session_send 是延迟工具：先取定义，再调用。
             call = _call("call-search", "tool_search", {"query": "select:session_send"})
-            frames = sdk_events([{"tool_calls": [call]}], finish_reason="tool_calls")
+            frames = stream_frames([{"tool_calls": [call]}], finish_reason="tool_calls")
         elif self.follow_up and len(tools_done) == 2:
             child_id = json.loads(str(tools_done[0]["content"]))["child_session_id"]
             call = _call("call-send", "session_send", {"session_id": child_id, "message": "more"})
-            frames = sdk_events([{"tool_calls": [call]}], finish_reason="tool_calls")
+            frames = stream_frames([{"tool_calls": [call]}], finish_reason="tool_calls")
         else:
-            frames = sdk_events([{"content": "parent done"}])
+            frames = stream_frames([{"content": "parent done"}])
         for frame in frames:
             yield frame
 
@@ -106,7 +106,7 @@ async def test_a_context_copy_is_a_read_only_child_that_shares_the_parents_prefi
 
     child = depends.get_session_service().get_session(child_id)
     parent = depends.get_session_service().get_session(derived.parent.id)
-    assert child.session_type == "delegated" and child.parent_session_id == parent.id
+    assert child.session_type == "delegated" and child.deriver_session_id == parent.id
     assert child.extra.fork is not None and child.extra.deriving_call_id == "call-copy"
     assert child.tool_surface == parent.tool_surface
 

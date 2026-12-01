@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+
 from app.core.context.context_entry import ContextEntry
 from app.core.context.prompt_sources.source import ItemDiff, SourceContext
 from app.core.context.prompt_sources.sources.deferred_tools import DeferredToolsSource
@@ -157,7 +158,7 @@ def test_reloading_an_external_tool_returns_it_only_when_its_definition_changed(
     def search(loaded: tuple[ExternalToolDefinition, ...]) -> Any:
         context = replace(
             _context(tmp_path),
-            request_tools=RequestTools.derive((), frozenset(), loaded_external=loaded),
+            request_tools=RequestTools.derive((), frozenset(), external_loads={"search": loaded}),
         )
         return ToolSearchTool().execute(
             query="select:mcp__slack__send_message", max_results=5, execution_context=context
@@ -233,7 +234,9 @@ def test_context_lists_loaded_tools_in_order_including_inherited_rows() -> None:
             turn=2,
         ),
     ]
-    assert manager.loaded_external_tools() == [SLACK_SEND, GITHUB_ISSUE]
+    # 按调用 id 记下是哪次检索加载的：需要在对话里声明工具的协议据此把定义放在那次结果之后。
+    assert manager.external_tool_loads() == {"a": (SLACK_SEND,), "c": (GITHUB_ISSUE,)}
+    assert list(manager.external_tool_loads()) == ["a", "c"]
 
 
 def test_loaded_external_tools_are_admitted_without_touching_the_tool_list() -> None:
@@ -245,7 +248,7 @@ def test_loaded_external_tools_are_admitted_without_touching_the_tool_list() -> 
     tools = RequestTools.derive(
         base,
         frozenset(),
-        loaded_external=[SLACK_SEND, GITHUB_ISSUE, newer, _tool("read_file", "shadow")],
+        external_loads={"s1": [SLACK_SEND, GITHUB_ISSUE], "s2": [newer, _tool("read_file", "shadow")]},
     )
     # 工具列表不变（请求前缀不变、缓存不断）；定义取最后一次加载，与基础工具同名的不覆盖。
     assert tools.schemas == base
@@ -253,7 +256,7 @@ def test_loaded_external_tools_are_admitted_without_touching_the_tool_list() -> 
     assert tools.admitted == {"read_file", TOOL_SEARCH, SLACK_SEND.name, GITHUB_ISSUE.name}
     assert set(tools.external) == {SLACK_SEND.name, GITHUB_ISSUE.name}
     banned = RequestTools.derive(
-        base, frozenset({GITHUB_ISSUE.name}), loaded_external=[GITHUB_ISSUE]
+        base, frozenset({GITHUB_ISSUE.name}), external_loads={"s1": [GITHUB_ISSUE]}
     )
     assert GITHUB_ISSUE.name not in banned.admitted and not banned.external
 
@@ -263,7 +266,7 @@ def test_loaded_external_tools_are_admitted_without_touching_the_tool_list() -> 
 
 def _execute(tmp_path: Path, name: str, arguments: str, loaded=(SLACK_SEND,), base=(TOOL_SEARCH,)):
     tools = RequestTools.derive(
-        tuple({"name": n} for n in base), frozenset(), loaded_external=list(loaded)
+        tuple({"name": n} for n in base), frozenset(), external_loads={"s1": list(loaded)}
     )
     return ToolExecutor(ToolRegistry([])).execute(
         ToolCall(tool_name=name, arguments=arguments, call_id="c1"), _context(tmp_path), tools

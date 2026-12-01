@@ -91,7 +91,7 @@ const activityOf = (turn, status, overrides = {}) => ({modelActivity: null,
   turn: turn,
   status: status,
   resumable: status === "cancelled" || status === "failed",
-  endReason: status === "completed" ? "stop" : status === "cancelled" ? "user_cancelled" : null,
+  endReason: status === "completed" ? "end" : status === "cancelled" ? "user_cancelled" : null,
   error: null,
   usage: null,
   contextWindowTotal: null,
@@ -134,7 +134,7 @@ function stateWithExchange(previous, text, turn, assistantText, status, clientMe
     textMessage(`assistant-turn-${turn}`, "assistant", assistantText, status, turn),
   );
   next.activity = activityOf(turn, TERMINAL.has(status) ? status : "running", {
-    endReason: status === "completed" ? "stop" : status === "failed" ? "max_steps_reached" : status === "cancelled" ? "user_cancelled" : null,
+    endReason: status === "completed" ? "end" : status === "failed" ? "max_steps_reached" : status === "cancelled" ? "user_cancelled" : null,
   });
   if (TERMINAL.has(status)) next.messages.at(-1).outcome = outcomeOf(next.activity);
   return next;
@@ -186,8 +186,10 @@ function usageFixture(secondRun) {
     input_tokens: input,
     output_tokens: output,
     total_tokens: input + output,
-    cache_hit_tokens: secondRun ? 200 : 100,
-    cache_miss_tokens: secondRun ? 50 : null,
+    // 第一次：厂商没给缓存明细；第二次：命中 1500、写入 300，未命中 = 输入 − 命中。
+    cache_hit_tokens: secondRun ? 1_500 : null,
+    cache_write_tokens: secondRun ? 300 : null,
+    cache_miss_tokens: secondRun ? 500 : null,
     reasoning_tokens: secondRun ? 40 : 20,
   };
 }
@@ -284,7 +286,7 @@ function alternatingSequenceState(phase) {
       { type: "text", text: "已把调度间隔改为读配置项 `scheduler.tickMs`，默认值仍是 250。\n\n新增 3 个单测，`bun test` 全部通过。", status: "completed", finalReply: true },
     );
   }
-  const activity = activityOf(turn, phase === "running" ? "running" : "completed", { endReason: phase === "running" ? null : "stop" });
+  const activity = activityOf(turn, phase === "running" ? "running" : "completed", { endReason: phase === "running" ? null : "end" });
   return {
     title: "测试对话",
     messages: [
@@ -402,18 +404,24 @@ function sessionDeliverables(messages) {
   return [...latest.values()].reverse();
 }
 
-/** 种子里的后台命令条目补齐看板契约（`kind` / `sessionId`），用例只写关心的字段。 */
-function commandEntry(entry) {
-  return { kind: "command", sessionId: null, ...entry };
+/**
+ * 种子里的后台命令条目补齐看板契约（`kind` / `sessionId`），用例只写关心的字段；`turn` 取发起它的那条消息的回合
+ * （找不到对应调用时为 1），分叉入口按它判断。
+ */
+function commandEntry(entry, messages) {
+  const message = messages.find((item) => item.parts.some((part) => part.type === "tool-call" && part.toolCallId === entry.toolCallId));
+  return { kind: "command", turn: message?.turn ?? 1, inherited: message?.inherited ?? false, sessionId: null, outstanding: null, subtasks: null, ...entry };
 }
 
 /**
- * 与后端 `project_background_tasks` 一致：本会话（非继承）委派出去、建成了子会话的调用都在看板上，状态不在快照里。
+ * 与后端 `project_background_tasks` 一致：委派出去、建成了子会话的调用都在看板上。自己派生的状态不在快照里（读推送）；
+ * 分叉继承来的带冻结结局（这里简化为「已结束」，后端取继承历史里的最终汇报）。
  */
 function delegatedSessions(messages) {
-  return messages.filter((message) => !message.inherited).flatMap((message) => message.parts)
-    .filter((part) => part.type === "tool-call" && part.toolName === "delegate_task" && Number.isInteger(part.display_data?.child_session_id))
-    .map((part) => ({ kind: "session", toolCallId: part.toolCallId, label: part.display_data.title || "子 Agent", status: null, startedAt: null, endedAt: null, sessionId: part.display_data.child_session_id }));
+  return messages.flatMap((message) => message.parts.map((part) => ({ message, part })))
+    .filter(({ part }) => part.type === "tool-call" && part.toolName === "delegate_task" && Number.isInteger(part.display_data?.child_session_id))
+    .map(({ message, part }) => ({ kind: "session", turn: message.turn, inherited: message.inherited, toolCallId: part.toolCallId, label: part.display_data.title || "子 Agent",
+      status: message.inherited ? "completed" : null, startedAt: null, endedAt: null, sessionId: part.display_data.child_session_id, outstanding: false, subtasks: [] }));
 }
 
 /**
@@ -427,7 +435,7 @@ function wireState(sessionId, state = states.get(sessionId)) {
     messages: state.messages.slice(start),
     messageOffset: start,
     terminal_sessions: (terminalSessions.get(sessionId) ?? []).map((session) => session.entry),
-    background_tasks: [...(backgroundTasks.get(sessionId) ?? []).map(commandEntry), ...delegatedSessions(state.messages)],
+    background_tasks: [...(backgroundTasks.get(sessionId) ?? []).map((entry) => commandEntry(entry, state.messages)), ...delegatedSessions(state.messages)],
     foreground_waits: (foregroundWaits.get(sessionId) ?? []).map((entry) => entry.toolCallId),
     deliverables: sessionDeliverables(state.messages),
     // 页面上等用户决定的终端批准（后端为进程内登记表）；种子没写时为空。
@@ -512,7 +520,7 @@ function publishSessionStatus(sessionId) {
 
 /** Session 的 HTTP 响应：补齐后端恒有的字段。 */
 function sessionResponse(session) {
-  return { ...session, session_type: session.session_type ?? "user", tree_parent_session_id: session.tree_parent_session_id ?? null, unstarted: session.unstarted ?? false };
+  return { ...session, session_type: session.session_type ?? "user", sidebar_parent_session_id: session.sidebar_parent_session_id ?? null, unstarted: session.unstarted ?? false };
 }
 
 /** 目录失效：`workspaces` 为 true 表示工作区列表变了，否则是这个工作区的侧栏 Session 变了。 */
@@ -961,6 +969,7 @@ const server = createServer(async (req, res) => {
     jsonResponse(res, 200, { path: "/home/test/.cosir/config/models.json", connections: [{
       connection_id: "demo",
       name: "Demo",
+      protocol: "openai",
       base_url: "https://api.example.com",
       api_key: "test-api-key",
       models: [{
@@ -968,9 +977,8 @@ const server = createServer(async (req, res) => {
         connection_id: "demo",
         model_name: "demo-model",
         context_window_k: 128,
-        supports_thinking: false,
+        effort_levels: [],
         supports_image: false,
-        supports_reasoning_effort: false,
       }],
     }] });
     return;
@@ -1011,7 +1019,7 @@ const server = createServer(async (req, res) => {
       created_at: "2026-01-01T00:00:00.000Z",
       updated_at: "2026-01-01T00:00:00.000Z",
       ...(body.sessionType ? { session_type: body.sessionType } : {}),
-      ...(body.treeParentSessionId ? { tree_parent_session_id: body.treeParentSessionId } : {}),
+      ...(body.treeParentSessionId ? { sidebar_parent_session_id: body.treeParentSessionId } : {}),
     });
     states.set(sessionId, emptyState());
     publishSessionStatus(sessionId);
@@ -1306,7 +1314,7 @@ const server = createServer(async (req, res) => {
       created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z",
       session_type: context === "fork" ? "user_fork" : "user",
       // 两种开法都挂在提议方下面（侧栏树）。
-      tree_parent_session_id: sessionId,
+      sidebar_parent_session_id: sessionId,
     });
     states.set(startedId, { ...emptyState(), title: proposal.display_data.title });
     commit(sessionId, { ...state, started_sessions: [...(state.started_sessions ?? []), { toolCallId, sessionId: startedId }] });

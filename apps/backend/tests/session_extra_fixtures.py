@@ -17,6 +17,6 @@ def fork_extra(
                 reasoning_effort="low",
             ),
         ),
-        tree_parent_session_id=tree_parent,
+        sidebar_parent_session_id=tree_parent,
     )
 

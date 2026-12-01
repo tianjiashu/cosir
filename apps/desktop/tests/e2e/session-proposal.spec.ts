@@ -29,7 +29,7 @@ function stateWith(proposals: Proposal[], startedSessions: TransportState["start
       { id: "1", role: "user", turn: 1, inherited: false, clientMessageId: null, outcome: null, source: null, parts: [{ type: "text", text: "主线先做着", status: "completed" }] },
       {
         id: "assistant-turn-1", role: "assistant", turn: 1, inherited: false, clientMessageId: null, source: null,
-        outcome: { status: "completed", endReason: "stop", error: null, usage: null, contextWindowTotal: null, durationMs: 0 },
+        outcome: { status: "completed", endReason: "end", error: null, usage: null, contextWindowTotal: null, durationMs: 0 },
         parts: [
           { type: "text", text: "**侧线排查**：另开一个会话查侧线。", status: "completed" },
           ...proposals.map(proposalPart),
@@ -38,7 +38,7 @@ function stateWith(proposals: Proposal[], startedSessions: TransportState["start
       },
     ],
     messageOffset: 0,
-    activity: { modelActivity: null, turn: 1, resumable: false, status: "completed", endReason: "stop", error: null, usage: null, contextWindowTotal: null, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
+    activity: { modelActivity: null, turn: 1, resumable: false, status: "completed", endReason: "end", error: null, usage: null, contextWindowTotal: null, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
     terminal_sessions: [], background_tasks: [], foreground_waits: [], terminal_approvals: [], deliverables: [], started_sessions: startedSessions, terminal_permission_mode: "request_approval" as const,
   };
 }

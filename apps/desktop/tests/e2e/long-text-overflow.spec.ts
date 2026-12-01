@@ -35,8 +35,8 @@ test("a tooltip wraps a long unbroken file name inside its max width", async ({ 
   await request.post(`${API_ORIGIN}/__test__/reset`);
   await request.post(`${API_ORIGIN}/__test__/seed-mermaid`);
   const base = await readState(request, 42);
-  const read = toolCallPart("r", "read_image", { status: "completed", display_data: {
-    kind: "image-read", images: [{ path: LONG_NAME, asset_id: "a".repeat(64), width: 320, height: 200 }], failures: [],
+  const read = toolCallPart("r", "read_file", { status: "completed", display_data: {
+    kind: "image-read", path: LONG_NAME, asset_id: "a".repeat(64), width: 320, height: 200,
   } });
   await request.post(`${API_ORIGIN}/__test__/seed-state`, { data: { sessionId: 42, hold: true, state: {
     ...base, messages: [userMessage("u", 1, "看图"), assistantMessage("a", 1, [{ type: "text", text: "开始。" }, read, { type: "text", text: "看完了。" }], outcome("completed"))], activity: activity(1, "completed"),

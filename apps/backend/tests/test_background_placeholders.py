@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+
 from app.assistant_transport.projection.tool_result import project_tool_result
 from app.assistant_transport.state.conversation_state_snapshot import _validate_part
 from app.core.tool.execute.tool_terminal_projection import terminal_event
@@ -300,7 +301,7 @@ def test_real_parent_stop_persists_output_without_waking_agent(stored, tmp_path)
     import asyncio
     import time
 
-    from app.core.orchestration.recall import SessionRecall
+    from app.core.orchestration.session_recall import SessionRecall
     from app.core.tool.schemas import ToolExecutionContext
     from app.core.workflow.cancel.run_cancellation_registry import (
         cancellation_registry,

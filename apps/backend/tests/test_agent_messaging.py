@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.tool.session_management import addressing, session_send
 from app.core.workflow.dispatch_policy import Deliver, StartRun, Stay, Wake
@@ -46,7 +47,7 @@ def _session(session_id: int, **fields: Any) -> SessionRecord:
 
 _SESSIONS = {
     _PARENT: _session(_PARENT),
-    _CHILD: _session(_CHILD, session_type="delegated", parent_session_id=_PARENT),
+    _CHILD: _session(_CHILD, session_type="delegated", deriver_session_id=_PARENT),
 }
 
 
@@ -81,7 +82,7 @@ def env(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
             get_session=_SESSIONS.__getitem__,
             require_current_run=current,
             # 这些用例不测权限：都算同一棵所有权树，``session_send`` 不按终端权限拦。
-            ownership_root_id=lambda _id: 1,
+            derivation_root_id=lambda _id: 1,
         ),
     )
     monkeypatch.setattr(
@@ -231,15 +232,15 @@ def test_target_without_first_run_inherits_its_queued_launch(env, tmp_path, monk
 @pytest.mark.parametrize(
     ("fields", "deriver"),
     [
-        ({"session_type": "delegated", "parent_session_id": 7}, 7),
+        ({"session_type": "delegated", "deriver_session_id": 7}, 7),
         # 带上下文的委派：复制来源与派生方是同一个，派生方只按所有权父认。
-        ({"session_type": "delegated", "parent_session_id": 7, "extra": fork_extra(9)}, 7),
+        ({"session_type": "delegated", "deriver_session_id": 7, "extra": fork_extra(9)}, 7),
         ({"session_type": "user_fork", "extra": fork_extra(7)}, None),
         ({"session_type": "user"}, None),
     ],
 )
 def test_deriver_is_only_the_agent_that_delegated(fields, deriver) -> None:
-    assert _session(30, **fields).deriver_id() == deriver
+    assert _session(30, **fields).deriver_session_id == deriver
 
 
 def test_new_manual_fork_uses_frozen_launch_without_source_session(env, tmp_path, monkeypatch):
@@ -277,7 +278,7 @@ def test_deleted_fork_model_is_rejected_before_enqueue(
         api_key="test",
         model_name="test",
         context_window_k=8,
-        supports_reasoning_effort=True,
+        effort_levels=("low", "high", "max"),
     )
     workspace = WorkspaceCrud().create("review", str(tmp_path))
     target = SessionCrud().create(

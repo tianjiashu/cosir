@@ -62,6 +62,7 @@ async def harness(canonical_store, monkeypatch):
         get_session=canonical_store.sessions.get,
         require_current_run=lambda _id: run,
         collect_session_tree_ids=lambda _id: [session_id],
+        _session=canonical_store.sessions,
     )
     # 显示会话的解析用真实规则（子 Agent 沿所有权找面向用户的会话），只替换它读会话的来源。
     sessions.display_session_id = lambda sid: SessionService.display_session_id(sessions, sid)
@@ -237,7 +238,7 @@ async def test_parent_input_stops_only_drives_with_displayed_pending_approval(ha
             h.store.workspace.id,
             f"child-{i}",
             session_type=SessionType.DELEGATED,
-            parent_session_id=h.id,
+            deriver_session_id=h.id,
         )
         for i in range(3)
     ]
@@ -252,7 +253,7 @@ async def test_parent_input_stops_only_drives_with_displayed_pending_approval(ha
         "separate fork",
         session_type=SessionType.USER_FORK,
         extra=SessionExtra(
-            tree_parent_session_id=h.id,
+            sidebar_parent_session_id=h.id,
             fork=SessionFork(
                 source_session_id=h.id,
                 source_title="source",
@@ -303,7 +304,7 @@ async def test_late_child_registration_yields_to_the_parent_input(harness):
         h.store.workspace.id,
         "late child",
         session_type=SessionType.DELEGATED,
-        parent_session_id=h.id,
+        deriver_session_id=h.id,
     )
     space = session_runtime_spaces.get_or_create(child.id)
     h.driving(space, 200)

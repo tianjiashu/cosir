@@ -31,7 +31,7 @@ import { parseTransportState, TransportSnapshotValidationError } from "@/lib/ass
 import { backgroundToolCall } from "@/lib/assistant/session-commands";
 import { callKey, useDisclosureStore } from "@/lib/assistant/turn/disclosure-store";
 import { useBackgroundTasksStore } from "@/lib/background-tasks/background-tasks-store";
-import { countRunning, sessionBoardStatus } from "@/lib/background-tasks/board-items";
+import { sessionBoardStatus } from "@/lib/background-tasks/board-items";
 import { BackgroundTasksSurface } from "@/components/workbench/background-tasks/background-tasks-surface";
 import { useDockStore } from "@/lib/layout/dock-store";
 import { useWorkbenchStore } from "@/lib/workbench/workbench-store";
@@ -44,8 +44,8 @@ const WORK = { label: "make watch", startedAt: "2026-10-28T08:00:00+00:00", ende
 
 function entry(toolCallId: string, overrides: Partial<BackgroundCommandEntry> = {}): BackgroundCommandEntry {
   return {
-    kind: "command",
-    sessionId: null,
+    kind: "command", turn: 1, inherited: false,
+    sessionId: null, outstanding: null, subtasks: null,
     toolCallId,
     label: `terminal_command:${toolCallId}`,
     status: "running",
@@ -181,8 +181,29 @@ describe("后台任务卡", () => {
     expect(renderToStaticMarkup(<BackgroundTasksActions sessionId={1} />)).toContain("全部停止");
   });
 
-  it("运行数", () => {
-    expect(countRunning([{ entry: entry("a"), status: "running" }, { entry: entry("b"), status: "cancelled" }])).toBe(1);
+  // 目的：对齐 Claude Code，侧栏按「此刻在跑、能停的叶子」平铺；潜在缺陷：已答完、底下还在跑的子 Agent 被当成已结束，
+  // 或它自己占一行却不能停。
+  it("侧栏平铺叶子：子 Agent 答完了，它底下在跑的命令与会话各占一行、带所属会话、能停；它自己不占行", () => {
+    board.statuses = { 9: { executionStatus: "completed" }, 10: { executionStatus: "running" } };
+    board.entries.set(1, [entry("own"), {
+      kind: "session", turn: 1, inherited: false, toolCallId: "call-child", label: "侧线审查员", status: null, startedAt: null, endedAt: null, sessionId: 9,
+      outstanding: true,
+      subtasks: [
+        { kind: "session", toolCallId: null, sessionId: 10, label: "孙审查员", startedAt: null },
+        { kind: "command", toolCallId: "g1", sessionId: 10, label: "npm test", startedAt: "2026-10-28T08:00:00+00:00" },
+      ],
+    }]);
+    expect(renderToStaticMarkup(<BackgroundTasksSummary sessionId={1} />)).toBe("3 个运行中");
+    const html = renderToStaticMarkup(<BackgroundTasksBody sessionId={1} />);
+    expect(html).not.toContain("侧线审查员");
+    expect(html).toContain('data-session-id="10"');
+    // 孙会话的命令：名字后带所属会话，停止按所属会话的调用发。
+    const row = html.slice(html.indexOf('data-background-task="g1"'));
+    expect(row).toContain("npm test");
+    expect(row).toContain("孙审查员");
+    expect(row).toContain("停止");
+    expect(html).not.toContain("已结束");
+    board.statuses = {};
   });
 
   // 目的：对齐 Claude Code，子 Agent 与命令同列；潜在缺陷：子 Agent 的状态被当成快照里的命令状态，或推送还没到时消失。
@@ -192,7 +213,7 @@ describe("后台任务卡", () => {
   });
 
   it("看板列出子 Agent：运行中带停止、计入运行数；失败的收进已结束并点出失败数", () => {
-    const child = { kind: "session" as const, toolCallId: "call-child", label: "侧线审查员", status: null, startedAt: null, endedAt: null, sessionId: 9 };
+    const child = { kind: "session" as const, turn: 1, inherited: false, toolCallId: "call-child", label: "侧线审查员", status: null, startedAt: null, endedAt: null, sessionId: 9, outstanding: false, subtasks: [] };
     board.statuses = {};
     board.entries.set(1, [child]);
     expect(renderToStaticMarkup(<BackgroundTasksSummary sessionId={1} />)).toBe("1 个运行中");
@@ -276,7 +297,7 @@ describe("工作台「后台任务」标签", () => {
     board.statuses = {};
     board.entries.set(1, [
       entry("a"),
-      { kind: "session", toolCallId: "call-child", label: "侧线审查员", status: null, startedAt: null, endedAt: null, sessionId: 9 },
+      { kind: "session", turn: 1, inherited: false, toolCallId: "call-child", label: "侧线审查员", status: null, startedAt: null, endedAt: null, sessionId: 9, outstanding: false, subtasks: [] },
       entry("done", { status: "completed", endedAt: "2026-10-28T08:00:42+00:00" }),
     ]);
     const html = renderBoard();
@@ -308,6 +329,40 @@ describe("工作台「后台任务」标签", () => {
     expect(html).not.toContain("data-tool-call-id");
   });
 
+  // 目的：对齐 Claude Code 的「N tasks, M running」；潜在缺陷：子 Agent 答完、底下还在跑时被列进已结束，或子项看不到、停不了。
+  it("子 Agent 底下还在跑：它留在运行中、自己不给停止，子项嵌在它下面、各自能停", () => {
+    board.statuses = { 9: { executionStatus: "completed" } };
+    board.entries.set(1, [{
+      kind: "session", turn: 1, inherited: false, toolCallId: "call-child", label: "侧线审查员", status: null, startedAt: null, endedAt: null, sessionId: 9,
+      outstanding: true,
+      subtasks: [{ kind: "command", toolCallId: "g1", sessionId: 9, label: "npm test", startedAt: "2026-10-28T08:00:00+00:00" }],
+    }]);
+    const html = renderBoard();
+    expect(html).toContain("运行中 1");
+    expect(html).not.toContain("已结束");
+    const child = html.slice(html.indexOf('data-background-task="call-child"'), html.indexOf('data-slot="board-subtasks"'));
+    expect(child).not.toContain("停止子 Agent");
+    const group = html.slice(html.indexOf('data-slot="board-subtasks"'));
+    expect(group).toContain("1 项运行中");
+    expect(group).toContain("npm test");
+    expect(group).toContain("停止");
+    board.statuses = {};
+  });
+
+  // 目的：「没了结」只有后端一个口径；潜在缺陷：下级的汇报刚投进子会话、它还没开出 Run 时，子 Agent 被列进已结束，
+  // 父会话却还在等它。
+  it("子 Agent 自己已完成、名下也没有在跑的子项，只要后端说它没了结就仍在运行中", () => {
+    board.statuses = { 9: { executionStatus: "completed" } };
+    board.entries.set(1, [{
+      kind: "session", turn: 1, inherited: false, toolCallId: "call-child", label: "侧线审查员", status: null, startedAt: null, endedAt: null, sessionId: 9,
+      outstanding: true, subtasks: [],
+    }]);
+    const html = renderBoard();
+    expect(html).toContain("运行中 1");
+    expect(html).not.toContain("已结束");
+    board.statuses = {};
+  });
+
   // 目的：看板跟随聚焦会话；潜在缺陷：换到别的会话后仍停在上一个会话的子会话视图。
   it("子会话视图只在属于此刻的看板时显示，否则回到列表", () => {
     board.entries.set(1, [entry("a")]);
@@ -326,9 +381,9 @@ describe("工作台「后台任务」标签", () => {
     expect(useDockStore.getState().panel).toBe("workbench");
     expect(board()).toMatchObject({ focus: { ownerSessionId: 1, sessionId: 9 }, reveal: null });
 
-    store.openBackgroundTasks(7, { ownerSessionId: 1, revealCallId: "a" });
+    store.openBackgroundTasks(7, { ownerSessionId: 1, revealRowKey: "command:1:a" });
     expect(useWorkbenchStore.getState().byWorkspace[7].tabs).toHaveLength(1);
-    expect(board()).toMatchObject({ focus: null, reveal: { ownerSessionId: 1, callId: "a" } });
+    expect(board()).toMatchObject({ focus: null, reveal: { ownerSessionId: 1, rowKey: "command:1:a" } });
     store.consumeBoardReveal(7);
     expect(board().reveal).toBeNull();
 

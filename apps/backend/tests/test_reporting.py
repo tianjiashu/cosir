@@ -25,7 +25,7 @@ from app.tools.tool_handler.terminal import execute_terminal
 from app.tools.tool_handler.terminal.command_results import command_results
 from tests.actor_settle_support import wait_session_settled
 from tests.model_config_fixtures import create_model_config
-from tests.sdk_fixtures import sdk_events
+from tests.model_fixtures import stream_frames
 
 ASSIGNMENT = "child-work"
 
@@ -42,10 +42,12 @@ def _call(call_id: str, name: str, args: dict) -> dict:
 class _Model:
     """按请求里出现的输入决定回复；父子 Session 共用这一个替身，靠输入区分是谁在请求。"""
 
-    def __init__(self, child_plan: str, *, parent_waits: bool = False) -> None:
+    def __init__(self, child_plan: str, *, parent_waits: bool = False, waits_for_final: bool = False) -> None:
         self.child_plan = child_plan  # "answer" | "background" | "block"
         # 父 Agent 委派后调用 ``wait_messages`` 挂起等子 Session，而不是直接答复。
         self.parent_waits = parent_waits
+        # 父 Agent 一直等到最终汇报（或停止通知）才答复：中间汇报叫醒它后再等。
+        self.waits_for_final = waits_for_final
         self.child_gate = asyncio.Event()
         self.parent_reports: list[str] = []
         self.parent_notices: list[str] = []
@@ -71,9 +73,9 @@ class _Model:
                 "execute_terminal",
                 {"intent": "build", "command": "build", "background": True},
             )
-            return sdk_events([{"tool_calls": [call]}], finish_reason="tool_calls")
+            return stream_frames([{"tool_calls": [call]}], finish_reason="tool_calls")
         finished = any("<background_result" in text for text in inputs)
-        return sdk_events([{"content": "child done" if finished else "child result"}])
+        return stream_frames([{"content": "child done" if finished else "child result"}])
 
     async def _parent(self, inputs, tools_done):
         reports = [text for text in inputs if "report=" in text]
@@ -87,15 +89,21 @@ class _Model:
                     "message": ASSIGNMENT,
                 },
             )
-            return sdk_events([{"tool_calls": [call]}], finish_reason="tool_calls")
+            return stream_frames([{"tool_calls": [call]}], finish_reason="tool_calls")
+        final = any('report="final"' in text for text in reports)
+        settled = final or any("which you derived" in text for text in inputs)
+        if self.waits_for_final and not settled:
+            await self.child_started.wait()
+            call = _call(f"call-wait-{len(tools_done)}", "wait_messages", {})
+            return stream_frames([{"tool_calls": [call]}], finish_reason="tool_calls")
         if self.parent_waits and len(tools_done) == 1 and not reports:
             # 子 Session 的 Run 开起来之后才有可等的东西。
             await self.child_started.wait()
             call = _call("call-wait", "wait_messages", {})
-            return sdk_events([{"tool_calls": [call]}], finish_reason="tool_calls")
+            return stream_frames([{"tool_calls": [call]}], finish_reason="tool_calls")
         self.parent_reports = reports
         self.parent_notices = [text for text in inputs if "<system_notice" in text]
-        return sdk_events([{"content": f"parent saw {len(reports)} reports"}])
+        return stream_frames([{"content": f"parent saw {len(reports)} reports"}])
 
     async def close(self):
         pass
@@ -106,13 +114,18 @@ class _Command:
 
     gate = threading.Event()
 
+    def __init__(self) -> None:
+        self.stopped = False
+
     def execute(self, command, cwd, timeout, output, **kwargs):
-        assert self.gate.wait(10), "command was never released"
+        assert self.gate.wait(10) or self.stopped, "command was never released"
         output.feed(b"built\n")
         output.finish()
-        return ExecutionResult(end="exited", exit_code=0)
+        # 被停下时如实报取消（真实执行后端同样如此），结论因此是单停的回执。
+        return ExecutionResult(end="cancelled") if self.stopped else ExecutionResult(end="exited", exit_code=0)
 
     def stop(self):
+        self.stopped = True
         self.gate.set()
 
 
@@ -124,8 +137,7 @@ async def derived(backend_env, tmp_path, monkeypatch):
         api_key="test",
         model_name="test",
         context_window_k=96,
-        supports_thinking=True,
-        supports_reasoning_effort=True,
+        effort_levels=("low", "high", "max"),
         supports_image=False,
     )
     workspace = depends.get_workspace_service().create_workspace("ws", str(tmp_path))
@@ -134,12 +146,9 @@ async def derived(backend_env, tmp_path, monkeypatch):
     )
     state = SimpleNamespace(model=None, parent=parent, model_config=model_config)
 
-    def resolve(**_):
-        return SimpleNamespace(model=state.model, supports_thinking=False)
-
     _Command.gate = threading.Event()
     monkeypatch.setattr(execute_terminal, "LocalExecutionBackend", _Command)
-    monkeypatch.setattr(workflow, "resolve_chat_model", resolve)
+    monkeypatch.setattr(workflow, "build_chat_model", lambda _settings: state.model)
     monkeypatch.setattr(session_title, "should_launch", lambda *_: False)
     spaces.bind_loop(asyncio.get_running_loop())
     command_results.open()
@@ -345,6 +354,123 @@ async def test_a_deriver_waiting_on_a_stopped_child_wakes_up(derived):
     assert f"session {child_id}" in notice and "stopped" in notice
 
 
+async def test_stopping_an_idle_child_with_work_below_wakes_the_waiting_deriver(derived):
+    """子 Session 答完了、后台命令还在跑（中间汇报已交），父 Agent 在 ``wait_messages`` 上等最终汇报。用户停掉
+    空闲的子 Session：没有 Run 可落定，停止只收回它的命令；停止通知照样叫醒父 Agent，不然它一直挂着。"""
+    derived.model = _Model("background", waits_for_final=True)
+    _send(derived.parent.id, derived.model_config.id, "start")
+    await asyncio.wait_for(derived.model.child_started.wait(), 8)
+    child_id = _child_id(derived.parent.id)
+    await _until(
+        derived.parent.id,
+        lambda: _runs(child_id)[-1].status == "completed" and _runs(derived.parent.id)[-1].status == "suspended"
+        and _pending_kinds(derived.parent.id) == [],
+    )
+    child_run = _runs(child_id)[-1].id
+
+    await AssistantTransportService().cancel(child_id)
+    await _settle(derived.parent.id)
+
+    # 子 Session 没有新 Run、原来的 Run 不动；命令被收回。
+    assert [run.id for run in _runs(child_id)] == [child_run] and _runs(child_id)[-1].status == "completed"
+    assert command_results.pending(child_id) == []
+    [parent_run] = _runs(derived.parent.id)
+    assert parent_run.status == "completed"
+    [notice] = [text for text in derived.model.parent_notices if "which you derived" in text]
+    assert f"session {child_id}" in notice and "the work still running under it" in notice
+
+
+async def test_single_stopping_an_idle_childs_command_lets_it_report_its_final_result(derived):
+    """子 Session 答完了、后台命令还在跑，父 Agent 在等最终汇报。用户单停那条命令：回执要让空闲的子 Session
+    开 Run 收尾、交最终汇报（它欠派生方一份），不然父 Agent 一直挂着。对齐 Claude Code 实测。"""
+    derived.model = _Model("background", waits_for_final=True)
+    _send(derived.parent.id, derived.model_config.id, "start")
+    await asyncio.wait_for(derived.model.child_started.wait(), 8)
+    child_id = _child_id(derived.parent.id)
+    await _until(
+        derived.parent.id,
+        lambda: _runs(child_id)[-1].status == "completed" and _runs(derived.parent.id)[-1].status == "suspended"
+        and _pending_kinds(derived.parent.id) == [],
+    )
+
+    await asyncio.to_thread(AssistantTransportService().cancel_tool_call, child_id, "child-bg")
+    await _until(child_id, lambda: len(_runs(child_id)) == 2 and _runs(child_id)[-1].status == "completed")
+    await _settle(child_id, derived.parent.id)
+
+    assert [run.final_output for run in _runs(child_id)] == ["child result", "child done"]
+    [parent_run] = _runs(derived.parent.id)
+    assert parent_run.status == "completed"
+    assert any('report="final"' in text for text in derived.model.parent_reports)
+
+
+async def test_the_parent_board_carries_the_childs_running_command_until_it_ends(derived, monkeypatch):
+    """对齐 Claude Code：子 Agent 答完了、它的后台命令还在跑——父 Session 看板上的子 Agent 条目挂着这条命令
+    （带所属会话，前端按它单停）；命令结束后子项随之消失。登记表变化经监听方沿派生方链刷新上级看板。"""
+    from app import lifespan
+
+    command_results.set_listener(lifespan._on_background_changed)
+    monkeypatch.setattr(lifespan, "get_conversation_state_service", depends.get_conversation_state_service)
+    state_service = depends.get_conversation_state_service()
+    derived.model = _Model("background")
+    _send(derived.parent.id, derived.model_config.id, "start")
+    await asyncio.wait_for(derived.model.child_started.wait(), 8)
+    child_id = _child_id(derived.parent.id)
+
+    def child_entry():
+        board = state_service.get_state(derived.parent.id)["background_tasks"]
+        [entry] = [item for item in board if item["kind"] == "session"]
+        return entry
+
+    await _until(derived.parent.id, lambda: bool(command_results.live_background(child_id)))
+    await _until(derived.parent.id, lambda: child_entry()["subtasks"] != [])
+    [subtask] = child_entry()["subtasks"]
+    assert subtask["kind"] == "command" and subtask["sessionId"] == child_id
+    assert subtask["toolCallId"] == "child-bg" and subtask["label"] == "build"
+
+    _Command.gate.set()
+    await _until(derived.parent.id, lambda: child_entry()["subtasks"] == [])
+    command_results.set_listener(None)
+
+
+async def test_batch_and_single_session_open_agree(derived):
+    """「没了结」的两个求值方向（逐个 ``session_open``、整棵树 ``open_in``）在同一份数据上答案一致：子 Session
+    答完、后台命令还在跑时都说没了结，命令结束、汇报交完后都说了结了。"""
+    from app.core.orchestration.outstanding_work import OutstandingWork
+
+    def both() -> tuple[frozenset[int], frozenset[int]]:
+        tree = depends.get_session_crud().list_derivation_tree(derived.parent.id)
+        single = frozenset(node.id for node in tree if OutstandingWork.session_open(node.id))
+        return OutstandingWork.open_in(tree), single
+
+    derived.model = _Model("background")
+    _send(derived.parent.id, derived.model_config.id, "start")
+    await asyncio.wait_for(derived.model.child_started.wait(), 8)
+    child_id = _child_id(derived.parent.id)
+    await _until(child_id, lambda: _runs(child_id)[-1].status == "completed")
+    batch, single = await asyncio.to_thread(both)
+    assert batch == single == frozenset({child_id})
+
+    _Command.gate.set()
+    await _settle(child_id, derived.parent.id)
+    batch, single = await asyncio.to_thread(both)
+    assert batch == single == frozenset()
+
+
+async def test_stopping_a_settled_idle_child_tells_nobody(derived):
+    """子 Session 什么都不剩时停止不改变任何事：不给派生方留通知，免得把它白叫醒。"""
+    derived.model = _Model("answer")
+    _send(derived.parent.id, derived.model_config.id, "start")
+    await asyncio.wait_for(derived.model.child_started.wait(), 8)
+    child_id = _child_id(derived.parent.id)
+    await _settle(child_id, derived.parent.id)
+    parent_runs = len(_runs(derived.parent.id))
+
+    await AssistantTransportService().cancel(child_id)
+    await _settle(child_id, derived.parent.id)
+    assert _pending_kinds(derived.parent.id) == []
+    assert len(_runs(derived.parent.id)) == parent_runs
+
+
 async def test_a_delegated_child_cannot_be_deleted_on_its_own(derived):
     """委派子 Agent 归派生方所有、只随它删除：单独删除被拒，子会话与派生方的等待都不受影响。"""
     from app.models.errors.deletion_errors import SessionNotDeletableError
@@ -462,7 +588,7 @@ async def test_withdrawal_while_the_report_is_being_delivered_drops_it(derived, 
     ``before_transaction``：汇报还没开事务，撤回整个做完（截止先提交），汇报事务随后看到截止放弃。
     ``inside_transaction``：汇报事务已持写锁，撤回写截止要排在它之后，提交后撤回事务删掉这份汇报。
     """
-    from app.core.orchestration import derived_report
+    from app.core.orchestration import reporting
 
     arrived, release = threading.Event(), threading.Event()
 
@@ -471,13 +597,13 @@ async def test_withdrawal_while_the_report_is_being_delivered_drops_it(derived, 
         assert release.wait(10), "report was never released"
 
     if gate == "before_transaction":
-        begin = derived_report.begin_immediate
+        begin = reporting.begin_immediate
 
         def gated_begin(factory):
             hold()
             return begin(factory)
 
-        monkeypatch.setattr(derived_report, "begin_immediate", gated_begin)
+        monkeypatch.setattr(reporting, "begin_immediate", gated_begin)
     else:
         enqueue = spaces.enqueue
 

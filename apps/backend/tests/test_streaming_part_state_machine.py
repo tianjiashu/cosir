@@ -4,6 +4,8 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
+from openai.types.chat import ChatCompletionMessageFunctionToolCallParam
+
 from app.core.events import (
     AssistantPartClosedEvent,
     AssistantTextDeltaEvent,
@@ -15,7 +17,6 @@ from app.core.workflow.node_helper import (
     ModelStreamStateMachine,
 )
 from app.core.workflow.node_helper import model_stream_state_machine as machine_module
-from openai.types.chat import ParsedFunctionToolCall
 from tests.runtime_context_stub import install_runtime_singletons
 
 
@@ -127,7 +128,7 @@ def test_reasoning_flushes_without_closing_text() -> None:
 
     harness.machine.text("hi", source_sequence=1)
     harness.machine.receive(
-        source_sequence=1, turn=1, text=None, reasoning=True, tool_delta=False, tool_calls=[]
+        source_sequence=1, turn=1, text="", reasoning=True, tool_delta=False, tool_calls=[]
     )
 
     assert harness.event_kinds() == ["delta:text"]
@@ -148,7 +149,7 @@ def test_tool_call_flushes_pending_before_closing() -> None:
 
     harness.machine.text("tail", source_sequence=1)
     harness.machine.receive(
-        source_sequence=1, turn=1, text=None, reasoning=False, tool_delta=True, tool_calls=[]
+        source_sequence=1, turn=1, text="", reasoning=False, tool_delta=True, tool_calls=[]
     )
 
     assert harness.event_kinds() == ["delta:text", "closed:text"]
@@ -213,16 +214,16 @@ def test_part_lifecycle_is_well_formed_across_interleaving() -> None:
     harness = _Harness(min_chars=3, max_interval=0.02)
 
     harness.machine.receive(
-        source_sequence=1, turn=1, text=None, reasoning=True, tool_delta=False, tool_calls=[]
+        source_sequence=1, turn=1, text="", reasoning=True, tool_delta=False, tool_calls=[]
     )
     harness.machine.text("cd", source_sequence=1)
     harness.clock.advance(0.02)
     harness.machine.receive(
-        source_sequence=1, turn=1, text=None, reasoning=True, tool_delta=False, tool_calls=[]
+        source_sequence=1, turn=1, text="", reasoning=True, tool_delta=False, tool_calls=[]
     )
     harness.machine.text("gh", source_sequence=1)
     harness.machine.receive(
-        source_sequence=1, turn=1, text=None, reasoning=False, tool_delta=True, tool_calls=[]
+        source_sequence=1, turn=1, text="", reasoning=False, tool_delta=True, tool_calls=[]
     )
     harness.machine.text("ij", source_sequence=1)
     harness.machine.finish()
@@ -243,14 +244,10 @@ def test_part_lifecycle_is_well_formed_across_interleaving() -> None:
     assert harness.transcript("reasoning") == ""
 
 
-def _tool_call(call_id: str, tool_name: str) -> ParsedFunctionToolCall:
-    """构造 SDK 快照里形态的 function 调用（草稿期 arguments 为空串）。"""
+def _tool_call(call_id: str, tool_name: str) -> ChatCompletionMessageFunctionToolCallParam:
+    """规范消息里的一个 function 调用（草稿期 arguments 为空串）。"""
 
-    return ParsedFunctionToolCall(
-        id=call_id,
-        type="function",
-        function={"name": tool_name, "arguments": ""},
-    )
+    return {"id": call_id, "type": "function", "function": {"name": tool_name, "arguments": ""}}
 
 
 def test_cancel_settles_all_registered_previews(monkeypatch) -> None:
@@ -304,7 +301,7 @@ def test_repeated_frames_project_each_call_once_and_reset_starts_new_scope(monke
     )
 
     first = _Harness(min_chars=1_000, max_interval=1_000.0)
-    # 累积快照：第二帧带着同一个调用再次到达。
+    # 累计响应：第二帧带着同一个调用再次到达。
     first.machine.tool_call([_tool_call("c1", "read_file")])
     first.machine.tool_call([_tool_call("c1", "read_file")])
 
@@ -329,10 +326,10 @@ def test_phases_follow_delta_not_accumulated_calls(monkeypatch):
     machine = harness.machine
     calls = [_tool_call("c1", "read_file")]
     machine.start()
-    machine.receive(source_sequence=1, turn=1, text=None, reasoning=True, tool_delta=False, tool_calls=[])
-    machine.receive(source_sequence=1, turn=1, text=None, reasoning=True, tool_delta=False, tool_calls=[])
+    machine.receive(source_sequence=1, turn=1, text="", reasoning=True, tool_delta=False, tool_calls=[])
+    machine.receive(source_sequence=1, turn=1, text="", reasoning=True, tool_delta=False, tool_calls=[])
     machine.receive(
-        source_sequence=1, turn=1, text=None, reasoning=False, tool_delta=True, tool_calls=calls
+        source_sequence=1, turn=1, text="", reasoning=False, tool_delta=True, tool_calls=calls
     )
     machine.receive(
         source_sequence=1, turn=1, text="答案", reasoning=False, tool_delta=False, tool_calls=calls
@@ -340,7 +337,7 @@ def test_phases_follow_delta_not_accumulated_calls(monkeypatch):
     machine.receive(
         source_sequence=1, turn=1, text="继续", reasoning=False, tool_delta=False, tool_calls=calls
     )
-    machine.tool_call(calls)  # 最终累计快照不能回退成 tool_call 阶段，也不能截断正文。
+    machine.tool_call(calls)  # 再次登记累计调用不能回退成 tool_call 阶段，也不能截断正文。
     assert harness.closed_parts == []
     machine.finish()
     machine.finish()

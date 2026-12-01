@@ -1,7 +1,7 @@
 """read_file 的分页契约：页头报总行数、页尾给续读 offset 或文件尾、整页不超模型通道上限。
 
 模型据这些事实决定是否继续读，不必再用 shell 数行数（设计文档 A2）。展示数据沿用
-``tool_ui_display_contract.md`` 3.1：读到尾 ``END``，只有字符预算截断才带 ``truncated``。
+``tool_ui_display_contract.md``：读到尾记 ``END``，没读完时行范围就是说明，不另带截断标记。
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 from app.config.constant import Constant
 from app.tools.tool_handler.file.read_file import ReadFileTool
+from app.tools.tool_handler.file.read_file_text import TextPageReader
 
 
 def _ctx(root: Path) -> SimpleNamespace:
@@ -51,7 +52,7 @@ def test_reading_to_the_end_marks_end_of_file(tmp_path: Path) -> None:
 
 
 def test_character_budget_pages_inside_the_tool_below_the_output_limit(tmp_path: Path) -> None:
-    """长行文件在字符预算处整行停下：结果不会再被 ToolOutputBudget 中段截断，且标 truncated。"""
+    """长行文件在字符预算处整行停下：结果不会再被 ToolOutputBudget 中段截断；展示数据只给行范围。"""
 
     _write_lines(tmp_path, "big.txt", 1000, width=100)
 
@@ -65,8 +66,8 @@ def test_character_budget_pages_inside_the_tool_below_the_output_limit(tmp_path:
     assert lines[-1].startswith("[stopped at the character budget; continue with offset=")
     next_offset = int(lines[-1].rsplit("=", 1)[1].rstrip("]"))
     assert lines[-2].startswith(f"{next_offset - 1}| ")
-    assert observation.display_data["truncated"] is True
-    assert observation.display_data["status_hint"] == "文件过大，已截断"
+    assert "truncated" not in observation.display_data
+    assert "status_hint" not in observation.display_data
 
 
 def test_empty_file_and_offset_past_end_state_the_fact(tmp_path: Path) -> None:
@@ -86,8 +87,8 @@ def test_empty_file_and_offset_past_end_state_the_fact(tmp_path: Path) -> None:
 def test_description_states_the_real_budget_and_paging_facts() -> None:
     description = ReadFileTool().description
 
-    assert f"about {ReadFileTool.max_content_chars // 1000}K characters" in description
+    assert f"about {TextPageReader.max_content_chars // 1000}K characters" in description
     assert "100K" not in description
     assert "`lines a-b of N`" in description
     assert "`[end of file]`" in description
-    assert ReadFileTool.max_content_chars < Constant.Tools.MAX_OUTPUT_CHARS
+    assert TextPageReader.max_content_chars < Constant.Tools.MAX_OUTPUT_CHARS

@@ -29,7 +29,7 @@ def test_recover_after_restart_runs_steps_in_order(monkeypatch: pytest.MonkeyPat
         "get_session_service",
         lambda: SimpleNamespace(
             list_session_ids_to_dispatch=lambda: dispatch,
-            get_session=lambda session_id: SimpleNamespace(id=session_id, deriver_id=lambda: None),
+            get_session=lambda session_id: SimpleNamespace(id=session_id, deriver_session_id=None),
             existing_session_ids=lambda session_ids: session_ids,
         ),
     )

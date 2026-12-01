@@ -81,20 +81,20 @@ def test_delete_session_removes_nested_sessions_and_runs(storage) -> None:
         workspace.id,
         "child",
         session_type="delegated",
-        parent_session_id=root.id,
+        deriver_session_id=root.id,
     )
-    # 委派子 Session 挂在 parent_session_id 下；再嵌套一层验证后序删除。
+    # 委派子 Session 挂在 deriver_session_id 下；再嵌套一层验证后序删除。
     middle = get_session_crud().create(
         workspace.id,
         "middle",
         session_type="delegated",
-        parent_session_id=root.id,
+        deriver_session_id=root.id,
     )
     nested = get_session_crud().create(
         workspace.id,
         "nested",
         session_type="delegated",
-        parent_session_id=middle.id,
+        deriver_session_id=middle.id,
     )
     get_run_crud().create(middle.id, status="completed")
     get_run_crud().create(nested.id, status="completed")
@@ -170,7 +170,7 @@ def test_session_delete_rolls_back_all_rows_when_tree_delete_fails(
         workspace.id,
         "child",
         session_type="delegated",
-        parent_session_id=root.id,
+        deriver_session_id=root.id,
     )
     get_run_crud().create(root.id, status="completed")
     get_run_crud().create(child.id, status="completed")
@@ -434,7 +434,7 @@ def _fork(workspace_id: int, source_id: int) -> int:
 
 
 def _fork_source(session_id: int) -> object:
-    return get_session_crud().get(session_id).extra.tree_parent_session_id
+    return get_session_crud().get(session_id).extra.sidebar_parent_session_id
 
 
 def test_deleting_a_fork_reparents_its_forks_to_its_source(storage, tmp_path) -> None:
@@ -457,7 +457,7 @@ def test_deleting_a_root_keeps_its_forks_as_roots(storage, tmp_path) -> None:
     a = get_session_crud().create(workspace.id, "a").id
     child = (
         get_session_crud()
-        .create(workspace.id, "child", session_type="delegated", parent_session_id=a)
+        .create(workspace.id, "child", session_type="delegated", deriver_session_id=a)
         .id
     )
     b = _fork(workspace.id, a)
@@ -555,9 +555,9 @@ def test_fork_descendants_include_forks_of_forks_only(storage, tmp_path) -> None
     other = get_session_crud().create(workspace.id, "other").id
     _fork(workspace.id, other)
 
-    assert get_session_service().collect_tree_descendant_ids(a) == {b, c, d}
-    assert get_session_service().collect_tree_descendant_ids(b) == {c}
-    assert get_session_service().collect_tree_descendant_ids(c) == frozenset()
+    assert get_session_service().collect_sidebar_descendant_ids(a) == {b, c, d}
+    assert get_session_service().collect_sidebar_descendant_ids(b) == {c}
+    assert get_session_service().collect_sidebar_descendant_ids(c) == frozenset()
 
 
 def test_deleting_with_forks_removes_fork_trees_and_their_children(storage, tmp_path) -> None:
@@ -568,14 +568,14 @@ def test_deleting_with_forks_removes_fork_trees_and_their_children(storage, tmp_
     c = _fork(workspace.id, b)
     child = (
         get_session_crud()
-        .create(workspace.id, "child", session_type="delegated", parent_session_id=b)
+        .create(workspace.id, "child", session_type="delegated", deriver_session_id=b)
         .id
     )
     other = get_session_crud().create(workspace.id, "other").id
     kept = _fork(workspace.id, other)
     service = get_session_service()
 
-    deleted = service.delete_session(a, service.collect_tree_descendant_ids(a))
+    deleted = service.delete_session(a, service.collect_sidebar_descendant_ids(a))
 
     assert deleted == {a, b, c, child}
     for session_id in deleted:
@@ -594,7 +594,7 @@ async def test_delete_session_tree_with_forks_stops_every_fork_tree_first(
     b = _fork(workspace.id, a)
     child = (
         get_session_crud()
-        .create(workspace.id, "child", session_type="delegated", parent_session_id=b)
+        .create(workspace.id, "child", session_type="delegated", deriver_session_id=b)
         .id
     )
 

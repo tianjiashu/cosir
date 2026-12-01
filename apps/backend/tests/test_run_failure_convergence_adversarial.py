@@ -5,9 +5,10 @@
 1. 落定链路（``run_driver.RunDriver.drive`` / ``run_driver.RunDriver._failure_code_for``）在
    「落定自身失败」「Run 已被别处落终态」「异常是 ``BaseException`` 子类」「异常文本不可
    读」等边界下都必须保证：**Run 先落 failed 再抛原异常**，且不得替换/掩盖原始异常。
-2. 分类器 ``classify_model_failure`` **只按异常类型名**识别传输层失败（超时 / 连接）：
-   状态码（含边界值、bool、字符串、非法形状）、异常文本（含大小写与业务语义词）、
-   属性访问抛异常、``__str__`` 抛异常都必须返回稳定结果或 ``None``，绝不抛出。
+2. 分类器 ``classify_model_failure`` 对 SDK 之外的异常**只按异常类型名**识别传输层失败（超时 / 连接）：
+   鸭子类型的状态码属性（含边界值、bool、字符串、非法形状）、异常文本（含大小写与业务语义词）、
+   属性访问抛异常、``__str__`` 抛异常都必须返回稳定结果或 ``None``，绝不抛出。（SDK 异常按状态码与
+   错误码归类，见 ``test_openai_model`` 与 ``test_model_failure_classification``。）
 3. 文案目录 ``run_failure_message`` 对每个可产出 code 都有专属非空文案，且不含厂商名、
    模型名与数字；未知 code / ``None`` 回退通用文案。
 4. Run 级 ``error`` 跨层契约（``terminal_error`` → ``build_run_error`` → snapshot 校验）
@@ -35,7 +36,7 @@ from app.assistant_transport.state.conversation_state_snapshot import (
 )
 from app.config.constant import Constant
 from app.core.agents.agent_runtime_config import AgentRuntimeConfig
-from app.core.llm_provider.model_failure import classify_model_failure
+from app.core.llm_provider.model_factory import classify_model_failure
 from app.core.workflow import run_driver
 from app.core.workflow import run_failure as failure_catalog
 from app.core.workflow.execution_state.runtime_context import RuntimeContext
@@ -196,7 +197,7 @@ class _BoolStatusError(Exception):
 
 
 class _StrStatusError(Exception):
-    """只带 ``status_code`` 的替身：用于钉住「状态码不参与分类」。"""
+    """只带 ``status_code`` 的替身（不是 SDK 异常）：用于钉住「鸭子类型的状态码不参与分类」。"""
 
     def __init__(self, status_code: object, message: str = "") -> None:
         super().__init__(message)
@@ -242,10 +243,10 @@ class _NestedTimeoutError(Exception):
     [99, 100, 401, 402, 408, 429, 500, 503, 599, 600, -1, 0, -402, True, False, "402", None, [], {"a": 1}],
 )
 def test_status_codes_never_drive_classification(status_code: object) -> None:
-    """任何形状的状态码都不参与分类：一律返回 ``None``。
+    """不是 SDK 异常时，任何形状的 ``status_code`` 属性都不参与分类：一律返回 ``None``。
 
-    端点业务码与状态码并不统一，框架按约定不推断业务类别（见 ``model_failure`` docstring），
-    业务失败的原始说明改由响应体 message 通道展示。
+    状态码只在协议实现认得的 SDK 异常上才有意义（见 ``OpenAIChatModel.classify_failure``）；
+    别的异常碰巧带了同名属性，不能据此推断业务类别。
     """
 
     assert classify_model_failure(_StrStatusError(status_code)) is None
@@ -290,7 +291,7 @@ def test_transport_type_name_is_classified_even_through_exception_chain() -> Non
     outer = _NestedTimeoutError("wrapped")
     outer.__cause__ = TimeoutError("read timed out")
 
-    assert classify_model_failure(outer) == ErrorKind.MODEL_TIMEOUT.value
+    assert classify_model_failure(outer) is ErrorKind.MODEL_TIMEOUT
 
 
 def test_chinese_message_is_not_misclassified() -> None:
@@ -330,13 +331,13 @@ def test_classification_never_raises_for_pathological_exceptions() -> None:
     ]
     for sample in samples:
         result = classify_model_failure(sample)
-        assert result is None or isinstance(result, str)
+        assert result is None or isinstance(result, ErrorKind)
 
 
 def test_classification_result_is_always_error_kind_model_value_or_none() -> None:
-    """分类输出只能是 ``ErrorKind`` 的 ``model_*`` 值或 ``None``，不得是自由文本。"""
+    """分类输出只能是 ``ErrorKind`` 的 ``model_*`` 成员或 ``None``，不得是自由文本。"""
 
-    model_values = {member.value for member in ErrorKind if member.name.startswith("MODEL_")}
+    model_values = {member for member in ErrorKind if member.name.startswith("MODEL_")}
     samples: list[BaseException] = [
         TimeoutError("boom"),
         ConnectionError("boom"),

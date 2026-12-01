@@ -90,9 +90,15 @@ def _phase(current, driving) -> Phase:
 _OPEN = AutoRunBudget(exhausted=False)
 
 
-def _next(current, driving, pending, fresh, available=_AVAILABLE, budget=_OPEN):
+def _next(current, driving, pending, fresh, available=_AVAILABLE, budget=_OPEN, *, owes_report=False):
     return Action.decide(
-        _phase(current, driving), current, PendingMessages.of(pending), fresh, available, budget
+        _phase(current, driving),
+        current,
+        PendingMessages.of(pending),
+        fresh,
+        available,
+        budget,
+        owes_report=owes_report,
     )
 
 
@@ -118,15 +124,15 @@ def test_any_new_message_starts_a_run_after_any_terminal_status(status, make) ->
     assert isinstance(action, StartRun)
 
 
-def test_single_call_cancellation_wakes_the_suspended_run_but_never_starts_one():
-    """后台工作属于 Session：回执唤醒挂起中的任意 Run（不论是谁登记的），Session 空闲时不凭它开新 Run。"""
+def test_single_call_cancellation_wakes_the_suspended_run_and_starts_one_only_when_a_report_is_owed():
+    """后台工作属于 Session：回执唤醒挂起中的任意 Run（不论是谁登记的）。Session 空闲时，面向用户的会话不凭它
+    开新 Run（用户刚停掉的工作），欠派生方汇报的委派子会话开 Run 收尾（``owed``）。"""
     receipt = SessionMessage.of(
         BackgroundResultBody(
             tool_call_id="bg",
             tool_name="terminal_command",
             tool_result="cancelled",
             ended_at="t",
-            starts_run=False,
             placeholder_status="cancelled",
         ),
         message_id=1,
@@ -134,6 +140,8 @@ def test_single_call_cancellation_wakes_the_suspended_run_but_never_starts_one()
     assert _next(_run("suspended"), False, [receipt], [receipt]) == Wake()
     assert _next(_run("cancelled"), False, [receipt], [receipt]) == Stay()
     assert _next(_run("completed"), False, [receipt], [receipt]) == Stay()
+    owed = _next(_run("completed"), False, [receipt], [receipt], owes_report=True)
+    assert isinstance(owed, StartRun) and owed.input is None
     other = _run("suspended")
     other.id = 11
     assert _next(other, False, [receipt], [receipt]) == Wake()
@@ -199,13 +207,19 @@ def test_notices_that_end_a_wait_wake_only_an_active_run(kind: NoticeKind) -> No
         assert _next(latest, False, [notice], [notice]) == Stay()
 
 
-def test_a_stop_notice_owed_to_a_delegated_session_starts_a_run() -> None:
-    """下级被用户停掉的通知交给委派子会话时能开 Run：它欠派生方一份最终汇报，空闲时不开就永远不汇报。"""
-    notice = SessionMessage.of(
-        NoticeBody(content="n", notice_kind="derived_session_stopped", starts_run=True), message_id=1
-    )
-    action = _next(_run("completed"), False, [notice], [notice])
+def test_a_restart_notice_never_starts_a_run_even_when_a_report_is_owed() -> None:
+    """重启不为任何 Run 生成结论、不隐式重放：委派子会话空闲时收到重启通知也不开 Run（它不是 ``owed``）。"""
+    notice = _notice(1, "backend_restarted")
+    assert _next(_run("cancelled"), False, [notice], [notice], owes_report=True) == Stay()
+
+
+def test_a_stop_notice_starts_a_run_only_when_a_report_is_owed() -> None:
+    """下级被用户停掉的通知：委派子会话空闲时开 Run（它欠派生方一份最终汇报，不开就永远不汇报）；侧栏会话
+    空闲时不开，挂起时两者都唤醒。"""
+    notice = SessionMessage.of(NoticeBody(content="n", notice_kind="derived_session_stopped"), message_id=1)
+    action = _next(_run("completed"), False, [notice], [notice], owes_report=True)
     assert isinstance(action, StartRun) and action.input is None
+    assert _next(_run("completed"), False, [notice], [notice]) == Stay()
     assert _next(_run("suspended"), False, [notice], [notice]) == Wake()
 
 
@@ -249,7 +263,7 @@ def _agent(message_id: int, launch: RunLaunch = _OTHER) -> SessionMessage:
 def test_agent_message_starts_a_run_with_its_own_launch_without_a_current_run() -> None:
     """委派刚建的子 Session 没有 Run、无从继承：Agent 消息自带的配置开出第一个 Run。"""
     pending = [_agent(1)]
-    action = Action.decide("idle", None, PendingMessages.of(pending), pending, _AVAILABLE, _OPEN)
+    action = Action.decide("idle", None, PendingMessages.of(pending), pending, _AVAILABLE, _OPEN, owes_report=False)
     assert action == StartRun(_OTHER, pending[0], opened_by=RunOpener.AGENT)
 
 
@@ -267,7 +281,7 @@ def test_a_user_input_opens_the_run_even_behind_an_earlier_report() -> None:
     messages = PendingMessages.of(pending)
     assert messages.next_input(_AVAILABLE) is pending[1]
     assert messages.for_new_run(pending[1]) == pending
-    action = Action.decide("idle", _run("completed"), messages, [pending[1]], _AVAILABLE, _OPEN)
+    action = Action.decide("idle", _run("completed"), messages, [pending[1]], _AVAILABLE, _OPEN, owes_report=False)
     assert action == StartRun(_LAUNCH, pending[1], opened_by=RunOpener.USER)
 
 
@@ -362,3 +376,46 @@ def test_exhausted_budget_never_borrows_a_stale_principal_input() -> None:
     held = AutoRunBudget(exhausted=True)
     pending = [_user(1, delivery="next_run"), _result(2)]
     assert _next(_run("cancelled"), False, pending, [pending[1]], budget=held) == Stay(held=True)
+
+
+_GONE = RunLaunch(model_config_id="gone/model")
+
+
+@pytest.mark.parametrize(
+    "current",
+    [None, _run("completed"), _run("cancelled"), _run("failed"), _run("completed", _OTHER)],
+)
+@pytest.mark.parametrize(
+    "pending",
+    [
+        [_user(1)],
+        [_user(1, _OTHER)],
+        [_user(1, _OTHER, delivery="next_run")],
+        [_agent(1)],
+        [_agent(1, _LAUNCH)],
+        [_agent(1), _user(2)],
+        [_user(1, _GONE), _agent(2)],
+        [_notice(1, "derived_session_stopped")],
+        [_notice(1, "derived_session_stopped"), _user(2, _OTHER)],
+        [_result(1)],
+        [_result(1), _user(2, _OTHER, delivery="next_run")],
+    ],
+)
+def test_a_run_changes_model_only_behind_the_input_it_consumes(current, pending) -> None:
+    """换模型只发生在新 Run 消费一条带发起配置的输入时，没有输入的续跑沿用当前 Run 的配置；那条输入随新 Run
+    投递、进模型时是 user 角色，所以换连接前上下文里一定隔着一条 user 消息。
+
+    潜在缺陷：跨连接回放带不上推理状态，有的厂商（DeepSeek 思考模式）在工具调用进行中缺推理即 400
+    （见 ``canonical_message`` 模块说明）。不带输入就换配置的 Run 会让这件事在真实会话里发生。
+    """
+    action = _next(current, False, pending, pending, owes_report=True)
+    if not isinstance(action, StartRun):
+        return
+    inherited = RunLaunch.from_run(current) if current is not None else None
+    if action.launch != inherited:
+        assert action.input is not None
+        assert action.launch == action.input.body.launch
+        messages = PendingMessages.of(pending)
+        assert action.input in messages.for_new_run(action.input)
+        rendered, _metadata = action.input.body.render()
+        assert rendered["role"] == "user"

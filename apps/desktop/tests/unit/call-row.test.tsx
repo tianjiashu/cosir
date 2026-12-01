@@ -1,3 +1,4 @@
+import type React from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
@@ -33,6 +34,7 @@ const commandEntry = (toolCallId: string) => ({ kind: "command", toolCallId, lab
 const childEntry = (toolCallId: string, sessionId: number) => ({ kind: "session", toolCallId, label: "审查代码", status: null, startedAt: null, endedAt: null, sessionId });
 
 import { CallRow } from "@/components/conversation/tools/call-row";
+import { WorkbenchProvider } from "@/lib/workbench/workbench-context";
 import { callKey, useDisclosureStore } from "@/lib/assistant/turn/disclosure-store";
 import { createQueryClient } from "@/lib/query/query-client";
 import type { ToolArtifact } from "@/lib/assistant/tools/tool-artifact";
@@ -48,7 +50,7 @@ function artifact(overrides: Partial<ToolArtifact> = {}): ToolArtifact {
   };
 }
 
-type RenderProps = { interactive?: boolean; inherited?: boolean; sessionCancelling?: boolean; toolName?: string; args?: Record<string, unknown> };
+type RenderProps = { interactive?: boolean; readonly?: boolean; inherited?: boolean; sessionCancelling?: boolean; toolName?: string; args?: Record<string, unknown> };
 
 function render(overrides: Partial<ToolArtifact> = {}, { toolName = "read_file", args = {}, ...props }: RenderProps = {}): string {
   // 终端命令的展开体经 `useOpenLink` 接上链接打开，需要 Query 上下文（应用里由根组件提供）。
@@ -125,11 +127,6 @@ describe("CallRow 状态位", () => {
     expect(render({presentation: "activity",  backendStatus: "cancelled", error: "已取消" })).not.toContain("line-through");
   });
 
-  it("继承时未结束的调用不扫光：它已经没有执行者", () => {
-    const html = render({presentation: "activity",  backendStatus: "running" }, { inherited: true });
-    expect(html).not.toContain("shimmer");
-    expect(html).toContain("继承时未结束");
-  });
 });
 
 describe("CallRow 附加态", () => {
@@ -197,7 +194,7 @@ describe("CallRow kind 视图", () => {
   });
 
   // 查看派生会话进度的行：有「打开」、有展开体，子会话在跑时有停止，覆盖后台与只读两种裁剪。
-  const sessionRead = (overrides: Partial<ToolArtifact> = {}, props: { interactive?: boolean } = {}) => renderToStaticMarkup(
+  const sessionRead = (overrides: Partial<ToolArtifact> = {}, props: { interactive?: boolean; readonly?: boolean } = {}) => renderToStaticMarkup(
     <MemoryRouter>
       <CallRow
         sessionId={7}
@@ -221,11 +218,36 @@ describe("CallRow kind 视图", () => {
     expect(html).not.toContain("aria-expanded");
   });
 
-  it("看板之外（只读阅读器里的下级委派）：委派行只能展开看委派指令", () => {
+  // 目的：分叉带上全部历史（看板也带继承条目）；潜在缺陷：继承来的委派行打不开子 Agent，或显示来源那边此刻的状态。
+  it("分叉里继承来的委派行同样在看板上：点行进看板，不显示子会话此刻的状态", () => {
     sessionStatuses.set(501, "running");
-    const html = render({ display_data: { kind: "delegation-result", title: "审查代码", child_session_id: 501 } }, { toolName: "delegate_task", args: { message: "看看" }, interactive: false });
+    onBoard(7, { ...childEntry("call-1", 501), inherited: true, status: "completed" });
+    const html = render({ display_data: { kind: "delegation-result", title: "审查代码", child_session_id: 501 } }, { toolName: "delegate_task", inherited: true, interactive: false });
+    expect(html).toContain("在后台任务中查看：");
+    expect(html).not.toMatch(/运行中|待回答/);
+  });
+
+  // 目的：工作台还没绑定工作区时不静默无效；潜在缺陷：按钮照常可点却什么都不发生。
+  it("看板入口只在工作台就绪时可点", () => {
+    onBoard(7, childEntry("call-1", 501));
+    const row = (wrap: (node: React.ReactNode) => React.ReactNode) => renderToStaticMarkup(<QueryClientProvider client={createQueryClient()}>{wrap(
+      <CallRow sessionId={7} toolCallId="call-1" toolName="delegate_task" args={{ message: "看看" }} artifact={artifact({ display_data: { kind: "delegation-result", title: "审查代码", child_session_id: 501 } })} />,
+    )}</QueryClientProvider>);
+    const button = (html: string) => html.match(/<button[^>]*data-slot="call-row"[^>]*>/)?.[0] ?? "";
+    expect(button(row((node) => node))).toContain("disabled");
+    expect(button(row((node) => <WorkbenchProvider workspaceId={1} boardSessionId={7}>{node}</WorkbenchProvider>))).not.toContain("disabled");
+  });
+
+  // 目的：子会话视图里的下级委派没有看板可去；潜在缺陷：孙会话只能等它汇报后才打得开、看不到它在跑。
+  it("看板之外（只读阅读器里的下级委派）：展开看委派指令，行上有子会话状态与「打开」", () => {
+    sessionStatuses.set(501, "running");
+    const html = renderToStaticMarkup(<MemoryRouter><QueryClientProvider client={createQueryClient()}>
+      <CallRow sessionId={7} toolCallId="call-1" toolName="delegate_task" args={{ message: "看看" }} interactive={false} artifact={artifact({ display_data: { kind: "delegation-result", title: "审查代码", child_session_id: 501 } })} />
+    </QueryClientProvider></MemoryRouter>);
     expect(html).toContain("aria-expanded");
-    expect(html).not.toMatch(/运行中|打开子 Agent|停止会话|在后台任务中查看/);
+    expect(html).toContain("运行中");
+    expect(html).toContain("打开子 Agent：审查代码");
+    expect(html).not.toMatch(/停止会话|在后台任务中查看/);
   });
 
   it("工具自身取消时不再叠子会话状态", () => {
@@ -237,7 +259,7 @@ describe("CallRow kind 视图", () => {
 
   it("只读阅读器里当前 Session 没有看板：仍可打开与展开，打开悬停才显示", () => {
     onBoard(7, commandEntry("call-read"));
-    const html = sessionRead({}, { interactive: false });
+    const html = sessionRead({}, { interactive: false, readonly: true });
     expect(html).toContain("打开会话：前端部分");
     expect(html.match(/<button[^>]*打开会话[^>]*>/)?.[0]).toContain("opacity-0");
     expect(html).toContain("aria-expanded");
@@ -305,9 +327,8 @@ describe("CallRow 运行时长", () => {
     expect(html.indexOf('data-slot="call-title"')).toBeLessThan(html.indexOf('data-slot="call-elapsed"'));
   });
 
-  it("没有运行起点（结束、后台、冷重建）或继承记录不显示时长", () => {
+  it("没有运行起点（结束、后台、冷重建）不显示时长", () => {
     expect(render({ backendStatus: "completed" })).not.toContain('data-slot="call-elapsed"');
-    expect(render({ backendStatus: "running", startedAt: startedSecondsAgo(30) }, { inherited: true })).not.toContain('data-slot="call-elapsed"');
   });
 });
 

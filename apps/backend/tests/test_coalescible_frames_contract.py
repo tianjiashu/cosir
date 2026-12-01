@@ -1,4 +1,4 @@
-# ruff: noqa: F811 - ``derived`` 夹具从 test_derived_report 导入后作参数
+# ruff: noqa: F811 - ``derived`` 夹具从 test_reporting 导入后作参数
 """订阅者合并帧的前提：只有一条 ``append-text`` 的帧，只写当前最后一条消息。
 
 合并帧取后一帧的 revision、内容含前一帧（``Subscriber._coalesce``）；前端只按 revision 回放写到未加载
@@ -10,8 +10,8 @@ import asyncio
 import copy
 
 from app.service import depends
-from tests.sdk_fixtures import sdk_events
-from tests.test_derived_report import (  # noqa: F401 - derived 是夹具
+from tests.model_fixtures import stream_frames
+from tests.test_reporting import (  # noqa: F401 - derived 是夹具
     ASSIGNMENT,
     _call,
     _child_id,
@@ -42,12 +42,12 @@ class _StreamingModel:
             await self.child_gate.wait()
         if child and not tools_done:
             call = _call("child-run", "execute_terminal", {"intent": "build", "command": "build"})
-            frames = sdk_events(
+            frames = stream_frames(
                 [*_chunks("child is building now"), {"tool_calls": [call]}],
                 finish_reason="tool_calls",
             )
         elif child:
-            frames = sdk_events(_chunks("child finished the build"))
+            frames = stream_frames(_chunks("child finished the build"))
         elif not tools_done:
             call = _call(
                 "call-delegate",
@@ -58,12 +58,12 @@ class _StreamingModel:
                     "message": ASSIGNMENT,
                 },
             )
-            frames = sdk_events(
+            frames = stream_frames(
                 [*_chunks("parent will delegate this"), {"tool_calls": [call]}],
                 finish_reason="tool_calls",
             )
         else:
-            frames = sdk_events(_chunks(f"parent read {len(inputs)} inputs and answers"))
+            frames = stream_frames(_chunks(f"parent read {len(inputs)} inputs and answers"))
         for frame in frames:
             await asyncio.sleep(0.01)  # 留出间隔：一口气到达的块会被正文聚合成一次写入
             yield frame

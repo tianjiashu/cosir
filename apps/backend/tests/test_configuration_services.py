@@ -105,8 +105,7 @@ def test_agent_configuration_round_trip_preserves_model_override(
                             "base_url": "https://example.test",
                             "api_key": "secret",
                             "context_window_k": 128,
-                            "supports_thinking": True,
-                            "supports_reasoning_effort": True,
+                            "effort_levels": ("low", "high", "max"),
                             "supports_image": False,
                         },
                     )()

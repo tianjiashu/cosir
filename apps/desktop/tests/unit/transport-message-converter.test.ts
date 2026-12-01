@@ -63,12 +63,12 @@ describe("assistant transport converter", () => {
         { type: "image", image: "cosir-attachment://image-one" },
       ],
     });
-    expect(pending?.metadata.custom).toEqual({ source: null, pending: true });
+    expect(pending?.metadata.custom).toEqual({ source: null, pending: true, inherited: false });
     expect(toPendingUserMessage(command)?.id).toBe(pending?.id);
   });
   it("正在提交的排队发送一出现就标为排队，进排队条", () => {
     const command = { type: "add-message", message: { role: "user", parts: [{ type: "text", text: "later" }] }, queue: true };
-    expect(toPendingUserMessage(command)?.metadata.custom).toEqual({ source: null, pending: true, delivery: "next_run" });
+    expect(toPendingUserMessage(command)?.metadata.custom).toEqual({ source: null, pending: true, delivery: "next_run", inherited: false });
   });
 
   // 目的：结局与当前活动随消息一并投影，使消息渲染只依赖消息自身事实。潜在缺陷：消息组件回查
@@ -88,7 +88,7 @@ describe("assistant transport converter", () => {
       source: { sessionId: 4, name: "主会话", report: null },
     };
     const converted = toThreadMessage(message, { turn: 3, inherited: false, source: message.source, outcome: null, activity: null });
-    expect(converted.metadata.custom).toEqual({ source: { sessionId: 4, name: "主会话", report: null } });
+    expect(converted.metadata.custom).toEqual({ source: { sessionId: 4, name: "主会话", report: null }, inherited: false });
   });
 
   it("projects the outcome and activity onto assistant message metadata (D5)", () => {

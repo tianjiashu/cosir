@@ -36,7 +36,7 @@ async function seedSidebar(
   const sessions = [
     { session_id: 100, workspace_id: 7, title: longTitle, session_type: "user", created_at: updatedAt, updated_at: updatedAt },
     { session_id: 101, workspace_id: 7, title: "核对运行状态", session_type: "user", created_at: updatedAt, updated_at: "2026-01-01T00:00:00Z" },
-    { session_id: 102, workspace_id: 7, title: "分支会话", session_type: "user_fork", tree_parent_session_id: 100, created_at: updatedAt, updated_at: updatedAt },
+    { session_id: 102, workspace_id: 7, title: "分支会话", session_type: "user_fork", sidebar_parent_session_id: 100, created_at: updatedAt, updated_at: updatedAt },
   ];
   await page.route(`${origin}/workspaces/7/sessions`, (route) => route.fulfill({ json: sessions }));
   // 状态点只读状态推送：一帧整表即可（流结束后客户端重连，再拿到同一张表）。

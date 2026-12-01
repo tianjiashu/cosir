@@ -24,6 +24,7 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import cast
 
+import httpx
 import pytest
 
 from app.assistant_transport.projection.event_projection import plan_event
@@ -53,16 +54,19 @@ _QUOTA_CODE = ErrorKind.MODEL_INSUFFICIENT_QUOTA.value
 _SERVICE_ERROR_CODE = ErrorKind.MODEL_SERVICE_ERROR.value
 
 
-class _ConnectFailure(Exception):
-    """等价于 provider 连接失败异常的替身：类型名含 connect，且保留 HTTP 响应体。"""
+class _ConnectFailure(httpx.ConnectError):
+    """HTTP 库的连接失败（SDK 之外漏出来的传输层错误按类型归类），且保留 HTTP 响应体。"""
 
     def __init__(self) -> None:
         super().__init__("connection refused")
         self.body = {"error": {"message": "connection refused"}}
 
 
-class _TimeoutFailure(Exception):
-    """等价于 provider 超时异常的替身：类型名含 timeout，无响应体。"""
+class _TimeoutFailure(httpx.TimeoutException):
+    """HTTP 库的超时异常，无响应体。"""
+
+    def __init__(self) -> None:
+        super().__init__("timed out")
 
 
 class _RecordingRunStateService:

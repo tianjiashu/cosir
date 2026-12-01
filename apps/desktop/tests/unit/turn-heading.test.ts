@@ -23,7 +23,7 @@ describe("single turn heading", () => {
       .toMatchObject({ label: "用时 8秒", expandable: true });
     expect(projectTurnHeading(projectTurn([{ ...quiet, status: "failed" as const }, text], "settled", done), done, 8000)?.expandable).toBe(true);
     // 截断文本没有 finalReply，仍是可查看的内容，不能被当作普通完成回复。
-    const truncated = outcome("completed", { endReason: "length" });
+    const truncated = outcome("completed", { endReason: "truncated" });
     expect(projectTurnHeading(projectTurn([{ ...text, finalReply: false }], "settled", truncated), truncated, 8000)?.expandable).toBe(true);
   });
   // 目的：运行中只有正文时正文本身就是反馈；潜在缺陷：未定性的正文被当成过程，纯回复顶着计时标题、完成时标题消失闪一下，点标题还会藏起正在生成的回复。

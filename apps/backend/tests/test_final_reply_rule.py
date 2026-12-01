@@ -64,7 +64,7 @@ def test_process_calls_and_turn_boundaries_stop_the_final_reply() -> None:
 
 
 def _rows() -> list[SessionContextRecord]:
-    def row(sequence: int, text: str, tool: str | None, finish: str) -> SessionContextRecord:
+    def row(sequence: int, text: str, tool: str | None, stop: str) -> SessionContextRecord:
         message: dict = {"role": "assistant", "content": text}
         if tool:
             message["tool_calls"] = [
@@ -80,14 +80,14 @@ def _rows() -> list[SessionContextRecord]:
             sequence=sequence,
             include_in_context=True,
             message=message,
-            metadata=AssistantMessageMetadata(finish_reason=finish),
+            metadata=AssistantMessageMetadata(stop=stop),
             turn=1,
         )
 
     return [
-        row(1, "", "browser_navigate", "tool_calls"),
-        row(3, "四篇高赞帖的完整答案", "offer_next_step", "tool_calls"),
-        row(5, "想细读告诉我", None, "stop"),
+        row(1, "", "browser_navigate", "tool_use"),
+        row(3, "四篇高赞帖的完整答案", "offer_next_step", "tool_use"),
+        row(5, "想细读告诉我", None, "end"),
     ]
 
 
@@ -105,7 +105,7 @@ def test_live_projection_and_cold_rebuild_mark_the_same_answer() -> None:
         id=7, workspace_id=1, title="验收", current_run_id=1, created_at=NOW, updated_at=NOW
     )
     run = RunRecord(
-        id=1, session_id=7, status="completed", end_reason="stop", created_at=NOW, updated_at=NOW
+        id=1, session_id=7, status="completed", end_reason="end", created_at=NOW, updated_at=NOW
     )
     cold = rebuild_snapshot(session, [run], _rows(), {}, reply_tools=REPLY)
     validate_snapshot(cold)
@@ -129,7 +129,7 @@ def test_live_projection_and_cold_rebuild_mark_the_same_answer() -> None:
         session_id=7,
         run_id=1,
         status=RunStatus.COMPLETED,
-        end_reason="stop",
+        end_reason="end",
         response_sequences=[3, 5],
     )
     for mutation in plan_event(done, state, {}):

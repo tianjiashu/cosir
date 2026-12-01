@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.core.tool.multi_agent.derivation import DERIVATIONS, child_depth
+from app.core.orchestration.derivation import DERIVATIONS
 from app.models.session.session_extra import SessionExtra
 from app.service.configuration.environment.field_catalog import ENVIRONMENT_FIELDS
 from app.storage.crud.session_crud import SessionCrud
@@ -17,7 +17,7 @@ from tests.session_extra_fixtures import fork_extra
 
 def test_derivations_go_one_deeper() -> None:
     parent = SimpleNamespace(derivation_depth=1)
-    assert child_depth(parent, "delegate") == 2  # type: ignore[arg-type]
+    assert DERIVATIONS["delegate"].child_depth(parent) == 2  # type: ignore[arg-type]
     # 带不带上下文是委派的参数，不是另一种派生；给用户开会话（start_session）不是派生。
     assert {kind: (rule.tool, rule.creates) for kind, rule in DERIVATIONS.items()} == {
         "delegate": ("delegate_task", "delegated"),
@@ -30,7 +30,7 @@ def test_depth_round_trips_and_defaults_to_zero(tmp_path) -> None:
     crud = SessionCrud()
     root = crud.create(workspace.id, "root")
     child = crud.create(
-        workspace.id, "child", session_type="delegated", parent_session_id=root.id,
+        workspace.id, "child", session_type="delegated", deriver_session_id=root.id,
         derivation_depth=2,
     )
 
@@ -57,7 +57,7 @@ def test_only_sessions_this_agent_derived_answer_to_it() -> None:
     def session(session_type: str, *, parent: int | None = None, fork: SessionExtra | None = None) -> SessionRecord:
         return SessionRecord(
             id=9, workspace_id=1, title="t", created_at=now, updated_at=now,
-            session_type=session_type, parent_session_id=parent, extra=fork or SessionExtra(),
+            session_type=session_type, deriver_session_id=parent, extra=fork or SessionExtra(),
         )
 
     child = session("delegated", parent=1)

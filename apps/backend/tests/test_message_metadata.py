@@ -1,6 +1,8 @@
 """角色 metadata 的存储边界与实时/冷重建一致性。"""
 
 import pytest
+from pydantic import ValidationError
+
 from app.assistant_transport.projection.event_projection import plan_event
 from app.assistant_transport.projection.snapshot_rebuild import (
     pair_tool_parts,
@@ -12,7 +14,6 @@ from app.models.message_context.message_metadata.tool_message_metadata import (
     ToolMessageMetadata,
 )
 from app.models.message_context.session_context import SessionContextRecord
-from pydantic import ValidationError
 
 
 @pytest.mark.parametrize(
@@ -37,13 +38,23 @@ from pydantic import ValidationError
             {
                 "completion_id": "response-1",
                 "model": "test",
+                "stop": "end",
                 "finish_reason": "stop",
-                "usage": {"prompt_tokens": 10, "completion_tokens": 2, "total_tokens": 12},
+                "usage": {
+                    "input_tokens": 10,
+                    "output_tokens": 2,
+                    "total_tokens": 12,
+                    "cache_hit_tokens": 4,
+                    "cache_write_tokens": 3,
+                    "cache_miss_tokens": 6,
+                    "reasoning_tokens": None,
+                },
             },
         ),
+        # 厂商原值不受约束，归一值只能是五类之一。
         (
             {"role": "assistant", "content": "answer"},
-            {"finish_reason": "provider_custom"},
+            {"stop": "truncated", "finish_reason": "provider_custom"},
         ),
         (
             {"role": "tool", "tool_call_id": "call-1", "content": "private model result"},
@@ -81,6 +92,9 @@ def test_role_metadata_round_trip_without_polluting_sdk_message(message, metadat
         ("system", {}),
         ("user", {"user_input": {"text": "old wrapper"}}),
         ("tool", {"status": "completed", "status_hint": "obsolete"}),
+        # 用量只收归一后的形状，厂商字段名不进存储；归一的结束原因不收厂商原值。
+        ("assistant", {"usage": {"prompt_tokens": 10, "completion_tokens": 2}}),
+        ("assistant", {"stop": "stop"}),
     ],
 )
 def test_storage_boundary_rejects_role_mismatch_and_obsolete_shapes(role, metadata):

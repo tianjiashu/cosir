@@ -35,8 +35,7 @@ def _model_config() -> ModelConfigRecord:
         api_key="run-key",
         model_name="run-model",
         context_window_k=64,
-        supports_thinking=True,
-        supports_reasoning_effort=True,
+        effort_levels=("low", "high", "max"),
         supports_image=True,
     )
 

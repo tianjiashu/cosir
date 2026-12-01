@@ -3,7 +3,15 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from app.api.schemas.response.SessionObservationResponse import SessionObservationResponse
+
+from app.api.schemas.response.SessionObservationResponse import (
+    ObservedMessageResponse,
+    SessionObservationResponse,
+)
+from app.core.llm_provider.base.model_usage import ModelUsage
+from app.models.message_context.message_metadata.assistant_message_metadata import (
+    AssistantMessageMetadata,
+)
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
 from app.models.message_context.message_metadata.user_message_metadata import UserMessageMetadata
 from app.models.message_context.session_context import SessionContextRecord
@@ -37,7 +45,7 @@ def test_status_history_records_only_applied_transitions(tmp_path) -> None:
     # 来源状态不符：不改状态，也不留历史。
     assert crud.update_status_if_in(run.id, "suspended", ("running",)) is None
     crud.update_status_if_in(run.id, "running", ("suspended",))
-    done = crud.update_status_if_in(run.id, "completed", ("running",), end_reason="stop")
+    done = crud.update_status_if_in(run.id, "completed", ("running",), end_reason="end")
 
     assert done is not None
     history = crud.get(run.id).extra.status_history
@@ -45,7 +53,7 @@ def test_status_history_records_only_applied_transitions(tmp_path) -> None:
         ("running", None),
         ("suspended", None),
         ("running", None),
-        ("completed", "stop"),
+        ("completed", "end"),
     ]
     assert history[-1].at == done.updated_at.isoformat()
 
@@ -55,7 +63,7 @@ def test_service_reads_title_and_run_nodes_from_storage(tmp_path) -> None:
     workspace = WorkspaceCrud().create("observation", str(tmp_path))
     session = SessionCrud().create(workspace.id, "排查登录失败")
     run = RunCrud().create(session.id, RunStatus.RUNNING.value)
-    RunCrud().update_status_if_in(run.id, "completed", ("running",), end_reason="stop")
+    RunCrud().update_status_if_in(run.id, "completed", ("running",), end_reason="end")
 
     response = SessionObservationResponse.from_observation(
         SessionContextService().observe_session(session.id)
@@ -184,3 +192,37 @@ def test_turn_observation_clips_nodes_to_the_turn_window() -> None:
 def test_inherited_turn_has_no_run() -> None:
     rows = [_row(1, 1, 1, {"role": "assistant", "content": "继承"}, run_id=None)]
     assert SessionObservation.build("标题", rows, [], 1).runs == []
+
+
+def test_observed_response_carries_the_normalized_usage_of_its_request() -> None:
+    """观测页按行给出这一次模型请求的归一用量（字段名 ``usage``）；没有用量的行为空。"""
+
+    def observed(metadata: AssistantMessageMetadata) -> dict:
+        record = SessionContextRecord(
+            session_id=7,
+            run_id=1,
+            sequence=1,
+            include_in_context=True,
+            message={"role": "assistant", "content": "结论"},
+            metadata=metadata,
+            created_at=_at(0),
+            updated_at=_at(0),
+            turn=1,
+        )
+        return ObservedMessageResponse.from_record(record, {}).model_dump()
+
+    usage = ModelUsage.of(
+        input_tokens=100, output_tokens=5, cache_hit_tokens=40, cache_write_tokens=25
+    )
+    with_usage = observed(AssistantMessageMetadata(stop="end", finish_reason="stop", usage=usage))
+    assert with_usage["usage"] == {
+        "input_tokens": 100,
+        "output_tokens": 5,
+        "total_tokens": 105,
+        "cache_hit_tokens": 40,
+        "cache_write_tokens": 25,
+        "cache_miss_tokens": 60,
+        "reasoning_tokens": None,
+    }
+    assert "usage_metadata" not in with_usage
+    assert observed(AssistantMessageMetadata(stop="end"))["usage"] is None

@@ -4,6 +4,7 @@ import json
 from datetime import UTC, datetime
 
 import pytest
+
 from app.assistant_transport.projection.snapshot_rebuild import (
     pair_tool_parts,
     rebuild_snapshot,
@@ -425,7 +426,14 @@ def test_reasoning_stays_in_context_observation_but_not_cold_conversation() -> N
         run_id=1,
         sequence=1,
         include_in_context=True,
-        message={"role": "assistant", "content": "结论", "reasoning_content": "推理原文"},
+        message={
+            "role": "assistant",
+            "content": "结论",
+            "replay_state": {
+                "origin": {"protocol": "openai", "connection_id": "deepseek"},
+                "payload": {"reasoning_content": "推理原文"},
+            },
+        },
         created_at=timestamp.isoformat(),
         updated_at=timestamp.isoformat(),
         turn=1,
@@ -443,7 +451,7 @@ def test_reasoning_stays_in_context_observation_but_not_cold_conversation() -> N
     ]
     assert "推理原文" not in json.dumps(state, ensure_ascii=False)
     assert ObservedMessageResponse.from_record(row, {}).reasoning_content == "推理原文"
-    assert row.message["reasoning_content"] == "推理原文"
+    assert row.message["replay_state"]["payload"] == {"reasoning_content": "推理原文"}
 
 
 @pytest.mark.usefixtures("backend_env")

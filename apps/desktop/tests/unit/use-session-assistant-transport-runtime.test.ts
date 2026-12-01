@@ -13,7 +13,7 @@ import {
 import { activity, transportState } from "./transport-fixtures";
 
 const INITIAL_STATE: TransportState = transportState({
-  activity: activity(1, "completed", { endReason: "stop", contextWindowTotal: 128_000 }),
+  activity: activity(1, "completed", { endReason: "end", contextWindowTotal: 128_000 }),
 });
 
 const backend = vi.hoisted(() => ({ available: true }));

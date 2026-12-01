@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import type { ModelConnection } from "@/lib/api/model-connections";
 import { buildModelCatalog } from "@/lib/model/catalog";
+import type { ReasoningEffort } from "@/lib/model/reasoning-effort";
 
-const capabilities = { context_window_k: 128, supports_thinking: true, supports_reasoning_effort: true, supports_image: false };
+const capabilities = { context_window_k: 128, effort_levels: ["low", "high", "max"] as ReasoningEffort[], supports_image: false };
 
 const connection = (connectionId: string, name: string, models: string[]): ModelConnection => ({
   connection_id: connectionId,
   name,
+  protocol: "openai",
   base_url: "https://example.com/v1",
   api_key: "secret",
   models: models.map((modelName) => ({
@@ -34,5 +36,6 @@ describe("model catalog mapping", () => {
     ]);
     expect(models[0]?.label).toBe("Packy · qwen-a");
     expect(byOptionId.get("model-config:local/org/llama")?.modelConfigId).toBe("local/org/llama");
+    expect(models[0]?.effortLevels).toEqual(["low", "high", "max"]);
   });
 });

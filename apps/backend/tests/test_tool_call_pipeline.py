@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.core.llm_provider.message_codec import assistant_message
+from app.core.llm_provider.openai.openai_messages import assistant_message
 from app.core.tool.execute import tool_executor as tool_executor_module
 from app.core.tool.schemas import AwaitMessages, ToolCall, ToolObservation
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
@@ -27,8 +27,8 @@ from app.core.workflow.user_decision import decision_expiry
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
 from app.models.run.run_status import RunTransition
 from app.models.session.session_extra import SessionExtra
+from tests.model_fixtures import sdk_completion
 from tests.runtime_context_stub import install_runtime_singletons, run_batch, runtime_stub
-from tests.sdk_fixtures import sdk_completion
 from tests.tool_executor_fakes import emit_running
 
 # prepare_input 用替身上下文：每步的配置对账另有专门测试。
@@ -76,13 +76,9 @@ def test_streaming_preview_includes_denied_registered_tool(monkeypatch) -> None:
     monkeypatch.setattr(streaming, "emit", events.append)
     parts = streaming.ModelStreamStateMachine(session_id=1, run_id=2, step_id="step-1")
 
-    from openai.types.chat import ParsedFunctionToolCall
-
     parts.tool_call(
         [
-            ParsedFunctionToolCall(
-                id=call_id, type="function", function={"name": name, "arguments": ""}
-            )
+            {"id": call_id, "type": "function", "function": {"name": name, "arguments": ""}}
             for call_id, name in [("visible", "read_file"), ("denied", "write_file")]
         ]
     )

@@ -18,6 +18,7 @@ import {
   nodeTitle,
   runNodes,
 } from "../../components/session-observer/run-nodes";
+import { usage } from "./transport-fixtures";
 const row = (
   sequence: number,
   patch: Partial<ObservedMessage> = {},
@@ -113,8 +114,8 @@ describe("会话观测读取投影", () => {
       row(3, { created_at: at(11) }),
     ];
     const nodes = runNodes([
-      run([[0, "running"], [3, "suspended"], [10, "running"], [20, "completed", "stop"]], {
-        usage: { total_tokens: 46261 },
+      run([[0, "running"], [3, "suspended"], [10, "running"], [20, "completed", "end"]], {
+        usage: usage({ total_tokens: 46261 }),
       }),
     ]);
     const shape = (ascending: boolean) =>
@@ -127,7 +128,7 @@ describe("会话观测读取投影", () => {
       ["由用户开出"],
       ["运行了 3 秒"],
       ["挂起了 7 秒"],
-      ["运行了 10 秒", "stop", "整个运行 46,261 tokens"],
+      ["运行了 10 秒", "正常结束", "整个运行 46,261 tokens"],
     ]);
     const stopped = runNodes([run([[0, "running"], [3600, "cancelled", "user_cancelled"], [3700, "running"]])]);
     expect(stopped.map((node) => nodeTitle(node.change))).toEqual(["运行开始", "已停止", "恢复运行"]);
@@ -194,19 +195,17 @@ describe("会话观测读取投影", () => {
     ).toBe("查看图片 [image_url]");
   });
   it("缓存变化只比较本地记录，缺少明细不当作零命中率", () => {
-    const usage = (hit: number) => ({
-      input_tokens: 100,
-      input_token_details: { cache_read: hit },
-    });
+    const hit = (tokens: number | null) => usage({ input_tokens: 100, cache_hit_tokens: tokens });
     expect([
       ...cacheChanges([
-        row(1, { usage_metadata: usage(90) }),
-        row(2, { inherited: true, usage_metadata: usage(10) }),
+        row(1, { usage: hit(90) }),
+        row(2, { inherited: true, usage: hit(10) }),
         row(3),
-        row(4, { turn: 2, usage_metadata: usage(80) }),
-        row(5, { inherited: true, usage_metadata: usage(10) }),
+        row(4, { turn: 2, usage: hit(null) }),
+        row(5, { turn: 2, usage: hit(80) }),
+        row(6, { inherited: true, usage: hit(10) }),
       ]),
-    ]).toEqual([[4, -10]]);
+    ]).toEqual([[5, -10]]);
   });
   it("查询边界拒绝会被 JS 舍入的 ID", () => {
     expect(parseId("9007199254740993")).toBeUndefined();

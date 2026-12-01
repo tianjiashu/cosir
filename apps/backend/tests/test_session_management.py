@@ -48,7 +48,7 @@ def _session(session_id: int = 7, deriver: int = 1) -> SessionRecord:
         created_at=_START,
         updated_at=_START,
         session_type=SessionType.DELEGATED,
-        parent_session_id=deriver,
+        deriver_session_id=deriver,
         current_run_id=3,
     )
 
@@ -302,12 +302,19 @@ class _SessionCrud:
     def get(self, session_id: int) -> SessionRecord:
         return self.sessions[session_id]
 
-    def list_by_parent_session(self, session_id: int) -> list[SessionRecord]:
+    def list_by_deriver(self, session_id: int) -> list[SessionRecord]:
         return [
             s
             for s in self.sessions.values()
-            if s.session_type == SessionType.DELEGATED and s.parent_session_id == session_id
+            if s.session_type == SessionType.DELEGATED and s.deriver_session_id == session_id
         ]
+
+    def list_by_derivers(self, parent_ids: list[int], _db=None) -> dict[int, list[SessionRecord]]:
+        return {parent_id: self.list_by_deriver(parent_id) for parent_id in parent_ids}
+
+    # 派生树的读法只在 CRUD 写一份：替身复用真实实现，只替换单条与逐层查询。
+    list_derivation_tree = SessionCrud.list_derivation_tree
+    list_deriver_chain = SessionCrud.list_deriver_chain
 
     def list_by_workspace(self, workspace_id: int) -> list[SessionRecord]:
         return [
@@ -337,7 +344,7 @@ def _context_copy(session_id: int, *, source: int) -> SessionRecord:
         created_at=_START,
         updated_at=_START,
         session_type=SessionType.DELEGATED,
-        parent_session_id=source,
+        deriver_session_id=source,
         extra=SessionExtra(
             deriving_call_id="call-copy",
             fork=SessionFork(

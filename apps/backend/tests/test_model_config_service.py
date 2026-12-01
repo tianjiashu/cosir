@@ -57,7 +57,7 @@ def _run_for(model_config_id: str) -> int:
 def test_connection_and_models_are_written_in_file_order_and_duplicates_conflict() -> None:
     service = get_model_config_service()
     connection = service.create_connection(
-        name="Packy Code",
+        protocol="openai", name="Packy Code",
         base_url="https://api.example.com/v1",
         api_key="secret-key",
         models=[_entry("qwen-a", 128), _entry("qwen-b", 64, supports_image=True)],
@@ -67,7 +67,7 @@ def test_connection_and_models_are_written_in_file_order_and_duplicates_conflict
     with pytest.raises(FileExistsError, match="qwen-a"):
         service.add_models(connection.id, [_entry("qwen-d"), _entry("qwen-a")])
     with pytest.raises(FileExistsError):
-        service.create_connection(name="Packy Code", base_url="u", api_key="k", models=[])
+        service.create_connection(protocol="openai", name="Packy Code", base_url="u", api_key="k", models=[])
 
     assert connection.id == "packy-code"
     assert [config.id for config in service.list_configs()] == [
@@ -86,7 +86,7 @@ def test_connection_and_models_are_written_in_file_order_and_duplicates_conflict
 def test_key_lives_once_on_the_connection_and_renaming_keeps_ids() -> None:
     service = get_model_config_service()
     connection = service.create_connection(
-        name="Packy", base_url="u", api_key="old", models=[_entry("a"), _entry("b")]
+        protocol="openai", name="Packy", base_url="u", api_key="old", models=[_entry("a"), _entry("b")]
     )
 
     service.update_connection(connection.id, api_key="new", name="Renamed")
@@ -99,7 +99,7 @@ def test_key_lives_once_on_the_connection_and_renaming_keeps_ids() -> None:
 def test_update_and_delete_model_by_name_with_slashes() -> None:
     service = get_model_config_service()
     connection = service.create_connection(
-        name="Router", base_url="u", api_key="k", models=[_entry("deepseek-ai/V3")]
+        protocol="openai", name="Router", base_url="u", api_key="k", models=[_entry("deepseek-ai/V3")]
     )
 
     updated = service.update_model(connection.id, "deepseek-ai/V3", supports_image=True)
@@ -122,6 +122,7 @@ def test_hand_edited_file_takes_effect_on_the_next_read() -> None:
                     {
                         "id": "local",
                         "name": "Local",
+                        "protocol": "openai",
                         "base_url": "http://127.0.0.1/v1",
                         "api_key": "k",
                         "models": [{"model_name": "llama", "context_window_k": 32}],
@@ -134,7 +135,7 @@ def test_hand_edited_file_takes_effect_on_the_next_read() -> None:
 
     config = service.get_config("local/llama")
 
-    assert (config.model.context_window_k, config.model.supports_thinking) == (32, False)
+    assert (config.model.context_window_k, config.model.supports_image) == (32, False)
     assert service.available_ids() == {"local/llama"}
 
 
@@ -142,7 +143,7 @@ def test_broken_file_is_reported_with_location_and_never_overwritten() -> None:
     service = get_model_config_service()
     service.path.parent.mkdir(parents=True, exist_ok=True)
     broken = (
-        '{"connections": [{"id": "x", "name": "X", "base_url": "u", "api_key": "k",'
+        '{"connections": [{"id": "x", "name": "X", "protocol": "openai", "base_url": "u", "api_key": "k",'
         ' "models": [{"model_name": "m", "context_window_k": 0}]}]}'
     )
     service.path.write_text(broken, encoding="utf-8")
@@ -150,7 +151,7 @@ def test_broken_file_is_reported_with_location_and_never_overwritten() -> None:
     with pytest.raises(ValueError, match=r"connections\[0\]\.models\[0\]\.context_window_k"):
         service.read()
     with pytest.raises(ValueError):
-        service.create_connection(name="Y", base_url="u", api_key="k", models=[_entry("m")])
+        service.create_connection(protocol="openai", name="Y", base_url="u", api_key="k", models=[_entry("m")])
     with pytest.raises(UserInputRejectedError) as rejected:
         service.check_launch_config("x/m", None)
 
@@ -193,7 +194,7 @@ def test_http_routes_return_written_connections_and_map_errors() -> None:
 
     created = client.post(
         root,
-        json={"name": "packy", "base_url": "https://x.test/v1/", "api_key": "k", "models": [model]},
+        json={"name": "packy", "protocol": "openai", "base_url": "https://x.test/v1/", "api_key": "k", "models": [model]},
     )
     assert created.status_code == 200
     body = created.json()

@@ -11,7 +11,7 @@ import { API_ORIGIN, REAL_BACKEND_ORIGIN, REAL_BACKEND_PORT } from "./e2e-env";
 
 /**
  * 对话链路的真实集成夹具：用生产入口（`python -m app`，完整 lifespan、actor、ReAct、SQLite、工具注册表）拉起后端，
- * 数据根在系统临时目录（`CODING_AGENT_DATA_DIR`），不碰用户数据；模型是本进程里的 OpenAI 兼容接口
+ * 数据根在系统临时目录（`CODING_AGENT_DATA_DIR`），不碰用户数据；模型是本进程里的 OpenAI 协议接口
  * （`ScriptedModel`），后端经 OpenAI SDK 真实走 HTTP 调它。页面照常连 Vite，`route` 把发往内存测试服务的请求
  * 全部改写到这里并带上本机身份，对应生产里宿主网络钩子的注入。
  *
@@ -47,7 +47,7 @@ const TERMINAL_WORKER = path.resolve(process.cwd(), "../../target/debug", proces
 /** 会话观测接口给出的一个 Run（`ObservedRunResponse`）。 */
 export type ObservedRunFact = { status: string; opened_by: string; end_reason: string | null; changes: { status: string; previous_status: string | null }[] };
 
-/** 后端的 OpenAI 兼容模型：流式请求按脚本回正文或一次工具调用，非流式（会话标题支线）回固定 JSON。 */
+/** 后端的 OpenAI 协议模型：流式请求按脚本回正文或一次工具调用，非流式（会话标题支线）回固定 JSON。 */
 class ScriptedModel {
   private server: Server | undefined;
   private calls = 0;
@@ -143,7 +143,7 @@ export class RealConversationBackend {
   }
 
   /**
-   * `supportsReasoningEffort` 是模型声明的能力；主 Agent 默认要求推理强度，声明为假时可复现它的失败路径。
+   * `supportsImage` 声明模型能看图：工具产出的图片才会进模型请求（否则由 observe 换成一句说明）。
    * `childAgents` 写进系统级 `.cosir/agents/<agent_id>.json`（子 Agent 配置，可被 `delegate_task` 委派）。
    * `env` 追加给后端进程（如 `AGENT_MAX_DERIVATION_DEPTH`、`MAIN_AGENT_MAX_STEPS`）；`logLevel` 默认 warning，
    * 断言调度日志（`session_auto_run_held` 等）时设 info。本仓构建过 Terminal Worker（`target/debug/terminal-worker`）
@@ -151,7 +151,7 @@ export class RealConversationBackend {
    */
   async start(
     script: ModelScript,
-    { supportsReasoningEffort = true, childAgents = [] as ChildAgent[], env = {} as Record<string, string>, logLevel = "warning" } = {},
+    { supportsImage = false, childAgents = [] as ChildAgent[], env = {} as Record<string, string>, logLevel = "warning" } = {},
   ): Promise<void> {
     this.model = new ScriptedModel(script);
     const baseUrl = await this.model.start();
@@ -159,7 +159,7 @@ export class RealConversationBackend {
     this.dataDir = dataDir;
     mkdirSync(path.join(dataDir, ".cosir", "config"), { recursive: true });
     writeFileSync(path.join(dataDir, ".cosir", "config", "models.json"), JSON.stringify({
-      connections: [{ id: "scripted", name: "脚本模型", base_url: baseUrl, api_key: "test-key", models: [{ model_name: "scripted-model", context_window_k: 128, supports_reasoning_effort: supportsReasoningEffort }] }],
+      connections: [{ id: "scripted", name: "脚本模型", protocol: "openai", base_url: baseUrl, api_key: "test-key", models: [{ model_name: "scripted-model", context_window_k: 128, effort_levels: ["low", "high", "max"], supports_image: supportsImage }] }],
     }));
     this.workspaceRoot = path.join(dataDir, "workspace");
     mkdirSync(this.workspaceRoot);

@@ -12,8 +12,9 @@ test.beforeEach(async ({ request }) => {
 const workbenchOf = (page: Page) => page.getByRole("complementary", { name: "工作台" });
 
 /**
- * 进某个子 Agent 的子会话视图（对齐 Claude Code：看板上子 Agent 与后台命令同列，点行进入它的过程）。看板在工作台的
- * 「后台任务」标签里，还没打开时从会话侧栏卡的「在工作台查看」进去；正看着别的子会话时先返回列表。
+ * 进某个子 Agent 的子会话视图（对齐 Claude Code：看板上子 Agent 与后台命令同列，点行进入它的过程）。它自己在跑时
+ * 是侧栏卡上的一行，点它直接进子会话视图；已结束的收在「N 已结束」里，点它进工作台列表再点那一行。正看着别的
+ * 子会话时先返回列表。
  */
 async function openChild(page: Page, name: string) {
   const workbench = workbenchOf(page);
@@ -22,7 +23,13 @@ async function openChild(page: Page, name: string) {
   if (!await workbench.locator('[data-slot="background-tasks-board"]').isVisible()) {
     const card = page.getByRole("region", { name: "后台任务" });
     if (!await card.isVisible()) await page.getByRole("button", { name: /会话侧栏/ }).first().click();
-    await card.getByRole("button", { name: "在工作台查看" }).click();
+    const leaf = card.locator('[data-background-task][data-kind="session"]').filter({ hasText: name });
+    if (await leaf.isVisible()) {
+      await leaf.getByRole("button", { name }).click();
+      await expect(workbench.locator('[data-slot="board-child-header"]')).toContainText(name);
+      return workbench;
+    }
+    await card.getByRole("button", { name: /已结束/ }).click();
   }
   const row = workbench.locator('[data-background-task][data-kind="session"]').filter({ hasText: name });
   await row.getByRole("button", { name }).click();

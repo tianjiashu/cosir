@@ -9,6 +9,7 @@
 from collections.abc import Callable
 from typing import Any
 
+from app.models.enums.model_protocol import ModelProtocol
 from app.models.model_config_file import ModelConnectionEntry, ModelEntry
 from app.models.model_config_record import ModelConfigRecord
 from app.service.model_config.model_config_service import ModelConfigService
@@ -26,18 +27,21 @@ def model_config_record(
     name: str = "test",
     base_url: str = "http://127.0.0.1",
     api_key: str = "test",
+    protocol: ModelProtocol = "openai",
     **model: Any,
 ) -> ModelConfigRecord:
     """在内存里构造一个模型（不写文件）；``model`` 是 ``ModelEntry`` 的字段。"""
 
     return ModelConfigRecord(
-        ModelConnectionEntry(id=connection_id, name=name, base_url=base_url, api_key=api_key),
+        ModelConnectionEntry(
+            id=connection_id, name=name, protocol=protocol, base_url=base_url, api_key=api_key
+        ),
         ModelEntry(**model),
     )
 
 
 def create_model_config(
-    *, name: str, base_url: str, api_key: str, **model: Any
+    *, name: str, base_url: str, api_key: str, protocol: ModelProtocol = "openai", **model: Any
 ) -> ModelConfigRecord:
     """经真实服务建一个只挂一个模型的连接，返回这个模型（含所属连接）。"""
 
@@ -45,6 +49,10 @@ def create_model_config(
 
     service = get_model_config_service()
     connection = service.create_connection(
-        name=name, base_url=base_url, api_key=api_key, models=[ModelEntry(**model)]
+        name=name,
+        protocol=protocol,
+        base_url=base_url,
+        api_key=api_key,
+        models=[ModelEntry(**model)],
     )
     return ModelConfigRecord(connection, connection.models[0])

@@ -11,9 +11,12 @@ from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+from PIL import Image
+from pydantic import BaseModel, ConfigDict
+
 import app.core.context.vision_input as vision_input
 import app.core.workflow.node_helper.tool_observation_projection as projection
-import pytest
 from app.core.tool.execute.tool_access_gate import ToolAccessGate
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.results.tool_success import tool_success
@@ -23,8 +26,6 @@ from app.core.tool.tool_registry import ToolRegistry
 from app.core.workflow.execution_state.tool_batch import ToolBatch
 from app.core.workflow.message_queue.session_message import MODEL_INPUT_BODIES, ToolImageBody
 from app.service.attachment.attachment_service import AttachmentService
-from PIL import Image
-from pydantic import BaseModel, ConfigDict
 
 
 def _png(color: tuple[int, int, int] = (200, 30, 30)) -> bytes:
@@ -132,3 +133,33 @@ def test_tool_batch_keeps_images_through_persistence() -> None:
         ToolBatch(observations=[observation]).model_dump_json()
     )
     assert restored.observations[0].images == ("one.png",)
+
+
+def test_images_beyond_one_request_are_withheld_across_the_batch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """上限按整批算：单个工具看不到同批其他调用带的图，所以由 observe 统一扣下超出的。"""
+
+    service = _service(tmp_path)
+    saved = [service.save_image(7, _png((index, 0, 0)), f"{index}.png") for index in range(3)]
+    monkeypatch.setattr(projection, "AttachmentService", lambda: service)
+    monkeypatch.setattr(projection, "_message_context", lambda: SimpleNamespace(workspace_id=7))
+    monkeypatch.setattr(
+        projection.Constant.Attachment,
+        "REQUEST_TOTAL_MAX_BYTES",
+        saved[0].descriptor.byte_size + saved[1].descriptor.byte_size,
+    )
+    first = tool_success("read_file", "image a", images=[saved[0].path])
+    second = tool_success("browser_screenshot", "page", images=[saved[1].path, saved[2].path])
+    failed = tool_error("read_file", "boom", "call-3")
+    batch = ToolBatch(observations=[first, second, failed])
+
+    projection.withhold_excess_images(batch)
+
+    assert first.images == (saved[0].path,) and first.content == "image a"
+    assert second.images == (saved[1].path,)
+    assert second.content.startswith("page\n[1 image(s) returned by this tool are not shown")
+
+    monkeypatch.setattr(projection.Constant.Attachment, "MAX_IMAGES_PER_REQUEST", 1)
+    projection.withhold_excess_images(batch)
+    assert first.images == (saved[0].path,) and second.images == ()

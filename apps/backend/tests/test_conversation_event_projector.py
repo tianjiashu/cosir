@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+
 from app.assistant_transport.projection.event_projection import plan_event
 from app.assistant_transport.projection.user_input_projection import build_presentation_parts
 from app.assistant_transport.service.conversation_event_projector import (
@@ -49,6 +50,9 @@ class InMemorySnapshotService:
     def get_state(self, session_id: int) -> ConversationStateSnapshot:
         state = self.states.setdefault(session_id, empty_snapshot())
         return copy.deepcopy(state)
+
+    def refresh_ancestor_boards(self, _session_id: int) -> None:
+        """单测只投影一个 Session，没有上级看板。"""
 
     def apply_planned(self, event: object) -> TransportFrame:
         """按生产口径投影一条事件：由事件自带 ``plan`` 产出 mutation 后落回进程内状态。"""

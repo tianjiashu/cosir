@@ -12,6 +12,8 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
+
 from app.assistant_transport.projection.event_projection import plan_event
 from app.assistant_transport.service.conversation_event_projector import (
     ConversationEventProjector,
@@ -47,7 +49,6 @@ from app.tools.terminal_runtime.command.execution_result import ExecutionResult
 from app.tools.tool_handler.terminal import execute_terminal as execute_terminal_module
 from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
 from app.tools.tool_handler.terminal.live_output_channel import LiveOutputChannel
-from pydantic import ValidationError
 from tests.runtime_context_stub import admitting, run_batch, runtime_stub
 from tests.tool_output_support import truncated_artifact_path
 from tests.transport_fixtures import consumed
@@ -668,6 +669,9 @@ class _MemorySnapshotOwner:
 
     def get_state(self, _session_id: int) -> ConversationStateSnapshot:
         return copy.deepcopy(self.state)
+
+    def refresh_ancestor_boards(self, _session_id: int) -> None:
+        """单测只投影一个 Session，没有上级看板。"""
 
     def apply_planned(self, event: Any) -> TransportFrame:
         mutations = tuple(plan_event(event, copy.deepcopy(self.state), {}))

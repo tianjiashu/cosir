@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 
 import pytest
+from sqlalchemy import inspect, update
+
 from app.assistant_transport.projection.snapshot_rebuild import (
     pair_tool_parts,
 )
@@ -36,7 +38,6 @@ from app.session_runtime.session_runtime_space_registry import session_runtime_s
 from app.storage.engine_cache import create_sqlite_engine
 from app.storage.model.session_context_model import SessionContextModel
 from app.storage.store_engines import APP_MODELS, initialize_app_schema
-from sqlalchemy import inspect, update
 
 
 # 本组测试使用独立 canonical_store；只需呈现目录，不再创建第二套存储环境。
@@ -51,6 +52,7 @@ _USAGE = {
     "output_tokens": 5,
     "total_tokens": 15,
     "cache_hit_tokens": 2,
+    "cache_write_tokens": 4,
     "cache_miss_tokens": 8,
     "reasoning_tokens": 1,
 }

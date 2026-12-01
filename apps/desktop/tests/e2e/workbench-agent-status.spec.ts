@@ -114,21 +114,20 @@ async function open(page: Page, id: number) {
     useWorkbenchStore.getState().openBackgroundTasks(7, { ownerSessionId: 100, focus: { sessionId, title: `Agent${sessionId}` } });
   }, id);
 }
-const status = (page: Page) => page.getByLabel("工作台", { exact: true }).locator('[data-slot="child-session-status"]');
+/** 头部的停止只在子会话自己的 Run 在跑（含挂起）时出现：用它观察状态推送有没有跟上。 */
+const stop = (page: Page) => page.getByLabel("工作台", { exact: true }).locator('[data-slot="board-child-header"]').getByRole("button", { name: "停止子 Agent" });
 
 test("子会话视图跟随状态推送，收起再展开仍是最新，返回列表不取消 Run", async ({ page, agent }) => {
   await open(page, 501);
-  await expect(status(page)).toHaveText("运行中");
+  await expect(stop(page)).toBeVisible();
   agent.push(501, snapshot(1, "failed"));
-  await expect(status(page)).toHaveText("运行失败");
+  await expect(stop(page)).toHaveCount(0);
   await page.getByRole("button", { name: "收起工作台", exact: true }).click();
   agent.push(501, snapshot(3, "running"));
   await page.getByRole("button", { name: /工作台，1 个标签，点击打开/ }).click();
-  await expect(status(page)).toHaveText("运行中");
-  // 头部带这个 Run 冻结的模型（目录里查不到按已删除显示）。
-  await expect(page.getByLabel("工作台", { exact: true }).getByText(/^模型 /)).toBeVisible();
+  await expect(stop(page)).toBeVisible();
   await page.getByRole("button", { name: "返回后台任务", exact: true }).click();
-  await expect(status(page)).toHaveCount(0);
+  await expect(page.getByLabel("工作台", { exact: true }).locator('[data-slot="board-child-header"]')).toHaveCount(0);
   expect(agent.states.get(501)?.activity?.status).toBe("running");
 });
 
@@ -136,40 +135,42 @@ test("挂起继续订阅，SSE 状态变化刷新头部，后续新 Run 经同�
   agent.push(501, snapshot(1, "suspended", "等待确认内容"));
   await open(page, 501);
   await expect.poll(() => agent.attaches.get(501)).toBe(1);
-  await expect(status(page)).toHaveText("等待结果");
+  await expect(stop(page)).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("agent-waiting.png") });
   agent.push(501, snapshot(1, "running", "正在继续执行"));
-  await expect(status(page)).toHaveText("运行中");
   await expect(page.getByText("正在继续执行", { exact: true })).toBeVisible();
   agent.push(501, snapshot(1, "completed", "第一轮完成"));
-  await expect(status(page)).toHaveText("已完成");
+  await expect(stop(page)).toHaveCount(0);
   await expect(page.getByText("第一轮完成", { exact: true })).toBeVisible();
   agent.push(501, snapshot(4, "running", "新轮次内容"));
   await expect(page.getByText("新轮次内容", { exact: true })).toBeVisible();
+  await expect(stop(page)).toBeVisible();
   expect(agent.attaches.get(501)).toBe(1);
 });
 
 test("已停止的子 Session 也常驻订阅，恢复经同一订阅到达", async ({ page, agent }) => {
   agent.push(501, snapshot(1, "cancelled", "已停止的内容"));
   await open(page, 501);
-  await expect(status(page)).toHaveText("已停止");
   await expect(page.getByText("已停止的内容", { exact: true })).toBeVisible();
+  await expect(stop(page)).toHaveCount(0);
   await expect.poll(() => agent.attaches.get(501)).toBe(1);
   agent.push(501, snapshot(1, "running", "恢复后的内容"));
   await expect(page.getByText("恢复后的内容", { exact: true })).toBeVisible();
   expect(agent.attaches.get(501)).toBe(1);
 });
 
-test("状态推送断开时头部保留上次状态并标为未同步，重连后恢复", async ({ page, agent }) => {
+test("状态推送断开时头部保留上次的状态，重连后恢复", async ({ page, agent }) => {
   await open(page, 501);
-  await expect(status(page)).toHaveText("运行中");
+  await expect(stop(page)).toBeVisible();
   agent.refuseStatus = true;
   for (const response of agent.statusConnections) response.end();
-  await expect(status(page)).toHaveText("状态未同步，上次为运行中");
+  // 断开期间保留上次值（运行中，停止仍在）。
+  await page.waitForTimeout(500);
+  await expect(stop(page)).toBeVisible();
   agent.states.set(501, snapshot(1, "completed"));
   agent.refuseStatus = false;
   // 重连后的整表帧带回断开期间的变化。
-  await expect(status(page)).toHaveText("已完成", { timeout: 10_000 });
+  await expect(stop(page)).toHaveCount(0, { timeout: 10_000 });
 });
 
 test("意外 EOF 与主对话同一套有限重连，首帧原地对齐，手动重试恢复完整预算", async ({ page, agent }) => {

@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app.api.schemas.response.SessionResponse import SessionResponse
 from app.core.workflow.message_queue.message_bodies.run_launch import RunLaunch
 from app.models.session.session_extra import SessionExtra, SessionFork, SessionStart
-from app.models.session.session_kind import FORK_SESSION_TYPES, SessionType
+from app.models.session.session_kind import FORK_SESSION_TYPES, SESSION_KINDS, SessionType
 from app.models.session.session_record import SessionRecord
 from app.storage.crud.session_crud import SessionCrud
 from app.storage.crud.workspace_crud import WorkspaceCrud
@@ -21,7 +21,10 @@ from tests.session_extra_fixtures import fork_extra
 def test_session_kind_and_typed_extra_round_trip(kind, tmp_path):
     workspace = WorkspaceCrud().create("types", str(tmp_path))
     extra = fork_extra(123, tree_parent=123) if kind in FORK_SESSION_TYPES else SessionExtra()
-    session = SessionCrud().create(workspace.id, "session", session_type=kind, extra=extra)
+    deriver = SessionCrud().create(workspace.id, "deriver") if SESSION_KINDS[kind].derived else None
+    session = SessionCrud().create(
+        workspace.id, "session", session_type=kind, extra=extra, deriver_session_id=deriver.id if deriver else None
+    )
     loaded = SessionCrud().get(session.id)
     assert loaded.session_type is kind and isinstance(loaded.extra, SessionExtra)
     assert loaded.extra == extra
@@ -33,7 +36,7 @@ def test_session_kind_and_typed_extra_round_trip(kind, tmp_path):
     response = SessionResponse.from_record(loaded).model_dump(mode="json")
     assert response["session_type"] == kind.value
     if extra.fork is not None:
-        assert response["tree_parent_session_id"] == 123
+        assert response["sidebar_parent_session_id"] == 123
         assert RunLaunch.from_fork(loaded) is None  # absent model does not prevent history fork
         assert loaded.extra.fork.initial_launch.reasoning_effort == "low"
 
@@ -48,7 +51,7 @@ def test_session_kind_and_typed_extra_round_trip(kind, tmp_path):
             SessionExtra(started_by=SessionStart(session_id=1, tool_call_id="call-1", source_title="主会话")),
         ),
         # 侧栏树的上一级只给侧栏会话：委派在所有权子树里，不进侧栏。
-        (SessionType.DELEGATED, SessionExtra(tree_parent_session_id=1)),
+        (SessionType.DELEGATED, SessionExtra(sidebar_parent_session_id=1)),
         (SessionType.USER, SessionExtra(deriving_call_id="call-1")),
     ],
 )
@@ -80,9 +83,9 @@ def test_reparent_changes_only_tree_relationship(tmp_path):
         workspace.id, "child", session_type=SessionType.USER_FORK, extra=fork_extra(123, tree_parent=123)
     )
     with main_db_factory().begin() as db:
-        assert crud.reparent_tree_children(workspace.id, frozenset({123}), None, db) == 1
+        assert crud.reparent_sidebar_children(workspace.id, frozenset({123}), None, db) == 1
     after = crud.get(child.id)
-    assert after.extra.tree_parent_session_id is None
+    assert after.extra.sidebar_parent_session_id is None
     # 分叉来源只是树关系与复制来源，不是派生方。
-    assert after.extra.fork.source_session_id == 123 and after.deriver_id() is None
+    assert after.extra.fork.source_session_id == 123 and after.deriver_session_id is None
     assert after.extra.fork.initial_launch == child.extra.fork.initial_launch

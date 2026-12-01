@@ -9,7 +9,7 @@ function session(sessionId: number, title: string, options: Partial<WorkspaceSes
     workspace_id: 1,
     title,
     session_type: "user",
-    tree_parent_session_id: null,
+    sidebar_parent_session_id: null,
     unstarted: false,
     created_at: `2026-01-0${sessionId}T00:00:00.000Z`,
     updated_at: `2026-01-0${sessionId}T00:00:00.000Z`,
@@ -20,7 +20,7 @@ function session(sessionId: number, title: string, options: Partial<WorkspaceSes
 function fork(sessionId: number, sourceSessionId: number, title = `Fork ${sessionId}`): WorkspaceSession {
   return session(sessionId, title, {
     session_type: "user_fork",
-    tree_parent_session_id: sourceSessionId,
+    sidebar_parent_session_id: sourceSessionId,
   });
 }
 

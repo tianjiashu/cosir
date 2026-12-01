@@ -1,4 +1,4 @@
-"""所有工具统一 strict，且模型输入仍能走到原有执行与等待边界。"""
+"""工具 schema 的统一形状、strict 声明与它的总量上限；模型输入仍能走到原有执行与等待边界。"""
 
 import json
 import re
@@ -9,12 +9,54 @@ from jsonschema import Draft202012Validator, ValidationError
 from pydantic import BaseModel, Field
 
 from app.config.configuration import get_tool_registry
-from app.core.tool.schemas.model_tool_schema import strict_parameters_schema
+from app.core.tool.schemas.model_tool_schema import (
+    closed_parameters_schema,
+    strict_parameters_schema,
+)
 from app.core.tool.validation.arguments import validate_tool_arguments
 from app.models.session.session_tool_surface import SessionToolSurface
 from app.session_runtime.session_runtime_space import SessionRuntimeSpace
 from app.tools.tool_models import TerminalWriteArgs
 from app.tools.tool_models.read_file_args import ReadFileArgs
+
+# strict 是 OpenAI 与 Anthropic 共用的一份 schema，上限取 Anthropic 的（OpenAI 没有这些上限）。
+# 来源：Anthropic「Schema complexity limits」，并经实测核对（docs/plan/anthropic-native-sdk.md）。
+STRICT_TOOL_LIMIT = 20
+STRICT_UNION_PARAMETER_LIMIT = 16
+STRICT_UNSUPPORTED_KEYWORDS = {
+    "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf",
+    "minLength", "maxLength", "maxItems", "uniqueItems",
+}  # fmt: skip
+# 开 strict 的工具：参数有结构（嵌套对象、数组、枚举）、写错代价高。改这张表前先核对上面的上限，
+# 并用真实模型跑一次（语法体积的上限本地算不出来）。
+STRICT_TOOLS = {"execute_terminal", "ask_user", "present_deliverables", "offer_next_step", "delegate_task"}
+
+
+def _union_parameters(schema) -> int:
+    """用了 ``anyOf`` 或类型数组的参数个数（Anthropic 的计数口径）。"""
+    if isinstance(schema, dict):
+        own = int(isinstance(schema.get("type"), list) or "anyOf" in schema)
+        return own + sum(_union_parameters(value) for value in schema.values())
+    if isinstance(schema, list):
+        return sum(_union_parameters(value) for value in schema)
+    return 0
+
+
+def _keywords(schema) -> set[str]:
+    """schema 各节点上出现的关键字；``properties`` / ``$defs`` 的键是字段名与定义名，不算关键字。"""
+    found: set[str] = set()
+    if isinstance(schema, dict):
+        for key, value in schema.items():
+            found.add(key)
+            if key in ("properties", "$defs") and isinstance(value, dict):
+                for child in value.values():
+                    found |= _keywords(child)
+            else:
+                found |= _keywords(value)
+    elif isinstance(schema, list):
+        for value in schema:
+            found |= _keywords(value)
+    return found
 
 
 def _assert_strict_schema(schema):
@@ -102,14 +144,15 @@ def test_registered_tool_prompts_are_english_and_documented():
 
 
 @pytest.mark.usefixtures("backend_env")
-def test_registered_tools_are_strict_and_survive_session_json_snapshot():
+def test_registered_tools_share_one_closed_shape_and_survive_session_json_snapshot():
+    """开不开 strict 都是同一种形状（封闭对象、全量 required）：有本地默认值的字段模型也得显式填。"""
     definitions = get_tool_registry().get_all_definitions()
     assert {"tool_search", "ask_user", "terminal_write", "execute_terminal"} <= {
         tool.name for tool in definitions
     }
     for tool in definitions:
         function = tool.to_model_tool_definition()
-        assert function["strict"] is True, tool.name
+        assert function["strict"] is tool.strict, tool.name
         assert json.loads(json.dumps(function)) == function
         Draft202012Validator.check_schema(function["parameters"])
         _assert_strict_schema(function["parameters"])
@@ -183,6 +226,60 @@ def test_terminal_write_prefills_one_command_line(command):
     assert result.arguments == raw
 
 
+@pytest.mark.usefixtures("backend_env")
+def test_strict_tools_fit_what_both_vendors_accept():
+    """strict 的那几个工具合起来不超过 Anthropic 的总量上限，schema 里没有它不接受的约束。
+
+    潜在缺陷：给新工具顺手开 strict，或给 strict 工具加一个可空参数，本地一切正常，
+    换到 Claude 模型时整个请求 400、所有工具一起不可用。
+    """
+    definitions = get_tool_registry().get_all_definitions()
+    strict = [tool for tool in definitions if tool.strict]
+    assert {tool.name for tool in strict} == STRICT_TOOLS
+    assert len(strict) <= STRICT_TOOL_LIMIT
+    # 延迟工具同样占 strict 名额，而且它们的可空参数最多。
+    assert not [tool.name for tool in strict if tool.deferred]
+    schemas = {tool.name: tool.to_model_tool_definition()["parameters"] for tool in strict}
+    unions = {name: _union_parameters(schema) for name, schema in schemas.items()}
+    assert sum(unions.values()) <= STRICT_UNION_PARAMETER_LIMIT, unions
+    for name, schema in schemas.items():
+        assert not _keywords(schema) & STRICT_UNSUPPORTED_KEYWORDS, name
+        assert all(n in (0, 1) for n in _min_items(schema)), name
+
+
+def _min_items(schema) -> list[int]:
+    if isinstance(schema, dict):
+        own = [schema["minItems"]] if isinstance(schema.get("minItems"), int) else []
+        return own + [n for value in schema.values() for n in _min_items(value)]
+    if isinstance(schema, list):
+        return [n for value in schema for n in _min_items(value)]
+    return []
+
+
+def test_strict_export_moves_unsupported_constraints_into_the_description():
+    class Args(BaseModel):
+        limit: int = Field(default=10, ge=1, le=200, description="Max rows.")
+        tags: list[str] = Field(min_length=2, max_length=5, description="Labels.")
+        name: str | None = Field(default=None, max_length=8, description="Optional name.")
+
+    strict = strict_parameters_schema(Args)
+    closed = closed_parameters_schema(Args)
+
+    # 不开 strict：约束原样保留；开了：从节点上拿掉、写进描述，其余形状完全一样。
+    assert closed["properties"]["limit"]["minimum"] == 1
+    assert strict["properties"]["limit"] == {
+        "type": "integer",
+        "default": 10,
+        "description": "Max rows. (minimum: 1, maximum: 200)",
+    }
+    assert strict["properties"]["tags"]["description"] == "Labels. (maxItems: 5, minItems: 2)"
+    assert not _keywords(strict) & STRICT_UNSUPPORTED_KEYWORDS
+    assert "(maxLength: 8)" in json.dumps(strict["properties"]["name"])
+    assert set(strict["required"]) == set(closed["required"]) == {"limit", "tags", "name"}
+    # 本地校验仍按参数模型裁决，不受导出形状影响。
+    assert not validate_tool_arguments({"limit": 0, "tags": ["a", "b"], "name": None}, strict, Args).ok
+
+
 @pytest.mark.parametrize("strict", [None, False, True])
 def test_session_schema_boundary_rejects_old_snapshot_without_rewriting_it(strict):
     space = object.__new__(SessionRuntimeSpace)
@@ -191,7 +288,7 @@ def test_session_schema_boundary_rejects_old_snapshot_without_rewriting_it(stric
         function["strict"] = strict
     original = json.loads(json.dumps(function))
     space.current_task = SimpleNamespace(tool_surface=SessionToolSurface(schemas=[function]))
-    if strict is True:
+    if strict is not None:
         assert space.session_tool_schemas == (original,)
         assert space.session_tool_schemas[0] is not function
     else:

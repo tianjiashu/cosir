@@ -30,36 +30,19 @@ _SESSION_ID = 41
 def delivered(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str | None, str, dict[str, Any]]]:
     calls: list[tuple[str | None, str, dict[str, Any]]] = []
 
-    def deliver(session_id, tool_call_id, conclusion, *, starts_run=True) -> bool:
+    def deliver(session_id, tool_call_id, conclusion) -> bool:
+        # 单停的回执与正常结论走同一个入口，取消的多带一项 ``cancel_hint``。
+        cancel = {} if conclusion.cancel_hint is None else {"cancel_hint": conclusion.cancel_hint}
         calls.append(
             (
                 tool_call_id,
                 "execute_terminal",
-                {**conclusion.result, "card": conclusion.display_data},
-            )
-        )
-        return True
-
-    def report_cancelled(session_id, tool_call_id, conclusion) -> bool:
-        calls.append(
-            (
-                tool_call_id,
-                "execute_terminal",
-                {
-                    **conclusion.result,
-                    "cancel_hint": conclusion.cancel_hint,
-                    "card": conclusion.display_data,
-                },
+                {**conclusion.result, **cancel, "card": conclusion.display_data},
             )
         )
         return True
 
     monkeypatch.setattr(CommandResultRegistry, "_enqueue_result", staticmethod(deliver))
-    monkeypatch.setattr(
-        CommandResultRegistry,
-        "_enqueue_cancel_receipt",
-        staticmethod(report_cancelled),
-    )
     yield calls
     # 收尾：撤销这个 Session 全部后台条目，并等作业线程把登记表条目清掉。
     command_results.drop_session(_SESSION_ID)

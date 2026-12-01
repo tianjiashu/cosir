@@ -6,7 +6,7 @@ import type { TransportMessagePart } from "../../lib/assistant/contract";
 const text = (value: string, finalReply = false): TransportMessagePart => ({ type: "text", text: value, finalReply });
 const state = (parts: TransportMessagePart[], status: "running" | "suspended" | "completed" | "cancelled" = "running") => transportState({
   messages: [userMessage("u", 1, "检查项目"), assistantMessage("a", 1, parts, status === "completed" || status === "cancelled" ? outcome(status, { durationMs: 8000 }) : null)],
-  activity: activity(1, status, { endReason: status === "completed" ? "stop" : status === "cancelled" ? "user_cancelled" : null }),
+  activity: activity(1, status, { endReason: status === "completed" ? "end" : status === "cancelled" ? "user_cancelled" : null }),
 });
 test.beforeEach(async ({ request }) => {
   await request.post(`${API_ORIGIN}/__test__/reset`);

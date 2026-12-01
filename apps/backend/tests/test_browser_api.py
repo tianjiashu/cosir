@@ -53,10 +53,10 @@ def test_display_session_is_the_nearest_user_facing_owner(tmp_path: Path) -> Non
     workspace = depends.get_workspace_crud().create("ws", str(tmp_path))
     sessions = depends.get_session_crud()
     root = sessions.create(workspace.id, "root").id
-    child = sessions.create(workspace.id, "child", SessionType.DELEGATED, parent_session_id=root).id
-    grandchild = sessions.create(workspace.id, "grandchild", SessionType.DELEGATED, parent_session_id=child).id
+    child = sessions.create(workspace.id, "child", SessionType.DELEGATED, deriver_session_id=root).id
+    grandchild = sessions.create(workspace.id, "grandchild", SessionType.DELEGATED, deriver_session_id=child).id
     copy = sessions.create(
-        workspace.id, "copy", SessionType.DELEGATED, parent_session_id=root, extra=fork_extra(root)
+        workspace.id, "copy", SessionType.DELEGATED, deriver_session_id=root, extra=fork_extra(root)
     ).id
     fork = sessions.create(workspace.id, "fork", SessionType.USER_FORK, extra=fork_extra(root)).id
     client = TestClient(app, headers=TRUSTED_HEADERS)

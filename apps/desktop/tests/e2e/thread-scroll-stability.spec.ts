@@ -17,7 +17,7 @@ import { API_ORIGIN as origin } from "./e2e-env";
 const SESSION_ID = 4201;
 const OTHER_SESSION_ID = 4202;
 const PAIRS = 60;
-const ACTIVITY_OUTCOME = { status: "completed" as const, endReason: "stop", error: null, usage: null, contextWindowTotal: null };
+const ACTIVITY_OUTCOME = { status: "completed" as const, endReason: "end", error: null, usage: null, contextWindowTotal: null };
 // `durationMs` 只属于结局；activity 是固定字段的白名单。
 const OUTCOME = { ...ACTIVITY_OUTCOME, durationMs: 0 };
 const FAILED = { ...OUTCOME, status: "failed" as const, endReason: null, error: { code: "model_error", message: "模型请求失败：上游 500" } };

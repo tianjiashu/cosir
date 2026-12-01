@@ -3,6 +3,7 @@
 import re
 
 import pytest
+
 from app.models.message_context.capsules.grammar.capsule import Capsule
 
 _PATTERN = re.compile(r"\[\[x\]\]")

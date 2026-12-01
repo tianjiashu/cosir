@@ -3,8 +3,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
-import app.assistant_transport.service.user_input_service as user_input_module
 import pytest
+from sqlalchemy import create_engine, inspect, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session as DbSession
+from sqlalchemy.orm import sessionmaker
+
+import app.assistant_transport.service.user_input_service as user_input_module
 from app.assistant_transport.service.user_input_service import UserInputService
 from app.core.context.context_store import ContextStore
 from app.core.events import RunStatusChangedEvent
@@ -33,10 +38,6 @@ from app.storage.model.run_model import RunModel
 from app.storage.model.session_context_model import SessionContextModel
 from app.storage.model.session_model import SessionModel
 from app.storage.store_engines import initialize_app_schema
-from sqlalchemy import create_engine, inspect, select
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session as DbSession
-from sqlalchemy.orm import sessionmaker
 from tests.model_config_fixtures import model_config_record, model_configs
 
 
@@ -108,6 +109,7 @@ def test_run_record_round_trips_usage_and_error() -> None:
         "output_tokens": 4,
         "total_tokens": 14,
         "cache_hit_tokens": 2,
+        "cache_write_tokens": 3,
         "cache_miss_tokens": 8,
         "reasoning_tokens": 1,
     }
@@ -160,7 +162,7 @@ def test_presentation_is_a_plain_binding() -> None:
 
 
 def _input_service(
-    monkeypatch, workspace_root: Path, *, supports_reasoning_effort: bool = False
+    monkeypatch, workspace_root: Path, *, effort_levels: tuple[str, ...] = ()
 ) -> UserInputService:
     """不触达存储的 ``UserInputService``：Session 归属 workspace 7，模型不支持图片。"""
     monkeypatch.setattr(
@@ -170,7 +172,7 @@ def _input_service(
             lambda _id: model_config_record(
                 model_name="m",
                 context_window_k=8,
-                supports_reasoning_effort=supports_reasoning_effort,
+                effort_levels=effort_levels,
             )
         ),
     )
@@ -214,7 +216,7 @@ def test_prepare_returns_a_user_input_body_for_the_caller_to_queue(monkeypatch, 
 
 
 def test_input_preparation_keeps_run_options_out_of_message(monkeypatch, tmp_path) -> None:
-    service = _input_service(monkeypatch, tmp_path, supports_reasoning_effort=True)
+    service = _input_service(monkeypatch, tmp_path, effort_levels=("low", "high", "max"))
     queued = service.prepare(
         7,
         RunCommand(text="检查项目"),
@@ -420,7 +422,7 @@ def test_session_crud_new_session_has_no_current_run() -> None:
                 workspace_id=3,
                 title="empty",
                 session_type="user",
-                parent_session_id=None,
+                deriver_session_id=None,
                 extra=SessionExtra(),
             )
 

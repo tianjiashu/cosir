@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from typing import cast
 
 import pytest
+
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.run_mailbox import RunMailbox
 from app.core.workflow.message_queue.session_message import (
@@ -145,7 +146,7 @@ def test_for_run_computes_admission_without_notifying(monkeypatch, banned) -> No
     rc = _for_run(monkeypatch, _space(mailbox), banned)
 
     assert rc.mailbox is mailbox
-    context = SimpleNamespace(loaded_external_tools=list, loaded_builtin_tools=set)
+    context = SimpleNamespace(external_tool_loads=dict, loaded_builtin_tools=set)
     assert rc.request_tools(context).admitted == {"read_file", "write_file"} - set(banned)
     assert rc.banned_tools == frozenset(banned)
     assert mailbox.take_notices() == []

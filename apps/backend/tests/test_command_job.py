@@ -56,7 +56,7 @@ def test_failed_work_concludes_as_failed() -> None:
 def test_background_registration_delivers_an_already_finished_job(monkeypatch) -> None:
     calls = []
 
-    def enqueue(session_id, tool_call_id, conclusion, *, starts_run=True):
+    def enqueue(session_id, tool_call_id, conclusion):
         calls.append((session_id, tool_call_id, conclusion.result))
         return True
 

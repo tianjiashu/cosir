@@ -9,8 +9,8 @@ const SESSION_ID = 61;
 
 function entry(toolCallId: string, overrides: Partial<BackgroundCommandEntry> = {}): BackgroundCommandEntry {
   return {
-    kind: "command",
-    sessionId: null,
+    kind: "command", turn: 1, inherited: false,
+    sessionId: null, outstanding: null, subtasks: null,
     toolCallId,
     label: `wait ${toolCallId}`,
     status: "running",

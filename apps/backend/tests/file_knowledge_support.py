@@ -6,6 +6,7 @@ from pathlib import Path
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.tool.schemas.tool_observation import ToolObservation
 from app.tools.tool_handler.file.read_file import ReadFileTool
+from app.tools.tool_handler.file.read_file_image import ImageFileReader
 
 
 def seen(context: ToolExecutionContext, observation: ToolObservation) -> ToolExecutionContext:
@@ -29,6 +30,12 @@ def with_read_files(context: ToolExecutionContext, *paths: Path | str) -> ToolEx
 
 
 def with_workspace_reads(context: ToolExecutionContext) -> ToolExecutionContext:
+    """工作区里的文本文件都读过。图片跳过：读图片要发布到附件存储，这些文件编辑用例不搭它。"""
     return with_read_files(
-        context, *(path for path in context.workspace_root.rglob("*") if path.is_file())
+        context,
+        *(
+            path
+            for path in context.workspace_root.rglob("*")
+            if path.is_file() and not ImageFileReader.is_image(path)
+        ),
     )

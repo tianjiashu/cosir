@@ -88,12 +88,11 @@ def pool(command):
 def delivered(monkeypatch):
     calls = []
 
-    def deliver(session_id, tool_call_id, conclusion, *, starts_run=True):
+    def deliver(session_id, tool_call_id, conclusion):
         calls.append((tool_call_id, conclusion.result))
         return True
 
     monkeypatch.setattr(CommandResultRegistry, "_enqueue_result", staticmethod(deliver))
-    monkeypatch.setattr(CommandResultRegistry, "_enqueue_cancel_receipt", staticmethod(deliver))
     return calls
 
 

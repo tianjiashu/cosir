@@ -60,12 +60,60 @@ test("终端权限菜单只用键盘就能切换：打开停在当前项，↓ �
   expect(telemetry.requestBodies.filter((body) => body.terminalPermission)).toEqual([{ mode: "full_access", sessionId: SESSION_ID, terminalPermission: true }]);
 });
 
+test("推理强度选项来自所选模型的档位：换模型时保留或取最接近，没有档位时不显示、发送不带强度", async ({ page, request }) => {
+  await page.route("**/configuration/model-connections", async (route) => {
+    const data = await (await route.fetch()).json();
+    const [demo] = data.connections[0].models;
+    data.connections[0].models = [
+      { ...demo, effort_levels: ["low", "medium", "high", "xhigh", "max"] },
+      { ...demo, config_id: "demo/two-levels", model_name: "two-levels", effort_levels: ["low", "medium"] },
+      { ...demo, config_id: "demo/no-effort", model_name: "no-effort", effort_levels: [] },
+    ];
+    await route.fulfill({ json: data });
+  });
+  await page.goto(`/sessions/${SESSION_ID}`);
+  const trigger = page.getByRole("combobox", { name: "选择模型" });
+  const efforts = page.getByRole("radiogroup", { name: "推理强度" });
+  // 最近一次运行没带强度：五档模型回到「高」。
+  await expect(trigger).toContainText("推理强度 高");
+  await trigger.click();
+  await expect(efforts.getByRole("radio")).toHaveText(["低", "中", "高", "超高", "最高"]);
+  await efforts.getByRole("radio", { name: "超高" }).click();
+  await expect(trigger).toContainText("推理强度 超高");
+
+  // 新模型只有低、中：「超高」不在其中，也没有「高」，取离「高」最近的「中」。
+  await page.getByRole("option", { name: "two-levels" }).click();
+  await expect(trigger).toContainText("推理强度 中");
+  await trigger.click();
+  await expect(efforts.getByRole("radio")).toHaveText(["低", "中"]);
+  await efforts.getByRole("radio", { name: "低" }).click();
+  // 「低」在五档模型里，换回去保留。
+  await page.getByRole("option", { name: "demo-model" }).click();
+  await expect(trigger).toContainText("推理强度 低");
+
+  await trigger.click();
+  await page.getByRole("option", { name: "no-effort" }).click();
+  await expect(trigger).toContainText("no-effort");
+  await expect(trigger).not.toContainText("推理强度");
+  await trigger.click();
+  await expect(page.getByRole("option", { name: "no-effort" })).toBeVisible();
+  await expect(efforts).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await page.getByLabel("消息输入").fill("不带强度");
+  await page.getByRole("button", { name: "发送", exact: true }).click();
+  await expect.poll(async () => {
+    const telemetry = await (await request.get(`${origin}/__test__/telemetry`)).json() as { requestBodies: Array<Record<string, unknown>> };
+    return telemetry.requestBodies.filter((body) => body.message).map((body) => [body.modelConfigId, body.reasoningEffort]);
+  }).toEqual([["demo/no-effort", null]]);
+});
+
 test("窄对话区里配置按钮不折行，只有长模型名截断", async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 800 });
   await page.route("**/configuration/model-connections", async (route) => {
     const data = await (await route.fetch()).json();
     data.connections[0].models[0].model_name = "openai-compatible/deepseek-prover-v2-671b-instruct-2026-11";
-    data.connections[0].models[0].supports_reasoning_effort = true;
+    data.connections[0].models[0].effort_levels = ["low", "medium", "high", "xhigh", "max"];
     await route.fulfill({ json: data });
   });
   await page.goto(`/sessions/${SESSION_ID}`);

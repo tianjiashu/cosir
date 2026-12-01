@@ -3,6 +3,7 @@
 import json
 
 import pytest
+
 from app.assistant_transport.projection.snapshot_rebuild import (
     pair_tool_parts,
 )

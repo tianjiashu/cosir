@@ -23,8 +23,8 @@ from app.assistant_transport.service import assistant_transport_service as servi
 from app.assistant_transport.service.assistant_transport_service import AssistantTransportService
 from app.core import session_actor as actor_module
 from app.core import session_execution as execution_module
-from app.core.orchestration import recall as recall_module
 from app.core.events.event_sink import set_event_sink
+from app.core.orchestration import session_recall as recall_module
 from app.core.session_actor import SessionActor
 from app.core.tool import placeholder_settlement as placeholder_module
 from app.core.tool.placeholder_settlement import USER_CANCELLED_HINT
@@ -140,7 +140,9 @@ class _Ledger:
         return []
 
     def get_session(self, session_id: int) -> SimpleNamespace:
-        return SimpleNamespace(id=session_id, session_type=SessionType.USER, extra=SessionExtra())
+        return SimpleNamespace(
+            id=session_id, session_type=SessionType.USER, extra=SessionExtra(), deriver_session_id=None
+        )
 
     def record_run_result(self, run: SimpleNamespace) -> None:
         self.results.append((run.id, run.status))
@@ -657,9 +659,14 @@ async def test_signal_is_cleared_when_the_cancelled_execution_finishes(chain) ->
 # ---------------------------------------------------------------------------
 
 
+def _only_child(session_id: int) -> list[SimpleNamespace]:
+    """被测 Session 名下只有一个派生 Session，它自己名下没有（「没了结」逐层判定，不能无限向下）。"""
+    return [SimpleNamespace(id=_CHILD_SESSION_ID)] if session_id == _SESSION_ID else []
+
+
 @pytest.mark.parametrize("phase", ["running", "suspended", "idle"])
 async def test_user_stop_leaves_children_alone(chain, phase) -> None:
-    chain.ledger.list_derived_sessions = lambda _session_id: [SimpleNamespace(id=_CHILD_SESSION_ID)]
+    chain.ledger.list_derived_sessions = _only_child
     if phase == "running":
         await chain.service.send(_SESSION_ID, _send_request("first"))
         await _settle()
@@ -679,9 +686,9 @@ async def test_user_stop_leaves_children_alone(chain, phase) -> None:
 @pytest.mark.parametrize("phase", ["running", "suspended", "idle"])
 async def test_user_stop_of_a_delegated_session_recalls_its_children(chain, phase) -> None:
     """用户不能在委派子会话里接着说话：停它就连同它的下级一起收回，下级的结论没人接收。"""
-    chain.ledger.list_derived_sessions = lambda _session_id: [SimpleNamespace(id=_CHILD_SESSION_ID)]
+    chain.ledger.list_derived_sessions = _only_child
     chain.ledger.get_session = lambda session_id: SimpleNamespace(
-        id=session_id, session_type=SessionType.DELEGATED, extra=SessionExtra()
+        id=session_id, session_type=SessionType.DELEGATED, extra=SessionExtra(), deriver_session_id=1
     )
     if phase == "running":
         await chain.service.send(_SESSION_ID, _send_request("first"))
@@ -701,7 +708,7 @@ async def test_user_stop_of_a_delegated_session_recalls_its_children(chain, phas
 
 @pytest.mark.parametrize("phase", ["running", "suspended", "idle"])
 async def test_parent_stop_recalls_children_at_once(chain, phase) -> None:
-    chain.ledger.list_derived_sessions = lambda _session_id: [SimpleNamespace(id=_CHILD_SESSION_ID)]
+    chain.ledger.list_derived_sessions = _only_child
     if phase == "running":
         await chain.service.send(_SESSION_ID, _send_request("first"))
         await _settle()

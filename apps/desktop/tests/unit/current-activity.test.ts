@@ -6,8 +6,8 @@ import type { TransportMessagePart } from "@/lib/assistant/contract";
 import { activity, toolCallPart } from "./transport-fixtures";
 
 const T0 = "2026-11-18T04:00:00.000Z";
-const job = { kind: "command" as const, toolCallId: "bg", label: "检查导出", status: "running" as const, startedAt: "2026-01-01", endedAt: null, sessionId: null };
-const child = { kind: "session" as const, toolCallId: "call-child", label: "侧线审查员", status: null, startedAt: null, endedAt: null, sessionId: 9 };
+const job = { kind: "command" as const, turn: 1, inherited: false, toolCallId: "bg", label: "检查导出", status: "running" as const, startedAt: "2026-01-01", endedAt: null, sessionId: null, outstanding: null, subtasks: null };
+const child = { kind: "session" as const, turn: 1, inherited: false, toolCallId: "call-child", label: "侧线审查员", status: null, startedAt: null, endedAt: null, sessionId: 9, outstanding: false, subtasks: [] };
 const none = new Set<string>();
 const segments = (layout: TurnLayout) => layout.blocks.filter((block): block is ActivityGroup => block.kind === "activity");
 const text = (value: string): TransportMessagePart => ({ type: "text", text: value });

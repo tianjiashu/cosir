@@ -40,7 +40,7 @@ async def test_session_send_rejects_main_profile_before_creating_run(
     """历史 child Session 若绑定主 Agent，follow-up 入口不得创建新 Run。"""
 
     class _SessionService:
-        def ownership_root_id(self, _session_id: int) -> int:
+        def derivation_root_id(self, _session_id: int) -> int:
             return 7
 
         def get_session(self, session_id: int) -> SimpleNamespace:
@@ -49,7 +49,7 @@ async def test_session_send_rejects_main_profile_before_creating_run(
                 title="子会话",
                 derived_by=lambda session_id: session_id == 7,
                 session_type="delegated",
-                parent_session_id=7,
+                deriver_session_id=7,
                 workspace_id=3,
                 current_run_id=11,
                 # 按子 Agent 配置建的委派：没有复制来源（带上下文的委派才沿用自己的 Run）。
@@ -106,7 +106,7 @@ def test_session_send_to_a_context_copy_reuses_its_own_launch_without_profiles(
         title="前端部分",
         derived_by=lambda session_id: session_id == 7,
         session_type="delegated",
-        parent_session_id=7,
+        deriver_session_id=7,
         workspace_id=3,
         current_run_id=11,
         # 有复制来源：它是发起方的副本，没有子 Agent 配置可解析。
@@ -119,7 +119,7 @@ def test_session_send_to_a_context_copy_reuses_its_own_launch_without_profiles(
         lambda: SimpleNamespace(
             get_session=lambda session_id: fork_session if session_id == 41 else parent_session,
             require_current_run=lambda _: run,
-            ownership_root_id=lambda _id: 7,
+            derivation_root_id=lambda _id: 7,
         ),
     )
     monkeypatch.setattr(session_send, "get_workspace_service", lambda: None)

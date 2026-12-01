@@ -85,7 +85,7 @@ for (const delivery of ["direct", "send-now", "child"] as const) {
       const session = await unstartedSession(base, workspace.workspace_id);
       const models = await desktopFetch(`${base}/configuration/model-connections`, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: "Approval input E2E", base_url: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`,
-          api_key: "isolated-local-test", models: [{ model_name: "input-test", context_window_k: 64, supports_reasoning_effort: true }] }) });
+          api_key: "isolated-local-test", protocol: "openai", models: [{ model_name: "input-test", context_window_k: 64 }] }) });
       expect(models.status, await models.clone().text()).toBe(200);
       await page.goto(`app://cosir/sessions/${session}`);
       const input = page.getByLabel("消息输入");

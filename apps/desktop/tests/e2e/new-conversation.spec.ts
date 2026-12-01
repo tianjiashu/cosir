@@ -89,6 +89,7 @@ test("新建会话请求、Assistant Transport 流和增量 UI 均正常工作",
       body: JSON.stringify({ path: "/models.json", connections: [{
         connection_id: "demo",
         name: "Demo",
+        protocol: "openai",
         base_url: "https://api.example.com",
         api_key: "test-api-key",
         models: [{
@@ -96,9 +97,8 @@ test("新建会话请求、Assistant Transport 流和增量 UI 均正常工作",
           connection_id: "demo",
           model_name: "demo-model",
           context_window_k: 128,
-          supports_thinking: false,
+          effort_levels: [],
           supports_image: false,
-          supports_reasoning_effort: false,
         }],
       }] }),
     });
@@ -452,4 +452,32 @@ test("attach 被拒后进入有限重连，订阅恢复后继续接收输出", a
   await page.getByRole("button", { name: "发送", exact: true }).click();
   await expect(page.getByText("streaming response", { exact: true })).toBeVisible();
   expect(attachStatuses).toEqual([503, 200]);
+});
+
+test("还没有工作区：标题目录段是「文件夹」占位，输入框位置是拖入或选择文件夹的入口，拖入的不是文件夹就在框里提示", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.clear();
+  });
+  await page.route(`${API_ORIGIN}/workspaces`, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    await route.fulfill({ contentType: "application/json", body: "[]" });
+  });
+
+  await page.goto("/");
+  const heading = page.getByRole("heading", { name: /想做什么/ });
+  await expect(heading.getByRole("button", { name: "文件夹" })).toBeVisible();
+  const dropZone = page.getByRole("button", { name: "添加工作区：拖入文件夹，或点击选择" });
+  await expect(dropZone).toBeVisible();
+
+  // 拖着文件经过时换成「松开」提示；拖入普通文件被挡下，提示留在框里，不发请求。
+  const transfer = await page.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(["x"], "notes.txt", { type: "text/plain" }));
+    return data;
+  });
+  await dropZone.dispatchEvent("dragenter", { dataTransfer: transfer });
+  await expect(page.getByText("松开以添加工作区")).toBeVisible();
+  await dropZone.dispatchEvent("drop", { dataTransfer: transfer });
+  await expect(dropZone.getByRole("alert")).toHaveText("只能添加文件夹");
+  await expect(page.getByText("松开以添加工作区")).toHaveCount(0);
 });

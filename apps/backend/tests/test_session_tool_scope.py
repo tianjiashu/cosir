@@ -1,7 +1,7 @@
 """Session 类型规则（``models.session.session_kind``）决定各类 Session 固化的工具面，并守住规则表的扩展点。
 
 对真实注册表断言：需要用户界面来自工具自己的声明（``needs_user_surface`` / ``user_decision``），
-新增工具不必改任何清单；派生工具是封闭集合，按工具名登记在 ``core.tool.multi_agent.derivation``。
+新增工具不必改任何清单；派生工具是封闭集合，按工具名登记在 ``core.orchestration.derivation``。
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ import pytest
 
 from app.config.configuration import get_tool_registry
 from app.config.settings import Settings
-from app.core.tool.multi_agent.derivation import DERIVATIONS
+from app.core.orchestration.derivation import DERIVATIONS
 from app.core.tool.multi_agent.session_tool_scope import banned_tools, tools_for_session
 from app.core.tool.schemas.tool_grouping import TOOL_GROUP_TERMINAL_SESSION
 from app.models.session.session_kind import SESSION_KINDS, USER_FACING_SESSION_TYPES, SessionType
@@ -91,7 +91,7 @@ def test_copied_schemas_refuse_derivation_only_at_the_depth_limit(monkeypatch) -
     assert banned_tools(SessionType.USER_FORK, 1, definitions) == frozenset()
     assert banned_tools(SessionType.USER_FORK, 2, definitions) == _DERIVATION_TOOLS
     assert _DERIVATION_TOOLS.isdisjoint(banned_tools(SessionType.DELEGATED, 1, definitions))
-    assert _DERIVATION_TOOLS <= banned_tools(SessionType.DELEGATED, 2, definitions)
+    assert banned_tools(SessionType.DELEGATED, 2, definitions) >= _DERIVATION_TOOLS
 
 
 def test_copied_schemas_in_read_only_sessions_refuse_user_surface_tools() -> None:

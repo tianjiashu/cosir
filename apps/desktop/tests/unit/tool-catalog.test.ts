@@ -32,7 +32,6 @@ describe("toolHeading", () => {
   it("多目标只写首个加 +N，组合目标各段齐全才拼", () => {
     expect(toolHeading("search_content", { pattern: "ToolHeading", path: "app" }).target).toBe('"ToolHeading" in app');
     expect(toolHeading("search_content", { pattern: "x" }).target).toBeNull();
-    expect(toolHeading("read_image", { paths: ["a.png", "b.png"] }).target).toBe("a.png +1");
     expect(toolHeading("web_fetch", { urls: ["https://example.com/a", "https://example.com/b"] }).target).toBe("https://example.com/a +1");
     expect(toolHeading("apply_patch", { patch: "diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\ndiff --git a/x.py b/x.py\n" }).target).toBe("x.py");
     expect(toolHeading("browser_act", { actions: [{ type: "click", ref: "e1" }, { type: "scroll" }] }).target).toBe("点击 +1");

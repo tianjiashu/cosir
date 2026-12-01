@@ -5,14 +5,21 @@
 """
 
 import asyncio
+import json
 
+import httpx
+import openai
 import pytest
 
 from app.assistant_transport.service.assistant_transport_service import AssistantTransportService
+from app.core.llm_provider.base.model_response import ModelResponse
+from app.core.llm_provider.base.model_stream_frame import ModelStreamFrame
 from app.core.workflow.message_queue.session_message import NoticeBody, SessionMessage
+from app.core.workflow.run_failure import run_failure_message
+from app.service import depends
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces as spaces
 from tests.live_cold_support import LiveColdEnv, tool_call, tool_parts
-from tests.sdk_fixtures import sdk_events
+from tests.model_fixtures import stream_frames
 
 _READ = {"path": "a.txt"}
 # 准入拒绝的来源与投影无关：用派生规则禁掉 read_file，代表任一 Session 级禁用。
@@ -21,6 +28,19 @@ _BAN_READ = frozenset({"read_file"})
 _SCENARIOS = {
     "plain": ([([{"content": "hello "}, {"content": "world"}], "stop")], None),
     "length": ([([{"content": "cut"}], "length")], None),
+    # 厂商给了不认识的完成原因：完成，但不算最终回复。
+    "unknown_finish": ([([{"content": "cut"}], "provider_custom")], None),
+    # 厂商拒绝作答：Run 失败，已展示的正文与预览过的调用留作展示。
+    "refused": ([([{"content": "不能"}], "content_filter")], None),
+    "refused_with_call": (
+        [
+            (
+                [{"content": "半截"}, {"tool_calls": [tool_call("c1", "read_file", _READ)]}],
+                "content_filter",
+            )
+        ],
+        None,
+    ),
     "empty": ([([{"content": ""}], "stop")], None),
     "tool_then_final": (
         [
@@ -152,12 +172,12 @@ async def test_a_failure_before_the_response_is_committed_settles_its_calls(
     backend_env, tmp_path, monkeypatch
 ):
     """流已结束、响应还是草稿时失败：调用不在上下文里，Run 的失败收尾看不到，要在节点里写成事实。"""
-    from app.core.workflow.nodes import model_node
+    from app.core.workflow.execution_state.run_usage_stats import RunUsageStats
 
-    def explode(_usage):
+    def explode(_stats, _usage):
         raise RuntimeError("usage broken")
 
-    monkeypatch.setattr(model_node, "usage_from_response", explode)
+    monkeypatch.setattr(RunUsageStats, "add", explode)
     (tmp_path / "a.txt").write_text("x")
     env = LiveColdEnv(
         tmp_path,
@@ -174,6 +194,199 @@ async def test_a_failure_before_the_response_is_committed_settles_its_calls(
         await env.close()
 
 
+def _context_rows(session_id: int) -> list:
+    """这个 Session 留库的全部行，含不进模型上下文的草稿与中断输出。"""
+    return depends.get_session_context_crud().get(session_id, include_in_context=False)
+
+
+async def _context_full():
+    """上下文装不下：OpenAI 协议实现以 HTTP 错误报告它，流里给出这个结束原因的是别的协议。"""
+    yield ModelStreamFrame(
+        response=ModelResponse(
+            message={"role": "assistant", "content": "装不下"},
+            stop="context_full",
+            stop_reason="model_context_window_exceeded",
+        ),
+        text_delta="装不下",
+    )
+
+
+async def _refusal_with_reason():
+    yield ModelStreamFrame(
+        response=ModelResponse(
+            message={"role": "assistant", "content": "抱歉"},
+            stop="refusal",
+            stop_reason="refusal",
+            stop_detail="厂商给的拒绝理由",
+        ),
+        text_delta="抱歉",
+    )
+
+
+@pytest.mark.parametrize(
+    ("step", "failure_code", "message"),
+    [
+        (
+            ([{"content": "抱歉"}], "content_filter"),
+            "model_content_blocked",
+            run_failure_message("model_content_blocked"),
+        ),
+        # 厂商说明了拒绝理由时，原话附在受控文案之后：既说清是哪类问题，又给出具体原因。
+        (
+            _refusal_with_reason,
+            "model_content_blocked",
+            f"{run_failure_message('model_content_blocked')}（厂商给的拒绝理由）",
+        ),
+        (
+            _context_full,
+            "model_context_window_exceeded",
+            run_failure_message("model_context_window_exceeded"),
+        ),
+    ],
+    ids=["refusal", "refusal-with-reason", "context-full"],
+)
+async def test_an_unusable_response_fails_the_run_and_stays_out_of_context(
+    backend_env, tmp_path, monkeypatch, step, failure_code, message
+):
+    """模型拒绝作答或上下文装不下：Run 以对应的模型错误失败，这条响应只留库供展示、不进模型上下文。"""
+    env = LiveColdEnv(tmp_path, monkeypatch, [step])
+    try:
+        env.send()
+        run = await env.until("failed")
+        assert run.end_reason == failure_code
+        assert run.error == {"code": failure_code, "message": message}
+        assert run.final_output == run_failure_message(failure_code)
+        # 只请求了一次：不可用的响应不重试。
+        assert len(env.model.requests) == 1
+        [response] = [r for r in _context_rows(env.session.id) if r.message["role"] == "assistant"]
+        assert response.include_in_context is False
+        assert response.metadata.stop in {"refusal", "context_full"}
+        env.assert_parity()
+        # 展示保留已经出来的正文，但它不是最终回复。
+        [reply] = [m for m in env.live()["messages"] if m["role"] == "assistant"]
+        assert [part["text"] for part in reply["parts"] if part["type"] == "text"]
+        assert not any(part.get("finalReply") for part in reply["parts"])
+    finally:
+        await env.close()
+
+
+def _status_error(status_code: int, *, code: str | None = None) -> openai.APIStatusError:
+    response = httpx.Response(status_code, request=httpx.Request("POST", "http://model.test"))
+    return openai.APIStatusError(
+        "rejected", response=response, body={"message": "厂商的原话", "code": code}
+    )
+
+
+@pytest.mark.parametrize(
+    ("error", "failure_code"),
+    [
+        (_status_error(401), "model_auth_failed"),
+        (_status_error(429), "model_rate_limited"),
+        (_status_error(429, code="insufficient_quota"), "model_insufficient_quota"),
+        (_status_error(400, code="context_length_exceeded"), "model_context_window_exceeded"),
+        (_status_error(503), "model_service_error"),
+        (json.JSONDecodeError("not json", "<html>", 0), "model_invalid_response"),
+        # 不是模型调用的异常不归到模型错误。
+        (RuntimeError("boom"), "workflow_graph_failed"),
+    ],
+)
+async def test_a_model_request_failure_settles_the_run_with_its_error_kind(
+    backend_env, tmp_path, monkeypatch, error, failure_code
+):
+    """模型请求抛出的 SDK 异常按状态码与错误码归类成 Run 的失败 code，厂商的原话附在受控文案之后。"""
+    env = LiveColdEnv(tmp_path, monkeypatch, [error])
+    try:
+        env.send()
+        run = await env.until("failed")
+        assert run.end_reason == failure_code
+        controlled = run_failure_message(failure_code)
+        assert run.error == {
+            "code": failure_code,
+            "message": f"{controlled}（厂商的原话）"
+            if isinstance(error, openai.APIStatusError)
+            else controlled,
+        }
+        assert run.final_output == run_failure_message(failure_code)
+        env.assert_parity()
+    finally:
+        await env.close()
+
+
+async def test_a_stream_without_any_frame_fails_the_run_as_an_invalid_response(
+    backend_env, tmp_path, monkeypatch
+):
+    """端点答了但流里什么都没有（如地址打到返回 HTML 的站点）：Run 以无法识别的响应失败。"""
+
+    async def empty():
+        return
+        yield
+
+    env = LiveColdEnv(tmp_path, monkeypatch, [empty])
+    try:
+        env.send()
+        run = await env.until("failed")
+        assert run.end_reason == "model_invalid_response"
+        assert [r for r in _context_rows(env.session.id) if r.message["role"] == "assistant"] == []
+        env.assert_parity()
+    finally:
+        await env.close()
+
+
+async def test_completed_run_records_normalized_stop_and_last_request_usage(
+    backend_env, tmp_path, monkeypatch
+):
+    """Run 完成时 end_reason 记归一后的结束原因；用量取最后一次请求的快照，写缓存一路进快照。"""
+
+    def answer(usage):
+        async def frames():
+            for frame in stream_frames([{"content": "结论"}], usage=usage):
+                yield frame
+
+        return frames
+
+    (tmp_path / "a.txt").write_text("x")
+    first = {
+        "prompt_tokens": 100,
+        "completion_tokens": 5,
+        "total_tokens": 105,
+        "prompt_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 90},
+    }
+    last = {
+        "prompt_tokens": 120,
+        "completion_tokens": 7,
+        "prompt_tokens_details": {"cached_tokens": 90, "cache_write_tokens": 20},
+        "completion_tokens_details": {"reasoning_tokens": 3},
+    }
+
+    async def tool_step():
+        deltas = [{"tool_calls": [tool_call("c1", "read_file", _READ)]}]
+        for frame in stream_frames(deltas, finish_reason="tool_calls", usage=first):
+            yield frame
+
+    env = LiveColdEnv(tmp_path, monkeypatch, [tool_step, answer(last)])
+    try:
+        env.send()
+        run = await env.until("completed")
+        assert run.end_reason == "end"
+        expected = {
+            "input_tokens": 120,
+            "output_tokens": 7,
+            "total_tokens": 127,
+            "cache_hit_tokens": 90,
+            "cache_write_tokens": 20,
+            "cache_miss_tokens": 30,
+            "reasoning_tokens": 3,
+        }
+        assert run.usage == expected
+        assert env.live()["activity"]["usage"] == expected
+        final = _context_rows(env.session.id)[-1]
+        assert (final.metadata.stop, final.metadata.finish_reason) == ("end", "stop")
+        assert final.metadata.usage.model_dump() == expected
+        env.assert_parity()
+    finally:
+        await env.close()
+
+
 async def test_an_agent_message_on_the_way_stays_in_the_reply(backend_env, tmp_path, monkeypatch):
     """途中来信是当前回复的一段：不开新回合，刷新后位置也不变。"""
     (tmp_path / "a.txt").write_text("x")
@@ -183,7 +396,7 @@ async def test_an_agent_message_on_the_way_stays_in_the_reply(backend_env, tmp_p
         await asyncio.sleep(0.05)  # 让 actor 把它投进 mailbox，下一次模型请求前才会并入
         tool = tool_call("c1", "read_file", _READ)
         deltas = [{"content": "进展"}, {"tool_calls": [tool]}]
-        for frame in sdk_events(deltas, finish_reason="tool_calls"):
+        for frame in stream_frames(deltas, finish_reason="tool_calls"):
             yield frame
 
     env = LiveColdEnv(tmp_path, monkeypatch, [first_response, ([{"content": "结论"}], "stop")])

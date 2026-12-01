@@ -23,15 +23,15 @@ const record = (
 // 这一回合所属运行的节点：开始早于全部消息行，完成晚于全部消息行。
 const TURN_RUN = {
   status: "completed",
-  end_reason: "stop",
+  end_reason: "end",
   opened_by: "user",
   error_code: null,
-  usage: { input_tokens: 1200, output_tokens: 50, total_tokens: 1250 },
+  usage: { input_tokens: 1200, output_tokens: 50, total_tokens: 1250, cache_hit_tokens: 900, cache_write_tokens: 200, cache_miss_tokens: 300, reasoning_tokens: 30 },
   started_at: "2026-10-17T01:02:00.000Z",
   updated_at: "2026-10-17T01:03:00.000Z",
   changes: [
     { at: "2026-10-17T01:02:00.000Z", status: "running", previous_status: null, previous_at: null, end_reason: null, latest: false },
-    { at: "2026-10-17T01:03:00.000Z", status: "completed", previous_status: "running", previous_at: "2026-10-17T01:02:00.000Z", end_reason: "stop", latest: true },
+    { at: "2026-10-17T01:03:00.000Z", status: "completed", previous_status: "running", previous_at: "2026-10-17T01:02:00.000Z", end_reason: "end", latest: true },
   ],
 };
 const fixtures = () => [
@@ -45,12 +45,7 @@ const fixtures = () => [
     tool_calls: [
       { id: "call-1", name: "read_file", args: { path: "src/main.py" } },
     ],
-    usage_metadata: {
-      input_tokens: 1200,
-      output_tokens: 50,
-      total_tokens: 1250,
-      input_token_details: { cache_read: 900 },
-    },
+    usage: { input_tokens: 1200, output_tokens: 50, total_tokens: 1250, cache_hit_tokens: 900, cache_write_tokens: 200, cache_miss_tokens: 300, reasoning_tokens: 30 },
   }),
   record(3, {
     role: "tool",
@@ -155,7 +150,7 @@ test("筛选、调用关联与范围内定位", async ({ page }) => {
   await list(page).evaluate((node) => {
     node.scrollTop = node.scrollHeight;
   });
-  await expect(nodes.last()).toContainText("运行完成· 运行了 1 分 0 秒· stop· 整个运行 1,250 tokens");
+  await expect(nodes.last()).toContainText("运行完成· 运行了 1 分 0 秒· 正常结束· 整个运行 1,250 tokens");
   await expect(page.getByRole("option", { name: "#101 用户输入", exact: true })).toHaveCount(0);
   await page.getByLabel("按角色筛选").selectOption("assistant");
   // 筛选出的子集里行不再相邻，不插节点。
@@ -286,7 +281,14 @@ test("详情用量、JSON、查找与键盘浏览，窄窗口返回保位", asyn
   await list(page).press("ArrowDown");
   await list(page).press("ArrowDown");
   await expect(detail(page).getByRole("heading")).toContainText("#2");
+  // 行上的命中率与用量弹层同一种算法：命中 ÷ 输入总量。
+  await expect(page.getByTestId("observer-row-2")).toContainText("缓存 75%");
   await detail(page).getByRole("button", { name: "用量", exact: true }).click();
+  const metric = (label: string) => detail(page).locator("dt").filter({ hasText: label }).locator("xpath=following-sibling::dd[1]");
+  await expect(metric("输入 tokens")).toHaveText("1,200");
+  await expect(metric("缓存命中 tokens")).toHaveText("900");
+  await expect(metric("缓存写入 tokens")).toHaveText("200");
+  await expect(metric("推理 tokens")).toHaveText("30");
   await detail(page).getByRole("button", { name: "JSON", exact: true }).click();
   await expect(detail(page).locator(".cm-content")).toHaveAttribute(
     "contenteditable",

@@ -294,6 +294,21 @@ test("连续 Run 的 context meter 是 Session 级且每个 Run 都保留 usage 
   await expect(page.getByTestId("run-usage-display").last()).toContainText("2.5k tokens");
   await expect(page.getByTestId("run-usage-display")).toHaveCount(2);
   await expect(page.getByTestId("run-usage-display").first()).toContainText("1.5k tokens");
+  // 第二个 Run 带缓存明细：弹层多一行「缓存写入」，命中率 = 命中 ÷ 输入总量（1500 / 2000）。
+  await expect(page.locator('[data-slot="turn"]').last()).toHaveAttribute("data-phase", "settled");
+  await page.getByTestId("run-usage-display").last().hover();
+  const usageRow = (label: string) => page.locator("dt").filter({ hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::dd[1]");
+  await expect(usageRow("缓存命中")).toHaveText("1.5k");
+  await expect(usageRow("缓存写入")).toHaveText("300");
+  await expect(usageRow("缓存未命中")).toHaveText("500");
+  await expect(page.getByRole("progressbar", { name: "缓存命中率" })).toHaveAttribute("aria-valuetext", "75.0%");
+  // 进度条是一条输入总量：读缓存 75%、写缓存 15%（300 / 2000），图例与之对应。
+  const hitBar = page.getByRole("progressbar", { name: "缓存命中率" });
+  await expect(hitBar.locator('[data-slot="cache-write-share"]')).toHaveAttribute("style", /width:\s*15%/);
+  await expect(page.getByText("写入", { exact: true })).toBeVisible();
+  await expect(page.getByText("其余输入", { exact: true })).toBeVisible();
+  await page.mouse.move(10, 10);
+  await expect(page.getByRole("progressbar", { name: "缓存命中率" })).toBeHidden();
   // 脚注是次要操作：最后一条回复常显，之前的回复悬停这条消息才出现（只改透明度，不改行高）。
   const footers = page.locator('[data-slot="turn-footer"]');
   await page.mouse.move(5, 5);
@@ -339,7 +354,7 @@ test("跨 Workspace 切换 Session 后请求使用新 Session 所属的 workspac
   await page.route(`${API_ORIGIN}/sessions/{42,43}`, (route) => { const sessionId = Number(route.request().url().split("/").at(-1)); return route.fulfill({ json: { session_id: sessionId, workspace_id: sessionId === 43 ? 8 : 7, title: "会话", session_type: "user", created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z" } }); });
   // 对话 state 与 Session 长订阅由模拟后端持有：订阅需要常驻连接，路由夹具无法保持。
   for (const sessionId of [42, 43]) await seedState(request, sessionId, emptyState());
-  await page.route(`${API_ORIGIN}/configuration/model-connections`, (route) => route.fulfill({ json: { path: "/models.json", connections: [{ connection_id: "demo", name: "Demo", base_url: "https://api.example.com", api_key: "test-api-key", models: [{ config_id: "demo/demo-model", connection_id: "demo", model_name: "demo-model", context_window_k: 128, supports_thinking: false, supports_image: false, supports_reasoning_effort: false }] }] } }));
+  await page.route(`${API_ORIGIN}/configuration/model-connections`, (route) => route.fulfill({ json: { path: "/models.json", connections: [{ connection_id: "demo", name: "Demo", protocol: "openai", base_url: "https://api.example.com", api_key: "test-api-key", models: [{ config_id: "demo/demo-model", connection_id: "demo", model_name: "demo-model", context_window_k: 128, effort_levels: [], supports_image: false }] }] } }));
   // Session 由路径寻址，workspace 归属由后端从 Session 事实解析；这里只需核对请求命中的 Session。
   const requestUrls: string[] = [];
   await page.route(`${API_ORIGIN}/sessions/*/messages`, async (route) => {
@@ -380,7 +395,7 @@ test("同一侧栏内切换 Session 不会重新加载整个侧栏", async ({ pa
     workspaceSessionRequestCount += 1;
     await route.continue();
   });
-  await page.route(`${API_ORIGIN}/configuration/model-connections`, (route) => route.fulfill({ json: { path: "/models.json", connections: [{ connection_id: "demo", name: "Demo", base_url: "https://api.example.com", api_key: "test-api-key", models: [{ config_id: "demo/demo-model", connection_id: "demo", model_name: "demo-model", context_window_k: 128, supports_thinking: false, supports_image: false, supports_reasoning_effort: false }] }] } }));
+  await page.route(`${API_ORIGIN}/configuration/model-connections`, (route) => route.fulfill({ json: { path: "/models.json", connections: [{ connection_id: "demo", name: "Demo", protocol: "openai", base_url: "https://api.example.com", api_key: "test-api-key", models: [{ config_id: "demo/demo-model", connection_id: "demo", model_name: "demo-model", context_window_k: 128, effort_levels: [], supports_image: false }] }] } }));
   await page.addInitScript(() => {
     window.localStorage.clear();
   });
@@ -433,7 +448,7 @@ test("直接路由切换到另一个 Workspace 的 Session 会等待新 Workspac
   await page.route(`${API_ORIGIN}/sessions/{42,43}`, (route) => { const sessionId = Number(route.request().url().split("/").at(-1)); return route.fulfill({ json: { session_id: sessionId, workspace_id: sessionId === 43 ? 8 : 7, title: "会话", session_type: "user", created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z" } }); });
   // 对话 state 与 Session 长订阅由模拟后端持有：订阅需要常驻连接，路由夹具无法保持。
   for (const sessionId of [42, 43]) await seedState(request, sessionId, emptyState());
-  await page.route(`${API_ORIGIN}/configuration/model-connections`, (route) => route.fulfill({ json: { path: "/models.json", connections: [{ connection_id: "demo", name: "Demo", base_url: "https://api.example.com", api_key: "test-api-key", models: [{ config_id: "demo/demo-model", connection_id: "demo", model_name: "demo-model", context_window_k: 128, supports_thinking: false, supports_image: false, supports_reasoning_effort: false }] }] } }));
+  await page.route(`${API_ORIGIN}/configuration/model-connections`, (route) => route.fulfill({ json: { path: "/models.json", connections: [{ connection_id: "demo", name: "Demo", protocol: "openai", base_url: "https://api.example.com", api_key: "test-api-key", models: [{ config_id: "demo/demo-model", connection_id: "demo", model_name: "demo-model", context_window_k: 128, effort_levels: [], supports_image: false }] }] } }));
   // Session 由路径寻址，workspace 归属由后端从 Session 事实解析；这里只需核对请求命中的 Session。
   const requestUrls: string[] = [];
   await page.route(`${API_ORIGIN}/sessions/*/messages`, async (route) => {

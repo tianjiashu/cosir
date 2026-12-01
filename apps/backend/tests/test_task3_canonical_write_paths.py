@@ -23,7 +23,7 @@ from app.models.run.run_opener import RunOpener
 from app.models.run.run_status import RunStatus, RunTransition
 from app.service.recover_service import RecoverService
 from tests.model_config_fixtures import model_config_record, model_configs
-from tests.sdk_fixtures import sdk_completion
+from tests.model_fixtures import sdk_completion
 
 
 class _RecordingContextStore:
@@ -110,7 +110,7 @@ def test_begin_run_binds_identity_without_rewriting_context() -> None:
 
 
 def test_sdk_response_projection_preserves_raw_tool_arguments(monkeypatch) -> None:
-    from app.core.llm_provider.message_codec import assistant_message
+    from app.core.llm_provider.openai.openai_messages import assistant_message
 
     response = sdk_completion(
         "answer",
@@ -121,7 +121,8 @@ def test_sdk_response_projection_preserves_raw_tool_arguments(monkeypatch) -> No
     )
     projected = assistant_message(response.choices[0].message)
     assert projected["content"] == "answer"
-    assert projected["reasoning_content"] == "think"
+    # 推理是厂商的扩展字段，不进公共字段；它作为回放状态由协议实现挂上（见 test_openai_model）。
+    assert "reasoning_content" not in projected
     assert projected["tool_calls"][0]["function"]["arguments"] == "{"
 
 
@@ -287,6 +288,7 @@ def test_failed_run_persists_usage_and_controlled_error_before_projector() -> No
                 "output_tokens": 2,
                 "total_tokens": 5,
                 "cache_hit_tokens": 1,
+                "cache_write_tokens": 1,
                 "cache_miss_tokens": 2,
                 "reasoning_tokens": None,
             }
@@ -322,6 +324,7 @@ def test_failed_run_persists_usage_and_controlled_error_before_projector() -> No
                 output_tokens=2,
                 total_tokens=5,
                 cache_hit_tokens=1,
+                cache_write_tokens=1,
                 cache_miss_tokens=2,
             ),
         )

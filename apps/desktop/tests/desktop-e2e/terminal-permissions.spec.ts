@@ -53,7 +53,7 @@ test("approves the exact command, runs it in Rust and switches the next run to f
     const workspace = await workspaceResponse.json();
     const session = await unstartedSession(base, workspace.workspace_id);
     const models = await desktopFetch(`${base}/configuration/model-connections`, { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "Sandbox E2E", base_url: provider, api_key: "isolated-local-test", models: [{ model_name: "sandbox-test", context_window_k: 64, supports_reasoning_effort: true }] }) });
+      body: JSON.stringify({ name: "Sandbox E2E", base_url: provider, api_key: "isolated-local-test", protocol: "openai", models: [{ model_name: "sandbox-test", context_window_k: 64 }] }) });
     expect(models.status, await models.clone().text()).toBe(200);
     const model = (await models.json()).models[0].config_id;
     await page.goto(`app://cosir/sessions/${session}`);

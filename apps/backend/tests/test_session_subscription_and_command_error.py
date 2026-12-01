@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+
 from app.assistant_transport.service.conversation_state_service import (
     ConversationStateService,
 )
@@ -58,6 +59,9 @@ class _EmptySessionSources:
         return []
 
     def list_started_by(self, _proposer_id: int) -> list[SessionRecord]:
+        return []
+
+    def list_derivation_tree(self, _session_id: int) -> list[SessionRecord]:
         return []
 
 
