@@ -2,23 +2,23 @@
 
 委派是多 Agent 编排，不是后台执行的工具：调用在建好子 Session、投递完任务说明时就完成了，之后的进展
 属于子 Session 自己。它的每个 Run 落定时由编排把结论以 Agent 消息汇报给本 Session
-（``core.tool.multi_agent.derived_report``）；父侧用 ``wait_messages`` 挂起等待，或 ``session_read``
+（``core.orchestration.reporting``）；父侧用 ``wait_messages`` 挂起等待，或 ``session_read``
 查询。参数校验与准入门禁归 ``ToolAccessGate``。
 """
 
 import json
-from typing import Any
+from typing import Any, Literal, cast
 
 from app.config.logging.logger import log
 from app.core.agents.agent_profile import (
     AgentProfile,
     AgentProfileType,
 )
+from app.core.orchestration.derivation import DERIVATIONS
+from app.core.orchestration.session_recall import SessionRecall
 from app.core.permission.writable_root import WritableRootError, narrow
 from app.core.tool.multi_agent.agent_message import prepare_agent_message
 from app.core.tool.multi_agent.args.delegate_task_args import DelegateTaskArgs
-from app.core.tool.multi_agent.assignment_handover import hand_over_assignment
-from app.core.tool.multi_agent.derivation import child_depth
 from app.core.tool.multi_agent.session_tool_scope import freeze_tool_surface, tools_for_session
 from app.core.tool.results.tool_cancelled import tool_cancelled
 from app.core.tool.results.tool_error import tool_error
@@ -34,6 +34,7 @@ from app.core.tool.tool_base import HandlerBase
 from app.core.workflow.message_queue.session_message import RunLaunch
 from app.models.message_context.conversation_input import MessageSource
 from app.models.session.session_extra import SessionExtra
+from app.models.session.session_fork_errors import SessionForkConflictError
 from app.models.session.session_kind import SessionType
 from app.service.depends import (
     get_run_ledger,
@@ -51,19 +52,25 @@ class DelegateTaskTool(HandlerBase):
     # 共用的部分（代价、自己做还是交出去、汇报怎么来与怎么对待）在系统提示词工具层写一次
     # （``SystemPromptBuilder._handoff_rules``），这里只留委派独有的。
     description: str = (
-        "Delegate a focused subtask to a child agent in a new conversation. It runs its own loop "
-        "with only your message as input — it cannot see this conversation — so the message must "
-        "be a self-contained brief.\n"
+        "Delegate a focused subtask to a child in a new background conversation the user does not "
+        "talk to. By default (context \"fresh\") it is a child agent that runs with only your "
+        "message as input — it cannot see this conversation — so the message must be a "
+        "self-contained brief. With context \"fork\" it is a copy of you that already knows this "
+        "whole conversation up to this call; results of the other calls in this same message are "
+        "not carried over.\n"
         "\n"
         "When to use:\n"
-        "A child knows only what your message says: both handoffs drop detail, and neither side "
-        "can tell what the other missed. A child handed your hypothesis tends to return it "
-        "confirmed, and several at once spend tokens the user did not ask for. You can check on "
-        "it with session_read and stop it with session_stop.\n"
+        "A fresh child knows only what your message says: both handoffs drop detail, and neither "
+        "side can tell what the other missed. A child handed your hypothesis tends to return it "
+        "confirmed, and several at once spend tokens the user did not ask for. A fork avoids the "
+        "handoff loss but carries this whole conversation into every request and shares your "
+        "reasoning, so it is no independent check. You can check on a child with session_read and "
+        "stop it with session_stop.\n"
         "- Delegate independent work that can run alongside yours, or an investigation that would "
         "mean reading across many files: you keep the conclusion, not the file dumps.\n"
-        "- Delegate a review only when you want a read that is not anchored on yours: give it the "
-        "material, not your conclusion.\n"
+        "- Delegate a review only when you want a read that is not anchored on yours: use a fresh "
+        "child and give it the material, not your conclusion.\n"
+        "- Fork when the part needs what this conversation already established.\n"
         "\n"
         "After the call:\n"
         "- It returns as soon as the child conversation is created.\n"
@@ -96,121 +103,74 @@ class DelegateTaskTool(HandlerBase):
 
     def execute(
         self,
-        child_agent_id: str,
         agent_name: str,
         message: str,
         execution_context: ToolExecutionContext,
+        context: Literal["fresh", "fork"] = "fresh",
+        child_agent_id: str | None = None,
         writable_root: str | None = None,
     ) -> ToolObservation:
-        """委派一个自由文本子会话给指定 child Agent，投递任务说明后返回已启动的观察。
+        """建一个子 Session 并投递任务说明，返回已启动的观察；不等它执行。
 
-        参数:
-            child_agent_id: 要运行的 child agent profile 标识。
-            agent_name: Agent 名称，用作 child Session 标题（展示与可追溯）。
-            message: 面向子 Agent 的自由文本任务契约，原样作为 child turn 的输入。
-            writable_root: 子 Session 的可写根；缺省继承本 Session 的，给出时只能收窄
-                （``core.permission.writable_root.narrow``）。
-            execution_context: 父工具执行边界，提供工作区根与父事件循环。
-
-        返回:
-            child 启动成功时返回携带稳定 locator 的 success 观察；run 已取消、child 无法解析或
-            启动失败时返回确定性的 error/cancelled 观察。
+        ``context`` 定子 Session 是谁：``fresh`` 按 ``child_agent_id`` 的子 Agent 配置新建，只带任务说明；
+        ``fork`` 是本 Session 的只读副本，复制到这次调用为止的上下文、工具面与发起配置
+        （``SessionService.delegate_with_context``）。``child_agent_id`` 与 ``context`` 的搭配由参数模型校验。
+        ``writable_root`` 缺省继承本 Session 的，给出时只能收窄（``core.permission.writable_root.narrow``）。
 
         异常:
-            无。参数校验由 ``ToolAccessGate`` 在准入门禁层统一完成（单一收口），本方法信任已
-            校验入参，不再二次校验；委派过程的异常全部在本方法内收口为 error 观察并写
-            ``delegate_task_exception`` 日志，不向上抛异常。
+            无。参数校验由 ``ToolAccessGate`` 在准入门禁层统一完成，本方法信任已校验入参；委派过程的异常
+            全部收口为 error 观察并写 ``delegate_task_exception`` 日志。
 
         副作用:
-            创建 child Session（记下派生它的这次调用），投递任务说明，由子 Session 的 actor 开出 Run
-            （不等待 child 执行结束）；本 Session 正被收回时一并收回它、按取消返回（``hand_over_assignment``）。
+            创建子 Session（记下派生它的这次调用），投递任务说明，由子 Session 的 actor 开出 Run；本 Session
+            正被收回时一并收回它、按取消返回（``SessionRecall.hand_over_assignment``）。
         """
-
-        from app.config.configuration import get_agent_registry
-
-        # ``resolve`` 的契约是不抛配置异常：坏配置由装载来源记日志后按「无配置」降级
-        # （见 ``AgentProfileScopeSource``），因此这里只有「解析不到」这一条失败路径。
-        child_agent_profile: AgentProfile | None = get_agent_registry().resolve(
-            execution_context.workspace_root,
-            child_agent_id,
-        )
-        if (
-            child_agent_profile is None
-            or child_agent_profile.agent_type is not AgentProfileType.CHILD
-        ):
-            log.warning(
-                "delegate_child_resolve_failed",
-                extra={
-                    "msg": "委派目标 child Agent 无法解析，返回工具错误",
-                    "data": {
-                        "parent_run_id": execution_context.run_id,
-                        "child_agent_id": child_agent_id,
-                    },
-                },
-            )
-            return tool_error(
-                self.name,
-                f"delegate_task child not found: {child_agent_id}. "
-                f"The child agent '{child_agent_id}' is not available in this workspace; "
-                f"verify the child_agent_id against the available child agents "
-                f"before retrying.",
-            )
-
+        profile: AgentProfile | None = None
+        if context == "fresh":
+            profile = self._resolve_child(cast(str, child_agent_id), execution_context)
+            if profile is None:
+                return tool_error(
+                    self.name,
+                    f"delegate_task child not found: {child_agent_id}. "
+                    f"The child agent '{child_agent_id}' is not available in this workspace; "
+                    f"verify the child_agent_id against the available child agents "
+                    f"before retrying.",
+                )
         try:
-            from app.config.configuration import get_tool_registry
-
-            parent_run = self._ledger.get_run(execution_context.run_id)
-            parent_session = self._session_service.get_session(execution_context.session_id)
-            depth = child_depth(parent_session, "delegate")
-            child_writable_root = parent_session.extra.writable_root
-            if writable_root:
+            deriver = self._session_service.get_session(execution_context.session_id)
+            depth = DERIVATIONS["delegate"].child_depth(deriver)
+            child_writable_root = deriver.extra.writable_root
+            if writable_root is not None:
                 child_writable_root = narrow(
                     execution_context.workspace_root, child_writable_root, writable_root
                 )
-            child_session_tools = child_agent_profile.select_tools(
-                get_tool_registry().get_all_definitions()
-            )
-            child_final_session_tools = tools_for_session(
-                SessionType.DELEGATED, child_session_tools, depth=depth
-            )
-
-            child_session = self._session_service.create_session(
-                workspace_id=execution_context.workspace_id,
-                title=agent_name,
-                session_type=SessionType.DELEGATED,
-                parent_session_id=execution_context.session_id,
-                extra=SessionExtra(
-                    deriving_call_id=execution_context.tool_call_id,
-                    writable_root=child_writable_root,
-                ),
-                tool_surface=freeze_tool_surface(child_final_session_tools),
-                derivation_depth=depth,
-                # 子 Agent 取父会话此刻的有效权限；之后父会话降权，经所有权祖先上限立即对它生效。
-                terminal_permission_mode=execution_context.terminal_permission_mode,
-            )
-
-            reasoning_effort = (
-                child_agent_profile.model_settings.reasoning_effort
-                if child_agent_profile.model_settings is not None
-                else None
-            )
-            child_agent_model_config_id = child_agent_profile.model_config_id
-            model_config_id = child_agent_model_config_id or parent_run.model_config_id
+            if profile is None:
+                child_session = self._session_service.delegate_with_context(
+                    deriver.id,
+                    run_id=execution_context.run_id,
+                    tool_call_id=execution_context.tool_call_id,
+                    title=agent_name,
+                    derivation_depth=depth,
+                    terminal_permission_mode=execution_context.terminal_permission_mode,
+                    narrowed_root=child_writable_root if writable_root is not None else None,
+                )
+                # 副本沿用发起这次调用的 Run 的身份与模型（分叉时冻结在复制来源里）。
+                launch = cast(RunLaunch, RunLaunch.from_fork(child_session))
+            else:
+                child_session = self._create_child(
+                    profile, agent_name, depth, child_writable_root, execution_context
+                )
+                launch = self._child_launch(profile, cast(str, child_agent_id), execution_context)
             # 子 Session 的 actor 新开 Run。任务说明是父 Agent 说的话，以 Agent 消息投递：子 Agent 不会
             # 把它读成用户的请求。
-            handed_over = hand_over_assignment(
-                execution_context.session_id,
+            handed_over = SessionRecall(execution_context.session_id).hand_over_assignment(
                 child_session.id,
                 prepare_agent_message(
                     message,
                     source=MessageSource(
-                        session_id=parent_session.id, name=parent_session.title, from_deriver=True
+                        session_id=deriver.id, name=deriver.title, from_deriver=True
                     ),
-                    launch=RunLaunch(
-                        agent_id=child_agent_id,
-                        model_config_id=model_config_id,
-                        reasoning_effort=reasoning_effort,
-                    ),
+                    launch=launch,
                 ),
             )
             if not handed_over:
@@ -221,7 +181,8 @@ class DelegateTaskTool(HandlerBase):
                     {
                         "status": "started",
                         "child_session_id": child_session.id,
-                        "child_agent_id": child_agent_id,
+                        "context": context,
+                        **({"child_agent_id": child_agent_id} if child_agent_id else {}),
                         "agent_name": agent_name,
                     },
                     separators=(",", ":"),
@@ -230,13 +191,27 @@ class DelegateTaskTool(HandlerBase):
                     title=agent_name,
                     child_agent_id=child_agent_id,
                     child_session_id=child_session.id,
-                    role=child_agent_profile.role,
+                    role=profile.role if profile is not None else None,
                     writable_root=child_writable_root,
                 ),
             )
-
         except WritableRootError as e:
             return tool_error(self.name, f"could not delegate the task: {e}")
+        except SessionForkConflictError as exc:
+            # 带上下文的委派要复制本 Session：工作区正有结构性操作（删除、另一次复制）时稍后可重试；切点之前交出去的
+            # 工作还没结束时不可重试（消息里写明等它们），也可以改用全新上下文。
+            log.warning(
+                "delegate_task_copy_conflict",
+                extra={
+                    "msg": "带上下文的委派被拒绝",
+                    "data": {"session_id": execution_context.session_id, "code": exc.code},
+                },
+            )
+            return tool_error(
+                self.name,
+                f"could not delegate the task: {exc.message}. "
+                + ("Retry in a moment." if exc.retryable else 'Use context "fresh" instead.'),
+            )
         except Exception as e:
             log.exception(
                 "delegate_task_exception",
@@ -245,6 +220,7 @@ class DelegateTaskTool(HandlerBase):
                     "data": {
                         "parent_run_id": execution_context.run_id,
                         "child_agent_id": child_agent_id,
+                        "context": context,
                         "error": str(e),
                     },
                 },
@@ -255,10 +231,75 @@ class DelegateTaskTool(HandlerBase):
             )
 
     @staticmethod
+    def _resolve_child(child_agent_id: str, execution_context: ToolExecutionContext) -> AgentProfile | None:
+        """按工作区解析子 Agent 配置；解析不到或不是子 Agent 时记日志并返回 ``None``。
+
+        ``resolve`` 的契约是不抛配置异常：坏配置由装载来源记日志后按「无配置」降级
+        （见 ``AgentProfileScopeSource``），所以只有「解析不到」这一条失败路径。
+        """
+        from app.config.configuration import get_agent_registry
+
+        profile = get_agent_registry().resolve(execution_context.workspace_root, child_agent_id)
+        if profile is not None and profile.agent_type is AgentProfileType.CHILD:
+            return profile
+        log.warning(
+            "delegate_child_resolve_failed",
+            extra={
+                "msg": "委派目标 child Agent 无法解析，返回工具错误",
+                "data": {"parent_run_id": execution_context.run_id, "child_agent_id": child_agent_id},
+            },
+        )
+        return None
+
+    def _create_child(
+        self,
+        profile: AgentProfile,
+        agent_name: str,
+        depth: int,
+        writable_root: str | None,
+        execution_context: ToolExecutionContext,
+    ):
+        """按子 Agent 配置新建子 Session：工具面按配置选出、再按委派类型与深度过滤后固化。"""
+        from app.config.configuration import get_tool_registry
+
+        tools = profile.select_tools(get_tool_registry().get_all_definitions())
+        return self._session_service.create_session(
+            workspace_id=execution_context.workspace_id,
+            title=agent_name,
+            session_type=SessionType.DELEGATED,
+            deriver_session_id=execution_context.session_id,
+            extra=SessionExtra(
+                deriving_call_id=execution_context.tool_call_id,
+                writable_root=writable_root,
+            ),
+            tool_surface=freeze_tool_surface(
+                tools_for_session(SessionType.DELEGATED, tools, depth=depth)
+            ),
+            derivation_depth=depth,
+            # 子 Agent 取父会话此刻的有效权限；之后父会话降权，经派生方链上的祖先上限立即对它生效。
+            terminal_permission_mode=execution_context.terminal_permission_mode,
+        )
+
+    def _child_launch(
+        self, profile: AgentProfile, child_agent_id: str, execution_context: ToolExecutionContext
+    ) -> RunLaunch:
+        """子 Agent 的发起配置：模型与推理强度取配置里的，没配模型时沿用发起这次调用的 Run。"""
+        parent_run = self._ledger.get_run(execution_context.run_id)
+        return RunLaunch(
+            agent_id=child_agent_id,
+            model_config_id=profile.model_config_id or cast(str, parent_run.model_config_id),
+            reasoning_effort=(
+                profile.model_settings.reasoning_effort
+                if profile.model_settings is not None
+                else None
+            ),
+        )
+
+    @staticmethod
     def _delegation_display_data(
         *,
         title: str,
-        child_agent_id: str,
+        child_agent_id: str | None,
         delegation_id: int | None = None,
         child_session_id: int | None = None,
         role: str | None = None,
@@ -274,8 +315,10 @@ class DelegateTaskTool(HandlerBase):
         data: dict[str, Any] = {
             "kind": "delegation-result",
             "title": title,
-            "child_agent_id": child_agent_id,
         }
+        # 带上下文的委派是自己的副本，没有子 Agent 配置可展示。
+        if child_agent_id:
+            data["child_agent_id"] = child_agent_id
         if role:
             data["role"] = role
         if delegation_id is not None:
@@ -314,6 +357,7 @@ class DelegateTaskTool(HandlerBase):
             description=self.description,
             handler=self.execute,
             args_model=self.args_model,
+            strict=True,
         )
 
 

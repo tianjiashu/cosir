@@ -2,7 +2,7 @@
 
 可等待的对象有两类：``execute_terminal`` 的后台命令（经端口 ``background_commands`` 问终端工具层），
 以及本 Session 仍在活动的派生 Session（委派的子 Agent，见
-``derived_work.open_derived_sessions``，逐层判定：自己答完、下游还在跑的也算）。都属于 Session，含更早 Run 开出的。
+``OutstandingWork``，逐层判定：自己答完、下游还在跑的也算）。都属于 Session，含更早 Run 开出的。
 
 Agent 不必在答复前等：答复之后才到的结论会唤醒或开出新 Run，所以本工具只用于「需要结论才能继续」。
 取代轮询式等待：调用当步闭合并带 ``suspend``，Run 随即挂起、不占执行者；每到一个结论（后台工作的
@@ -12,9 +12,8 @@ Run。是否继续等由模型决定（再次调用本工具）。没有任何�
 """
 
 
-from app.core.tool.background_commands import background_commands
+from app.core.orchestration.outstanding_work import OutstandingWork
 from app.core.tool.handler.wait.wait_messages_args import WaitMessagesArgs
-from app.core.tool.multi_agent.derived_work import open_derived_sessions
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.results.tool_success import tool_success
 from app.core.tool.schemas import (
@@ -50,8 +49,7 @@ class WaitMessagesTool(HandlerBase):
     def execute(self, execution_context: ToolExecutionContext) -> ToolObservation:
         # 标签由登记方或派生 Session 的标题给出，原样展示给模型。
         session_id = execution_context.session_id
-        derived = [session.title for session in open_derived_sessions(session_id)]
-        pending = [*background_commands().pending(session_id), *derived]
+        pending = OutstandingWork.of(session_id).labels
         if not pending:
             return tool_error(
                 self.name,

@@ -8,7 +8,6 @@ of those boundaries comparing a stale literal.
 from typing import Final, Literal, TypeAlias
 
 TOOL_READ_FILE: Final[str] = "read_file"
-TOOL_READ_IMAGE: Final[str] = "read_image"
 TOOL_WRITE_FILE: Final[str] = "write_file"
 TOOL_EDIT_FILE: Final[str] = "edit_file"
 TOOL_APPLY_PATCH: Final[str] = "apply_patch"
@@ -44,7 +43,6 @@ TOOL_SEARCH: Final[str] = "tool_search"
 
 ToolName: TypeAlias = Literal[
     "read_file",
-    "read_image",
     "write_file",
     "edit_file",
     "apply_patch",
@@ -81,7 +79,6 @@ ToolName: TypeAlias = Literal[
 
 ALL_TOOL_NAMES: Final[tuple[str, ...]] = (
     TOOL_READ_FILE,
-    TOOL_READ_IMAGE,
     TOOL_WRITE_FILE,
     TOOL_EDIT_FILE,
     TOOL_APPLY_PATCH,

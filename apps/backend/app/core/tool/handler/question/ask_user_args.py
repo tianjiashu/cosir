@@ -2,6 +2,8 @@
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.core.tool.validation.omittable_argument import OmittableStr
+
 
 class QuestionOption(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
@@ -20,7 +22,7 @@ class QuestionOption(BaseModel):
             "providing context about trade-offs or implications."
         ),
     )
-    preview: str | None = Field(
+    preview: OmittableStr = Field(
         default=None,
         description=(
             "Optional preview content rendered when this option is focused. Use for mockups, "

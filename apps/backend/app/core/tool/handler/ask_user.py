@@ -75,6 +75,7 @@ class AskUserTool(HandlerBase):
             handler=self.execute,
             args_model=self.args_model,
             user_decision=True,
+            strict=True,
             decision_model=AskUserAnswers,
         )
 

@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.config.logging.logger import log
+from app.core.tool.validation.omittable_argument import OmittableStr
 
 MESSAGE_MAX = 3000
 AGENT_NAME_MAX = 10
@@ -28,10 +29,10 @@ class DelegateTaskArgs(BaseModel):
             "request, so use it only when the part needs this context."
         ),
     )
-    child_agent_id: str | None = Field(
+    child_agent_id: OmittableStr = Field(
         default=None,
         description=(
-            'Required with context "fresh", omitted with "fork". The child agent to run the task, '
+            'Required with context "fresh", null with "fork". The child agent to run the task, '
             "from the available child agents listed in your instructions: pick the one whose "
             "description fits the task."
         ),
@@ -55,14 +56,14 @@ class DelegateTaskArgs(BaseModel):
         )
     )
 
-    writable_root: str | None = Field(
+    writable_root: OmittableStr = Field(
         default=None,
         description=(
             "Optional. An existing directory inside the workspace, relative to the workspace root, "
             "that the child may write to: its file-writing tools are refused elsewhere and its "
             "commands start there. It can only narrow your own writable area, never widen it. "
             "Give parallel children separate directories so they cannot overwrite each other. "
-            "Omit to give the child the same writable area as you."
+            "Null gives the child the same writable area as you."
         ),
     )
 
@@ -83,7 +84,7 @@ class DelegateTaskArgs(BaseModel):
         # 身份二选一：不带上下文要挑一个子 Agent；带上下文就是自己的副本，没有子 Agent 可挑。
         if (self.context == "fresh") != (self.child_agent_id is not None):
             raise ValueError(
-                "delegate_task.child_agent_id: required with context \"fresh\", omit it with \"fork\"."
+                "delegate_task.child_agent_id: required with context \"fresh\", null with \"fork\"."
             )
         if not self.agent_name or not self.agent_name.strip():
             log.warning(

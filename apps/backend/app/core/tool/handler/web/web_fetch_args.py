@@ -38,7 +38,7 @@ class WebFetchArgs(BaseModel):
         ge=2000,
         description=(
             "Optional per-page character budget. "
-            "Omit (null) to use the global default. Content beyond the budget is "
+            "Null uses the global default. Content beyond the budget is "
             "truncated and the result is marked truncated=true; when the combined "
             "output exceeds the global tool output budget it is saved to disk with a "
             "[output truncated; full output: <path>] marker you can read_file."

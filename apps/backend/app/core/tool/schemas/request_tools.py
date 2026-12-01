@@ -21,7 +21,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from openai.types.shared_params import FunctionDefinition
@@ -34,6 +34,8 @@ class RequestTools:
     """不可变值对象；``schemas`` 只有基础工具，``admitted`` 另含已加载的延迟工具。
 
     ``external`` 是已准入外部工具的定义快照（执行时交给端口）；
+    ``external_loads`` 是「哪次 ``tool_search``（按调用 id）加载了哪些外部定义」，按加载先后、不去重不过滤：
+    必须在对话里声明工具的协议（Anthropic）据此把定义追加在那次检索的结果之后；
     ``unloaded`` 是 Session 能延迟加载、但还没加载的内置工具（门禁据此提示先加载）；
     ``deferred_schemas`` 与 ``loaded_builtin`` 给 ``tool_search``：前者是目录里的
     内置部分，两者合起来判断一次检索是不是在重复加载。
@@ -42,6 +44,7 @@ class RequestTools:
     schemas: tuple[FunctionDefinition, ...]
     admitted: frozenset[str]
     external: Mapping[str, ExternalToolDefinition] = field(default_factory=dict)
+    external_loads: Mapping[str, tuple[ExternalToolDefinition, ...]] = field(default_factory=dict)
     unloaded: frozenset[str] = frozenset()
     deferred_schemas: tuple[FunctionDefinition, ...] = ()
     loaded_builtin: frozenset[str] = frozenset()
@@ -54,23 +57,27 @@ class RequestTools:
         *,
         deferred_schemas: tuple[FunctionDefinition, ...] = (),
         loaded_builtin: Collection[str] = (),
-        loaded_external: Iterable[ExternalToolDefinition] = (),
+        external_loads: Mapping[str, Sequence[ExternalToolDefinition]] | None = None,
     ) -> RequestTools:
         """工具列表取基础 schema，准入名单再并上已加载的延迟工具，减去本 Run 禁用的工具名。
 
-        外部工具 ``loaded_external`` 按加载先后给出、可以重名（同一个工具加载过几次）：定义取最后一次——重新加载
-        拿到服务的新版本。与基础工具同名的忽略：基础工具的定义固化在 Session 里，不能被覆盖。
+        ``external_loads`` 是各次 ``tool_search``（按调用 id，加载先后）加载的外部定义，可以重名（同一个工具
+        加载过几次）：执行用的定义取最后一次——重新加载拿到服务的新版本。与基础工具同名的忽略：基础工具的
+        定义固化在 Session 里，不能被覆盖。
         """
         base_names = {schema["name"] for schema in base_schemas}
         builtin = {s["name"] for s in deferred_schemas if s["name"] in loaded_builtin}
+        loads = {call_id: tuple(loaded) for call_id, loaded in (external_loads or {}).items()}
         external: dict[str, ExternalToolDefinition] = {}
-        for definition in loaded_external:
-            if definition.name not in base_names:
-                external[definition.name] = definition
+        for loaded in loads.values():
+            for definition in loaded:
+                if definition.name not in base_names:
+                    external[definition.name] = definition
         return cls(
             schemas=base_schemas,
             admitted=frozenset(base_names | builtin | external.keys()) - banned,
             external={name: d for name, d in external.items() if name not in banned},
+            external_loads=loads,
             unloaded=frozenset(s["name"] for s in deferred_schemas if s["name"] not in builtin) - banned,
             deferred_schemas=deferred_schemas,
             loaded_builtin=frozenset(builtin),
