@@ -13,7 +13,7 @@ class ErrorKind(str, Enum):
     PERMISSION_DENIED = "permission_denied"
     CANCELLED = "cancelled"
     MODEL_NOT_CONFIGURED = "model_not_configured"
-    # 模型调用错误细分：由 ``core/llm_provider/model_failure`` 从 provider 异常归一，前端按 code 给出修复引导。
+    # 模型调用错误细分：由各协议的 ``ChatModel.classify_failure`` 从 SDK 异常归一，前端按 code 给出修复引导。
     MODEL_AUTH_FAILED = "model_auth_failed"
     MODEL_RATE_LIMITED = "model_rate_limited"
     MODEL_TIMEOUT = "model_timeout"
@@ -24,6 +24,8 @@ class ErrorKind(str, Enum):
     MODEL_NOT_FOUND = "model_not_found"
     MODEL_INSUFFICIENT_QUOTA = "model_insufficient_quota"
     MODEL_CONTENT_BLOCKED = "model_content_blocked"
+    # 端点答了，但不是可用的模型响应（网页、结构不对的 JSON、流里没有任何内容）；见 ``InvalidModelResponse``。
+    MODEL_INVALID_RESPONSE = "model_invalid_response"
     MODEL_UNKNOWN = "model_unknown"
 
     def __str__(self) -> str:

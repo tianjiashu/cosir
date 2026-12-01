@@ -16,6 +16,7 @@ from typing_extensions import TypedDict
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.models.enums.reasoning_effort import ReasoningEffort
 from app.models.run.run_extra import RunExtra
+from app.models.run.run_opener import RunOpener
 from app.models.run.run_usage import RunUsage
 from app.utils.datetime_utils import from_text, to_text
 
@@ -41,6 +42,7 @@ class RunRecord:
     id: int
     session_id: int
     status: str
+    opened_by: RunOpener = RunOpener.USER
     execution_data: ReactExecutionState = field(default_factory=ReactExecutionState)
     end_reason: str | None = None
     final_output: str | None = None
@@ -75,6 +77,7 @@ class RunRecord:
             "session_id": self.session_id,
             "execution_data": self.execution_data.model_dump(mode="json"),
             "status": self.status,
+            "opened_by": self.opened_by.value,
             "end_reason": self.end_reason,
             "final_output": self.final_output,
             "agent_id": self.agent_id,
@@ -100,6 +103,8 @@ class RunRecord:
             session_id=row.session_id,
             execution_data=ReactExecutionState.model_validate(row.execution_data),
             status=row.status,
+            # 取值由表约束 ``ck_runs_opened_by`` 守住。
+            opened_by=RunOpener(row.opened_by),
             created_at=from_text(row.created_at),
             updated_at=from_text(row.updated_at),
             end_reason=row.end_reason,
@@ -123,6 +128,7 @@ class RunRecord:
             "session_id": self.session_id,
             "execution_data": self.execution_data.model_dump(mode="json"),
             "status": self.status,
+            "opened_by": self.opened_by.value,
             "end_reason": self.end_reason,
             "final_output": self.final_output,
             "agent_id": self.agent_id,

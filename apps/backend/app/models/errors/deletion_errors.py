@@ -25,3 +25,13 @@ class DeletionBusyError(RuntimeError):
         self.code = f"{resource_type.upper()}_BUSY"
         self.message = f"{resource_type} {resource_id} has an active operation"
         super().__init__(self.message)
+
+
+class SessionNotDeletableError(RuntimeError):
+    """Session 不能单独删除：委派子 Agent 的生命周期归派生它的 Session，随它删除（规则见 ``SESSION_KINDS``）。"""
+
+    code = "SESSION_NOT_DELETABLE"
+
+    def __init__(self, session_id: int) -> None:
+        self.message = f"session {session_id} is deleted together with the session that delegated it"
+        super().__init__(self.message)

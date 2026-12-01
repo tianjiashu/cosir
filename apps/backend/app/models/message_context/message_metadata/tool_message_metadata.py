@@ -10,6 +10,7 @@ from app.models.deliverable_file import Deliverable
 from app.models.enums.tool_call_status import ToolCallEventStatus
 from app.models.external_tool import ExternalToolDefinition
 from app.models.message_context.message_metadata.base.message_metadata_base import MessageMetadata
+from app.models.session.session_proposal import SessionProposal, SessionProposalOutcome
 
 # 文件系统交出的事实（``app/tools/file_system`` 的 ``FileFacts`` 的 JSON 形态）：core 只存放、透传，不解读。
 FileFactsPayload = dict[str, JsonValue]
@@ -57,7 +58,8 @@ class ToolResultFacts(BaseModel):
     - ``loaded_external_tools`` / ``loaded_builtin_tools``：下一次请求的工具集与准入
       （``runtime_message_context_manager``、``core/tool/external_tools``）；
     - ``file_facts``：文件读写证据，不透明，只有 ``app/tools/file_system`` 解读（core 经执行上下文原样交还）；
-    - ``content_truncated``：通用输出预算截断了模型正文，文件系统据此不认这次结果里的读取证据。
+    - ``content_truncated``：通用输出预算截断了模型正文，文件系统据此不认这次结果里的读取证据；
+    - ``session_proposal``：用户点提议卡时开出会话所读的内容（``SessionProposalService``）。
 
     实例构造后不可变（``frozen`` + ``extra="forbid"``）：事实只能在结果行产生时决定，读取方不得
     原地修改；需要改写时用 ``model_copy(update=...)`` 生成新副本。
@@ -75,6 +77,8 @@ class ToolResultFacts(BaseModel):
     file_facts: FileFactsPayload | None = None
     # 由执行器的通用输出预算写下：模型看到的不是全文。
     content_truncated: bool = False
+    # 提议开出的会话（只有 ``start_session``）：用户点开始时的唯一来源，见 ``app.models.session.session_proposal``。
+    session_proposal: SessionProposal | None = None
 
 
 class ToolMessageMetadata(MessageMetadata):
@@ -90,6 +94,9 @@ class ToolMessageMetadata(MessageMetadata):
     # 工具交给运行时的结构化结果（见 ``ToolResultFacts``）。与 ``background``
     # 一样「有才写」：投影不会因为某次事件没带它而清掉 part 上已有的。
     facts: ToolResultFacts | None = None
+    # ``start_session`` 提议行的用户结局（见 ``SessionProposalOutcome``）：事后才发生，所以不进只在结果行产生时
+    # 决定的 ``facts``，与 ``background`` 一样由事后的更新写入（``SessionProposalService``）。
+    proposal_outcome: SessionProposalOutcome | None = None
 
     @property
     def awaiting_decision(self) -> bool:
@@ -97,7 +104,7 @@ class ToolMessageMetadata(MessageMetadata):
         return self.status == "pending" and self.background is None
 
     def merged_onto(self, previous: "ToolMessageMetadata") -> "ToolMessageMetadata":
-        """结果行 metadata 的更新规则，全仓只此一处：状态与错误取新值，展示数据、后台记录与结果事实「有才写」
+        """结果行 metadata 的更新规则，全仓只此一处：状态与错误取新值，展示数据、后台记录、结果事实与提议结局「有才写」
         ——新值为空时沿用旧值。
 
         更新方（决定重放、后台结论并入、Run 外的占位结算）常常只知道新的状态，不知道也不该覆盖卡片的
@@ -109,4 +116,5 @@ class ToolMessageMetadata(MessageMetadata):
             display_data=self.display_data or previous.display_data,
             background=self.background or previous.background,
             facts=self.facts or previous.facts,
+            proposal_outcome=self.proposal_outcome or previous.proposal_outcome,
         )

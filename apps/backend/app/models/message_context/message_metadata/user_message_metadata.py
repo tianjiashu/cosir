@@ -10,6 +10,7 @@ from app.models.message_context.message_metadata.base.message_kinds import (
 )
 from app.models.message_context.message_metadata.base.message_metadata_base import MessageMetadata
 from app.models.message_context.message_metadata.system_message_metadata import PromptSourceBaseline
+from app.models.session.session_proposal import SessionProposal
 from app.models.terminal_permissions import TerminalPermissionMode
 
 
@@ -37,7 +38,7 @@ class NoticeEntry(BaseModel):
     tool_call_ids: list[str] = Field(default_factory=list)
     # 工具准入通知：告知时禁用的工具名（排序）。
     banned_tools: list[str] | None = None
-    # 未了结事项通知：告知时的清单（排序）。
+    # 未了结事项通知与停下时的提醒：告知时的清单（排序），两类各比各的（按 ``notice_kind`` 取最近一条）。
     open_items: list[str] | None = None
     # 配置变化通知：告知后 Agent 看到的全部配置指纹（见 ``SystemMessageMetadata``）。
     prompt_sources: PromptSourceBaseline | None = None
@@ -68,6 +69,9 @@ class UserInputPresentation(BaseModel):
     text: str
     image_paths: list[str] = Field(default_factory=list)
     client_message_id: str | None = None
+    # 按提议开出的会话收到的任务说明（只在那条 Agent 消息上）：界面画成任务卡（标题、任务、折叠的背景），模型读的
+    # 仍是 ``text``（``SessionProposal.brief()`` 拼好的那一段）。随行持久化，撤回、分叉继承与冷重建都跟着这一行走。
+    task: SessionProposal | None = None
 
 
 class UserMessageMetadata(MessageMetadata):

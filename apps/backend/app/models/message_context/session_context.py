@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 from openai.types.chat import ChatCompletionMessageParam
 
-from app.core.llm_provider.message_codec import validate_message
+from app.core.llm_provider.canonical_message import validate_message
 from app.models.message_context.message_metadata.base.message_metadata_base import (
     EmptyMessageMetadata,
     MessageMetadata,
@@ -48,8 +48,8 @@ class SessionContextRecord:
     def retained(self) -> bool:
         """本地已移出行不复制；无 Run 的继承副本不可编辑，隐藏也不等于移出。
 
-        Agent fork 会隐藏 include=False 的中断输出，因而两标志都可能为 False；这些
-        无本地 Run 的副本仍保留供手动再分叉展示。固定系统提示词的序号为 0。
+        只读委派复制时会隐藏 include=False 的中断输出，因而两标志都可能为 False；这些
+        无本地 Run 的副本仍是保留行（不是撤回移出的）。固定系统提示词的序号为 0。
         """
         return (
             self.include_in_context

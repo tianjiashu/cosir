@@ -10,6 +10,7 @@ class RunUsage(TypedDict):
     output_tokens: int | None
     total_tokens: int | None
     cache_hit_tokens: int | None
+    cache_write_tokens: int | None
     cache_miss_tokens: int | None
     reasoning_tokens: int | None
 
