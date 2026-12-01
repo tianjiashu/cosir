@@ -161,6 +161,7 @@ class PresentDeliverablesTool(HandlerBase):
             group=self.group,
             needs_user_surface=True,
             part_of_reply=True,
+            strict=True,
             description=self.description,
             handler=self.execute,
             args_model=self.args_model,

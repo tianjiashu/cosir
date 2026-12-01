@@ -1,6 +1,6 @@
 """浏览器标签上下文：宿主管理标签时要用、但只有后端知道的事实。
 
-宿主不存配置、不知道 Session 属于哪个工作区、也不知道所有权，所以标签上限（事实源是配置中心 ``Settings``，
+宿主不存配置、不知道 Session 属于哪个工作区、也不知道派生关系，所以标签上限（事实源是配置中心 ``Settings``，
 每次现读，保存配置后下一次请求即生效）、下载目录（Session 所在工作区的 ``.cosir/Download``）与显示会话
 （标签显示在哪个会话页上，规则只在 ``SessionService.display_session_id``：子 Agent 的标签归最近的面向用户的
 会话，分叉是它自己）由后端在每次请求时带过去。两条路径共用这里的解析：Agent 路径随宿主工具链路参数注入
@@ -39,7 +39,7 @@ class BrowserTabContext:
 
     @classmethod
     def for_tool_call(cls, execution_context: ToolExecutionContext) -> BrowserTabContext:
-        """Agent 路径：工作区根随执行上下文带来，显示会话按所有权现查。"""
+        """Agent 路径：工作区根随执行上下文带来，显示会话按派生关系现查。"""
 
         return cls._resolve(execution_context.session_id, execution_context.workspace_root)
 

@@ -11,7 +11,6 @@ from app.core.tool.handler.wait_messages import build_wait_messages_definition
 from app.core.tool.handler.web_fetch import build_web_fetch_definition
 from app.core.tool.handler.web_search import build_web_search_definition
 from app.core.tool.multi_agent.delegate_task import build_delegate_task_definition
-from app.core.tool.multi_agent.fork_session import build_fork_session_definition
 from app.core.tool.multi_agent.propose_agent_configuration import (
     build_propose_agent_configuration_definition,
 )
@@ -21,13 +20,13 @@ from app.core.tool.session_management.session_send import (
     build_session_send_definition,
 )
 from app.core.tool.session_management.session_stop import build_session_stop_definition
+from app.core.tool.session_management.start_session import build_start_session_definition
 from app.core.tool.tool_registry import ToolRegistry
 from app.tools.tool_handler.browser import build_browser_definitions
 from app.tools.tool_handler.file.apply_patch_tool import build_apply_patch_definition
 from app.tools.tool_handler.file.edit_file import build_edit_file_definition
 from app.tools.tool_handler.file.find_files import build_find_files_definition
 from app.tools.tool_handler.file.read_file import build_read_file_definition
-from app.tools.tool_handler.file.read_image import ReadImageTool
 from app.tools.tool_handler.file.search_content import build_search_content_definition
 from app.tools.tool_handler.file.write_file import build_write_file_definition
 from app.tools.tool_handler.present_deliverables import build_present_deliverables_definition
@@ -45,7 +44,6 @@ def build_tool_registry() -> ToolRegistry:
     # delegate_task 只注册基础定义：候选由系统提示词的工具能力目录层下发，目标合法性在执行期解析。
     registry = ToolRegistry()
     registry.register(build_read_file_definition())
-    registry.register(ReadImageTool().to_definition())
     registry.register(build_write_file_definition())
     registry.register(build_edit_file_definition())
     registry.register(build_apply_patch_definition())
@@ -59,7 +57,7 @@ def build_tool_registry() -> ToolRegistry:
     for definition in build_browser_definitions():
         registry.register(definition)
     registry.register(build_delegate_task_definition())
-    registry.register(build_fork_session_definition())
+    registry.register(build_start_session_definition())
     registry.register(build_session_send_definition())
     registry.register(build_session_list_definition())
     registry.register(build_session_read_definition())

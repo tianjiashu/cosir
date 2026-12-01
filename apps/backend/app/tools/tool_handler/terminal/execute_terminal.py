@@ -383,7 +383,7 @@ class ExecuteTerminalTool(HandlerBase):
             )
 
         # 缺省在 Session 可写根执行；显式 workdir 只定起点，随后按有效策略检查读范围。
-        if workdir:
+        if workdir is not None:
             cwd, err = self._resolve_workdir(workdir, execution_context.workspace_root)
         else:
             cwd, err = execution_context.writable_root.resolve(), ""
@@ -789,14 +789,15 @@ class ExecuteTerminalTool(HandlerBase):
             description=self.description,
             handler=self.execute,
             args_model=self.args_model,  # 作业须由后端进程持有才能转到后台，见模块 docstring
+            strict=True,
         )
         return replace(definition, parameters_schema=self._build_parameters_schema())
 
-    def _resolve_workdir(self, workdir: str | None, execution_root: str | Path) -> tuple[Path, str]:
+    def _resolve_workdir(self, workdir: str, execution_root: str | Path) -> tuple[Path, str]:
         """解析工作目录并限制在执行根内。
 
         参数:
-            workdir: 用户指定的工作目录，可能为 None。
+            workdir: 用户指定的工作目录（没填时调用方直接用可写根，不进这里）。
             execution_root: 当前工具调用允许使用的工作目录根。
 
         返回:
@@ -810,8 +811,6 @@ class ExecuteTerminalTool(HandlerBase):
             无（只读文件系统查询 ``is_dir``）。
         """
         root = Path(execution_root).resolve()
-        if workdir is None or workdir == "":
-            return root, ""
         if not Constant.Tools.WORKDIR_SAFE_RE.match(workdir):
             return Path(), f"invalid workdir (contains unsafe characters): {workdir}"
         candidate = Path(workdir)

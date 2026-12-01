@@ -2,7 +2,7 @@
 ``background_result`` 回投。
 
 真正需要「调用闭合后工作继续、结论稍后回投」的只有终端命令（派生 Session 是多 Agent 编排，结论由
-``derived_report`` 汇报），所以这张表归终端工具层。条目以 ``tool_call_id`` 为键，每条
+``reporting`` 汇报），所以这张表归终端工具层。条目以 ``tool_call_id`` 为键，每条
 恰好产出一个结论；登记表只记录「结论回投给谁、谁在等、撤销时停哪个作业」，不持有命令本身的执行状态——
 命令的进程与运行中观察归 ``terminal_runtime``（``running_commands``，进程退出即移除），登记表活到结论
 交付完，两者生命周期不同、各管一段。
@@ -25,8 +25,8 @@ core 里有几处要问它（汇报是否为中间结果、``wait_messages``、�
   「投递」与「撤销」两种）；前台条目正常结束时调用 ``settle_foreground``，与 ``detach`` 在同一把锁内
   裁决先后；
 - 单停：用户点卡片停止与 Agent 的 ``terminal_stop`` 同经 ``request_cancel``，只停作业、条目留到作业带着
-  取消结论收尾，回执经 ``complete`` 投递（只唤醒活动 Run，不开新 Run）；Run 取消时前台等待经
-  ``cancel_foreground``，与 ``detach`` 在同一把锁内裁决先后；
+  取消结论收尾，回执经 ``complete`` 投递（唤醒范围 ``owed``：唤醒活动 Run，空闲时只有委派子会话开 Run
+  收尾）；Run 取消时前台等待经 ``cancel_foreground``，与 ``detach`` 在同一把锁内裁决先后；
 - 撤销：撤销该 Session 的全部条目（含更早 Run 登记的）并停下作业，之后到达的 ``complete`` 不投递。上游
   收回经端口调用 ``recall_session``（要等作业带着已收集输出收尾，用来结算卡片）；Session 删除提交后
   ``SessionService`` 调用 ``drop_session``（占位行已随删除消失，不等）。``parent`` 信号在时 ``register``
@@ -65,7 +65,6 @@ from app.core.workflow.cancel.run_cancellation_registry import cancellation_regi
 from app.core.workflow.cancel.tool_call_cancellation_registry import tool_call_cancellation_registry
 from app.core.workflow.message_queue.session_message import BackgroundResultBody, SessionMessage
 from app.models.message_context.message_metadata.tool_message_metadata import BackgroundWork
-from app.models.run.run_status import ACTIVE_RUN_STATUSES
 from app.tools.tool_handler.terminal.command_job import CommandConclusion, CommandJob
 
 BackgroundMode = Literal["foreground", "background"]
@@ -229,10 +228,7 @@ class CommandResultRegistry:
             del self._entries[session_id, tool_call_id]
             self._delivering[session_id] += 1
         try:
-            if conclusion.cancel_hint is not None:
-                self._enqueue_cancel_receipt(session_id, tool_call_id, conclusion)
-            else:
-                self._enqueue_result(session_id, tool_call_id, conclusion)
+            self._enqueue_result(session_id, tool_call_id, conclusion)
         except KeyError:
             # 「Session 已删除」只在这里收敛：取当前 Run 与入队都按 KeyError 报告 Session 不存在。
             log.info(
@@ -483,45 +479,20 @@ class CommandResultRegistry:
             )
 
     @staticmethod
-    def _enqueue_cancel_receipt(
-        session_id: int,
-        tool_call_id: str,
-        conclusion: CommandConclusion,
-    ) -> None:
-        """单停的回执：交给 Session 当前的活动 Run（不论是哪个 Run 登记的），但不开新 Run——用户刚停掉
-        一项工作，不该因此让 Agent 自己动起来。
-
-        Session 空闲时卡片立即落定（用户点了停止，卡片不能等到下一个 Run 才变），回执照样入队、随下一次推进
-        并入，Agent 因此知道这项工作被停了；并入时占位已不是 ``pending``，不会重复结算。"""
-        from app.core.tool.placeholder_settlement import cancel_placeholders
-        from app.service.depends import get_session_service
-
-        hint = cast(str, conclusion.cancel_hint)
-        current = get_session_service().require_current_run(session_id)
-        if current is None or current.status not in ACTIVE_RUN_STATUSES:
-            cancel_placeholders(
-                session_id,
-                [tool_call_id],
-                hint,
-                displays={tool_call_id: conclusion.display_data},
-            )
-        CommandResultRegistry._enqueue_result(
-            session_id, tool_call_id, conclusion, starts_run=False
-        )
-
-    @staticmethod
     def _enqueue_result(
         session_id: int,
         tool_call_id: str,
         conclusion: CommandConclusion,
-        *,
-        starts_run: bool = True,
     ) -> None:
-        """把结论作为 ``background_result`` 写进 Session 的外部队列。
+        """把结论作为 ``background_result`` 写进 Session 的外部队列（单停的回执要不要开 Run 由消息体的唤醒范围
+        决定，见 ``BackgroundResultBody``），再按「没有活动 Run 就按结论结算卡片」收尾
+        （规则与另两个调用时刻见 ``placeholder_settlement.settle_queued_results``）。
 
-        会同步写 SQLite。Session 已删除时入队抛 ``KeyError``（由 :meth:`complete` 收敛）。卡片终态展示随消息
-        持久化、并入时写回卡片：结论可能早于占位行写入就到，进程内暂存又扛不住重启，所以只能跟着消息走。
+        先入队再结算：结算失败时结论仍在队列里，卡片随之后的并入结算，不会连结论一起丢。会同步写 SQLite。
+        Session 已删除时入队抛 ``KeyError``（由 :meth:`complete` 收敛）。卡片终态展示随消息持久化：结论可能早于
+        占位行写入就到（这时改不到行，并入时再写），进程内暂存又扛不住重启，所以只能跟着消息走。
         """
+        from app.core.tool.placeholder_settlement import settle_queued_results
         from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
 
         data = {"session_id": session_id, "tool_call_id": tool_call_id}
@@ -532,11 +503,11 @@ class CommandResultRegistry:
             placeholder_display_data=conclusion.display_data,
             placeholder_status="cancelled" if conclusion.cancel_hint else "completed",
             placeholder_error=conclusion.cancel_hint,
-            starts_run=starts_run,
             ended_at=_now(),
         )
         session_runtime_spaces.enqueue(session_id, SessionMessage.of(body))
         log.info("background_result_delivered", extra={"msg": "投递后台结论", "data": data})
+        settle_queued_results(session_id)
 
 
 def _now() -> str:

@@ -15,6 +15,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.config.constant import Constant
+from app.core.tool.validation.omittable_argument import OmittableStr
 from app.tools.terminal_runtime.observation.terminal_observation import (
     COMMAND_FINISHED,
     TerminalObservation,
@@ -35,7 +36,7 @@ class TerminalWait(BaseModel):
         "the cursor line on, or the redrawn screen in a full-screen app. elapsed: wait "
         "timeout_ms."
     )
-    pattern: str | None = Field(
+    pattern: OmittableStr = Field(
         default=None,
         max_length=512,
         description="Python regex for until=match; null otherwise.",

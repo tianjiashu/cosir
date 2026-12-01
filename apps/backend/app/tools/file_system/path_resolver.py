@@ -9,7 +9,7 @@
   - ``resolve_for_write``：写/改等破坏性工具。相对路径按工作区根解析，目标必须落在可写根内
     （未收窄的 Session 即工作区根，见 ``core.permission.writable_root``），拒绝 workspace
     ``.cosir`` 保留区与受保护路径，没有放行开关。
-  - ``resolve_for_read``：读一份文件（``read_file`` / ``read_image`` / 浏览器上传）。不强制
+  - ``resolve_for_read``：读一份文件（``read_file`` / 浏览器上传）。不强制
     containment，解析前后各拦一次设备路径，拒绝禁读的受保护路径。
   - ``resolve_read_scope``：读一个范围（``search_content`` /
     ``find_files``，可以是目录也可以是文件）。在读一份文件的规则上再拒绝 ``/proc`` 等伪文件树；

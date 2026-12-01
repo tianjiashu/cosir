@@ -15,24 +15,27 @@ def build_read_file_display_data(
     start_line: int,
     end_line: int | str | None,
     file_size: int,
-    truncated: bool = False,
 ) -> dict[str, Any]:
-    """构造 read_file 的最小展示数据。
+    """``read_file`` 读到文本时的展示数据。
 
-    ``end_line`` 使用 ``"END"`` 表示已经读到文件行尾；文件过大导致字符预算截断时
-    才附带固定短提示。分页到达 limit 不视为文件截断。
+    ``end_line`` 使用 ``"END"`` 表示已经读到文件行尾。一页没读完（到了 limit 或字符预算）不另加
+    提示：行范围已经说明读到了哪里。
     """
 
-    data: dict[str, Any] = {
+    return {
         "kind": "read-file-meta",
         "path": path,
         "line_range": {"start": start_line, "end": end_line},
         "file_size": file_size,
     }
-    if truncated:
-        data["truncated"] = True
-        data["status_hint"] = "文件过大，已截断"
-    return data
+
+
+def build_read_image_display_data(
+    path: str, *, asset_id: str, width: int, height: int
+) -> dict[str, Any]:
+    """``read_file`` 读到图片时的展示数据：附件 asset id 与规范化后的尺寸（即模型看到的尺寸）。"""
+
+    return {"kind": "image-read", "path": path, "asset_id": asset_id, "width": width, "height": height}
 
 
 def build_file_search_display_data(
