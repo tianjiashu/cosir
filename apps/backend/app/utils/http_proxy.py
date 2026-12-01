@@ -31,10 +31,12 @@ import urllib.request
 from typing import Any
 
 import httpx
+import httpx2
 
 __all__ = [
     "ProxyHttpClient",
     "build_proxy_async_client",
+    "build_proxy_async_client2",
     "build_proxy_client",
     "resolve_httpx_proxy",
 ]
@@ -184,3 +186,14 @@ class ProxyHttpClient:
             self._client.close()
         self._client = None
         self._proxy = "_unset"
+
+
+def build_proxy_async_client2(**kwargs: Any) -> httpx2.AsyncClient:
+    """构建带系统代理的异步 ``httpx2.AsyncClient``；代理规则与 :func:`build_proxy_async_client` 相同。
+
+    Anthropic SDK 用的是 ``httpx2``，不接受 ``httpx`` 的客户端对象，所以另给一个构造；两者只差包名。
+    """
+
+    if "proxy" not in kwargs:
+        kwargs["proxy"] = resolve_httpx_proxy()
+    return httpx2.AsyncClient(**kwargs)

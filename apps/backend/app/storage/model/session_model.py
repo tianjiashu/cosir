@@ -23,15 +23,15 @@ class SessionModel(StorageBase):
     session_type: Mapped[str] = mapped_column(
         Text, nullable=False, server_default=text("'user'"), default=SessionType.USER
     )
-    parent_session_id: Mapped[int | None] = mapped_column(
+    deriver_session_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("sessions.id"), nullable=True
     )
-    # 派生深度：用户新建与用户 fork 为 0，派生方按 ``core.tool.multi_agent.derivation.child_depth`` 写入；
+    # 派生深度：用户新建与用户 fork 为 0，派生方按 ``core.orchestration.derivation.Derivation.child_depth`` 写入；
     # 创建后不变。
     derivation_depth: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default=text("0"), default=0
     )
-    # 会话的终端权限（会话树的安全策略，不是每条消息的发起配置）：Agent 每条命令启动时按本会话与所有权
+    # 会话的终端权限（会话树的安全策略，不是每条消息的发起配置）：Agent 每条命令启动时按本会话与派生方链
     # 祖先中最严的那个执行（``SessionService.effective_terminal_mode``）。
     terminal_permission_mode: Mapped[str] = mapped_column(
         String(24), nullable=False, server_default=text("'request_approval'"), default="request_approval"
@@ -43,7 +43,7 @@ class SessionModel(StorageBase):
         index=True,
     )
     __table_args__ = (
-        Index("idx_sessions_parent_session_id", "parent_session_id"),
+        Index("idx_sessions_parent_session_id", "deriver_session_id"),
         CheckConstraint(
             "terminal_permission_mode IN ('request_approval', 'full_access')",
             name="ck_sessions_terminal_permission_mode",

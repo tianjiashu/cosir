@@ -8,6 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.enums.reasoning_effort import ReasoningEffort
 from app.models.run.run_extra import RunExtra
+from app.models.run.run_opener import RunOpener
 from app.models.run.run_status import RunStatus
 from app.storage.model.base import StorageBase
 
@@ -33,6 +34,10 @@ class RunModel(StorageBase):
             ),
             name="ck_runs_reasoning_effort",
         ),
+        CheckConstraint(
+            "opened_by IN ({})".format(", ".join(repr(opener.value) for opener in RunOpener)),
+            name="ck_runs_opened_by",
+        ),
     )
 
     session_id: Mapped[int] = mapped_column(Integer, ForeignKey("sessions.id"), nullable=False)
@@ -49,6 +54,8 @@ class RunModel(StorageBase):
     usage_json: Mapped[str | None] = mapped_column(Text)
     error_json: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(32), nullable=False)
+    # 由谁开出（``RunOpener``）：调度的自动续跑额度按它算，所以是正式列而不在 ``extra`` 里。
+    opened_by: Mapped[str] = mapped_column(String(16), nullable=False)
     # 严格结构见 ``RunExtra``；状态迁移历史由 ``RunCrud`` 用 SQLite JSON 函数原地追加。
     extra: Mapped[dict[str, JsonValue]] = mapped_column(
         JSON, nullable=False, default=lambda: RunExtra().model_dump(mode="json")
