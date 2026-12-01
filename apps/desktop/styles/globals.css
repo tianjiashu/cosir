@@ -28,6 +28,8 @@
   --font-heading: var(--app-font-sans);
   /* 对话栏（消息流、输入框、新会话空态）的唯一宽度：各处共用，发出首条消息时输入框不跳宽。 */
   --container-conversation: 48rem;
+  /* 对话流里带边框卡片（等你操作、另开会话、任务）的统一宽度上限：约对话栏的八成，卡片不铺满整栏。 */
+  --container-flow-card: 36rem;
   /* 交付物胶囊的类型角标（大写后缀），只此一处用 */
   --text-3xs: 0.59375rem;
   --text-3xs--line-height: 1;
