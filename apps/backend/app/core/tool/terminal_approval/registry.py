@@ -13,10 +13,8 @@ from threading import Event, RLock
 from typing import Literal
 
 from app.config.logging.logger import log
+from app.core.workflow.cancel.stop_cause import StopCause
 from app.models.session.session_command_errors import SessionCommandConflictError
-
-# 批准没等到决定的原因：原调用按它给模型说明（新输入取代 / 用户停止 / 其余一律「已取消」）。
-CancelCause = Literal["user_message", "stopped", "deleted", "call_cancelled", "shutdown"]
 
 
 @dataclass
@@ -34,9 +32,10 @@ class PendingTerminalApproval:
     origin_title: str
     ready: Event = field(default_factory=Event)
     decision: Literal["approve", "reject", "cancelled"] | None = None
-    cancel_cause: CancelCause | None = None
+    # 批准没等到决定的原因：原调用按它告诉模型谁撤的、接下来怎么做（``StopCause.describe``）。
+    cancel_cause: StopCause | None = None
 
-    def yielded(self, cause: CancelCause) -> PendingTerminalApproval:
+    def yielded(self, cause: StopCause) -> PendingTerminalApproval:
         """没登记就让位了：以「已取消」收尾，原调用照常按取消原因说明，不进视图。"""
         self.decision = "cancelled"
         self.cancel_cause = cause
@@ -114,7 +113,7 @@ class TerminalApprovalRegistry:
             request.ready.set()
         self._changed(request, decision)
 
-    def cancel(self, request: PendingTerminalApproval, cause: CancelCause) -> bool:
+    def cancel(self, request: PendingTerminalApproval, cause: StopCause) -> bool:
         with self._lock:
             if self._pending.pop(request.request_id, None) is None:
                 return False
@@ -124,14 +123,14 @@ class TerminalApprovalRegistry:
         self._changed(request, "cancelled")
         return True
 
-    def cancel_originated(self, session_id: int, cause: CancelCause) -> None:
+    def cancel_originated(self, session_id: int, cause: StopCause) -> None:
         """撤销这个会话自己发起的批准（用户停止、删除）；子 Agent 显示在它页面上的不动。"""
         with self._lock:
             requests = [r for r in self._pending.values() if r.origin_session_id == session_id]
         for request in requests:
             self.cancel(request, cause)
 
-    def cancel_call(self, session_id: int, tool_call_id: str) -> bool:
+    def cancel_call(self, session_id: int, tool_call_id: str, cause: StopCause) -> bool:
         with self._lock:
             requests = [
                 r
@@ -140,14 +139,21 @@ class TerminalApprovalRegistry:
             ]
         cancelled = False
         for request in requests:
-            cancelled = self.cancel(request, "call_cancelled") or cancelled
+            cancelled = self.cancel(request, cause) or cancelled
         return cancelled
 
     def close(self) -> None:
         with self._lock:
             requests = list(self._pending.values())
         for request in requests:
-            self.cancel(request, "shutdown")
+            self.cancel(request, StopCause.SHUTDOWN)
+
+    def discard(self, request: PendingTerminalApproval) -> None:
+        """原调用异常退出时拿掉它还挂着的批准卡；正常收尾后是空操作。没有人再读结果，所以不记原因。"""
+        with self._lock:
+            if self._pending.pop(request.request_id, None) is None:
+                return
+        self._changed(request, "discarded")
 
     def views(self, display_session_id: int) -> list[dict[str, object]]:
         with self._lock:

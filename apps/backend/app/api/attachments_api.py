@@ -3,6 +3,7 @@
 from fastapi import File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
+from app.api.error_response import api_error
 from app.app import app
 from app.service.attachment.attachment_service import AttachmentDescriptor, AttachmentService
 from app.service.attachment.image_normalizer import ImageNormalizationError
@@ -18,7 +19,7 @@ def _raise_attachment_error(error: ImageNormalizationError) -> None:
         if error.code == "ATTACHMENT_STORAGE_UNAVAILABLE"
         else 400
     )
-    raise HTTPException(status_code=status, detail={"code": error.code, "message": error.message})
+    raise api_error(status, error.code, error.message)
 
 
 @app.post("/workspaces/{workspace_id}/attachments")

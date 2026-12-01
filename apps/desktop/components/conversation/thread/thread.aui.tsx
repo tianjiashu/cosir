@@ -33,12 +33,15 @@ import {
   messageDelivery,
 } from "@/lib/assistant/composer/action-policy";
 import { readRuntimeTransportState } from "@/lib/assistant/transport/transport-state-operations";
-import { isActiveRunStatus, type TransportActivity, type TransportMessageSource } from "@/lib/assistant/contract";
+import { isActiveRunStatus, type TransportActivity, type TransportMessageSource, type TransportSessionTask } from "@/lib/assistant/contract";
 import { shortcutLabel } from "@/lib/keyboard/shortcuts";
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { cn } from "@/lib/utils";
 import { COMPOSER_LAUNCH_BLOCKER_TEXT, useComposerLaunch, type ComposerLaunchBlocker } from "@/lib/assistant/composer/composer-launch";
 import { AttachmentWorkspaceContext } from "@/components/conversation/thread/attachment-context";
+import { SessionOrigin } from "@/components/conversation/thread/session-origin";
+import { FORK_BLOCKER_TEXT, useForkBlocker } from "@/lib/session-fork/fork-readiness";
+import { SessionTaskCard } from "@/components/conversation/thread/session-task-card";
 import { VirtualizedThreadMessages } from "@/components/conversation/thread/virtualized-thread-messages";
 import { ConversationAsideSlot } from "@/components/conversation/thread/conversation-aside";
 import { EmptyThreadFrameContext } from "@/components/conversation/thread/empty-thread-frame";
@@ -118,7 +121,7 @@ export const Thread: FC<ThreadProps> = memo(function Thread({ readonly = false, 
           平滑滚动会把这些修正变成可见的漂移。
         */}
         {framed ? framed(<ComposerBoundary performanceProbe={performanceProbe} />) : (<>
-        <ForkOrigin />
+        <SessionOrigin />
         <ThreadPrimitive.Viewport turnAnchor="top" autoScroll={false} className="relative flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto">
             <div aria-hidden="true" className="scroll-fade-top" />
             <ReplySelection workspaceId={workspaceId} />
@@ -357,8 +360,9 @@ const ThreadMessage: FC = () => {
   const { sessionId } = useThreadContext();
   const role = useAuiState((state) => state.message.role);
   const source = useAuiState((state) => messageSource(state.message.metadata.custom));
-  // Agent 消息在这里就分流：它不能进入 UserMessage 的编辑态恢复与排队判定。
-  if (source !== null) return <AgentInboundMessage source={source} sessionId={sessionId} />;
+  const task = useAuiState((state) => state.message.metadata.custom?.task as TransportSessionTask | undefined);
+  // Agent 消息在这里就分流：它不能进入 UserMessage 的编辑态恢复与排队判定。按提议开出的会话收到的任务说明画成任务卡。
+  if (source !== null) return task ? <SessionTaskCard task={task} source={source} /> : <AgentInboundMessage source={source} sessionId={sessionId} />;
   return role === "user" ? <UserMessage /> : <AssistantMessage />;
 };
 
@@ -495,23 +499,21 @@ const AssistantMessage: FC = () => {
   );
 };
 
-/** 来源是 Session 元数据，不占消息位置、不进入模型输入。 */
-function ForkOrigin() {
-  const fork = useAuiState((state) => readRuntimeTransportState(state.thread.state)?.fork);
-  if (!fork) return null;
-  return <div data-slot="fork-origin" className="text-muted-foreground mx-auto w-full max-w-conversation px-6 py-2 text-xs">
-    继承自「{fork.sourceTitle}」· {fork.sessionType === "agent_fork" ? "截至上一条回复 · 历史仅供上下文使用" : "截至所选回复"}
-  </div>;
-}
-
-/** 从这条回复往后分叉；还在进行的那条回复没有入口，后端同样会拒绝。 */
+/**
+ * 从这条回复往后分叉。这一回合还没了结（回复在进行，或截至这里交出去的后台任务还在跑）时入口不隐藏、置灰，悬停说明
+ * 原因（规则见 `fork-readiness`）；用 aria-disabled 而不是 disabled：禁用的按钮收不到悬停，提示条出不来。
+ */
 function ForkReplyAction() {
-  const { readonly, onForkMessage, forkingMessageId } = useThreadContext();
+  const { readonly, onForkMessage, forkingMessageId, sessionId } = useThreadContext();
   const id = useAuiState((state) => state.message.id);
+  const turn = useAuiState((state) => state.message.metadata.custom?.turn as number);
   const inProgress = useAuiState((state) => isActiveRunStatus((state.message.metadata.custom?.activity as TransportActivity | null | undefined)?.status));
-  if (readonly || !onForkMessage || inProgress) return null;
-  return <TooltipIconButton tooltip="从这里分叉：开一个新会话，当前会话保持不变" aria-label="从这里分叉" size="sm"
-    disabled={forkingMessageId != null} onClick={() => onForkMessage(id)}>
+  const blocker = useForkBlocker(sessionId, turn, inProgress);
+  if (readonly || !onForkMessage) return null;
+  const unavailable = blocker !== null || forkingMessageId != null;
+  return <TooltipIconButton tooltip={blocker !== null ? FORK_BLOCKER_TEXT[blocker] : "从这里分叉：开一个新会话，当前会话保持不变"} aria-label="从这里分叉" size="sm"
+    aria-disabled={unavailable || undefined} className="aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
+    onClick={() => { if (!unavailable) onForkMessage(id); }}>
     {forkingMessageId === id ? <Loader2Icon className="animate-spin" /> : <GitForkIcon />}
   </TooltipIconButton>;
 }

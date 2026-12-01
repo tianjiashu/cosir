@@ -98,6 +98,7 @@ export type PageDigest = {
  * 弹窗答完后由 `BrowserTab` 取走补采（`takeDeferred`）。
  */
 export class TabLog {
+  private readonly notedSinceLastLook = new Set<string>();
   private seq = 0;
   private readonly events: EventEntry[] = [];
   private readonly consoleEntries: ConsoleEntry[] = [];
@@ -191,6 +192,16 @@ export class TabLog {
     if (this.unwaitedNoticed.has(endpoint)) return false;
     this.unwaitedNoticed.add(endpoint);
     return true;
+  }
+
+  /**
+   * 「上次以来」只说一次的备注（如「用户在页面上打过字」）：同一句在下次交付（`digest`）之前不重复，
+   * 免得用户每按一次键就多一条。
+   */
+  noteSinceLastLook(text: string): void {
+    if (this.notedSinceLastLook.has(text)) return;
+    this.notedSinceLastLook.add(text);
+    this.note(text);
   }
 
   note(text: string): void {
@@ -380,6 +391,7 @@ export class TabLog {
     this.delivered = this.seq + 1;
     this.droppedEvents = 0;
     this.newFailures.clear();
+    this.notedSinceLastLook.clear();
     return { notes, newLogs };
   }
 

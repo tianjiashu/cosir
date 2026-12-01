@@ -8,15 +8,19 @@ from typing import Literal
 from app.config.constant import Constant
 from app.config.logging.logger import log
 
-CancelReason = Literal["user", "parent"]
+CancelReason = Literal["user", "parent", "yielded"]
 """取消原因：用户停止（打断当前驱动）、上游（父 Agent）停止（另外收回 Session 交出去的工作，见
-``SessionActor.cancel``）。落库成不同的结束原因（:func:`cancel_end_reason`），只有用户停止会在下一次驱动
-推导出「用户已停止」通知。"""
+``SessionActor.cancel``）、让位（子 Agent 的批准显示在别的会话页上，那个页面来了用户输入，见
+``terminal_approval.yielding``；只停这次驱动，不是用户停止它）。落库成不同的结束原因
+（:func:`cancel_end_reason`），只有用户停止会在下一次驱动推导出「用户已停止」通知。"""
 
 _END_REASONS: dict[CancelReason, str] = {
     "user": Constant.Run.RUN_END_REASON_USER_CANCELLED,
     "parent": Constant.Run.RUN_END_REASON_PARENT_CANCELLED,
+    "yielded": Constant.Run.RUN_END_REASON_YIELDED,
 }
+# 同一次驱动里先后到达多个原因时取更强的：上游收回 > 用户停止 > 让位，强的不被弱的覆盖。
+_STRENGTH: dict[CancelReason, int] = {"yielded": 0, "user": 1, "parent": 2}
 
 
 def cancel_end_reason(reason: CancelReason) -> str:
@@ -44,12 +48,12 @@ class RunCancellationRegistry:
     def request_cancel(self, session_id: int, reason: CancelReason = "user") -> None:
         """记录取消意图与原因；幂等，可从工具线程调用。
 
-        已有信号时只允许 ``user`` 升级为 ``parent``：用户打断途中上游又收回，后台结果登记表要按收回
-        拒收这次驱动剩下的登记；反过来不降级。
+        已有信号时只升级不降级（``_STRENGTH``）：用户打断途中上游又收回，后台结果登记表要按收回拒收这次
+        驱动剩下的登记；让位途中用户亲自停止，结束原因就是用户停止。
         """
         with self._lock:
             current = self._reasons.get(session_id)
-            if current == reason or current == "parent":
+            if current is not None and _STRENGTH[current] >= _STRENGTH[reason]:
                 return
             self._reasons[session_id] = reason
         log.info(

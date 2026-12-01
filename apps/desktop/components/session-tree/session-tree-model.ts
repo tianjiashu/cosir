@@ -1,4 +1,4 @@
-import type { WorkspaceSession } from "@/lib/api/workspaces";
+import type { WorkspaceSession } from "@/lib/api/sessions";
 import { sessionDisplayTitle } from "@/lib/session-title/session-display-title";
 
 export type SessionTreeNode = WorkspaceSession & {
@@ -8,15 +8,12 @@ export type SessionTreeNode = WorkspaceSession & {
 };
 
 /**
- * Return the direct Fork source encoded by the backend response.
- *
- * This is intentionally limited to Fork sessions. Delegation relationships are
- * not part of the workspace sidebar and must not accidentally enter this tree.
+ * 侧栏树上的上一级（后端 `sidebar_parent_session_id`）：分叉挂在来源下，提议开出的挂在提议方下。委派的派生关系
+ * 不在侧栏里，后端也不给它们这个字段。
  */
-function getForkSourceSessionId(session: WorkspaceSession): number | null {
-  if (session.session_type !== "user_fork" && session.session_type !== "agent_fork") return null;
-  const sourceSessionId = session.extra?.fork?.tree_parent_session_id;
-  return typeof sourceSessionId === "number" && Number.isInteger(sourceSessionId) ? sourceSessionId : null;
+function getTreeParentSessionId(session: WorkspaceSession): number | null {
+  const parent = session.sidebar_parent_session_id;
+  return typeof parent === "number" && Number.isInteger(parent) ? parent : null;
 }
 
 function compareByUpdatedAt(left: WorkspaceSession, right: WorkspaceSession): number {
@@ -41,8 +38,8 @@ function hasParentCycle(sessionId: number, parentCandidates: Map<number, number>
 }
 
 /** 节点下全部 fork 后代的 id（fork 的 fork 也算），不含自身；删除确认据此询问是否一起删。 */
-export function forkDescendantIds(node: SessionTreeNode): number[] {
-  return node.children.flatMap((child) => [child.session_id, ...forkDescendantIds(child)]);
+export function treeDescendantIds(node: SessionTreeNode): number[] {
+  return node.children.flatMap((child) => [child.session_id, ...treeDescendantIds(child)]);
 }
 
 /**
@@ -63,7 +60,7 @@ export function buildSessionForest(sessions: WorkspaceSession[]): SessionTreeNod
   const parentCandidates = new Map<number, number>();
 
   for (const session of sessions) {
-    const sourceSessionId = getForkSourceSessionId(session);
+    const sourceSessionId = getTreeParentSessionId(session);
     if (sourceSessionId !== null && sourceSessionId !== session.session_id && sessionById.has(sourceSessionId)) {
       parentCandidates.set(session.session_id, sourceSessionId);
     }

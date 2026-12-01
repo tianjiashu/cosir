@@ -7,7 +7,7 @@
 另行定义** ``model_*`` 系列 code，只用 ``ErrorKind`` 成员的稳定字符串值作为文案键，避免同一
 语义出现两套并行事实源。
 
-不负责：把异常归类为 code（见 ``app.core.llm_provider.model_failure``）、持久化
+不负责：把异常归类为 code（见 ``app.core.llm_provider.model_factory.classify_model_failure``）、持久化
 （见 ``RunLedger``）、Transport 投影与渲染（见 ``app.assistant_transport.state``
 与前端 renderer）。
 
@@ -42,6 +42,7 @@ _RUN_FAILURE_MESSAGES: dict[str, str] = {
     # 取消类：领域侧只给到这些原因时的通用文案。
     Constant.Run.RUN_END_REASON_USER_CANCELLED: "已停止这次运行",
     Constant.Run.RUN_END_REASON_PARENT_CANCELLED: "上游会话已停止，这次运行随之取消",
+    Constant.Run.RUN_END_REASON_YIELDED: "等待批准时用户在显示它的会话里发了新消息，这次运行已让位停下",
     # 模型调用错误：code 来自 ErrorKind（唯一分类词表），此处只登记文案。
     ErrorKind.MODEL_AUTH_FAILED.value: "模型服务鉴权失败，请检查 API Key 配置",
     ErrorKind.MODEL_INSUFFICIENT_QUOTA.value: "模型服务配额或余额不足，请充值或更换模型",
@@ -52,7 +53,8 @@ _RUN_FAILURE_MESSAGES: dict[str, str] = {
     ErrorKind.MODEL_NOT_FOUND.value: "所选模型当前不可用，请在模型设置中重新选择",
     ErrorKind.MODEL_CONTEXT_WINDOW_EXCEEDED.value: "上下文过长，请新建会话或精简内容后重试",
     ErrorKind.MODEL_INVALID_REQUEST.value: "请求被模型服务拒绝，请检查模型设置或精简输入后重试",
-    ErrorKind.MODEL_CONTENT_BLOCKED.value: "内容被模型服务拦截，请调整输入后重试",
+    ErrorKind.MODEL_CONTENT_BLOCKED.value: "模型拒绝了这次请求，请调整输入后重试",
+    ErrorKind.MODEL_INVALID_RESPONSE.value: "模型服务返回了无法识别的响应，请检查接口地址后重试",
     ErrorKind.MODEL_UNKNOWN.value: "模型服务返回未知错误，请重试",
 }
 
@@ -89,7 +91,8 @@ def run_terminal_error(
     参数:
         end_reason: 领域侧终态原因；仅当它是合法标识符（``isidentifier()``）时才作为 ``code``
             落库，避免把自由文本写进受控字段。
-        message: 模型失败时透传的 HTTP 响应体 ``message``；为空或全空白时使用受控文案目录。
+        message: 模型失败时厂商的原话（HTTP 响应体的 ``message``、拒绝作答的说明）；有就附在受控文案
+            之后，为空或全空白时只有受控文案。
 
     返回:
         错误终态返回受控的 ``RunError``，其余状态返回 ``None``。未登记的 code
@@ -105,8 +108,10 @@ def run_terminal_error(
             if status is RunStatus.CANCELLED
             else Constant.Run.RUN_FAILURE_CODE_UNKNOWN
         )
-    resolved_message = message.strip() if isinstance(message, str) else ""
-    return RunError(code=code, message=resolved_message or run_failure_message(code))
+    controlled = run_failure_message(code)
+    vendor = message.strip() if isinstance(message, str) else ""
+    # 受控文案告诉用户出了哪类问题、下一步做什么；厂商原话补上具体原因（常是英文），两者一起给。
+    return RunError(code=code, message=f"{controlled}（{vendor}）" if vendor else controlled)
 
 
 __all__ = [
@@ -116,8 +121,15 @@ __all__ = [
 
 
 class WorkflowRunFailure(Exception):
-    """工作流已知业务失败，携带稳定错误码交由 Runtime 落定失败状态。"""
+    """工作流已知业务失败，携带稳定错误码交由 Runtime 落定失败状态。
 
-    def __init__(self, failure_code: str, message: str) -> None:
+    ``vendor_message`` 是厂商对这次失败的说明（如拒绝作答的理由），有就作为 Run 错误的展示文案，
+    没有时用 code 对应的受控文案。
+    """
+
+    def __init__(
+        self, failure_code: str, message: str, *, vendor_message: str | None = None
+    ) -> None:
         super().__init__(message)
         self.failure_code = failure_code
+        self.vendor_message = vendor_message

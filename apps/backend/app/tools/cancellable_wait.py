@@ -16,23 +16,29 @@ from concurrent.futures import FIRST_COMPLETED, Future, wait
 from typing import TypeVar
 
 from app.core.tool.schemas import ToolExecutionContext
-from app.core.workflow.cancel.tool_call_cancellation_registry import should_stop_call
+from app.core.workflow.cancel.stop_cause import StopCause, StopPhase
+from app.core.workflow.cancel.tool_call_cancellation_registry import call_stop_cause
 
 T = TypeVar("T")
 
 _POLL_SECONDS = 0.1
 
 
-# 停下的是已经发给对端的请求：撤销只是不再等它，对端可能已经执行了。默认取消文案「没有产生结果」
-# 对在副作用之前就停下的工具成立，对这里不成立，所以使用方取消时一律用这句。
-STOPPED_IN_FLIGHT_REASON = (
-    "the user stopped this call while its request was in flight; the other side may already have "
-    "acted on it. Check the current state before repeating it."
-)
-
-
 class ToolCallStopped(Exception):
-    """等待期间检出 Session 停止或本次调用被单独取消；请求已撤销。"""
+    """等待期间检出 Session 停止或本次调用被单独取消；请求已撤销。
+
+    停下的是已经发给对端的请求：撤销只是不再等它，对端可能已经执行了，所以说明一律按 ``IN_FLIGHT``，
+    不用默认取消文案的「没有产生结果」。
+    """
+
+    def __init__(self, cause: StopCause) -> None:
+        super().__init__(cause)
+        self.cause = cause
+
+    @property
+    def reason(self) -> str:
+        """给模型的取消说明：谁停的、请求可能已生效。"""
+        return self.cause.describe(StopPhase.IN_FLIGHT)
 
 
 class CallDeadlineExceeded(Exception):
@@ -61,11 +67,14 @@ def wait_for_call(
         done, _ = wait([future], timeout=_POLL_SECONDS, return_when=FIRST_COMPLETED)
         if done:
             return future.result()
-        if execution_context is not None and should_stop_call(
-            execution_context.session_id, execution_context.tool_call_id
-        ):
+        stopped = (
+            None
+            if execution_context is None
+            else call_stop_cause(execution_context.session_id, execution_context.tool_call_id)
+        )
+        if stopped is not None:
             future.cancel()
-            raise ToolCallStopped
+            raise ToolCallStopped(stopped)
         if time.monotonic() >= deadline:
             future.cancel()
             raise CallDeadlineExceeded

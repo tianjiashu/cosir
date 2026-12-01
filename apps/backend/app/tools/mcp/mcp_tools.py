@@ -45,7 +45,6 @@ from app.service.configuration.mcp.configuration import (
 )
 from app.service.configuration.mcp.machine_state import MCPMachineState, MCPToolEntry
 from app.tools.cancellable_wait import (
-    STOPPED_IN_FLIGHT_REASON,
     CallDeadlineExceeded,
     ToolCallStopped,
     wait_for_call,
@@ -158,8 +157,8 @@ class MCPExternalTools:
                     CALL_TIMEOUT_SECONDS,
                 )
             )
-        except ToolCallStopped:
-            return tool_cancelled(model_name, reason=STOPPED_IN_FLIGHT_REASON)
+        except ToolCallStopped as stopped:
+            return tool_cancelled(model_name, reason=stopped.reason)
         except CallDeadlineExceeded:
             # 只有等待本身的时限：建连超时等 future 里冒出的 TimeoutError 落到下面的通用分支归类。
             self._log_call_failure(server, tool_name, execution_context, "timeout")

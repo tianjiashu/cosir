@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, cast
 
 from app.core.events import EventSink
 from app.core.events.event_sink import event_sink
-from app.core.tool.multi_agent.session_tool_scope import banned_derivation_tools
+from app.core.tool.multi_agent.session_tool_scope import banned_session_tools
 from app.core.tool.schemas.request_tools import RequestTools
 from app.core.workflow.cancel.run_cancellation_registry import (
     CancelReason,
@@ -26,7 +26,7 @@ from app.session_runtime.session_runtime_space_registry import session_runtime_s
 if TYPE_CHECKING:
     from app.core.agents.agent_runtime_config import AgentRuntimeConfig
     from app.core.context.runtime_message_context_manager import RuntimeMessageContextManager
-    from app.core.llm_provider.openai_model import OpenAIChatModel
+    from app.core.llm_provider.base.chat_model import ChatModel
     from app.session_runtime.session_runtime_space import SessionRuntimeSpace
 
 
@@ -59,8 +59,7 @@ class RuntimeContext:
     mailbox: RunMailbox
 
     # —— workflow 驱动期补齐 / 可变状态 ——
-    model: OpenAIChatModel | None = None
-    thinking_channel: str = ""
+    model: ChatModel | None = None
     usage_stats: RunUsageStats = field(default_factory=RunUsageStats)
     # 本次驱动起的标题支线（``branch.session_title``）；复用 ``model``，由 workflow 在关闭 client 前
     # 收尾。「本 Run 是否起过」看执行状态 ``title_requested``，不看这个字段。
@@ -79,11 +78,11 @@ class RuntimeContext:
         重复读库）；Agent 配置由 ``AgentRuntimeConfig.for_run`` 合成，事件回调经
         ``app.service.depends`` 取 projector——core 因此不直接依赖 Assistant Transport。
 
-        ``banned_tools`` 是 Session 固化工具里这类 Session 不允许的派生方式与派生深度已到上限的派生工具。
-        禁用集合按本 Run 现算，所以改 ``AGENT_MAX_DERIVATION_DEPTH`` 对下一次 Run 即时生效——但只对 schema
-        里仍有派生工具的 Session（fork）有效，schema 已固化的子 Session 在创建时就没有那些工具声明（见
-        ``session_tool_scope`` 模块说明）。准入名单与发给模型的定义见 :meth:`request_tools`。工具准入通知
-        不在这里：它要对照上下文，由 workflow 在 ``begin_run`` 之后推导（``drive_notices``）。
+        ``banned_tools`` 是 Session 固化工具里这类 Session 不能用的（``session_tool_scope.banned_session_tools``）。
+        禁用集合按本 Run 现算，所以改 ``AGENT_MAX_DERIVATION_DEPTH`` 对下一次 Run 即时生效——但只对复制了
+        来源 schema 的 Session 有效，新建 Session 在固化时就没有那些工具声明（见 ``session_tool_scope`` 模块
+        说明）。准入名单与发给模型的定义见 :meth:`request_tools`。工具准入通知不在这里：它要对照上下文，
+        由 workflow 在 ``begin_run`` 之后推导（``drive_notices``）。
         """
 
         from app.core.agents.agent_runtime_config import AgentRuntimeConfig
@@ -92,7 +91,7 @@ class RuntimeContext:
         session = session_space.current_task
         session_tools = frozenset(session_space.session_tool_names)
         # 先与 ``session_tools`` 求交——模型手里没有的工具不算「被禁」，通知不该提它。
-        banned = banned_derivation_tools(session.session_type, session.derivation_depth) & session_tools
+        banned = banned_session_tools(session.session_type, session.derivation_depth, session_tools)
         return cls(
             run=run,
             session=session,
@@ -115,7 +114,7 @@ class RuntimeContext:
             self.banned_tools,
             deferred_schemas=self.session_space.session_deferred_schemas,
             loaded_builtin=context.loaded_builtin_tools(),
-            loaded_external=context.loaded_external_tools(),
+            external_loads=context.external_tool_loads(),
         )
 
     def is_cancelled(self) -> bool:

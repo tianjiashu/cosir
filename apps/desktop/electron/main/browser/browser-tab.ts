@@ -252,6 +252,8 @@ export class BrowserTab {
     contents.on("before-input-event", () => {
       if (Date.now() < this.agentKeyUntil) return;
       this.lastUserInputAt = Date.now();
+      // `USER_ACTIVE` 只挡住紧接着的修改；窗口过后用户造成的页面变化 Agent 看不出原因，下次观察时说一句。
+      this.log.noteSinceLastLook("the user typed on this page since your last look");
     });
     contents.on("input-event", () => { this.lastActivityAt = Date.now(); });
     contents.once("destroyed", () => events.onGone());
@@ -601,7 +603,7 @@ export class BrowserTab {
 
   /** 页面已自己关掉（`destroyed`）时只做清理；待答的弹窗先按取消答复，免得同进程的其他页面跟着停住。 */
   close(): void {
-    this.operation?.stop();
+    this.operation?.stop("the tab was closed");
     this.highlighter.dispose();
     this.emulation.dispose();
     this.dismissDialog("the tab was closed");

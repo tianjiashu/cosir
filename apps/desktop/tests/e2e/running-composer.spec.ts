@@ -176,7 +176,7 @@ test("迟到的发送失败并入当前草稿，不覆盖请求期间的新输�
   const gate = new Promise<void>(resolve => { release = resolve; });
   await page.route("**/sessions/42/messages", async route => {
     await gate;
-    await route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ detail: { error: { code: "TEST_REJECTED", message: "测试拒绝" } } }) });
+    await route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ detail: { code: "TEST_REJECTED", message: "测试拒绝" } }) });
   });
   const input = page.getByLabel("消息输入");
   await input.fill("请求失败的内容");

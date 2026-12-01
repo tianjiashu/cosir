@@ -13,10 +13,12 @@ import { useFieldEdits } from "@/lib/form/use-field-edits";
 import { confirmDiscardUnsaved, useUnsavedChanges } from "@/lib/unsaved-changes";
 import { useUnmountSignal } from "@/hooks/use-unmount-signal";
 import { ConnectionFields, connectionFieldsComplete } from "./connection-fields";
+import { modelConfigFields } from "./model-protocols";
 import { testModel } from "./test-model-drafts";
+import { VendorMessage } from "./vendor-message";
 
 /**
- * 编辑连接的名称、地址与 Key（在连接卡片里展开）。
+ * 编辑连接的名称、地址与 Key（在连接卡片里展开）；协议不可改。
  *
  * 只改名称直接保存；改了地址或 Key 时，先用该连接下第一个模型按新凭据测一次——验证的是 Key 与地址，
  * 不逐个复测全部模型（几十个模型逐个探活代价过高，模型本身没变）。连接下还没有模型时无从测试，直接保存。
@@ -30,7 +32,7 @@ export function ConnectionEditor({ connection, onClose }: { connection: ModelCon
   const { values: fields, changes: edited, dirty, edit } = useFieldEdits(live, (value, current) => String(value).trim() === current);
   const lifetime = useUnmountSignal();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; vendorMessage: string | null } | null>(null);
 
   const changes = Object.fromEntries(
     Object.entries(edited).map(([key, value]) => [key, String(value).trim()]),
@@ -44,10 +46,14 @@ export function ConnectionEditor({ connection, onClose }: { connection: ModelCon
     setError(null);
     if (probe) {
       const signal = lifetime();
-      const test = await testModel({ base_url: fields.base_url, api_key: fields.api_key }, probe, signal);
+      const test = await testModel(
+        { protocol: connection.protocol, base_url: fields.base_url, api_key: fields.api_key },
+        modelConfigFields(probe),
+        signal,
+      );
       if (signal.aborted) return;
       if (test.kind === "failed") {
-        setError(`用「${probe.model_name}」测试未通过：${test.message}`);
+        setError({ message: `用「${probe.model_name}」测试未通过：${test.message}`, vendorMessage: test.vendorMessage });
         setBusy(false);
         return;
       }
@@ -55,7 +61,7 @@ export function ConnectionEditor({ connection, onClose }: { connection: ModelCon
     try {
       await updateModelConnection(connection.connection_id, changes);
     } catch (cause) {
-      setError(userErrorMessage(cause, "保存失败，请重试"));
+      setError({ message: userErrorMessage(cause, "保存失败，请重试"), vendorMessage: null });
       void frontendLog("ERROR", "model_connection_update_failed", "保存模型连接失败", {
         data: { connectionId: connection.connection_id, fields: Object.keys(changes) },
         error: cause,
@@ -70,8 +76,15 @@ export function ConnectionEditor({ connection, onClose }: { connection: ModelCon
 
   return (
     <div className="grid gap-3">
-      <ConnectionFields value={fields} onChange={edit} disabled={busy} />
-      {error && <Alert tone="destructive">{error}</Alert>}
+      <ConnectionFields protocol={connection.protocol} value={fields} onChange={edit} disabled={busy} />
+      {error && (
+        <Alert tone="destructive">
+          <div className="grid min-w-0 gap-0.5">
+            <p>{error.message}</p>
+            {error.vendorMessage && <VendorMessage>{error.vendorMessage}</VendorMessage>}
+          </div>
+        </Alert>
+      )}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {probe && <span className="text-muted-foreground mr-auto text-xs">改了地址或 Key，保存前会用「{probe.model_name}」测试一次</span>}
         <Button variant="ghost" size="sm" disabled={busy} onClick={() => void confirmDiscardUnsaved().then((discard) => { if (discard) onClose(); })}>取消</Button>

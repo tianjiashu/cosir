@@ -1,4 +1,4 @@
-"""驱动开始时推导的通知：Run 级（工具准入、未了结事项）与回合级（用户已停止）。
+"""驱动开始时推导的通知：Run 级（工具准入、未了结事项）与回合级（上一个 Run 怎么结束的）。
 
 同一驱动里模型的上下文是连续的，只有新 Run、唤醒、恢复时它才可能记不清这些事，所以只在驱动开始时推导；
 驱动中途开启的回合里，它们要么没变，要么是模型自己刚做的（中途会变的见 ``request_notices``）。
@@ -19,11 +19,13 @@ from typing import cast
 from app.config.constant import Constant
 from app.core.context.context_store import ContextStore
 from app.core.context.runtime_message_context_manager import RuntimeMessageContextManager
-from app.core.tool.background_commands import background_commands
-from app.core.tool.multi_agent.derived_report import open_derived_titles
+from app.core.orchestration.outstanding_work import OutstandingWork
+from app.core.orchestration.stop_policy import StopPolicy
 from app.core.workflow.execution_state.runtime_context import RuntimeContext
 from app.core.workflow.message_queue.message_bodies.notice import NoticeBody
+from app.core.workflow.run_outcome_for_model import describe_run_end
 from app.core.workflow.user_decision.incoming_decision_effects import IncomingDecisionEffects
+from app.models.run.run_status import RunStatus
 
 # 准入通知的固定前缀：通知文本会成为 canonical 历史的一行，前缀同时充当稳定标识。
 _TOOL_NOTICE_PREFIX = "Tool availability notice:"
@@ -34,37 +36,57 @@ _OPEN_ITEMS_PREFIX = (
 _OPEN_ITEMS_CLEARED = (
     "Open items notice: none of the items listed earlier are open anymore; do not wait for them."
 )
-_USER_STOPPED = (
-    "The user stopped your previous turn before it finished. Background work you started keeps "
-    "running and its results will still arrive."
+_USER_STOPPED = "The user stopped your previous turn before it finished."
+# 用户停止只打断驱动，后台工作照常；委派子会话例外：停止连同它交出去的工作一起收回（``StopPolicy``）。
+_WORK_KEEPS_RUNNING = "Background work you started keeps running and its results will still arrive."
+_WORK_RECALLED = (
+    "Background work and sessions you started were stopped too; their results will not arrive."
 )
+_RESUMED = "The user asked you to continue from where it stopped."
 
 
 def drive_notices(rc: RuntimeContext, context: RuntimeMessageContextManager) -> list[NoticeBody]:
     """本次驱动开始时应投递的通知；调用方在 ``begin_run`` 之后调用（要读重建后的上下文）。"""
     notices = [
-        _user_stopped(rc),
+        _previous_run_ended(rc),
         _tool_availability(rc, context),
         _open_items(rc, context),
     ]
     return [notice for notice in notices if notice is not None]
 
 
-def _user_stopped(rc: RuntimeContext) -> NoticeBody | None:
-    """上一次驱动以用户停止结束、且被停下的回合模型仍看得到时，告诉它这一回合没做完。
+def _previous_run_ended(rc: RuntimeContext) -> NoticeBody | None:
+    """上一个 Run 被用户停下或失败、且那一回合模型仍看得到时，告诉它这一回合没做完、为什么。
 
-    事实源是 ``preceding_run`` 的结束原因（取消时按信号来源落库）：新 Run 看上一个 Run，恢复看
-    本 Run 迁回 running 前的记录。上游停止（``parent_cancelled``）不留通知：Agent 的上游会自己交代。
-    被停下的回合已被撤回时不说：模型看不到它，提起只会让它困惑。
+    事实源是 ``preceding_run`` 的状态与结束原因：新 Run 看上一个 Run，恢复看本 Run 迁回 running 前的记录
+    （两者 id 相同即恢复，补一句「用户让你接着做」）。用户停止时后台工作还在不在，读停止规则
+    （``StopPolicy.recalls_work``），不写死。不说的：上游停止（上游会自己交代）、让位（被取代的那次调用
+    结果里已说明）、重启（有自己的重启通知）、被撤回的回合（模型看不到它，提起只会让它困惑）。
     """
     preceding = rc.preceding_run
-    if (
-        preceding is None
-        or preceding.end_reason != Constant.Run.RUN_END_REASON_USER_CANCELLED
-        or ContextStore().run_last_turn_withdrawn(rc.session.id, preceding.id)
-    ):
+    if preceding is None or preceding.end_reason in _EXPLAINED_ELSEWHERE:
         return None
-    return NoticeBody(content=_USER_STOPPED, notice_kind="user_cancelled")
+    if preceding.end_reason == Constant.Run.RUN_END_REASON_USER_CANCELLED:
+        work = _WORK_RECALLED if StopPolicy(rc.session).recalls_work("user") else _WORK_KEEPS_RUNNING
+        content = f"{_USER_STOPPED} {work}"
+    elif preceding.status == RunStatus.FAILED.value:
+        content = f"Your previous run {describe_run_end(preceding.end_reason)}."
+    else:
+        return None
+    if ContextStore().run_last_turn_withdrawn(rc.session.id, preceding.id):
+        return None
+    if preceding.id == rc.run.id:
+        content = f"{content} {_RESUMED}"
+    return NoticeBody(content=content, notice_kind="previous_run_ended")
+
+
+_EXPLAINED_ELSEWHERE = frozenset(
+    {
+        Constant.Run.RUN_END_REASON_PARENT_CANCELLED,
+        Constant.Run.RUN_END_REASON_YIELDED,
+        Constant.Run.RUN_END_REASON_RUNTIME_RESTARTED,
+    }
+)
 
 
 def _tool_availability(
@@ -112,8 +134,9 @@ def _open_items(rc: RuntimeContext, context: RuntimeMessageContextManager) -> No
         for call_id, tool_name in context.awaiting_decision_calls()
         if effects.still_awaiting(call_id)
     ]
-    commands = background_commands().pending(session_id)
-    derived = open_derived_titles(session_id)
+    work = OutstandingWork.of(session_id)
+    commands = list(work.commands)
+    derived = [session.title for session in work.sessions]
     items = sorted(
         [f"decision:{call_id}" for call_id, _ in awaiting]
         + [f"command:{label}" for label in commands]

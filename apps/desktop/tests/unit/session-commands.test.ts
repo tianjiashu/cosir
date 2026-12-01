@@ -99,7 +99,7 @@ describe("session commands", () => {
 
   it("排队消息已不在队列中：409 MESSAGE_CONSUMED 原样抛出", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
-      JSON.stringify({ detail: { error: { code: "MESSAGE_CONSUMED", message: "消息已被处理", retryable: false } } }),
+      JSON.stringify({ detail: { code: "MESSAGE_CONSUMED", message: "消息已被处理", retryable: false } }),
       { status: 409, headers: { "Content-Type": "application/json" } },
     )));
     const error = await deleteQueuedSessionMessage(7, "1").catch((cause: unknown) => cause);
@@ -109,7 +109,7 @@ describe("session commands", () => {
 
   it("非 2xx 抛出带后端原因的 HttpError", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
-      JSON.stringify({ detail: { error: { code: "SESSION_NOT_FOUND", message: "会话不存在", retryable: false } } }),
+      JSON.stringify({ detail: { code: "SESSION_NOT_FOUND", message: "会话不存在", retryable: false } }),
       { status: 404, headers: { "Content-Type": "application/json" } },
     )));
 
@@ -124,7 +124,7 @@ describe("session commands", () => {
 /** 停止与工具调用命令幂等：失败收敛成结果对象，文案用后端给出的可读原因，不露裸 HTTP 状态码。 */
 describe("idempotent session commands", () => {
   const backendError = (status: number, message: string) =>
-    new Response(JSON.stringify({ detail: { error: { code: "X", message, retryable: false } } }), { status });
+    new Response(JSON.stringify({ detail: { code: "X", message, retryable: false } }), { status });
 
   it("停止 Session 按 Session 寻址，202 视为已受理", async () => {
     const fetchMock = accepted(202);

@@ -137,6 +137,18 @@ class ContextStore:
             )
         }
 
+    def call_in_context(self, session_id: int, tool_call_id: str) -> bool:
+        """这次调用还在模型上下文里（所在回合没被撤回）：只看 ``include_in_context`` 为真的行。"""
+
+        return any(
+            call["id"] == tool_call_id
+            for record in self._crud.get(session_id) or []
+            for call in cast(
+                list[ChatCompletionMessageFunctionToolCallParam],
+                record.message.get("tool_calls") or [],
+            )
+        )
+
     def max_sequence(self, session_id: int, db: DbSession | None = None) -> int:
         """返回 Session 当前最大 sequence；无记录时为 0。"""
 

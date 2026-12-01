@@ -23,7 +23,7 @@ def test_unhandled_exception_returns_structured_500_with_cors_headers() -> None:
 
     assert response.status_code == 500
     assert response.headers["access-control-allow-origin"] == "app://cosir"
-    error = response.json()["error"]
+    error = response.json()["detail"]
     assert error["code"] == "INTERNAL_ERROR"
     assert "raw internal detail" not in error["message"]
     assert response.headers["x-trace-id"] in error["message"]

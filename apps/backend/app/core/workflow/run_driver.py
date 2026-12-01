@@ -17,10 +17,8 @@ from app.config.logging.logger import log
 from app.core.context.tool_call_closure import ContextProtocolError
 from app.core.events import ToolCallStatusChangedEvent
 from app.core.events.event_sink import event_sink
-from app.core.llm_provider.model_failure import (
-    classify_model_failure,
-    extract_model_response_message,
-)
+from app.core.llm_provider.model_factory import classify_model_failure
+from app.core.llm_provider.model_failure import extract_model_response_message
 from app.core.tool.placeholder_settlement import INTERRUPTED_HINT, cancel_placeholders
 from app.core.workflow.cancel.tool_call_cancellation_registry import tool_call_cancellation_registry
 from app.core.workflow.execution_state.runtime_context import RuntimeContext
@@ -93,7 +91,11 @@ class RunDriver:
                 RunTransition.FAIL,
                 end_reason=failure_code,
                 final_output=run_failure_message(failure_code),
-                error_message=extract_model_response_message(exc),
+                error_message=(
+                    exc.vendor_message
+                    if isinstance(exc, WorkflowRunFailure)
+                    else extract_model_response_message(exc)
+                ),
             )
         except Exception:
             log.exception(
@@ -171,4 +173,5 @@ class RunDriver:
             return Constant.Run.RUN_FAILURE_CODE_CONTEXT_PROTOCOL_INVALID
         if isinstance(exc, WorkflowRunFailure):
             return exc.failure_code
-        return classify_model_failure(exc) or Constant.Run.RUN_FAILURE_CODE_GRAPH_FAILED
+        kind = classify_model_failure(exc)
+        return Constant.Run.RUN_FAILURE_CODE_GRAPH_FAILED if kind is None else kind.value

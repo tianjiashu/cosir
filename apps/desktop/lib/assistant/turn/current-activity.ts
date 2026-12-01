@@ -7,12 +7,11 @@ import { toolHeading, toolIconName } from "../tools/tool-catalog";
  * 起点就不计时：静止的等待、模型步之间的空档、还在写参数的调用（后端没有「开始写参数」的时刻）。
  *
  * `icon` 是这一行前的图标（取值见 `tool-icons.tsx`，`undefined` 回落扳手）：执行调用时是那个工具的图标，
- * 其余状态各有一个。与状态在同一处推导，所以「当前是哪次调用」只判一次；每种状态都带图标，思考与执行每一步
- * 来回切换时文字不会横移。
+ * 等待、停止各有一个；思考（含正在准备工具）为 `null`，整格不画、不留空位，所以与执行来回切换时文字会横移，
+ * 这是有意取舍。与状态在同一处推导，所以「当前是哪次调用」只判一次。
  */
-export type ActivityFeedback = { icon: string | undefined; label: string; animated: boolean; since?: string };
+export type ActivityFeedback = { icon: string | null | undefined; label: string; animated: boolean; since?: string };
 export const STOPPING_FEEDBACK: ActivityFeedback = { icon: "x", label: "正在停止…", animated: false };
-const THINKING_ICON = "sparkles";
 const WAITING_ICON = "clock";
 
 /**
@@ -54,15 +53,17 @@ export function segmentActivity(calls: readonly TransportToolCallPart[], board: 
  */
 export function unownedActivity(activity: TransportActivity | null, background: readonly BackgroundTaskEntry[] = [], proseStreaming = true): ActivityFeedback | null {
   if (!activity || !["running", "suspended"].includes(activity.status)) return null;
-  const jobs = background.filter(job => job.status === "running" || job.status === "settling");
+  const jobs = background.filter(job => job.kind === "command" && (job.status === "running" || job.status === "settling"));
   if (activity.status === "suspended") {
-    if (!jobs.length) return { icon: WAITING_ICON, label: "等待继续", animated: false };
+    // 挂起只来自显式等待：没有在跑的命令时，它等的就是派生出去的子 Agent。子 Agent 此刻谁还在跑不在快照里
+    // （状态读会话状态推送，这里是纯投影读不到），所以只说在等子 Agent、不点名，名字与状态在看板上。
+    if (!jobs.length) return { icon: WAITING_ICON, label: background.some(job => job.kind === "session") ? "等待子 Agent" : "等待继续", animated: false };
     const allSettling = jobs.every(job => job.status === "settling");
-    const label = jobs.length === 1 ? jobs[0].label : `${jobs.length} 项会话`;
-    return { icon: WAITING_ICON, label: `${allSettling ? "等待并入后台结果" : "后台执行"}：${label}`, animated: false };
+    const label = jobs.length === 1 ? jobs[0].label : `${jobs.length} 项`;
+    return { icon: WAITING_ICON, label: `${allSettling ? "后台已结束" : "后台执行"}：${label}`, animated: false };
   }
   const model = activity.modelActivity;
   if (model?.phase === "responding" && proseStreaming) return null;
   const suffix = jobs.length ? ` · 后台 ${jobs.length} 项` : "";
-  return { icon: THINKING_ICON, label: (model?.phase === "tool_call" ? "正在准备工具" : "思考中") + suffix, animated: true, since: model?.startedAt };
+  return { icon: null, label: (model?.phase === "tool_call" ? "正在准备工具" : "思考中") + suffix, animated: true, since: model?.startedAt };
 }

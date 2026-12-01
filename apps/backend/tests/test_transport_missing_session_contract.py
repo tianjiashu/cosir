@@ -33,6 +33,7 @@ def _client() -> TestClient:
         ("post", f"/sessions/{_MISSING}/queued-messages/1/send-now"),
         ("post", f"/sessions/{_MISSING}/resume"),
         ("post", f"/sessions/{_MISSING}/cancel"),
+        ("post", f"/sessions/{_MISSING}/tool-calls/call-x/dismiss-proposal"),
     ],
 )
 def test_commands_on_missing_session_are_404(method: str, path: str) -> None:
@@ -49,7 +50,22 @@ def test_cancel_tool_call_without_target_is_structured_409(tmp_path) -> None:
     response = _client().post(f"/sessions/{session.id}/tool-calls/call-x/cancel")
 
     assert response.status_code == 409
-    assert response.json()["detail"]["error"]["code"] == "TOOL_CALL_NOT_CANCELLABLE"
+    assert response.json()["detail"]["code"] == "TOOL_CALL_NOT_CANCELLABLE"
+
+
+def test_proposal_card_commands_report_an_unavailable_proposal_as_409(tmp_path) -> None:
+    """提议卡的冲突是命令冲突；✕（Transport）与开始（会话接口）的错误体是同一种形状。"""
+    workspace = depends.get_workspace_crud().create("w", str(tmp_path))
+    session = depends.get_session_crud().create(workspace.id, "t")
+
+    dismissed = _client().post(f"/sessions/{session.id}/tool-calls/call-x/dismiss-proposal")
+    started = _client().post(f"/sessions/{session.id}/tool-calls/call-x/start-session")
+
+    assert dismissed.status_code == 409
+    assert dismissed.json()["detail"]["code"] == "PROPOSAL_UNAVAILABLE"
+    assert started.status_code == 409
+    assert started.json()["detail"]["code"] == "PROPOSAL_UNAVAILABLE"
+    assert dismissed.json()["detail"].keys() == started.json()["detail"].keys()
 
 
 def test_queued_refresh_on_deleted_session_is_silent(tmp_path, caplog) -> None:

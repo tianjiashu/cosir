@@ -69,8 +69,10 @@ from app.utils.path.system_cosir import (
 
 
 def _on_background_changed(session_id: int) -> None:
-    """后台结果登记表的监听方：把看板与前台等待整表重投影进 Transport snapshot。"""
+    """后台结果登记表的监听方：把看板与前台等待整表重投影进 Transport snapshot；上级的看板挂着这个会话的
+    命令作子项，沿派生方链一并刷新。"""
     get_conversation_state_service().refresh_background_results(session_id)
+    get_conversation_state_service().refresh_ancestor_boards(session_id)
 
 
 def _on_terminal_approval_changed(session_id: int) -> None:

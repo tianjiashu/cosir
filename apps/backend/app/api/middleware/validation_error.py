@@ -10,6 +10,8 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.api.error_response import error_detail
+
 
 def install_request_validation_error_handler(app: FastAPI) -> None:
     """注册 ``RequestValidationError`` 全局处理器，按路径族定制校验错误响应形状。
@@ -63,12 +65,6 @@ def install_request_validation_error_handler(app: FastAPI) -> None:
         if request.url.path.startswith("/configuration/"):
             return JSONResponse(
                 status_code=400,
-                content={
-                    "detail": {
-                        "code": "configuration_invalid",
-                        "message": "配置请求参数无效",
-                        "errors": errors,
-                    }
-                },
+                content={"detail": error_detail("configuration_invalid", "配置请求参数无效", errors=errors)},
             )
         return JSONResponse(status_code=422, content={"detail": errors})

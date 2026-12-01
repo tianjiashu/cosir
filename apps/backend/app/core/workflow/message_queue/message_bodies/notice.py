@@ -22,27 +22,30 @@ NoticeKind = Literal[
     "backend_restarted",
     "derived_session_stopped",
     "tool_availability",
-    "user_cancelled",
+    "previous_run_ended",
     "model_continuation",
     "decision_expired",
     "open_items",
+    "finish_reminder",
     "configuration_changed",
     "terminal_permissions",
     "read_files_changed",
     "input_withdrawn",
+    "withdrawn_proposal_settled",
 ]
 NoticeLevel = Literal["session", "run", "turn"]
 
 # 通知分级：级别决定通知从哪来、存在哪、丢了或所在回合被撤回时怎么办。分界只看一个问题——
 # 这件事能不能事后从持久化事实与上下文里重新算出来：
-# - session：发生过一次的事件（分叉交接、后端重启、派生 Session 被用户停止或删除、提问作废、用户撤回了打断过
+# - session：发生过一次的事件（分叉交接、后端重启、派生 Session 被用户停止、提问作废、用户撤回了打断过
 #   工作的输入）。事后推不出
 #   「模型还没被告知」，所以由事件发生处经外部队列投一次，确认与写入 context 同一事务、不会丢；所在
 #   回合被撤回时重新投递（``turn_withdrawal_service``），否则之后的 Run 永远看不到。
-# - run：此刻成立的状态（工具准入、还有哪些事没了结、Agent 看到的配置）。不入队，经 ``mailbox.notify``
-#   投、随 mailbox 重置丢弃；比对基准是上下文里最近一条同类通知（配置没有通知时看 seq 0 系统行），写入
-#   后才成为新基准，所以写入前的任何中断与撤回都只会让下次重推，不会漏告。会在驱动中途变的每次模型请求
-#   前推导（``request_notices``：配置、读过的文件），其余在驱动开始时推导（``drive_notices``）。
+# - run：此刻成立的状态（工具准入、还有哪些事没了结、停下时还有派生会话没了结、Agent 看到的配置）。
+#   不入队，经 ``mailbox.notify`` 投、随 mailbox 重置丢弃；比对基准是上下文里最近一条同类通知（配置没有
+#   通知时看 seq 0 系统行），写入后才成为新基准，所以写入前的任何中断与撤回都只会让下次重推，不会漏告。
+#   会在驱动中途变的每次模型请求前推导（``request_notices``：配置、读过的文件），停下时的提醒由 model
+#   节点当场推导（``finish_reminder``），其余在驱动开始时推导（``drive_notices``）。
 # - turn：上一回合怎样结束（用户已停止，``drive_notices``）或驱动内的一次性提示（输出被截断时的续写，由
 #   model 节点当场投）。同 run 级，不入队、可重推或丢了无妨。
 # 新增通知按此归类：推不出来 → session，经 ``session_runtime_spaces.enqueue`` 入队；推得出来 → 驱动
@@ -60,32 +63,37 @@ NOTICE_LEVELS: dict[NoticeKind, NoticeLevel] = {
     "derived_session_stopped": "session",
     "tool_availability": "run",
     "open_items": "run",
+    "finish_reminder": "run",
     "configuration_changed": "run",
     "terminal_permissions": "run",
     "read_files_changed": "run",
-    "user_cancelled": "turn",
+    "previous_run_ended": "turn",
     "model_continuation": "turn",
     # 所在回合被撤回时重新投递：提问仍是作废的，模型还得知道。
     "decision_expired": "session",
     "input_withdrawn": "session",
+    "withdrawn_proposal_settled": "session",
 }
 
 # 通知的唤醒范围（见 ``WakeScope``）：通知多半只提醒、不值得单独跑一轮模型。例外是「等着的东西没了」：
-# 派生的 Session 被用户停止或删除、后端重启都不会再汇报，挂起在 ``wait_messages`` 上等它们的
-# Agent 只能靠这条通知醒来，否则一直挂着；Agent 空闲时仍不为它开新 Run。
+# 派生的 Session 被用户停止、后端重启都不会再汇报，挂起在 ``wait_messages`` 上等它们的
+# Agent 只能靠这条通知醒来，否则一直挂着。下级被用户停止是 ``owed``：接收方是委派子会话时空闲也开 Run 收尾。
 NOTICE_WAKE_SCOPES: dict[NoticeKind, WakeScope] = {
     "fork_handover": "none",
     "backend_restarted": "active",
-    "derived_session_stopped": "active",
+    "derived_session_stopped": "owed",
     "tool_availability": "none",
     "open_items": "none",
+    "finish_reminder": "none",
     "configuration_changed": "none",
     "terminal_permissions": "none",
     "read_files_changed": "none",
-    "user_cancelled": "none",
+    "previous_run_ended": "none",
     "model_continuation": "none",
     "decision_expired": "none",
     "input_withdrawn": "none",
+    # 提议所在回合已被撤回：用户撤回就是「刚才那一回合不算了」，不为它自己动起来，等用户下次开口时一并读到。
+    "withdrawn_proposal_settled": "none",
 }
 
 
@@ -115,7 +123,6 @@ class NoticeBody(EnqueuedMessageBody, NoticeEntry):
     WAKE: ClassVar[WakeScope] = "none"
     notice_kind: NoticeKind
     metadata: dict[str, str | None] = Field(default_factory=dict)
-
     def wake_scope(self) -> WakeScope:
         return NOTICE_WAKE_SCOPES[self.notice_kind]
 

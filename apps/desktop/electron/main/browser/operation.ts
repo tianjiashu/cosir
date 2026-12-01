@@ -175,7 +175,11 @@ export class BrowserOperation {
     if (this.state === "unknown") void this.finish();
   }
 
-  stop(): void { this.controller.abort(browserError("CANCELLED", "the user stopped this operation")); }
+  /**
+   * 宿主这边停下这次修改：`reason` 说明谁、为什么（「用户把标签导航走了」「标签被关了」），原样成为 `CANCELLED`
+   * 的说明交给 Agent——同一个 `stop` 有多个来源，写死「the user stopped」会把关标签、删会话也说成用户停止。
+   */
+  stop(reason: string): void { this.controller.abort(browserError("CANCELLED", reason)); }
   private change(state: OperationState): void {
     if (this.state === state) return;
     this.state = state;

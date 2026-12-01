@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { Tree, type NodeApi, type TreeApi } from "react-arborist";
 
 import { useElementSize } from "@/hooks/use-element-size";
-import type { WorkspaceSession } from "@/lib/api/workspaces";
+import type { WorkspaceSession } from "@/lib/api/sessions";
 import { sessionAttention } from "@/lib/session-status/session-attention";
 import { type SessionStatus, useSessionStatusStore } from "@/lib/session-status/session-status-store";
 import { buildWorkspaceTreeModel, SESSION_PAGE_SIZE, sessionTreeNodeId, workspaceTreeNodeId, type SessionSidebarNode, type WorkspaceSidebarNode, type WorkspaceTreeSource } from "./workspace-tree-model";

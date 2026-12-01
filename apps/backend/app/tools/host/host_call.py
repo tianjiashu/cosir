@@ -12,14 +12,14 @@ from typing import Any
 from app.core.tool.results.tool_cancelled import tool_cancelled
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.schemas import ToolExecutionContext, ToolObservation
+from app.core.workflow.cancel.stop_cause import StopPhase
 from app.service import depends as service_depends
 from app.tools.cancellable_wait import (
-    STOPPED_IN_FLIGHT_REASON,
     CallDeadlineExceeded,
     ToolCallStopped,
     wait_for_call,
 )
-from app.tools.host.errors import CANCELLED, TIMEOUT, UNAVAILABLE, HostCallError
+from app.tools.host.errors import CANCELLED, TIMEOUT, UNAVAILABLE, HostCallError, HostCallStopped
 
 
 def call_host(
@@ -48,7 +48,7 @@ def call_host(
     try:
         return wait_for_call(future, execution_context, timeout_seconds)
     except ToolCallStopped as exc:
-        raise HostCallError(CANCELLED, "the tool call was cancelled") from exc
+        raise HostCallStopped(exc.cause) from exc
     except CallDeadlineExceeded as exc:
         raise HostCallError(TIMEOUT, f"no response within {timeout_seconds:.0f} seconds") from exc
 
@@ -58,8 +58,13 @@ def host_error_observation(
 ) -> ToolObservation:
     """把链路层失败转成工具观察；工具未解释的能力层错误码按通用失败处理。"""
 
+    if isinstance(error, HostCallStopped):
+        return tool_cancelled(tool_name, tool_call_id, reason=error.message)
     if error.code == CANCELLED:
-        return tool_cancelled(tool_name, tool_call_id, reason=STOPPED_IN_FLIGHT_REASON)
+        # 宿主自己停下（用户在地址栏导航、标签被关）：原因在宿主的说明里。
+        return tool_cancelled(
+            tool_name, tool_call_id, reason=f"{error.message}; {StopPhase.IN_FLIGHT.text}."
+        )
     if error.code == UNAVAILABLE:
         return tool_error(
             tool_name,

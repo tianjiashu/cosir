@@ -1,7 +1,5 @@
 import { UserFacingError } from "@/lib/errors/user-facing-error";
 
-type TriStateValue = "" | "true" | "false";
-
 /**
  * Agent 模型覆盖项的结构化表单值。
  *
@@ -11,15 +9,11 @@ export type ModelSettingsForm = {
   temperature: string;
   top_p: string;
   max_tokens: string;
-  drop_params: TriStateValue;
-  stream: TriStateValue;
   reasoning_effort: string;
 };
 
 function stringValue(value: unknown): string {
-  return typeof value === "string" || typeof value === "number" || typeof value === "boolean"
-    ? String(value)
-    : "";
+  return typeof value === "string" || typeof value === "number" ? String(value) : "";
 }
 
 /**
@@ -33,8 +27,6 @@ export function modelSettingsToForm(settings: Record<string, unknown> | undefine
     temperature: stringValue(source.temperature),
     top_p: stringValue(source.top_p),
     max_tokens: stringValue(source.max_tokens),
-    drop_params: stringValue(source.drop_params) as TriStateValue,
-    stream: stringValue(source.stream) as TriStateValue,
     reasoning_effort: stringValue(source.reasoning_effort),
   };
 }
@@ -47,15 +39,10 @@ function parseNumber(value: string, field: string): number | undefined {
   return parsed;
 }
 
-function parseBoolean(value: TriStateValue): boolean | undefined {
-  if (value === "") return undefined;
-  return value === "true";
-}
-
 /**
  * 将页面结构化表单转换为后端持久化的 model_settings JSON 对象。
  *
- * 数字字段在这里完成类型转换和基本范围校验；空字段表示不覆盖，布尔字段保留三态语义。
+ * 数字字段在这里完成类型转换和基本范围校验；空字段表示不覆盖。
  * 该函数不写文件、不发请求，错误由表单保存流程展示给用户。
  */
 export function modelSettingsFromForm(form: ModelSettingsForm): Record<string, unknown> {
@@ -72,11 +59,6 @@ export function modelSettingsFromForm(form: ModelSettingsForm): Record<string, u
   if (temperature !== undefined) settings.temperature = temperature;
   if (topP !== undefined) settings.top_p = topP;
   if (maxTokens !== undefined) settings.max_tokens = maxTokens;
-
-  const dropParams = parseBoolean(form.drop_params);
-  const stream = parseBoolean(form.stream);
-  if (dropParams !== undefined) settings.drop_params = dropParams;
-  if (stream !== undefined) settings.stream = stream;
   if (form.reasoning_effort.trim()) settings.reasoning_effort = form.reasoning_effort.trim();
   return settings;
 }

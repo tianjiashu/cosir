@@ -11,7 +11,7 @@ import asyncio
 import pytest
 
 from app.assistant_transport.service.assistant_transport_service import AssistantTransportService
-from app.models.session.session_fork_errors import SessionForkConflictError
+from app.models.session.session_command_errors import SessionCommandConflictError
 from app.models.session.session_kind import SessionType
 from app.service import depends
 from tests.model_fixtures import stream_frames
@@ -180,7 +180,7 @@ async def test_a_proposal_in_a_withdrawn_turn_cannot_be_started(derived):
     target = depends.get_session_context_service().latest_user_input(derived.parent.id)
     await AssistantTransportService().withdraw(derived.parent.id, target.message_id)
 
-    with pytest.raises(SessionForkConflictError) as raised:
+    with pytest.raises(SessionCommandConflictError) as raised:
         await asyncio.to_thread(_start(), derived.parent.id, "call-propose")
     assert raised.value.code == "PROPOSAL_UNAVAILABLE"
     assert depends.get_session_crud().list_started_by(derived.parent.id) == []
@@ -322,9 +322,9 @@ async def test_a_dismissed_proposal_cannot_be_started_and_shows_its_outcome(deri
 
     assert _proposal_part(derived.parent.id)["proposalOutcome"] == "dismissed"
     assert _proposal_part(derived.parent.id, cold=True)["proposalOutcome"] == "dismissed"
-    with pytest.raises(SessionForkConflictError, match="resolved"):
+    with pytest.raises(SessionCommandConflictError, match="已经处理过"):
         await asyncio.to_thread(_start(), derived.parent.id, "call-propose")
-    with pytest.raises(SessionForkConflictError):
+    with pytest.raises(SessionCommandConflictError):
         await AssistantTransportService().do_proposal_here(
             derived.parent.id, "call-propose", ProposalHereRequest(modelConfigId=derived.model_config.id)
         )
@@ -350,16 +350,16 @@ async def test_doing_a_proposal_here_sends_one_user_message_and_closes_it(derive
         if r.message["role"] == "user"
     ]
     assert sum("在这里做：「侧线」" in text for text in inputs) == 1
-    with pytest.raises(SessionForkConflictError):
+    with pytest.raises(SessionCommandConflictError):
         await AssistantTransportService().do_proposal_here(derived.parent.id, "call-propose", request)
-    with pytest.raises(SessionForkConflictError):
+    with pytest.raises(SessionCommandConflictError):
         await asyncio.to_thread(_start(), derived.parent.id, "call-propose")
 
 
 async def test_a_started_proposal_cannot_be_dismissed(derived):
     await _proposed(derived, "fork")
     await asyncio.to_thread(_start(), derived.parent.id, "call-propose")
-    with pytest.raises(SessionForkConflictError):
+    with pytest.raises(SessionCommandConflictError):
         await asyncio.to_thread(
             depends.get_session_proposal_service().dismiss, derived.parent.id, "call-propose"
         )
@@ -374,7 +374,7 @@ async def test_start_and_dismiss_racing_settle_on_exactly_one(derived):
         asyncio.to_thread(proposals.dismiss, derived.parent.id, "call-propose"),
         return_exceptions=True,
     )
-    failures = [r for r in results if isinstance(r, SessionForkConflictError)]
+    failures = [r for r in results if isinstance(r, SessionCommandConflictError)]
     assert len(failures) == 1
     started = depends.get_session_crud().list_started_by(derived.parent.id)
     outcome = _proposal_part(derived.parent.id, cold=True).get("proposalOutcome")

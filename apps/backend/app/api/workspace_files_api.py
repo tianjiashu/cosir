@@ -10,6 +10,7 @@ from typing import Annotated, TypeVar
 from fastapi import Depends, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
 
+from app.api.error_response import api_error
 from app.api.schemas.request.SearchRequest import SearchRequest
 from app.api.schemas.request.TextSearchRequest import TextSearchRequest
 from app.api.schemas.request.VisibilityRequest import VisibilityRequest
@@ -39,9 +40,9 @@ def file_errors() -> Iterator[None]:
     try:
         yield
     except KeyError as exc:
-        raise HTTPException(404, {"code": "WORKSPACE_NOT_FOUND", "message": "工作区已不存在"}) from exc
+        raise api_error(404, "WORKSPACE_NOT_FOUND", "工作区已不存在") from exc
     except FileNotFoundError as exc:
-        raise HTTPException(404, {"code": "FILE_NOT_FOUND", "message": "文件不存在"}) from exc
+        raise api_error(404, "FILE_NOT_FOUND", "文件不存在") from exc
     except PermissionError as exc:
         raise HTTPException(403, "无法访问文件，或链接目标位于工作区之外") from exc
     except FileConflictError as exc:

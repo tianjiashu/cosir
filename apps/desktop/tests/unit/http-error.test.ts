@@ -3,31 +3,24 @@ import { describe, expect, it } from "vitest";
 import { HttpError, parseHttpError } from "@/lib/http/http-error";
 
 describe("parseHttpError", () => {
-  it("parses a direct structured error", async () => {
+  it("parses a structured error", async () => {
     const error = await parseHttpError(new Response(
-      JSON.stringify({ error: { code: "MODEL_REQUIRED", message: "请选择模型", retryable: false } }),
-      { status: 400 },
+      JSON.stringify({ detail: { code: "PROPOSAL_UNAVAILABLE", message: "这个提议已不可用", retryable: false } }),
+      { status: 409 },
     ));
 
     expect(error).toBeInstanceOf(HttpError);
     expect(error).toMatchObject({
-      status: 400,
-      code: "MODEL_REQUIRED",
-      message: "请选择模型",
+      status: 409,
+      code: "PROPOSAL_UNAVAILABLE",
+      message: "这个提议已不可用",
     });
   });
 
-  it("parses FastAPI detail-wrapped structured errors", async () => {
-    const error = await parseHttpError(new Response(
-      JSON.stringify({ detail: { error: { code: "SESSION_MISMATCH", message: "会话不匹配", retryable: false } } }),
-      { status: 409 },
-    ));
+  it("parses a plain string detail without a code", async () => {
+    const error = await parseHttpError(new Response(JSON.stringify({ detail: "session not found" }), { status: 404 }));
 
-    expect(error).toMatchObject({
-      status: 409,
-      code: "SESSION_MISMATCH",
-      message: "会话不匹配",
-    });
+    expect(error).toMatchObject({ status: 404, code: undefined, message: "session not found" });
   });
 
   it("does not expose an unstructured response body", async () => {

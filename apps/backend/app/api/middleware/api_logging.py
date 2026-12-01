@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from app.api.error_response import error_detail
 from app.config.logging import merge_log_context, reset_log_context
 from app.utils.ids import is_trace_id, new_trace_id
 
@@ -74,11 +75,11 @@ def install_request_logging(app, logger: logging.Logger) -> None:
                 return JSONResponse(
                     status_code=500,
                     content={
-                        "error": {
-                            "code": "INTERNAL_ERROR",
-                            "message": f"后端内部错误，详见后端日志（trace_id: {trace_id}）",
-                            "retryable": False,
-                        }
+                        "detail": error_detail(
+                            "INTERNAL_ERROR",
+                            f"后端内部错误，详见后端日志（trace_id: {trace_id}）",
+                            retryable=False,
+                        )
                     },
                     headers={"x-trace-id": trace_id},
                 )

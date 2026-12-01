@@ -135,7 +135,7 @@ for (const upload of ["fails", "succeeds"] as Upload[]) {
         await gate;
         await route.fulfill(upload === "succeeds"
           ? { json: { id: assetId, name: "原图.png", contentType: "image/png", byteSize: 68, width: 320, height: 200, locator: `cosir-attachment://${assetId}`, status: "ready" } }
-          : { status: 503, json: { detail: { error: { code: "UPLOAD_FAILED", message: "测试上传失败", retryable: true } } } });
+          : { status: 503, json: { detail: { code: "UPLOAD_FAILED", message: "测试上传失败", retryable: true } } });
       });
       const posts: { type: string; text?: string; image?: string }[][] = [];
       page.on("request", (sent) => {
@@ -243,7 +243,7 @@ test("上传失败放回输入框的图片可以直接重发，重发时才上�
   await page.route(`${api}/workspaces/7/attachments`, async (route) => {
     attempts += 1;
     await route.fulfill(attempts === 1
-      ? { status: 503, json: { detail: { error: { code: "UPLOAD_FAILED", message: "测试上传失败", retryable: true } } } }
+      ? { status: 503, json: { detail: { code: "UPLOAD_FAILED", message: "测试上传失败", retryable: true } } }
       : { json: { id: assetId, name: "重发.png", contentType: "image/png", byteSize: 68, width: 320, height: 200, locator: `cosir-attachment://${assetId}`, status: "ready" } });
   });
   const posts: { type: string; image?: string }[][] = [];

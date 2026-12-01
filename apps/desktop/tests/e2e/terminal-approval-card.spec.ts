@@ -92,7 +92,7 @@ test("批准已失效（409）：不报错，按钮恢复可点", async ({ page,
   await expect(card).toBeVisible();
   // 模拟页面上的批准已被撤销而推送还没到：后端已不认这条请求。
   await page.route(`**/sessions/${SESSION_ID}/terminal-approvals/own/decision`, (route) =>
-    route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: { code: "TERMINAL_APPROVAL_EXPIRED", message: "这次终端批准已失效", retryable: false } }) }));
+    route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ detail: { code: "TERMINAL_APPROVAL_EXPIRED", message: "这次终端批准已失效", retryable: false } }) }));
   await card.getByRole("button", { name: "拒绝" }).click();
   await expect(card.getByRole("button", { name: "拒绝" })).toBeEnabled();
   await expect(page.getByText("无法提交终端批准")).toHaveCount(0);

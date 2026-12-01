@@ -11,6 +11,7 @@
  */
 
 import type { FileInfo } from "@/lib/api/workspace-files";
+import type { TokenUsage } from "@/lib/model/token-usage";
 
 /** 后端工具生命周期五态；非法输入由 Transport 边界拒绝。 */
 export type TransportToolStatus =
@@ -85,6 +86,11 @@ export type TransportToolCallPart = {
    * 去重只比较后端算好的 `key`。工作区内文件的现状（大小、是否还在）由卡片现读，不从这里取。
    */
   deliverables?: TransportDeliverable[];
+  /**
+   * 提议的用户结局（只有 `start_session`）：不要了，或已在提议所在的会话里做。投影自结果行 metadata；「已开始」不在
+   * 这里，读快照顶层 `started_sessions`。
+   */
+  proposalOutcome?: "dismissed" | "done_here";
   /** 进入 running 的时刻（ISO 8601，取自后端状态事件），其余时候为 null；调用行据此本地计时运行时长。 */
   startedAt?: string | null;
   /** execute_terminal 流式输出的去重序号，后端投影内部使用；前端只接受、不消费。 */
@@ -117,16 +123,6 @@ export type TransportMessagePart =
   | TransportToolCallPart
   | TransportImagePart
   | TransportAgentMessagePart;
-
-/** 一次 Run 当前累计的模型 token 用量；字段缺少 provider 明细时为 null。 */
-export type TransportUsage = {
-  input_tokens: number | null;
-  output_tokens: number | null;
-  total_tokens: number | null;
-  cache_hit_tokens: number | null;
-  cache_miss_tokens: number | null;
-  reasoning_tokens: number | null;
-};
 
 /**
  * 运行错误：与后端 `ConversationStateError` 对齐的稳定结构。
@@ -165,17 +161,20 @@ export type TransportOutcome = {
   status: TransportTerminalRunStatus;
   endReason: string | null;
   error: TransportError | null;
-  usage: TransportUsage | null;
+  usage: TokenUsage | null;
   /** 该 Run 冻结的窗口上限，与 `usage` 同属一个 Run：上下文占用的「已用 / 上限」只能成对取。 */
   contextWindowTotal: number | null;
   /** Run 从创建到终态的耗时（毫秒）；终态必有耗时。运行中的耗时由前端按 `activity.startedAt` 本地计时。 */
   durationMs: number;
 };
 
-/** 派生 Session 的汇报：它的 Run 以什么结局落定；`intermediate` 表示它还有工作在跑、之后还会再汇报。 */
+/**
+ * 派生 Session 的汇报：它的 Run 以什么结局落定，之后还会怎样。`interim`：名下工作回来后它会自己接着跑、再汇报；
+ * `final`：这就是结论；`paused`：名下工作还在跑，但它不会自己继续，等派生方决定（后端 `ReportEnding`）。
+ */
 export type TransportAgentReport = {
   status: "completed" | "failed";
-  intermediate: boolean;
+  ending: "interim" | "final" | "paused";
 };
 
 /**
@@ -208,7 +207,12 @@ export type TransportMessage = {
    * 乐观消息换成正式消息（`reconcilePending`），不按「新出现了几条」推断。
    */
   clientMessageId: string | null;
+  /** 按提议开出的会话收到的任务说明（只在那条 Agent 消息上）：画成任务卡，不解析正文。 */
+  task?: TransportSessionTask;
 };
+
+/** 任务卡：提议的标题、任务说明、带不带上下文，全新会话另有背景。 */
+export type TransportSessionTask = { title: string; message: string; context: "fresh" | "fork"; background?: string };
 
 /**
  * 当前活动：Session 最新 Run 的状态投影（事实源仍是后端 `RunModel.status`）。对话界面按
@@ -224,7 +228,7 @@ export type TransportActivity = {
   resumable: boolean;
   endReason: string | null;
   error: TransportError | null;
-  usage: TransportUsage | null;
+  usage: TokenUsage | null;
   /** 创建 Run 时冻结的模型上下文窗口上限。 */
   contextWindowTotal: number | null;
   launch: TransportRunLaunch;
@@ -262,6 +266,8 @@ export type TransportQueuedMessage = {
   delivery: InputDelivery;
   /** 同 `TransportMessage.clientMessageId`。 */
   clientMessageId: string | null;
+  /** 等着并入的 Agent 消息（汇报、其他会话发来的）的发送方；用户输入为 null。不可编辑、不认领乐观发送。 */
+  source: TransportMessageSource | null;
 };
 
 /** 终端会话生命周期：`starting` / `running` 为活跃，其余为已结束。 */
@@ -310,13 +316,63 @@ export type TransportBackgroundWork = {
  * `settling`：工作已结束、对话里的占位还没落定（结论待并入或撤销待结算），马上会变成完成或取消。
  * 工具卡片的状态不读它。
  */
-export type BackgroundTaskEntry = {
+/**
+ * 看板的一条：这个 Session 交出去的一件工作（对齐 Claude Code 的 Background tasks，子 Agent 与后台命令同列）。
+ * 后台命令的状态与起止时间在条目上；直接派生的子 Agent 只带 `sessionId`，它此刻的状态读应用级会话状态推送，
+ * 名下（逐层）此刻在跑的工作挂在 `subtasks` 上（`lib/background-tasks/board-items.ts` 一处合起来）。
+ * `turn` 是发起这项工作的回合（分叉可用性按它判，见 `lib/session-fork/fork-readiness.ts`）；`inherited` 是分叉复制来的
+ * 条目：分叉只复制已了结的历史，它们都是终态、不能停，继承的子 Agent 带冻结结局（`status`），不读推送。
+ */
+export type BackgroundTaskEntry = BackgroundCommandEntry | BackgroundSessionEntry;
+
+export type BackgroundCommandEntry = {
+  kind: "command";
   toolCallId: string;
+  turn: number;
+  inherited: boolean;
   label: string;
   status: "running" | "settling" | "completed" | "cancelled";
   startedAt: string;
   /** 进行中（运行、收尾）时为 null。 */
   endedAt: string | null;
+  sessionId: null;
+  outstanding: null;
+  subtasks: null;
+};
+
+type BackgroundSessionEntry = {
+  kind: "session";
+  /** 派生它的委派调用。 */
+  toolCallId: string;
+  turn: number;
+  inherited: boolean;
+  label: string;
+  /** 只有继承的子 Agent 有：冻结在分叉那一刻的结局；自己派生的为 null，状态读会话状态推送。 */
+  status: "completed" | "failed" | null;
+  startedAt: null;
+  endedAt: null;
+  sessionId: number;
+  /** 它交出去的工作还没了结（后端 `OutstandingWork` 一处定义）：自己答完、底下还在跑或马上会再推进时也为真。 */
+  outstanding: boolean;
+  /** 它的派生子树里此刻在跑的后台命令（含它自己的）与更深层、还没了结的派生会话；先会话（先序）后命令（按开始先后）。 */
+  subtasks: BackgroundSubtask[];
+};
+
+/**
+ * 子 Agent 名下的一项工作。`sessionId` 是它所属的会话：命令按它单停，会话就是它自己（状态读会话状态推送）。
+ * 命令只出现在还在跑的时候，结束即从子项里消失（记录在所属会话自己的时间线上）。
+ */
+export type BackgroundSubtask =
+  | { kind: "command"; toolCallId: string; sessionId: number; label: string; startedAt: string }
+  | { kind: "session"; toolCallId: null; sessionId: number; label: string; startedAt: null };
+
+/**
+ * 这个 Session 里已接受的新会话提议（snapshot 顶层 `started_sessions`）：哪次 `start_session` 调用开出了哪个会话。
+ * 提议卡按自己的 `toolCallId` 找条目，有就是「已开始」。
+ */
+type StartedSession = {
+  toolCallId: string;
+  sessionId: number;
 };
 
 /** Session 级 Transport state。 */
@@ -331,7 +387,10 @@ export type TransportHistoryPage = {
 };
 
 export type TransportState = {
-  fork?: { sourceSessionId: number; sourceTitle: string; sessionType: "user_fork" | "agent_fork"; initialLaunch: TransportRunLaunch };
+  /** `cut`：复制切在用户选的回复（`reply`）还是发起复制的那次调用（`call`：带上下文的委派、提议开出的分叉）。 */
+  fork?: { sourceSessionId: number; sourceTitle: string; initialLaunch: TransportRunLaunch };
+  /** 本会话是按哪个会话的提议开出的（`title` 是开出时的快照，提议方还没起名时为 null）。 */
+  startedBy?: { sessionId: number; title: string | null };
   /** Session 标题，投影自后端 `sessions.title`；侧栏目录不读它，经 Session 推送的目录失效重读。 */
   title: string;
   /** 扁平消息列表，按 context 序号排列；只含已加载的一段（最近窗口加上往上翻已取到的页）。 */
@@ -353,6 +412,8 @@ export type TransportState = {
   terminal_approvals: TerminalApproval[];
   /** 会话交付清单（必填，可为空数组）：后端从完整历史投影，按 key 去重、最近在前；侧栏「产出」卡读它。 */
   deliverables: TransportDeliverable[];
+  /** 已接受的新会话提议（必填，可为空数组）。 */
+  started_sessions: StartedSession[];
   /** 会话的终端权限，投影自 `sessions.terminal_permission_mode`：随时可切、Agent 下一条命令生效；选择器只读它。 */
   terminal_permission_mode: TerminalPermissionMode;
 };

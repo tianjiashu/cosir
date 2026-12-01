@@ -2,9 +2,14 @@
 
 from collections.abc import Iterable, Mapping
 
+from app.config.constant import Constant
 from app.config.logging.logger import log
 from app.core.context.tool_call_closure import ContextProtocolError
-from app.core.tool.placeholder_settlement import INTERRUPTED_HINT, cancel_placeholders
+from app.core.tool.placeholder_settlement import (
+    INTERRUPTED_HINT,
+    cancel_placeholders,
+    settle_queued_results,
+)
 from app.core.workflow.message_queue.message_bodies import NoticeBody
 from app.core.workflow.message_queue.session_message import BackgroundResultBody, SessionMessage
 from app.core.workflow.user_decision.decision_expiry import expire_decisions_after_run
@@ -23,10 +28,13 @@ INTERRUPTED_NOTICE = (
     "working were stopped and will not report, and unfinished tool calls were interrupted. "
     "Re-run what you still need."
 )
+# 投给派生方时点名被中断的子会话：它们还在，续上比重新委派一份省事，也不会把同一件事做两遍。
+_CHILDREN_REMAIN = (
+    " Sessions you derived that were interrupted still exist: {names}; continue them with "
+    "session_send instead of delegating again."
+)
 
 
-# 重启收敛给残留 Run 记的结束原因；重启通知与前端都按它识别「被重启中断」。
-_RUNTIME_RESTARTED = "runtime_restarted"
 
 class RecoverService:
     """后端启动期的重启恢复：收敛遗留 running Run，拉起待调度 Session，结算中断的占位。
@@ -76,6 +84,11 @@ class RecoverService:
             interrupted[session_id].update(expire_decisions_after_run(session_id, INTERRUPTED_HINT))
         for session_id, calls in self.interrupt_placeholders(dispatch_session_ids).items():
             interrupted.setdefault(session_id, set()).update(calls)
+        for session_id in self._waiting_ancestors(set(interrupted)):
+            interrupted.setdefault(session_id, set())
+        # 结论已在队列里的占位不算被中断：没有活动 Run（挂起的仍算活动，结论会唤醒它）就按结论结算。
+        for session_id in sorted(dispatch_session_ids):
+            settle_queued_results(session_id)
         interrupted_session_ids = set(interrupted)
         self.notify_interrupted(interrupted)
         # 4. 删掉已不存在的会话留下的临时目录（上次没删完或删除失败的）；后台线程执行，不拖慢启动。
@@ -101,7 +114,7 @@ class RecoverService:
         sessions = service_depends.get_session_service()
         derivers: set[int] = set()
         for session_id in session_ids:
-            deriver_id = sessions.get_session(session_id).deriver_id()
+            deriver_id = sessions.get_session(session_id).deriver_session_id
             if deriver_id is None:
                 continue
             try:
@@ -111,11 +124,35 @@ class RecoverService:
             derivers.add(deriver_id)
         return derivers
 
+    @staticmethod
+    def _waiting_ancestors(session_ids: set[int]) -> set[int]:
+        """沿派生链往上，当前 Run 挂起的祖先：它们可能在 ``wait_messages`` 上等被中断的下级。
+
+        只看直接派生方不够：子会话空闲（交过中间汇报、名下命令还在跑）时 Run 不会被收敛，派生方就不在
+        「被收敛会话的派生方」之列；中间层空闲时它收到通知也不开 Run，更上层同样等不到。重启没了的工作不会
+        再汇报，挂起的祖先只能靠这条通知醒来，所以整条链上挂起的都通知；空闲的不必（随下次驱动并入）。
+        """
+        sessions = service_depends.get_session_service()
+        waiting: set[int] = set()
+        for session_id in session_ids:
+            deriver_id = sessions.get_session(session_id).deriver_session_id
+            while deriver_id is not None and deriver_id not in waiting:
+                try:
+                    deriver = sessions.get_session(deriver_id)
+                except KeyError:
+                    break
+                current = sessions.require_current_run(deriver_id)
+                if current is not None and current.status == RunStatus.SUSPENDED.value:
+                    waiting.add(deriver_id)
+                deriver_id = deriver.deriver_session_id
+        return waiting - session_ids
+
     def interrupt_placeholders(self, session_ids: Iterable[int]) -> dict[int, frozenset[str]]:
         """把重启前还在等结果的占位推到「已中断」，返回按 Session 分组的被中断调用。
 
         ``session_ids`` 是启动时的候选 Session（已覆盖全部队列有消息的 Session），用来核对「结论已在队列里」
-        的调用：那些占位不在这里改，由那条结论结算，否则卡片先显示已中断、结论又无处落。后台占位
+        的调用：那些占位不在这里改，由那条结论结算（随后的 ``settle_queued_results`` 或并入），否则卡片先显示
+        已中断、结论又无处落。后台占位
         （``pending``）与 HITL 占位（``running``，决定已接收、执行被重启打断）都只改卡片状态，
         重启不再为它们生成结论消息。
         """
@@ -137,12 +174,20 @@ class RecoverService:
         """
 
         queue = service_depends.get_session_message_queue()
+        sessions = service_depends.get_session_service()
+        affected = [sessions.get_session(session_id) for session_id in sorted(interrupted)]
         for session_id in sorted(interrupted):
+            children = [s for s in affected if s.deriver_session_id == session_id]
+            content = INTERRUPTED_NOTICE + (
+                _CHILDREN_REMAIN.format(names=", ".join(f"{s.id} ({s.title or 'untitled'})" for s in children))
+                if children
+                else ""
+            )
             queue.put(
                 session_id,
                 SessionMessage.of(
                     NoticeBody(
-                        content=INTERRUPTED_NOTICE,
+                        content=content,
                         notice_kind="backend_restarted",
                         tool_call_ids=sorted(interrupted[session_id]),
                     )
@@ -161,7 +206,7 @@ class RecoverService:
                 record = self._ledger.transition(
                     run.id,
                     RunTransition.CANCEL,
-                    end_reason=_RUNTIME_RESTARTED,
+                    end_reason=Constant.Run.RUN_END_REASON_RUNTIME_RESTARTED,
                     db=db,
                 )
                 if record is not None:
@@ -193,7 +238,7 @@ class RecoverService:
                         "session_id": run.session_id,
                         "run_id": record.id,
                         "status": RunStatus.CANCELLED.value,
-                        "end_reason": _RUNTIME_RESTARTED,
+                        "end_reason": Constant.Run.RUN_END_REASON_RUNTIME_RESTARTED,
                         "repaired_tool_call_count": len(repaired_tool_call_ids),
                     },
                 },

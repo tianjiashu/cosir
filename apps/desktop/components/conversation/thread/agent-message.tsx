@@ -6,14 +6,19 @@ import { StaticMarkdown } from "@/components/markdown/static-markdown";
 import { CopyIconButton } from "@/components/ui/copy-icon-button";
 import { DisclosureChevron } from "@/components/ui/disclosure-chevron";
 import type { TransportAgentReport, TransportMessageSource } from "@/lib/assistant/contract";
+import { messageDelivery } from "@/lib/assistant/composer/action-policy";
 import { agentKey, useDisclosure } from "@/lib/assistant/turn/disclosure-store";
 
-/** 开启回合的 Agent 消息：独立成行，正文就是这条 user 消息的文本。 */
+/**
+ * 开启回合的 Agent 消息：独立成行，正文就是这条 user 消息的文本。还没并入的（排队投影里带来源的那几条：中间汇报、
+ * 自动续跑额度用完扣下的）同样画在这里、与已并入的一样：并入时机是 Agent 的事，不对用户说。`data-waiting` 只供测试与诊断。
+ */
 export function AgentInboundMessage({ source, sessionId }: { source: TransportMessageSource; sessionId: number }) {
   const id = useAuiState((state) => state.message.id);
   const parts = useAuiState((state) => state.message.parts);
+  const waiting = useAuiState((state) => messageDelivery(state.message.metadata.custom) !== null);
   const text = useMemo(() => parts.map((part) => part.type === "text" ? part.text : "").filter(Boolean).join("\n\n"), [parts]);
-  return <MessagePrimitive.Root data-role="agent-message" className="px-2">
+  return <MessagePrimitive.Root data-role="agent-message" data-waiting={waiting || undefined} className="px-2">
     <AgentMessageRow id={id} text={text} source={source} sessionId={sessionId} />
   </MessagePrimitive.Root>;
 }
@@ -45,8 +50,16 @@ export function AgentMessageRow({ id, text, source, sessionId }: { id: string; t
   </div>;
 }
 
-/** 汇报的结局：完成不说话，只在中间结果时说明还会再汇报；失败醒目。 */
+/**
+ * 汇报的结局：完成不说话；失败醒目；中间结果说明还会再汇报；已暂停说明它名下的工作还在跑、但不会自己继续
+ * （失败或自动续跑用完），由派生方决定。失败与已暂停可以同时成立。
+ */
 function ReportBadge({ report }: { report: TransportAgentReport }) {
-  if (report.status === "failed") return <span className="text-destructive shrink-0">· 失败</span>;
-  return report.intermediate ? <span className="shrink-0">· 中间结果</span> : null;
+  return <>
+    {report.status === "failed" ? <span className="text-destructive shrink-0">· 失败</span> : null}
+    {report.ending === "interim" ? <span className="shrink-0">· 中间结果</span> : null}
+    {report.ending === "paused"
+      ? <span className="shrink-0" title="它交出去的工作还在跑，但它不会自己继续；派生方可以让它继续或收回">· 已暂停，名下工作仍在跑</span>
+      : null}
+  </>;
 }

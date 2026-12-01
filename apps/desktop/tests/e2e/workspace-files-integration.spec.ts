@@ -179,7 +179,7 @@ test("引用：文件指针打开当前文件，文件删除后提示，拒绝�
     return route.fulfill({
       status: 409,
       json: {
-        error: {
+        detail: {
           code: "SESSION_BUSY",
           message: "测试拒绝引用发送",
           retryable: true,

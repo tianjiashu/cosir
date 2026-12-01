@@ -123,6 +123,24 @@ export function withdrawSessionMessage(sessionId: number, messageId: string, ini
   return postSessionCommand(`/sessions/${sessionId}/messages/${encodeURIComponent(messageId)}/withdraw`, undefined, init);
 }
 
+/**
+ * 「在这里做」一张提议卡：后端在本会话发出一条「在这里做」的用户消息并记下结局（同一事务），消息随快照出现，不做
+ * 乐观消息。发起配置同发送；已开出或已有结局时 409 `PROPOSAL_UNAVAILABLE`。
+ */
+export function doProposalHere(
+  sessionId: number,
+  toolCallId: string,
+  launch: Pick<SessionMessageRequest, "modelConfigId" | "reasoningEffort">,
+  init?: CommandInit,
+): Promise<void> {
+  return postSessionCommand(`/sessions/${sessionId}/tool-calls/${encodeURIComponent(toolCallId)}/do-here`, launch, init);
+}
+
+/** 不要一张提议卡（卡片上的 ✕）：之后不能再开，结局随快照推回；已开出或已有别的结局时 409 `PROPOSAL_UNAVAILABLE`。 */
+export function dismissProposal(sessionId: number, toolCallId: string, init?: CommandInit): Promise<void> {
+  return postSessionCommand(`/sessions/${sessionId}/tool-calls/${encodeURIComponent(toolCallId)}/dismiss-proposal`, undefined, init);
+}
+
 /** 最新 Run 已取消或失败时续跑同一个 Run。 */
 export function resumeSession(sessionId: number, init?: CommandInit): Promise<void> {
   return postSessionCommand(`/sessions/${sessionId}/resume`, undefined, init);

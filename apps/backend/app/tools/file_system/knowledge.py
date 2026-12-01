@@ -95,11 +95,23 @@ class FileKnowledge:
     def stale(self) -> list[tuple[str, FileVersion | None]]:
         """读过、但磁盘上已不是最近读到（或自己写成）的那一版的文件，按路径排序；删除或移走为 ``None``。
 
-        会读盘（每个路径 stat 一次）。读后变更通知与终端命令收尾共用这一条比较规则。
+        会读盘（每个路径 stat 一次）。读后变更通知的比较规则。
         """
-        stale = []
-        for path, read in sorted(self._latest.items()):
+        return [(path, current) for path, current in self.on_disk().items() if current != self._latest[path]]
+
+    def on_disk(self) -> dict[str, FileVersion | None]:
+        """每个读过的路径此刻在磁盘上的版本，按路径排序；删除或移走为 ``None``。会读盘（每个路径 stat 一次）。
+
+        终端命令启动前记下它作为基线（:meth:`changed_since`）：命令只该为它运行期间发生的变化负责。
+        """
+        return {path: FileVersion.of(Path(path)) for path in sorted(self._latest)}
+
+    @staticmethod
+    def changed_since(baseline: dict[str, FileVersion | None]) -> list[tuple[str, FileVersion | None]]:
+        """基线里的路径此刻与基线不同的，按路径排序；会读盘。"""
+        changed = []
+        for path, before in baseline.items():
             current = FileVersion.of(Path(path))
-            if current != read:
-                stale.append((path, current))
-        return stale
+            if current != before:
+                changed.append((path, current))
+        return changed

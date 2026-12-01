@@ -2,13 +2,13 @@
 给模型看。
 
 为什么要单独一份投影：Run 状态只说「在跑」，读者要决定等、追加指示还是停掉，需要知道它卡在哪一步。
-投影随读者而变：只有读者直接派生的 Session 落定时会汇报给读者（``derived_report`` 只报给 ``deriver_id()``），
+投影随读者而变：只有读者直接派生的 Session 落定时会汇报给读者（``reporting`` 只报给 ``deriver_session_id``），
 「会汇报给你、去等」的提示只能给它们，对孙辈和侧栏里的其他会话说了，读者会一直等下去。
 对照 Claude Code 的 ``list_events``（读整段原文、工具调用只剩名字、工具结果也计入条数），这里按「步」
 压缩：一条助手行连同它这批工具调用的结局算一步，输入行算一步，通知不算；不给推理原文与工具结果正文。
 
 事实源只读持久化事实：context 行（``SessionContextCrud.list_recent_run_rows``）、Run 记录、外部队列，
-以及挂起时它派生的 Session 的 Run 状态；不读 Transport 快照（那是前端投影缓存）。投影本身
+以及它交出去还没了结的工作（``OutstandingWork``）；不读 Transport 快照（那是前端投影缓存）。投影本身
 （:meth:`SessionProgress.from_facts`）是纯函数，读取在 :meth:`SessionProgress.read` 一处。
 
 时长按墙钟现算（工具在调用时刻给模型看，不进任何投影或持久化）。
@@ -21,17 +21,18 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, cast
 
-from app.config.constant import Constant
-from app.core.context.context_store import ContextStore
+from app.core.orchestration.outstanding_work import OutstandingWork
+from app.core.workflow.auto_run_budget import AutoRunBudget
+from app.core.workflow.run_outcome_for_model import describe_run_end
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
 from app.models.message_context.message_metadata.user_message_metadata import UserMessageMetadata
 from app.models.message_context.session_context import SessionContextRecord
+from app.models.run.run_opener import RunOpener
 from app.models.run.run_record import RunRecord
 from app.models.run.run_status import ACTIVE_RUN_STATUSES, RunStatus
 from app.models.session.session_kind import SessionType
 from app.models.session.session_record import SessionRecord
 from app.service.depends import (
-    get_run_ledger,
     get_session_context_crud,
     get_session_message_queue,
     get_session_service,
@@ -46,7 +47,6 @@ _ARGS_LIMIT = 100
 _KIND_LABELS = {
     SessionType.USER: "conversation",
     SessionType.USER_FORK: "conversation forked by the user",
-    SessionType.AGENT_FORK: "fork",
     SessionType.DELEGATED: "delegated child agent",
 }
 _UNTITLED = "(untitled)"
@@ -55,10 +55,6 @@ _CALL_STATUS = {
     "failed": "failed",
     "cancelled": "cancelled",
     "running": "running",
-}
-_END_REASONS = {
-    Constant.Run.RUN_END_REASON_USER_CANCELLED: "stopped by the user",
-    Constant.Run.RUN_END_REASON_PARENT_CANCELLED: "stopped from upstream (you or your deriver)",
 }
 
 
@@ -83,6 +79,11 @@ class SessionProgress:
     user_driven: bool = False
     # 读者直接派生了它：它的 Run 落定时会汇报给读者。
     reports_to_reader: bool = False
+    # Run 已落定、但它交出去的工作还在跑（``OutstandingWork``）：它交过的只是中间结果，那些工作结束后它会再跑、
+    # 再汇报。读者据此知道还没完，不把落定当成做完。
+    running_below: tuple[str, ...] = ()
+    # 下面的工作回来时它会不会自己接着跑（``AutoRunBudget``）；不会时它交过的是「已暂停」，读者等它也等不来。
+    resumes: bool = True
 
     @classmethod
     def read(cls, session: SessionRecord, *, steps: int, reader_id: int) -> SessionProgress:
@@ -92,13 +93,18 @@ class SessionProgress:
         rows = get_session_context_crud().list_recent_run_rows(session.id, window)
         queued = len(get_session_message_queue().pending_nowait(session.id))
         waiting_on: list[str] = []
+        running_below: tuple[str, ...] = ()
+        resumes = True
         if run is not None and run.status == RunStatus.SUSPENDED.value:
             waiting_on = cls._waiting_on(session.id)
+        elif run is not None and run.status not in ACTIVE_RUN_STATUSES:
+            running_below = tuple(OutstandingWork.of(session.id).labels)
+            resumes = not running_below or AutoRunBudget.read(session.id).resumes
         # 只对活动 Run 有意义：落定的 Run 不管是谁开的，此刻都没人在用它。
         user_driven = (
             run is not None
             and run.status in ACTIVE_RUN_STATUSES
-            and ContextStore().run_opened_by_user(session.id, run.id)
+            and run.opened_by is RunOpener.USER
         )
         return cls.from_facts(
             session,
@@ -111,6 +117,8 @@ class SessionProgress:
             window_full=len(rows) == window,
             user_driven=user_driven,
             reader_id=reader_id,
+            running_below=running_below,
+            resumes=resumes,
         )
 
     @classmethod
@@ -127,6 +135,8 @@ class SessionProgress:
         reader_id: int,
         window_full: bool = False,
         user_driven: bool = False,
+        running_below: tuple[str, ...] = (),
+        resumes: bool = True,
     ) -> SessionProgress:
         """纯投影：``rows`` 是按序号升序的尾部行，``waiting_on`` 是挂起时它在等的东西（已写成短语）；
         ``window_full`` 表示尾部窗口读满了，窗口之前可能还有更早的步。"""
@@ -149,12 +159,14 @@ class SessionProgress:
             steps=tuple(entries[-steps:]) if steps > 0 else (),
             queued=queued,
             final_output=run.final_output if terminal and run is not None else None,
-            end_reason=_END_REASONS.get(run.end_reason or "", run.end_reason)
-            if terminal and run is not None
+            end_reason=describe_run_end(run.end_reason)
+            if terminal and run is not None and run.status != RunStatus.COMPLETED.value
             else None,
             earlier_hidden=steps > 0 and (len(entries) > steps or window_full),
             user_driven=user_driven,
             reports_to_reader=session.derived_by(reader_id),
+            running_below=running_below,
+            resumes=resumes,
         )
 
     def summary_line(self, *, derived_by: int | None = None) -> str:
@@ -197,7 +209,25 @@ class SessionProgress:
             lines.extend(f"- {step}" for step in self.steps)
         if self.final_output:
             lines.extend(["final output:", self.final_output])
-        if self._still_running():
+        if self.running_below and not self.resumes:
+            running = ", ".join(self.running_below)
+            lines.append(
+                f"next: this run ended with work of its own still running ({running}), but it will not "
+                "resume on its own (its last run failed or its automatic runs are used up), so nothing more "
+                "arrives from it; to have it continue, tell it with session_send"
+                + ("; to drop that work, stop it with session_stop" if self.reports_to_reader else "")
+            )
+        elif self.running_below:
+            running = ", ".join(self.running_below)
+            lines.append(
+                f"next: this run ended with work of its own still running ({running}); it runs again and "
+                "reports back to you when that work finishes, so its output above may be interim; to wait "
+                "for it, use wait_messages instead of reading again"
+                if self.reports_to_reader
+                else f"next: this run ended with work of its own still running ({running}); it does not "
+                "report to you; if you need its result, ask it with session_send"
+            )
+        elif self._still_running():
             lines.append(
                 "next: it reports back to you when this run ends; to wait for it, use wait_messages "
                 "instead of reading again"
@@ -211,30 +241,19 @@ class SessionProgress:
 
         防轮询只靠这句固定提示、不记读取时间：模型反复读多半是怕错过结果，在它读完结果、决定下一步的
         那一刻告诉它「会主动汇报」比写在工具描述里管用；不会汇报给读者的（孙辈、侧栏里的其他会话）改说
-        去要，否则读者会一直等。用户的 Run 不汇报（``derived_report``），由 ``user`` 一行说别等。
+        去要，否则读者会一直等。用户的 Run 不汇报（``reporting``），由 ``user`` 一行说别等。
         """
         pending = self.status is None or self.status in ACTIVE_RUN_STATUSES
         return pending and not self.user_driven
 
     @staticmethod
     def _waiting_on(session_id: int) -> list[str]:
-        """挂起时它在等的东西：仍在后台的命令与 Run 仍在活动的派生 Session。
-
-        后台命令读未结算的后台占位（与 ``wait_messages`` 的等待判定同一份事实），不靠尾部窗口：
-        很早启动的命令可能早已滑出窗口。
-        """
-        waits = [
-            f"background command: {work.label}"
-            for row in get_session_context_crud().list_unsettled_placeholders(session_id)
-            if (work := cast(ToolMessageMetadata, row.metadata).background) is not None
+        """挂起时它在等的东西：与 ``wait_messages`` 同一口径（``OutstandingWork``，派生 Session 逐层判定）。"""
+        work = OutstandingWork.of(session_id)
+        return [
+            *(f"background command: {label}" for label in work.commands),
+            *(f"derived session: {session.title}" for session in work.sessions),
         ]
-        ledger = get_run_ledger()
-        for derived in get_session_service().list_derived_sessions(session_id):
-            if derived.current_run_id is None:
-                continue
-            if ledger.get_run(derived.current_run_id).status in ACTIVE_RUN_STATUSES:
-                waits.append(f"derived session: {derived.title}")
-        return waits
 
     @staticmethod
     def _call_results(rows: list[SessionContextRecord]) -> dict[str, ToolMessageMetadata]:

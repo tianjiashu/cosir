@@ -1,6 +1,6 @@
 """单次模型请求的阶段、正文缓冲与工具身份事件；不发射推理原文。
 
-SDK 累计快照由 model 节点保存到 canonical context，观测从那里读取。这里仅根据当前分片
+累计响应由 model 节点保存到 canonical context，观测从那里读取。这里仅根据当前帧
 切换阶段；累计工具身份只用于去重，不能把旧调用误当成当前活动。执行准入归 ToolAccessGate，
 呈现策略归 Transport；本机不以是否获准执行来隐藏已注册工具的调用。
 """
@@ -8,7 +8,7 @@ SDK 累计快照由 model 节点保存到 canonical context，观测从那里读
 import time
 from collections.abc import Callable
 
-from openai.types.chat import ParsedFunctionToolCall
+from openai.types.chat import ChatCompletionMessageFunctionToolCallParam
 
 from app.config.constant import Constant
 from app.core.context.tool_call_closure import build_placeholder_tool_message
@@ -21,7 +21,7 @@ from app.core.events import (
     ToolCallStatusChangedEvent,
 )
 from app.core.events.model_activity_event import ModelActivityPhase
-from app.core.llm_provider.message_codec import display_arguments
+from app.core.tool.validation.raw_arguments import display_arguments
 from app.core.workflow.node_helper.common import _message_context, emit
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
 
@@ -57,17 +57,16 @@ class ModelStreamStateMachine:
         *,
         source_sequence: int,
         turn: int,
-        text: str | None,
+        text: str,
         reasoning: bool,
         tool_delta: bool,
-        tool_calls: list[ParsedFunctionToolCall],
+        tool_calls: list[ChatCompletionMessageFunctionToolCallParam],
     ) -> None:
-        """消费当前分片的通道信号及累计调用身份，推理只接受存在性、不接受原文。
+        """消费当前帧的通道信号及累计调用身份，推理只接受存在性、不接受原文。
 
         同一帧多通道时工具优先、其次推理、最后正文。先写完本帧正文；推理只刷出缓冲、不收口——
         canonical 记录里同一响应的正文是一段，推理不构成正文边界，收口会让实时快照比冷重建多出一段
-        正文；工具通道才收口，因为其后是调用 part。旧累计身份既不切阶段也不反复收口正文。尚未完整的
-        身份等 SDK 后续快照补全。
+        正文；工具通道才收口，因为其后是调用 part。旧累计身份既不切阶段也不反复收口正文。
         """
         self._turn = turn
         if tool_delta:
@@ -95,24 +94,15 @@ class ModelStreamStateMachine:
         ):
             self._flush_pending()
 
-    def tool_call(self, raw_tool_calls: list[ParsedFunctionToolCall]) -> None:
-        """登记累计快照中新出现的调用；最终快照也走此入口，但不改变模型阶段。
+    def tool_call(self, tool_calls: list[ChatCompletionMessageFunctionToolCallParam]) -> None:
+        """登记累计响应中新出现的调用，不改变模型阶段。
 
-        与 ``assistant_message`` 同一过滤口径（只认 id 与名字齐全），不认识的工具名也建卡片：它随响应进
+        规范消息里的调用 id 与名字一定齐全（残片已由模型实现丢弃）。不认识的工具名也建卡片：它随响应进
         上下文、由准入门禁给出错误观察，卡片才能落到失败终态而不是凭空消失。
         """
-        for call in raw_tool_calls:
-            # SDK 草稿用 model_construct 构造，字段可能尚未齐全；这是第三方输入边界。
-            call_id = getattr(call, "id", None)
-            name = getattr(getattr(call, "function", None), "name", None)
-            if (
-                not isinstance(call_id, str)
-                or not call_id.strip()
-                or not isinstance(name, str)
-                or not name.strip()
-            ):
-                continue
-            self._arguments[call_id] = getattr(call.function, "arguments", None) or ""
+        for call in tool_calls:
+            call_id, name = call["id"], call["function"]["name"]
+            self._arguments[call_id] = call["function"]["arguments"]
             if call_id in self._calls:
                 continue
             self._close()

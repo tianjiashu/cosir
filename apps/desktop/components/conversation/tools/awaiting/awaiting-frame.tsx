@@ -16,7 +16,7 @@ export function AwaitingFrame({ title, className, children }: { title: string; c
       data-slot="awaiting-card"
       aria-label={`等你操作：${title}`}
       className={cn(
-        "bg-background min-w-0 max-w-[40rem] overflow-hidden rounded-lg text-2sm",
+        "bg-background min-w-0 max-w-flow-card overflow-hidden rounded-lg text-2sm",
         "border border-[color-mix(in_oklab,var(--info)_38%,transparent)]",
         className,
       )}

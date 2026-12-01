@@ -97,10 +97,13 @@ class SessionExecution:
         return True
 
     def cancel_drive(self, run_id: int) -> bool:
-        """只停 ``run_id`` 的这次驱动：迟到的请求不能取消后来的 Run。不收回后台工作。"""
+        """让位：只停 ``run_id`` 的这次驱动（迟到的请求不能取消后来的 Run），不收回后台工作。
+
+        原因是 ``yielded`` 而不是用户停止：用户并没有停它，落成用户停止会让它与派生方都读到「用户停止了」。
+        """
         if self._run is None or self._run.id != run_id:
             return False
-        return self.cancel("user")
+        return self.cancel("yielded")
 
     async def wait_released(self) -> None:
         """等此刻还活着的驱动任务（含释放后的回调）结束；没有时立即返回。

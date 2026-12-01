@@ -1,6 +1,6 @@
 import { useCallback, useRef } from "react";
 
-import { countRunning, useBackgroundTasks } from "@/lib/background-tasks/background-tasks-store";
+import { countRunning, useBoardItems } from "@/lib/background-tasks/board-items";
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { useAppHotkey } from "@/lib/keyboard/shortcuts";
 import { selectConversationAsideVisible, useConversationAsideStore } from "@/lib/conversation-aside/conversation-aside-store";
@@ -15,14 +15,14 @@ import { useConversationAsideHasContent } from "./aside-card-registry";
  * - 摆放不在这里：侧栏在对话视口里，按视口宽度自己决定（见 `ConversationAsidePanel`）。
  * - `close` 用于侧栏内部的关闭（浮层 Esc、崩溃兜底的离开按钮）：焦点原本在即将卸载的侧栏里，
  *   不交还就会落到 body，所以关闭后把焦点交给挂了 `buttonRef` 的页头按钮。
- * - `runningCount` 是页头角标：当前 Session 运行中的后台工作数；有新条目时不自动打开侧栏。
+ * - `runningCount` 是页头角标：当前 Session 运行中的后台工作数（后台命令与子 Agent）；有新条目时不自动打开侧栏。
  * - `hasContent`：没有任何卡片有内容时，侧栏与页头按钮都不出现、快捷键停用（侧栏自己按同一判定不渲染）。
  *   开关偏好不变：用户收起过，有了内容也保持收起，只亮页头角标。
  */
 export function useConversationAside(sessionId: number | null) {
   const visible = useConversationAsideStore(selectConversationAsideVisible);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const runningCount = countRunning(useBackgroundTasks(sessionId));
+  const runningCount = countRunning(useBoardItems(sessionId));
   const hasContent = useConversationAsideHasContent(sessionId);
 
   const setVisible = useCallback((next: boolean) => {

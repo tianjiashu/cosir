@@ -100,8 +100,13 @@ BROWSER_ERRORS: dict[str, tuple[str, str]] = {
 
 
 def failure_advice(code: str) -> str:
-    """``browser_act`` 停下时的建议；未登记的码（如链路层的 ``CANCELLED``）按 ``ACTION_FAILED``。"""
+    """``browser_act`` 停下时的建议；未登记的码按 ``ACTION_FAILED``。
 
+    链路层的 ``CANCELLED`` 单独说：宿主这边停下的原因（用户把标签导航走、标签被关）在它的说明里，接管之后
+    「再试一次」是错的建议。"""
+
+    if code == "CANCELLED":
+        return "Observe the page before continuing; do not redo it unless asked."
     return BROWSER_ERRORS.get(code, BROWSER_ERRORS["ACTION_FAILED"])[0]
 
 

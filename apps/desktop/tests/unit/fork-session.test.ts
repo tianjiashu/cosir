@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 const postJson = vi.hoisted(() => vi.fn(async () => ({ session_id: 44 })));
 vi.mock("@/lib/http/client", () => ({ postJson, requestJson: vi.fn() }));
 
-import { forkSession } from "@/lib/api/workspaces";
+import { forkSession } from "@/lib/api/sessions";
 
 describe("forkSession（E3）", () => {
   it("按回复分叉：请求体只带回复 id", async () => {

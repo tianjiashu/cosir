@@ -4,16 +4,16 @@ import { CheckCircle2Icon, XIcon, XCircleIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DisclosureChevron } from "@/components/ui/disclosure-chevron";
 import { Spinner } from "@/components/ui/spinner";
-import type { ModelCapabilities, ModelConfigFields } from "@/lib/api/model-connections";
-import { DEFAULT_CAPABILITIES, ModelCapabilityFields, pickCapabilities } from "./model-capability-fields";
+import type { ModelCapabilities } from "@/lib/api/model-connections";
+import { DEFAULT_CAPABILITIES, ImageInputHint, ModelCapabilityFields, pickCapabilities } from "./model-capability-fields";
+import type { ModelDraft } from "./model-draft";
 import type { ModelTestState } from "./test-model-drafts";
-
-/** 待保存的一个模型：字段加上它最近一次测试的结果；字段一改，结果作废回到 idle。 */
-export type ModelDraft = ModelConfigFields & { test: ModelTestState };
+import { VendorMessage } from "./vendor-message";
 
 /**
- * 已选模型：每行一个模型，可单独改能力、移除，并显示测试进度与失败原因。
- * 「统一设置」把同一组能力一次应用到全部行，之后仍可逐行改。
+ * 已选模型：每行一个模型，可移除，并显示测试进度与失败原因。
+ *
+ * 每行可改上下文窗口与图片输入（接口报了的已预填），「统一设置」把同一组取值一次应用到全部行，之后仍可逐行改。
  */
 export function ModelDraftList({
   drafts,
@@ -32,7 +32,7 @@ export function ModelDraftList({
   if (drafts.length === 0) {
     return (
       <div className="text-muted-foreground border-border/70 flex min-h-24 items-center justify-center rounded-md border border-dashed px-3 text-center text-xs">
-        勾选左侧模型，或手动输入模型名称
+        勾选左侧模型
       </div>
     );
   }
@@ -58,7 +58,7 @@ export function ModelDraftList({
             variant="ghost"
             disabled={disabled}
             onClick={() => {
-              for (const draft of drafts) onChange(draft.model_name, bulk);
+              for (const draft of drafts) onChange(draft.fields.model_name, bulk);
               setBulkOpen(false);
             }}
           >
@@ -66,29 +66,35 @@ export function ModelDraftList({
           </Button>
         </div>
       )}
-      <ul className="border-border/70 divide-border/70 max-h-96 divide-y overflow-y-auto rounded-md border">
-        {drafts.map((draft) => (
-          <li key={draft.model_name} className="grid gap-1.5 px-2.5 py-2">
+      <ImageInputHint />
+      <ul aria-label="已选模型" className="border-border/70 divide-border/70 max-h-96 divide-y overflow-y-auto rounded-md border">
+        {drafts.map(({ fields, title, test }) => (
+          <li key={fields.model_name} className="grid gap-1.5 px-2.5 py-2">
             <div className="flex min-w-0 items-center gap-2">
-              <span className="min-w-0 flex-1 truncate text-sm" title={draft.model_name}>{draft.model_name}</span>
-              <TestStatus state={draft.test} />
+              <span className="min-w-0 flex-1 truncate text-sm" title={fields.model_name}>{title}</span>
+              <TestStatus state={test} />
               <Button
                 variant="ghost"
                 size="icon-xs"
-                aria-label={`移除 ${draft.model_name}`}
+                aria-label={`移除 ${title}`}
                 disabled={disabled}
-                onClick={() => onRemove(draft.model_name)}
+                onClick={() => onRemove(fields.model_name)}
               >
                 <XIcon />
               </Button>
             </div>
             <ModelCapabilityFields
-              value={pickCapabilities(draft)}
-              onChange={(next) => onChange(draft.model_name, next)}
+              value={pickCapabilities(fields)}
+              onChange={(next) => onChange(fields.model_name, next)}
               disabled={disabled}
-              label={draft.model_name}
+              label={fields.model_name}
             />
-            {draft.test.kind === "failed" && <p className="text-destructive text-xs">{draft.test.message}</p>}
+            {test.kind === "failed" && (
+              <div className="grid min-w-0 gap-0.5">
+                <p className="text-destructive text-xs">{test.message}</p>
+                {test.vendorMessage && <VendorMessage>{test.vendorMessage}</VendorMessage>}
+              </div>
+            )}
           </li>
         ))}
       </ul>

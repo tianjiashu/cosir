@@ -6,16 +6,16 @@
 依据换成来源给的 JSON Schema。各自 ``json.loads`` 再拼步骤，漏一步就会出现「门禁放行、另一处拒绝」。
 
 只做展示的读取方（流式投影、冷重建、会话观测页）不走这里：它们要容错展示未完成或非法的参数，
-见 ``message_codec.display_arguments``。
+见 ``raw_arguments.display_arguments``。
 """
 
 from dataclasses import dataclass
 from typing import Any
 
-from app.core.llm_provider.message_codec import decode_tool_arguments
 from app.core.tool.schemas.tool_definition import ToolDefinition
 from app.core.tool.validation.argument_coercion import ArgumentCoercion
 from app.core.tool.validation.arguments import ToolArgumentValidation, validate_tool_arguments
+from app.core.tool.validation.raw_arguments import decode_tool_arguments
 from app.models.external_tool import ExternalToolDefinition
 
 

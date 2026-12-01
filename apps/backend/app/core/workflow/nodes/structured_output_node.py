@@ -7,12 +7,10 @@ import json
 from typing import Any
 
 from jsonschema import Draft202012Validator
-from openai.types.chat import ChatCompletionMessage, ChatCompletionUserMessageParam
-from openai.types.shared_params import ResponseFormatJSONObject
+from openai.types.chat import ChatCompletionAssistantMessageParam, ChatCompletionUserMessageParam
 
 from app.config.constant import Constant
 from app.config.logging.logger import log
-from app.core.llm_provider.openai_model import usage_from_response
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.react_route import ReactRoute
 from app.core.workflow.node_helper.common import _message_context, _runtime_context, route_state
@@ -78,27 +76,24 @@ def _reject_json_constant(value: str) -> None:
 
 
 def _validate_response(
-    message: ChatCompletionMessage,
+    message: ChatCompletionAssistantMessageParam,
     schema: dict[str, Any],
 ) -> tuple[str | None, str]:
     """先按 schema 判定正文，返回采纳结果或安全的重试原因。
 
     判定只看 ``content``：模型即使附带工具调用，只要正文已是合规 JSON 就直接采纳，不因多余调用
     丢弃可用结果。正文不合规时，重试原因由受控文案拼成（空响应、非法 JSON、不符合 schema 的路径与
-    关键字），不含模型原文；若还附带了工具调用，追加「不要调用工具」并清空这批调用——支线不执行工具。
+    关键字），不含模型原文；若还附带了工具调用，追加「不要调用工具」——支线不执行工具，响应也不写回上下文。
 
     返回:
         校验通过时返回紧凑 JSON 字符串和空原因；否则返回 ``None`` 与重试原因。
 
     异常:
         jsonschema.exceptions.SchemaError: schema 本身无效（正常由契约解析阶段提前拒绝）。
-
-    副作用:
-        正文不合规且带工具调用时，原地清空 ``message.tool_calls``；不改写 canonical context。
     """
 
     retry_reasons: list[str] = []
-    text = content_to_text(message.content).strip()
+    text = content_to_text(message.get("content")).strip()
     if not text:
         retry_reasons.append("The response is empty.")
     else:
@@ -119,9 +114,8 @@ def _validate_response(
                 f"(path: {path}; keyword: {error.validator})."
             )
 
-    if message.tool_calls:
+    if message.get("tool_calls"):
         retry_reasons.append("don't call tool")
-        message.tool_calls = []
     return None, " ".join(retry_reasons)
 
 
@@ -140,7 +134,7 @@ async def _structured_output_node(state: ReactExecutionState) -> dict:
     try:
         # load_message 返回模型请求副本（附件已解析）；重试只改动这份副本，不写回 canonical。
         context_messages = await asyncio.to_thread(_message_context().load_message)
-        # 非流式 JSON 模式；本地 schema 校验最终输出契约。
+        # 一次性 JSON 生成；本地 schema 校验最终输出契约。
         retry_feedback: str | None = None
         for attempt in range(1, Constant.Workflow.STRUCTURED_OUTPUT_MAX_ATTEMPTS + 1):
             context_messages.append(
@@ -151,16 +145,11 @@ async def _structured_output_node(state: ReactExecutionState) -> dict:
                     ),
                 )
             )
-            response = await runtime.model.complete(
-                context_messages,
-                tools=runtime.request_tools(_message_context()).schemas,
-                response_format=ResponseFormatJSONObject(type="json_object"),
+            response = await runtime.model.complete_json(
+                context_messages, tools=runtime.request_tools(_message_context())
             )
-            runtime.usage_stats.add_usage_metadata(usage_from_response(response.usage))
-            choice = response.choices[0]
-            final_output, retry_feedback = _validate_response(
-                choice.message, spec.json_schema
-            )
+            runtime.usage_stats.add(response.usage)
+            final_output, retry_feedback = _validate_response(response.message, spec.json_schema)
             if final_output is not None:
                 service_depends.get_run_ledger().update_completed_result(
                     run_id,

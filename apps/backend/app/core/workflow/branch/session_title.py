@@ -23,12 +23,10 @@ from openai.types.chat import (
     ChatCompletionMessageParam,
     ChatCompletionUserMessageParam,
 )
-from openai.types.shared_params import ResponseFormatJSONObject
 
 from app.config.constant import Constant
 from app.config.logging.logger import log
 from app.core.events import SessionTitleUpdatedEvent
-from app.core.llm_provider.openai_model import usage_from_response
 from app.core.workflow.node_helper.common import _message_context, emit
 from app.models.session.session_kind import USER_FACING_SESSION_TYPES
 from app.service import depends as service_depends
@@ -108,15 +106,13 @@ async def _generate(rc: RuntimeContext, messages: list[ChatCompletionMessagePara
             ChatCompletionUserMessageParam(role="user", content=_instruction(current)),
         ]
         response = await asyncio.wait_for(
-            rc.model.complete(  # type: ignore[union-attr]  # 驱动期已补齐
-                messages,
-                tools=rc.request_tools(_message_context()).schemas,
-                response_format=ResponseFormatJSONObject(type="json_object"),
+            rc.model.complete_json(  # type: ignore[union-attr]  # 驱动期已补齐
+                messages, tools=rc.request_tools(_message_context())
             ),
             timeout=Constant.Workflow.SESSION_TITLE_TIMEOUT_SECONDS,
         )
-        title = _parse_title(content_to_text(response.choices[0].message.content))
-        usage = usage_from_response(response.usage)
+        title = _parse_title(content_to_text(response.message.get("content")))
+        usage = None if response.usage is None else response.usage.model_dump()
         if title is None or title == current:
             log.info(
                 "session_title_unchanged",

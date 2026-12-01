@@ -1,17 +1,11 @@
-import { useNavigate } from "react-router-dom";
-
 import { awaitingPresentation, executionStatusPresentation, toneTextClass } from "@/components/session-status/session-status-indicator";
-import { cancelSession } from "@/lib/assistant/session-commands";
-import { frontendLog } from "@/lib/logging/frontend-log";
-import { useSessionExecutionStatus, useSessionStatus } from "@/lib/session-status/session-status-store";
+import { useSessionStatus } from "@/lib/session-status/session-status-store";
 import { cn } from "@/lib/utils";
-import { useWorkbenchActions } from "@/lib/workbench/workbench-context";
 import { useOpenSession } from "@/components/links/use-open-session";
 import { CallOpenButton } from "../call-open-button";
-import type { CallView, CallViewContext } from "../call-view";
+import type { CallView } from "../call-view";
 import { DetailSurface } from "./detail-parts";
-import { readAgentSessionResultDisplay, readDelegationDisplay, readForkDisplay, type AgentSessionResultDisplay } from "../child-agent-display";
-import { ToolStopButton, useStopRequest } from "../tool-stop-button";
+import { readAgentSessionResultDisplay, readDelegationDisplay, type AgentSessionResultDisplay } from "../child-agent-display";
 
 /**
  * 子会话此刻的状态：运行中、异常（失败、已停止、等待结果）或在等你（待审批、待回答）。派生调用当场完成，`completed` 只表示
@@ -27,109 +21,45 @@ function ChildSessionProblem({ childSessionId }: { childSessionId: number | unde
   return <span className={cn(presentation.tone === "destructive" && "text-destructive")}>{presentation.label}</span>;
 }
 
-/** 在工作台打开子 Agent。 */
-function OpenChildAgent({ childSessionId, title }: { childSessionId: number | undefined; title: string; }) {
-  const actions = useWorkbenchActions();
-  if (!actions || childSessionId === undefined) return null;
-  return (
-    <CallOpenButton
-      label={`打开子 Agent 工作台：${title}`}
-      onClick={() => {
-        void frontendLog("INFO", "workbench_agent_open_requested", "主 Thread 请求打开子 Agent Workbench", { data: { childSessionId } });
-        actions.openAgent({ sessionId: childSessionId, title });
-      }}
-    />
-  );
-}
-
-/** 跳到分叉会话的侧栏路由。 */
-function OpenFork({ childSessionId, title }: { childSessionId: number; title: string; }) {
-  const navigate = useNavigate();
-  return (
-    <CallOpenButton
-      label={`打开分叉会话：${title}`}
-      onClick={() => {
-        void frontendLog("INFO", "fork_session_open_requested", "主 Thread 请求打开分叉会话", { data: { childSessionId } });
-        navigate(`/sessions/${childSessionId}`);
-      }}
-    />
-  );
-}
-
-/**
- * 停止派生出的子会话：委派、分叉与状态查询行共用。按 Session 停止（用户停止只打断它当前的运行），子会话
- * 活动时才出现；停止信号只投递，终态经会话状态推送到达，不乐观改状态。
- */
-function ChildStopAction({ childSessionId, title, context }: { childSessionId: number; title: string; context: CallViewContext; }) {
-  const status = useSessionExecutionStatus(childSessionId);
-  const active = status === "running" || status === "suspended";
-  const cancellation = useStopRequest(childSessionId, "session");
-  if (!active || !context.interactive || context.sessionCancelling) return null;
-  const stop = () => {
-    void frontendLog("INFO", "delegation_child_run_cancel_requested", "用户请求停止派生的 Session", { data: { child_session_id: childSessionId } });
-    void cancellation.stop(async () => {
-      const result = await cancelSession(childSessionId);
-      if (result.accepted) {
-        void frontendLog("INFO", "delegation_child_run_cancel_signalled", "派生 Session 停止信号已发出", { data: { child_session_id: childSessionId } });
-        return null;
-      }
-      void frontendLog("WARNING", "delegation_child_run_cancel_failed", "停止派生 Session 请求失败", { data: { child_session_id: childSessionId, reason: result.reason } });
-      return result.message;
-    });
-  };
-  return (
-    <>
-      {cancellation.error && <span className="text-warning text-xs" role="alert">{cancellation.error}</span>}
-      <ToolStopButton label={`会话：${title}`} pending={cancellation.pending} onClick={stop} />
-    </>
-  );
-}
-
 /** 行上的可写范围：只在子会话被收窄时出现。 */
 function writableRootMeta(writableRoot: string | undefined): string | undefined {
   return writableRoot === undefined ? undefined : `可写 ${writableRoot}`;
 }
 
-/** 子 Agent 的名字：展示数据里的优先，排队时参数里的 `agent_name` 也行。 */
-function rowTitle(context: CallViewContext, fromDisplay: string | undefined): string {
-  const fromArgs = typeof context.args.agent_name === "string" && context.args.agent_name.trim() ? context.args.agent_name : undefined;
-  return fromDisplay ?? fromArgs ?? "子 Agent";
-}
-
-/** `delegation-result`（`delegate_task`）：展开体只给委派指令，子 Agent 的过程与结论在工作台里。 */
+/**
+ * `delegation-result`（`delegate_task`）：委派建出的子 Agent 在看板上（对齐 Claude Code），它的状态、打开与停止都在
+ * 那里，时间线这一行点击进看板（`detailsLiveOnBoard`，在那里裁掉这里的状态与打开；分叉继承来的委派也在看板上）。看板之外的面
+ * （子 Agent 阅读器里的委派）没有别的入口，这里给「打开」（进看板的子会话视图，替换当前看的子会话）。子会话此刻的状态只对
+ * 自己的委派有意义：继承记录里的子 Agent 属于分叉来源，不显示它的实时状态。
+ */
 export const delegationView: CallView = (data, context) => {
   const display = readDelegationDisplay(data);
   if (!display) return null;
+  const openable = display.childSessionId !== undefined && !context.onBoard;
   return {
     meta: writableRootMeta(display.writableRoot),
+    status: openable && !context.inherited ? <ChildSessionProblem childSessionId={display.childSessionId!} /> : undefined,
+    actions: openable ? <OpenDelegatedSession sessionId={display.childSessionId!} title={display.title ?? "子 Agent"} /> : undefined,
     detail: typeof context.args.message === "string" ? { render: () => <DetailSurface className="text-muted-foreground whitespace-pre-wrap break-words">{context.args.message as string}</DetailSurface> } : undefined,
-    status: context.inherited ? null : <ChildSessionProblem childSessionId={display.childSessionId} />,
-    actions: context.inherited ? null : <DelegationActions childSessionId={display.childSessionId} title={rowTitle(context, display.title)} context={context} />,
   };
 };
 
-function DelegationActions({ childSessionId, title, context }: { childSessionId: number | undefined; title: string; context: CallViewContext; }) {
-  return (
-    <>
-      <OpenChildAgent childSessionId={childSessionId} title={title} />
-      {childSessionId !== undefined && <ChildStopAction childSessionId={childSessionId} title={title} context={context} />}
-    </>
-  );
+function OpenDelegatedSession({ sessionId, title }: { sessionId: number; title: string }) {
+  const openSession = useOpenSession();
+  return <CallOpenButton label={`打开子 Agent：${title}`} onClick={() => void openSession(sessionId, title)} />;
 }
 
-/** 打开对方（按 Session 类型跳路由或进工作台）；只有状态查询可以停止所管理的子会话。 */
-function AgentSessionActions({ display, context }: { display: AgentSessionResultDisplay; context: CallViewContext; }) {
+/** 打开对方（按 Session 类型跳路由或进工作台）；停止只在看板上。 */
+function AgentSessionActions({ display }: { display: AgentSessionResultDisplay; }) {
   const openSession = useOpenSession();
   const title = display.agentName ?? "会话";
-  return (
-    <>
-      <CallOpenButton label={`打开会话：${title}`} onClick={() => void openSession(display.sessionId, title)} />
-      {display.operation === "read" && <ChildStopAction childSessionId={display.sessionId} title={title} context={context} />}
-    </>
-  );
+  return <CallOpenButton label={`打开会话：${title}`} onClick={() => void openSession(display.sessionId, title)} />;
 }
 
-/** `agent-session-result`（`session_send` / `session_read` / `session_stop`）：展开体是对方落定后的最终输出（读取进度时才有）。 */
+/**
+ * `agent-session-result`（`session_send` / `session_read` / `session_stop`）：展开体是对方落定后的最终输出（读取进度时才有）。
+ * 「打开会话」总在（只是跳过去看）；对方此刻的状态只在自己读取时显示，继承记录不显示来源时代之后的实时状态。
+ */
 export const agentSessionResultView: CallView = (data, context) => {
   const result = readAgentSessionResultDisplay(data);
   if (!result) return null;
@@ -145,24 +75,6 @@ export const agentSessionResultView: CallView = (data, context) => {
         </DetailSurface>
       )
     } : undefined,
-    actions: context.inherited ? null : <AgentSessionActions display={result} context={context} />,
-  };
-};
-
-/** 分叉指令保留空字符串可展开的既有语义。 */
-export const forkSessionView: CallView = (data, context) => {
-  const display = readForkDisplay(data);
-  if (!display) return null;
-  const { childSessionId } = display;
-  return {
-    meta: writableRootMeta(display.writableRoot),
-    detail: typeof context.args.message === "string" ? { render: () => <DetailSurface className="text-muted-foreground whitespace-pre-wrap break-words">{context.args.message as string}</DetailSurface> } : undefined,
-    status: context.inherited ? null : <ChildSessionProblem childSessionId={childSessionId} />,
-    actions: context.inherited ? null : (
-      <>
-        <OpenFork childSessionId={childSessionId} title={display.title} />
-        <ChildStopAction childSessionId={childSessionId} title={display.title} context={context} />
-      </>
-    ),
+    actions: <AgentSessionActions display={result} />,
   };
 };

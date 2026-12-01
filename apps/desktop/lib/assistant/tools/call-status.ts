@@ -1,4 +1,4 @@
-import type { BackgroundTaskEntry, TransportToolStatus } from "../contract";
+import type { BackgroundCommandEntry, TransportToolStatus } from "../contract";
 
 const labels: Record<TransportToolStatus, string> = {
   pending: "准备执行", running: "执行中", completed: "已完成",
@@ -6,7 +6,7 @@ const labels: Record<TransportToolStatus, string> = {
 };
 
 /** 调用生命周期、用户等待和后台工作各有事实源，在这里组合一次。 */
-export function projectCallStatus(status: TransportToolStatus, awaitingUser = false, background = false, workStatus?: BackgroundTaskEntry["status"]) {
+export function projectCallStatus(status: TransportToolStatus, awaitingUser = false, background = false, workStatus?: BackgroundCommandEntry["status"]) {
   const unfinished = status === "pending" || status === "running";
   if (!unfinished) return { label: labels[status], animated: false };
   if (awaitingUser) return { label: "等待你的操作", animated: false };
@@ -16,7 +16,7 @@ export function projectCallStatus(status: TransportToolStatus, awaitingUser = fa
   return { label: labels[status], animated: true };
 }
 
-/** 后台已交出结果后，pending 只表示等待并入，不再允许停止或展示执行动画。 */
-export function callIsExecuting(status: TransportToolStatus, background: boolean, workStatus?: BackgroundTaskEntry["status"]): boolean {
+/** 后台已交出结果后，pending 只表示结论还没写进对话，不再允许停止或展示执行动画。 */
+export function callIsExecuting(status: TransportToolStatus, background: boolean, workStatus?: BackgroundCommandEntry["status"]): boolean {
   return workStatus !== "settling" && (status === "running" || (background && status === "pending"));
 }

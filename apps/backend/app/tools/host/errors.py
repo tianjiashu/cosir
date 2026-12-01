@@ -7,6 +7,8 @@
 
 from typing import Final
 
+from app.core.workflow.cancel.stop_cause import StopCause, StopPhase
+
 UNAVAILABLE: Final = "UNAVAILABLE"
 TIMEOUT: Final = "TIMEOUT"
 CANCELLED: Final = "CANCELLED"
@@ -22,3 +24,15 @@ class HostCallError(Exception):
         super().__init__(f"{code}: {message}")
         self.code = code
         self.message = message
+
+
+class HostCallStopped(HostCallError):
+    """后端这边停下了在途调用（``CANCELLED``）：停止原因在后端，说明由它给出。
+
+    宿主自己停下的操作（用户在地址栏导航、标签被关）同样是 ``CANCELLED``，但原因在宿主的 ``message`` 里，
+    以普通 :class:`HostCallError` 上浮。
+    """
+
+    def __init__(self, cause: StopCause) -> None:
+        super().__init__(CANCELLED, cause.describe(StopPhase.IN_FLIGHT))
+        self.cause = cause

@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { createAgentEditorSession } from "@/lib/agent-editor/agent-editor-session";
 import type { AgentConfigurationInput } from "@/lib/api/configuration";
 import { useDockStore } from "@/lib/layout/dock-store";
-import type { WorkbenchDraftTab, WorkbenchTab } from "./workbench-tab-types";
+import type { BoardFocus, WorkbenchBackgroundTasksTab, WorkbenchDraftTab, WorkbenchTab } from "./workbench-tab-types";
 
 /**
  * 一个工作区的工作台：标签与激活项。面板显不显示是停靠区的事（`useDockStore`），不在这里：
@@ -29,14 +29,22 @@ type WorkbenchState = {
    * 不销毁任何标签或草稿。草稿只在关闭标签（未保存时确认）与删除工作区 / Session 时丢弃。
    */
   byWorkspace: Record<number, WorkspaceWorkbench>;
-  openAgent: (workspaceId: number, input: { sessionId: number; title: string }) => void;
+  /** 打开「后台任务」标签：给 `focus` 进子会话视图，给 `revealRowKey`（看板行的 `key`）回到列表并定位那一条，都不给只回到列表。 */
+  openBackgroundTasks: (workspaceId: number, input: BoardOpenInput) => void;
+  setBoardFocus: (workspaceId: number, focus: BoardFocus | null) => void;
+  /** 定位已完成；一次性意图不留在标签上，否则行重新挂载时会再定位一次。 */
+  consumeBoardReveal: (workspaceId: number) => void;
   openAgentConfigurationDraft: (workspaceId: number, input: AgentDraftInput) => void;
   activateTab: (workspaceId: number, tabId: string) => void;
   closeTab: (workspaceId: number, tabId: string) => void;
   forgetWorkspace: (workspaceId: number) => void;
-  /** 删除 Session 后移除属于它们的子 Agent 与草稿标签；只移除，不记「已保存」（见 `rememberSavedDraft`）。 */
+  /** 删除 Session 后移除属于它们的草稿标签、退出指向它们的子会话视图；只移除，不记「已保存」（见 `rememberSavedDraft`）。 */
   forgetSessions: (sessionIds: readonly number[]) => void;
 };
+
+export type BoardOpenInput = { ownerSessionId: number; focus?: Omit<BoardFocus, "ownerSessionId">; revealRowKey?: string };
+
+const BOARD_TAB_ID = "background-tasks";
 
 const EMPTY_WORKSPACE_WORKBENCH: WorkspaceWorkbench = { tabs: [], activeTabId: null, savedDraftIds: [] };
 
@@ -87,6 +95,18 @@ function rememberSavedDraft(workbench: WorkspaceWorkbench, closed: WorkbenchTab)
   return { ...workbench, savedDraftIds: [...workbench.savedDraftIds, key] };
 }
 
+function updateBoard(workbench: WorkspaceWorkbench, change: Partial<WorkbenchBackgroundTasksTab>): WorkspaceWorkbench {
+  return { ...workbench, tabs: workbench.tabs.map((tab) => tab.kind === "background-tasks" ? { ...tab, ...change } : tab) };
+}
+
+/** 看板正看着的子会话（或它所属的会话）被删了：回到列表。 */
+function leaveDeletedFocus(workbench: WorkspaceWorkbench, sessionIds: readonly number[]): WorkspaceWorkbench {
+  const board = workbench.tabs.find((tab) => tab.kind === "background-tasks");
+  const focus = board?.focus;
+  if (!focus || !(sessionIds.includes(focus.sessionId) || sessionIds.includes(focus.ownerSessionId))) return workbench;
+  return updateBoard(workbench, { focus: null });
+}
+
 /** 工作台按工作区存放而调用 id 只在 Session 内唯一，草稿身份要带上 Session。 */
 export const draftKey = (sessionId: number, toolCallId: string) => `${sessionId}:${toolCallId}`;
 
@@ -101,12 +121,20 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => {
   };
   return {
     byWorkspace: {},
-    openAgent: (workspaceId, { sessionId, title }) => reveal(workspaceId, (workbench) => openTab(
-      workbench,
-      `agent-session:${sessionId}`,
-      () => ({ id: `agent-session:${sessionId}`, kind: "agent", sessionId, title }),
-      (tab) => ({ ...tab, title }),
-    )),
+    openBackgroundTasks: (workspaceId, { ownerSessionId, focus, revealRowKey }) => {
+      const view = (): Pick<WorkbenchBackgroundTasksTab, "focus" | "reveal"> => ({
+        focus: focus ? { ownerSessionId, ...focus } : null,
+        reveal: revealRowKey ? { ownerSessionId, rowKey: revealRowKey } : null,
+      });
+      reveal(workspaceId, (workbench) => openTab(
+        workbench,
+        BOARD_TAB_ID,
+        () => ({ id: BOARD_TAB_ID, kind: "background-tasks", title: "后台任务", ...view() }),
+        (tab) => ({ ...tab, ...view() }),
+      ));
+    },
+    setBoardFocus: (workspaceId, focus) => update(workspaceId, (workbench) => updateBoard(workbench, { focus })),
+    consumeBoardReveal: (workspaceId) => update(workspaceId, (workbench) => updateBoard(workbench, { reveal: null })),
     openAgentConfigurationDraft: (workspaceId, { sessionId, toolCallId, draft }) => reveal(workspaceId, (workbench) => openTab(
       workbench,
       `agent-config-draft:${draftKey(sessionId, toolCallId)}`,
@@ -133,7 +161,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => {
     forgetSessions: (sessionIds) => set((state) => ({
       byWorkspace: Object.fromEntries(Object.entries(state.byWorkspace).map(([workspaceId, workbench]) => [
         workspaceId,
-        withoutTabs(workbench, (tab) => "sessionId" in tab && sessionIds.includes(tab.sessionId)),
+        leaveDeletedFocus(withoutTabs(workbench, (tab) => isDraftTab(tab) && sessionIds.includes(tab.sessionId)), sessionIds),
       ])),
     })),
   };

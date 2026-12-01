@@ -8,7 +8,6 @@ import { EditorFindScope } from "@/components/code-editor/editor-find-scope";
 import type { ReadingAnchor } from "@/lib/reading/reading-anchor";
 import type { ObservedMessage } from "@/lib/api/session-observation";
 import {
-  cacheUsage,
   contextState,
   formatTime,
   messageTitle,
@@ -18,7 +17,7 @@ import {
 } from "./message-model";
 
 type DetailTab = "reasoning" | "content" | "tools" | "usage" | "json";
-const formatTokens = (value: unknown) =>
+const formatTokens = (value: number | null | undefined) =>
   typeof value === "number"
     ? new Intl.NumberFormat("zh-CN").format(value)
     : "未提供";
@@ -68,7 +67,7 @@ export function MessageDetail({
         : tab === "content"
           ? valueText(message.content)
           : tab === "usage"
-            ? valueText(message.usage_metadata ?? null)
+            ? valueText(message.usage ?? null)
             : valueText(
                 message.tool_call_id
                   ? {
@@ -84,8 +83,7 @@ export function MessageDetail({
     [message, tab],
   );
   const plainText = tab === "reasoning" || (tab === "content" && typeof message.content === "string");
-  const usage = message.usage_metadata;
-  const cache = cacheUsage(message);
+  const usage = message.usage;
   const copy = () => copyText(text, {
     success: tab === "reasoning" ? "已复制思考内容" : tab === "content" ? "已复制内容" : "已复制 JSON",
     logEvent: "context_message_copy_failed",
@@ -226,15 +224,17 @@ export function MessageDetail({
       )}
       {tab === "usage" && (
         <div className="shrink-0 border-b px-5 py-3 text-xs">
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {([
               ["输入 tokens", usage?.input_tokens],
               ["输出 tokens", usage?.output_tokens],
-              ["缓存读取 tokens", cache?.hit],
               ["总计 tokens", usage?.total_tokens],
-            ].map(([label, value]) => (
-              <div key={String(label)}>
-                <dt className="text-muted-foreground">{String(label)}</dt>
+              ["缓存命中 tokens", usage?.cache_hit_tokens],
+              ["缓存写入 tokens", usage?.cache_write_tokens],
+              ["推理 tokens", usage?.reasoning_tokens],
+            ] as const).map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-muted-foreground">{label}</dt>
                 <dd className="mt-1 font-mono">{formatTokens(value)}</dd>
               </div>
             ))}

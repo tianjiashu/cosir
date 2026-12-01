@@ -16,9 +16,8 @@ from typing import cast
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session as DbSession
 
-from app.models.session.session_extra import SessionExtra, SessionFork
+from app.models.session.session_extra import SessionExtra
 from app.models.session.session_kind import (
-    FORK_SESSION_TYPES,
     USER_FACING_SESSION_TYPES,
     SessionType,
 )
@@ -81,7 +80,7 @@ class SessionCrud:
             workspace_id: int,
             title: str,
             session_type: SessionType = SessionType.USER,
-            parent_session_id: int | None = None,
+            deriver_session_id: int | None = None,
             db: DbSession | None = None,
             extra: SessionExtra | None = None,
             tool_surface: SessionToolSurface | None = None,
@@ -91,7 +90,7 @@ class SessionCrud:
         """新建一条 session 记录并落库。
 
         主键 ``id`` 由存储引擎自增分配，``created_at`` / ``updated_at`` 由本方法以当前 UTC 时间
-        统一填充。子 Session（委派）只经 ``parent_session_id`` 挂到父 Session，不记录发起它的
+        统一填充。子 Session（委派）只经 ``deriver_session_id`` 挂到父 Session，不记录发起它的
         父 Run：子 Session 会被父 Agent 在后续多个 Run 中复用，创建时的 Run 无法代表归属。Agent
         身份不落在 Session 上，随入队输入在建 Run 时固化到 Run。
 
@@ -99,13 +98,13 @@ class SessionCrud:
             workspace_id: 所属工作区标识（整数 id）。
             title: 会话标题。
             session_type: SessionType 枚举，缺省为 ``SessionType.USER``。
-            parent_session_id: 父会话标识（整数 id），子 Session 必填，用户会话为 None。
+            deriver_session_id: 父会话标识（整数 id），子 Session 必填，用户会话为 None。
             db: 可选的外部 SQLAlchemy 会话。传入时在本方法内复用该事务（调用方负责提交）；
                 为 None 时由本方法自开事务并自动提交。
             extra: Session 扩展 JSON（如 fork 来源、派生调用）。
             tool_surface: 创建时固化的工具面。
-            derivation_depth: 派生深度；由派生方按 ``core.tool.multi_agent.derivation.child_depth`` 算出，用户新建
-                与用户 fork 为 0。
+            derivation_depth: 派生深度；由派生方按 ``core.orchestration.derivation.Derivation.child_depth``
+                算出，用户新建与用户 fork 为 0。
 
         返回:
             落库成功的 ``SessionRecord``（含自增分配的 id 与填充的创建 / 更新时间）。
@@ -124,7 +123,7 @@ class SessionCrud:
                     workspace_id,
                     title,
                     session_type,
-                    parent_session_id,
+                    deriver_session_id,
                     extra,
                     tool_surface,
                     derivation_depth,
@@ -135,7 +134,7 @@ class SessionCrud:
             workspace_id,
             title,
             session_type,
-            parent_session_id,
+            deriver_session_id,
             extra,
             tool_surface,
             derivation_depth,
@@ -148,7 +147,7 @@ class SessionCrud:
             workspace_id: int,
             title: str,
             session_type: SessionType,
-            parent_session_id: int | None,
+            deriver_session_id: int | None,
             extra: SessionExtra | None,
             tool_surface: SessionToolSurface | None = None,
             derivation_depth: int = 0,
@@ -161,7 +160,7 @@ class SessionCrud:
             workspace_id: 所属工作区标识。
             title: 会话标题。
             session_type: 会话类型。
-            parent_session_id: 委派父会话标识。
+            deriver_session_id: 委派父会话标识。
 
         返回:
             已 flush 的 ``SessionRecord``。
@@ -176,7 +175,7 @@ class SessionCrud:
             workspace_id=workspace_id,
             title=title,
             session_type=session_type,
-            parent_session_id=parent_session_id,
+            deriver_session_id=deriver_session_id,
             extra=(extra or SessionExtra()).model_dump(mode="json"),
             tool_surface=(tool_surface or SessionToolSurface()).model_dump(mode="json"),
             current_run_id=None,
@@ -202,52 +201,50 @@ class SessionCrud:
             candidate = f"{base_title} {suffix}"
         return candidate
 
-    def list_fork_sources(self, workspace_id: int) -> dict[int, int]:
-        """返回工作区内 fork 与其直接来源的对应（fork id → 来源 id）；没有来源的 fork 不在其中。"""
+    def list_sidebar_parents(self, workspace_id: int) -> dict[int, int]:
+        """返回工作区内侧栏树的挂靠关系（会话 id → 上一级 id）；没有上一级的不在其中。"""
 
         with self._db_factory() as db:
             rows = db.execute(
                 select(SessionModel.id, SessionModel.extra).where(
-                    SessionModel.workspace_id == workspace_id, SessionModel.session_type.in_(FORK_SESSION_TYPES)
+                    SessionModel.workspace_id == workspace_id,
+                    SessionModel.session_type.in_(USER_FACING_SESSION_TYPES),
                 )
             ).all()
-        sources: dict[int, int] = {}
+        parents: dict[int, int] = {}
         for row_id, raw_extra in rows:
-            fork = cast(SessionFork, SessionExtra.model_validate(raw_extra).fork)
-            if fork.tree_parent_session_id is not None:
-                sources[row_id] = fork.tree_parent_session_id
-        return sources
+            parent = SessionExtra.model_validate(raw_extra).sidebar_parent_session_id
+            if parent is not None:
+                parents[row_id] = parent
+        return parents
 
-    def reparent_forks(
+    def reparent_sidebar_children(
         self,
         workspace_id: int,
-        source_ids: frozenset[int],
-        new_source_id: int | None,
+        parent_ids: frozenset[int],
+        new_parent_id: int | None,
         db: DbSession,
     ) -> int:
-        """在外部事务中把来源在 ``source_ids`` 里的 fork 改挂到 ``new_source_id``，返回改动行数。
+        """在外部事务中把挂在 ``parent_ids`` 下的侧栏会话改挂到 ``new_parent_id``，返回改动行数。
 
-        fork 的来源记在 ``extra.fork.tree_parent_session_id``（不是 ``parent_session_id``，后者只承载所有权）。
-        ``new_source_id`` 为 ``None`` 时去掉来源，侧栏把它当作根。``source_ids`` 自身不改：它们随后
+        挂靠关系记在 ``extra.sidebar_parent_session_id``（不是 ``deriver_session_id``，后者只承载派生关系）。
+        ``new_parent_id`` 为 ``None`` 时去掉上一级，侧栏把它当作根。``parent_ids`` 自身不改：它们随后
         被删除。刻意不刷新 ``updated_at``：侧栏按它排序，重挂不是对话活动。
         """
 
         rows = db.execute(
             select(SessionModel.id, SessionModel.extra).where(
                 SessionModel.workspace_id == workspace_id,
-                SessionModel.session_type.in_(FORK_SESSION_TYPES),
-                SessionModel.id.not_in(source_ids),
+                SessionModel.session_type.in_(USER_FACING_SESSION_TYPES),
+                SessionModel.id.not_in(parent_ids),
             )
         ).all()
         moved = 0
         for row_id, raw_extra in rows:
             extra = SessionExtra.model_validate(raw_extra)
-            fork = cast(SessionFork, extra.fork)
-            if fork.tree_parent_session_id not in source_ids:
+            if extra.sidebar_parent_session_id not in parent_ids:
                 continue
-            updated = extra.model_copy(update={
-                "fork": fork.model_copy(update={"tree_parent_session_id": new_source_id})
-            })
+            updated = extra.model_copy(update={"sidebar_parent_session_id": new_parent_id})
             db.execute(
                 update(SessionModel)
                 .where(SessionModel.id == row_id)
@@ -257,60 +254,82 @@ class SessionCrud:
             moved += 1
         return moved
 
-    def list_by_parent_session(self, parent_session_id: int) -> list[SessionRecord]:
-        """返回某父会话直接委派的子 Agent Session（``session_type='delegated'``），供展示使用。
+    def list_by_deriver(self, deriver_session_id: int, db: DbSession | None = None) -> list[SessionRecord]:
+        """``deriver_session_id`` 直接派生的 Session，按创建先后；只看一层，整棵派生树见
+        :meth:`list_derivation_tree`。"""
+        return self.list_by_derivers([deriver_session_id], db)[deriver_session_id]
 
-        只看一层；需要整棵会话树（如删除）时用 ``list_child_ids``。
-        """
+    def list_started_by(self, proposer_id: int, db: DbSession | None = None) -> list[SessionRecord]:
+        """由 ``proposer_id`` 的提议开出的 Session（``SessionExtra.started_by``），按创建先后。"""
         stmt = (
             select(SessionModel)
-            .where(
-                SessionModel.parent_session_id == parent_session_id,
-                SessionModel.session_type == SessionType.DELEGATED,
-            )
+            .where(func.json_extract(SessionModel.extra, "$.started_by.session_id") == proposer_id)
             .order_by(SessionModel.created_at.asc(), SessionModel.id.asc())
         )
-        with self._db_factory() as db:
-            rows = db.scalars(stmt).all()
-        return [SessionRecord.from_model(row) for row in rows]
-
-    def list_by_workspace_and_type(self, workspace_id: int, session_type: SessionType) -> list[SessionRecord]:
-        """工作区内某一类型的全部 Session，按创建先后。"""
-        stmt = (
-            select(SessionModel)
-            .where(SessionModel.workspace_id == workspace_id, SessionModel.session_type == session_type)
-            .order_by(SessionModel.created_at.asc(), SessionModel.id.asc())
-        )
+        if db is not None:
+            return [SessionRecord.from_model(row) for row in db.scalars(stmt).all()]
         with self._db_factory() as db:
             return [SessionRecord.from_model(row) for row in db.scalars(stmt).all()]
 
-    def list_child_ids(self, parent_session_id: int, db: DbSession) -> list[int]:
-        """在调用方事务内返回挂在某父会话下的全部直接子 Session id，不区分 ``session_type``。
+    # ── 派生树：派生关系（``deriver_session_id``）的全部读法只在这里，调用方不自己逐层查 ──
 
-        会话树遍历的唯一入口：``sessions.parent_session_id`` 自引用外键不区分子 Session 类型，按类型过滤
-        会让删除漏掉子行而触发外键失败。
-        """
-        return list(
-            db.scalars(select(SessionModel.id).where(SessionModel.parent_session_id == parent_session_id))
+    def list_derivation_tree(self, session_id: int, db: DbSession | None = None) -> list[SessionRecord]:
+        """该 Session 派生树里的全部 Session（不含自己），先序：每个 Session 紧跟在它的派生方之后，同一派生方的按
+        id（创建先后）。反过来就是「子先于父」，删除按它（自引用外键要求父行晚于子行删除）。逐层一次批量查询，层数
+        受派生深度上限约束；Session 不存在时返回空列表（存在性由调用方的契约决定）。传入 ``db`` 时在调用方事务里读。"""
+
+        children: dict[int, list[SessionRecord]] = {}
+        level = [session_id]
+        while level:
+            grouped = self.list_by_derivers(level, db)
+            children.update(grouped)
+            level = [child.id for kids in grouped.values() for child in kids]
+
+        def walk(parent_id: int) -> list[SessionRecord]:
+            tree: list[SessionRecord] = []
+            for child in sorted(children.get(parent_id, []), key=lambda s: s.id):
+                tree.append(child)
+                tree.extend(walk(child.id))
+            return tree
+
+        return walk(session_id)
+
+    def list_deriver_chain(self, session: SessionRecord) -> list[SessionRecord]:
+        """``session`` 的派生方链：派生方、派生方的派生方……由近到远，不含自己。派生方随派生子树一起删除；
+        ``session`` 是删除前读到的旧记录时，链在被删处断开。"""
+
+        chain: list[SessionRecord] = []
+        deriver_id = session.deriver_session_id
+        while deriver_id is not None:
+            try:
+                deriver = self.get(deriver_id)
+            except KeyError:
+                break
+            chain.append(deriver)
+            deriver_id = deriver.deriver_session_id
+        return chain
+
+    def list_by_derivers(
+        self, deriver_session_ids: list[int], db: DbSession | None = None
+    ) -> dict[int, list[SessionRecord]]:
+        """批量读取一组会话各自直接派生的 Session，按创建先后；每个给出的 id 都有键。只有派生类型有派生方
+        （``SessionRecord.from_model`` 校验），所以不再按类型过滤。"""
+
+        grouped: dict[int, list[SessionRecord]] = {session_id: [] for session_id in deriver_session_ids}
+        if not deriver_session_ids:
+            return grouped
+        stmt = (
+            select(SessionModel)
+            .where(SessionModel.deriver_session_id.in_(deriver_session_ids))
+            .order_by(SessionModel.created_at.asc(), SessionModel.id.asc())
         )
-
-    def list_by_parent_session_ids(self, parent_session_ids: list[int]) -> dict[int, list[SessionRecord]]:
-        """批量读取一组会话直接委派的子 Agent Session。"""
-
-        if not parent_session_ids:
-            return {}
-        with self._db_factory() as db:
-            rows = db.scalars(
-                select(SessionModel)
-                .where(
-                    SessionModel.parent_session_id.in_(parent_session_ids),
-                    SessionModel.session_type == SessionType.DELEGATED,
-                )
-                .order_by(SessionModel.created_at.asc(), SessionModel.id.asc())
-            ).all()
-        grouped = {session_id: [] for session_id in parent_session_ids}
+        if db is not None:
+            rows = db.scalars(stmt).all()
+        else:
+            with self._db_factory() as own:
+                rows = own.scalars(stmt).all()
         for row in rows:
-            grouped[row.parent_session_id].append(SessionRecord.from_model(row))
+            grouped[cast(int, row.deriver_session_id)].append(SessionRecord.from_model(row))
         return grouped
 
     def get(self, session_id: int) -> SessionRecord:
@@ -391,26 +410,25 @@ class SessionCrud:
                 raise KeyError(session_id)
             return False
 
-    def mark_recalled(self, session_ids: Collection[int]) -> None:
-        """把这些 Session 的 ``SessionExtra.recalled_through_run_id`` 一次记为各自此刻的当前 Run。
+    def mark_recalled(self, session_ids: Collection[int], db: DbSession) -> None:
+        """在调用方事务内把这些 Session 的 ``SessionExtra.recalled_through_run_id`` 一次记为各自此刻的当前 Run。
 
         一条 UPDATE 直接取各行的 ``current_run_id`` 列，不先读再写：读写之间开出的新 Run 不会漏记，整批同时生效。
-        还没有 Run 的不写；只能传 Agent 派生的 Session（调用方 ``SessionService.mark_recalled`` 保证）。
+        还没有 Run 的不写；只能传 Agent 派生的 Session（调用方 ``SessionRecall.mark_cutoff`` 保证）。
         """
-        with self._db_factory.begin() as db:
-            db.execute(
-                update(SessionModel)
-                .where(
-                    SessionModel.id.in_(list(session_ids)),
-                    SessionModel.current_run_id.is_not(None),
-                )
-                .values(
-                    extra=func.json_set(
-                        SessionModel.extra, "$.recalled_through_run_id", SessionModel.current_run_id
-                    ),
-                    updated_at=SessionModel.updated_at,
-                )
+        db.execute(
+            update(SessionModel)
+            .where(
+                SessionModel.id.in_(list(session_ids)),
+                SessionModel.current_run_id.is_not(None),
             )
+            .values(
+                extra=func.json_set(
+                    SessionModel.extra, "$.recalled_through_run_id", SessionModel.current_run_id
+                ),
+                updated_at=SessionModel.updated_at,
+            )
+        )
 
     def recalled_through(self, session_id: int, db: DbSession) -> int | None:
         """读收回截止（见 :meth:`mark_recalled`）；在调用方事务里读，判定与随后的写入同一笔提交。"""
@@ -546,18 +564,18 @@ class SessionCrud:
     def list_root_ids_by_workspace(
             self, workspace_id: int, db: DbSession | None = None
     ) -> list[int]:
-        """返回某工作区下「主会话」（``parent_session_id`` 为 NULL）的整数 id 列表。
+        """返回某工作区下「主会话」（``deriver_session_id`` 为 NULL）的整数 id 列表。
 
-        主会话对应于用户会话 / fork 会话等根节点，其下通过 ``parent_session_id`` 自引用挂接
+        主会话对应于用户会话 / fork 会话等根节点，其下通过 ``deriver_session_id`` 自引用挂接
         委派子会话。级联删除工作区时只需删除这些根会话，``SessionService.delete_session`` 会沿
-        ``parent_session_id`` 递归清理整棵子树（含委派子会话），从而覆盖工作区内全部 session。
+        ``deriver_session_id`` 递归清理整棵子树（含委派子会话），从而覆盖工作区内全部 session。
 
         参数:
             workspace_id: 工作区标识（整数 id）。
             db: 可选的调用方事务 db；传入时复用当前事务，不自行提交。
 
         返回:
-            该工作区下根会话（``parent_session_id IS NULL``）的 id 列表；无匹配时为空列表。
+            该工作区下根会话（``deriver_session_id IS NULL``）的 id 列表；无匹配时为空列表。
 
         异常:
             sqlalchemy.exc.SQLAlchemyError: 如果查询失败。
@@ -568,7 +586,7 @@ class SessionCrud:
 
         stmt = select(SessionModel.id).where(
             SessionModel.workspace_id == workspace_id,
-            SessionModel.parent_session_id.is_(None),
+            SessionModel.deriver_session_id.is_(None),
         )
         if db is not None:
             return list(db.scalars(stmt).all())

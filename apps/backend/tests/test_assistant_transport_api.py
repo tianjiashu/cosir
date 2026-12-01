@@ -195,7 +195,7 @@ async def test_history_page_maps_a_stale_position_to_409() -> None:
     with pytest.raises(HTTPException) as caught:
         await assistant_history_page(1, 9, _TransportService())
     assert caught.value.status_code == 409
-    assert caught.value.detail["error"]["code"] == "HISTORY_STALE"
+    assert caught.value.detail["code"] == "HISTORY_STALE"
 
 
 async def test_session_gate_waits_without_blocking_event_loop(tmp_path: Path) -> None:

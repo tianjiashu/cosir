@@ -13,13 +13,17 @@ from pydantic import BaseModel, ConfigDict
 from app.models.message_context.message_metadata.base.message_kinds import SessionMessageKind
 from app.models.message_context.message_metadata.user_message_metadata import UserMessageMetadata
 
-WakeScope = Literal["new_or_active", "active", "none"]
+WakeScope = Literal["new_or_active", "owed", "active", "none"]
 """一条消息能把 Session 推进到哪一步，推进判定（``Action.decide``）与挂起判定只读它：
 
 - ``new_or_active``：唤醒挂起的 Run，Session 空闲（终态或尚无 Run）时凭它开新 Run；
+- ``owed``：用户停掉了这个 Session 交出去的一项工作（单停的回执、派生 Session 被停止）。对活动 Run 同
+  ``active``；Session 空闲时只有欠派生方一份汇报的 Session（委派子会话，``SESSION_KINDS`` 里不面向用户的）
+  开新 Run 收尾——它交差只靠汇报，不开 Run 就再也不会汇报，在 ``wait_messages`` 上等它的上级一直挂着；
+  面向用户的会话不开：用户刚停掉的工作，不该让 Agent 自己动起来。判定只在 ``SessionMessage.wakes``，
+  会话是否欠汇报由调用方（actor）传入，消息体不各自判断；
 - ``active``：只对活动 Run 起作用——驱动中不让它挂起、挂起中唤醒它；Session 空闲时不开新 Run，消息
-  随下一次推进并入。用于「等着的东西没了」的告知（单项取消的回执、派生工作被停止、重启）：挂起的
-  Agent 可能正等着它，空闲的 Agent 不值得为它跑一轮；
+  随下一次推进并入。用于重启通知：挂起的 Agent 可能正等着被中断的工作，空闲的 Agent 不为它重跑；
 - ``none``：不推进，随下一次推进并入。
 """
 

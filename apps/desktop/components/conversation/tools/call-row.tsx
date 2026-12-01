@@ -13,10 +13,11 @@ import { toolHeading, toolIconName } from "@/lib/assistant/tools/tool-catalog";
 import type { ToolArtifact } from "@/lib/assistant/tools/tool-artifact";
 import { cn } from "@/lib/utils";
 import { useBackgroundTasksStore } from "@/lib/background-tasks/background-tasks-store";
-import { useConversationAsideStore } from "@/lib/conversation-aside/conversation-aside-store";
+import type { BackgroundTaskEntry } from "@/lib/assistant/contract";
+import { useWorkbenchActions } from "@/lib/workbench/workbench-context";
 import { ThinkingLabel } from "../turn/thinking-label";
 import { CallStatus } from "./call-status-badge";
-import { detailsLiveInRail, type CallViewContext } from "./call-view";
+import { detailsLiveOnBoard, type CallViewContext } from "./call-view";
 import { resolveCallView } from "./call-view-registry";
 import { CallElapsed } from "./call-elapsed";
 import { ToolIcon } from "./tool-icons";
@@ -25,7 +26,10 @@ export type CallRowProps = {
   /** 拥有该调用的会话：工具取消、决定与面板都按 Session 寻址，开合状态也按 Session 分桶。 */
   /** 上层过程/分组是否可见，不影响独立弹层。 */
   visible?: boolean;
+  /** 分叉复制来的记录：只用持久化结果，不装配源实体的实时订阅；仍在本会话的看板上（看板带继承条目）。 */
   inherited?: boolean;
+  /** 只读展示面（子 Agent 阅读器）：看的是别的会话，聚焦会话的看板里找不到它的调用，不查看板。 */
+  readonly?: boolean;
   sessionId: number;
   toolCallId: string;
   toolName: string;
@@ -52,27 +56,29 @@ const ROW_HOVER_TEXT = "group-hover/row:text-foreground";
  *
  * 等你操作时例外：视图给了等待卡片（`CallPresentation.awaiting`，如提问）就原地画成卡片，决定之后变回这一行。
  * 元信息与展开体由 kind 视图注册表按 `display_data.kind` 给出（没有 kind 时只有标题与状态）；已有结构化部分
- * 结果仍可展开。归侧栏的后台工作没有详情与操作，整行是定位到看板的按钮。
+ * 结果仍可展开。在看板上的工作没有详情与操作，整行是进工作台看板的按钮（子 Agent 进它的子会话视图，命令定位并展开）。
  * 可展开时整行是折叠按钮，视图给的行尾动作渲染在按钮之外（避免按钮嵌套），悬停范围因此放在外层；开合记在
  * disclosure store，虚拟列表卸载再挂载不丢，时间线详情默认折叠，显式开合跨状态保留。
  */
 export const CallRow = memo(function CallRow(props: CallRowProps) {
-  return props.inherited ? <CallRowContent {...props} interactive={false} /> : <OwnedCallRow {...props} />;
+  return props.readonly ? <CallRowContent {...props} /> : <BoardCallRow {...props} />;
 });
 
-/** 活调用才订阅后台执行；继承记录复用同一个行视图与折叠状态。 */
-function OwnedCallRow(props: CallRowProps) {
-  const workStatus = useBackgroundTasksStore(state => state.sessions[props.sessionId]?.find(entry => entry.toolCallId === props.toolCallId)?.status);
-  return <CallRowContent {...props} workStatus={workStatus} />;
+/** 时间线上的调用订阅看板：在看板上（后台命令与派生子 Agent 的委派，含继承来的）就只留一行，命令另带收尾状态。 */
+function BoardCallRow(props: CallRowProps) {
+  const entry = useBackgroundTasksStore(state => state.sessions[props.sessionId]?.find(item => item.toolCallId === props.toolCallId));
+  return <CallRowContent {...props} onBoard={entry !== undefined} boardEntry={entry} workStatus={entry?.kind === "command" ? entry.status : undefined} />;
 }
 
-function CallRowContent({ sessionId, toolCallId, toolName, args, artifact, interactive = true, inherited = false, sessionCancelling = false, visible = true, workStatus }: CallRowProps & Pick<CallViewContext, "workStatus">) {
+function CallRowContent({ sessionId, toolCallId, toolName, args, artifact, interactive = true, inherited = false, sessionCancelling = false, visible = true, workStatus, onBoard = false, boardEntry }: CallRowProps & Pick<CallViewContext, "workStatus" | "onBoard"> & { boardEntry?: BackgroundTaskEntry }) {
   const status = artifact.backendStatus;
-  const unfinished = status === "pending" || status === "running";
   const failed = status === "failed";
   const cancelled = status === "cancelled";
-  const context: CallViewContext = { sessionId, toolCallId, toolName, artifact, args, interactive, inherited, sessionCancelling, workStatus };
+  const context: CallViewContext = { sessionId, toolCallId, toolName, artifact, args, interactive, inherited, sessionCancelling, workStatus, onBoard };
   const resolved = resolveCallView(context);
+  // 在看板上的调用点击进工作台「后台任务」标签（看板就是这个会话的：时间线只在聚焦会话里可交互）；工作台还没绑定
+  // 工作区（归属加载中）时按钮禁用，不静默无效。
+  const openBoardEntry = useWorkbenchActions()?.openBoardEntry;
   const detail = resolved?.detail;
   const expandable = detail !== undefined;
   const defaultOpen = detail?.defaultOpen ?? false;
@@ -102,8 +108,8 @@ function CallRowContent({ sessionId, toolCallId, toolName, args, artifact, inter
   const contents = (
     <>
       <ToolIcon name={toolIconName(toolName)} className={cn("text-muted-foreground size-3.5", ROW_HOVER_TEXT)} aria-hidden="true" />
-      <ThinkingLabel data-slot="call-title" active={feedback.animated && !inherited} className={cn("min-w-0 truncate", ROW_HOVER_TEXT)} title={title}>{title}</ThinkingLabel>
-      {!inherited && <CallElapsed startedAt={artifact.startedAt} />}
+      <ThinkingLabel data-slot="call-title" active={feedback.animated} className={cn("min-w-0 truncate", ROW_HOVER_TEXT)} title={title}>{title}</ThinkingLabel>
+      <CallElapsed startedAt={artifact.startedAt} />
       {/* 窄时目标先让位（收缩系数更大），标题后让位；路径省略中间目录、保住文件名。 */}
       <span data-slot="call-target" className="text-muted-foreground flex min-w-0 shrink-[4] font-mono text-xs" title={target ?? undefined}>
         {resolved?.target ?? (target === null ? null : targetIsPath ? <PathText path={target} /> : <span className="truncate">{target}</span>)}
@@ -119,16 +125,17 @@ function CallRowContent({ sessionId, toolCallId, toolName, args, artifact, inter
           {signal && <span className="text-warning">{stateMeta ? "· " : ""}{signal}</span>}
         </span>
       )}
-      {inherited && unfinished ? <span className="text-xs text-muted-foreground">继承时未结束</span> : <CallStatus status={status} awaitingUser={artifact.awaitingUser} label={feedback.label} />}
+      <CallStatus status={status} awaitingUser={artifact.awaitingUser} label={feedback.label} />
     </>
   );
 
-  const row = detailsLiveInRail(context) ? (
+  const row = detailsLiveOnBoard(context) ? (
     <button
       type="button"
       data-slot="call-row"
       className={cn(ROW_CLASS, CLICKABLE_ROW_CLASS)}
-      onClick={() => useConversationAsideStore.getState().revealBackground(sessionId, toolCallId)}
+      disabled={!openBoardEntry || !boardEntry}
+      onClick={() => boardEntry && openBoardEntry?.(boardEntry)}
     >
       <span className="sr-only">在后台任务中查看：</span>
       {contents}

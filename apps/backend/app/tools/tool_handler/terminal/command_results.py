@@ -62,13 +62,13 @@ from typing import Literal, cast
 from app.config.logging.logger import log
 from app.core.tool.schemas import TOOL_EXECUTE_TERMINAL
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
+from app.core.workflow.cancel.stop_cause import StopCause
 from app.core.workflow.cancel.tool_call_cancellation_registry import tool_call_cancellation_registry
 from app.core.workflow.message_queue.session_message import BackgroundResultBody, SessionMessage
 from app.models.message_context.message_metadata.tool_message_metadata import BackgroundWork
 from app.tools.tool_handler.terminal.command_job import CommandConclusion, CommandJob
 
 BackgroundMode = Literal["foreground", "background"]
-DropReason = Literal["parent", "withdraw", "shutdown"]
 ForegroundOutcome = Literal["settled", "detached", "gone"]
 ForegroundCancel = Literal["stopping", "detached", "gone"]
 DetachOutcome = Literal["detached", "not_found", "not_foreground"]
@@ -140,10 +140,10 @@ class CommandResultRegistry:
         with self._lock:
             if (session_id, tool_call_id) in self._entries:
                 raise ValueError(f"background result already registered: {tool_call_id}")
-            rejected: DropReason | None = (
-                "shutdown"
+            rejected: StopCause | None = (
+                StopCause.SHUTDOWN
                 if self._closed
-                else "parent"
+                else StopCause.DERIVER_RECALLED
                 if cancellation_registry.reason(session_id) == "parent"
                 else None
             )
@@ -165,7 +165,7 @@ class CommandResultRegistry:
                     "data": {**data, "reason": rejected},
                 },
             )
-            job.cancel()
+            job.cancel(rejected)
             return None
         log.info(
             "background_result_registered",
@@ -179,13 +179,14 @@ class CommandResultRegistry:
         self._notify(session_id)
         # 命令在 handler 通过准入后、交接作业前就可能被点名停止。登记后接过该信号，
         # 工具线程返回时会清理它；此后单停直接按活条目处理。
-        if tool_call_cancellation_registry.is_cancelled(session_id, tool_call_id):
-            self.request_cancel(session_id, tool_call_id)
+        early = tool_call_cancellation_registry.cause(session_id, tool_call_id)
+        if early is not None:
+            self.request_cancel(session_id, tool_call_id, early)
         return work
 
-    def request_cancel(self, session_id: int, tool_call_id: str) -> bool:
+    def request_cancel(self, session_id: int, tool_call_id: str, cause: StopCause) -> bool:
         """单停：停下作业，条目留到作业带着取消结论收尾；用户点卡片停止、立即发送与 Agent 的
-        ``terminal_stop`` 共用。
+        ``terminal_stop`` 共用，``cause`` 说明是谁停的（记到取消结论上，见 ``CommandJob.cancel``）。
 
         没有登记条目时，只有本 Session 当前执行中的那次调用能停：打工具信号，由工具轮询（终端命令
         登记作业时接过它）；没开始、已结束或不存在的调用返回 False，不受理一个无人消费的信号。
@@ -196,17 +197,17 @@ class CommandResultRegistry:
                 return tool_call_cancellation_registry.running_call(
                     session_id
                 ) == tool_call_id and tool_call_cancellation_registry.mark_cancelled(
-                    session_id, tool_call_id
+                    session_id, tool_call_id, cause
                 )
             if entry.stop_requested:
                 return False
             entry.stop_requested = True
-        entry.job.cancel()
+        entry.job.cancel(cause)
         log.info(
             "background_result_stop_requested",
             extra={
                 "msg": "已请求停止，等待作业交付结论",
-                "data": {"session_id": session_id, "tool_call_id": tool_call_id},
+                "data": {"session_id": session_id, "tool_call_id": tool_call_id, "cause": cause},
             },
         )
         return True
@@ -294,7 +295,7 @@ class CommandResultRegistry:
         self._notify(session_id)
         return "detached"
 
-    def cancel_foreground(self, session_id: int, tool_call_id: str) -> ForegroundCancel:
+    def cancel_foreground(self, session_id: int, tool_call_id: str, cause: StopCause) -> ForegroundCancel:
         """Run 取消时停下前台等待；与 :meth:`detach` 在同一把锁内裁决，已转后台的命令不受 Run 取消影响。
 
         ``stopping``：仍是前台，作业已停下（或此前已被单停），调用方等它带着取消结论收尾；``detached``：
@@ -311,7 +312,7 @@ class CommandResultRegistry:
             first = not entry.stop_requested
             entry.stop_requested = True
         if first:
-            entry.job.cancel()
+            entry.job.cancel(cause)
         return "stopping"
 
     def withdraw_calls(self, session_id: int, tool_call_ids: Collection[str]) -> None:
@@ -332,7 +333,7 @@ class CommandResultRegistry:
             ]
             while self._delivering[session_id]:
                 self._settled.wait()
-        self._cancel_all(dropped, "withdraw")
+        self._cancel_all(dropped, StopCause.TURN_WITHDRAWN)
         if dropped:
             self._notify(session_id)
 
@@ -387,7 +388,7 @@ class CommandResultRegistry:
 
         停作业的异常记录后继续，不阻断删除收尾。
         """
-        self._take_session(session_id)
+        self._take_session(session_id, StopCause.SESSION_DELETED)
 
     def recall_session(self, session_id: int) -> dict[str, dict[str, object] | None]:
         """上游收回：撤销 Session 的全部条目并停下作业，返回被撤销的后台调用及其卡片终态展示。
@@ -398,7 +399,7 @@ class CommandResultRegistry:
         """
         return {
             call_id: cast(CommandConclusion, entry.job.wait(None)).display_data
-            for call_id, entry in self._take_session(session_id)
+            for call_id, entry in self._take_session(session_id, StopCause.DERIVER_RECALLED)
             if entry.mode == "background"
         }
 
@@ -414,9 +415,9 @@ class CommandResultRegistry:
             self._entries.clear()
             while self._delivering:
                 self._settled.wait()
-        self._cancel_all(dropped, "shutdown")
+        self._cancel_all(dropped, StopCause.SHUTDOWN)
 
-    def _take_session(self, session_id: int) -> list[tuple[str, _Entry]]:
+    def _take_session(self, session_id: int, cause: StopCause) -> list[tuple[str, _Entry]]:
         """移走 Session 的全部条目并在锁外停下它们的作业。"""
         with self._lock:
             dropped = [
@@ -426,7 +427,7 @@ class CommandResultRegistry:
             ]
             for tool_call_id, _ in dropped:
                 del self._entries[session_id, tool_call_id]
-        self._cancel_all(dropped, "parent")
+        self._cancel_all(dropped, cause)
         if dropped:
             self._notify(session_id)
         return dropped
@@ -458,13 +459,13 @@ class CommandResultRegistry:
         self._notifier.submit(run)
 
     @staticmethod
-    def _cancel_all(dropped: list[tuple[str, _Entry]], reason: DropReason) -> None:
+    def _cancel_all(dropped: list[tuple[str, _Entry]], cause: StopCause) -> None:
         """锁外逐条停下作业；停止失败记录后继续，不阻断撤销或关闭收尾。"""
 
         for tool_call_id, entry in dropped:
             data = {"session_id": entry.session_id, "tool_call_id": tool_call_id}
             try:
-                entry.job.cancel()
+                entry.job.cancel(cause)
             except Exception:
                 log.exception(
                     "background_result_cancel_failed",
@@ -474,7 +475,7 @@ class CommandResultRegistry:
                 "background_result_dropped",
                 extra={
                     "msg": "撤销后台结果",
-                    "data": {**data, "reason": reason},
+                    "data": {**data, "cause": cause},
                 },
             )
 

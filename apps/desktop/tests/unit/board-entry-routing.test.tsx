@@ -5,8 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/logging/frontend-log", () => ({ frontendLog: vi.fn().mockResolvedValue(undefined) }));
 const fake = vi.hoisted(() => ({ sessionType: "delegated", notified: [] as string[] }));
-vi.mock("@/lib/api/workspaces", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@/lib/api/workspaces")>(),
+vi.mock("@/lib/api/sessions", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/api/sessions")>(),
   getSession: async (sessionId: number) => ({ session_id: sessionId, session_type: fake.sessionType }),
 }));
 vi.mock("@/lib/notify", () => ({ notify: { error: (message: string) => fake.notified.push(message) } }));

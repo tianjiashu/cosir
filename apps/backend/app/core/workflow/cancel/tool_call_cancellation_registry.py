@@ -6,6 +6,7 @@ import threading
 
 from app.config.logging.logger import log
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
+from app.core.workflow.cancel.stop_cause import StopCause
 
 
 class ToolCallCancellationRegistry:
@@ -30,7 +31,8 @@ class ToolCallCancellationRegistry:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._cancelled_calls: set[tuple[int, str]] = set()
+        # 被点名停止的调用 → 停止原因：取消结果据它告诉模型是谁停的（见 ``StopCause``）。
+        self._cancelled_calls: dict[tuple[int, str], StopCause] = {}
         self._running: dict[int, str] = {}
 
     def begin(self, session_id: int, tool_call_id: str) -> None:
@@ -43,38 +45,40 @@ class ToolCallCancellationRegistry:
         with self._lock:
             return self._running.get(session_id)
 
-    def mark_cancelled(self, session_id: int, tool_call_id: str) -> bool:
-        """记录取消意图；返回是否为新标记（已标记过时为 ``False``）。可从工具线程调用。"""
+    def mark_cancelled(self, session_id: int, tool_call_id: str, cause: StopCause) -> bool:
+        """记录取消意图与原因；返回是否为新标记（已标记过时为 ``False``，原因不覆盖）。可从工具线程调用。"""
         key = (session_id, tool_call_id)
         with self._lock:
             if key in self._cancelled_calls:
                 return False
-            self._cancelled_calls.add(key)
+            self._cancelled_calls[key] = cause
         log.info(
             "tool_call_cancellation_marked",
             extra={
                 "msg": "工具调用取消信号已登记",
-                "data": {"session_id": session_id, "tool_call_id": tool_call_id},
+                "data": {"session_id": session_id, "tool_call_id": tool_call_id, "cause": cause},
             },
         )
         return True
 
-    def is_cancelled(self, session_id: int, tool_call_id: str) -> bool:
+    def cause(self, session_id: int, tool_call_id: str) -> StopCause | None:
+        """这次调用被点名停止的原因；没有被点名时为 ``None``。"""
         with self._lock:
-            return (session_id, tool_call_id) in self._cancelled_calls
+            return self._cancelled_calls.get((session_id, tool_call_id))
 
     def clear(self, session_id: int, tool_call_id: str) -> None:
         """单次调用结束时释放它的信号与执行中登记；重复清理安全。"""
         with self._lock:
-            self._cancelled_calls.discard((session_id, tool_call_id))
+            self._cancelled_calls.pop((session_id, tool_call_id), None)
             if self._running.get(session_id) == tool_call_id:
                 del self._running[session_id]
 
     def clear_session(self, session_id: int) -> None:
         """执行收尾时回收该 Session 遗留的全部工具级信号；只记清理条数，不记调用 id 列表。"""
         with self._lock:
-            removed = {key for key in self._cancelled_calls if key[0] == session_id}
-            self._cancelled_calls -= removed
+            removed = [key for key in self._cancelled_calls if key[0] == session_id]
+            for key in removed:
+                del self._cancelled_calls[key]
             self._running.pop(session_id, None)
         if removed:
             log.info(
@@ -89,13 +93,16 @@ class ToolCallCancellationRegistry:
 tool_call_cancellation_registry = ToolCallCancellationRegistry()
 
 
-def should_stop_call(session_id: int, tool_call_id: str) -> bool:
-    """本 Session 收到停止信号，或用户单独取消了这次调用。
+def call_stop_cause(session_id: int, tool_call_id: str) -> StopCause | None:
+    """这次调用该不该停、为什么：被单独点名停止时取那次的原因，否则取 Session 停止信号的原因；
+    都没有时为 ``None``。
 
     给在工具线程里长时间等待的 thread 工具轮询用：执行器只在 handler 执行前检查一次，等待期间
-    到达的取消（两类信号任一）只能靠工具自己现读这里发现。
+    到达的取消（两类信号任一）只能靠工具自己现读这里发现。点名停止优先：它是针对这次调用的明确动作。
     """
 
-    if cancellation_registry.is_cancelled(session_id):
-        return True
-    return tool_call_cancellation_registry.is_cancelled(session_id, tool_call_id)
+    cause = tool_call_cancellation_registry.cause(session_id, tool_call_id)
+    if cause is not None:
+        return cause
+    reason = cancellation_registry.reason(session_id)
+    return None if reason is None else StopCause.of_session(reason)

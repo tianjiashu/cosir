@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { markSessionRead } from "@/lib/api/workspaces";
+import { markSessionRead } from "@/lib/api/sessions";
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { onWindowAttentionChange, windowAttentive } from "@/lib/window-attention";
 import { useSessionStatusStore } from "./session-status-store";

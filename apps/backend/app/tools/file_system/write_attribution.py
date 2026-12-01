@@ -24,6 +24,22 @@ class FileWriter:
     # 终端命令期间观察到的变化，不是工具确认的写入。
     by_command: bool
 
+    @staticmethod
+    def describe(writer: FileWriter | None, *, reader_session_id: int, running: bool) -> str:
+        """给 ``reader_session_id`` 的模型说是谁改的（「by …」短语）；读后变更通知与写前拒绝共用。
+
+        查不到修改者（``None``）时不猜：有本会话的后台命令还在跑（``running``）就把它列进可能的来源。
+        """
+        if writer is None:
+            if running:
+                return "by the user, another process, or one of your commands still running in the background"
+            return "by the user or another process"
+        if writer.session_id == reader_session_id:
+            return "likely by one of your own commands" if writer.by_command else "by your own earlier edit"
+        if writer.by_command:
+            return f"likely by a command in session {writer.session_id}"
+        return f"by session {writer.session_id}"
+
 
 class WriteAttribution:
     """任意线程可调：文件工具在工作线程登记，终端命令在作业线程登记，通知在 prepare_input 读取。"""

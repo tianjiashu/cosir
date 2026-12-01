@@ -1,4 +1,4 @@
-import { detailsLiveInRail, type CallView, type CallPresentation, type CallViewContext } from "./call-view";
+import { detailsLiveOnBoard, type CallView, type CallPresentation, type CallViewContext } from "./call-view";
 import { mcpView, skillView } from "./call-views/extension-views";
 import { imageReadView } from "./call-views/image-read-view";
 import { readFileView } from "./call-views/read-file-view";
@@ -6,7 +6,7 @@ import { webFetchView, webSearchView } from "./call-views/web-views";
 import { contentSearchView, fileListView } from "./call-views/workspace-list-views";
 import { asRecord } from "./display-data-readers";
 import { browserPageView } from "./call-views/browser-page-view";
-import { agentSessionResultView, delegationView, forkSessionView } from "./call-views/child-session-views";
+import { agentSessionResultView, delegationView } from "./call-views/child-session-views";
 import { fileChangesView } from "./call-views/file-changes-view";
 import { terminalResultView } from "./call-views/terminal-result-view";
 import { terminalSessionView } from "./call-views/terminal-session-view";
@@ -30,16 +30,15 @@ export const CALL_VIEWS: Readonly<Record<string, CallView>> = {
   "terminal-session": terminalSessionView,
   "file-changes": fileChangesView,
   "delegation-result": delegationView,
-  "fork-session-result": forkSessionView,
   "agent-session-result": agentSessionResultView,
   "browser-page": browserPageView,
   "user-question": userQuestionView,
 };
 
-/** 按 kind 解析一次；未知 kind 或无效载荷退化纯行，不猜工具名。归侧栏的调用在这里收成一行，新视图无需自己判断。 */
+/** 按 kind 解析一次；未知 kind 或无效载荷退化纯行，不猜工具名。在看板上的调用在这里收成一行，新视图无需自己判断。 */
 export function resolveCallView(context: CallViewContext): CallPresentation | null {
   const data = asRecord(context.artifact.display_data);
   if (typeof data.kind !== "string" || !Object.hasOwn(CALL_VIEWS, data.kind)) return null;
   const view = CALL_VIEWS[data.kind]?.(data, context) ?? null;
-  return view && detailsLiveInRail(context) ? { ...view, detail: undefined, actions: undefined, overlay: undefined, awaiting: undefined } : view;
+  return view && detailsLiveOnBoard(context) ? { ...view, detail: undefined, actions: undefined, overlay: undefined, awaiting: undefined } : view;
 }

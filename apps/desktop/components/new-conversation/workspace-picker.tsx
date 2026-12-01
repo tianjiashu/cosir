@@ -17,7 +17,8 @@ export type WorkspacePickerProps = {
  * 新会话页标题里的工作区选择器，外观是命令行提示符的目录段（`otto ❯ 想做什么？` 里的 `otto`）。
  * 当前工作区只在这里与侧栏出现，不在输入框里另放一行；完整路径在悬停提示和下拉列表里。
  * 只发出选择意图；确认、提交选择和最近工作区偏好由布局目录边界统一处理。
- * 「新建工作区」是添加工作区的唯一入口，失败经全局提示呈现；成功后收起弹层。
+ * 「新建工作区」经系统目录选择添加，失败经全局提示呈现；成功后收起弹层。还没有工作区时目录段是「文件夹」占位，
+ * 点它直接添加（同一页的输入框位置另有拖入入口，见 `WorkspaceDropZone`）。
  */
 export function WorkspacePicker({ workspaces, selectedWorkspaceId, onWorkspaceChange, onAddWorkspace, addingWorkspace }: WorkspacePickerProps) {
   const [openMenu, setOpenMenu] = useState(false);
@@ -31,6 +32,21 @@ export function WorkspacePicker({ workspaces, selectedWorkspaceId, onWorkspaceCh
   const addFromFolder = async () => {
     if (await onAddWorkspace()) setOpenMenu(false);
   };
+
+  // 还没有工作区时没有可选的，目录段画成待填的占位，点它直接打开目录选择。
+  if (workspaces.length === 0) {
+    return (
+      <button
+        type="button"
+        onClick={() => void onAddWorkspace()}
+        disabled={addingWorkspace}
+        className="border-foreground/20 text-muted-foreground hover:border-foreground/40 hover:text-foreground focus-ring inline-flex items-center gap-1.5 rounded-md border border-dashed px-2 py-0.5 font-mono transition-colors"
+      >
+        {addingWorkspace ? <Loader2Icon aria-hidden="true" className="size-5 animate-spin" /> : <FolderIcon aria-hidden="true" className="size-5" />}
+        文件夹
+      </button>
+    );
+  }
 
   return (
     <Popover open={openMenu} onOpenChange={setOpenMenu}>

@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from app.config.logging.logger import log
+from app.core.workflow.cancel.stop_cause import StopCause, StopPhase
 
 
 @dataclass(frozen=True)
@@ -21,11 +22,25 @@ class CommandConclusion:
     ``display_data`` 只在结算后台占位卡片时写回（会话空闲时入队即结算，否则随结论并入；UI 展示契约，
     不进模型、不截断）。结论只走一条路径（作业 → 登记表 → 消息），所以卡片数据随结论一起走，不另开通道。
     没有卡片终态的作业留 ``None``，占位沿用原展示数据。
+    被停下的结论在 ``result["stopped"]`` 带一句谁停的、停在哪（:meth:`stopped_by`），前台观察与后台回投读
+    同一句，模型据此区分用户停止、自己停止与故障。
     """
 
     result: dict[str, object]
     display_data: dict[str, object] | None = None
     cancel_hint: str | None = None
+
+    @property
+    def stop_note(self) -> str | None:
+        """被停下时给模型的那句话；没被停下（或停止原因未知）为 ``None``。"""
+        note = self.result.get("stopped")
+        return note if isinstance(note, str) else None
+
+    def stopped_by(self, cause: StopCause | None) -> CommandConclusion:
+        """结局是被停下时记上停止原因；其余结局（正常退出、超时、失败）原样返回。"""
+        if cause is None or self.result.get("end_reason") != "cancelled":
+            return self
+        return replace(self, result={**self.result, "stopped": cause.describe(StopPhase.PARTIAL)})
 
 
 JobCallback = Callable[[CommandConclusion], None]
@@ -35,12 +50,14 @@ class CommandJob:
     """在自己线程里跑的一条命令：结论恰好交付一次，可撤销。
 
     撤销只唤醒执行后端停下命令，结论仍由命令自己返回（带上被停止前的部分输出）。框架不代结：它先交付
-    会让前台等待方拿到结论，而执行结果还没写回。
+    会让前台等待方拿到结论，而执行结果还没写回。撤销方说明原因，作业把第一个原因记到取消结论上：撤销
+    都经过这里，所以前台、后台、拒收三条路的结论说法一致。
     """
 
     def __init__(self, wake: Callable[[], None]) -> None:
         self._wake = wake
         self._lock = threading.Lock()
+        self._stop_cause: StopCause | None = None
         self._done = threading.Event()
         self._conclusion: CommandConclusion | None = None
         self._callbacks: list[JobCallback] = []
@@ -79,8 +96,12 @@ class CommandJob:
             return None
         return self._conclusion
 
-    def cancel(self) -> None:
-        """撤销：唤醒执行后端停下命令；结论仍经 :meth:`on_done` 交付。幂等（后端只认第一次停止请求）。"""
+    def cancel(self, cause: StopCause) -> None:
+        """撤销：唤醒执行后端停下命令；结论仍经 :meth:`on_done` 交付。幂等（后端只认第一次停止请求），
+        原因同样只记第一个。"""
+        with self._lock:
+            if self._stop_cause is None:
+                self._stop_cause = cause
         self._wake()
 
     def _run(self, work: Callable[[], CommandConclusion]) -> None:
@@ -96,6 +117,7 @@ class CommandJob:
             )
             conclusion = CommandConclusion({"end_reason": "failed", "error": str(exc)})
         with self._lock:
+            conclusion = conclusion.stopped_by(self._stop_cause)
             self._conclusion = conclusion
             callbacks, self._callbacks = self._callbacks, []
         self._done.set()

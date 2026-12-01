@@ -8,6 +8,7 @@ from app.core.workflow.execution_state.react_execution_state import ReactExecuti
 from app.core.workflow.execution_state.react_route import ReactRoute
 from app.core.workflow.node_helper.tool_observation_projection import (
     settle_observations,
+    withhold_excess_images,
     withhold_unviewable_images,
     write_tool_images,
 )
@@ -23,6 +24,7 @@ async def _observe_node(state: ReactExecutionState) -> dict[str, object]:
     step_id = f"step-{state.step_count}"  # 工具是 model 步的延续，复用同一步 step_id
     # 写 canonical tool 消息后再投影终态，冷重建与实时快照使用同一份结果。
     withhold_unviewable_images(batch)
+    withhold_excess_images(batch)
     settle_observations(batch, step_id=step_id)
     # 图片只能放在 user 消息里，且须排在整批 tool 消息之后（见 ``write_tool_images``）。
     write_tool_images(batch)

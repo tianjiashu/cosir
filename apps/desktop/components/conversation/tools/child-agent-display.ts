@@ -66,18 +66,6 @@ export function readDelegationDisplay(value: unknown): DelegationDisplay | null 
   };
 }
 
-export type ForkDisplay = { title: string; childSessionId: number; writableRoot?: string };
-
-/** `fork-session-result`（`fork_session`）：分叉会话的标题与定位。 */
-export function readForkDisplay(value: unknown): ForkDisplay | null {
-  const data = record(value);
-  if (!data || data.kind !== "fork-session-result") return null;
-  const title = readText(data.title);
-  const childSessionId = positiveId(data.child_session_id);
-  if (title === undefined || childSessionId === undefined) return null;
-  return { title, childSessionId, writableRoot: readText(data.writable_root) };
-}
-
 /** 读 `agent-session-result` 的白名单字段；对方 Run 的状态不在这里，读会话状态推送。 */
 export function readAgentSessionResultDisplay(value: unknown): AgentSessionResultDisplay | null {
   const data = record(value);

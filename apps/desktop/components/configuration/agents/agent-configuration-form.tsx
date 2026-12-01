@@ -4,7 +4,6 @@ import { useStore } from "zustand";
 import { MarkdownEditor } from "@/components/markdown-editor/markdown-editor";
 import { ModelAvailability } from "@/components/model/model-availability";
 import {
-  DEFAULT_EFFORT_OPTIONS,
   ModelSelectorContent,
   ModelSelectorList,
   ModelSelectorRoot,
@@ -21,6 +20,7 @@ import type { ConfigurationScope } from "@/lib/api/configuration-scope";
 import type { AgentEditorSession } from "@/lib/agent-editor/agent-editor-session";
 import { catalogModelOption, modelOptionId, unknownModelName, useModelCatalog, type ModelCatalogModel } from "@/lib/model/catalog";
 import type { ModelSettingsForm } from "@/lib/agent-editor/model-settings-form";
+import { REASONING_EFFORT_VALUES, reasoningEffortOptions } from "@/lib/model/reasoning-effort";
 
 /** 子 Agent 仍不可授予交互终端会话、配置生成、向用户提问和回复呈现的能力（都要在用户能操作的界面里才用得了）。 */
 const NON_ASSIGNABLE_TOOL_GROUPS = new Set(["交互终端工具", "配置生成工具", "提问工具", "回复呈现工具"]);
@@ -112,14 +112,16 @@ function ModelSettingsEditor({
           <Input type="number" min="1" step="1" value={value.max_tokens} placeholder="不覆盖" onChange={(event) => setField("max_tokens", event.target.value)} />
         </label>
       </div>
-      <div className="grid gap-3">
+      <p className="text-muted-foreground/70 text-xs">温度、Top P 仅 OpenAI 协议的模型生效。</p>
+      <div className="grid gap-1">
         <label className="space-y-1 text-xs">
           <span className="text-muted-foreground">推理强度</span>
           <NativeSelect value={value.reasoning_effort} onChange={(event) => setField("reasoning_effort", event.target.value)}>
             <option value="">跟随默认</option>
-            {DEFAULT_EFFORT_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
+            {reasoningEffortOptions(REASONING_EFFORT_VALUES).map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
           </NativeSelect>
         </label>
+        <p className="text-muted-foreground/70 text-xs">所选模型没有这一档时取最接近的。</p>
       </div>
     </div>
   );

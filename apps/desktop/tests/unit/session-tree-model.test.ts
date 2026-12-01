@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { WorkspaceSession } from "@/lib/api/workspaces";
+import type { WorkspaceSession } from "@/lib/api/sessions";
 import { buildSessionForest, treeDescendantIds } from "@/components/session-tree/session-tree-model";
 
 function session(sessionId: number, title: string, options: Partial<WorkspaceSession> = {}): WorkspaceSession {

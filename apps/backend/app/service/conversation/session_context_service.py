@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import cast
 
@@ -19,6 +20,7 @@ from app.core.context.tool_call_closure import (
     build_placeholder_tool_message,
     plan_tool_call_closures,
 )
+from app.core.workflow.message_queue.message_bodies.background_result import BackgroundResultBody
 from app.models.enums.tool_call_status import ToolCallEventStatus
 from app.models.message_context.message_metadata.base.message_kinds import TURN_INPUT_KINDS
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
@@ -115,6 +117,29 @@ class SessionContextService:
                 else None,
             ).merged_onto(previous)
             updated = dataclasses.replace(record, metadata=metadata)
+            self._crud.replace_message(record.session_id, record.sequence, updated)
+            settled.append(updated)
+        return settled
+
+    def settle_by_results(
+        self, session_id: int, results: Mapping[str, BackgroundResultBody]
+    ) -> list[SessionContextRecord]:
+        """按队列里的结论结算它们的后台占位，返回实际改写的行（新 metadata）。
+
+        没有活动 Run 时由 ``placeholder_settlement.settle_queued_results`` 调用：这时没有上下文工作副本，直接改库。
+        只改仍 ``pending`` 的后台占位，已结算的不动，重复调用幂等；结论早于占位行写入就到时没有行可改，
+        之后并入时再结算。
+        """
+
+        settled: list[SessionContextRecord] = []
+        for record in self._crud.list_unsettled_placeholders(session_id):
+            body = results.get(str(record.message.get("tool_call_id")))
+            previous = cast(ToolMessageMetadata, record.metadata)
+            if body is None or previous.background is None or previous.status != "pending":
+                continue
+            updated = dataclasses.replace(
+                record, metadata=body.settled_placeholder(previous.background).merged_onto(previous)
+            )
             self._crud.replace_message(record.session_id, record.sequence, updated)
             settled.append(updated)
         return settled

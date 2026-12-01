@@ -147,6 +147,10 @@ function deliverablesHeight(card: DeliverablesBatch, scale: number): number {
   return sections.reduce((sum, height) => sum + height, 0) + Math.max(0, sections.length - 1) * CAPSULE_ROW_GAP;
 }
 
+// 另开会话卡：表头一行，每行按待开始的提议计（标题、两行预览与按钮行）；已处理的单行更矮，由首次测量修正。
+const PROPOSALS_HEADER = 37;
+const PROPOSAL_ROW = 110;
+
 // 下一步建议：已落定的回合按过期痕迹计（一行 `leading-6`，展开为回顾与选项列表，块间 `gap-2`）。最后一条回复
 // 上是可点的卡片，估算拿不到消息位置，按痕迹计、由首次测量修正——只有这一条行会差。
 const NEXT_STEP_ROW = 24;
@@ -208,6 +212,7 @@ function assistantHeight(message: ThreadMessage, scale: number, sessionId?: numb
       : STANDALONE_ARTIFACT_CARD);
     blocks.push(cards.reduce((sum, height) => sum + height, 0) + (cards.length - 1) * ARTIFACT_GAP);
   }
+  if (layout.proposals.length) blocks.push(PROPOSALS_HEADER + layout.proposals.length * PROPOSAL_ROW);
   if (layout.nextStep && layout.phase === "settled") {
     const key = nextStepKey(layout.nextStep.part.toolCallId);
     blocks.push(nextStepHeight(layout.nextStep.offer, sessionId !== undefined && resolveDisclosure(sessionId, key, false), scale));

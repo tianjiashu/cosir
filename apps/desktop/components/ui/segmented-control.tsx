@@ -13,6 +13,8 @@ type SegmentedControlProps<T extends string> = {
   onValueChange: (value: T) => void
   "aria-label": string
   size?: "sm" | "default"
+  /** 整组不可切换（如值已锁定）：仍显示当前项。 */
+  disabled?: boolean
   className?: string
 }
 
@@ -32,6 +34,7 @@ function SegmentedControl<T extends string>({
   options,
   onValueChange,
   size = "default",
+  disabled = false,
   className,
   ...props
 }: SegmentedControlProps<T>) {
@@ -58,9 +61,10 @@ function SegmentedControl<T extends string>({
             key={option.value}
             type="button"
             aria-pressed={selected}
+            disabled={disabled}
             className={cn(
-              "relative z-10 rounded-md px-3 font-medium whitespace-nowrap transition-colors focus-ring",
-              selected ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+              "relative z-10 rounded-md px-3 font-medium whitespace-nowrap transition-colors focus-ring disabled:cursor-not-allowed",
+              selected ? "text-foreground" : "text-muted-foreground enabled:hover:text-foreground disabled:opacity-50"
             )}
             onClick={() => onValueChange(option.value)}
           >

@@ -1,4 +1,5 @@
 import type { ObservedMessage } from "@/lib/api/session-observation";
+import { cacheHitRate } from "@/lib/model/token-usage";
 
 export type MessageFilters = {
   search: string;
@@ -212,40 +213,17 @@ export function formatTime(value: string, full = false): string {
   ).format(date);
 }
 
-export function cacheUsage(
-  message: ObservedMessage,
-): { rate: number; hit: number; input: number } | null {
-  const usage = message.usage_metadata;
-  const details = usage?.input_token_details;
-  const input = usage?.input_tokens;
-  const hit =
-    details && typeof details === "object"
-      ? (details as Record<string, unknown>).cache_read
-      : undefined;
-  if (
-    typeof input !== "number" ||
-    !Number.isFinite(input) ||
-    input <= 0 ||
-    typeof hit !== "number" ||
-    !Number.isFinite(hit) ||
-    hit < 0 ||
-    hit > input
-  )
-    return null;
-  return { rate: Math.round((hit / input) * 1000) / 10, hit, input };
-}
-
-/** 变化只对本地（非继承）相邻、可计算的 Assistant 记录比较，不推断模型故障。 */
+/** 命中率的变化只对本地（非继承）相邻、可计算的 Assistant 记录比较，不推断模型故障。 */
 export function cacheChanges(messages: ObservedMessage[]): Map<number, number> {
   let previous: number | undefined;
   const result = new Map<number, number>();
   for (const message of [...messages].sort((a, b) => a.sequence - b.sequence)) {
     if (message.role !== "assistant" || message.inherited) continue;
-    const usage = cacheUsage(message);
-    if (!usage) continue;
+    const rate = cacheHitRate(message.usage);
+    if (rate === null) continue;
     if (previous !== undefined)
-      result.set(message.sequence, Math.round((usage.rate - previous) * 10) / 10);
-    previous = usage.rate;
+      result.set(message.sequence, Math.round((rate - previous) * 10) / 10);
+    previous = rate;
   }
   return result;
 }

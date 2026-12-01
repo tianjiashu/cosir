@@ -12,8 +12,7 @@ worker、清理进程树）放进工作线程，不占事件循环。
 import asyncio
 from typing import NoReturn
 
-from fastapi import HTTPException
-
+from app.api.error_response import api_error
 from app.api.schemas.request.CreateTerminalSessionRequest import CreateTerminalSessionRequest
 from app.api.schemas.response.TerminalWorkbenchResponse import (
     CreateTerminalSessionResponse,
@@ -40,13 +39,6 @@ from app.tools.terminal_runtime.session.shell_resolver import available_session_
 _service = TerminalWorkbenchService()
 
 
-def _raise(status_code: int, code: str, message: str, *, retryable: bool) -> NoReturn:
-    raise HTTPException(
-        status_code=status_code,
-        detail={"code": code, "message": message, "retryable": retryable},
-    )
-
-
 def _raise_terminal_error(exc: TerminalError, *, session_id: int, operation: str) -> NoReturn:
     """把终端领域错误映射为 HTTP 状态；未单列的领域错误一律按状态冲突（409）处理。"""
 
@@ -71,7 +63,7 @@ def _raise_terminal_error(exc: TerminalError, *, session_id: int, operation: str
             },
         },
     )
-    _raise(status_code, exc.code, str(exc), retryable=exc.retryable)
+    raise api_error(status_code, exc.code, str(exc), retryable=exc.retryable) from exc
 
 
 @app.get("/terminal/shells", response_model=TerminalShellsResponse)
@@ -104,10 +96,10 @@ async def create_terminal_session(
         terminal_session_id = await asyncio.to_thread(
             _service.start_user_session, session_id, shell=body.shell
         )
-    except KeyError:
-        _raise(404, "SESSION_NOT_FOUND", "session not found", retryable=False)
+    except KeyError as exc:
+        raise api_error(404, "SESSION_NOT_FOUND", "session not found", retryable=False) from exc
     except TerminalWorkbenchSessionTypeError as exc:
-        _raise(409, exc.code, str(exc), retryable=exc.retryable)
+        raise api_error(409, exc.code, str(exc), retryable=exc.retryable) from exc
     except TerminalError as exc:
         _raise_terminal_error(exc, session_id=session_id, operation="start")
     return CreateTerminalSessionResponse(terminal_session_id=terminal_session_id)

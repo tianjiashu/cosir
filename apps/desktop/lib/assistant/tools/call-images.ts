@@ -15,7 +15,10 @@ const NONE: readonly CallImage[] = [];
  */
 export function callImages(displayData: unknown): readonly CallImage[] {
   const kind = (displayData as { kind?: unknown } | null)?.kind;
-  if (kind === "image-read") return readImageReadDisplay(displayData)?.images.map((image) => ({ assetId: image.assetId, alt: image.path })) ?? NONE;
+  if (kind === "image-read") {
+    const image = readImageReadDisplay(displayData);
+    return image ? [{ assetId: image.assetId, alt: image.path }] : NONE;
+  }
   if (kind === "browser-page") {
     const page = readBrowserPageDisplay(displayData);
     return page?.screenshot ? [{ assetId: page.screenshot, alt: page.title || page.url }] : NONE;

@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/popover";
 import { COMPOSER_CONFIG_BUTTON_CLASS_NAME } from "@/components/composer/composer-surface";
 import { cn } from "@/lib/utils";
-import type { TransportUsage } from "@/lib/assistant/contract";
+import { cacheHitRate, type TokenUsage } from "@/lib/model/token-usage";
 import { latestMeasuredContextUsage } from "@/lib/assistant/transport/transport-state-operations";
 
 type UsageTone = "normal" | "warning" | "critical" | "unknown";
@@ -39,32 +39,6 @@ export function formatTokenCount(value: number): string {
   const compact = value / 1_000_000;
   const rounded = Number(compact.toFixed(compact < 10 ? 1 : 0));
   return `${rounded.toLocaleString("en-US")}M`;
-}
-
-/**
- * Calculate the provider-reported prompt cache hit rate.
- *
- * A null result means the provider did not supply enough data to make the
- * percentage meaningful, usually because cache misses are unavailable or both
- * counts are zero.
- */
-export function getCacheHitRate(
-  cacheHitTokens: number | null,
-  cacheMissTokens: number | null,
-): number | null {
-  if (
-    cacheHitTokens === null
-    || cacheMissTokens === null
-    || !Number.isFinite(cacheHitTokens)
-    || !Number.isFinite(cacheMissTokens)
-    || cacheHitTokens < 0
-    || cacheMissTokens < 0
-  ) {
-    return null;
-  }
-  const measuredTokens = cacheHitTokens + cacheMissTokens;
-  if (measuredTokens <= 0) return null;
-  return Math.round((cacheHitTokens / measuredTokens) * 1000) / 10;
 }
 
 export function getContextUsagePresentation(
@@ -248,7 +222,7 @@ export function SessionContextUsage(): ReactElement {
  * `activity.usage`（见 frame store 的消息渲染上下文），不回查 Session 级 state。
  */
 export function RunUsageDisplay({ usage, running, visible }: {
-  usage: TransportUsage | null;
+  usage: TokenUsage | null;
   running: boolean;
   visible: boolean;
 }): ReactElement | null {
@@ -256,8 +230,11 @@ export function RunUsageDisplay({ usage, running, visible }: {
   const output = usage?.output_tokens ?? null;
   const total = usage?.total_tokens ?? null;
   const cacheHit = usage?.cache_hit_tokens ?? null;
+  const cacheWrite = usage?.cache_write_tokens ?? null;
   const cacheMiss = usage?.cache_miss_tokens ?? null;
-  const cacheHitRate = getCacheHitRate(cacheHit, cacheMiss);
+  const hitRate = cacheHitRate(usage);
+  // 写入缓存的部分占输入总量的百分比：只在能算出命中率（输入有效）且厂商给了写入量时画。
+  const writeShare = hitRate !== null && input !== null && cacheWrite !== null ? (cacheWrite / input) * 100 : null;
   const reasoning = usage?.reasoning_tokens ?? null;
 
   if (!visible) return null;
@@ -285,6 +262,7 @@ export function RunUsageDisplay({ usage, running, visible }: {
           <dt className="text-muted-foreground">输出</dt><dd className="text-right">{displayCount(output)}</dd>
           <dt className="text-muted-foreground">总计</dt><dd className="text-right">{displayCount(total)}</dd>
           <dt className="text-muted-foreground">缓存命中</dt><dd className="text-right">{displayCount(cacheHit)}</dd>
+          <dt className="text-muted-foreground">缓存写入</dt><dd className="text-right">{displayCount(cacheWrite)}</dd>
           <dt className="text-muted-foreground">缓存未命中</dt><dd className="text-right">{displayCount(cacheMiss)}</dd>
           <dt className="text-muted-foreground">推理</dt><dd className="text-right">{displayCount(reasoning)}</dd>
         </dl>
@@ -294,8 +272,8 @@ export function RunUsageDisplay({ usage, running, visible }: {
               <ZapIcon className="size-3.5 text-warning" aria-hidden="true" />
               缓存命中率
             </span>
-            <span className={cn("font-semibold", cacheHitRate === null ? "text-muted-foreground" : "text-success")}>
-              {cacheHitRate === null ? "—" : `${cacheHitRate.toFixed(1)}%`}
+            <span className={cn("font-semibold", hitRate === null ? "text-muted-foreground" : "text-success")}>
+              {hitRate === null ? "—" : `${hitRate.toFixed(1)}%`}
             </span>
           </div>
           <div
@@ -303,23 +281,28 @@ export function RunUsageDisplay({ usage, running, visible }: {
             aria-label="缓存命中率"
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-valuenow={cacheHitRate ?? undefined}
-            aria-valuetext={cacheHitRate === null ? "暂无可用数据" : `${cacheHitRate.toFixed(1)}%`}
-            className="bg-muted mt-2 h-2 overflow-hidden rounded-full"
+            aria-valuenow={hitRate ?? undefined}
+            aria-valuetext={hitRate === null ? "暂无可用数据" : `${hitRate.toFixed(1)}%`}
+            className="bg-muted mt-2 flex h-2 overflow-hidden rounded-full"
           >
-            <div
-              className="h-full rounded-full bg-success transition-[width]"
-              style={{ width: `${cacheHitRate ?? 0}%` }}
-            />
+            {/* 一条输入总量：读缓存 · 写缓存 · 其余（轨道本身）。图例与这三段一一对应。 */}
+            <div className="h-full bg-success transition-[width]" style={{ width: `${hitRate ?? 0}%` }} />
+            {writeShare !== null && <div data-slot="cache-write-share" className="h-full bg-info transition-[width]" style={{ width: `${writeShare}%` }} />}
           </div>
           <div className="text-muted-foreground mt-2 flex items-center gap-3 text-2xs">
             <span className="inline-flex items-center gap-1">
               <span className="size-2 rounded-sm bg-success" aria-hidden="true" />
               命中
             </span>
+            {writeShare !== null && (
+              <span className="inline-flex items-center gap-1">
+                <span className="size-2 rounded-sm bg-info" aria-hidden="true" />
+                写入
+              </span>
+            )}
             <span className="inline-flex items-center gap-1">
-              <span className="size-2 rounded-sm bg-destructive" aria-hidden="true" />
-              未命中
+              <span className="border-border bg-muted size-2 rounded-sm border" aria-hidden="true" />
+              其余输入
             </span>
           </div>
         </div>

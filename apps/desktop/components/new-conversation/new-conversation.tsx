@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 
 import { NewConversationFrame } from "@/components/new-conversation/new-conversation-frame";
+import { WorkspaceDropZone } from "@/components/new-conversation/workspace-drop-zone";
 import { ErrorState } from "@/components/ui/state-panel";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getOrCreateUnstartedSession, type Workspace, type WorkspaceSession } from "@/lib/api/workspaces";
+import { getOrCreateUnstartedSession, type Workspace } from "@/lib/api/workspaces";
+import type { WorkspaceSession } from "@/lib/api/sessions";
 import { userErrorMessage } from "@/lib/errors/user-error-message";
 import { frontendLog } from "@/lib/logging/frontend-log";
 
@@ -24,6 +26,8 @@ type NewConversationProps = {
   onWorkspaceChange: (workspaceId: number) => void;
   /** 从文件夹添加工作区（`useWorkspaceActions.addWorkspaceFromFolder`）。 */
   onAddWorkspace: () => Promise<boolean>;
+  /** 用拖入文件夹的路径添加工作区（`useWorkspaceActions.addWorkspaceAt`）。 */
+  onAddWorkspaceAt: (rootPath: string) => Promise<boolean>;
   addingWorkspace: boolean;
 };
 
@@ -31,8 +35,8 @@ type NewConversationProps = {
  * 新会话页的路由（`/`）：只负责把它解析成所选工作区未开始的会话并转过去。
  *
  * 新会话页本身就是那个会话（会话页套 `NewConversationFrame`，见 AppLayout），输入、草稿、模型选择、终端
- * 与浏览器标签都是会话页的那一套。这里只剩不对应会话的状态：目录加载中、没有或没选工作区、正在取或建、
- * 取或建失败。取或建是幂等的（每个工作区至多一个），重复进入或 StrictMode 下的两次请求得到同一个会话。
+ * 与浏览器标签都是会话页的那一套。这里只剩不对应会话的状态：目录加载中、没有工作区（输入框位置换成拖入或选择文件夹的添加入口）、
+ * 没选工作区、正在取或建、取或建失败。取或建是幂等的（每个工作区至多一个），重复进入或 StrictMode 下的两次请求得到同一个会话。
  */
 export function NewConversation({
   workspaces,
@@ -41,6 +45,7 @@ export function NewConversation({
   unstartedSession,
   onWorkspaceChange,
   onAddWorkspace,
+  onAddWorkspaceAt,
   addingWorkspace,
 }: NewConversationProps) {
   const navigate = useNavigate();
@@ -84,10 +89,12 @@ export function NewConversation({
       ) : catalogLoading || needsSession ? (
         // 与会话页的加载骨架同一形状：转到会话页时输入区位置不跳。
         <Skeleton role="status" aria-label="正在打开新会话" className="h-28 w-full rounded-3xl" />
-      ) : (
+      ) : workspaces.length > 0 ? (
         <p className="border-border text-muted-foreground flex h-28 items-center justify-center rounded-3xl border border-dashed text-sm">
-          {workspaces.length > 0 ? "先在上方选择一个工作区" : "先在上方添加一个工作区"}
+          先在上方选择一个工作区
         </p>
+      ) : (
+        <WorkspaceDropZone onAddWorkspace={onAddWorkspace} onAddWorkspaceAt={onAddWorkspaceAt} addingWorkspace={addingWorkspace} />
       )}
     </NewConversationFrame>
   );

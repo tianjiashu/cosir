@@ -1,4 +1,5 @@
-import type { Workspace, WorkspaceSession } from "@/lib/api/workspaces";
+import type { Workspace } from "@/lib/api/workspaces";
+import type { WorkspaceSession } from "@/lib/api/sessions";
 
 import { buildSessionForest, type SessionTreeNode } from "./session-tree-model";
 

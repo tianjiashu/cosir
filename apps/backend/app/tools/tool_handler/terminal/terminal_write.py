@@ -6,9 +6,11 @@
 """
 
 from dataclasses import replace
+from typing import cast
 
 from app.config.constant import Constant
 from app.config.logging.logger import log
+from app.core.tool.results.tool_cancelled import tool_cancelled
 from app.core.tool.schemas import (
     TOOL_TERMINAL_WRITE,
     ToolDefinition,
@@ -17,7 +19,8 @@ from app.core.tool.schemas import (
 )
 from app.core.tool.schemas.tool_grouping import TOOL_GROUP_TERMINAL_SESSION
 from app.core.tool.tool_base import HandlerBase
-from app.core.workflow.cancel.tool_call_cancellation_registry import should_stop_call
+from app.core.workflow.cancel.stop_cause import StopCause, StopPhase
+from app.core.workflow.cancel.tool_call_cancellation_registry import call_stop_cause
 from app.service import depends as service_depends
 from app.tools.terminal_runtime.errors import TerminalPrefillRejectedError
 from app.tools.terminal_runtime.session.session_runtime import TerminalSessionRuntime
@@ -72,7 +75,15 @@ class TerminalWriteTool(HandlerBase):
                 )
                 opened = False
             else:
-                runtime, opened = self._idle_or_new(execution_context)
+                try:
+                    runtime, opened = self._idle_or_new(execution_context)
+                except _StoppedWhileStarting as stopped:
+                    # 停止不是失败：按停止原因说明，新开的终端留给用户。
+                    return tool_cancelled(
+                        self.name,
+                        reason=f"{stopped.cause.describe(StopPhase.NOT_STARTED)} "
+                        f"Terminal {stopped.terminal_id} stays open.",
+                    )
             result = runtime.prefill(
                 command,
                 run_id=execution_context.run_id,
@@ -132,7 +143,7 @@ class TerminalWriteTool(HandlerBase):
         )
         outcome = runtime.wait_for_prompt(
             Constant.Terminal.PREFILL_PROMPT_TIMEOUT_SECONDS,
-            lambda: should_stop_call(session_id, execution_context.tool_call_id),
+            lambda: call_stop_cause(session_id, execution_context.tool_call_id) is not None,
         )
         if outcome == "timeout":
             # 终端留给用户：启动脚本慢不等于终端不能用，关掉反而丢了用户可能正要用的 shell。
@@ -141,8 +152,9 @@ class TerminalWriteTool(HandlerBase):
                 "prompt in time"
             )
         if outcome == "cancelled":
-            raise TerminalPrefillRejectedError(
-                f"cancelled while terminal {runtime.terminal_session_id} was starting; nothing was filled"
+            raise _StoppedWhileStarting(
+                runtime.terminal_session_id,
+                cast(StopCause, call_stop_cause(session_id, execution_context.tool_call_id)),
             )
         return runtime, True
 
@@ -155,3 +167,12 @@ class TerminalWriteTool(HandlerBase):
             handler=self.execute,
             args_model=self.args_model,
         )
+
+
+class _StoppedWhileStarting(Exception):
+    """新开的终端还没到提示符时这次调用被停下：没填任何东西，终端留给用户。"""
+
+    def __init__(self, terminal_id: str, cause: StopCause) -> None:
+        super().__init__(terminal_id)
+        self.terminal_id = terminal_id
+        self.cause = cause

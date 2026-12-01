@@ -28,16 +28,11 @@ from app.core.tool.schemas import ToolCall, ToolExecutionContext, ToolObservatio
 from app.core.tool.schemas.request_tools import RequestTools
 from app.core.tool.tool_registry import ToolRegistry
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
+from app.core.workflow.cancel.stop_cause import StopCause, StopPhase
 from app.core.workflow.cancel.tool_call_cancellation_registry import tool_call_cancellation_registry
 from app.core.workflow.node_helper import emit
 from app.models.enums.error_kind import ErrorKind
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
-
-# 取消只在调用 handler 之前检查，所以检出时调用一定还没执行：如实说没跑过，模型恢复后才敢在需要时重做。
-_NOT_STARTED_REASON = (
-    "the user stopped the session before this tool call started, so it was not executed and "
-    "has no effects. Call it again later only if it is still needed."
-)
 
 
 class ToolExecutor:
@@ -77,7 +72,9 @@ class ToolExecutor:
             assert tool is not None  # 通过准入时两者恰有一个
             tool_name = tool.name
             invoke = lambda: tool.handler(**arguments, execution_context=execution_context)  # noqa: E731
-        if cancellation_registry.is_cancelled(execution_context.session_id):
+        # 取消只在调用 handler 之前检查，所以检出时调用一定还没执行：如实说没跑过、是谁停的。
+        stopped = cancellation_registry.reason(execution_context.session_id)
+        if stopped is not None:
             log.info(
                 "tool_execution_cancelled",
                 extra={
@@ -89,7 +86,9 @@ class ToolExecutor:
                 },
             )
             observation = tool_cancelled(
-                tool_name, tool_call_id=execution_context.tool_call_id, reason=_NOT_STARTED_REASON
+                tool_name,
+                tool_call_id=execution_context.tool_call_id,
+                reason=StopCause.of_session(stopped).describe(StopPhase.NOT_STARTED),
             )
             return self._budget.apply(observation, execution_context)
 

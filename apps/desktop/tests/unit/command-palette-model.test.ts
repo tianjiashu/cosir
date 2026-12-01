@@ -8,7 +8,7 @@ import {
 } from "@/components/command-palette/command-palette-model";
 import { SYSTEM_CONFIGURATION_TABS } from "@/components/configuration/configuration-tabs";
 import type { WorkspaceTreeSource } from "@/components/session-tree/workspace-tree-model";
-import type { WorkspaceSession } from "@/lib/api/workspaces";
+import type { WorkspaceSession } from "@/lib/api/sessions";
 
 function session(id: number, workspaceId: number, title: string, updatedAt: string): WorkspaceSession {
   return {

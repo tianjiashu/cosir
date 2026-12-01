@@ -12,12 +12,12 @@ import { persist } from "zustand/middleware";
 
 import type { TransportRunLaunch } from "@/lib/assistant/contract";
 import type { ModelCatalogModel } from "@/lib/model/catalog";
-import { REASONING_EFFORT_VALUES } from "@/lib/model/reasoning-effort";
+import { isReasoningEffort, settleReasoningEffort, type ReasoningEffort } from "@/lib/model/reasoning-effort";
 import { preferenceStorage } from "@/lib/storage/preference-storage";
 
 export type ModelSelection = {
   modelConfigId: string;
-  reasoningEffort: (typeof REASONING_EFFORT_VALUES)[number] | null;
+  reasoningEffort: ReasoningEffort | null;
 };
 
 /** 一个会话的选择范围：会话自己的偏好，以及它所在工作区的默认。 */
@@ -46,15 +46,13 @@ type ModelSelectionState = ModelSelections & {
   forgetWorkspace: (workspaceId: number) => void;
 };
 
-function isReasoningEffort(value: unknown): value is ModelSelection["reasoningEffort"] {
-  return value === null || REASONING_EFFORT_VALUES.includes(value as ModelSelection["reasoningEffort"] & string);
-}
-
 function parseSelection(value: unknown): ModelSelection | null {
   if (typeof value !== "object" || value === null) return null;
   const record = value as Record<string, unknown>;
-  if (typeof record.modelConfigId !== "string" || !record.modelConfigId || !isReasoningEffort(record.reasoningEffort)) return null;
-  return { modelConfigId: record.modelConfigId, reasoningEffort: record.reasoningEffort };
+  const { modelConfigId, reasoningEffort } = record;
+  if (typeof modelConfigId !== "string" || !modelConfigId) return null;
+  if (reasoningEffort !== null && !isReasoningEffort(reasoningEffort)) return null;
+  return { modelConfigId, reasoningEffort };
 }
 
 function parseSelections(raw: unknown): Record<number, ModelSelection> {
@@ -111,7 +109,7 @@ export function launchSelection(launch: TransportRunLaunch | null): ModelSelecti
 /**
  * 会话此刻用哪个模型：会话里显式选过的 → 最近一个 Run 用的 → 分叉继承的 → 工作区默认 → 目录里第一个。
  *
- * 每一项都须仍在模型目录里才算数（配置可能已被删除）；推理强度按模型能力收敛。选择器显示与发送
+ * 每一项都须仍在模型目录里才算数（配置可能已被删除）；推理强度按模型的档位收敛。选择器显示与发送
  * 都按这一条链，所以不需要把默认值写回偏好。目录为空时返回 null。
  */
 export function resolveModelSelection(
@@ -134,10 +132,10 @@ export function resolveModelSelection(
   return first ? selectionFor(first, null) : null;
 }
 
-/** 模型换了或支持情况变了时的推理强度：支持则沿用（缺省 high），不支持则为 null。 */
-export function selectionFor(model: ModelCatalogModel, reasoningEffort: ModelSelection["reasoningEffort"]): ModelSelection {
+/** 选中这个模型时的选择：推理强度按它的档位收敛（规则见 `settleReasoningEffort`）。 */
+export function selectionFor(model: ModelCatalogModel, reasoningEffort: ReasoningEffort | null): ModelSelection {
   return {
     modelConfigId: model.modelConfigId,
-    reasoningEffort: model.supportsReasoningEffort ? reasoningEffort ?? "high" : null,
+    reasoningEffort: settleReasoningEffort(model.effortLevels, reasoningEffort),
   };
 }

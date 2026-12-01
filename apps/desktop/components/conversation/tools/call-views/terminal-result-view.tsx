@@ -53,14 +53,13 @@ function endedLabel(data: Record<string, unknown>): string {
  * 「命令还活着」：转到后台后占位是 `pending`，但输出仍在追加，展开体要跟着它而不是工具状态。
  * `background` 是所有后台结果共用的事实（part 级），不读 `display_data`。
  */
-function commandLive({ artifact, workStatus, inherited }: CallViewContext): boolean {
-  return !inherited && callIsExecuting(artifact.backendStatus, artifact.background, workStatus);
+function commandLive({ artifact, workStatus }: CallViewContext): boolean {
+  return callIsExecuting(artifact.backendStatus, artifact.background, workStatus);
 }
 
 /** 这次命令此刻的状态文案：卡片底部状态条与阅读器共用，事实只读工具状态与后端的 `end`。 */
 function terminalStatusLabel(data: Record<string, unknown>, context: CallViewContext): string {
   const { artifact } = context;
-  if (context.inherited && (artifact.backendStatus === "pending" || artifact.backendStatus === "running")) return "继承时未结束";
   if (commandLive(context)) return context.sessionCancelling ? "正在停止…" : "运行中";
   if (context.workStatus === "settling") return "后台结果收尾中";
   if (artifact.backendStatus === "cancelled") return "已取消";

@@ -94,8 +94,3 @@ function collectParts(
   }
   return found;
 }
-
-/** 运行中的条目数（页头角标）。 */
-export function countRunning(entries: readonly BackgroundTaskEntry[]): number {
-  return entries.reduce((count, entry) => count + (entry.status === "running" ? 1 : 0), 0);
-}

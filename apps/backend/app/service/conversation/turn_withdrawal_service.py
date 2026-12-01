@@ -6,10 +6,10 @@
 - 保留：更早发起的调用在这一回合才并入的结果（它们回答的是之前的调用）；
 - 重新投递：这一回合途中并入的 Session 级通知（排队投递、只投一次，见 ``NoticeKind``），只关于被撤回
   调用的除外；推导出的回合级与 Run 级通知不入队，撤回后由下一次驱动重新推导；
-- 撤销：这一回合发起、仍在进行的后台作业；这一回合派生的 Session（委派、Agent fork，按
+- 撤销：这一回合发起、仍在进行的后台作业；这一回合派生的 Session（委派，按
   ``SessionExtra.deriving_call_id`` 找）以 ``parent`` 原因收回；
-- 删除：队列里只给这些调用送达结局的消息（结论、决定、作废与重启通知，见 ``answered_calls``），以及
-  这一回合派生的 Session 已经交来、还没并入的汇报；
+- 删除：队列里只给这些调用送达结局的消息（结论、决定、作废与重启通知，见 ``answered_calls``）；这一回合
+  派生的 Session 已经交来、还没并入的汇报随收回截止一并作废（``SessionRecall.mark_cutoff``）；
 - 不处理：已经发生的外部事实——文件改动、终端会话、浏览器标签、派生 Session 已经做完的事、已发出的
   消息（见 AGENTS.md 待办）。
 
@@ -24,10 +24,7 @@ from sqlalchemy.orm import Session as DbSession
 
 from app.config.logging.logger import log
 from app.core.workflow.message_queue.message_bodies.notice import NoticeBody, NoticeKind
-from app.core.workflow.message_queue.session_message import (
-    AgentMessageBody,
-    SessionMessage,
-)
+from app.core.workflow.message_queue.session_message import SessionMessage
 from app.models.message_context.session_context import SessionContextRecord
 from app.models.session.session_command_errors import SessionCommandConflictError
 from app.service import depends as service_depends
@@ -79,8 +76,7 @@ class TurnWithdrawalService:
             removed = queue.withdraw_matching(
                 db,
                 session_id,
-                lambda message: self._answers_withdrawn_call(message, plan.calls)
-                or self._reports_from(message, recalled),
+                lambda message: self._answers_withdrawn_call(message, plan.calls),
             )
             # 撤回只在 Session 静止时接受，没有活动 Run 可唤醒：直接写外部队列、不经 actor，随下一次推进并入。
             for notice in plan.redeliver:
@@ -129,8 +125,7 @@ class TurnWithdrawalService:
         """以 ``parent`` 原因收回这一回合派生的 Session，返回它们的 id；只发起停止、不等待。
 
         收回在移出提交之前，经 ``SessionActor.request_recall`` 先记下收回截止：它们当前及更早的 Run 不再汇报，
-        汇报入队时在同一写事务里判定截止（``derived_report``）。截止提交之前已入队的汇报由调用方在随后的
-        写事务里按来源删掉；两笔写事务由 SQLite 写锁排定先后，迟到的汇报两头都漏不掉。
+        汇报入队时在同一写事务里判定截止（``reporting``），截止之前已入队的汇报在记截止的同一事务里作废。
         """
         from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
 
@@ -142,14 +137,6 @@ class TurnWithdrawalService:
         for session in derived:
             session_runtime_spaces.get_or_create(session.id).actor.request_recall()
         return frozenset(session.id for session in derived)
-
-    @staticmethod
-    def _reports_from(message: SessionMessage, session_ids: frozenset[int]) -> bool:
-        """队列里来自这些派生 Session 的汇报。"""
-        body = message.body
-        if not isinstance(body, AgentMessageBody) or body.source.report is None:
-            return False
-        return body.source.session_id in session_ids
 
     @staticmethod
     def _answers_withdrawn_call(message: SessionMessage, calls: frozenset[str]) -> bool:

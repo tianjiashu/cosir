@@ -10,41 +10,25 @@ snapshot 交给前端。attach 是跟随 Session 的长订阅，首帧即完整 
 import asyncio
 from collections.abc import Awaitable, Iterator
 from contextlib import contextmanager
-from typing import NoReturn
 
 from fastapi import Depends, HTTPException, Query
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict
 
+from app.api.error_response import api_error
 from app.app import app
 from app.assistant_transport.request import (
     DecisionRequest,
     ProposalHereRequest,
     SendMessageRequest,
+    TerminalModeRequest,
 )
 from app.assistant_transport.service.assistant_transport_service import AssistantTransportService
 from app.assistant_transport.state.snapshot_window import HistoryPage
 from app.config.logging.logger import log
 from app.models.errors.input_errors import UserInputRejectedError
 from app.models.session.session_command_errors import SessionCommandConflictError
-from app.models.terminal_permissions import TerminalPermissionMode
 from app.service.attachment.image_normalizer import ImageNormalizationError
 from app.service.depends import get_assistant_transport_service
-
-
-def _raise_transport_error(
-    status_code: int,
-    code: str,
-    message: str,
-    *,
-    retryable: bool,
-) -> NoReturn:
-    """抛出统一的 Assistant Transport HTTP 错误；``message`` 是面向用户的安全提示。"""
-
-    raise HTTPException(
-        status_code=status_code,
-        detail={"error": {"code": code, "message": message, "retryable": retryable}},
-    )
 
 
 @contextmanager
@@ -69,14 +53,14 @@ async def _accept(
         with _session_addressed():
             await call
     except SessionCommandConflictError as exc:
-        _raise_transport_error(409, exc.code, str(exc), retryable=exc.retryable)
+        raise api_error(409, exc.code, str(exc), retryable=exc.retryable) from exc
     except ImageNormalizationError as exc:
-        _raise_transport_error(
+        raise api_error(
             503 if exc.code == "ATTACHMENT_STORAGE_UNAVAILABLE" else 400,
             exc.code,
             exc.message,
             retryable=exc.code in {"IMAGE_CONVERSION_FAILED", "ATTACHMENT_STORAGE_UNAVAILABLE"},
-        )
+        ) from exc
     except UserInputRejectedError as exc:
         # 输入问题要用户自己改：400 + 具体原因，不要复用「状态冲突、刷新重试」那种误导文案。
         # ``str(exc)`` 是只进日志的诊断细节（胶囊路径、缺失资源），线上只回 ``message``。
@@ -92,7 +76,7 @@ async def _accept(
                 },
             },
         )
-        _raise_transport_error(400, exc.code, exc.message, retryable=False)
+        raise api_error(400, exc.code, exc.message, retryable=False) from exc
     except ValueError as exc:
         log.warning(
             "session_command_rejected",
@@ -101,12 +85,9 @@ async def _accept(
                 "data": {"session_id": session_id, "operation": operation, "error": str(exc)},
             },
         )
-        _raise_transport_error(
-            409,
-            "SESSION_STATE_CONFLICT",
-            "当前会话状态不允许执行该操作，请刷新后重试",
-            retryable=True,
-        )
+        raise api_error(
+            409, "SESSION_STATE_CONFLICT", "当前会话状态不允许执行该操作，请刷新后重试", retryable=True
+        ) from exc
     log.info(
         "session_command_accepted",
         extra={
@@ -264,10 +245,8 @@ async def assistant_history_page(
     try:
         with _session_addressed():
             return service.get_history_page(session_id, end)
-    except ValueError:
-        _raise_transport_error(
-            409, "HISTORY_STALE", "对话已更新，请重新加载更早的消息", retryable=False
-        )
+    except ValueError as exc:
+        raise api_error(409, "HISTORY_STALE", "对话已更新，请重新加载更早的消息", retryable=False) from exc
 
 
 @app.post("/sessions/{session_id}/cancel")
@@ -323,11 +302,6 @@ async def cancel_tool_call(
         "cancel_tool_call",
         asyncio.to_thread(service.cancel_tool_call, session_id, tool_call_id),
     )
-
-
-class TerminalModeRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    mode: TerminalPermissionMode
 
 
 @app.post("/sessions/{session_id}/terminal-permission")

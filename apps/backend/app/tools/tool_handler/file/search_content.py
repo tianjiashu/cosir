@@ -16,6 +16,7 @@ from app.core.tool.schemas import (
 )
 from app.core.tool.schemas.tool_grouping import TOOL_GROUP_SEARCH
 from app.core.tool.tool_base import HandlerBase
+from app.core.workflow.cancel.stop_cause import StopPhase
 from app.tools.display.filesystem_display import (
     build_content_search_display_data,
 )
@@ -91,11 +92,8 @@ class SearchContentTool(HandlerBase):
                 "Narrow the path or file_glob and call search_content again.",
                 status_hint="搜索超时",
             )
-        except SearchCancelled:
-            return tool_cancelled(
-                self.name,
-                reason="user cancelled search",
-            )
+        except SearchCancelled as stopped:
+            return tool_cancelled(self.name, reason=stopped.cause.describe(StopPhase.CUT_SHORT))
         except InvalidSearchPattern as exc:
             return tool_error(
                 self.name,

@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { BotIcon, ChevronDownIcon, ChevronRightIcon, FolderIcon, GitForkIcon, PinIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, FolderIcon, GitForkIcon, PinIcon } from "lucide-react";
 import type { NodeApi, NodeRendererProps, RowRendererProps } from "react-arborist";
 
 import "@/components/layout/sidebar/sidebar-interaction.css";
@@ -215,12 +215,10 @@ function WorkspaceSessionRow({ node, style, item, actions }: Pick<NodeRendererPr
   // 行尾写明的：要你动手的两类、进行中与失败；未读只用圆点和加粗，行尾留时间。
   const tail = attention && status && attention !== "unread" ? attentionPresentation(attention, status) : null;
   const nested = node.level > ROOT_SESSION_LEVEL;
-  // 嵌套行的 Fork 身份由层级表达；源会话已不在列表中、被提为顶层的 Fork 仍保留图标。Agent 用
-  // `fork_session` 分出的对话无论在哪一层都标 Bot：它不是用户自己开的分支。
-  const agentFork = session.session_type === "agent_fork";
+  // 嵌套行的 Fork 身份由层级表达；源会话已不在列表中、被提为顶层的 Fork 仍保留图标。
   const showForkIcon = session.session_type === "user_fork" && !nested;
   // 提醒是图标（在等你、进行中）时独占标记位，身份图标让位；是圆点（失败、未读）时压在身份图标角上。
-  const showMarkerIcon = (showForkIcon || agentFork) && !(attention && attentionIsIcon(attention));
+  const showMarkerIcon = showForkIcon && !(attention && attentionIsIcon(attention));
   // 覆盖 react-arborist 按层级等距算出的 paddingLeft，只收紧 Fork 层。
   const paddingLeft = ROOT_SESSION_INDENT + (node.level - ROOT_SESSION_LEVEL) * FORK_INDENT;
   return (
@@ -230,8 +228,7 @@ function WorkspaceSessionRow({ node, style, item, actions }: Pick<NodeRendererPr
         <span key={index} className="workspace-tree-guide" data-guide={guide} style={{ left: ROOT_SESSION_INDENT + index * FORK_INDENT + SESSION_MARKER_WIDTH + SESSION_MARKER_GAP - 4 }} aria-hidden="true" />
       ))}
       <span className="workspace-tree-session-marker" style={{ flexBasis: SESSION_MARKER_WIDTH }} data-nested={nested || undefined}>
-        {showMarkerIcon && showForkIcon && <GitForkIcon className="size-3.5 text-muted-foreground" aria-label="Fork 会话" />}
-        {showMarkerIcon && agentFork && <BotIcon className="size-3.5 text-muted-foreground" aria-label="Agent 分出的对话" />}
+        {showMarkerIcon && <GitForkIcon className="size-3.5 text-muted-foreground" aria-label="Fork 会话" />}
         <SessionStatusMarker sessionId={session.session_id} viewing={viewing} dotClassName={showMarkerIcon ? "absolute -top-0.5 right-0 size-1.5" : undefined} />
       </span>
       <span className="flex min-w-0 flex-1 items-center gap-1">
@@ -244,7 +241,7 @@ function WorkspaceSessionRow({ node, style, item, actions }: Pick<NodeRendererPr
             tabIndex={-1}
             className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground"
             aria-expanded={node.isOpen}
-            aria-label={`${node.isOpen ? "收起" : "展开"} ${session.full_title} 的 Fork`}
+            aria-label={`${node.isOpen ? "收起" : "展开"} ${session.full_title} 的子会话`}
             onClick={(event) => { event.stopPropagation(); node.toggle(); }}
           >
             {node.isOpen ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}

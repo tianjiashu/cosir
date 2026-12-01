@@ -8,22 +8,21 @@
 
 import asyncio
 from collections.abc import Callable
-from typing import TypeVar, cast
+from typing import TypeVar
 
 from sqlalchemy.orm.session import Session as DbSession
 
 from app.config.logging.logger import log
+from app.core.orchestration.outstanding_work import OutstandingWork
 from app.core.workflow.message_queue.message_bodies import ADVANCING_KINDS
 from app.core.workflow.message_queue.session_message import SessionMessage
-from app.models.errors.deletion_errors import DeletionBusyError
+from app.models.errors.deletion_errors import DeletionBusyError, SessionNotDeletableError
 from app.models.run.run_record import RunRecord
-from app.models.run.run_status import ACTIVE_RUN_STATUSES, RunStatus
+from app.models.run.run_status import RunStatus
 from app.models.session.session_command_errors import SessionCommandConflictError
 from app.models.session.session_extra import SessionExtra, SessionFork
 from app.models.session.session_fork_errors import SessionForkConflictError
 from app.models.session.session_kind import (
-    AGENT_DERIVED_SESSION_TYPES,
-    FORK_SESSION_TYPES,
     USER_FACING_SESSION_TYPES,
     SessionType,
 )
@@ -42,6 +41,8 @@ from app.tools.terminal_runtime.permissions.policy import (
 )
 
 _T = TypeVar("_T")
+
+
 
 
 class SessionService:
@@ -76,7 +77,7 @@ class SessionService:
         title: str,
         *,
         session_type: SessionType = SessionType.USER,
-        parent_session_id: int | None = None,
+        deriver_session_id: int | None = None,
         db: DbSession | None = None,
         extra: SessionExtra | None = None,
         tool_surface: SessionToolSurface | None = None,
@@ -90,9 +91,9 @@ class SessionService:
         固化。传入 ``None`` 持久化为空工具面，即该 Session 运行期没有可调用工具。
 
         参数:
-            parent_session_id: 委派子 Session 的父 Session 标识。
+            deriver_session_id: 委派子 Session 的父 Session 标识。
             db: 传入时加入调用方事务。
-            derivation_depth: 派生深度（见 ``core.tool.multi_agent.derivation.child_depth``）。
+            derivation_depth: 派生深度（见 ``core.orchestration.derivation.Derivation.child_depth``）。
             terminal_permission_mode: 会话的终端权限；``None`` 取本机默认（见
                 ``default_terminal_permission_mode``）。委派子 Agent 由派生方传入它当时的有效权限。
         """
@@ -102,7 +103,7 @@ class SessionService:
             workspace_id=workspace_id,
             title=title,
             session_type=session_type,
-            parent_session_id=parent_session_id,
+            deriver_session_id=deriver_session_id,
             extra=extra,
             tool_surface=frozen,
             db=db,
@@ -142,52 +143,30 @@ class SessionService:
         return {*pending, *suspended}
 
     def list_derived_sessions(self, session_id: int) -> list[SessionRecord]:
-        """返回该 Session 直接派生的 Session：委派的子 Agent 与 Agent fork（``deriver_id()`` 指向它的）。
-
-        fork 不挂所有权子树，发起方记在 ``extra.fork``，所以按工作区读出 Agent fork 再过滤。
+        """返回该 Session 直接派生的 Session：委派的子 Agent（挂在它的派生子树下）。
 
         异常:
             KeyError: Session 不存在。
         """
-        session = self._session.get(session_id)
-        forks = [
-            fork
-            for fork in self._session.list_by_workspace_and_type(
-                session.workspace_id, SessionType.AGENT_FORK
-            )
-            if fork.deriver_id() == session_id
-        ]
-        return [*self._session.list_by_parent_session(session_id), *forks]
+        self._session.get(session_id)
+        return self._session.list_by_deriver(session_id)
 
     def list_derivation_tree(self, session_id: int) -> list[SessionRecord]:
         """返回该 Session 派生树里的全部 Session（不含自己），先序：每个 Session 紧跟在它的派生方之后，
-        同一派生方的按 id（创建先后）。
-
-        派生关系只朝上（``deriver_id()``），树不会成环；层数受派生深度上限约束，逐层查询的代价可以接受。
+        同一派生方的按 id（创建先后）。派生关系只朝上（``deriver_session_id``），树不会成环。
 
         异常:
             KeyError: Session 不存在。
         """
-        tree: list[SessionRecord] = []
-        for derived in sorted(self.list_derived_sessions(session_id), key=lambda s: s.id):
-            tree.append(derived)
-            tree.extend(self.list_derivation_tree(derived.id))
-        return tree
+        self._session.get(session_id)
+        return self._session.list_derivation_tree(session_id)
 
     def derives_from(self, session: SessionRecord, ancestor_id: int) -> bool:
         """``session`` 是否在 ``ancestor_id`` 的派生树里：沿派生方一路往上，能走到它。
 
-        Agent fork 的来源可能已被删除（fork 不随源删除），链在那里断开：断开处之上不再算祖先。
+        派生方随派生子树一起删除；``session`` 是删除前读到的旧记录时链在被删处断开，之上不再算祖先。
         """
-        deriver_id = session.deriver_id()
-        while deriver_id is not None:
-            if deriver_id == ancestor_id:
-                return True
-            try:
-                deriver_id = self._session.get(deriver_id).deriver_id()
-            except KeyError:
-                return False
-        return False
+        return any(deriver.id == ancestor_id for deriver in self._session.list_deriver_chain(session))
 
     def require_current_run(self, session_id: int) -> RunRecord | None:
         """返回存在的会话的当前 Run（Session 的 ``current_run_id`` 指针）；会话尚无 Run 时返回 ``None``。
@@ -254,31 +233,6 @@ class SessionService:
         if self._session.set_result_unread(run.session_id, True):
             service_depends.get_session_feed().publish_status(run.session_id)
 
-    def mark_recalled(self, session_id: int) -> None:
-        """派生方收回这个 Session：它与它整棵派生子树此刻的当前 Run 及更早的，都不再汇报
-        （见 ``SessionExtra.recalled_through_run_id``）。
-
-        两处写各挡一个窗口，缺一不可：发起时写整棵子树，挡住收回逐层传下去之前下级落定的汇报（否则中间层据此
-        开出截止之后的 Run 又向上汇报）；收回传到每一层时再写一次，补上发起之后才派生出的下级。
-
-        异常:
-            KeyError: Session 不存在。
-            ValueError: Session 不是 Agent 派生的，没有派生方能收回它。
-        """
-        root = self._session.get(session_id)
-        if root.session_type not in AGENT_DERIVED_SESSION_TYPES:
-            raise ValueError(f"{root.session_type} session {session_id} has no deriver to recall it")
-        subtree: list[int] = []
-        pending = [session_id]
-        while pending:
-            current = pending.pop()
-            subtree.append(current)
-            try:
-                pending.extend(derived.id for derived in self.list_derived_sessions(current))
-            except KeyError:
-                continue  # 下级与收回并发被删：没有可挡的汇报
-        self._session.mark_recalled(subtree)
-
     def mark_result_read(self, session_id: int) -> None:
         """用户看过了这个会话的结果（前端在会话页可见、窗口有焦点时发），变了才推送状态。
 
@@ -342,7 +296,7 @@ class SessionService:
             depth=0,
         )
 
-    def fork_for_agent(
+    def delegate_with_context(
         self,
         source_session_id: int,
         *,
@@ -350,20 +304,26 @@ class SessionService:
         tool_call_id: str,
         title: str,
         derivation_depth: int,
+        terminal_permission_mode: TerminalPermissionMode,
         narrowed_root: str | None = None,
     ) -> SessionRecord:
-        """切在调用所在回合的开头：继承到上一条回复，当前回合交给新的任务说明。
+        """带上下文的委派：复制到这次调用为止（``ForkSource.cut_before_call``），建出挂在来源派生子树下的只读
+        委派会话。
 
-        ``narrowed_root`` 是调用方已按来源校验过的可写根；``None`` 即继承来源的。
+        身份（系统提示词、工具面、发起配置）随上下文复制，接上来源的提示词缓存；它不是用户能操作的
+        对话，需要用户界面的工具由运行期准入拒绝（``session_tool_scope.banned_tools``）。
+        ``terminal_permission_mode`` 是发起方此刻的有效权限，与不带上下文的委派一致。
         """
         return self._fork(
             source_session_id,
             lambda source: source.cut_before_call(run_id, tool_call_id),
             title=title,
-            session_type=SessionType.AGENT_FORK,
+            session_type=SessionType.DELEGATED,
             depth=derivation_depth,
             deriving_call_id=tool_call_id,
             narrowed_root=narrowed_root,
+            deriver_session_id=source_session_id,
+            terminal_permission_mode=terminal_permission_mode,
         )
 
     def _fork(
@@ -376,15 +336,15 @@ class SessionService:
         depth: int,
         deriving_call_id: str | None = None,
         narrowed_root: str | None = None,
+        deriver_session_id: int | None = None,
+        terminal_permission_mode: TerminalPermissionMode | None = None,
     ) -> SessionRecord:
-        """两种分叉共用的编排：工作区闸门内一个写事务里定切点、建目标 Session、复制切点之前的历史。
+        """复制上下文建会话：工作区闸门内一个写事务里完成 :meth:`copy_into`，提交后推送目录失效。
 
-        ``cut`` 在来源上取切点与初始配置，两种分叉只在这里不同。切点在写事务内算：点击到提交之间
-        并入的新输入不会切错位置。``title`` 为 ``None`` 时按来源标题编号。提交后推送目录失效：
-        Agent 分叉在父 Run 运行中建出，侧栏只能经推送得知。
+        Agent 发起的复制在父 Run 运行中建出，侧栏只能经推送得知（委派不进侧栏，推送那一侧自己过滤）。
 
         异常:
-            SessionForkConflictError: 来源不能分叉，或工作区有其他结构性操作（``WORKSPACE_BUSY``）。
+            SessionForkConflictError: 来源不能复制成这类会话，或工作区有其他结构性操作（``WORKSPACE_BUSY``）。
             ``cut`` 抛出的异常原样上浮。
         """
         source = self._session.get(source_session_id)
@@ -393,60 +353,103 @@ class SessionService:
                 workspace_operations.operation(source.workspace_id, timeout=10),
                 begin_immediate(self._db_factory) as db,
             ):
-                source = self._session.ensure_session(db, source_session_id)
-                _require_forkable(source)
-                queue = service_depends.get_session_message_queue()
-                fork_source = ForkSource(
-                    session=source,
-                    rows=self._session_context_crud.get(
-                        source_session_id, include_in_context=False, db=db
-                    ),
-                    runs=self._turn.list_by_session_in_db(db, source.id),
-                    answered_in_queue=frozenset(
-                        call
-                        for message in queue.pending_nowait(source.id)
-                        for call in message.body.answered_calls()
-                    ),
-                )
-                fork_cut = cut(fork_source)
-                target = self._session.create(
-                    workspace_id=source.workspace_id,
-                    title=title
-                    or self._session.next_fork_title(source.workspace_id, source.title, db),
+                target = self.copy_into(
+                    db,
+                    source_session_id,
+                    cut,
+                    title=title,
                     session_type=session_type,
-                    extra=SessionExtra(
-                        fork=SessionFork(
-                            source_session_id=source.id,
-                            source_title=source.title,
-                            tree_parent_session_id=source.id,
-                            initial_launch=fork_cut.launch,
-                        ),
-                        deriving_call_id=deriving_call_id,
-                        # 可写根随上下文一起继承：上下文里写明了范围，事实要与它一致。
-                        writable_root=narrowed_root or source.extra.writable_root,
-                    ),
-                    # 工具列表是请求前缀的一部分，改了就接不上源的缓存；派生限制由运行期准入执行。
-                    tool_surface=source.tool_surface.model_copy(deep=True),
-                    db=db,
-                    derivation_depth=depth,
-                    # 分支是独立会话：取来源此刻的权限，之后各自切换（分叉不是所有权）。来源都是面向用户的
-                    # 会话、没有所有权祖先，它自己的权限就是有效权限。
-                    terminal_permission_mode=source.terminal_permission_mode,
+                    depth=depth,
+                    extra=SessionExtra(deriving_call_id=deriving_call_id),
+                    narrowed_root=narrowed_root,
+                    deriver_session_id=deriver_session_id,
+                    terminal_permission_mode=terminal_permission_mode,
                 )
-                count = fork_source.copy_before(fork_cut, target, self._session_context_crud, db)
-                identity = fork_source.identity_notice(target)
-                if identity is not None:
-                    # 身份声明与分支同一事务写入；通知不推进 Session，随分支第一次驱动并入（Agent
-                    # 分叉的任务说明随后入队时拉起 actor）。
-                    queue.put(target.id, SessionMessage.of(identity), db=db)
         except TimeoutError as exc:
             raise SessionForkConflictError(
                 "WORKSPACE_BUSY", "workspace has an active structural operation"
             ) from exc
+        service_depends.get_session_feed().publish_catalog(target.workspace_id, target.session_type)
+        return target
+
+    def copy_into(
+        self,
+        db: DbSession,
+        source_session_id: int,
+        cut: Callable[[ForkSource], ForkCut],
+        *,
+        title: str | None,
+        session_type: SessionType,
+        depth: int,
+        extra: SessionExtra,
+        narrowed_root: str | None = None,
+        deriver_session_id: int | None = None,
+        terminal_permission_mode: TerminalPermissionMode | None = None,
+    ) -> SessionRecord:
+        """在调用方的写事务里（调用方持工作区闸门）定切点、建目标 Session、复制切点之前的历史、写身份声明。
+
+        分叉、带上下文的委派与按提议开出（``SessionProposalService``）共用，入口规则因此三者同一条：切点之前交出去的
+        工作必须都已了结（``ForkSource.require_settled``，被挡时 ``FORK_TURN_UNSETTLED``）。
+
+        ``cut`` 在来源上取切点与初始配置。切点在写事务内算：点击到提交之间并入的新输入不会切错位置。
+        ``title`` 为 ``None`` 时按来源标题编号。``extra`` 带调用方的创建事实（派生调用、提议来源），复制来源与
+        可写根在这里补上。``deriver_session_id`` 只有委派传（挂进派生子树，删除随父）；分叉不是派生。
+        ``terminal_permission_mode`` 为 ``None`` 时取来源此刻的权限。
+        """
+        source = self._session.ensure_session(db, source_session_id)
+        _require_forkable(source, session_type)
+        queue = service_depends.get_session_message_queue()
+        derived = tuple(self._session.list_by_deriver(source.id, db))
+        fork_source = ForkSource(
+            session=source,
+            rows=self._session_context_crud.get(source_session_id, include_in_context=False, db=db),
+            runs=self._turn.list_by_session_in_db(db, source.id),
+            answered_in_queue=frozenset(
+                call
+                for message in queue.pending_nowait(source.id)
+                for call in message.body.answered_calls()
+            ),
+            derived=derived,
+            # 「没了结」只认 OutstandingWork 的口径；在写事务里读（工作区闸门已持有），点击到提交之间子会话
+            # 再被唤醒属于低概率竞争，不另设防。
+            open_derived=frozenset(c.id for c in derived if OutstandingWork.session_open(c.id)),
+        )
+        fork_cut = cut(fork_source)
+        fork_source.require_settled(fork_cut)
+        target = self._session.create(
+            workspace_id=source.workspace_id,
+            title=title or self._session.next_fork_title(source.workspace_id, source.title, db),
+            session_type=session_type,
+            deriver_session_id=deriver_session_id,
+            extra=extra.model_copy(
+                update={
+                    "fork": SessionFork(
+                        source_session_id=source.id,
+                        source_title=source.title,
+                        initial_launch=fork_cut.launch,
+                    ),
+                    # 侧栏树关系只给侧栏会话；委派在派生子树里，不进侧栏。
+                    "sidebar_parent_session_id": source.id
+                    if session_type in USER_FACING_SESSION_TYPES
+                    else None,
+                    # 可写根随上下文一起继承：上下文里写明了范围，事实要与它一致。
+                    "writable_root": narrowed_root or source.extra.writable_root,
+                }
+            ),
+            # 工具列表是请求前缀的一部分，改了就接不上源的缓存；限制由运行期准入执行。
+            tool_surface=source.tool_surface.model_copy(deep=True),
+            db=db,
+            derivation_depth=depth,
+            # 分支是独立会话：缺省取来源此刻的权限，之后各自切换（分叉不是派生）。
+            terminal_permission_mode=terminal_permission_mode or source.terminal_permission_mode,
+        )
+        count = fork_source.copy_before(fork_cut, target, self._session_context_crud, db)
+        # 身份声明与分支同一事务写入；通知不推进 Session，随分支第一次驱动并入（任务说明随后入队时拉起 actor）。
+        queue.put(target.id, SessionMessage.of(fork_source.identity_notice(target, fork_cut)), db=db)
         log.info(
             "session_fork_copied",
             extra={
-                "msg": "copied context before the turn boundary",
+                "msg": "copied context before the cut",
                 "data": {
                     "source_session_id": source.id,
                     "target_session_id": target.id,
@@ -456,14 +459,13 @@ class SessionService:
                 },
             },
         )
-        service_depends.get_session_feed().publish_catalog(target.workspace_id, target.session_type)
         return target
 
     def list_sessions_for_workspace(self, workspace_id: int) -> list[SessionRecord]:
         """列出某工作区下的用户会话（排除委派子会话）。
 
         委派子会话（``session_type='delegated'``）不进侧边栏对话列表，故本方法仅返回
-        ``user``、``user_fork`` 或 ``agent_fork`` 的会话，按更新时间倒序。
+        ``user`` 或 ``user_fork`` 的会话，按更新时间倒序。
 
         参数:
             workspace_id: 工作区标识。
@@ -480,60 +482,42 @@ class SessionService:
         return self._session.list_by_workspace(workspace_id)
 
     async def delete_session_tree(
-        self, session_id: int, *, with_forks: bool = False
+        self, session_id: int, *, with_children: bool = False
     ) -> frozenset[int]:
         """删除 Session 的用户用例：删除 = 停止 + 删除记录，停止在任何锁之外；返回实际删除的 Session id。
 
-        经 :meth:`stop_then_delete` 先停下所有权子树（沿 ``parent_session_id`` 的委派子 Agent），再由
+        经 :meth:`stop_then_delete` 先停下派生子树（沿 ``deriver_session_id`` 的委派子 Agent），再由
         :meth:`delete_session` 在一个事务里删除记录。
-        fork 不在所有权子树里，默认不随源 Session 删除、只改挂（见 :meth:`delete_session_tree_in_session`）；
-        ``with_forks`` 为真时把全部 fork 后代（含 fork 的 fork）当作额外的根一并停止和删除。fork 后代
-        只在开头收集一次，删除的就是停下的这批：停止之后才 fork 出来的照常改挂，不会删掉没停下的 Session。
+        侧栏树上的子会话（分叉、提议开出的）不在派生子树里，默认不随它删除、只改挂（见
+        :meth:`delete_session_tree_in_db`）；``with_children`` 为真时把它们的全部后代当作额外的根一并停止和删除。
+        后代只在开头收集一次，删除的就是停下的这批：停止之后才挂上来的照常改挂，不会删掉没停下的 Session。
 
-        删除提交后，仍在活动的派生 Session 的派生方（没有一起被删的）各得一条停止通知（见
-        ``derived_report.report_deleted``）：派生方可能正挂起等它，没有通知就一直挂着。活动与否在
-        每轮停止之前读，停下之后就都不活动了。
+        只删面向用户的会话：委派子 Agent 归派生方所有（删除随父），单独删掉会让派生方的看板与时间线
+        指向一个不存在的会话。所以被删的委派子 Agent 的派生方总在同一批里，不需要通知谁。
 
         异常:
             KeyError: Session 不存在。
+            SessionNotDeletableError: 目标是委派子 Agent。
             DeletionBusyError: workspace 正被其他结构性操作占用。
         """
-        from app.core.tool.multi_agent import derived_report
-
-        fork_ids = (
-            await asyncio.to_thread(self.collect_fork_descendant_ids, session_id)
-            if with_forks
+        target = await asyncio.to_thread(self.get_session, session_id)
+        if target.session_type not in USER_FACING_SESSION_TYPES:
+            raise SessionNotDeletableError(session_id)
+        child_ids = (
+            await asyncio.to_thread(self.collect_sidebar_descendant_ids, session_id)
+            if with_children
             else frozenset()
         )
-        active_derived: dict[int, SessionRecord] = {}
 
         def collect() -> set[int]:
             session_ids: set[int] = set()
-            for root_id in (session_id, *fork_ids):
+            for root_id in (session_id, *child_ids):
                 session_ids |= self.collect_session_tree_ids(root_id)
-            for session in self._active_derived(session_ids - active_derived.keys()):
-                active_derived[session.id] = session
             return session_ids
 
-        deleted = await self.stop_then_delete(
-            collect, lambda: self.delete_session(session_id, fork_ids)
+        return await self.stop_then_delete(
+            collect, lambda: self.delete_session(session_id, child_ids)
         )
-        await asyncio.to_thread(derived_report.report_deleted, active_derived.values(), deleted)
-        return deleted
-
-    def _active_derived(self, session_ids: set[int]) -> list[SessionRecord]:
-        """其中有派生方、最新 Run 仍在活动（运行中或挂起）的 Session。"""
-        found: list[SessionRecord] = []
-        for session_id in session_ids:
-            session = self.get_session(session_id)
-            current = self.require_current_run(session_id)
-            if (
-                session.deriver_id() is not None
-                and current is not None
-                and current.status in ACTIVE_RUN_STATUSES
-            ):
-                found.append(session)
-        return found
 
     async def stop_then_delete(
         self, collect: Callable[[], set[int]], delete: Callable[[], _T]
@@ -563,19 +547,19 @@ class SessionService:
         """``session_ids`` 中仍存在的 Session；id 自增不复用、删除不可逆，「已不存在」一经成立就不会变。"""
         return self._session.list_existing_ids(session_ids)
 
-    def collect_fork_descendant_ids(self, session_id: int) -> frozenset[int]:
-        """返回从 ``session_id`` fork 出的全部后代（fork 的 fork 也算），不含自身。
+    def collect_sidebar_descendant_ids(self, session_id: int) -> frozenset[int]:
+        """返回侧栏树上挂在 ``session_id`` 下的全部后代（分叉、提议开出的，及它们再挂的），不含自身。
 
-        fork 树关系记在 ``extra.fork.tree_parent_session_id``（不是 ``parent_session_id``），所以按工作区读出全部
-        fork 的来源再从根向下展开。来源关系异常成环时，已访问的不重复展开。
+        树关系记在 ``extra.sidebar_parent_session_id``（不是 ``deriver_session_id``），所以按工作区读出全部挂靠关系再
+        从根向下展开。关系异常成环时，已访问的不重复展开。
 
         异常:
             KeyError: Session 不存在。
         """
         workspace_id = self._session.get(session_id).workspace_id
         children: dict[int, list[int]] = {}
-        for fork_id, source_id in self._session.list_fork_sources(workspace_id).items():
-            children.setdefault(source_id, []).append(fork_id)
+        for child_id, parent_id in self._session.list_sidebar_parents(workspace_id).items():
+            children.setdefault(parent_id, []).append(child_id)
         found: set[int] = set()
         pending = [session_id]
         while pending:
@@ -586,7 +570,7 @@ class SessionService:
         return frozenset(found)
 
     def delete_session(
-        self, session_id: int, fork_ids: frozenset[int] = frozenset()
+        self, session_id: int, child_ids: frozenset[int] = frozenset()
     ) -> frozenset[int]:
         """原子删除会话树并级联清理其下全部子产物；调用方须已停下这棵树的 actor。
 
@@ -600,10 +584,10 @@ class SessionService:
 
         参数:
             session_id: 待删除的会话标识。
-            fork_ids: 一并删除的 fork 后代（各自连同所有权子树），由 :meth:`delete_session_tree` 停下。
+            child_ids: 一并删除的侧栏树后代（各自连同派生子树），由 :meth:`delete_session_tree` 停下。
 
         返回:
-            实际删除的全部 Session id（含各棵所有权子树）。
+            实际删除的全部 Session id（含各棵派生子树）。
 
         异常:
             KeyError: 如果指定会话不存在。
@@ -618,7 +602,7 @@ class SessionService:
         session = self._session.get(session_id)
         try:
             with workspace_operations.operation(session.workspace_id, timeout=10):
-                deleted = self._delete_session_after_operations(session_id, fork_ids)
+                deleted = self._delete_session_after_operations(session_id, child_ids)
         except TimeoutError as exc:
             raise DeletionBusyError("session", session_id) from exc
         service_depends.get_session_feed().publish_catalog(
@@ -630,7 +614,7 @@ class SessionService:
                 "msg": "session deleted",
                 "data": {
                     "session_id": session_id,
-                    "fork_ids": sorted(fork_ids),
+                    "child_ids": sorted(child_ids),
                     "deleted_sessions": len(deleted),
                 },
             },
@@ -638,7 +622,7 @@ class SessionService:
         return deleted
 
     def _delete_session_after_operations(
-        self, session_id: int, fork_ids: frozenset[int] = frozenset()
+        self, session_id: int, child_ids: frozenset[int] = frozenset()
     ) -> frozenset[int]:
         """在已持有 workspace 闸门时提交会话树删除。"""
 
@@ -646,30 +630,46 @@ class SessionService:
             "session_delete_start",
             extra={
                 "msg": "session delete started",
-                "data": {"session_id": session_id, "fork_ids": sorted(fork_ids)},
+                "data": {"session_id": session_id, "child_ids": sorted(child_ids)},
             },
         )
         with begin_immediate(self._db_factory) as db:
-            deleted = self.delete_session_tree_in_db(session_id, db, fork_ids=fork_ids)
+            proposers = self._surviving_proposers(
+                frozenset(
+                    current_id
+                    for root_id in (session_id, *child_ids)
+                    for current_id in self._derivation_subtree_children_first(root_id, db=db)
+                ),
+                db,
+            )
+            deleted = self.delete_session_tree_in_db(session_id, db, child_ids=child_ids)
         self.finalize_deleted_session_spaces(deleted)
+        # 提议方卡片的「已开始」投影自被开出一方的 ``started_by``：开出的会话删掉了，卡片要回到「开始」。
+        for proposer_id in proposers:
+            self._state.refresh_started_sessions(proposer_id)
         return deleted
 
-    def effective_terminal_mode(self, session_id: int) -> TerminalPermissionMode:
-        """Agent 命令实际使用的终端权限：本会话与所有权祖先中最严的那个，每条命令启动时现读。
+    def _surviving_proposers(self, deleted: frozenset[int], db: DbSession) -> set[int]:
+        """将被删的会话里由提议开出的，它们的提议方（自己不在删除之列的）。须在删除之前、同一事务里读。"""
+        return {
+            start.session_id
+            for session_id in deleted
+            if (start := self._session.ensure_session(db, session_id).extra.started_by) is not None
+            and start.session_id not in deleted
+        }
 
-        降权因此立即对整棵所有权子树（委派的子 Agent）生效，不需要等它们静止；已启动的命令沿用启动时的
-        策略。分叉不在所有权树里，不受来源后来的切换影响。
+    def effective_terminal_mode(self, session_id: int) -> TerminalPermissionMode:
+        """Agent 命令实际使用的终端权限：本会话与派生方链上的祖先中最严的那个，每条命令启动时现读。
+
+        降权因此立即对整棵派生子树（委派的子 Agent）生效，不需要等它们静止；已启动的命令沿用启动时的
+        策略。分叉不在派生树里，不受来源后来的切换影响。
 
         异常:
             KeyError: 会话不存在。
         """
         session = self.get_session(session_id)
-        while True:
-            if session.terminal_permission_mode == "request_approval":
-                return "request_approval"
-            if session.parent_session_id is None:
-                return session.terminal_permission_mode
-            session = self.get_session(session.parent_session_id)
+        modes = {each.terminal_permission_mode for each in (session, *self._session.list_deriver_chain(session))}
+        return "request_approval" if "request_approval" in modes else "full_access"
 
     def set_terminal_permission_mode(self, session_id: int, mode: TerminalPermissionMode) -> None:
         """用户切换会话的终端权限：随时可切，下一条命令生效；快照随即投影新值。
@@ -694,69 +694,57 @@ class SessionService:
             },
         )
 
-    def ownership_root_id(self, session_id: int) -> int:
-        """沿 ``parent_session_id`` 向上到所有权树的根（委派子 Agent 的根是最初的面向用户的会话）。"""
+    def derivation_root_id(self, session_id: int) -> int:
+        """派生树的根（委派子 Agent 的根是最初的面向用户的会话）。"""
         session = self.get_session(session_id)
-        while session.parent_session_id is not None:
-            session = self.get_session(session.parent_session_id)
-        return session.id
+        chain = self._session.list_deriver_chain(session)
+        return chain[-1].id if chain else session.id
 
     def display_session_id(self, session_id: int) -> int:
-        """这个会话的东西显示在哪个会话页上：它自己，或沿所有权向上最近的面向用户的会话（子 Agent 没有界面）。
+        """这个会话的东西显示在哪个会话页上：它自己，或沿派生方链最近的面向用户的会话（子 Agent 没有界面）。
 
         异常:
             KeyError: 会话不存在。
             ValueError: 一路到根都没有面向用户的会话（数据损坏）。
         """
         session = self.get_session(session_id)
-        while session.session_type not in USER_FACING_SESSION_TYPES:
-            if session.parent_session_id is None:
-                raise ValueError(f"会话 {session_id} 没有可显示的用户会话")
-            session = self.get_session(session.parent_session_id)
-        return session.id
+        for each in (session, *self._session.list_deriver_chain(session)):
+            if each.session_type in USER_FACING_SESSION_TYPES:
+                return each.id
+        raise ValueError(f"会话 {session_id} 没有可显示的用户会话")
 
     def collect_session_tree_ids(self, root_session_id: int) -> set[int]:
-        """收集会话树（根会话及沿 ``parent_session_id`` 递归的全部子 Session）的 id 集合；
-        删除前先停止这些 Session 的执行。"""
+        """根会话与它整棵派生子树的 id；删除前先停止这些 Session 的执行。"""
 
-        with self._db_factory() as db:
-            return set(self._collect_session_tree_ids_postorder(root_session_id, db))
+        return {root_session_id, *(s.id for s in self._session.list_derivation_tree(root_session_id))}
 
-    def _collect_session_tree_ids_postorder(self, root_session_id: int, db: DbSession) -> list[int]:
-        """按「子会话先于父会话」的顺序返回会话树全部 id。
+    def _derivation_subtree_children_first(self, root_session_id: int, db: DbSession) -> list[int]:
+        """根会话与它的派生子树，子先于父（先序反过来）：``deriver_session_id`` 是即时检查的自引用外键，父行必须
+        晚于全部子行删除。"""
 
-        ``sessions.parent_session_id`` 是即时检查的自引用外键，父行必须晚于全部子行删除。广度优先
-        发现顺序里父会话总在子会话之前，反转即得所需顺序。
-        """
-
-        order = [root_session_id]
-        index = 0
-        while index < len(order):
-            order.extend(self._session.list_child_ids(order[index], db))
-            index += 1
-        return order[::-1]
+        return [*(s.id for s in reversed(self._session.list_derivation_tree(root_session_id, db))), root_session_id]
 
     def delete_session_tree_in_db(
-        self, root_session_id: int, db: DbSession, *, fork_ids: frozenset[int] = frozenset()
+        self, root_session_id: int, db: DbSession, *, child_ids: frozenset[int] = frozenset()
     ) -> frozenset[int]:
-        """按后序在同一事务删除所有权子树，返回提交后需卸载的 Session 集合。
+        """按后序在同一事务删除派生子树，返回提交后需卸载的 Session 集合。
 
-        所有权子树沿 ``parent_session_id``（委派子 Agent）级联删除：它们是被删 Agent 执行的
+        派生子树沿 ``deriver_session_id``（委派子 Agent）级联删除：它们是被删 Agent 执行的
         一部分，提升到上一级会把子 Agent 交给没有创建它的 Agent（``child_agent_*`` 按
-        ``parent_session_id`` 授权、重启收尾按它回投结论）。fork 是独立对话，来源在 ``extra.fork``，
-        不在子树里：``fork_ids`` 里的 fork 作为额外的根连同各自子树一起删，其余来源被删的 fork 改挂到
-        被删根的来源（根不是 fork 时成为根），侧栏的 fork 树因此只少一层。fork 之间没有外键，
-        各棵子树内部仍按后序删除即可。
+        ``deriver_session_id`` 授权、重启收尾按它回投结论）。侧栏树上的子会话（分叉、提议开出的）是独立对话，
+        挂靠关系在 ``extra.sidebar_parent_session_id``、不在派生子树里：``child_ids`` 里的作为额外的根连同各自子树
+        一起删，其余挂在被删会话下的改挂到被删根的上一级（根没有上一级时成为根），侧栏的树因此只少一层。
+        它们之间没有外键，各棵子树内部仍按后序删除即可。
         """
 
         session_ids_postorder = [
             current_id
-            for tree_root_id in (root_session_id, *sorted(fork_ids))
-            for current_id in self._collect_session_tree_ids_postorder(tree_root_id, db=db)
+            for tree_root_id in (root_session_id, *sorted(child_ids))
+            for current_id in self._derivation_subtree_children_first(tree_root_id, db=db)
         ]
         deleted = frozenset(session_ids_postorder)
         root = self._session.ensure_session(db, root_session_id)
-        self._session.reparent_forks(root.workspace_id, deleted, _fork_source(root, deleted), db)
+        self._session.reparent_sidebar_children(root.workspace_id, deleted, _tree_parent(root, deleted), db)
         for current_id in session_ids_postorder:
             self._delete_single_session_in_db(current_id, db)
         return deleted
@@ -781,8 +769,9 @@ class SessionService:
         remove_session_scratch(session_ids)
         for session_id in session_ids:
             from app.core.tool.terminal_approval.registry import terminal_approvals
+            from app.core.workflow.cancel.stop_cause import StopCause
 
-            terminal_approvals.cancel_originated(session_id, "deleted")
+            terminal_approvals.cancel_originated(session_id, StopCause.SESSION_DELETED)
             command_results.drop_session(session_id)
         self._unload_deleted_session_spaces(set(session_ids))
 
@@ -818,18 +807,20 @@ class SessionService:
         self._session.delete_by_ids([session_id], db)
 
 
-def _fork_source(session: SessionRecord, deleted: frozenset[int]) -> int | None:
-    """被删根的 fork 来源（来源也在删除集里时视为无）：它的 fork 改挂到这里。"""
-    if session.session_type not in FORK_SESSION_TYPES:
-        return None
-    source = cast(SessionFork, session.extra.fork).tree_parent_session_id
-    return source if source not in deleted else None
+def _tree_parent(session: SessionRecord, deleted: frozenset[int]) -> int | None:
+    """被删根在侧栏树上的上一级（上一级也在删除集里时视为无）：挂在它下面的会话改挂到这里。"""
+    parent = session.extra.sidebar_parent_session_id
+    return parent if parent not in deleted else None
 
 
-def _require_forkable(source: SessionRecord) -> None:
-    """只有侧栏会话能 fork：子 Agent 的工具面、系统提示词都是按只读 Session 定的，复制成
-    侧栏会话会得到身份与能力对不上的混合体（前端只读面本来就不给 fork 入口）。"""
-    if source.session_type not in USER_FACING_SESSION_TYPES:
+def _require_forkable(source: SessionRecord, target_type: SessionType) -> None:
+    """只读会话不能复制成侧栏会话：子 Agent 的工具面、系统提示词都是按只读 Session 定的，复制成
+    侧栏会话会得到身份与能力对不上的混合体（前端只读面本来就不给 fork 入口）。复制成只读会话（带上下文的
+    委派）不受限：能力只会收窄。"""
+    if (
+        target_type in USER_FACING_SESSION_TYPES
+        and source.session_type not in USER_FACING_SESSION_TYPES
+    ):
         raise SessionForkConflictError(
             "FORK_SOURCE_UNSUPPORTED",
             "only sidebar conversations can be forked",

@@ -1,21 +1,19 @@
-"""模型步骤：流式正文、思考、工具调用与用量归一，按完成原因选择下一步。"""
+"""模型步骤：消费模型的流帧（正文、思考、工具调用、用量），按结束原因选择下一步。"""
 
 import asyncio
 from contextlib import aclosing
 from typing import cast
 
-from openai.lib.streaming.chat import ParsedChatCompletionSnapshot
 from openai.types.chat import (
-    ChatCompletionAssistantMessageParam,
     ChatCompletionMessageFunctionToolCallParam,
     ChatCompletionMessageParam,
-    ParsedFunctionToolCall,
 )
 
 from app.config.configuration import get_tool_registry
 from app.config.logging.logger import log
-from app.core.llm_provider.message_codec import assistant_message
-from app.core.llm_provider.openai_model import usage_from_response
+from app.core.context.context_entry import ContextEntry
+from app.core.llm_provider.base.invalid_model_response import InvalidModelResponse
+from app.core.llm_provider.base.model_response import ModelResponse
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.react_route import ReactRoute
 from app.core.workflow.execution_state.tool_batch import ToolBatch
@@ -29,9 +27,25 @@ from app.core.workflow.node_helper.common import (
 from app.core.workflow.node_helper.model_stream_state_machine import (
     ModelStreamStateMachine,
 )
+from app.core.workflow.notices.finish_reminder import finish_reminder
+from app.core.workflow.run_failure import WorkflowRunFailure
+from app.models.enums.error_kind import ErrorKind
 from app.models.run.run_status import RunTransition
 from app.service import depends as service_depends
 from app.utils.message_content import content_to_text
+
+# 拿到了完整响应但不能用的两种结束原因 → Run 的失败 code。
+_UNUSABLE_STOPS: dict[str, ErrorKind] = {
+    "refusal": ErrorKind.MODEL_CONTENT_BLOCKED,
+    "context_full": ErrorKind.MODEL_CONTEXT_WINDOW_EXCEEDED,
+}
+
+
+def _calls(entry: ContextEntry) -> list[ChatCompletionMessageFunctionToolCallParam]:
+    """响应行里的工具调用（id 已冻结成 Session 内唯一）。"""
+    return cast(
+        list[ChatCompletionMessageFunctionToolCallParam], entry.message.get("tool_calls") or []
+    )
 
 
 async def _model_node(state: ReactExecutionState) -> dict[str, object]:
@@ -42,11 +56,13 @@ async def _model_node(state: ReactExecutionState) -> dict[str, object]:
     请求）；请求期间由流式读取边界检查。本节点检出的取消统一在 ``except RunStopped`` 里落定。
     流结束到响应提交（``include_in_context=True``）之间预览过的调用不在上下文里，RunDriver 的失败
     收尾看不到，这段内的失败由本节点收敛为 cancelled；提交之后的失败归 RunDriver 按上下文补结果。
-    调用 Run 独占的 SDK 模型，逐帧替换持久化响应，结束后纳入上下文；部分输出留作展示，
+    调用 Run 独占的模型，逐帧替换持久化响应，结束后纳入上下文；部分输出留作展示，
     不进入模型上下文或工具执行。工具调用只丢弃缺 id 或名字的残片，工具名与参数都交 tools 节点由准入
     门禁裁决（不认识的名字得到一条错误观察，模型据此改正，而不是静默丢掉后误判为最终回复）；无调用时，
-    有完成原因时落定 Run（后台工作属于 Session，不等它们：结论稍后到达时唤醒或开出新 Run）；缺少完成原因时，
-    输出仅供展示并重新请求模型。"""
+    有结束原因时落定 Run（后台工作属于 Session，不等它们：结论稍后到达时唤醒或开出新 Run；委派子会话名下
+    还有派生会话没了结时先提醒一次，见 ``finish_reminder``）；缺少结束原因时，
+    输出仅供展示并重新请求模型。模型拒绝作答或上下文装不下时，这条响应不进上下文，Run 以对应的
+    模型错误失败（见 ``_UNUSABLE_STOPS``）。"""
 
     rc = _runtime_context()
     model = rc.model
@@ -78,8 +94,9 @@ async def _model_node(state: ReactExecutionState) -> dict[str, object]:
     batch = ToolBatch()
     parts = ModelStreamStateMachine(session_id=session_id, run_id=run_id, step_id=step_id)
 
-    # SDK 快照负责聚合；context 只保存请求正文副本和独立响应元数据。
-    aggregated_message: ParsedChatCompletionSnapshot | None = None
+    # 聚合归模型实现；这里只留最后一帧的累计响应，与它落库后的那一行（调用 id 以行里的为准）。
+    response: ModelResponse | None = None
+    entry: ContextEntry | None = None
 
     # 模型阶段跟这一步的生命周期：所有出口（落定、交给 tools、续写、取消、失败）都在最外层清除。
     try:
@@ -92,41 +109,28 @@ async def _model_node(state: ReactExecutionState) -> dict[str, object]:
                 if rc.is_cancelled():
                     raise RunStopped()
                 parts.start()
-                async with aclosing(model.stream(messages, tools=tools.schemas)) as chunks:
-                    async for event in chunks:
+                async with aclosing(model.stream(messages, tools=tools)) as frames:
+                    async for frame in frames:
                         if rc.is_cancelled():
                             raise RunStopped()
-                        aggregated_message = event.snapshot
-                        response = _message_context().save_model_response(
-                            aggregated_message, include_in_context=False
+                        response = frame.response
+                        entry = _message_context().save_model_response(
+                            response, include_in_context=False
                         )
-
-                        delta = event.chunk.choices[0].delta if event.chunk.choices else None
-                        reasoning = (
-                            (delta.model_extra or {}).get(rc.thinking_channel)
-                            if delta is not None and rc.thinking_channel
-                            else None
-                        )
-                        # 工具预览使用完整快照里的调用身份；参数只在流结束后解析一次。
-                        raw_tool_calls: list[ParsedFunctionToolCall] = (
-                            aggregated_message.choices[0].message.tool_calls or []
-                        )
+                        # 工具预览用落库后的调用身份（id 已冻结）；参数只在流结束后解析一次。
                         parts.receive(
-                            source_sequence=response.sequence,
-                            turn=response.turn,
-                            text=delta.content if delta else None,
-                            reasoning=bool(reasoning),
-                            tool_delta=bool(delta and delta.tool_calls),
-                            tool_calls=raw_tool_calls,
+                            source_sequence=entry.sequence,
+                            turn=entry.turn,
+                            text=frame.text_delta,
+                            reasoning=frame.reasoning,
+                            tool_delta=frame.tool_delta,
+                            tool_calls=_calls(entry),
                         )
                     # 最后一帧之后仍可能收到取消信号，进入完成判定前再检查一次。
                     if rc.is_cancelled():
                         raise RunStopped()
-                if aggregated_message is None:
-                    raise RuntimeError("模型流没有产出响应")
-                # 最终快照是调用身份的权威集合：在 finish 收口前补记最后一帧才完整的身份。只在流正常
-                # 结束时做；取消路径已由 parts.cancel() 收敛，失败路径没有可信快照。
-                parts.tool_call(aggregated_message.choices[0].message.tool_calls or [])
+                if response is None or entry is None:
+                    raise InvalidModelResponse("stream produced no frame")
             except RunStopped:
                 log.info(
                     "model_node_cancelled_usage_summary",
@@ -151,16 +155,34 @@ async def _model_node(state: ReactExecutionState) -> dict[str, object]:
                 raise
             finally:
                 parts.finish()
-            choice = aggregated_message.choices[0]
-            # SDK 快照的静态类型只列完整原因，流被截断时运行时仍可能为 None。
-            finish_reason = cast(str | None, choice.finish_reason)
-            ai_message: ChatCompletionAssistantMessageParam = assistant_message(choice.message)
-            calls = [
-                cast(ChatCompletionMessageFunctionToolCallParam, call)
-                for call in ai_message.get("tool_calls") or []
-            ]
+            calls = _calls(entry)
+            rc.usage_stats.add(response.usage)
 
-            if not calls and finish_reason is None:
+            failure = _UNUSABLE_STOPS.get(response.stop or "")
+            if failure is not None:
+                # 这条响应不进上下文（留库供展示）：拒绝的内容不该回传给模型，装不下的上下文再请求也是
+                # 同样的结果。预览过的调用由外层失败边界收敛。
+                _message_context().abandon_model_response()
+                log.warning(
+                    "model_node_response_unusable",
+                    extra={
+                        "msg": f"模型没有给出可用的响应，step_id={step_id}",
+                        "data": {
+                            "step_id": step_id,
+                            "run_id": run_id,
+                            "stop": response.stop,
+                            "stop_reason": response.stop_reason,
+                            "stop_detail": response.stop_detail,
+                        },
+                    },
+                )
+                raise WorkflowRunFailure(
+                    failure.value,
+                    f"model stopped with {response.stop_reason}",
+                    vendor_message=response.stop_detail,
+                )
+
+            if not calls and response.stop is None:
                 parts.cancel()
                 _message_context().abandon_model_response()
                 rc.mailbox.notify(
@@ -171,23 +193,21 @@ async def _model_node(state: ReactExecutionState) -> dict[str, object]:
                 )
                 return route_state(step_count, ReactRoute.PREPARE_INPUT)
 
-            usage = usage_from_response(aggregated_message.usage)
-            rc.usage_stats.add_usage_metadata(usage)
             log.info(
                 "model_node_completed",
                 extra={
                     "msg": f"模型产出完成，step_id={step_id}",
                     "data": {
                         "step_id": step_id,
-                        "output_text_length": len(content_to_text(ai_message.get("content"))),
-                        "finish_reason": finish_reason,
+                        "output_text_length": len(content_to_text(entry.message.get("content"))),
+                        "stop": response.stop,
+                        "stop_reason": response.stop_reason,
+                        "usage": None if response.usage is None else response.usage.model_dump(),
                     },
                 },
             )
 
-            response = _message_context().save_model_response(
-                aggregated_message, include_in_context=True
-            )
+            _message_context().save_model_response(response, include_in_context=True)
         except RunStopped:
             raise
         except Exception:
@@ -200,7 +220,22 @@ async def _model_node(state: ReactExecutionState) -> dict[str, object]:
             batch.calls = calls
             return {**route_state(step_count, ReactRoute.TOOLS), "batch": batch}
 
-        # 无工具调用且 finish_reason 非 None：正文可以为空；结构化处理作为已完成 Run 的支线。
+        # 委派子会话停下时名下还有派生会话没了结：先提醒一次，再走一步（见 ``finish_reminder``）。这条回复已纳入
+        # 上下文、照常展示，最终回复改取之后那条；步数到顶时不提醒，免得把完成拖成「步数用完」的失败。
+        if step_count < state.step_limit:
+            reminder = finish_reminder(rc, _message_context())
+            if reminder is not None:
+                rc.mailbox.notify(reminder)
+                log.info(
+                    "model_node_finish_reminded",
+                    extra={
+                        "msg": "停下时名下还有派生会话没了结，提醒后再走一步",
+                        "data": {"step_id": step_id, "run_id": run_id, "open_items": reminder.open_items},
+                    },
+                )
+                return route_state(step_count, ReactRoute.PREPARE_INPUT)
+
+        # 无工具调用且拿到了结束原因：正文可以为空；结构化处理作为已完成 Run 的支线。
         #
         # 「这次响应是最终回复」只能在这里、整段流收完之后判定，没法在正文出来之前知道。实测
         # （2026-11-14，deepseek-flash 与 deepseek-v4-pro 各 12 次流式请求，纯文字 / 给了工具但只答文字 /
@@ -226,7 +261,7 @@ async def _model_node(state: ReactExecutionState) -> dict[str, object]:
                 "data": {
                     "step_id": step_id,
                     "output_text_length": len(final_answer),
-                    "finish_reason": finish_reason,
+                    "stop": response.stop,
                     "structured_output_pending": structured,
                 },
             },
@@ -237,7 +272,7 @@ async def _model_node(state: ReactExecutionState) -> dict[str, object]:
             usage_stats=rc.usage_stats,
             final_output=final_answer,
             response_sequences=reply_sequences,
-            end_reason=finish_reason,
+            end_reason=response.stop,
         )
         return route_state(
             step_count,

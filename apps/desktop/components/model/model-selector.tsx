@@ -11,7 +11,6 @@ import {
 import { cva, type VariantProps } from "class-variance-authority";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { REASONING_EFFORT_VALUES } from "@/lib/model/reasoning-effort";
 import {
   Popover,
   PopoverContent,
@@ -32,13 +31,6 @@ export type ModelSelectorEffortOption = {
   name: string;
 };
 
-/** 推理强度的展示名；取值仍是 REASONING_EFFORT_VALUES，系统配置的推理强度下拉也复用这份标签。 */
-const EFFORT_OPTION_LABELS: Record<(typeof REASONING_EFFORT_VALUES)[number], string> = { low: "低", high: "高", max: "最高" };
-
-export const DEFAULT_EFFORT_OPTIONS: readonly ModelSelectorEffortOption[] = REASONING_EFFORT_VALUES.map(
-  (id) => ({ id, name: EFFORT_OPTION_LABELS[id] }),
-);
-
 export type ModelOption = {
   id: string;
   name: string;
@@ -50,20 +42,9 @@ export type ModelOption = {
   keywords?: readonly string[];
   /** 分组标题（如所属连接）：相邻且同组的选项归在一个标题下；不传则不显示标题。 */
   group?: string;
-  /**
-   * Reasoning effort levels the model supports. Pass `true` for the default
-   * low/high/max levels, or a custom list. Omit for models without
-   * configurable reasoning.
-   */
-  efforts?: boolean | readonly ModelSelectorEffortOption[];
+  /** 这个模型可选的推理强度档位；不传或为空表示没有强度可选，强度一栏不显示。 */
+  efforts?: readonly ModelSelectorEffortOption[];
 };
-
-function getModelEfforts(
-  model: ModelOption | undefined,
-): readonly ModelSelectorEffortOption[] | undefined {
-  if (!model?.efforts) return undefined;
-  return model.efforts === true ? DEFAULT_EFFORT_OPTIONS : model.efforts;
-}
 
 function resolveEffort(
   efforts: readonly ModelSelectorEffortOption[] | undefined,
@@ -79,7 +60,7 @@ type ModelSelectorContextValue = {
   setValue: (value: string) => void;
   /** The model matching `value`, derived once for all sub-components. */
   selectedModel: ModelOption | undefined;
-  /** The selected model's effort levels, undefined when not configurable. */
+  /** The selected model's effort levels; undefined or empty when not configurable. */
   efforts: readonly ModelSelectorEffortOption[] | undefined;
   /** Effort resolved against the selected model's supported levels. */
   effort: string | undefined;
@@ -105,7 +86,7 @@ function useModelSelectorContext() {
  * The selected model's effort levels and the active selection. Use it to build
  * a custom effort UI inside ModelSelector.Content (e.g. a slider or a shadcn
  * DropdownMenu) when the built-in ModelSelector.Effort layout doesn't fit.
- * `efforts` is undefined for models without configurable reasoning.
+ * `efforts` is undefined or empty for models without configurable reasoning.
  */
 function useModelSelectorEfforts(): {
   efforts: readonly ModelSelectorEffortOption[] | undefined;
@@ -138,7 +119,7 @@ function ModelSelectorRoot({
   const setEffort = useCallback((next: string) => onEffortChange?.(next), [onEffortChange]);
 
   const selectedModel = models.find((m) => m.id === value);
-  const efforts = getModelEfforts(selectedModel);
+  const efforts = selectedModel?.efforts;
   const activeEffort = resolveEffort(efforts, effort);
   const contextValue = useMemo(
     () => ({
@@ -296,10 +277,10 @@ function ModelSelectorValue({
     >
       {selectedModel.icon && <ModelIcon>{selectedModel.icon}</ModelIcon>}
       <span className="truncate font-medium">{selectedModel.triggerName ?? selectedModel.name}</span>
-      {/* 选项标签与系统配置下拉共用，那里有字段名作上下文；触发器上单独一个「低」看不出含义，故加前缀。 */}
+      {/* 触发器上单独一个「低」看不出含义，故带上字段名。 */}
       {effortName && (
-        <span className="text-muted-foreground shrink-0 whitespace-nowrap" title={`推理强度：${effortName}`}>
-          推理 {effortName}
+        <span className="text-muted-foreground shrink-0 whitespace-nowrap">
+          推理强度 {effortName}
         </span>
       )}
     </span>
@@ -523,7 +504,7 @@ type ModelSelectorEffortProps = ComponentPropsWithoutRef<"div"> & {
 };
 
 function ModelSelectorEffort({
-  label = "思考",
+  label = "推理强度",
   className,
   onKeyDown,
   ...props

@@ -20,7 +20,8 @@ from app.core.tool.terminal_approval.registry import (
     PendingTerminalApproval,
     terminal_approvals,
 )
-from app.core.workflow.cancel.tool_call_cancellation_registry import should_stop_call
+from app.core.workflow.cancel.stop_cause import StopCause
+from app.core.workflow.cancel.tool_call_cancellation_registry import call_stop_cause
 
 
 def admit(
@@ -47,16 +48,17 @@ def admit(
     )
     space = session_runtime_spaces.get_or_create(display_id)
     with space.operation():
-        if should_stop_call(origin_session_id, tool_call_id):
-            return request.yielded("call_cancelled")
+        stopped = call_stop_cause(origin_session_id, tool_call_id)
+        if stopped is not None:
+            return request.yielded(stopped)
         # mailbox 只在驱动期间有内容（驱动收尾即清空）：这里看到的就是尚未并入的新输入。
         inputs = space.mailbox.user_input_ids()
         if inputs:
             if display_id == origin_session_id:
                 service_depends.get_session_message_queue().mark_interrupted_work(display_id, inputs)
-            else:
-                session_runtime_spaces.get_or_create(origin_session_id).actor.request_cancel_drive(run_id)
-            return request.yielded("user_message")
+                return request.yielded(StopCause.USER_MESSAGE)
+            session_runtime_spaces.get_or_create(origin_session_id).actor.request_cancel_drive(run_id)
+            return request.yielded(StopCause.USER_MESSAGE_ELSEWHERE)
         return terminal_approvals.request(
             origin_session_id=origin_session_id,
             display_session_id=display_id,
@@ -84,7 +86,8 @@ def supersede(display_session_id: int) -> bool:
         if request.origin_session_id != display_session_id:
             origin = session_runtime_spaces.get_or_create(request.origin_session_id)
             origin.actor.cancel_drive(request.run_id)
+            terminal_approvals.cancel(request, StopCause.USER_MESSAGE_ELSEWHERE)
         else:
             own = True
-        terminal_approvals.cancel(request, "user_message")
+            terminal_approvals.cancel(request, StopCause.USER_MESSAGE)
     return own

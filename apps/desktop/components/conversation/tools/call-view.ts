@@ -5,7 +5,9 @@ import type { ToolArtifact } from "@/lib/assistant/tools/tool-artifact";
 /** kind 视图渲染时拿到的调用上下文：按 Session 寻址的命令、只读面开关与 assistant-ui 侧的原始参数。 */
 export type CallViewContext = {
   /** 后台登记的收尾状态；工具 pending 本身无法区分仍在执行与待并入。 */
-  workStatus?: import("@/lib/assistant/contract").BackgroundTaskEntry["status"];
+  workStatus?: import("@/lib/assistant/contract").BackgroundCommandEntry["status"];
+  /** 这次调用在当前 Session 的看板上（后台命令，或派生出子 Agent 的委派）。 */
+  onBoard?: boolean;
   /** 时间线保持摘要；详情面复用完整工具内容。 */
   surface?: "timeline" | "details";
   /** 继承记录没有执行归属：仅使用持久化结果，不装配源实体的实时订阅或操作。 */
@@ -23,12 +25,12 @@ export type CallViewContext = {
 };
 
 /**
- * 这次调用是否归侧栏：后台工作在时间线只留一行，详情与操作只在看板，点行定位过去（`resolveCallView` 一处
- * 裁剪，视图不用判断）。只读阅读器看的是别的 Session、继承记录没有看板条目，这两处当前 Session 的侧栏里都找不到
- * 它，仍就地展开。
+ * 这次调用的详情是否在看板：交出去的工作（后台命令、派生的子 Agent，含分叉继承来的）在时间线只留一行，详情与操作
+ * 只在工作台的「后台任务」标签，点行进去（`resolveCallView` 一处裁剪，视图不用判断）。在不在看板只认看板本身
+ * （`onBoard`），不按工具分辨；只读阅读器看的是别的 Session，不查看板（`CallRow`），仍就地展开。
  */
-export function detailsLiveInRail({ artifact, surface = "timeline", interactive, inherited = false }: CallViewContext): boolean {
-  return artifact.background && surface === "timeline" && interactive && !inherited;
+export function detailsLiveOnBoard({ onBoard = false, surface = "timeline" }: CallViewContext): boolean {
+  return onBoard && surface === "timeline";
 }
 
 /** 一次解析得到的行展示；detail 存在即表示可展开，render 仅由可见详情子树调用。 */
@@ -36,7 +38,7 @@ export type CallPresentation = {
   /** 工具状态看不出的实体异常（子会话失败）；工具自身失败、取消、等你操作优先。正常时渲染为空。 */
   status?: ReactNode;
   /**
-   * 取代目录算出的目标文字，只用于目录算不出的实时名称（终端名）。只放文字、不放可交互内容：行有详情或归侧栏时
+   * 取代目录算出的目标文字，只用于目录算不出的实时名称（终端名）。只放文字、不放可交互内容：行有详情或在看板上时
    * 整行是按钮，里面再放按钮会嵌套；要打开目标用 `actions` 里的「打开」。
    */
   target?: ReactNode;

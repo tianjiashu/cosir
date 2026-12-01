@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { WorkspaceSession } from "@/lib/api/workspaces";
+import type { WorkspaceSession } from "@/lib/api/sessions";
 import {
   buildWorkspaceTreeModel as build,
   SESSION_PAGE_SIZE,

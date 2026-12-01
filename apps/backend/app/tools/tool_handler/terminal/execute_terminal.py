@@ -40,13 +40,13 @@ from app.core.tool.schemas.model_tool_schema import strict_parameters_schema
 from app.core.tool.schemas.tool_grouping import TOOL_GROUP_TERMINAL
 from app.core.tool.terminal_approval import yielding as terminal_approval_yielding
 from app.core.tool.terminal_approval.registry import (
-    CancelCause,
     PendingTerminalApproval,
     terminal_approvals,
 )
 from app.core.tool.tool_base import HandlerBase
-from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
-from app.core.workflow.cancel.tool_call_cancellation_registry import should_stop_call
+from app.core.workflow.cancel.run_cancellation_registry import CancelReason, cancellation_registry
+from app.core.workflow.cancel.stop_cause import StopCause, StopPhase
+from app.core.workflow.cancel.tool_call_cancellation_registry import call_stop_cause
 from app.models.message_context.message_metadata.tool_message_metadata import (
     BackgroundWork,
 )
@@ -141,13 +141,6 @@ _DESCRIPTION = (
     "- Commit or push only when the user asks. If on the default branch, branch first."
 )
 
-# 取消后的模型文案：命令被强杀，结果未知且可能留下部分副作用。
-_CANCELLED_REASON = (
-    "the command was stopped before it finished (the user or the run cancelled it), together "
-    "with every process it started. Partial side effects are possible; do not re-run it "
-    "automatically."
-)
-
 # 结局之后给模型的下一步提示：前台观察与后台结论共用，是模型正文的一部分（计入帧）。
 _END_HINTS: dict[str, str] = {
     "timed_out": (
@@ -174,17 +167,6 @@ _CHANGED_READS_LISTED = 8
 # 前台等待定期检查 Run 取消与转后台信号；命令结论到达时立即唤醒。
 _CANCEL_CHECK_SECONDS = 0.25
 _PlaceholderReason = Literal["background", "detached"]
-
-# 批准没等到决定时给模型的说明，按撤销原因区分：被新输入取代与被用户停止要的下一步不一样。
-_APPROVAL_CANCELLED: dict[CancelCause, str] = {
-    "user_message": "Terminal approval was superseded by new user input; the command was not started. "
-    "Address the new input before taking further actions.",
-    "stopped": "The user stopped this session before approving; the command was not started. "
-    "Do not request it again unless the user asks.",
-    "deleted": "Terminal approval was cancelled; the command was not started.",
-    "call_cancelled": "Terminal approval was cancelled; the command was not started.",
-    "shutdown": "Terminal approval was cancelled because the app is shutting down; the command was not started.",
-}
 
 
 
@@ -410,8 +392,10 @@ class ExecuteTerminalTool(HandlerBase):
                         execution_context, command, shell, str(cwd), intent
                     )
                     if approval.decision == "cancelled":
+                        # 批准没等到决定：按撤销原因说明（新输入取代与用户停止要的下一步不一样）。
                         return tool_cancelled(
-                            self.name, reason=_APPROVAL_CANCELLED[approval.cancel_cause or "call_cancelled"]
+                            self.name,
+                            reason=cast(StopCause, approval.cancel_cause).describe(StopPhase.NOT_STARTED),
                         )
                     if approval.decision == "reject":
                         return tool_error(
@@ -419,8 +403,9 @@ class ExecuteTerminalTool(HandlerBase):
                             "The user rejected escalating the sandbox for this command. "
                             "The command was not started; do not bypass this decision.",
                         )
-            if should_stop_call(execution_context.session_id, execution_context.tool_call_id):
-                return tool_cancelled(self.name, reason="The command was cancelled before launch.")
+            stopped = call_stop_cause(execution_context.session_id, execution_context.tool_call_id)
+            if stopped is not None:
+                return tool_cancelled(self.name, reason=stopped.describe(StopPhase.NOT_STARTED))
         except (ValueError, OSError) as exc:
             return tool_error(self.name, str(exc), status_hint="终端权限")
         log.info(
@@ -474,12 +459,13 @@ class ExecuteTerminalTool(HandlerBase):
         )
         try:
             while not request.ready.wait(0.1):
-                if should_stop_call(context.session_id, context.tool_call_id):
-                    terminal_approvals.cancel(request, "call_cancelled")
+                stopped = call_stop_cause(context.session_id, context.tool_call_id)
+                if stopped is not None:
+                    terminal_approvals.cancel(request, stopped)
             return request
         finally:
             # 正常决定后这里是空操作；异常退出时不留下无人等待的批准卡。
-            terminal_approvals.cancel(request, "call_cancelled")
+            terminal_approvals.discard(request)
 
     def _execute_command(
         self,
@@ -530,6 +516,8 @@ class ExecuteTerminalTool(HandlerBase):
                 running_commands.finish(execution_context.session_id, tool_call_id, None)
             raise
 
+        # 读过的文件此刻的磁盘版本：命令结束时只报它运行期间的变化，启动前别人的改动由读后通知说明修改者。
+        reads_at_start = FileKnowledge.of(execution_context).on_disk()
         admitted = threading.Event()
 
         def work() -> CommandConclusion:
@@ -588,7 +576,7 @@ class ExecuteTerminalTool(HandlerBase):
                 },
             )
             output_text = self._bounded_output(summary)
-            changed = self._read_files_changed(execution_context)
+            changed = self._read_files_changed(execution_context, reads_at_start)
             return self._conclusion(command, cwd, result, summary, output_text, changed)
 
         # 撤销经唤醒回调直接停下命令（``backend.stop``），结论仍由 ``work`` 带着已收集输出返回。
@@ -615,7 +603,8 @@ class ExecuteTerminalTool(HandlerBase):
                 detached=detached,
             )
         except Exception:
-            job.cancel()
+            # 登记本身失败（装配缺陷）：直接停下命令，结论没有人读。
+            backend.stop()
             raise
         finally:
             admitted.set()
@@ -637,8 +626,11 @@ class ExecuteTerminalTool(HandlerBase):
                 )
             if cancellation_registry.is_cancelled(execution_context.session_id):
                 # Run 取消只停前台等待：与转后台在登记表的锁里裁决，已转后台的命令照常运行。
+                reason = cast(CancelReason, cancellation_registry.reason(execution_context.session_id))
                 if (
-                    command_results.cancel_foreground(execution_context.session_id, tool_call_id)
+                    command_results.cancel_foreground(
+                        execution_context.session_id, tool_call_id, StopCause.of_session(reason)
+                    )
                     == "detached"
                 ):
                     return self._placeholder_observation(
@@ -676,7 +668,8 @@ class ExecuteTerminalTool(HandlerBase):
             return tool_error(self.name, f"Command execution failed: {payload['error']}")
         content = cast(str, payload["output"])
         if end == "cancelled":
-            observation = tool_cancelled(self.name, reason=f"{_CANCELLED_REASON}\n{content}")
+            # 命令只经 ``CommandJob.cancel`` 停下，取消结论一定带着停止原因。
+            observation = tool_cancelled(self.name, reason=f"{conclusion.stop_note}\n{content}")
         elif end == "timed_out":
             observation = tool_error(self.name, content, status_hint="命令超时")
         elif end == "start_failed":
@@ -837,14 +830,18 @@ class ExecuteTerminalTool(HandlerBase):
         return min(_CHANGED_READS_NOTE_BUDGET, Constant.Tools.MAX_OUTPUT_CHARS // 5)
 
     @staticmethod
-    def _read_files_changed(context: ToolExecutionContext) -> list[tuple[str, FileVersion | None]]:
-        """命令结束时核对本会话读过的文件（不扫描工作区，每个读过的路径 stat 一次）：变了的当场告诉
-        模型，并以「命令期间观察到」登记写入者，别的会话的读后变更通知据此写明修改者。
+    def _read_files_changed(
+        context: ToolExecutionContext, reads_at_start: dict[str, FileVersion | None]
+    ) -> list[tuple[str, FileVersion | None]]:
+        """命令结束时核对本会话读过的文件（不扫描工作区，每个读过的路径 stat 一次）：命令运行期间变了的
+        当场告诉模型，并以「命令期间观察到」登记写入者，别的会话的读后变更通知据此写明修改者。
 
-        比对起点是命令启动时的已读证据，命令期间别的进程的写入也会被算进来，所以登记为 ``by_command``
-        （措辞是「很可能」）。终端不因此建立已读资格：模型要改这些文件仍得重新 ``read_file``。
+        比对起点是命令启动那一刻的磁盘版本（``reads_at_start``），不是最近读到的版本：否则启动前用户或别的
+        进程的改动也会被说成「这条命令改的」并登记成本会话写的，之后的读后通知就跳过它、不再说出真正的修改者。
+        命令期间别的进程的写入仍会算进来，所以登记为 ``by_command``（措辞是「很可能」）。终端不因此建立已读
+        资格：模型要改这些文件仍得重新 ``read_file``。
         """
-        changed = FileKnowledge.of(context).stale()
+        changed = FileKnowledge.changed_since(reads_at_start)
         if changed:
             write_attribution.record_command(context.session_id, changed)
         return changed

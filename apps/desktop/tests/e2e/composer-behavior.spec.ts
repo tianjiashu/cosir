@@ -86,7 +86,7 @@ test(`普通文件删除、撤销、重做与发送失败恢复使用同一文�
   let submitted: { message: { parts: { type: string; text: string }[] } } | undefined;
   await page.route(`${api}/sessions/*/messages`, async route => {
     submitted = route.request().postDataJSON();
-    await route.fulfill({ status: 400, json: { detail: { error: { code: "INVALID_MESSAGE", message: "回归测试拒绝发送", retryable: true } } } });
+    await route.fulfill({ status: 400, json: { detail: { code: "INVALID_MESSAGE", message: "回归测试拒绝发送", retryable: true } } });
   });
   await send.click();
   await expect(page.getByRole("dialog")).toContainText("回归测试拒绝发送");
@@ -237,7 +237,7 @@ test("重载后撤回带普通文件的消息：附件按快照里的路径放�
   const sendUrl = `${api}/sessions/100/messages`;
   const request = page.waitForRequest(req => req.url() === sendUrl && req.method() === "POST");
   await page.route(sendUrl, async route => {
-    await route.fulfill({ status: 400, json: { detail: { error: { code: "INVALID_MESSAGE", message: "历史附件回归拒绝", retryable: true } } } });
+    await route.fulfill({ status: 400, json: { detail: { code: "INVALID_MESSAGE", message: "历史附件回归拒绝", retryable: true } } });
   });
   await page.getByRole("button", { name: "发送", exact: true }).click();
   const body = (await request).postDataJSON();
@@ -259,7 +259,7 @@ test("Session 图片上传成功但消息提交失败后，正文与完整图片
   await transfer(input, "paste", "uploaded.png", "image/png", "图片失败恢复");
   await expect(page.locator('[data-slot="composer-image-card"]')).toHaveCount(1);
   const request = page.waitForRequest(req => req.url() === `${api}/sessions/100/messages` && req.method() === "POST");
-  await page.route(`${api}/sessions/100/messages`, route => route.fulfill({ status: 400, json: { detail: { error: { code: "INVALID_MESSAGE", message: "图片消息回归拒绝", retryable: true } } } }));
+  await page.route(`${api}/sessions/100/messages`, route => route.fulfill({ status: 400, json: { detail: { code: "INVALID_MESSAGE", message: "图片消息回归拒绝", retryable: true } } }));
   await send.click();
   const body = (await request).postDataJSON();
   expect(body.message.parts).toContainEqual({ type: "image", image: locator });

@@ -2,6 +2,7 @@ import { modelConnectionsQueryOptions } from "@/lib/query/query-options";
 import { useQuery } from "@tanstack/react-query";
 
 import { type ModelConfig, type ModelConnectionsFile, type ModelConnection } from "@/lib/api/model-connections";
+import type { ReasoningEffort } from "@/lib/model/reasoning-effort";
 
 export type ModelCatalogModel = {
   optionId: string;
@@ -11,7 +12,8 @@ export type ModelCatalogModel = {
   modelName: string;
   /** 「连接 · 模型」：不在分组列表里时（如已选值、摘要）用它说清是哪个连接的模型。 */
   label: string;
-  supportsReasoningEffort: boolean;
+  /** 这个模型支持的推理强度档位，由弱到强；空表示没有强度可选。 */
+  effortLevels: readonly ReasoningEffort[];
   supportsImage: boolean;
 };
 
@@ -41,7 +43,7 @@ function mapModel(connection: ModelConnection, config: ModelConfig): ModelCatalo
     connectionName: connection.name,
     modelName: config.model_name,
     label: `${connection.name} · ${config.model_name}`,
-    supportsReasoningEffort: config.supports_reasoning_effort,
+    effortLevels: config.effort_levels,
     supportsImage: config.supports_image,
   };
 }

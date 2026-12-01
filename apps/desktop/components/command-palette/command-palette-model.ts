@@ -3,7 +3,7 @@ import { ActivityIcon, RotateCwIcon, SquarePenIcon } from "lucide-react";
 
 import { configurationPath, SYSTEM_CONFIGURATION_TABS } from "@/components/configuration/configuration-tabs";
 import type { WorkspaceTreeSource } from "@/components/session-tree/workspace-tree-model";
-import type { WorkspaceSession } from "@/lib/api/workspaces";
+import type { WorkspaceSession } from "@/lib/api/sessions";
 import type { ShortcutId } from "@/lib/keyboard/shortcuts";
 import { sessionDisplayTitle } from "@/lib/session-title/session-display-title";
 

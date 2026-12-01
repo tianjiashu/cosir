@@ -8,6 +8,7 @@ import asyncio
 
 from fastapi import Depends, HTTPException
 
+from app.api.error_response import api_error
 from app.api.schemas import (
     CreateWorkspaceRequest,
     DeleteWorkspaceResponse,
@@ -137,10 +138,7 @@ async def delete_workspace(
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="workspace not found") from exc
     except DeletionBusyError as exc:
-        raise HTTPException(
-            status_code=409,
-            detail={"code": exc.code, "message": exc.message, "retryable": True},
-        ) from exc
+        raise api_error(409, exc.code, exc.message, retryable=True) from exc
     return DeleteWorkspaceResponse(workspace_id=workspace_id, deleted=True)
 
 
@@ -189,8 +187,5 @@ async def get_or_create_unstarted_session(
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="workspace not found") from exc
     except DeletionBusyError as exc:
-        raise HTTPException(
-            status_code=409,
-            detail={"code": exc.code, "message": exc.message, "retryable": True},
-        ) from exc
+        raise api_error(409, exc.code, exc.message, retryable=True) from exc
     return SessionResponse.from_record(session)

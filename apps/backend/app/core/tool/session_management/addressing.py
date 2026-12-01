@@ -5,7 +5,7 @@
 或用户报出 id 才找得到同工作区的其他会话。子 Agent 挂起在等孙 Session 时，派生方直接看一眼孙 Session 卡在
 哪，也比绕回去问子 Agent 少一轮。
 
-停止不能越级：上游停止（``parent``）不汇报也不留通知（``derived_report``），越级停掉孙 Session 时，正在
+停止不能越级：上游停止（``parent``）不汇报也不留通知（``reporting``），越级停掉孙 Session 时，正在
 ``wait_messages`` 上等它的子 Agent 没有任何消息能唤醒、会一直挂着；停直接下级则会沿收回逐层向下
 （``SessionRecall``）。停掉用户侧栏里别的会话则是越权。各工具与 ``session_list`` 的标注都只读这里。
 """
@@ -43,7 +43,7 @@ def find_stoppable_session(
     if get_session_service().derives_from(session, execution_context.session_id):
         return tool_error(
             tool_name,
-            f"session {session_id} was derived by session {session.deriver_id()}, not by you; only its "
+            f"session {session_id} was derived by session {session.deriver_session_id}, not by you; only its "
             "deriver can stop it. Stop that session instead if you no longer need any of its work, or "
             "ask it with session_send.",
         )

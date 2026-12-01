@@ -21,8 +21,10 @@ from app.core.tool.schemas.tool_grouping import TOOL_GROUP_CHILD_AGENT
 from app.core.tool.session_management.addressing import find_workspace_session
 from app.core.tool.session_management.args.session_send_args import SessionSendArgs
 from app.core.tool.tool_base import HandlerBase
+from app.core.workflow.dispatch_policy import Action, Deliver, StartRun, Stay, Wake
 from app.core.workflow.message_queue.pending_messages import PendingMessages
 from app.core.workflow.message_queue.session_message import LaunchInputBody, RunLaunch
+from app.core.workflow.run_outcome_for_model import describe_run_end
 from app.models.errors.input_errors import UserInputRejectedError
 from app.models.message_context.conversation_input import MessageSource
 from app.models.run.run_record import RunRecord
@@ -36,6 +38,9 @@ from app.service.depends import (
     get_workspace_service,
 )
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
+
+# 上一个 Run 停在这两种状态时，额度归零、收件方不会自己开 Run（``AutoRunBudget``）。
+_HALTED = frozenset({RunStatus.CANCELLED.value, RunStatus.FAILED.value})
 
 
 class SessionSendTool(HandlerBase):
@@ -51,10 +56,12 @@ class SessionSendTool(HandlerBase):
         "its next step if it is running, wake it if it is paused, or start a new run if it is idle.\n"
         "- The recipient does not see your conversation, and your plain replies never reach it: "
         "make the message self-contained, and point at files by path instead of pasting them.\n"
-        "- A session you derived (a delegated child agent or a fork) reports back to you "
-        "automatically when it finishes the run your message starts; other sessions do not, so "
-        "reply explicitly with session_send to the source_session_id of an <agent_message> that "
-        "is not a report.\n"
+        "- A session you derived (a delegated child agent) or one the user started from your "
+        "proposal reports back to you automatically when the work your message starts settles "
+        "(not for runs the user started there, or after you stop it); other sessions do not, so "
+        "reply with session_send to the source_session_id of an <agent_message> that is not a "
+        "report, but only when it needs an answer: every message you send may start that session "
+        "again.\n"
         "- Do not send 'are you done?' messages: wait for the report with wait_messages, or check "
         "its progress with session_read.\n"
         "- Never ask another session to do what your own tools refused, such as writing outside "
@@ -73,13 +80,13 @@ class SessionSendTool(HandlerBase):
         message: str,
         execution_context: ToolExecutionContext,
     ) -> ToolObservation:
-        """投递一条 immediate 消息，运行中、挂起与空闲的去向统一由收件方决定；结果按投递那一刻的 Run 状态
-        告诉发送方消息的去向（对照 Claude Code 的 delivered / queued：只说「送达」时，发送方分不清对方是
-        顺手看到、被唤醒还是为它开了新 Run）。
+        """投递一条 immediate 消息，运行中、挂起与空闲的去向统一由收件方决定；结果告诉发送方消息的去向（对照
+        Claude Code 的 delivered / queued：只说「送达」时，发送方分不清对方是顺手看到、被唤醒、为它开了新 Run
+        还是被扣着）。
 
-        去向在 Session 闸门内判定、与入队同一时刻：之后对方怎么推进归它的 actor（``Action.decide``）。
-        少见的例外不在这里兜：对方正在被停止时，消息会在停止落定后开新 Run；发起配置的模型已被删时，消息
-        留在队列里等用户换模型（见 ``SessionActor``）。
+        去向在 Session 闸门内、入队之后由收件方 actor 判定（``SessionActor.preview``，与它自己推进用的
+        ``Action.decide`` 同一份事实与规则），之后对方怎么推进归它的 actor。唯一的出入在停止：对方正在被停止时
+        判定为「运行中会读到」，消息实际在停止落定后再判定。
         """
         target = find_workspace_session(self.name, session_id, execution_context)
         if isinstance(target, ToolObservation):
@@ -92,12 +99,13 @@ class SessionSendTool(HandlerBase):
                 "messages from you. Ask the user if that session should do this.",
             )
         try:
-            with session_runtime_spaces.get_or_create(session_id).operation():
+            space = session_runtime_spaces.get_or_create(session_id)
+            with space.operation():
                 current = self._session_service.require_current_run(target.id)
                 launch = self._target_launch(target, current, execution_context)
                 if isinstance(launch, ToolObservation):
                     return launch
-                session_runtime_spaces.enqueue(
+                message_id = session_runtime_spaces.enqueue(
                     session_id,
                     prepare_agent_message(
                         message,
@@ -109,6 +117,7 @@ class SessionSendTool(HandlerBase):
                         launch=launch,
                     ),
                 )
+                effect = self._effect(space.actor.preview(message_id), current)
         except KeyError:
             # 寻址之后、闸门之内对方被删除。
             return tool_error(self.name, f"Target session {session_id} is unavailable.")
@@ -117,7 +126,7 @@ class SessionSendTool(HandlerBase):
         return tool_success(
             tool_name=self.name,
             content=json.dumps(
-                {"session_id": session_id, "status": "delivered", **self._effect(current)},
+                {"session_id": session_id, "status": "delivered", **effect},
                 separators=(",", ":"),
             ),
             display_data={
@@ -129,13 +138,13 @@ class SessionSendTool(HandlerBase):
         )
 
     def _outranks_sender(self, target: SessionRecord, context: ToolExecutionContext) -> bool:
-        """收件方的终端权限比发送方宽，且不在同一棵所有权树里：拒绝，免得借它之手越过自己的权限。
+        """收件方的终端权限比发送方宽，且不在同一棵派生树里：拒绝，免得借它之手越过自己的权限。
 
         同一棵树里（派生方与它的子 Agent）不受限：子 Agent 的有效权限从不超过祖先，用户对整棵树给的是
         根会话的权限；派生汇报本来也不走这里。
         """
         sessions = self._session_service
-        if sessions.ownership_root_id(target.id) == sessions.ownership_root_id(context.session_id):
+        if sessions.derivation_root_id(target.id) == sessions.derivation_root_id(context.session_id):
             return False
         return (
             context.terminal_permission_mode == "request_approval"
@@ -143,13 +152,32 @@ class SessionSendTool(HandlerBase):
         )
 
     @staticmethod
-    def _effect(current: RunRecord | None) -> dict[str, str]:
-        """消息在收件方那里的去向：immediate 的 Agent 消息并入运行中的驱动、唤醒挂起的 Run，空闲时开新 Run。"""
-        if current is not None and current.status == RunStatus.RUNNING.value:
+    def _effect(action: Action, current: RunRecord | None) -> dict[str, str]:
+        """把收件方 actor 对这条消息的判定（``SessionActor.preview``）翻成给发送方的去向。"""
+        if isinstance(action, Deliver):
             return {"recipient": "running", "effect": "it reads your message before its next step"}
-        if current is not None and current.status == RunStatus.SUSPENDED.value:
+        if isinstance(action, Wake):
             return {"recipient": "paused", "effect": "your message wakes it"}
-        return {"recipient": "idle", "effect": "your message starts a new run"}
+        if isinstance(action, StartRun):
+            return {"recipient": "idle", "effect": "your message starts a new run"}
+        if isinstance(action, Stay) and action.held:
+            # 扣住只有两种原因（``AutoRunBudget``）：上一个 Run 被停下或失败，或自动续跑用完了；说出是哪一种。
+            why = (
+                f"its last run {describe_run_end(current.end_reason)}"
+                if current is not None and current.status in _HALTED
+                else "its automatic runs are used up"
+            )
+            return {
+                "recipient": "idle",
+                "effect": f"it does not start on its own right now ({why}); your message is read when its "
+                "user or deriver next speaks to it",
+            }
+        if isinstance(action, Stay) and action.unavailable:
+            return {
+                "recipient": "idle",
+                "effect": "its model is no longer configured; your message waits until the user picks one",
+            }
+        return {"recipient": "idle", "effect": "your message waits in its queue and is read on its next run"}
 
     def _target_launch(
         self,
@@ -169,7 +197,9 @@ class SessionSendTool(HandlerBase):
             if initial is not None:
                 return initial
             return tool_error(self.name, "The target session has no launch configuration yet.")
-        if target.session_type == SessionType.DELEGATED:
+        # 按子 Agent 配置建的委派每次按当前配置重算；带上下文的委派（有复制来源）是发起方的副本，没有子
+        # Agent 配置，沿用它自己的 Run。
+        if target.session_type == SessionType.DELEGATED and target.extra.fork is None:
             return self._child_profile_launch(target, current, execution_context)
         launch = RunLaunch.from_run(current)
         if launch is None:

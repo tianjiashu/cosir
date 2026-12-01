@@ -6,11 +6,11 @@ import { ToolIcon } from "../tools/tool-icons";
 
 /**
  * 「还在运行」的唯一视觉语言：文字上扫过一道高光，调用行标题与活动行共用；动效不改变版面。
- * 字号继承所在行，否则状态结束时文字会跳一档。高光带要窄于短标签（「正在思考」约 56px）才看得出在扫。
+ * 字号继承所在行，否则状态结束时文字会跳一档。高光带要窄于最短的标签（「思考中」约 42px，带宽 2em 约 26px）才看得出在扫。
  *
  * 匀速：tw-shimmer 的轨道宽度缺省按 200px 算时长、按元素宽度算行程，长短标签扫得快慢不一；固定轨道又会让
  * 宽于轨道的长标题扫不到尾。所以这里量出标签自身宽度作为轨道，时长由 `--shimmer-speed` 推导，任何宽度速度一致；
- * 每遍之后停一段（`--shimmer-repeat-delay`）再来，高光取半透明前景色、带稍宽，读作一层光而不是一个亮点。
+ * 每遍之后停一段（`--shimmer-repeat-delay`）再来。高光取不透明的前景色：底色是弱化前景，半透明时两者只差约 30 级灰度，扫了也看不出。
  */
 export function ThinkingLabel({ active, className, style, ...props }: ComponentProps<"span"> & { active: boolean; children: string }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -28,7 +28,7 @@ export function ThinkingLabel({ active, className, style, ...props }: ComponentP
     style={active && trackWidth ? { ...style, "--shimmer-track-width": `${trackWidth}px` } as CSSProperties : style}
     className={cn(
       "text-muted-foreground inline-block",
-      active && "motion-safe:shimmer [--shimmer-speed:80] [--shimmer-repeat-delay:1000] [--shimmer-spread:3.5em] [--shimmer-angle:0deg] [--shimmer-color:color-mix(in_oklch,var(--foreground)_70%,transparent)]",
+      active && "motion-safe:shimmer [--shimmer-speed:80] [--shimmer-repeat-delay:1000] [--shimmer-spread:2em] [--shimmer-angle:0deg] [--shimmer-color:var(--foreground)]",
       className,
     )} />;
 }
@@ -37,10 +37,11 @@ export function ThinkingLabel({ active, className, style, ...props }: ComponentP
 export const CURRENT_ACTIVITY_SLOT = "flex min-h-6 items-center text-2sm";
 
 /**
- * 活动行行首的图标：段头的汇总态与 `ActivityStatus` 共用这一格，状态在「思考 / 执行 / 汇总」之间切换时文字不横移。
- * 与调用行图标同尺寸，展开后段头图标与下方竖线、调用行图标对齐。
+ * 活动行行首的图标：段头的汇总态与 `ActivityStatus` 共用这一格，执行与汇总之间切换时文字不横移（思考没有图标，见 `ActivityFeedback.icon`）。
+ * 与调用行图标同尺寸，展开后段头图标与下方竖线、调用行图标对齐。`null` 是没有图标的状态（思考）：整格不画，文字顶到行首。
  */
-export function ActivityIcon({ name }: { name: string | undefined }) {
+export function ActivityIcon({ name }: { name: string | null | undefined }) {
+  if (name === null) return null;
   return <ToolIcon data-slot="activity-icon" name={name} className="size-3.5" aria-hidden="true" />;
 }
 

@@ -12,6 +12,8 @@
 
 「欠派生方一份汇报」也是这里的事实：委派子会话交差只靠汇报，用户停掉它交出去的某项工作时，它空闲也要开 Run
 收尾（唤醒范围 ``owed``，由推进判定读 :attr:`StopPolicy.owes_report`）。
+
+让位（``yielded``：子 Agent 的批准在别的会话页上被用户输入取代）不经这里：只停那一次驱动，什么也不收回。
 """
 
 from __future__ import annotations

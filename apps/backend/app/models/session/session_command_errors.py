@@ -4,7 +4,7 @@
 class SessionCommandConflictError(ValueError):
     """当前 Session 状态不允许本次用户命令；``code`` 是稳定的机器码，API 映射为 409。
 
-    ``retryable`` 表示「刷新状态后重试可能成功」，前端据此决定是否提供重新同步入口；冲突已成定局
+    ``retryable`` 表示「刷新状态后重试可能成功」，随错误体下发、目前前端不读；冲突已成定局
     （如排队消息已被并入）时为 ``False``。
     """
 

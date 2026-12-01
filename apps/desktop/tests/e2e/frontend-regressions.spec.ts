@@ -23,7 +23,7 @@ test("普通发送被 Assistant Transport 拒绝时不显示消息并恢复输�
     await route.fulfill({
       status: 400,
       contentType: "application/json",
-      body: JSON.stringify({ detail: { error: { code: "INVALID_MESSAGE", message: "测试拒绝普通发送", retryable: true } } }),
+      body: JSON.stringify({ detail: { code: "INVALID_MESSAGE", message: "测试拒绝普通发送", retryable: true } }),
     });
   });
   await page.addInitScript(() => {
@@ -359,7 +359,7 @@ test("跨 Workspace 切换 Session 后请求使用新 Session 所属的 workspac
   const requestUrls: string[] = [];
   await page.route(`${API_ORIGIN}/sessions/*/messages`, async (route) => {
     requestUrls.push(route.request().url());
-    await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: { code: "SESSION_WORKSPACE_MISMATCH", message: "mismatch", retryable: false } }) });
+    await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ detail: { code: "SESSION_WORKSPACE_MISMATCH", message: "mismatch", retryable: false } }) });
   });
   await page.addInitScript(() => {
     window.localStorage.clear();
@@ -420,7 +420,7 @@ test("Assistant Transport 会展示后端结构化错误", async ({ page, reques
   await page.route(`${API_ORIGIN}/sessions/103/messages`, (route) => route.fulfill({
     status: 400,
     contentType: "application/json",
-    body: JSON.stringify({ detail: { error: { code: "MODEL_SELECTION_REQUIRED", message: "请先选择模型和模型提供商", retryable: false } } }),
+    body: JSON.stringify({ detail: { code: "MODEL_SELECTION_REQUIRED", message: "请先选择模型和模型提供商", retryable: false } }),
   }));
 
   await page.goto("/sessions/103");
@@ -453,7 +453,7 @@ test("直接路由切换到另一个 Workspace 的 Session 会等待新 Workspac
   const requestUrls: string[] = [];
   await page.route(`${API_ORIGIN}/sessions/*/messages`, async (route) => {
     requestUrls.push(route.request().url());
-    await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ detail: { error: { code: "SESSION_WORKSPACE_MISMATCH", message: "mismatch", retryable: false } } }) });
+    await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ detail: { code: "SESSION_WORKSPACE_MISMATCH", message: "mismatch", retryable: false } }) });
   });
   await page.addInitScript(() => {
     window.localStorage.clear();

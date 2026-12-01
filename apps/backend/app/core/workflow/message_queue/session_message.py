@@ -74,13 +74,18 @@ class SessionMessage:
     project_to_transport: bool = True
     interrupted_work: bool = False
 
-    def wakes(self, run_id: int | None) -> bool:
+    def wakes(self, run_id: int | None, *, owes_report: bool = False) -> bool:
         """可否推进指定的活动 Run（驱动中不挂起、挂起中唤醒）；None 表示可否凭此消息新建 Run。
 
-        只读消息体声明的唤醒范围（``wake_scope``），信封不认识任何具体类型。
+        只读消息体声明的唤醒范围（``wake_scope``），信封不认识任何具体类型。``owes_report`` 只影响新建
+        Run：这个 Session 是否欠派生方一份汇报（见 ``WakeScope`` 的 ``owed``）；有活动 Run 时用不到。
         """
         scope = self.body.wake_scope()
-        return scope == "new_or_active" or (scope == "active" and run_id is not None)
+        if scope == "new_or_active":
+            return True
+        if run_id is not None:
+            return scope in ("active", "owed")
+        return scope == "owed" and owes_report
 
     @classmethod
     def of(

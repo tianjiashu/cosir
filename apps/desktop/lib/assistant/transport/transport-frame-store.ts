@@ -472,6 +472,7 @@ export class TransportFrameStore {
       turn: message.turn,
       inherited: message.inherited,
       source: message.source,
+      task: message.task,
       outcome: message.outcome,
       activity: isCurrentReply(message, activity) ? activity : null,
       backgroundTasks: isLastReply ? this.state.background_tasks : undefined,
@@ -492,7 +493,7 @@ export class TransportFrameStore {
     const queued = (this.state.queued_messages ?? []).map((message) => {
       let item = this.queuedItems.get(message);
       if (!item) {
-        item = canonicalItem(message, QUEUED_CONTEXT);
+        item = canonicalItem(message, message.source === null ? QUEUED_CONTEXT : { ...QUEUED_CONTEXT, source: message.source });
         this.queuedItems.set(message, item);
       }
       return item;

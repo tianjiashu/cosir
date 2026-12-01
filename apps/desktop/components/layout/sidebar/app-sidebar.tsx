@@ -12,13 +12,13 @@ import {
 
 import type { WorkspaceCatalog } from "@/components/layout/use-workspace-catalog";
 import type { DeleteTarget } from "@/components/layout/use-workspace-actions";
-import { forkDescendantIds } from "@/components/session-tree/session-tree-model";
+import { treeDescendantIds } from "@/components/session-tree/session-tree-model";
 import { RowActionsMenu } from "@/components/session-tree/row-actions-menu";
 import { SESSION_MARKER_GAP, SESSION_MARKER_WIDTH } from "@/components/session-tree/workspace-tree-row";
 import { WorkspaceTree } from "@/components/session-tree/workspace-tree";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/state-panel";
-import type { WorkspaceSession } from "@/lib/api/workspaces";
+import type { WorkspaceSession } from "@/lib/api/sessions";
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { usePinnedSessionsStore } from "@/lib/pinned-sessions-store";
 import { shortcutLabel, type ShortcutId } from "@/lib/keyboard/shortcuts";
@@ -149,7 +149,7 @@ export function AppSidebar({
                         kind: "session",
                         id: item.session.session_id,
                         label: item.session.full_title,
-                        forkCount: forkDescendantIds(item.session).length,
+                        childCount: treeDescendantIds(item.session).length,
                       }),
                     },
                   ]}

@@ -5,6 +5,7 @@ import { readFileChanges, type FileChange } from "../tools/file-changes";
 import { collectDeliverableBatches, type DeliverablesBatch } from "./deliverable-layout";
 import type { TransportActivity, TransportAgentMessagePart, TransportMessagePart, TransportOutcome, TransportTextPart, TransportToolCallPart } from "../contract";
 import { readNextStepOffer, type NextStepOffer } from "../tools/next-step-offer";
+import { collectSessionProposals, SESSION_PROPOSAL_KIND, type SessionProposalEntry } from "./session-proposal-layout";
 import { toolHeading, toolIconName, toolMention, toolVerb, type ToolMention } from "../tools/tool-catalog";
 import { toolResultSignal } from "../tools/tool-result-signals";
 
@@ -84,6 +85,11 @@ export type TurnLayout = {
    * 判断，不存状态。
    */
   nextStep: { index: number; part: TransportToolCallPart; offer: NextStepOffer } | null;
+  /**
+   * 这一回合的 `start_session`（静默调用，调用行只在失败时出现）合成的一张提议卡，画在回复下方、各阶段都常显
+   * （见 `collectSessionProposals`）；没有提议时为空数组。
+   */
+  proposals: SessionProposalEntry[];
   answer: AnswerItem[];
   hasFinalReply: boolean;
   defaultProcessOpen: boolean;
@@ -163,6 +169,7 @@ export function projectTurn(parts: readonly TransportMessagePart[], phase: TurnP
   const blocks: TurnBlock[] = [], items: ProcessItem[] = [];
   const answer: AnswerItem[] = [], artifacts: ArtifactCard[] = [];
   const changes: CallItem[] = [];
+  const proposalCalls: { index: number; part: TransportToolCallPart }[] = [];
   const previousArtifacts = new Map(previous?.artifacts.flatMap(card => card.kind === "changes" ? [] : [[card.index, card] as const]));
   // 交付卡要先看完整个回合（后来重交的成果从前一张卡里去掉），再在调用的位置插进块序列。
   const batches = new Map(collectDeliverableBatches(parts.flatMap((part, index) => part.type === "tool-call" && part.deliverables?.length ? [{ index, part }] : []))
@@ -202,6 +209,7 @@ export function projectTurn(parts: readonly TransportMessagePart[], phase: TurnP
       if (visibleCall(part)) { group.calls.push(item); items.push(item); }
       const kind = part.display_data?.kind;
       if (kind === CHANGES_KIND) changes.push(item);
+      else if (kind === SESSION_PROPOSAL_KIND) proposalCalls.push(item);
       else if (kind === NEXT_STEP_KIND) {
         if (previous?.nextStep?.part === part) nextStep = previous.nextStep;
         else {
@@ -264,7 +272,9 @@ export function projectTurn(parts: readonly TransportMessagePart[], phase: TurnP
     ? "waiting" : null;
   const reported = phase !== "settled" ? NO_ARTIFACTS
     : previous?.artifacts.length === artifacts.length && artifacts.every((card, i) => card === previous.artifacts[i]) ? previous.artifacts : artifacts;
-  return { parts, phase, intro, blocks, process: { items }, artifacts: reported, nextStep, answer, hasFinalReply,
+  const collected = collectSessionProposals(proposalCalls, previous?.proposals);
+  const proposals = previous?.proposals.length === collected.length && collected.every((entry, i) => entry === previous.proposals[i]) ? previous.proposals : collected;
+  return { parts, phase, intro, blocks, process: { items }, artifacts: reported, nextStep, proposals, answer, hasFinalReply,
     defaultProcessOpen: !hasFinalReply, stopped: outcome?.status === "failed" || outcome?.status === "cancelled" ? outcome.status : null };
 }
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app.core.llm_provider.model_factory import resolve_chat_model
+from app.core.llm_provider.model_factory import build_chat_model
 from app.core.workflow.branch import session_title
 from app.core.workflow.execution_state.react_route import ReactRoute
 from app.core.workflow.execution_state.run_usage_stats import RunUsageStats
@@ -46,9 +46,8 @@ class ReactLikeWorkflow:
         ``rc.request_tools(context)`` 现取。client 归本次驱动独占，标题支线也复用它，所以关闭前先收尾支线（见
         ``branch.session_title.settle``）。
         """
-        resolved = resolve_chat_model(model=rc.agent.model)
-        rc.model = resolved.model
-        rc.thinking_channel = "reasoning_content" if resolved.supports_thinking else ""
+        model = build_chat_model(rc.agent.model)
+        rc.model = model
         try:
             await self._drive(rc)
         except RunStopped:
@@ -58,7 +57,7 @@ class ReactLikeWorkflow:
             try:
                 await session_title.settle(rc)
             finally:
-                await resolved.model.close()
+                await model.close()
 
     async def _drive(self, rc: RuntimeContext) -> None:
         """从 ``prepare_input`` 进入，循环节点直到 END；调用方不传恢复模式。"""

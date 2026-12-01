@@ -13,7 +13,8 @@ from app.core.tool.schemas import (
 )
 from app.core.tool.schemas.tool_grouping import TOOL_GROUP_TERMINAL
 from app.core.tool.tool_base import HandlerBase
-from app.core.workflow.cancel.tool_call_cancellation_registry import should_stop_call
+from app.core.workflow.cancel.stop_cause import StopCause
+from app.core.workflow.cancel.tool_call_cancellation_registry import call_stop_cause
 from app.tools.terminal_runtime.command.running_command import RunningCommand
 from app.tools.terminal_runtime.errors import TerminalSessionStateError
 from app.tools.tool_handler.terminal.command_results import command_results
@@ -55,7 +56,9 @@ class TerminalStopTool(HandlerBase):
                     f"terminal {terminal_id} is a terminal the user opened; you can stop only "
                     "your own commands still running from execute_terminal."
                 )
-            command_results.request_cancel(execution_context.session_id, terminal_id)
+            command_results.request_cancel(
+                execution_context.session_id, terminal_id, StopCause.AGENT_STOPPED
+            )
             log.info(
                 "terminal_command_stop_requested",
                 extra={
@@ -68,7 +71,8 @@ class TerminalStopTool(HandlerBase):
             )
             stopped = command.wait_finished(
                 Constant.Terminal.COMMAND_STOP_WAIT_SECONDS,
-                lambda: should_stop_call(execution_context.session_id, execution_context.tool_call_id),
+                lambda: call_stop_cause(execution_context.session_id, execution_context.tool_call_id)
+                is not None,
             )
             log.info(
                 "terminal_command_stopped",

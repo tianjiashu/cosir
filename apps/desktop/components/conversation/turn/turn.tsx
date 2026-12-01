@@ -5,6 +5,7 @@ import { CallRow } from "@/components/conversation/tools/call-row";
 import { DeliverablesCard } from "@/components/conversation/tools/reply-presentation/deliverables-card";
 import { NextStepCard } from "@/components/conversation/tools/reply-presentation/next-step-card";
 import { NextStepTrace } from "@/components/conversation/tools/reply-presentation/next-step-trace";
+import { SessionProposalsCard } from "@/components/conversation/tools/reply-presentation/session-proposals-card";
 import { RenderErrorCard } from "@/components/render-isolation/render-error-card";
 import { RenderIsolationBoundary } from "@/components/render-isolation/render-isolation-boundary";
 import type { TransportActivity, TransportOutcome } from "@/lib/assistant/contract";
@@ -31,7 +32,7 @@ export type TurnProps = {
 };
 
 /** 调用行按 part 下标订阅 assistant-ui 的 part：拿到 args 与 artifact，同一调用从排队到终态始终是这一行。 */
-const CallRowByIndex = memo(function CallRowByIndex({ index, sessionId, interactive, sessionCancelling, visible, inherited }: { index: number; sessionId: number; interactive: boolean; sessionCancelling: boolean; visible: boolean; inherited: boolean }) {
+const CallRowByIndex = memo(function CallRowByIndex({ index, sessionId, interactive, readonly, sessionCancelling, visible, inherited }: { index: number; sessionId: number; interactive: boolean; readonly: boolean; sessionCancelling: boolean; visible: boolean; inherited: boolean }) {
   const part = useAuiState((state) => state.message.parts[index]);
   const [mounted, setMounted] = useState(visible);
   if (visible && !mounted) setMounted(true);
@@ -47,6 +48,7 @@ const CallRowByIndex = memo(function CallRowByIndex({ index, sessionId, interact
       <CallRow
         visible={visible}
         inherited={inherited}
+        readonly={readonly}
         sessionId={sessionId}
         toolCallId={part.toolCallId}
         toolName={part.toolName}
@@ -75,7 +77,7 @@ export function Turn({ sessionId, readonly, cancelling, footerAction }: TurnProp
   const phase = layout.phase;
   const answerText = useMemo(() => layout.answer.map((item) => item.part.text).join("\n\n"), [layout.answer]);
   const interactive = !readonly && !inherited;
-  const renderCall = useCallback((item: CallItem, visible: boolean) => <CallRowByIndex index={item.index} sessionId={sessionId} interactive={interactive} sessionCancelling={cancelling} visible={visible} inherited={inherited} />, [sessionId, interactive, cancelling, inherited]);
+  const renderCall = useCallback((item: CallItem, visible: boolean) => <CallRowByIndex index={item.index} sessionId={sessionId} interactive={interactive} readonly={readonly} sessionCancelling={cancelling} visible={visible} inherited={inherited} />, [sessionId, interactive, readonly, cancelling, inherited]);
 
   const [processOpen, setProcessOpen] = useDisclosure(sessionId, processKey(messageId), layout.defaultProcessOpen);
   const root = useRef<HTMLDivElement>(null);
@@ -110,7 +112,7 @@ export function Turn({ sessionId, readonly, cancelling, footerAction }: TurnProp
           {block.kind === "narration" ? <div className="text-foreground">
             <MessagePrimitive.PartByIndex index={block.index} components={TEXT_PART_COMPONENTS} />
           </div> : block.kind === "agent" ? <AgentMessageRow id={block.part.id} text={block.part.text} source={block.part.source} sessionId={sessionId} />
-            : block.kind === "standalone" ? <CallRowByIndex index={block.index} sessionId={sessionId} interactive={interactive} sessionCancelling={cancelling} visible={!hidden} inherited={inherited} />
+            : block.kind === "standalone" ? <CallRowByIndex index={block.index} sessionId={sessionId} interactive={interactive} readonly={readonly} sessionCancelling={cancelling} visible={!hidden} inherited={inherited} />
             : block.kind === "deliverables" ? <RenderIsolationBoundary
               scope="part"
               resetKey={`deliverables:${block.part.toolCallId}`}
@@ -123,6 +125,13 @@ export function Turn({ sessionId, readonly, cancelling, footerAction }: TurnProp
       {stopping && stoppingSegment === undefined && <div className={CURRENT_ACTIVITY_SLOT}><ActivityStatus feedback={STOPPING_FEEDBACK} /></div>}
       {layout.stopped && <p data-slot="partial-reply" className="text-muted-foreground text-2sm">{answerText.trim() ? "回复可能尚未完成。" : "尚未生成回复。"}</p>}
       <ArtifactZone inherited={inherited} sessionId={sessionId} artifacts={layout.artifacts} interactive={interactive} sessionCancelling={cancelling} />
+      {/* 另开会话卡挂在回复下方、各阶段常显：提议要等用户处理，不随过程收起，也不像下一步建议那样等落定。 */}
+      {layout.proposals.length > 0 && <RenderIsolationBoundary
+        scope="part"
+        resetKey={`proposals:${layout.proposals[0].part.toolCallId}`}
+        metadata={{ renderer: "session-proposals-card", partId: layout.proposals[0].part.toolCallId, partIndex: layout.proposals[0].index }}
+        fallback={({ onRetry }) => <RenderErrorCard scope="part" label="另开会话" onRetry={onRetry} />}
+      ><SessionProposalsCard entries={layout.proposals} sessionId={sessionId} interactive={interactive} /></RenderIsolationBoundary>}
       {layout.nextStep && phase === "settled" && (nextStepActionable
         ? <NextStepCard offer={layout.nextStep.offer} sessionId={sessionId} />
         : <NextStepTrace offer={layout.nextStep.offer} toolCallId={layout.nextStep.part.toolCallId} sessionId={sessionId} />)}

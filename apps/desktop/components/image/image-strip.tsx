@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 export type StripImage = LightboxImage & { title?: string; previewSrc?: string; onError?: () => void; unavailable?: string };
 
 /**
- * 工具结果里的一组图片（`read_image` 读到的图、网页截图）：缩略图横排，点任意一张在整组里放大翻看。
+ * 工具结果里的一组图片（`read_file` 读到的图、网页截图）：缩略图横排，点任意一张在整组里放大翻看。
  *
  * 地址解析归调用方（工具展示数据只带附件 asset id，按消息附件同一规则解析）；这里只管排版与放大预览，
  * 会出图的工具都用它，外观与对话里其他图片一致。

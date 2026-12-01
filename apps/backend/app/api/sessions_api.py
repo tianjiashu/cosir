@@ -11,6 +11,7 @@ import asyncio
 
 from fastapi import Depends, HTTPException, Query
 
+from app.api.error_response import api_error
 from app.api.schemas import (
     DeleteSessionResponse,
     ForkSessionRequest,
@@ -91,7 +92,7 @@ async def fork_session(
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="session or message not found") from exc
     except SessionForkConflictError as exc:
-        raise _conflict(exc.code, exc.message, retryable=exc.retryable) from exc
+        raise api_error(409, exc.code, exc.message, retryable=exc.retryable) from exc
     return SessionResponse.from_record(target)
 
 
@@ -112,9 +113,9 @@ async def start_proposed_session(
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="session not found") from exc
     except SessionCommandConflictError as exc:
-        raise _conflict(exc.code, str(exc), retryable=exc.retryable) from exc
+        raise api_error(409, exc.code, str(exc), retryable=exc.retryable) from exc
     except SessionForkConflictError as exc:
-        raise _conflict(exc.code, exc.message, retryable=exc.retryable) from exc
+        raise api_error(409, exc.code, exc.message, retryable=exc.retryable) from exc
     return SessionResponse.from_record(target)
 
 
@@ -163,14 +164,9 @@ async def delete_session(
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="session not found") from exc
     except DeletionBusyError as exc:
-        raise _conflict(exc.code, exc.message, retryable=True) from exc
+        raise api_error(409, exc.code, exc.message, retryable=True) from exc
     except SessionNotDeletableError as exc:
-        raise _conflict(exc.code, exc.message, retryable=False) from exc
+        raise api_error(409, exc.code, exc.message, retryable=False) from exc
     return DeleteSessionResponse(
         session_id=session_id, deleted=True, deleted_session_ids=sorted(deleted_session_ids)
     )
-
-
-def _conflict(code: str, message: str, *, retryable: bool) -> HTTPException:
-    """本模块的 409 形状：``detail`` 即 ``{code, message, retryable}``（Transport 命令的形状见其 ``_accept``）。"""
-    return HTTPException(status_code=409, detail={"code": code, "message": message, "retryable": retryable})

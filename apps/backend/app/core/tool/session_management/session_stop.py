@@ -1,6 +1,7 @@
 """session_stop 工具：停止一个自己派生的 Session，连带收回它交出去的工作。"""
 
 from app.config.logging.logger import log
+from app.core.orchestration.outstanding_work import OutstandingWork
 from app.core.tool.results.tool_success import tool_success
 from app.core.tool.schemas import (
     TOOL_SESSION_STOP,
@@ -25,8 +26,9 @@ class SessionStopTool(HandlerBase):
     见 ``SessionActor.request_recall``），也不留通知，调用方自己知道停了它。
 
     只投递、不等待（与 HTTP 取消的 202 一致）：工具线程不能等对方的 Session 闸门，``request_recall`` 交给
-    actor 的事件循环。没有活动 Run 时什么也不做并明说，不假装停下了什么。活动判定与投递之间的竞争无害：
-    actor 在闸门内重新判定，对已落定的 Run 取消是空操作。
+    actor 的事件循环。空闲的会话下游仍有工作（后台命令、还在跑的下级会话）时照样收回——actor 空闲时只收回、
+    不迁移 Run；Run 和下游都停了才什么也不做并明说，不假装停下了什么。判定与投递之间的竞争无害：actor 在闸门内
+    重新判定，对已落定的 Run 取消是空操作。
     """
 
     name: str = TOOL_SESSION_STOP
@@ -59,10 +61,11 @@ class SessionStopTool(HandlerBase):
             "session_id": session.id,
             "agent_name": session.title,
         }
-        if run is None or run.status not in ACTIVE_RUN_STATUSES:
+        running = run is not None and run.status in ACTIVE_RUN_STATUSES
+        if not running and not OutstandingWork.has_running_work(session.id):
             return tool_success(
                 tool_name=self.name,
-                content=f"session {session.id} is idle; nothing to stop.",
+                content=f"session {session.id} is idle with nothing running below it; nothing to stop.",
                 display_data=display,
             )
         session_runtime_spaces.get_or_create(session.id).actor.request_recall()
@@ -74,14 +77,15 @@ class SessionStopTool(HandlerBase):
                     "session_id": execution_context.session_id,
                     "run_id": execution_context.run_id,
                     "target_session_id": session.id,
-                    "target_status": run.status,
+                    "target_status": run.status if run is not None else None,
                 },
             },
         )
+        state = f"was {run.status}" if running else "was idle, with work still running below it"
         return tool_success(
             tool_name=self.name,
             content=(
-                f"stop requested for session {session.id} (was {run.status}); its background commands and "
+                f"stop requested for session {session.id} ({state}); its background commands and "
                 "derived sessions are recalled too. It will not report back."
             ),
             display_data=display,

@@ -5,19 +5,27 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 
-class AgentReport(BaseModel):
-    """派生 Session 的一次汇报：它的某个 Run 以什么结局落定，落定时下游是否还有没了结的工作。
+ReportEnding = Literal["interim", "final", "paused"]
+"""一份汇报之后还会怎样（``AgentReport.ending``）：
 
-    由编排在 Run 落定时生成（``core.orchestration.reporting``），不是 Agent 写的；``intermediate``
-    为真表示这只是中间结果——它还有运行中的命令或活动的派生 Session，之后再落定时会再汇报一次。
+- ``interim``：它名下还有工作在跑，那些工作回来时它会自己接着跑、再汇报；
+- ``final``：没有会回到它那里的工作了，这就是它的结论；
+- ``paused``：它名下还有工作在跑，但它不会自己接着跑（自动续跑额度用完：上一个 Run 失败，或连续自动 Run
+  到上限，见 ``AutoRunBudget``）。那些工作的结果扣在它的队列里，由派生方决定让它继续（发消息）还是收回。
+"""
+
+
+class AgentReport(BaseModel):
+    """派生 Session 的一次汇报：它的某个 Run 以什么结局落定，之后还会怎样（``ending``）。
+
+    由编排在 Run 落定时生成（``core.orchestration.reporting``），不是 Agent 写的。
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
     status: Literal["completed", "failed"]
-    intermediate: bool
-    # 中间结果时，落定那一刻还在跑的工作的名字（后台命令的意图、派生 Session 的标题），只用来告诉派生方「还在
-    # 跑什么」、不投影到前端。与 ``intermediate`` 不是同一个事实：结论正写入队列的那一刻 ``intermediate`` 已为真
-    # 而名单里没有它，所以名单可能为空，「是不是最终」只看 ``intermediate``。
+    ending: ReportEnding
+    # ``interim`` / ``paused`` 时，落定那一刻还会回到它那里的工作的名字（后台命令的意图、派生 Session 的标题），
+    # 只用来告诉派生方「还在跑什么」、不投影到前端。可能为空：结论正写入队列的那一刻工作已出名单，结局只看 ``ending``。
     still_running: tuple[str, ...] = ()
 
 

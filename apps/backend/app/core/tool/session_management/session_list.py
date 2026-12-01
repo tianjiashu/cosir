@@ -1,4 +1,4 @@
-"""session_list 工具：列出这个工作区里的会话——自己的派生树（委派子 Agent、Agent fork 及它们再派生的）与侧栏里的
+"""session_list 工具：列出这个工作区里的会话——自己的派生树（委派子 Agent 及它们再派生的）与侧栏里的
 其他会话，每个一行带「此刻在做什么」。"""
 
 from typing import cast
@@ -48,7 +48,7 @@ class SessionListTool(HandlerBase):
     # 做完：用 wait_messages。
     description: str = (
         "List the sessions in this workspace, in two parts. First your derivation tree: the sessions "
-        "you derived (delegated child agents and forks) and the ones they derived, each indented under "
+        "you derived (delegated child agents) and the ones they derived, each indented under "
         "the session that derived it, siblings in creation order; you may read any of them and stop "
         "only the ones you derived directly. Then the other conversations in this workspace (the "
         "user's sidebar, most recently active first, at most 20), which you may read and message with "
@@ -83,7 +83,7 @@ class SessionListTool(HandlerBase):
         lines = [_TREE_HEADER]
         for session in tree:
             # 树里的 Session 都有派生方（树就是按派生关系走出来的）。
-            deriver = cast(int, session.deriver_id())
+            deriver = cast(int, session.deriver_session_id)
             level = levels[deriver] + 1
             levels[session.id] = level
             line = SessionProgress.read(session, steps=0, reader_id=caller_id).summary_line(
@@ -97,7 +97,7 @@ class SessionListTool(HandlerBase):
     def _other_conversations(
         caller: SessionRecord, tree: list[SessionRecord], workspace_id: int
     ) -> list[SessionRecord]:
-        """侧栏会话里除去自己、已在派生树里的（自己分出的 Agent fork）与尚未开始的新会话页。"""
+        """侧栏会话里除去自己与尚未开始的新会话页（派生树里只有委派，不会与侧栏会话重复）。"""
         excluded = {caller.id, *(session.id for session in tree)}
         return [
             session
@@ -110,7 +110,7 @@ class SessionListTool(HandlerBase):
         lines = [_OTHERS_HEADER]
         for session in others[:_OTHERS_LIMIT]:
             line = SessionProgress.read(session, steps=0, reader_id=caller.id).summary_line()
-            if session.id == caller.deriver_id():
+            if session.id == caller.deriver_session_id:
                 line = f"{line}; it derived you"
             lines.append(f"{line} [read]")
         hidden = len(others) - _OTHERS_LIMIT

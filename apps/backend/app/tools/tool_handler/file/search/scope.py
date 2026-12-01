@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
+from app.core.workflow.cancel.stop_cause import StopCause
 from app.tools.tool_handler.file.search.errors import (
     SearchCancelled,
     SearchPathNotFound,
@@ -56,8 +57,9 @@ class SearchScope:
     def check_cancel_and_timeout(self) -> None:
         """检查 scope 是否已被取消或超时。"""
 
-        if cancellation_registry.is_cancelled(self.session_id):
-            raise SearchCancelled("search cancelled")
+        reason = cancellation_registry.reason(self.session_id)
+        if reason is not None:
+            raise SearchCancelled(StopCause.of_session(reason))
         if time.monotonic() >= self.deadline:
             raise SearchTimedOut("search timed out")
 

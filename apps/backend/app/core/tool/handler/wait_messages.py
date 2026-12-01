@@ -34,7 +34,7 @@ class WaitMessagesTool(HandlerBase):
     description: str = (
         "Pause yourself until a result arrives, instead of polling. Use it when you need a result "
         "before you can go on: a delegated child agent that is still working (including one that "
-        "sent an intermediate report and whose own children are still working), or a "
+        "sent an interim report and whose own children are still working), or a "
         "background terminal command, including ones started earlier in this "
         "session. You do not have to wait before answering: anything that finishes after you answer "
         "resumes you with its result. You resume when a child reports (<agent_message "

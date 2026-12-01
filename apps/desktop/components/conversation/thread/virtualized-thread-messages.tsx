@@ -12,6 +12,9 @@ import { rememberMessageHeight, rememberedMessageHeight } from "@/lib/assistant/
 import { estimateMessageHeight } from "@/lib/assistant/turn/message-height-estimate";
 import { queueBarMessageIdsKey } from "@/lib/assistant/composer/action-policy";
 import { VirtualizedThreadMessageRow, type MessageComponents } from "@/components/conversation/thread/virtualized-thread-message-row";
+import { ForkBoundary } from "@/components/conversation/thread/fork-boundary";
+import { FORK_HISTORY_KEY, useDisclosure } from "@/lib/assistant/turn/disclosure-store";
+import { readRuntimeTransportState } from "@/lib/assistant/transport/transport-state-operations";
 import { useThreadHistoryPaging } from "@/components/conversation/thread/use-thread-history-paging";
 import { measureRenderedElement } from "@/lib/virtual/measure-rendered-element";
 
@@ -33,6 +36,9 @@ type VirtualizedThreadMessagesProps = {
  * （`message-height-cache`）与按内容的估计（`estimateMessageHeight`），实测值以 TanStack 测量为准。
  *
  * 列表只含已加载的一段历史；往上翻页与插入后保持视口见 `useThreadHistoryPaging`。
+ *
+ * 分叉出的会话在复制来的历史（消息的 `inherited`，总在最前）之后插一行分隔（`ForkBoundary`），整段继承历史在这里收起，
+ * 默认收起：行的身份是 `FORK_BOUNDARY_ROW`，与消息 id 同列，虚拟列表与翻页都按行 id 工作。
  */
 export const VirtualizedThreadMessages: FC<VirtualizedThreadMessagesProps> = memo(function VirtualizedThreadMessages({
   sessionId,
@@ -51,11 +57,21 @@ export const VirtualizedThreadMessages: FC<VirtualizedThreadMessagesProps> = mem
     const last = state.thread.messages.at(-1);
     return last?.metadata.isOptimistic ? last.id : null;
   });
-  const messageIds = useMemo(() => {
+  const visibleIds = useMemo(() => {
     if (!queuedIdsKey && !optimisticId) return threadMessageIds;
     const queued = new Set(queuedIdsKey.split("|"));
     return threadMessageIds.filter((id) => id !== optimisticId && !queued.has(id));
   }, [queuedIdsKey, optimisticId, threadMessageIds]);
+  const forked = useAuiState((state) => readRuntimeTransportState(state.thread.state)?.fork !== undefined);
+  const inheritedIdsKey = useAuiState((state) => forked
+    ? state.thread.messages.filter((message) => message.metadata.custom?.inherited === true).map((message) => message.id).join("|")
+    : "");
+  const [historyOpen, setHistoryOpen] = useDisclosure(sessionId, FORK_HISTORY_KEY, false);
+  const messageIds = useMemo(() => {
+    if (!inheritedIdsKey) return visibleIds;
+    const inherited = new Set(inheritedIdsKey.split("|"));
+    return [...(historyOpen ? visibleIds.filter((id) => inherited.has(id)) : []), FORK_BOUNDARY_ROW, ...visibleIds.filter((id) => !inherited.has(id))];
+  }, [visibleIds, inheritedIdsKey, historyOpen]);
   // 当前回复（frame store 只把运行中状态挂在 `activity.turn` 那一回合的回复上；运行时发送时补的乐观回复不算）；
   // 返回 id 字符串，流式 token 不让列表重渲染。不按位置猜：末尾可能是还没并入的插话与正在提交的消息。
   const activeReplyId = useAuiState((state) => state.thread.messages
@@ -75,6 +91,7 @@ export const VirtualizedThreadMessages: FC<VirtualizedThreadMessagesProps> = mem
     // 只在算布局时读一次消息，不订阅：订阅会让流式输出的每个 token 都重算整个列表。
     estimateSize: (index) => {
       const messageId = messageIds[index];
+      if (messageId === FORK_BOUNDARY_ROW) return FORK_BOUNDARY_HEIGHT;
       const width = containerRef.current?.clientWidth || null;
       const message = messagesById(aui.thread().getState().messages).get(messageId ?? "");
       return (messageId === undefined ? undefined : rememberedMessageHeight(sessionId, width, messageId, message))
@@ -84,7 +101,7 @@ export const VirtualizedThreadMessages: FC<VirtualizedThreadMessagesProps> = mem
     // （列宽读成 0 会把整桶换掉）。
     measureElement: (element, entry, instance) => measureRenderedElement(element, entry, instance, (size) => {
       const messageId = messageIds[instance.indexFromElement(element)];
-      if (messageId !== undefined) rememberMessageHeight(sessionId, element.clientWidth, messageId, size, messagesById(aui.thread().getState().messages).get(messageId));
+      if (messageId !== undefined && messageId !== FORK_BOUNDARY_ROW) rememberMessageHeight(sessionId, element.clientWidth, messageId, size, messagesById(aui.thread().getState().messages).get(messageId));
     }),
     getItemKey,
     overscan: 8,
@@ -119,19 +136,27 @@ export const VirtualizedThreadMessages: FC<VirtualizedThreadMessagesProps> = mem
         return (
           <Fragment key={messageId}>
             {gap > 0 && <div aria-hidden="true" data-slot="virtual-message-gap" style={{ height: gap }} />}
-            <VirtualizedThreadMessageRow
+            {messageId === FORK_BOUNDARY_ROW ? (
+              <div data-index={item.index} ref={measureElement} className="w-full pb-6">
+                <ForkBoundary open={historyOpen} onToggle={() => setHistoryOpen(!historyOpen)} />
+              </div>
+            ) : <VirtualizedThreadMessageRow
               index={item.index}
               messageId={messageId}
               components={components}
               measureElement={measureElement}
               performanceProbe={performanceProbe}
-            />
+            />}
           </Fragment>
         );
       })}
     </div>
   );
 });
+
+/** 分叉切点那一行的身份：消息 id 都是后端编号或 `assistant-turn-N`，不会撞上。 */
+const FORK_BOUNDARY_ROW = "fork-boundary";
+const FORK_BOUNDARY_HEIGHT = 40;
 
 // virtualizer 每次重算布局都会对全部未测量的行取估计，按 id 线性查找会随消息数平方增长。
 // 消息数组随每次更新换新引用，按引用建一次索引。

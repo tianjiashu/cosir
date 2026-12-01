@@ -14,12 +14,13 @@
 
 import json
 
-from sqlalchemy import asc, delete, func, select, update
+from sqlalchemy import asc, delete, desc, func, select, update
 from sqlalchemy.orm import Session as DbSession
 
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.models.enums.reasoning_effort import ReasoningEffort
 from app.models.run.run_extra import RunExtra, RunStatusChange
+from app.models.run.run_opener import RunOpener
 from app.models.run.run_record import RunError, RunRecord
 from app.models.run.run_status import RunStatus
 from app.models.run.run_usage import RunUsage
@@ -128,13 +129,19 @@ class RunCrud:
         usage: RunUsage | None = None,
         error: RunError | None = None,
         db: DbSession | None = None,
+        opened_by: RunOpener = RunOpener.USER,
     ) -> RunRecord:
-        """在调用方事务内创建 Run 记录；不发布事件、不写会话消息。"""
+        """在调用方事务内创建 Run 记录；不发布事件、不写会话消息。
+
+        ``opened_by`` 缺省为用户开启，只为测试与种子数据：唯一的生产调用方 ``RunLedger.create_run`` 总是显式传入
+        调度判定的开启方。
+        """
         if db is not None:
             return self._insert_and_flush(
                 db,
                 session_id=session_id,
                 status=status,
+                opened_by=opened_by,
                 agent_id=agent_id,
                 model_config_id=model_config_id,
                 context_window_total=context_window_total,
@@ -147,6 +154,7 @@ class RunCrud:
                 managed_db,
                 session_id=session_id,
                 status=status,
+                opened_by=opened_by,
                 agent_id=agent_id,
                 model_config_id=model_config_id,
                 context_window_total=context_window_total,
@@ -161,6 +169,7 @@ class RunCrud:
         *,
         session_id: int,
         status: str,
+        opened_by: RunOpener,
         agent_id: str | None,
         model_config_id: str | None,
         context_window_total: int | None,
@@ -177,6 +186,7 @@ class RunCrud:
             db: 处于事务中的 SQLAlchemy session。
             session_id: 所属会话标识。
             status: 初始状态字符串。
+            opened_by: 由谁开出（``RunOpener``）。
             agent_id: agent 标识或 None。
             model_config_id: 厂商标识或 None。
             context_window_total: 本次 Run 使用的模型上下文窗口上限。
@@ -199,6 +209,7 @@ class RunCrud:
         model = RunModel(
             session_id=session_id,
             status=status,
+            opened_by=opened_by.value,
             created_at=now,
             updated_at=now,
             extra=RunExtra(status_history=[RunStatusChange(at=now, status=status)]).model_dump(
@@ -308,6 +319,35 @@ class RunCrud:
             .limit(1)
         ).scalar_one_or_none()
         return row_id is not None
+
+    def latest_by_session(self, session_id: int, limit: int) -> list[RunRecord]:
+        """某会话最近的至多 ``limit`` 个 run，新的在前（自增 id 即创建顺序）；供调度算自动续跑额度。"""
+        return self.latest_by_sessions([session_id], limit)[session_id]
+
+    def latest_by_sessions(self, session_ids: list[int], limit: int) -> dict[int, list[RunRecord]]:
+        """一组会话各自最近的至多 ``limit`` 个 run，新的在前；每个给出的 id 都有键。一次查询（窗口函数按会话
+        编号），给看板一次求整棵派生树的自动续跑额度用。"""
+        grouped: dict[int, list[RunRecord]] = {session_id: [] for session_id in session_ids}
+        if not session_ids:
+            return grouped
+        rank = (
+            func.row_number()
+            .over(partition_by=RunModel.session_id, order_by=desc(RunModel.id))
+            .label("rank")
+        )
+        ranked = (
+            select(RunModel.id, rank).where(RunModel.session_id.in_(session_ids)).subquery()
+        )
+        with self._db_factory() as db:
+            rows = db.scalars(
+                select(RunModel)
+                .join(ranked, ranked.c.id == RunModel.id)
+                .where(ranked.c.rank <= limit)
+                .order_by(desc(RunModel.id))
+            ).all()
+            for row in rows:
+                grouped[row.session_id].append(RunRecord.from_model(row))
+        return grouped
 
     def list_by_session(self, session_id: int) -> list[RunRecord]:
         """列出某会话下的全部 run，按创建时间升序。

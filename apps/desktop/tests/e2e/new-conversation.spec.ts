@@ -21,7 +21,7 @@ test("新会话页就是未开始的会话：选中工作区即转到它、不�
     await route.fulfill({
       status: 400,
       contentType: "application/json",
-      body: JSON.stringify({ detail: { error: { code: "INVALID_MESSAGE", message: "测试拒绝新会话", retryable: true } } }),
+      body: JSON.stringify({ detail: { code: "INVALID_MESSAGE", message: "测试拒绝新会话", retryable: true } }),
     });
   });
 
@@ -291,7 +291,7 @@ test("不可恢复时继续运行被同步拒绝，提示错误并复位按钮",
   // 快照仍说可恢复、后端却已判定不可恢复（如别处刚撤回了最后一个回合）：恢复命令以 409 RUN_NOT_RESUMABLE 同步拒绝。
   await page.route(`${API_ORIGIN}/sessions/105/resume`, route => route.fulfill({
     status: 409, contentType: "application/json",
-    body: JSON.stringify({ detail: { error: { code: "RUN_NOT_RESUMABLE", message: "当前运行不可恢复", retryable: true } } }),
+    body: JSON.stringify({ detail: { code: "RUN_NOT_RESUMABLE", message: "当前运行不可恢复", retryable: true } }),
   }));
   await page.getByRole("button", { name: "继续运行" }).click();
   await expect(page.getByText("当前运行不可恢复", { exact: true })).toBeVisible();

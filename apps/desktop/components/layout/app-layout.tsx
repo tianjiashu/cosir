@@ -9,7 +9,7 @@ import {
   useNavigate,
   useOutletContext,
 } from "react-router-dom";
-import { FolderIcon, GlobeIcon, LayoutListIcon, PanelRightIcon, SquareTerminalIcon } from "lucide-react";
+import { FolderIcon, GlobeIcon, LayoutListIcon, PanelRightIcon, TerminalIcon } from "lucide-react";
 import { useHotkeys } from "react-hotkeys-hook";
 
 import { ConversationAsideContext, type ConversationAside } from "@/components/conversation/thread/conversation-aside";
@@ -275,7 +275,7 @@ export function AppLayout() {
   // 引用跳转与工作台共用同一个工作区来源：文件标签总是打开到当前显示的那个工作台桶里。
   return (
     <ReferenceBridgeProvider workspaceRoot={workbenchWorkspace?.root_path ?? ""} workspaceName={workbenchWorkspace?.name ?? "工作区"} target={filesVisible && routeSessionId ? `session:${routeSessionId}` : null} workspaceId={workbenchWorkspaceId}>
-    <WorkbenchProvider workspaceId={workbenchWorkspaceId}>
+    <WorkbenchProvider workspaceId={workbenchWorkspaceId} boardSessionId={focusedSessionId}>
       {/* 根是下沉的窗口底色，侧栏直接铺在上面；主区与停靠卡片在 bg-background 上，二者靠明度差分隔，不画线。 */}
       <div className="bg-canvas relative flex h-dvh min-h-0 overflow-hidden">
         <BackendStatusBanner />
@@ -343,7 +343,7 @@ export function AppLayout() {
                     className={cn("relative size-7", terminalPanelOpen && "bg-muted text-foreground")}
                     onClick={toggleTerminal}
                   >
-                    <SquareTerminalIcon />
+                    <TerminalIcon />
                     {terminalBadge.tone !== null && <StatusDot tone={terminalBadge.tone} />}
                   </TooltipIconButton>
                 )}
@@ -445,8 +445,8 @@ export function AppLayout() {
           escape={{ label: "收起面板", onClick: dock.close }}
         >
           {dock.sizing && dock.panel === "workbench" && workbenchWorkspace && (
-            <Workbench workspace={workbenchWorkspace} tabs={dock.workbenchTabs} activeTabId={dock.workbenchActiveTabId}
-              sizing={dock.sizing} onRequestClose={dock.close} />
+            <Workbench workspace={workbenchWorkspace} boardSessionId={focusedSessionId} tabs={dock.workbenchTabs} activeTabId={dock.workbenchActiveTabId}
+              sizing={dock.sizing} maximized={dock.maximized} onToggleMaximized={dock.toggleMaximized} onRequestClose={dock.close} />
           )}
           {dock.sizing && dock.panel === "files" && workbenchWorkspace && (
             <FilesPanel workspace={workbenchWorkspace} sizing={dock.sizing}

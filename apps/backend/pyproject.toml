@@ -37,6 +37,7 @@ dependencies = [
     "PyYAML==6.0.3",
     "charset-normalizer>=3.4.9",
     "markdown-it-py>=3,<5",
+    "anthropic==2.14.0",
 ]
 
 [dependency-groups]

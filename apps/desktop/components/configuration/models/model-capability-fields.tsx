@@ -3,19 +3,13 @@ import { Input } from "@/components/ui/input";
 import type { ModelCapabilities } from "@/lib/api/model-connections";
 import { cn } from "@/lib/utils";
 
-/** 新行的默认能力：能力由用户声明，默认什么都不勾。 */
+/** 接口给不出能力时新行的默认值：图片输入由用户声明，默认不勾。 */
 export const DEFAULT_CAPABILITIES: ModelCapabilities = {
   context_window_k: 128,
-  supports_thinking: false,
-  supports_reasoning_effort: false,
   supports_image: false,
 };
 
-const FLAGS = [
-  ["supports_thinking", "思考"],
-  ["supports_reasoning_effort", "推理强度"],
-  ["supports_image", "图片输入"],
-] as const;
+const IMAGE_INPUT_HINT = "模型能看图片时勾选「图片输入」；不勾时带图的消息会被拦下，工具产出的图片换成文字说明。";
 
 export function capabilitiesValid(value: ModelCapabilities): boolean {
   return Number.isInteger(value.context_window_k) && value.context_window_k > 0;
@@ -24,15 +18,15 @@ export function capabilitiesValid(value: ModelCapabilities): boolean {
 export function pickCapabilities(value: ModelCapabilities): ModelCapabilities {
   return {
     context_window_k: value.context_window_k,
-    supports_thinking: value.supports_thinking,
-    supports_reasoning_effort: value.supports_reasoning_effort,
     supports_image: value.supports_image,
   };
 }
 
 /**
- * 一个模型的上下文窗口与三项能力，一行排开；已选模型行、模型编辑与「统一设置」共用。
+ * 一个模型可编辑的上下文窗口与「图片输入」，一行排开；已选模型行、模型编辑与「统一设置」共用。
+ * 只用于能力可改的协议（OpenAI，发现接口报了的已预填）；只读的协议（Anthropic）显示摘要（`capabilitySummary`）。
  * 上下文窗口清空时记为 NaN，由 {@link capabilitiesValid} 拦下保存。
+ * 「图片输入」的说明不在这里：同屏有多行时由所在界面写一次（{@link ImageInputHint}），这里只留悬停提示。
  */
 export function ModelCapabilityFields({
   value,
@@ -63,22 +57,20 @@ export function ModelCapabilityFields({
         />
         K
       </label>
-      {FLAGS.map(([key, text]) => (
-        <label key={key} className="flex items-center gap-1.5">
-          <Checkbox
-            checked={value[key]}
-            disabled={disabled}
-            aria-label={`${label} ${text}`}
-            onChange={(event) => onChange({ ...value, [key]: event.target.checked })}
-          />
-          {text}
-        </label>
-      ))}
+      <label className="flex items-center gap-1.5" title={IMAGE_INPUT_HINT}>
+        <Checkbox
+          checked={value.supports_image}
+          disabled={disabled}
+          aria-label={`${label} 图片输入`}
+          onChange={(event) => onChange({ ...value, supports_image: event.target.checked })}
+        />
+        图片输入
+      </label>
     </div>
   );
 }
 
-/** 模型行里的只读摘要：「128K · 思考 · 图片输入」。 */
-export function capabilitySummary(value: ModelCapabilities): string {
-  return [`${value.context_window_k}K`, ...FLAGS.filter(([key]) => value[key]).map(([, text]) => text)].join(" · ");
+/** 「图片输入」复选框的说明：每个编辑界面写一次。 */
+export function ImageInputHint() {
+  return <p className="text-muted-foreground text-xs">{IMAGE_INPUT_HINT}</p>;
 }

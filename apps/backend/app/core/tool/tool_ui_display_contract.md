@@ -14,7 +14,7 @@
 
 - `wait_messages` 正常调用是纯控制，默认无活动行、不计工作次数；错误、取消或需要操作仍可见。`browser_tabs` 无 kind 但仍保留通用活动行。
 - 工具按原始顺序投影到活动、待决定和结果入口；原调用身份不变，不因折叠新增消息。
-- 异常结果由结构化字段解释：命令非零退出、图片失败、浏览器未完成步骤、网页 partial、MCP 服务报错；不靠解析中文提示、模型正文或命令内容判断结果。
+- 异常结果由结构化字段解释：命令非零退出、浏览器未完成步骤、网页 partial、MCP 服务报错；不靠解析中文提示、模型正文或命令内容判断结果。
 - 文件变更是每次操作的记录，不能累加为工作区净 diff，也不保证列全终端或失败工具的副作用。
 - 未知 kind 保留通用标题和状态，不能因此隐藏错误或必要操作。
 
@@ -22,8 +22,7 @@
 
 | 工具 | kind | 说明 |
 |---|---|---|
-| `read_file` | `read-file-meta` | 结构化结果见第 4 节 |
-| `read_image` | `image-read` | 结构化结果见第 4 节 |
+| `read_file` | `read-file-meta`、`image-read` | 读到文本是前者，读到图片是后者（按文件内容判定）；结构化结果见第 4 节 |
 | `write_file` | `file-changes` | 结构化结果见第 4 节 |
 | `edit_file` | `file-changes` | 结构化结果见第 4 节 |
 | `apply_patch` | `file-changes` | 结构化结果见第 4 节 |
@@ -45,7 +44,7 @@
 | `browser_tabs` | 无 | 结构化结果见第 4 节 |
 | `wait_messages` | 无 | 结构化结果见第 4 节 |
 | `delegate_task` | `delegation-result` | 结构化结果见第 4 节 |
-| `fork_session` | `fork-session-result` | 结构化结果见第 4 节 |
+| `start_session` | `session-proposal` | 结构化结果见第 4 节 |
 | `session_send` | `agent-session-result` | 结构化结果见第 4 节 |
 | `session_list` | 无 | 纯行：结果不指向单个 Session |
 | `session_read` | `agent-session-result` | 结构化结果见第 4 节 |
@@ -64,8 +63,8 @@
 
 | kind | 字段与边界 |
 |---|---|
-| read-file-meta | path、line_range（start/end，end 可为 END/null）、file_size；可选 truncated/status_hint，不含文件正文 |
-| image-read | images[{path,asset_id,width,height}]、failures[{path,hint}]；失败图片数与调用数不同 |
+| read-file-meta | path、line_range（start/end，end 可为 END/null）、file_size；不含文件正文。一页没读完不另带标记，行范围即说明 |
+| image-read | path、asset_id、width、height（规范化后的尺寸）；一次调用一张，读不成走错误观察 |
 | file-changes | changes[{path,status,patch,insertions,deletions}]（不另带总数，客户端逐项相加）；status 只有 added / modified（删除与移动走终端）；同路径多次操作保持原序，不代表最终文件内容；patch 为空串表示内容没变，为 null 表示超出展示上限（`DISPLAY_PATCH_MAX_CHARS`）未下发 |
 | content-search-results | pattern、path、matches[{path,line,content,is_match}]、page{offset,total}（按输出行计，含上下文行）、match_count |
 | file-list | files[{path}]、pattern、path、page{offset,total}、match_count；列表条数受 `LIST_RESULT_LIMIT_MAX` 约束 |
@@ -74,8 +73,8 @@
 | web-search-results | query、results[{title,url}]，不含网页正文 |
 | web-fetch-urls | partial（必有 boolean）、urls[{url}]；URL 可能包含失败页面，URL 数不是成功页数；全部失败走错误观察，不出现此 kind |
 | browser-page | tab_id/url/title；可含 screenshot（asset ID）、steps[{action,target,status,hint}]；步骤 status 为 done/failed/skipped/unknown；done 只表示输入执行完成，unknown 表示可能生效、须观察后决定，skipped 不算执行失败 |
-| delegation-result | title、child_agent_id；可含 role/delegation_id/child_session_id/writable_root（子会话被收窄时的可写根，相对工作区根） |
-| fork-session-result | title、child_session_id；可含 writable_root（同上） |
+| delegation-result | title、child_agent_id；可含 role/delegation_id/child_session_id/writable_root（子会话被收窄时的可写根，相对工作区根）。有 child_session_id 的委派由看板投影列为子 Agent（`project_background_tasks`），行归看板 |
+| session-proposal | title、message、context（fresh / fork）、initiation（user_asked 当场开出 / own_initiative 等用户点开始）；全新会话另有 background；静默调用，同一回合的提议由前端合成一张卡画在回复下方；是否已开出读快照顶层 `started_sessions`（按 toolCallId），用户结局（不要了 / 在这里做）读工具 part 的 `proposalOutcome` |
 | agent-session-result | send / stop: operation/session_id/agent_name；read 另带 final_output/end_reason（过程只给模型，不进展示数据）；当前 Session 状态由既有 Session 读取路径提供 |
 | agent-configuration-draft | status=draft、agent_id、role、description、system_prompt；保存和编辑属于 Workbench，遵守调用方只读限制 |
 | user-question | questions[{question,header,options[{label,description,preview?}],multi_select}]（参数原样）；作答后补 decision（approve / reject）、answers{问题原文: label 或自由文字，多选为列表}、annotations{问题原文: {notes}}；全部跳过只有 decision=reject；作废（未作答）不补字段，状态为 cancelled |

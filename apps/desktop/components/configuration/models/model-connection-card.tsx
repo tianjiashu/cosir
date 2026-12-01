@@ -1,11 +1,13 @@
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TooltipIconButton } from "@/components/ui/tooltip-icon-button";
 import type { ModelConfig, ModelConnection } from "@/lib/api/model-connections";
 import { cn } from "@/lib/utils";
 import { ConnectionEditor } from "./connection-editor";
-import { capabilitySummary } from "./model-capability-fields";
+import { capabilitySummary } from "./capability-summary";
+import { MODEL_PROTOCOLS } from "./model-protocols";
 import { ModelCapabilitiesEditor } from "./model-capabilities-editor";
 import { AddModelsEditor } from "./add-models-editor";
 
@@ -29,6 +31,7 @@ export function editorTargetsConnection(editor: OpenEditor, connection: ModelCon
   }
 }
 
+/** 标题行里的地址：只显示主机。 */
 function hostOf(baseUrl: string): string {
   try {
     return new URL(baseUrl).host;
@@ -38,8 +41,8 @@ function hostOf(baseUrl: string): string {
 }
 
 /**
- * 一个连接及其下模型：标题行是连接（名称、主机、模型数与操作），下面每行一个模型（能力摘要，悬停显示操作）。
- * 编辑连接、添加模型、编辑模型都在卡片里就地展开，不弹对话框。
+ * 一个连接及其下模型：标题行是连接（名称、协议、主机、模型数与操作），下面每行一个模型（只读摘要：上下文、图片、
+ * 强度档数；悬停显示操作）。编辑连接、添加模型、编辑模型都在卡片里就地展开，不弹对话框。
  */
 export function ModelConnectionCard({
   connection,
@@ -69,6 +72,7 @@ export function ModelConnectionCard({
           <div className="flex min-w-0 items-center gap-2">
             <div className="flex min-w-0 flex-1 items-baseline gap-2">
               <h3 className="truncate text-sm font-medium">{connection.name}</h3>
+              <Badge shape="tag" size="sm" variant="outline" tone="neutral" className="shrink-0 self-center" title="接口协议（建好后不可改）">{MODEL_PROTOCOLS[connection.protocol].label}</Badge>
               <span className="text-muted-foreground truncate text-xs" title={connection.base_url}>{hostOf(connection.base_url)}</span>
               <span className="text-muted-foreground shrink-0 text-xs">{connection.models.length} 个模型</span>
             </div>

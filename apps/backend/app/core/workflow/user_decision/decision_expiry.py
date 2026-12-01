@@ -41,7 +41,7 @@ from app.storage.store_engines import main_db_factory
 # 卡片短提示：等用户决定的调用没等到回答（区别于用户主动跳过，那是 ``completed``）。
 UNANSWERED_HINT = "未作答"
 
-ExpiryCause = Literal["user_message", "run_stopped", "run_ended"]
+ExpiryCause = Literal["user_message", "run_stopped", "run_recalled", "run_ended"]
 
 _EXPIRY_REASONS: dict[ExpiryCause, str] = {
     "user_message": (
@@ -51,6 +51,7 @@ _EXPIRY_REASONS: dict[ExpiryCause, str] = {
         "the user stopped you instead of answering. Do not wait for an answer; re-ask only if the "
         "decision is still needed."
     ),
+    "run_recalled": "your deriver withdrew this work. Do not wait for an answer.",
     "run_ended": (
         "your run ended before the user answered. Do not wait for an answer; re-ask only if the "
         "decision is still needed."

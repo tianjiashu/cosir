@@ -16,6 +16,8 @@ from app.config.logging.logger import log
 from app.core.tool.schemas import ToolExecutionContext
 from app.tools.file_system.facts.file_version import FileVersion
 from app.tools.file_system.knowledge import FileKnowledge
+from app.tools.file_system.write_attribution import FileWriter, write_attribution
+from app.tools.tool_handler.terminal.command_results import command_results
 
 
 @dataclass(frozen=True)
@@ -47,11 +49,10 @@ class FileWritePolicy:
     ) -> Iterator[None]:
         """按这次调用可用的读取证据一次性校验并占用全部目标，直到写入收尾。"""
         knowledge = FileKnowledge.of(context)
-        call_id = context.tool_call_id
         lease = object()
         with self._lock:
             for target in targets:
-                self._check(target, knowledge, call_id)
+                self._check(target, knowledge, context)
             if targets:
                 self._active[lease] = tuple(targets)
         try:
@@ -61,7 +62,8 @@ class FileWritePolicy:
                 with self._lock:
                     del self._active[lease]
 
-    def _check(self, target: WriteTarget, knowledge: FileKnowledge, call_id: str) -> None:
+    def _check(self, target: WriteTarget, knowledge: FileKnowledge, context: ToolExecutionContext) -> None:
+        call_id = context.tool_call_id
         path = target.path
         version = FileVersion.of(path)
         hint = "文件已变化"
@@ -79,7 +81,7 @@ class FileWritePolicy:
         elif version is not None and target.action != "create" and not knowledge.has_read(version):
             changed = knowledge.previous(path, version)
             reason = (
-                "the file changed after you last read it"
+                f"the file changed after you last read it ({self._writer_of(path, version, context)})"
                 if changed
                 else "you have not read it in this conversation"
             )
@@ -97,6 +99,15 @@ class FileWritePolicy:
             extra={"data": {"tool_call_id": call_id, "path": str(path), "reason": reason}},
         )
         raise WriteRefused(f"{path}: {reason}.", hint)
+
+    @staticmethod
+    def _writer_of(path: Path, version: FileVersion, context: ToolExecutionContext) -> str:
+        """读后被改过的文件是谁改的：模型据此决定是重读接着改，还是先弄清谁在同时改它。"""
+        return FileWriter.describe(
+            write_attribution.writer_of(path, version),
+            reader_session_id=context.session_id,
+            running=bool(command_results.pending(context.session_id)),
+        )
 
     @staticmethod
     def _overlaps(left: WriteTarget, right: WriteTarget) -> bool:

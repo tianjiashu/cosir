@@ -472,8 +472,10 @@ class TerminalSessionRuntime(ObservedTerminal):
         # 有命令在执行时 phase 必为 executing，这一条同时覆盖「命令在跑」与「尚未回到提示符」。
         if self._observation.phase != "editing":
             return "a command is running in this terminal (or it is not at its prompt)"
+        if self._observation.prompt_input == "user":
+            return "the user is typing at this prompt"
         if self._observation.prompt_input is not None:
-            return "the prompt already has input (typed by the user or filled earlier)"
+            return "you already filled a command at this prompt"
         return None
 
     def user_input(self, data: bytes) -> UserInputResult:

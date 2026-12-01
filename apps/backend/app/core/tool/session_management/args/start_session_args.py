@@ -5,6 +5,7 @@ from typing import cast
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.core.tool.multi_agent.args.delegate_task_args import MESSAGE_MAX
+from app.core.tool.validation.omittable_argument import OmittableStr
 from app.models.session.session_proposal import (
     SessionProposalContext,
     SessionProposalInitiation,
@@ -35,10 +36,10 @@ class StartSessionArgs(BaseModel):
             f"At most {MESSAGE_MAX} characters."
         ),
     )
-    background: str | None = Field(
+    background: OmittableStr = Field(
         default=None,
         description=(
-            f'Required with context "fresh", at least {BACKGROUND_MIN} characters; omitted with '
+            f'Required with context "fresh", at least {BACKGROUND_MIN} characters; null with '
             '"fork". For a reader who has not seen this conversation: the overall goal, the '
             "decisions and constraints so far, what you already found or ruled out, and how this "
             f"piece fits. At most {MESSAGE_MAX} characters."
@@ -66,9 +67,9 @@ class StartSessionArgs(BaseModel):
             raise ValueError("start_session.empty_input: title 与 message 都不能为空。")
         # 全新会话只有任务说明与背景，背景必填；带上下文的会话看得到整段对话，再写一遍背景只会与历史重复。
         fresh = self.context == "fresh"
-        if fresh != (self.background is not None and self.background.strip() != ""):
+        if fresh != (self.background is not None):
             raise ValueError(
-                'start_session.background: required with context "fresh", omit it with "fork".'
+                'start_session.background: required with context "fresh", null with "fork".'
             )
         if fresh and len(cast(str, self.background).strip()) < BACKGROUND_MIN:
             raise ValueError(

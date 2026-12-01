@@ -10,7 +10,7 @@ from app.core.tool.schemas import (
 )
 from app.core.tool.schemas.tool_grouping import TOOL_GROUP_TERMINAL
 from app.core.tool.tool_base import HandlerBase
-from app.core.workflow.cancel.tool_call_cancellation_registry import should_stop_call
+from app.core.workflow.cancel.tool_call_cancellation_registry import call_stop_cause
 from app.tools.terminal_runtime.observation.wait import TerminalWait
 from app.tools.tool_handler.terminal.session_terminals import find_terminal
 from app.tools.tool_handler.terminal.tool_observation import (
@@ -60,9 +60,10 @@ class TerminalReadTool(HandlerBase):
                 tail=tail,
                 pattern=pattern,
                 wait=TerminalWait.model_validate(wait) if wait is not None else None,
-                is_cancelled=lambda: should_stop_call(
+                is_cancelled=lambda: call_stop_cause(
                     execution_context.session_id, execution_context.tool_call_id
-                ),
+                )
+                is not None,
             )
             return observation_result(self.name, result)
 

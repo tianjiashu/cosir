@@ -10,6 +10,10 @@ from app.core.workflow.message_queue.message_bodies.base import (
     WakeScope,
 )
 from app.core.workflow.message_queue.message_bodies.rendering import escape_tag, render_time
+from app.models.message_context.message_metadata.tool_message_metadata import (
+    BackgroundWork,
+    ToolMessageMetadata,
+)
 from app.models.message_context.message_metadata.user_message_metadata import UserMessageMetadata
 
 
@@ -17,12 +21,13 @@ class BackgroundResultBody(EnqueuedMessageBody):
     """后台工作的结论：后台终端命令的结束。
 
     后台命令对原调用回投一次结论，Session 空闲时开出新 Run（工作属于 Session，登记它的
-    Run 可能早已结束）。单项取消的回执只唤醒活动 Run、不开新 Run（Session 空闲时随下一次推进并入）；
-    上游收回、删除或编辑撤回则放弃工作，不逐项投递；用户停止 Session 不影响它们。重启通知由 system_notice 承载。
+    Run 可能早已结束）。单项取消的回执（占位终态为 ``cancelled``：被取消的结论只来自单停）是 ``owed``：
+    唤醒活动 Run，空闲时只有欠派生方汇报的委派子会话开 Run 收尾（见 ``WakeScope``）；上游收回、删除或
+    编辑撤回则放弃工作，不逐项投递；用户停止 Session 不影响它们。重启通知由 system_notice 承载。
     ``tool_name`` 标明来源，``tool_result`` 是模型读到的结论。占位终态表示结论已交付或
     调用被取消；工作本身成功、失败或超时记在结论里。
-    ``placeholder_display_data`` 只供结论并入时写回这次调用的后台占位卡片（终端命令的完整输出等），
-    不渲染给模型；没有卡片终态的工作为 ``None``。
+    ``placeholder_display_data`` 只供结算这次调用的后台占位卡片（终端命令的完整输出等），不渲染给模型；
+    没有卡片终态的工作为 ``None``。卡片怎么由结论结算只在 :meth:`settled_placeholder`。
     不投影：结论落在原调用的卡片上，终端状态走 snapshot ``terminal_sessions``。
     """
 
@@ -36,9 +41,6 @@ class BackgroundResultBody(EnqueuedMessageBody):
     tool_call_id: str
     tool_name: str
     tool_result: str
-    # 单项取消的回执为 False：只对活动 Run 起作用，Session 空闲时不凭它开新 Run（见 ``wake_scope``）。
-    starts_run: bool = True
-
     def answered_calls(self) -> frozenset[str]:
         return frozenset({self.tool_call_id})
 
@@ -48,8 +50,19 @@ class BackgroundResultBody(EnqueuedMessageBody):
     # 结论产生并回投的时刻，随队列持久化；消费可能晚得多，不能届时重取墙钟。
     ended_at: str
 
+    def settled_placeholder(self, background: BackgroundWork) -> ToolMessageMetadata:
+        """这条结论落到原调用卡片上的 metadata（调用方再 ``merged_onto`` 旧值）。并入时（Run 内，经上下文
+        工作副本）与没有活动 Run 时（``placeholder_settlement.settle_queued_results``，直接改库）共用：
+        结束时间取结论产生的时刻，结算可能晚得多。"""
+        return ToolMessageMetadata(
+            status=self.placeholder_status,
+            display_data=self.placeholder_display_data,
+            error=self.placeholder_error,
+            background=background.model_copy(update={"ended_at": self.ended_at}),
+        )
+
     def wake_scope(self) -> WakeScope:
-        return "new_or_active" if self.starts_run else "active"
+        return "owed" if self.placeholder_status == "cancelled" else "new_or_active"
 
     def render(self) -> tuple[ChatCompletionUserMessageParam, UserMessageMetadata]:
         content = (

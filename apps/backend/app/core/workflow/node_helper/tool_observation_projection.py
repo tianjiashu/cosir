@@ -5,6 +5,7 @@ from __future__ import annotations
 from openai.types.chat import ChatCompletionToolMessageParam
 from sqlalchemy.orm import Session as DbSession
 
+from app.config.constant import Constant
 from app.config.logging.logger import log
 from app.core.events import ToolCallStatusChangedEvent
 from app.core.tool.execute.tool_terminal_projection import (
@@ -20,7 +21,7 @@ from app.core.workflow.node_helper.common import _message_context, _runtime_cont
 from app.core.workflow.user_decision.decision_expiry import (
     expire_decisions,
 )
-from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
+from app.service.attachment.attachment_service import AttachmentService
 
 
 def settle_observations(batch: ToolBatch, *, step_id: str) -> None:
@@ -73,14 +74,7 @@ def settle_background_placeholder(
     if current is None or current.background is None or current.status != "pending":
         return None
     written = context.update_tool_result_metadata(
-        tool_call_id,
-        ToolMessageMetadata(
-            status=body.placeholder_status,
-            display_data=body.placeholder_display_data,
-            error=body.placeholder_error,
-            background=current.background.model_copy(update={"ended_at": body.ended_at}),
-        ),
-        db=db,
+        tool_call_id, body.settled_placeholder(current.background), db=db
     )
     return ToolCallStatusChangedEvent(
         session_id=runtime.run.session_id,
@@ -109,7 +103,7 @@ def to_tool_model_message(observation: ToolObservation) -> ChatCompletionToolMes
 def withhold_unviewable_images(batch: ToolBatch) -> None:
     """本次 Run 的模型看不了图时，把观察带的图片换成正文里的一句说明。
 
-    「图片只进能看图的模型」只在这里一处守住，所有工具一样：专门看图的（``read_image``、截图）与只是
+    「图片只进能看图的模型」只在这里一处守住，所有工具一样：专门看图的（读图片的 ``read_file``、截图）与只是
     有时带图的（MCP）都照常执行，结果里有图再按本次 Run 的模型改写，工具不做判断。必须在写 tool 消息之前调用：说明
     要进 tool 消息正文，之后 ``write_tool_images`` 也就没有图可写。图片文件已存进附件目录，卡片照常显示。
     """
@@ -124,6 +118,51 @@ def withhold_unviewable_images(batch: ToolBatch) -> None:
         )
         observation.content = f"{observation.content}\n{note}" if observation.content else note
         observation.images = ()
+
+
+def withhold_excess_images(batch: ToolBatch) -> None:
+    """一批观察带的图片超过单次模型请求的上限（张数或总字节）时，按调用顺序扣下超出的那些。
+
+    上限是「一次模型请求」的事实：一批里的图片会一起进下一次请求，所以在这里对整批统一判，
+    而不是让每个工具各守各的——单个工具看不到同批其他调用带了多少图。被扣下的图片不交给模型，
+    在所属结果正文里说明；图片文件已存进附件目录，卡片照常显示。必须在写 tool 消息之前调用。
+    """
+    with_images = [o for o in batch.observations if o.status == "success" and o.images]
+    if not with_images:
+        return
+    attachments = AttachmentService()
+    workspace_id = _message_context().workspace_id
+    count = total_bytes = withheld = 0
+    for observation in with_images:
+        kept: list[str] = []
+        for path in observation.images:
+            size = attachments.resolve_for_model(workspace_id, path).byte_size
+            if (
+                count + 1 > Constant.Attachment.MAX_IMAGES_PER_REQUEST
+                or total_bytes + size > Constant.Attachment.REQUEST_TOTAL_MAX_BYTES
+            ):
+                continue
+            count += 1
+            total_bytes += size
+            kept.append(path)
+        dropped = len(observation.images) - len(kept)
+        if not dropped:
+            continue
+        withheld += dropped
+        note = (
+            f"[{dropped} image(s) returned by this tool are not shown: the images in this step "
+            "exceed what one request can carry. Read fewer images per step]"
+        )
+        observation.content = f"{observation.content}\n{note}" if observation.content else note
+        observation.images = tuple(kept)
+    if withheld:
+        log.warning(
+            "tool_images_withheld_over_request_limit",
+            extra={
+                "msg": "本批工具图片超过单次请求上限，超出部分未交给模型",
+                "data": {"withheld": withheld, "kept": count, "kept_bytes": total_bytes},
+            },
+        )
 
 
 def write_tool_images(batch: ToolBatch) -> None:

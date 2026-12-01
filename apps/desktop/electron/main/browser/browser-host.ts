@@ -321,12 +321,18 @@ export class BrowserHost implements BrowserSessionEvents {
   async userNavigate(tabId: string, target: BrowserNavigation): Promise<void> {
     const entry = this.require(tabId);
     const tab = await this.readyTab(entry);
-    if (tab.operation) { tab.operation.stop(); await tab.operation.finish(); }
+    // Agent 正在操作时，被停下的那次操作自己说明原因；空闲时只有这条备注告诉它页面是用户换走的。
+    if (tab.operation) { tab.operation.stop("the user navigated the tab elsewhere"); await tab.operation.finish(); }
+    else tab.log.note(`the user navigated this tab (${"url" in target ? target.url : target.action})`);
     await tab.modify(entry.controller.signal, (operation) => tab.navigate(target, operation));
   }
 
+  /** 用户关掉标签：Agent 开的标签要告诉它（否则它的当前标签悄悄换成了别的），未读备注同样转交。 */
   userClose(tabId: string): void {
-    if (this.find(tabId, "close")) this.close(tabId);
+    const entry = this.find(tabId, "close");
+    if (!entry) return;
+    this.close(tabId);
+    if (entry.tab.createdBy !== "user") this.handOver(entry.tab, "was closed by the user");
   }
 
   /** 用户在面板里回答弹窗；它已不是当前弹窗（Agent 答过、换成了新的）或标签已关闭时什么也不做。 */
@@ -535,6 +541,14 @@ export class BrowserHost implements BrowserSessionEvents {
   private gone(tab: BrowserTab): void {
     if (this.tabs.get(tab.tabId)?.tab !== tab) return;
     this.close(tab.tabId);
+    this.handOver(tab, "closed itself");
+  }
+
+  /**
+   * 已关掉的标签把还没交给 Agent 的备注与「它怎么没的」（`how`）转给来源标签，没有来源时给 Session 的当前标签；
+   * 都没有就丢弃并记日志。页面自关与用户关闭共用。
+   */
+  private handOver(tab: BrowserTab, how: string): void {
     const opener = tab.openerId ? this.tabs.get(tab.openerId)?.tab : undefined;
     const heir = opener ?? this.tabs.get(this.current.get(tab.sessionId) ?? "")?.tab;
     const unread = tab.log.undeliveredNotes();
@@ -543,7 +557,7 @@ export class BrowserHost implements BrowserSessionEvents {
       return;
     }
     for (const note of unread) heir.log.note(`in tab ${tab.tabId}: ${note}`);
-    heir.log.note(`tab ${tab.tabId}${opener ? " (opened by this page)" : ""} closed itself`);
+    heir.log.note(`tab ${tab.tabId}${opener ? " (opened by this page)" : ""} ${how}`);
   }
 
   /**

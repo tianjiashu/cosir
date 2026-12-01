@@ -641,7 +641,7 @@ function handleMessage(res, body, sessionId) {
   telemetry.requestBodies.push({ ...body, sessionId });
   const text = commandText(body);
   if (!text.trim()) {
-    jsonResponse(res, 400, { detail: { error: { code: "INVALID_MESSAGE", message: "message is required", retryable: false } } });
+    jsonResponse(res, 400, { detail: { code: "INVALID_MESSAGE", message: "message is required", retryable: false } });
     return;
   }
 
@@ -700,7 +700,7 @@ function handleWithdraw(res, sessionId, messageId) {
   telemetry.requestBodies.push({ sessionId, withdrawnMessageId: messageId });
   const state = states.get(sessionId) ?? emptyState();
   if (executors.has(sessionId) || ["running", "suspended"].includes(state.activity?.status)) {
-    jsonResponse(res, 409, { detail: { error: { code: "RUN_NOT_STOPPED", message: "当前运行尚未停止，请停止后再撤回", retryable: true } } });
+    jsonResponse(res, 409, { detail: { code: "RUN_NOT_STOPPED", message: "当前运行尚未停止，请停止后再撤回", retryable: true } });
     return;
   }
   const index = state.messages.findIndex((message) => message.id === messageId);
@@ -708,7 +708,7 @@ function handleWithdraw(res, sessionId, messageId) {
   const target = state.messages[index];
   const failure = target?.parts.some((part) => part.type === "text" && part.text === "withdraw-failure");
   if (index < 0 || index !== latest || failure) {
-    jsonResponse(res, 409, { detail: { error: { code: "WITHDRAW_TARGET_STALE", message: "只能撤回最新一条用户消息，请刷新后重试", retryable: false } } });
+    jsonResponse(res, 409, { detail: { code: "WITHDRAW_TARGET_STALE", message: "只能撤回最新一条用户消息，请刷新后重试", retryable: false } });
     return;
   }
   const next = structuredClone(state);
@@ -723,7 +723,7 @@ function handleWithdraw(res, sessionId, messageId) {
 function handleBusinessResume(res, sessionId) {
   const activity = states.get(sessionId)?.activity;
   if (!activity?.resumable || executors.has(sessionId)) {
-    jsonResponse(res, 409, { detail: { error: { code: "RUN_NOT_RESUMABLE", message: "当前运行不可恢复", retryable: true } } });
+    jsonResponse(res, 409, { detail: { code: "RUN_NOT_RESUMABLE", message: "当前运行不可恢复", retryable: true } });
     return;
   }
   accepted(res);
@@ -778,7 +778,7 @@ function handleQueuedWithdraw(res, sessionId, messageId, sendNow) {
   const state = states.get(sessionId);
   const queued = state?.queued_messages?.find((message) => message.id === messageId);
   if (!queued) {
-    jsonResponse(res, 409, { detail: { error: { code: "MESSAGE_CONSUMED", message: "消息已被处理", retryable: false } } });
+    jsonResponse(res, 409, { detail: { code: "MESSAGE_CONSUMED", message: "消息已被处理", retryable: false } });
     return;
   }
   if (sendNow && queued.delivery === "immediate") {
@@ -1264,7 +1264,7 @@ const server = createServer(async (req, res) => {
       ? waits.find((entry) => entry.toolCallId === toolCallId)
       : entries.find((entry) => entry.toolCallId === toolCallId && entry.status === "running");
     if (!target) {
-      jsonResponse(res, 409, { error: { code: "TOOL_CALL_NOT_DETACHABLE", message: "这次工具调用已结束或不能转到后台", retryable: false } });
+      jsonResponse(res, 409, { detail: { code: "TOOL_CALL_NOT_DETACHABLE", message: "这次工具调用已结束或不能转到后台", retryable: false } });
       return;
     }
     if (detach) {
@@ -1304,7 +1304,7 @@ const server = createServer(async (req, res) => {
     const proposal = state?.messages.flatMap((message) => message.parts)
       .find((part) => part.type === "tool-call" && part.toolCallId === toolCallId && part.display_data?.kind === "session-proposal");
     if (!proposal) {
-      jsonResponse(res, 409, { error: { code: "PROPOSAL_UNAVAILABLE", message: "这次提议已不可用", retryable: false } });
+      jsonResponse(res, 409, { detail: { code: "PROPOSAL_UNAVAILABLE", message: "这次提议已不可用", retryable: false } });
       return;
     }
     const startedId = Math.max(...sessions.keys()) + 1;
@@ -1337,7 +1337,7 @@ const server = createServer(async (req, res) => {
     const started = (state?.started_sessions ?? []).some((entry) => entry.toolCallId === toolCallId);
     const repeat = proposal?.proposalOutcome === "dismissed" && outcome === "dismissed";
     if (!proposal || started || (proposal.proposalOutcome && !repeat)) {
-      jsonResponse(res, 409, { error: { code: "PROPOSAL_UNAVAILABLE", message: "这次提议已不可用", retryable: false } });
+      jsonResponse(res, 409, { detail: { code: "PROPOSAL_UNAVAILABLE", message: "这次提议已不可用", retryable: false } });
       return;
     }
     const messages = state.messages.map((message) => ({
@@ -1363,7 +1363,7 @@ const server = createServer(async (req, res) => {
     const state = states.get(sessionId);
     const awaiting = state?.messages.some((message) => message.parts.some((part) => part.type === "tool-call" && part.toolCallId === toolCallId && part.awaitingUser));
     if (!awaiting) {
-      jsonResponse(res, 409, { error: { code: "DECISION_NOT_AWAITED", message: "该操作已不在等待决定，请刷新后重试", retryable: true } });
+      jsonResponse(res, 409, { detail: { code: "DECISION_NOT_AWAITED", message: "该操作已不在等待决定，请刷新后重试", retryable: true } });
       return;
     }
     commit(sessionId, settleAwaiting(state, (part) => part.toolCallId === toolCallId, (part) => ({
@@ -1398,7 +1398,7 @@ const server = createServer(async (req, res) => {
     telemetry.requestBodies.push({ ...body, sessionId, approvalId: requestId });
     const state = states.get(sessionId);
     if (!state?.terminal_approvals?.some((approval) => approval.id === requestId)) {
-      jsonResponse(res, 409, { error: { code: "TERMINAL_APPROVAL_EXPIRED", message: "这次终端批准已失效", retryable: false } });
+      jsonResponse(res, 409, { detail: { code: "TERMINAL_APPROVAL_EXPIRED", message: "这次终端批准已失效", retryable: false } });
       return;
     }
     commit(sessionId, { ...state, terminal_approvals: state.terminal_approvals.filter((approval) => approval.id !== requestId) });
@@ -1436,7 +1436,7 @@ const server = createServer(async (req, res) => {
     const messages = states.get(Number(historyRoute[1]))?.messages ?? [];
     const end = Number(url.searchParams.get("end"));
     if (end > messages.length) {
-      jsonResponse(res, 409, { detail: { error: { code: "HISTORY_STALE", message: "对话已更新，请重新加载更早的消息", retryable: false } } });
+      jsonResponse(res, 409, { detail: { code: "HISTORY_STALE", message: "对话已更新，请重新加载更早的消息", retryable: false } });
       return;
     }
     const start = turnStart(messages, end - HISTORY_WINDOW_MESSAGES);
@@ -1455,14 +1455,14 @@ const server = createServer(async (req, res) => {
       if (sessionRoute[2] === "resume") handleBusinessResume(res, routeSessionId);
       else handleMessage(res, await readJson(req), routeSessionId);
     } catch {
-      jsonResponse(res, 400, { error: { code: "INVALID_REQUEST", message: "invalid request", retryable: false } });
+      jsonResponse(res, 400, { detail: { code: "INVALID_REQUEST", message: "invalid request", retryable: false } });
     }
     return;
   }
   if (req.method === "POST" && /^\/sessions\/\d+\/assistant\/attach$/.test(url.pathname)) {
     if (failNextAttach) {
       failNextAttach = false;
-      jsonResponse(res, 503, { detail: { error: { code: "ATTACH_TEMPORARY_FAILURE", message: "attach temporarily unavailable", retryable: true } } });
+      jsonResponse(res, 503, { detail: { code: "ATTACH_TEMPORARY_FAILURE", message: "attach temporarily unavailable", retryable: true } });
       return;
     }
     handleAttach(res, Number(url.pathname.split("/")[2]));

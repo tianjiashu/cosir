@@ -1,28 +1,20 @@
 import { ATTACHMENT_ASSET_ID } from "@/lib/assistant/attachments/attachment-locator";
 
-/** `display_data.kind = "image-read"` 的载荷（后端 `app/tools/display/image_display.py`）。 */
+/** `display_data.kind = "image-read"`：`read_file` 读到的一张图片（后端 `build_read_image_display_data`）。 */
 export type ImageReadDisplay = {
-  images: { path: string; assetId: string; width: number; height: number }[];
-  /** 没读成的路径与受控短提示。 */
-  failures: { path: string; hint: string }[];
+  path: string;
+  assetId: string;
+  /** 规范化后的尺寸，即模型看到的尺寸。 */
+  width: number;
+  height: number;
 };
 
-
-/** 校验展示载荷；形状不对返回 null，由注册表回落通用卡片。单个条目不合法时只丢这一条。 */
+/** 校验展示载荷；形状不对返回 null，由注册表回落纯行。图片地址只来自合法的附件 id。 */
 export function readImageReadDisplay(value: unknown): ImageReadDisplay | null {
   if (typeof value !== "object" || value === null) return null;
   const data = value as Record<string, unknown>;
-  if (data.kind !== "image-read" || !Array.isArray(data.images) || !Array.isArray(data.failures)) return null;
-  const images = data.images.flatMap((item: unknown) => {
-    const image = item as Record<string, unknown> | null;
-    if (typeof image?.path !== "string" || typeof image.asset_id !== "string" || !ATTACHMENT_ASSET_ID.test(image.asset_id)) return [];
-    const width = typeof image.width === "number" ? image.width : 0;
-    const height = typeof image.height === "number" ? image.height : 0;
-    return [{ path: image.path, assetId: image.asset_id, width, height }];
-  });
-  const failures = data.failures.flatMap((item: unknown) => {
-    const failure = item as Record<string, unknown> | null;
-    return typeof failure?.path === "string" && typeof failure.hint === "string" ? [{ path: failure.path, hint: failure.hint }] : [];
-  });
-  return { images, failures };
+  if (data.kind !== "image-read" || typeof data.path !== "string") return null;
+  if (typeof data.asset_id !== "string" || !ATTACHMENT_ASSET_ID.test(data.asset_id)) return null;
+  if (typeof data.width !== "number" || typeof data.height !== "number") return null;
+  return { path: data.path, assetId: data.asset_id, width: data.width, height: data.height };
 }

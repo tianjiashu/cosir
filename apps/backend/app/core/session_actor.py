@@ -17,6 +17,8 @@ actor 随 ``SessionRuntimeSpace`` 物化而创建，由注册表在事件循环�
 - **停止期间先等执行落定再判定。** 已发起停止时 loop 醒来不往即将作废的 mailbox 投递，而是等这次
   执行（含收尾）结束，再按 ``idle`` 照常判定：用户停下后又发的消息就是这一轮的新消息，自然开新
   Run；停止前排着的不是新消息，不自己跑起来。
+- **谁能让会话动起来。** 空闲时开新 Run 受自动续跑额度约束（``AutoRunBudget``，每次空闲推进读最近的
+  Run 算出）：主人的消息随时能开，其余的连续到上限、或上一个 Run 被停止 / 失败后就扣在队列里。
 - **「判定 + 启动执行」在 Session 闸门内串行。** loop、执行结束后的接续与 HTTP 的恢复命令都在闸门内
   读 Run 状态再启动，同一 Session 不会出现两个执行者；闸门同时与删除、fork 互斥。执行期间不持闸门。
 - **执行阶段单一判定。** Run 状态（持久化业务事实）与执行登记（进程内是否有执行者）只在
@@ -25,7 +27,8 @@ actor 随 ``SessionRuntimeSpace`` 物化而创建，由注册表在事件循环�
 - **执行登记归 ``SessionExecution``。** 至多一个后台执行，以及取消信号「有执行者才打、注销执行时取走」
   的不变量都在那里；actor 只决定何时启动、释放后怎么处理（:meth:`_after_drive`）。
 - **取消编排归 actor。** 停止有两种语义（见 :meth:`_cancel`）：用户停止只打断当前驱动，后台工作与
-  子 Session 照常运行；上游停止另外收回这个 Session 交出去的一切（``SessionRecall``）。有执行者就交给
+  子 Session 照常运行（委派子会话例外，连同下游收回）；上游停止另外收回这个 Session 交出去的一切
+  （``SessionRecall``）。有执行者就交给
   ``SessionExecution.cancel`` 打信号，工作流在检查点落定；挂起的 Run 没有执行者，在闸门内直接迁移为
   cancelled。上游停止下游从工具或工作线程发起，经 :meth:`request_recall` 先记下收回截止、再投递到
   actor 所在的事件循环、不等待。
@@ -42,12 +45,14 @@ from app.config.logging.logger import log
 from app.core.context.context_store import ContextStore
 from app.core.events import SessionQueueChangedEvent
 from app.core.events.event_sink import event_sink
+from app.core.orchestration.reporting import DerivedReport
+from app.core.orchestration.session_recall import SessionRecall
+from app.core.orchestration.stop_policy import StopPolicy
 from app.core.session_execution import SessionExecution
-from app.core.session_recall import SessionRecall
-from app.core.tool.multi_agent import derived_report
-from app.core.tool.placeholder_settlement import RUN_STOPPED_HINT
+from app.core.tool.placeholder_settlement import RUN_STOPPED_HINT, settle_queued_results
 from app.core.tool.terminal_approval import yielding as terminal_approval_yielding
 from app.core.tool.terminal_approval.registry import terminal_approvals
+from app.core.workflow.auto_run_budget import AutoRunBudget
 from app.core.workflow.cancel.run_cancellation_registry import (
     CancelReason,
     cancel_end_reason,
@@ -58,6 +63,7 @@ from app.core.workflow.message_queue.pending_messages import PendingMessages
 from app.core.workflow.message_queue.session_message import Delivery, SessionMessage
 from app.core.workflow.user_decision.decision_expiry import (
     UNANSWERED_HINT,
+    ExpiryCause,
     expire_decisions_after_run,
     expired_notice,
 )
@@ -69,6 +75,7 @@ from app.models.run.run_status import (
     RunTransition,
 )
 from app.models.session.session_command_errors import SessionCommandConflictError
+from app.models.session.session_record import SessionRecord
 from app.service import depends as service_depends
 from app.storage.store_engines import main_db_factory
 
@@ -100,6 +107,8 @@ class SessionActor:
         # 外部队列「取出不删除」：行要等 prepare_input 写进 context 时才确认删除
         self._watermark = 0
         self._stopping = False
+        # 见 :meth:`_stop_policy`。
+        self._stop_policy_cached: StopPolicy | None = None
         # loop 停下后置位：删除流程等它再删，进程关闭时也置位。
         self.stopped = asyncio.Event()
 
@@ -143,7 +152,7 @@ class SessionActor:
     async def stop(self) -> None:
         """Session 即将删除：停止当前执行并等它落定，再停下 loop。不调度后续 Run。
 
-        不收回：删除入口已停下整棵所有权子树，后台工作在删除提交后撤销——删除没提交时
+        不收回：删除入口已停下整棵派生子树，后台工作在删除提交后撤销——删除没提交时
         Session 仍在，交出去的工作不该丢。
         """
         self._stopping = True
@@ -247,15 +256,18 @@ class SessionActor:
             # 自己的事务里写入，提交后才由这里读到）。
             await asyncio.to_thread(event_sink(), SessionQueueChangedEvent(session_id=self.session_id))
         async with self._space.async_operation():
-            pending = await asyncio.to_thread(self._queue.pending_nowait, self.session_id)
-            woken_ids = {message.id for message in woken_by}
-            fresh = [message for message in pending if message.id in woken_ids]
-            current = await asyncio.to_thread(self._sessions.require_current_run, self.session_id)
-            available = await asyncio.to_thread(
-                service_depends.get_model_config_service().available_ids
+            action, current, pending_messages = await asyncio.to_thread(
+                self._judge, {cast(int, message.id) for message in woken_by}
             )
-            pending_messages = PendingMessages.of(pending)
-            action = Action.decide(self._phase(current), current, pending_messages, fresh, available)
+            if isinstance(action, Stay) and action.held:
+                log.info(
+                    "session_auto_run_held",
+                    extra={
+                        "msg": "自动续跑额度用完（连续自动 Run 到上限，或上一个 Run 被停止、失败），"
+                        "消息留在队列里等主人",
+                        "data": {"session_id": self.session_id, "message_ids": [m.id for m in woken_by]},
+                    },
+                )
             if isinstance(action, StartRun | Stay) and action.unavailable:
                 log.warning(
                     "session_actor_model_unavailable",
@@ -276,8 +288,62 @@ class SessionActor:
             elif isinstance(action, StartRun):
                 # 新 Run 只改当前活动：``create_run`` 提交后投影 RunInitializedEvent，前端经
                 # 增量收到，不重建、不推整份快照（长对话里每轮重发全部历史）。
-                run = await asyncio.to_thread(self._ledger.create_run, self.session_id, action.launch)
+                run = await asyncio.to_thread(
+                    self._ledger.create_run, self.session_id, action.launch, action.opened_by
+                )
                 self._start(run, pending_messages.for_new_run(action.input), preceding_run=current)
+
+    def preview(self, message_id: int) -> Action:
+        """把刚入队的这条消息当作新到达的，判定 actor 会怎么推进；调用方持 Session 闸门（同步，工作线程里调）。
+
+        给发消息的工具如实说明去向（``session_send``）：与 :meth:`_advance` 共用同一次读事实与 ``Action.decide``，
+        不另抄一份规则——额度、阶段、模型可用性改了，预告跟着变。闸门在调用方手里，判定到 loop 真正推进之间
+        没有别的推进插进来；只有停止（``_stopping``）会让 loop 推迟到停止落定后再判定。
+        """
+        return self._judge({message_id})[0]
+
+    def would_advance(self) -> bool:
+        """队列里现有的消息会不会让这个 Session 再推进一次（开新 Run、唤醒或投给执行者）；同步读库，不持闸门。
+
+        给「派生 Session 有没有了结」用（``OutstandingWork.session_open``）：下级的汇报刚投进来、actor 还没开出 Run
+        的那一刻，它的 Run 已落定，但它马上会再跑、再汇报。与推进共用 :meth:`_judge`，额度用完扣下的不算。
+        把队列里的消息都当作新到达的来判定，与 loop 只判定水位之后的不完全一样：上一个 Run 失败后残留的派生方
+        消息会被算作「会推进」，而 loop 不会再拿它开 Run。用户停止委派子会话时这类消息已随收回作废，只剩失败
+        这一种，低概率、界面上可见，接受。
+        """
+        pending = self._queue.pending_nowait(self.session_id)
+        if not pending:
+            return False
+        action = self._judge({cast(int, message.id) for message in pending})[0]
+        return isinstance(action, StartRun | Wake) or (isinstance(action, Deliver) and bool(action.messages))
+
+    def _judge(self, woken_ids: set[int]) -> tuple[Action, RunRecord | None, PendingMessages]:
+        """在闸门内读队列、当前 Run、可用模型与（空闲时的）自动续跑额度，交给 ``Action.decide``；同步读库。
+
+        ``woken_ids`` 只用来认「哪些是新的」，新消息也只认重读时仍在队列里的（见 :meth:`_advance`）。
+        """
+        pending = self._queue.pending_nowait(self.session_id)
+        fresh = [message for message in pending if message.id in woken_ids]
+        current = self._sessions.require_current_run(self.session_id)
+        available = service_depends.get_model_config_service().available_ids()
+        pending_messages = PendingMessages.of(pending)
+        phase = self._phase(current)
+        # 额度只在空闲时开新 Run 处用到：其余阶段不读库。
+        budget = (
+            AutoRunBudget.of(self._ledger.latest_runs(self.session_id, AutoRunBudget.LIMIT))
+            if phase == "idle"
+            else AutoRunBudget(exhausted=False)
+        )
+        action = Action.decide(
+            phase,
+            current,
+            pending_messages,
+            fresh,
+            available,
+            budget,
+            owes_report=phase == "idle" and self._load_stop_policy().owes_report,
+        )
+        return action, current, pending_messages
 
     async def user_input_delivery(self, *, queue: bool) -> Delivery:
         """调用方持输入准入闸门；按用户意图、执行阶段和此页面的真实等待决定并入时机。"""
@@ -424,9 +490,10 @@ class SessionActor:
 
         两种语义按 ``reason`` 区分：
 
-        - ``user``（打断）：只停当前执行或挂起的 Run。后台工作与子 Session 都不动——它们属于 Session，
-          结论到达时照常唤醒或开新 Run；要停它们各按自己的入口（后台命令在看板上逐项或全部停止，子 Session
-          对它本身停止）。Session 空闲时什么也不做。
+        - ``user``（打断）：只停当前执行或挂起的 Run。侧栏会话的后台工作与子 Session 都不动——它们属于
+          Session，照常跑完，结论扣在队列里等用户下次开口（上一个 Run 被停止，自动续跑额度为 0，见
+          ``AutoRunBudget``）；要停它们各按自己的入口。委派子会话例外，连同下游一起收回（规则见
+          ``StopPolicy``）。Session 空闲时只有这一种情况要做事。
         - ``parent``（收回）：上游不再需要这个 Session 的任何结果，在打断之外收回它交出去的一切
           （``SessionRecall``）。有执行者时先打信号再收回：信号在时登记表拒收新登记、不交付结论（见
           ``command_results``），收回之后这次驱动不会再留下后台工作；挂起的 Run 先收回再迁移：迁移之后
@@ -439,21 +506,33 @@ class SessionActor:
             KeyError: Session 不存在。
         """
         if self._execution.cancel(reason):
-            if reason == "parent":
+            if (await self._stop_policy()).recalls_work(reason):
                 await self._recall_work(driving=True)
             return
         async with self._space.async_operation():
             # 拿闸门期间可能已开出新执行：重新判定，不让信号落空或残留。
             if self._execution.cancel(reason):
-                if reason == "parent":
+                if (await self._stop_policy()).recalls_work(reason):
                     await self._recall_work(driving=True)
             else:
                 await self._cancel_suspended(reason)
 
+    async def _stop_policy(self) -> StopPolicy:
+        """这个 Session 的停止规则（``StopPolicy``）；派生关系创建后不变，读一次记下。"""
+        if self._stop_policy_cached is None:
+            self._stop_policy_cached = await asyncio.to_thread(self._load_stop_policy)
+        return self._stop_policy_cached
+
+    def _load_stop_policy(self) -> StopPolicy:
+        """同步版本，给工作线程里的判定（:meth:`_judge`）用。"""
+        if self._stop_policy_cached is None:
+            self._stop_policy_cached = StopPolicy(self._sessions.get_session(self.session_id))
+        return self._stop_policy_cached
+
     def request_recall(self) -> None:
         """上游收回这个 Session（撤销委派、撤回回合、收回向下传播）：先记下收回截止，再发起 ``parent`` 停止。
 
-        截止（``SessionService.mark_recalled``）在返回前提交，挡住停止赶不上的 Run 的汇报，调用方随后的写事务
+        截止（``SessionRecall.mark_cutoff``）在返回前提交，挡住停止赶不上的 Run 的汇报，调用方随后的写事务
         （撤回）一定排在它之后；要写库，须在工作线程里调用。停止只投递、不等待：调用方多在工作线程里，
         ``SessionRecall`` 还持着自己的闸门，等对方会父子互等。没有事件循环（装配之前、退出中）时记录后放弃，
         截止照样记下：前者没有执行可停，后者遗留的 running Run 由下次启动收敛。
@@ -461,7 +540,7 @@ class SessionActor:
         异常:
             KeyError: Session 不存在。
         """
-        self._sessions.mark_recalled(self.session_id)
+        self._recall.mark_cutoff()
         loop = self._event_loop
         if loop is None or loop.is_closed():
             log.warning(
@@ -496,14 +575,21 @@ class SessionActor:
         await self._recall.settle(revoked)
 
     async def _cancel_suspended(self, reason: CancelReason) -> None:
-        """没有执行者：上游停止先收回，挂起的 Run 再直接迁移为 cancelled；调用方持 Session 闸门。
+        """没有执行者：收回在前，挂起的 Run 再直接迁移为 cancelled；调用方持 Session 闸门。
 
-        收回在迁移之前（见 :meth:`cancel`）；Session 空闲时用户停止什么也不做，上游停止只收回。
+        要不要收回、空闲时要不要通知派生方由 ``StopPolicy`` 判定，这里只排先后：收回在迁移之前（见 :meth:`cancel`）；
+        挂起的 Run 被停下时派生方的通知由 Run 落定点发（:meth:`_run_settled`），空闲时没有 Run 可落定，判定在
+        收回之前做（收回之后它就了结了）、通知在收回之后发。
         """
-        if reason == "parent":
-            await self._recall_work(driving=False)
         current = await asyncio.to_thread(self._sessions.require_current_run, self.session_id)
-        if self._phase(current) == "suspended":
+        suspended = self._phase(current) == "suspended"
+        policy = await self._stop_policy()
+        notify_deriver = not suspended and await asyncio.to_thread(policy.notifies_deriver_when_idle, reason)
+        if policy.recalls_work(reason):
+            await self._recall_work(driving=False)
+        if notify_deriver:
+            await self._report_stopped_idle(policy.session)
+        if suspended:
             cancelled = await asyncio.to_thread(
                 self._ledger.transition,
                 current.id,
@@ -512,6 +598,16 @@ class SessionActor:
             )
             if cancelled is not None:
                 await self._run_settled(cancelled)
+
+    async def _report_stopped_idle(self, session: SessionRecord) -> None:
+        """空闲停止的派生方通知；失败只记录，与 Run 落定点的汇报一样不影响本 Session 的结局。"""
+        try:
+            await asyncio.to_thread(DerivedReport.deliver_user_stop, session, None)
+        except Exception:
+            log.exception(
+                "derived_stop_notice_failed",
+                extra={"msg": "空闲停止后通知派生方失败", "data": {"session_id": self.session_id}},
+            )
 
     async def _expire_decisions(self, run: RunRecord) -> None:
         """Run 被停下或失败：仍在等用户回应的决定（提问）作废，并给模型留一条通知，随下一次驱动并入。
@@ -527,18 +623,21 @@ class SessionActor:
         """
         if run.status == RunStatus.COMPLETED.value:
             return
-        stopped = run.end_reason in (
-            Constant.Run.RUN_END_REASON_USER_CANCELLED,
-            Constant.Run.RUN_END_REASON_PARENT_CANCELLED,
+        cause: ExpiryCause = (
+            "run_stopped"
+            if run.end_reason == Constant.Run.RUN_END_REASON_USER_CANCELLED
+            else "run_recalled"
+            if run.end_reason == Constant.Run.RUN_END_REASON_PARENT_CANCELLED
+            else "run_ended"
         )
         try:
             expired = await asyncio.to_thread(
                 expire_decisions_after_run,
                 self.session_id,
-                RUN_STOPPED_HINT if stopped else UNANSWERED_HINT,
+                UNANSWERED_HINT if cause == "run_ended" else RUN_STOPPED_HINT,
             )
             for call_id in expired:
-                notice = expired_notice(call_id, "run_stopped" if stopped else "run_ended")
+                notice = expired_notice(call_id, cause)
                 await asyncio.to_thread(self._queue.put, self.session_id, SessionMessage.of(notice))
         except Exception:
             log.exception(
@@ -672,7 +771,8 @@ class SessionActor:
 
     async def _run_settled(self, run: RunRecord) -> None:
         """Run 的唯一落定点（挂起不算）：被停下或失败时先收尾它留下的、等用户回应的决定，记下有新结果
-        没看（规则在 ``SessionService.record_run_result``），再交给派生汇报（规则都在 ``derived_report``）。
+        没看（规则在 ``SessionService.record_run_result``），再交给派生汇报（规则都在 ``reporting``），
+        最后按队列里没来得及并入的后台结论结算卡片（规则在 ``settle_queued_results``）。
 
         两条落定路径（执行释放、挂起 Run 被取消）都经这里；各步各自失败只记录，不影响本 Session
         的结局与接续。
@@ -691,12 +791,23 @@ class SessionActor:
                 },
             )
         try:
-            await asyncio.to_thread(derived_report.report_settled, run)
+            await asyncio.to_thread(DerivedReport.deliver_settled, run)
         except Exception:
             log.exception(
                 "derived_report_failed",
                 extra={
                     "msg": "Run 落定后向派生方汇报失败",
+                    "data": {"session_id": self.session_id, "run_id": run.id},
+                },
+            )
+        # 这个 Run 没来得及并入的后台结论：卡片按结论结算，不停在「收尾中」。放在最后，不推迟汇报。
+        try:
+            await asyncio.to_thread(settle_queued_results, self.session_id)
+        except Exception:
+            log.exception(
+                "queued_results_settle_failed",
+                extra={
+                    "msg": "Run 落定后按队列里的结论结算卡片失败；卡片等之后并入时结算",
                     "data": {"session_id": self.session_id, "run_id": run.id},
                 },
             )

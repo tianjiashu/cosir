@@ -3,7 +3,7 @@ import { create } from "zustand";
 import type { DockPanel } from "@/lib/layout/preferences";
 
 /**
- * 右侧停靠区显示哪个面板：文件、内置浏览器、工作台（子 Agent 与配置草稿）三选一，同一时刻只显示一个，
+ * 右侧停靠区显示哪个面板：文件、内置浏览器、工作台（后台任务看板与配置草稿）三选一，同一时刻只显示一个，
  * 各自独立、不共用标签条。页头按钮各管一个，打开一个即替换另一个，点亮的再点一次收起。
  *
  * 只是界面状态，不持久化：面板里的内容各有事实源（文件状态在 `lib/workspace-files/workspace-files-store`，标签页是宿主

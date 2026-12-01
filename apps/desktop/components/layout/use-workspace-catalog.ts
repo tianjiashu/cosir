@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { WorkspaceTreeSource } from "@/components/session-tree/workspace-tree-model";
-import { getWorkspaceSessions, getWorkspaces, type WorkspaceSession } from "@/lib/api/workspaces";
+import { getWorkspaceSessions, getWorkspaces } from "@/lib/api/workspaces";
+import type { WorkspaceSession } from "@/lib/api/sessions";
 import { userErrorMessage } from "@/lib/errors/user-error-message";
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { useLastWorkspaceStore } from "@/lib/last-workspace-store";

@@ -13,7 +13,7 @@ import {
   CommandList,
   CommandShortcut,
 } from "@/components/ui/command";
-import type { WorkspaceSession } from "@/lib/api/workspaces";
+import type { WorkspaceSession } from "@/lib/api/sessions";
 import { formatRelativeTime } from "@/lib/format/relative-time";
 import { shortcutLabel } from "@/lib/keyboard/shortcuts";
 

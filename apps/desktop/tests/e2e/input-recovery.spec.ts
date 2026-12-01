@@ -24,7 +24,7 @@ test("发送在途时切走 Session，被拒后内容回到原 Session 的输入
   const gate = new Promise<void>((resolve) => { release = resolve; });
   await page.route(`**/sessions/${SESSION}/messages`, async (route) => {
     await gate;
-    await route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ detail: { error: { code: "TEST_REJECTED", message: "测试拒绝" } } }) });
+    await route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ detail: { code: "TEST_REJECTED", message: "测试拒绝" } }) });
   });
   await page.goto(`/sessions/${SESSION}`);
   await expect(page.getByText("正在处理", { exact: true })).toBeVisible();

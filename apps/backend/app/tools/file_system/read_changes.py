@@ -56,17 +56,20 @@ class ReadChanges:
             return None
         running = bool(command_results.pending(session_id))
         return NoticeBody(
-            content=self._describe(fresh, running=running),
+            content=self._describe(fresh, session_id=session_id, running=running),
             notice_kind="read_files_changed",
             stale_reads=[item.model_dump(mode="json") for item, _ in stale],
         )
 
     @classmethod
-    def _describe(cls, fresh: list[tuple[StaleRead, FileWriter | None]], *, running: bool) -> str:
+    def _describe(
+        cls, fresh: list[tuple[StaleRead, FileWriter | None]], *, session_id: int, running: bool
+    ) -> str:
         rows = ["Files you read have changed on disk since you last read them:"]
         for item, writer in fresh[: cls._LISTED]:
             change = "deleted or moved" if item.version is None else "modified"
-            rows.append(f"- {item.path!r}: {change}, {cls._writer(writer, running=running)}")
+            writer_phrase = FileWriter.describe(writer, reader_session_id=session_id, running=running)
+            rows.append(f"- {item.path!r}: {change}, {writer_phrase}")
         if len(fresh) > cls._LISTED:
             rows.append(f"- {len(fresh) - cls._LISTED} more files")
         rows.append(
@@ -76,15 +79,6 @@ class ReadChanges:
         )
         return "\n".join(rows)
 
-    @staticmethod
-    def _writer(writer: FileWriter | None, *, running: bool) -> str:
-        if writer is None:
-            if running:
-                return "by the user, another process, or one of your commands still running in the background"
-            return "by the user or another process"
-        if writer.by_command:
-            return f"likely by a command in session {writer.session_id}"
-        return f"by session {writer.session_id}"
 
 
 read_changes = ReadChanges()

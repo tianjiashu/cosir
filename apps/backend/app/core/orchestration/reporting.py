@@ -5,7 +5,9 @@
 一次，按 Session 关联、不按调用关联：
 父 Agent 连发几条消息并进同一个 Run 时只汇报一次；之后被唤醒（后台命令结束、孙 Session 汇报、父 Agent
 追加消息）再落定时再汇报。挂起不算落定：子 Agent 用 ``wait_messages`` 等下游时不会提前汇报；忘了等就停下时，
-它先被提醒一次（``finish_reminder``）。下游还有工作时的汇报是中间结果（「没了结」的口径在 ``outstanding_work``）。
+它先被提醒一次（``finish_reminder``）。汇报带三态结局（``ReportEnding``）：下游还有会回来的工作（口径在
+``outstanding_work``）且它会自己接着跑时是中间结果；不会自己接着跑（``AutoRunBudget``）时是「已暂停」，把是否继续
+交给派生方——否则派生方等着它的下一份汇报，它却永远不会再跑。
 
 汇报对象只看创建关系（``SessionRecord.report_to()``：派生方，或开出它的那次提议的发起方），不看「是谁开启了
 这个 Run」：汇报本身是一条 Agent 消息，会开启发起方的 Run，若按发送方回报，双方会互相回报停不下来；创建
@@ -18,12 +20,16 @@
   - Run 在收回截止（``SessionExtra.recalled_through_run_id``）之内：收回只发停止请求，赶不上已写完成、
     还在收尾或汇报还没入队的 Run，截止在收回发起时同步记下（连同整棵派生子树），汇报入队时在同一写
     事务里判定，与撤回删除已入队汇报的写事务由 SQLite 写锁排定先后；
-- 删除、重启、进程关闭：这些路径不经 actor 的落定点。
+- 删除、重启、进程关闭：这些路径不经 actor 的落定点；
+- 提议开出的会话，提议方那一回合已被撤回：不交汇报，只留一条不唤醒的短通知
+  （:meth:`DerivedReport._for_withdrawn_proposal`）。
 派生 Session 被用户停止时不交结论（停止连同它的下游一起收回，规则见 ``stop_policy``），
 只给派生方留一条 Session 级通知（:meth:`DerivedReport.for_user_stop`：Run 被停下落定时；停止时它空闲、但名下还有
 没了结的工作时也算——没有 Run 可落定，不在这里补，派生方就一直等不到）。提议开出的会话归用户，停了也
 不通知：提议方没有在等它。委派子 Agent 不能单独删除、只随派生方删除
 （``SessionService.delete_session_tree``），删除因此不需要通知。
+驱动让位停下（``yielded_to_user``：它的终端批准显示在别的会话页上，那里来了用户输入）不是用户停止：工作不收回，
+通知派生方它停在哪、可用 ``session_send`` 接着来（:meth:`DerivedReport._for_yield`）。
 通知唤醒发起方挂起的 Run（它若正在 ``wait_messages`` 上等，没有这条通知就一直挂着）；发起方空闲时，
 侧栏会话不开新 Run（用户刚停掉的工作，不该让 Agent 自己动起来），委派子会话开 Run 收尾、再交一份最终汇报
 （通知的唤醒范围 ``owed``，见 ``WakeScope``）。
@@ -39,14 +45,21 @@ from sqlalchemy.orm import Session as DbSession
 
 from app.config.constant import Constant
 from app.config.logging.logger import log
+from app.core.context.context_store import ContextStore
 from app.core.orchestration.outstanding_work import OutstandingWork
+from app.core.workflow.auto_run_budget import AutoRunBudget
 from app.core.workflow.message_queue.session_message import (
     AgentMessageBody,
     NoticeBody,
     RunLaunch,
     SessionMessage,
 )
-from app.models.message_context.conversation_input import AgentReport, MessageSource
+from app.core.workflow.run_outcome_for_model import describe_run_end
+from app.models.message_context.conversation_input import (
+    AgentReport,
+    MessageSource,
+    ReportEnding,
+)
 from app.models.run.run_opener import RunOpener
 from app.models.run.run_record import RunRecord
 from app.models.run.run_status import RunStatus
@@ -100,15 +113,24 @@ class DerivedReport:
             or run.opened_by is RunOpener.USER
         ):
             return None
+        if cls._proposal_withdrawn(session):
+            return cls._for_withdrawn_proposal(session, run, target_id)
+        if run.end_reason == Constant.Run.RUN_END_REASON_YIELDED:
+            return cls._for_yield(session, run)
         if run.status == RunStatus.CANCELLED.value:
             return cls.for_user_stop(session, run)
-        intermediate = OutstandingWork.exists(session.id)
+        ending = cls._ending(session.id)
         report = AgentReport(
             status="completed" if run.status == RunStatus.COMPLETED.value else "failed",
-            intermediate=intermediate,
-            still_running=tuple(OutstandingWork.of(session.id).labels) if intermediate else (),
+            ending=ending,
+            still_running=() if ending == "final" else tuple(OutstandingWork.of(session.id).labels),
         )
-        data: dict[str, object] = {"session_id": session.id, "run_id": run.id, "status": run.status}
+        data: dict[str, object] = {
+            "session_id": session.id,
+            "run_id": run.id,
+            "status": run.status,
+            "ending": ending,
+        }
         # 以发起方当前 Run 的配置投递：汇报开出的新 Run 是发起方自己的，配置沿用它的。
         launch = RunLaunch.from_run(sessions.require_current_run(target_id))
         if launch is None:
@@ -151,6 +173,61 @@ class DerivedReport:
             "run_id": None if run is None else run.id,
         }
         return cls(deriver_id=deriver_id, message=message, settled=run, log_data=data)
+
+    @classmethod
+    def _for_withdrawn_proposal(
+        cls, session: SessionRecord, run: RunRecord, proposer_id: int
+    ) -> DerivedReport:
+        """提议所在回合被撤回后，开出的会话落定：给提议方一条不唤醒的短通知，不交汇报。
+
+        不交汇报：汇报会开出提议方的新 Run，让它在用户撤回之后自己动起来，读一份它不记得来由的报告。
+        也不完全不说：撤回多半是改了说法重发，提议方不知道这个会话已做完，就会把同一件事再做一遍。通知只
+        交代来由与去处，不带结果正文，用得上时它自己 ``session_read``。不带所指调用：那次调用已随撤回移出上下文。
+        """
+        content = (
+            f"Session {session.id} ({session.title or 'untitled'}), which you proposed in a turn the user "
+            "withdrew, has finished. Use session_read on it only if the current request needs its result."
+        )
+        message = SessionMessage.of(NoticeBody(content=content, notice_kind="withdrawn_proposal_settled"))
+        data: dict[str, object] = {"session_id": session.id, "run_id": run.id, "withdrawn_proposal": True}
+        return cls(deriver_id=proposer_id, message=message, settled=run, log_data=data)
+
+    @staticmethod
+    def _proposal_withdrawn(session: SessionRecord) -> bool:
+        """提议开出的会话，提议方那一回合已被撤回：提议方的上下文里已没有这次 ``start_session``。
+
+        委派子会话不走这里：撤回那一回合时它随收回截止一并处理（``SessionRecall.mark_cutoff``）。
+        """
+        started = session.extra.started_by
+        if started is None or session.deriver_session_id is not None:
+            return False
+        return not ContextStore().call_in_context(started.session_id, started.tool_call_id)
+
+    @classmethod
+    def _for_yield(cls, session: SessionRecord, run: RunRecord) -> DerivedReport | None:
+        """``session`` 的驱动让位停下（它的批准显示在别的会话页上，那里来了用户输入）：用户没有停它，
+        它名下的工作也没收回，派生方要知道它停在哪、怎么接着来，否则在 ``wait_messages`` 上等它的会一直等。"""
+        deriver_id = session.deriver_session_id
+        if deriver_id is None:
+            return None
+        content = (
+            f"Session {session.id} ({session.title}), which you derived, paused because the user sent a "
+            "new message while its terminal approval was pending; that command did not run and its other "
+            "work keeps going. Continue it with session_send if it is still needed."
+        )
+        message = SessionMessage.of(
+            NoticeBody(
+                content=content,
+                notice_kind="derived_session_stopped",
+                tool_call_ids=[] if session.extra.deriving_call_id is None else [session.extra.deriving_call_id],
+            )
+        )
+        return cls(
+            deriver_id=deriver_id,
+            message=message,
+            settled=run,
+            log_data={"session_id": session.id, "run_id": run.id, "yielded": True},
+        )
 
     def deliver(self) -> None:
         """投进发起方的外部队列；``settled`` 在收回截止之内时放弃。
@@ -221,9 +298,16 @@ class DerivedReport:
         )
 
     @staticmethod
+    def _ending(session_id: int) -> ReportEnding:
+        """刚落定的 Run 之后还会怎样。额度只在开新 Run 时变化，此刻读到的就是之后调度的判定（``AutoRunBudget``）。"""
+        if not OutstandingWork.exists(session_id):
+            return "final"
+        return "interim" if AutoRunBudget.read(session_id).resumes else "paused"
+
+    @staticmethod
     def _report_text(run: RunRecord) -> str:
-        """汇报正文：完成时是它的最终回复，失败时是失败原因（受控文案）。"""
+        """汇报正文：完成时是它的最终回复，失败时是给模型的失败原因（``describe_run_end``；给用户的中文
+        文案带操作指引，交给模型会让它以为该自己去改配置）。"""
         if run.status == RunStatus.COMPLETED.value:
             return run.final_output or "(finished without a final reply)"
-        error = run.error
-        return f"The run failed: {error['message']}" if error else "The run failed."
+        return f"The run {describe_run_end(run.end_reason)}."

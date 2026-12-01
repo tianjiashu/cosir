@@ -8,7 +8,6 @@ import {
   ModelSelectorSearch,
   ModelSelectorTrigger,
   ModelSelectorValue,
-  DEFAULT_EFFORT_OPTIONS,
   type ModelOption,
 } from "@/components/model/model-selector";
 import { ModelAvailability } from "@/components/model/model-availability";
@@ -23,6 +22,7 @@ import {
   type ModelSelection,
   type ModelSelectionScope,
 } from "@/lib/model/model-selection-store";
+import { reasoningEffortOptions, type ReasoningEffort } from "@/lib/model/reasoning-effort";
 
 type ModelSelectorProps = {
   scope: ModelSelectionScope;
@@ -31,7 +31,7 @@ type ModelSelectorProps = {
 };
 
 function toModelOption(model: ModelCatalogModel): ModelOption {
-  return { ...catalogModelOption(model), efforts: model.supportsReasoningEffort ? DEFAULT_EFFORT_OPTIONS : undefined };
+  return { ...catalogModelOption(model), efforts: reasoningEffortOptions(model.effortLevels) };
 }
 
 function SelectorView({
@@ -71,12 +71,9 @@ function SelectorView({
           if (!model) return;
           onSelectionChange(selectionFor(model, selection.reasoningEffort));
         }}
+        // 强度选项只来自所选模型的档位（`toModelOption`），选中的值必在其中。
         onEffortChange={(reasoningEffort) => {
-          if (!selectedModel.supportsReasoningEffort) return;
-          onSelectionChange({
-            ...selection,
-            reasoningEffort: reasoningEffort as ModelSelection["reasoningEffort"],
-          });
+          onSelectionChange({ ...selection, reasoningEffort: reasoningEffort as ReasoningEffort });
         }}
       >
         <ModelSelectorTrigger
@@ -96,7 +93,7 @@ function SelectorView({
         >
           <ModelSelectorSearch placeholder="搜索模型…" />
           <ModelSelectorList />
-          <ModelSelectorEffort label="推理强度" />
+          <ModelSelectorEffort />
         </ModelSelectorContent>
       </ModelSelectorRoot>
     </div>

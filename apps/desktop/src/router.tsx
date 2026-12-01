@@ -41,6 +41,7 @@ function NewConversationRoute() {
       unstartedSession={catalog.selectedWorkspace?.unstartedSession ?? null}
       onWorkspaceChange={catalog.selectWorkspace}
       onAddWorkspace={actions.addWorkspaceFromFolder}
+      onAddWorkspaceAt={actions.addWorkspaceAt}
       addingWorkspace={actions.addingWorkspace}
     />
   );

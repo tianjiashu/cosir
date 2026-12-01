@@ -3,8 +3,6 @@ import { persist } from "zustand/middleware";
 
 import { preferenceStorage } from "@/lib/storage/preference-storage";
 
-import { callKey, useDisclosureStore } from "@/lib/assistant/turn/disclosure-store";
-
 /** 会话侧栏的卡片 id；新增卡片时在这里登记，并在卡片注册表（`components/conversation-aside/aside-card-registry.tsx`）补齐实现。 */
 export const CONVERSATION_ASIDE_CARD_IDS = ["background-tasks", "deliverables"] as const;
 export type AsideCardId = (typeof CONVERSATION_ASIDE_CARD_IDS)[number];
@@ -20,12 +18,6 @@ type ConversationAsideState = ConversationAsidePreferences & {
   floating: boolean;
   /** 窄屏浮层是否打开，不落盘：浮层盖在对话上，每次都由用户点开，宽屏的常驻偏好不带过来。 */
   floatOpen: boolean;
-  /** 待滚动到的看板条目；展开已在 `revealBackground` 里写入。 */
-  revealCall: { sessionId: number; callId: string } | null;
-  /** 用户从时间线定位到看板：打开侧栏与卡片并展开这一条。 */
-  revealBackground: (sessionId: number, callId: string) => void;
-  /** 条目已定位；一次性意图不留在 store 里，否则条目重新挂载时会再展开一次。 */
-  consumeReveal: () => void;
   setFloating: (floating: boolean) => void;
   setVisible: (visible: boolean) => void;
   setCollapsed: (id: AsideCardId, collapsed: boolean) => void;
@@ -59,12 +51,6 @@ export const useConversationAsideStore = create<ConversationAsideState>()(persis
     ...normalizeConversationAsidePreferences(undefined),
     floating: false,
     floatOpen: false,
-    revealCall: null,
-    revealBackground: (sessionId, callId) => {
-      useDisclosureStore.getState().set(sessionId, callKey(callId), true);
-      set((state) => ({ open: true, floatOpen: true, collapsed: { ...state.collapsed, "background-tasks": false }, revealCall: { sessionId, callId } }));
-    },
-    consumeReveal: () => set({ revealCall: null }),
     setFloating: (floating) => set({ floating }),
     setVisible: (visible) => set((state) => (state.floating ? { floatOpen: visible } : { open: visible })),
     setCollapsed: (id, collapsed) => set((state) => ({ collapsed: { ...state.collapsed, [id]: collapsed } })),

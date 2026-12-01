@@ -13,9 +13,9 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/state-panel";
 import type { ObservedMessage, ObservedRun } from "@/lib/api/session-observation";
+import { cacheHitRate } from "@/lib/model/token-usage";
 import {
   cacheChanges,
-  cacheUsage,
   contextState,
   formatTime,
   INITIAL_FILTERS,
@@ -330,8 +330,7 @@ export function MessageList({
             }
             const { message } = item;
             const active = message.sequence === nav.selected?.sequence;
-            const cache =
-              message.role === "assistant" ? cacheUsage(message) : null;
+            const cacheRate = cacheHitRate(message.usage);
             const change = changes.get(message.sequence);
             const context = contextState(message);
             const tools = messageTools(message);
@@ -387,9 +386,9 @@ export function MessageList({
                     </Badge>
                   )}
                   <span className="ml-auto flex shrink-0 gap-2 tabular-nums text-muted-foreground">
-                    {cache && (
+                    {cacheRate !== null && (
                       <span title="相较同一上下文范围内上一条可计算记录；变化不代表故障">
-                        缓存 {cache.rate}%
+                        缓存 {cacheRate}%
                         {change !== undefined && change !== 0
                           ? ` ${change > 0 ? "↑" : "↓"}${Math.abs(change)}`
                           : ""}

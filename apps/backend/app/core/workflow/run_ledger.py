@@ -26,6 +26,7 @@ from app.core.workflow.message_queue.session_message import (
     RunLaunch,
 )
 from app.core.workflow.run_failure import run_terminal_error
+from app.models.run.run_opener import RunOpener
 from app.models.run.run_record import RunRecord
 from app.models.run.run_status import RunStatus, RunTransition
 from app.models.run.run_usage import RunUsage
@@ -49,10 +50,10 @@ class RunLedger:
         self._run = service_depends.get_run_crud()
         self._db_factory = main_db_factory()
 
-    def create_run(self, session_id: int, launch: RunLaunch) -> RunRecord:
+    def create_run(self, session_id: int, launch: RunLaunch, opened_by: RunOpener) -> RunRecord:
         """新建 Run 的唯一路径：同一事务内按发起配置建 running Run → 写 Session 当前 Run 指针。
 
-        配置由调度方按 ``Action.decide`` 从队列选定，这里不读队列；输入仍在外部
+        配置与开启方由调度方按 ``Action.decide`` 从队列选定，这里不读队列；输入仍在外部
         队列，由新执行的初始投递交给 ``prepare_input`` 并入。只由 Session 的调度 actor（``SessionActor``）
         调用并随即交给执行器，因此直接以 running 创建。
         """
@@ -62,6 +63,7 @@ class RunLedger:
             run = self._run.create(
                 session_id,
                 RunStatus.RUNNING.value,
+                opened_by=opened_by,
                 agent_id=launch.agent_id,
                 model_config_id=launch.model_config_id,
                 context_window_total=config.model.context_window_k * 1000,
@@ -80,6 +82,14 @@ class RunLedger:
             ),
         )
         return run
+
+    def latest_runs(self, session_id: int, limit: int) -> list[RunRecord]:
+        """会话最近的至多 ``limit`` 个 Run，新的在前（调度算 ``AutoRunBudget`` 用）。"""
+        return self._run.latest_by_session(session_id, limit)
+
+    def latest_runs_of(self, session_ids: list[int], limit: int) -> dict[int, list[RunRecord]]:
+        """一组会话各自最近的至多 ``limit`` 个 Run，新的在前；每个给出的 id 都有键（看板批量算额度用）。"""
+        return self._run.latest_by_sessions(session_ids, limit)
 
     def get_run(self, run_id: int) -> RunRecord:
         """按标识读取单个 Run 记录。
