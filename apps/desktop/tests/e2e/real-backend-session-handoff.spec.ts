@@ -1,11 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { callTool, RealConversationBackend, type ModelScript, type ModelTurn } from "./real-conversation-backend";
+import { callTool, messageText, RealConversationBackend, type ModelScript, type ModelTurn } from "./real-conversation-backend";
 
 /**
  * 真实集成：Agent 把工作交出去的两条路，从页面一路走到真实后端（生产入口、actor、ReAct、SQLite）与脚本模型。
  * - `start_session`：Agent 只出提议卡，用户点「开始」才开出侧栏会话；它跑完把结论汇报回提议方；撤回提议所在的
- *   回合不收回它；重复点击是同一个。
+ *   回合不收回它，但它跑完不再汇报，只留一条不唤醒的通知随提议方下次开口带上；重复点击是同一个。
  * - `delegate_task(context="fork")`：带着当前对话的只读子会话，工作台里只看到它自己的部分，结论回到发起方。
  * 每一步截图存进测试输出目录，供人工检查渲染。
  */
@@ -133,7 +133,7 @@ test("带上下文的提议：点「开始」开出侧栏分叉，跑完汇报�
   await shot(page, "03-proposer-after-report");
 });
 
-test("全新提议：开出顶层会话；它还在跑时撤回提议所在的回合，它照常跑完并汇报", async ({ page }) => {
+test("全新提议：开出顶层会话；它还在跑时撤回提议所在的回合，它照常跑完，提议方不被唤醒、下次开口时收到通知", async ({ page }) => {
   const proposer = await openNewSession(page);
   await send(page, "提议全新的侧线会话");
   await expect(page.getByText("我提议另开一个会话专门排查侧线")).toBeVisible({ timeout: 30_000 });
@@ -160,10 +160,26 @@ test("全新提议：开出顶层会话；它还在跑时撤回提议所在的�
   await shot(page, "05-proposer-after-withdraw");
   sideGate.open();
 
-  // 开出的会话不被收回：照常跑完、留在侧栏，结论照常回到提议方（开出提议方的新回合）。
+  // 开出的会话不被收回：照常跑完、留在侧栏。
   await expect(sidebar(page).getByText("全新侧线")).toBeVisible();
-  await expect(page.getByText("收到汇报，侧线结论已经回来了。")).toBeVisible({ timeout: 30_000 });
-  await shot(page, "06-proposer-report-after-withdraw");
+  const runsBefore = (await backend.runs(proposer)).length;
+  // 提议方那一回合已撤回：不交汇报（不开提议方的新 Run），只排一条不唤醒的通知。
+  await expect.poll(
+    () => backend.queue(proposer).some((m) => m.payload.notice_kind === "withdrawn_proposal_settled"),
+    { timeout: 30_000 },
+  ).toBe(true);
+  expect((await backend.runs(proposer)).length).toBe(runsBefore);
+  await expect(page.getByText("收到汇报，侧线结论已经回来了。")).toHaveCount(0);
+  await shot(page, "06-proposer-quiet-after-withdraw");
+
+  // 用户再开口时通知随这次输入并入：提议方知道那个会话已做完，但读到的不是汇报。
+  await send(page, "继续主线");
+  await expect(page.getByText("好的。")).toBeVisible({ timeout: 30_000 });
+  const [resumed] = backend.requestsWith("继续主线").slice(-1);
+  const seen = resumed.messages.map(messageText).join("\n");
+  expect(seen).toContain("which you proposed in a turn the user withdrew, has finished");
+  // 汇报会带上开出会话的最终回复；通知只交代来由与去处、不带正文。
+  expect(seen).not.toContain("侧线查清了");
   const after = await backend.sessions();
   expect(after.find((s) => s.session_id === started)?.session_type).toBe("user");
 });
