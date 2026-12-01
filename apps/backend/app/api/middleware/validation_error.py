@@ -6,6 +6,7 @@ FastAPI 的 ``exception_handlers`` 按异常**类型**索引，同一类型只�
 """
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -56,6 +57,9 @@ def install_request_validation_error_handler(app: FastAPI) -> None:
             无；仅构造响应，不触碰 storage 或 service。
         """
 
+        # 校验器里抛的 ``ValueError`` 会原样挂在错误明细的 ``ctx`` 上，不能直接进 JSON；与框架默认处理器
+        # 一样先过编码器。
+        errors = jsonable_encoder(exc.errors())
         if request.url.path.startswith("/configuration/"):
             return JSONResponse(
                 status_code=400,
@@ -63,8 +67,8 @@ def install_request_validation_error_handler(app: FastAPI) -> None:
                     "detail": {
                         "code": "configuration_invalid",
                         "message": "配置请求参数无效",
-                        "errors": exc.errors(),
+                        "errors": errors,
                     }
                 },
             )
-        return JSONResponse(status_code=422, content={"detail": exc.errors()})
+        return JSONResponse(status_code=422, content={"detail": errors})

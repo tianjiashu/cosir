@@ -4,6 +4,7 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, Field, field_validator
 
+from app.models.enums.reasoning_effort import ReasoningEffort
 from app.models.model_config_file import ModelEntry
 
 
@@ -12,9 +13,9 @@ class ModelConfigFieldsRequest(BaseModel):
 
     model_name: str
     context_window_k: int = Field(gt=0)
-    supports_thinking: bool = False
-    supports_reasoning_effort: bool = False
     supports_image: bool = False
+    # 模型目录报了档位时提交（两种协议都可能报）；不提交时由模型条目取默认档位。
+    effort_levels: tuple[ReasoningEffort, ...] | None = None
 
     @field_validator("model_name")
     @classmethod
@@ -25,7 +26,7 @@ class ModelConfigFieldsRequest(BaseModel):
         return normalized
 
     def to_entry(self) -> ModelEntry:
-        return ModelEntry(**self.model_dump(include=set(ModelEntry.model_fields)))
+        return ModelEntry(**self.model_dump(include=set(ModelEntry.model_fields), exclude_none=True))
 
 
 def _unique_model_names(models: list[ModelConfigFieldsRequest]) -> list[ModelConfigFieldsRequest]:

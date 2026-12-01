@@ -2,6 +2,7 @@
 
 from pydantic import BaseModel
 
+from app.models.enums.reasoning_effort import ReasoningEffort
 from app.models.model_config_file import ModelConnectionEntry, ModelEntry
 
 
@@ -12,8 +13,7 @@ class ModelConfigResponse(BaseModel):
     connection_id: str
     model_name: str
     context_window_k: int
-    supports_thinking: bool
-    supports_reasoning_effort: bool
+    effort_levels: tuple[ReasoningEffort, ...]
     supports_image: bool
 
     @classmethod

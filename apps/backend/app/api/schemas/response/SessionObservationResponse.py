@@ -6,8 +6,9 @@ from typing import Any, cast
 from openai.types.chat import ChatCompletionMessageFunctionToolCallParam
 from pydantic import BaseModel
 
-from app.core.llm_provider.message_codec import display_arguments
-from app.core.llm_provider.openai_model import usage_from_response
+from app.core.llm_provider.base.model_usage import ModelUsage
+from app.core.llm_provider.model_factory import reasoning_text
+from app.core.tool.validation.raw_arguments import display_arguments
 from app.models.message_context.message_metadata.assistant_message_metadata import (
     AssistantMessageMetadata,
 )
@@ -43,7 +44,8 @@ class ObservedMessageResponse(BaseModel):
     content: Any
     reasoning_content: str | None = None
     tool_calls: list[dict[str, Any]] | None = None
-    usage_metadata: dict[str, Any] | None = None
+    # 这一次模型请求的归一用量（``ModelUsage``）。
+    usage: ModelUsage | None = None
     tool_call_id: str | None = None
     # tool 行与回答某次调用的 user 行所对应的工具名；发起调用的行不在这个 Session 里时为空。
     tool_name: str | None = None
@@ -71,7 +73,7 @@ class ObservedMessageResponse(BaseModel):
             "role": message["role"],
         }
         if message["role"] == "assistant":
-            values["reasoning_content"] = message.get("reasoning_content")
+            values["reasoning_content"] = reasoning_text(message)
             values["tool_calls"] = [
                 {
                     "id": call["id"],
@@ -84,7 +86,7 @@ class ObservedMessageResponse(BaseModel):
                 )
             ]
             if isinstance(record.metadata, AssistantMessageMetadata):
-                values["usage_metadata"] = usage_from_response(record.metadata.usage)
+                values["usage"] = record.metadata.usage
         elif message["role"] == "tool" and isinstance(record.metadata, ToolMessageMetadata):
             call_id = message["tool_call_id"]
             values.update(
@@ -133,6 +135,8 @@ class ObservedRunResponse(BaseModel):
     """
 
     status: str
+    # 由谁开出（``RunOpener``）：排查「是什么把会话拉起来的」——用户、派生方、别的 Agent，还是后台结论续跑。
+    opened_by: str
     end_reason: str | None
     error_code: str | None
     usage: dict[str, Any] | None
@@ -145,6 +149,7 @@ class ObservedRunResponse(BaseModel):
         run = observed.run
         return cls(
             status=run.status,
+            opened_by=run.opened_by.value,
             end_reason=run.end_reason,
             error_code=run.error["code"] if run.error is not None else None,
             usage=dict(run.usage) if run.usage is not None else None,

@@ -1,20 +1,8 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from app.models.session.session_kind import SessionType
 from app.models.session.session_record import SessionRecord
 from app.utils.datetime_utils import to_text
-
-
-class SessionResponseFork(BaseModel):
-    """侧栏只读取树关系；来源和初始配置由对话 snapshot 提供。"""
-
-    tree_parent_session_id: int | None
-
-
-class SessionResponseExtra(BaseModel):
-    """Session 附属数据的 UI 投影。"""
-
-    fork: SessionResponseFork | None = None
 
 
 class SessionResponse(BaseModel):
@@ -29,8 +17,7 @@ class SessionResponse(BaseModel):
         workspace_id: 所属工作区标识。
         title: 会话标题。
         session_type: 会话类型，取值见 ``models.session.session_kind.SESSION_KINDS``：``"user"`` 为用户创建，
-            ``"user_fork"`` / ``"agent_fork"`` 区分分叉发起方，``"delegated"`` 为委派子会话。
-        parent_session_id: 父会话标识，委派子会话有值。
+            ``"user_fork"`` 为用户分叉（含带上下文的提议开出的），``"delegated"`` 为委派子会话。
         unstarted: 未开始的会话（``SessionRecord.unstarted``）：前端目录据此不把它放进侧栏、把它当作
             所在工作区的新会话页。
         created_at: 创建时间文本。
@@ -49,9 +36,9 @@ class SessionResponse(BaseModel):
     session_id: int
     workspace_id: int
     title: str
-    extra: SessionResponseExtra = Field(default_factory=SessionResponseExtra)
+    # 侧栏树上挂在哪个会话下面（``SessionExtra.sidebar_parent_session_id``）：分叉、提议开出的会话有，其余为空。
+    sidebar_parent_session_id: int | None = None
     session_type: SessionType = SessionType.USER
-    parent_session_id: int | None = None
     unstarted: bool = False
     created_at: str
     updated_at: str
@@ -83,17 +70,8 @@ class SessionResponse(BaseModel):
             session_id=record.id,
             workspace_id=record.workspace_id,
             title=record.title,
-            extra=SessionResponseExtra(
-                fork=(
-                    SessionResponseFork(
-                        tree_parent_session_id=record.extra.fork.tree_parent_session_id
-                    )
-                    if record.extra.fork is not None
-                    else None
-                )
-            ),
+            sidebar_parent_session_id=record.extra.sidebar_parent_session_id,
             session_type=record.session_type,
-            parent_session_id=record.parent_session_id,
             unstarted=record.unstarted,
             created_at=to_text(record.created_at),
             updated_at=to_text(record.updated_at),

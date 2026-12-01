@@ -53,6 +53,7 @@ async def create_model_connection(
     try:
         connection = service.create_connection(
             name=payload.name,
+            protocol=payload.protocol,
             base_url=payload.base_url,
             api_key=payload.api_key,
             models=[model.to_entry() for model in payload.models],
@@ -67,10 +68,12 @@ async def discover_models(
     payload: ModelDiscoveryRequest,
     service: ModelDiscoveryService = Depends(get_model_discovery_service),
 ) -> ModelDiscoveryResponse:
-    """发现远端模型 ID；远端失败时返回空列表而不打断配置表单。"""
+    """发现远端模型；远端失败时带回原因而不打断配置表单。"""
 
-    models = await service.discover(base_url=payload.base_url, api_key=payload.api_key)
-    return ModelDiscoveryResponse(models=models)
+    result = await service.discover(
+        protocol=payload.protocol, base_url=payload.base_url, api_key=payload.api_key
+    )
+    return ModelDiscoveryResponse.from_result(result)
 
 
 @app.post(f"{_ROOT}/test")
@@ -78,16 +81,20 @@ async def test_draft_model(
     payload: ModelConfigTestRequest,
     service: ModelConfigService = Depends(get_model_config_service),
 ) -> dict[str, object | None]:
-    """对一个尚未保存的「连接 + 模型」执行一次真实 OpenAI 兼容请求。"""
+    """对一个尚未保存的「连接 + 模型」执行一次真实模型请求。"""
 
     result = await service.test_draft(
-        base_url=payload.base_url, api_key=payload.api_key, model=payload.to_entry()
+        protocol=payload.protocol,
+        base_url=payload.base_url,
+        api_key=payload.api_key,
+        model=payload.to_entry(),
     )
     return {
         "success": result.success,
         "elapsed_ms": result.elapsed_ms,
         "error_code": result.error_code,
         "error_message": result.error_message,
+        "vendor_message": result.vendor_message,
     }
 
 

@@ -2,12 +2,46 @@
 
 from pydantic import BaseModel
 
+from app.models.enums.reasoning_effort import ReasoningEffort
+from app.service.model_config.model_discovery_service import ModelDiscoveryResult
+
+
+class DiscoveredModelResponse(BaseModel):
+    """目录里的一个模型；接口给不出的能力为 ``null``，由用户在表单里声明。"""
+
+    model_name: str
+    display_name: str | None
+    context_window_k: int | None
+    supports_image: bool | None
+    effort_levels: tuple[ReasoningEffort, ...] | None
+
 
 class ModelDiscoveryResponse(BaseModel):
-    """返回可用于模型名称下拉列表的模型 ID。
+    """可选模型列表，或发现失败的原因。
 
-    响应只保留标准模型对象的 ``id``，不把供应商的完整响应、能力猜测或错误正文透传给前端。
-    请求失败时由服务层返回空列表，前端可继续使用手动输入。
+    失败时 ``models`` 为空、``error_message`` 是受控文案，``vendor_message`` 是厂商的原话（可能为空）；
+    不透传厂商的完整响应。成功但目录为空时三个错误字段都是 ``null``。
     """
 
-    models: list[str]
+    models: list[DiscoveredModelResponse]
+    error_code: str | None
+    error_message: str | None
+    vendor_message: str | None
+
+    @classmethod
+    def from_result(cls, result: ModelDiscoveryResult) -> "ModelDiscoveryResponse":
+        return cls(
+            models=[
+                DiscoveredModelResponse(
+                    model_name=model.model_name,
+                    display_name=model.display_name,
+                    context_window_k=model.context_window_k,
+                    supports_image=model.supports_image,
+                    effort_levels=model.effort_levels,
+                )
+                for model in result.models
+            ],
+            error_code=result.error_code,
+            error_message=result.error_message,
+            vendor_message=result.vendor_message,
+        )
