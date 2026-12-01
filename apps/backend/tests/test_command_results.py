@@ -18,6 +18,7 @@ import pytest
 from app.core.tool.handler.wait_messages import WaitMessagesTool
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
+from app.core.workflow.cancel.stop_cause import StopCause
 from app.core.workflow.message_queue.session_message import BackgroundResultBody
 from app.service import depends
 from app.tools.tool_handler.terminal import command_results as background_module
@@ -160,7 +161,7 @@ def test_close_waits_for_in_flight_delivery(
 
     def deliver() -> bool:
         if user_cancel:
-            return registry.request_cancel(1, "call-a")
+            return registry.request_cancel(1, "call-a", StopCause.USER_STOPPED_CALL)
         return registry.complete(1, "call-a", CommandConclusion({}))
 
     def close() -> bool:
@@ -174,7 +175,7 @@ def test_close_waits_for_in_flight_delivery(
             assert entered.wait(2)
             assert not registered(registry, 1, "call-a")
             assert not registry.complete(1, "call-a", CommandConclusion({}))
-            assert not registry.request_cancel(1, "call-a")
+            assert not registry.request_cancel(1, "call-a", StopCause.USER_STOPPED_CALL)
             closer = executor.submit(close)
             assert closing_started.wait(2)
             with pytest.raises(TimeoutError):
@@ -405,10 +406,10 @@ def test_user_stop_keeps_the_entry_until_the_job_concludes(delivered) -> None:
     registry = CommandResultRegistry()
     job = FakeCommandJob(finish_on_cancel=False)
     _register(registry, "call-b", 1, "b", job=job)
-    assert registry.request_cancel(1, "call-b")
+    assert registry.request_cancel(1, "call-b", StopCause.USER_STOPPED_CALL)
     assert job.cancels == 1
     assert list(registry.live_background(1)) == ["call-b"]
-    assert not registry.request_cancel(1, "call-b")
+    assert not registry.request_cancel(1, "call-b", StopCause.USER_STOPPED_CALL)
     job.finish(CANCELLED)
     assert delivered == [(1, "call-b")]
     assert registry.live_background(1) == {}
@@ -471,12 +472,12 @@ def test_single_stop_before_registration_is_taken_over_by_the_entry():
     job = FakeCommandJob(finish_on_cancel=False)
     try:
         # 没开始的调用不受理：没有人会消费这个信号。
-        assert not registry.request_cancel(3, "early")
+        assert not registry.request_cancel(3, "early", StopCause.USER_STOPPED_CALL)
         tool_call_cancellation_registry.begin(3, "early")
-        assert registry.request_cancel(3, "early")
+        assert registry.request_cancel(3, "early", StopCause.USER_STOPPED_CALL)
         registry.register("early", session_id=3, run_id=5, label="build", job=job)
         assert job.cancels == 1
-        assert not registry.request_cancel(3, "early")
+        assert not registry.request_cancel(3, "early", StopCause.USER_STOPPED_CALL)
     finally:
         tool_call_cancellation_registry.clear(3, "early")
         registry.close()
@@ -490,7 +491,7 @@ def test_run_cancel_after_detach_leaves_the_backgrounded_command_running(deliver
     job = FakeCommandJob(finish_on_cancel=False)
     _register_foreground(registry, "call-f", [], job)
     assert registry.detach(1, "call-f") == "detached"
-    assert registry.cancel_foreground(1, "call-f") == "detached"
+    assert registry.cancel_foreground(1, "call-f", StopCause.USER_STOPPED_SESSION) == "detached"
     assert job.cancels == 0 and list(registry.live_background(1)) == ["call-f"]
 
 
@@ -498,12 +499,12 @@ def test_run_cancel_before_detach_stops_the_wait_and_refuses_detach(delivered) -
     registry = CommandResultRegistry()
     job = FakeCommandJob(finish_on_cancel=False)
     _register_foreground(registry, "call-f", [], job)
-    assert registry.cancel_foreground(1, "call-f") == "stopping"
-    assert registry.cancel_foreground(1, "call-f") == "stopping"
+    assert registry.cancel_foreground(1, "call-f", StopCause.USER_STOPPED_SESSION) == "stopping"
+    assert registry.cancel_foreground(1, "call-f", StopCause.USER_STOPPED_SESSION) == "stopping"
     assert job.cancels == 1
     assert registry.detach(1, "call-f") == "not_foreground"
     assert registry.settle_foreground(1, "call-f") == "settled"
-    assert registry.cancel_foreground(1, "call-f") == "gone"
+    assert registry.cancel_foreground(1, "call-f", StopCause.USER_STOPPED_SESSION) == "gone"
 
 
 def test_registration_is_refused_while_the_session_is_recalled(delivered) -> None:

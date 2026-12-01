@@ -187,8 +187,8 @@ def tool_service(monkeypatch):
     # 只有等待期间轮询取消的两个工具读这个信号。
     for tool in ("terminal_read", "terminal_stop"):
         monkeypatch.setattr(
-            f"app.tools.tool_handler.terminal.{tool}.should_stop_call",
-            lambda session_id, tool_call_id: False,
+            f"app.tools.tool_handler.terminal.{tool}.call_stop_cause",
+            lambda session_id, tool_call_id: None,
         )
     yield service, workers
     command_results.drop_session(1)
@@ -360,8 +360,8 @@ def write_service(monkeypatch):
     service, workers = make_service(monkeypatch, worker_type=_PromptingWorker)
     monkeypatch.setattr(depends, "get_terminal_session_service", lambda: service)
     monkeypatch.setattr(
-        "app.tools.tool_handler.terminal.terminal_write.should_stop_call",
-        lambda session_id, tool_call_id: False,
+        "app.tools.tool_handler.terminal.terminal_write.call_stop_cause",
+        lambda session_id, tool_call_id: None,
     )
     monkeypatch.setattr(
         "app.tools.tool_handler.terminal.terminal_write.prefill_shell", lambda: "auto"
@@ -434,7 +434,7 @@ def test_write_keeps_a_new_terminal_whose_shell_never_reaches_a_prompt(
     service, workers = make_service(monkeypatch, worker_type=ReadyWorker)
     monkeypatch.setattr(depends, "get_terminal_session_service", lambda: service)
     monkeypatch.setattr(
-        "app.tools.tool_handler.terminal.terminal_write.should_stop_call", lambda *_: False
+        "app.tools.tool_handler.terminal.terminal_write.call_stop_cause", lambda *_: None
     )
     monkeypatch.setattr("app.tools.tool_handler.terminal.terminal_write.prefill_shell", lambda: "auto")
     monkeypatch.setattr(Constant.Terminal, "PREFILL_PROMPT_TIMEOUT_SECONDS", 0.05)

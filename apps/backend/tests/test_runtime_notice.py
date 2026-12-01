@@ -224,19 +224,10 @@ def test_locked_derivation_is_announced_per_session_and_never_re_enabled(monkeyp
     assert "re-enabled" not in second.content
 
 
-@pytest.mark.parametrize(
-    ("end_reason", "withdrawn", "told"),
-    [
-        ("user_cancelled", False, True),
-        ("user_cancelled", True, False),
-        ("parent_cancelled", False, False),
-        ("completed", False, False),
-    ],
-)
-def test_user_stopped_is_derived_from_how_the_preceding_run_ended(
-    monkeypatch, end_reason, withdrawn, told
-) -> None:
-    """「用户已停止」只在上一次驱动以用户停止结束、且那一回合模型仍看得到时出现。"""
+def _previous_run_notice(
+    monkeypatch, status: str, end_reason: str, *, withdrawn=False, recalls=False, run_id=7
+):
+    """上一个 Run 以 ``status`` / ``end_reason`` 结束时，这次驱动开始推出的「上一个 Run 怎么结束」通知。"""
     from app.core.workflow.notices import drive_notices as module
 
     monkeypatch.setattr(
@@ -244,12 +235,49 @@ def test_user_stopped_is_derived_from_how_the_preceding_run_ended(
         "ContextStore",
         lambda: SimpleNamespace(run_last_turn_withdrawn=lambda _session, _run: withdrawn),
     )
-    preceding = SimpleNamespace(id=6, end_reason=end_reason)
-    rc = _for_run(monkeypatch, _space(RunMailbox()), preceding=preceding)
+    monkeypatch.setattr(
+        module, "StopPolicy", lambda _session: SimpleNamespace(recalls_work=lambda _reason: recalls)
+    )
+    preceding = SimpleNamespace(id=6, status=status, end_reason=end_reason)
+    rc = _for_run(monkeypatch, _space(RunMailbox()), preceding=preceding, run_id=run_id)
+    return [n for n in module.drive_notices(rc, _context()) if n.notice_kind == "previous_run_ended"]
 
-    kinds = [n.notice_kind for n in module.drive_notices(rc, _context())]
 
-    assert ("user_cancelled" in kinds) is told
+@pytest.mark.parametrize(
+    ("status", "end_reason", "withdrawn", "told"),
+    [
+        ("cancelled", "user_cancelled", False, True),
+        ("cancelled", "user_cancelled", True, False),
+        ("cancelled", "parent_cancelled", False, False),
+        ("cancelled", "yielded_to_user", False, False),
+        ("failed", "runtime_restarted", False, False),
+        ("failed", "model_rate_limited", False, True),
+        ("completed", "end", False, False),
+    ],
+)
+def test_previous_run_notice_is_derived_from_how_it_ended(
+    monkeypatch, status, end_reason, withdrawn, told
+) -> None:
+    """上一个 Run 被用户停下或失败、且那一回合模型仍看得到时才说；上游停止、让位、重启各有别处交代。"""
+    assert bool(_previous_run_notice(monkeypatch, status, end_reason, withdrawn=withdrawn)) is told
+
+
+def test_user_stop_says_whether_background_work_survived(monkeypatch) -> None:
+    """侧栏会话被用户停下，后台工作照常；委派子会话被用户停下时工作一起收回，不能再说「结果还会到」。"""
+    [kept] = _previous_run_notice(monkeypatch, "cancelled", "user_cancelled")
+    assert "keeps running and its results will still arrive" in kept.content
+    [recalled] = _previous_run_notice(monkeypatch, "cancelled", "user_cancelled", recalls=True)
+    assert "their results will not arrive" in recalled.content
+    assert "still arrive" not in recalled.content
+
+
+def test_failed_and_resumed_runs_say_why_and_that_the_user_asked_to_continue(monkeypatch) -> None:
+    """失败给出给模型的原因（不是给用户的中文文案）；恢复同一个 Run 时补一句「用户让你接着做」。"""
+    [failed] = _previous_run_notice(monkeypatch, "failed", "model_auth_failed")
+    assert failed.content.startswith("Your previous run failed: the model settings were rejected")
+    assert "continue" not in failed.content
+    [resumed] = _previous_run_notice(monkeypatch, "cancelled", "user_cancelled", run_id=6)
+    assert resumed.content.endswith("The user asked you to continue from where it stopped.")
 
 
 # ---------------------------------------------------------------------------

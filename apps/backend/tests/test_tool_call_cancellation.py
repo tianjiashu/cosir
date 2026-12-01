@@ -36,6 +36,7 @@ from app.core.tool.schemas import ToolCall, ToolDefinition, ToolExecutionContext
 from app.core.tool.schemas.request_tools import RequestTools
 from app.core.tool.tool_registry import ToolRegistry
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
+from app.core.workflow.cancel.stop_cause import StopCause
 from app.core.workflow.cancel.tool_call_cancellation_registry import tool_call_cancellation_registry
 from app.core.workflow.nodes import tools_node
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
@@ -85,7 +86,7 @@ def _handler_marks_own_call_signal(
 ) -> str:
     """执行途中给自己标记工具级取消信号后正常返回；用于覆盖执行后边界。"""
 
-    tool_call_cancellation_registry.mark_cancelled(session_id, call_id)
+    tool_call_cancellation_registry.mark_cancelled(session_id, call_id, StopCause.USER_STOPPED_CALL)
     return "handler-completed"
 
 
@@ -158,35 +159,35 @@ def _isolated_cancellation_registries():
 def test_registry_tracks_exact_session_and_call_keys() -> None:
     """信号必须精确到 (session_id, tool_call_id)：不同 Session 或不同调用不得串扰。"""
 
-    assert tool_call_cancellation_registry.mark_cancelled(_SESSION_ID, "call-1") is True
+    assert tool_call_cancellation_registry.mark_cancelled(_SESSION_ID, "call-1", StopCause.USER_STOPPED_CALL) is True
 
-    assert tool_call_cancellation_registry.is_cancelled(_SESSION_ID, "call-1") is True
-    assert tool_call_cancellation_registry.is_cancelled(_OTHER_SESSION, "call-1") is False
-    assert tool_call_cancellation_registry.is_cancelled(_SESSION_ID, "call-2") is False
-    assert tool_call_cancellation_registry.is_cancelled(_SESSION_ID, "call-1 ") is False
+    assert tool_call_cancellation_registry.cause(_SESSION_ID, "call-1") is not None
+    assert tool_call_cancellation_registry.cause(_OTHER_SESSION, "call-1") is None
+    assert tool_call_cancellation_registry.cause(_SESSION_ID, "call-2") is None
+    assert tool_call_cancellation_registry.cause(_SESSION_ID, "call-1 ") is None
 
 
 def test_registry_mark_reports_duplicates() -> None:
     """重复标记幂等，并以返回值告知调用方「已标记过」。"""
 
-    assert tool_call_cancellation_registry.mark_cancelled(_SESSION_ID, "call-1") is True
-    assert tool_call_cancellation_registry.mark_cancelled(_SESSION_ID, "call-1") is False
+    assert tool_call_cancellation_registry.mark_cancelled(_SESSION_ID, "call-1", StopCause.USER_STOPPED_CALL) is True
+    assert tool_call_cancellation_registry.mark_cancelled(_SESSION_ID, "call-1", StopCause.USER_STOPPED_CALL) is False
     tool_call_cancellation_registry.clear(_SESSION_ID, "call-1")
-    assert tool_call_cancellation_registry.is_cancelled(_SESSION_ID, "call-1") is False
+    assert tool_call_cancellation_registry.cause(_SESSION_ID, "call-1") is None
 
 
 def test_registry_clear_session_only_removes_target_session() -> None:
     """clear_session 只清理目标 Session 的全部信号，不影响其它 Session 的同名调用。"""
 
-    tool_call_cancellation_registry.mark_cancelled(_SESSION_ID, "call-1")
-    tool_call_cancellation_registry.mark_cancelled(_SESSION_ID, "call-2")
-    tool_call_cancellation_registry.mark_cancelled(_OTHER_SESSION, "call-1")
+    tool_call_cancellation_registry.mark_cancelled(_SESSION_ID, "call-1", StopCause.USER_STOPPED_CALL)
+    tool_call_cancellation_registry.mark_cancelled(_SESSION_ID, "call-2", StopCause.USER_STOPPED_CALL)
+    tool_call_cancellation_registry.mark_cancelled(_OTHER_SESSION, "call-1", StopCause.USER_STOPPED_CALL)
 
     tool_call_cancellation_registry.clear_session(_SESSION_ID)
 
-    assert tool_call_cancellation_registry.is_cancelled(_SESSION_ID, "call-1") is False
-    assert tool_call_cancellation_registry.is_cancelled(_SESSION_ID, "call-2") is False
-    assert tool_call_cancellation_registry.is_cancelled(_OTHER_SESSION, "call-1") is True
+    assert tool_call_cancellation_registry.cause(_SESSION_ID, "call-1") is None
+    assert tool_call_cancellation_registry.cause(_SESSION_ID, "call-2") is None
+    assert tool_call_cancellation_registry.cause(_OTHER_SESSION, "call-1") is not None
 
 
 def test_registry_concurrent_access_does_not_crosstalk() -> None:
@@ -195,21 +196,21 @@ def test_registry_concurrent_access_does_not_crosstalk() -> None:
     rounds = 200
     errors: list[BaseException] = []
     witness_call_id = "call-witness"
-    tool_call_cancellation_registry.mark_cancelled(_SESSION_ID, witness_call_id)
+    tool_call_cancellation_registry.mark_cancelled(_SESSION_ID, witness_call_id, StopCause.USER_STOPPED_CALL)
 
     def _worker(offset: int) -> None:
         try:
             for index in range(rounds):
                 call_id = f"call-{offset}-{index}"
-                tool_call_cancellation_registry.mark_cancelled(_SESSION_ID, call_id)
-                assert tool_call_cancellation_registry.is_cancelled(_SESSION_ID, call_id) is True
+                tool_call_cancellation_registry.mark_cancelled(_SESSION_ID, call_id, StopCause.USER_STOPPED_CALL)
+                assert tool_call_cancellation_registry.cause(_SESSION_ID, call_id) is not None
                 # 并发写入不得挤掉见证键，也不得让本线程误命中别的 Session。
                 assert (
-                    tool_call_cancellation_registry.is_cancelled(_SESSION_ID, witness_call_id)
+                    (tool_call_cancellation_registry.cause(_SESSION_ID, witness_call_id) is not None)
                     is True
                 )
                 assert (
-                    tool_call_cancellation_registry.is_cancelled(_OTHER_SESSION, call_id) is False
+                    tool_call_cancellation_registry.cause(_OTHER_SESSION, call_id) is None
                 )
                 tool_call_cancellation_registry.clear(_SESSION_ID, call_id)
         except BaseException as exc:  # 线程异常需回传主线程断言，不能静默丢失
@@ -222,8 +223,8 @@ def test_registry_concurrent_access_does_not_crosstalk() -> None:
         thread.join()
 
     assert errors == []
-    assert tool_call_cancellation_registry.is_cancelled(_SESSION_ID, witness_call_id) is True
-    assert tool_call_cancellation_registry.is_cancelled(_SESSION_ID, "call-0-0") is False
+    assert tool_call_cancellation_registry.cause(_SESSION_ID, witness_call_id) is not None
+    assert tool_call_cancellation_registry.cause(_SESSION_ID, "call-0-0") is None
 
 
 # ---------------------------------------------------------------------------
@@ -358,23 +359,23 @@ def test_tool_call_signal_is_released_after_execution() -> None:
     )
 
     assert observation.status == "success"
-    assert tool_call_cancellation_registry.is_cancelled(_SESSION_ID, "call-1") is False
+    assert tool_call_cancellation_registry.cause(_SESSION_ID, "call-1") is None
     assert cancellation_registry.is_cancelled(_SESSION_ID) is False
 
 
 def test_late_tool_call_signal_survives_until_execution_cleanup() -> None:
     """点名了已结束调用的迟到信号不会被工具执行层消费，只能由执行收尾兜底清理。"""
 
-    tool_call_cancellation_registry.mark_cancelled(_SESSION_ID, "call-already-finished")
+    tool_call_cancellation_registry.mark_cancelled(_SESSION_ID, "call-already-finished", StopCause.USER_STOPPED_CALL)
 
     assert (
-        tool_call_cancellation_registry.is_cancelled(_SESSION_ID, "call-already-finished") is True
+        tool_call_cancellation_registry.cause(_SESSION_ID, "call-already-finished") is not None
     )
 
     tool_call_cancellation_registry.clear_session(_SESSION_ID)
 
     assert (
-        tool_call_cancellation_registry.is_cancelled(_SESSION_ID, "call-already-finished") is False
+        tool_call_cancellation_registry.cause(_SESSION_ID, "call-already-finished") is None
     )
 
 

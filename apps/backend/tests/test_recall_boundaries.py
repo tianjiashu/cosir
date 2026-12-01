@@ -280,7 +280,7 @@ def _intermediate_report(sender_id: int, model_config_id: str) -> SessionMessage
         AgentMessageBody(
             text="report",
             source=MessageSource(
-                session_id=sender_id, name="sender", report=AgentReport(status="completed", intermediate=True)
+                session_id=sender_id, name="sender", report=AgentReport(status="completed", ending="interim")
             ),
             launch=RunLaunch(model_config_id=model_config_id),
         )

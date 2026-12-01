@@ -21,6 +21,7 @@ from app.assistant_transport.service.assistant_transport_service import (
 )
 from app.core import session_actor as actor_module
 from app.core.session_actor import SessionActor
+from app.core.workflow.cancel.stop_cause import StopCause
 from app.core.workflow.cancel.tool_call_cancellation_registry import tool_call_cancellation_registry
 from app.core.workflow.execution_state.run_mailbox import RunMailbox
 from app.core.workflow.message_queue.session_message import (
@@ -134,11 +135,11 @@ async def test_send_now_rejects_an_input_whose_model_was_deleted(harness, delive
 
 async def test_send_now_keeps_an_interjection_and_interrupts_the_running_call(harness, monkeypatch) -> None:
     target = harness.queue.put(harness.session_id, _input("look here", "immediate"))
-    cancelled: list[tuple[int, str]] = []
+    cancelled: list[tuple[int, str, StopCause]] = []
     monkeypatch.setattr(
         service_module.command_results,
         "request_cancel",
-        lambda session_id, call_id: cancelled.append((session_id, call_id)) or True,
+        lambda session_id, call_id, cause: cancelled.append((session_id, call_id, cause)) or True,
     )
     tool_call_cancellation_registry.begin(harness.session_id, "call-running")
     try:
@@ -148,7 +149,8 @@ async def test_send_now_keeps_an_interjection_and_interrupts_the_running_call(ha
 
     [row] = harness.queue.pending_nowait(harness.session_id)
     assert (row.id, row.delivery) == (target, "immediate")
-    assert cancelled == [(harness.session_id, "call-running")]
+    # 打断的原因是用户插话：模型据此先回应新消息，而不是当成用户叫停。
+    assert cancelled == [(harness.session_id, "call-running", StopCause.USER_MESSAGE)]
     harness.actor.accept_immediate_input.assert_awaited_once()
 
 

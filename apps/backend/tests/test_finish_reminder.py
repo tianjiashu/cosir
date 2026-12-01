@@ -30,7 +30,17 @@ def _rc(session_type: SessionType, run_id: int = 7, *, can_wait: bool = True) ->
 
 
 @pytest.fixture
-def derived(monkeypatch) -> list[SimpleNamespace]:
+def budget(monkeypatch) -> SimpleNamespace:
+    """这个 Run 完成之后它会不会自己接着跑（自动续跑额度）。"""
+    state = SimpleNamespace(exhausted=False)
+    monkeypatch.setattr(
+        module.AutoRunBudget, "read", classmethod(lambda _cls, _id: module.AutoRunBudget(exhausted=state.exhausted))
+    )
+    return state
+
+
+@pytest.fixture
+def derived(monkeypatch, budget) -> list[SimpleNamespace]:
     sessions: list[SimpleNamespace] = []
     monkeypatch.setattr(
         module.OutstandingWork, "of", classmethod(lambda _cls, _id: SimpleNamespace(sessions=tuple(sessions)))
@@ -86,3 +96,12 @@ def test_a_new_run_or_a_changed_set_is_reminded_again(derived) -> None:
     derived.append(SimpleNamespace(id=13, title="孙C"))
     changed = _Context(_reminded(["session:11"]))
     assert module.finish_reminder(_rc(SessionType.DELEGATED), changed) is not None
+
+
+def test_the_reminder_does_not_promise_another_run_when_the_budget_is_used_up(derived, budget) -> None:
+    """不等就停下的后果按额度说：还有额度是中间结果、之后再跑；用完了是「已暂停」，由派生方决定。"""
+    derived.append(SimpleNamespace(id=11, title="孙A"))
+    assert "reported as interim, and you run again" in module.finish_reminder(_rc(SessionType.DELEGATED), _Context()).content
+    budget.exhausted = True
+    content = module.finish_reminder(_rc(SessionType.DELEGATED), _Context()).content
+    assert "reported as paused" in content and "you run again" not in content

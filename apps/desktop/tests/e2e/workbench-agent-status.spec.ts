@@ -35,12 +35,11 @@ type Fixture = {
   dropStreams: boolean;
   refuseStatus: boolean;
 };
-const test = base.extend<{ agent: Fixture; ownedChildren: number[] }>({
-  // 会话 100 看板上自己派生的子 Agent：子会话视图只给它们停止键。
-  ownedChildren: [[501, 502], { option: true }],
-  agent: async ({ page, ownedChildren }, use) => {
+const test = base.extend<{ agent: Fixture }>({
+  agent: async ({ page }, use) => {
     const fixture: Fixture = {
-      states: new Map([[100, { ...snapshot(null), background_tasks: ownedChildren.map(owned) as never[] }], [501, snapshot(1, "running")], [502, snapshot(2, "completed")]]),
+      // 501、502 是会话 100 派生的子 Agent（在它的看板上）：子会话视图只给自己派生的子 Agent 停止键。
+      states: new Map([[100, { ...snapshot(null), background_tasks: [owned(501), owned(502)] as never[] }], [501, snapshot(1, "running")], [502, snapshot(2, "completed")]]),
       attaches: new Map(), connections: new Map(), statusConnections: new Set(),
       dropStreams: false, refuseStatus: false,
       push(id, state) {
@@ -88,8 +87,10 @@ const test = base.extend<{ agent: Fixture; ownedChildren: number[] }>({
       });
       res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
       res.write(frame(id, fixture.states.get(id)!));
-      // 稍后才结束：StrictMode 的首次挂载要先被客户端中止，才能被上面的 close 回调排除。
-      if (fixture.dropStreams) setTimeout(() => { endedByServer = true; res.end(); }, 20);
+      // 稍后才结束：StrictMode 的首次挂载要先被客户端中止，才能被上面的 close 回调排除。这次中止的早晚取决于首屏
+      // 渲染的工作量（看板有条目时侧栏与停止键也要渲染，实测可到 20ms 以上）；服务端先断就会把它当成一次真订阅，
+      // 所以留足余量。
+      if (fixture.dropStreams) setTimeout(() => { endedByServer = true; res.end(); }, 150);
     });
     await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
     const address = server.address() as { port: number };
@@ -177,9 +178,6 @@ test("状态推送断开时头部保留上次的状态，重连后恢复", async
   await expect(stop(page)).toHaveCount(0, { timeout: 10_000 });
 });
 
-test.describe(() => {
-// 只数阅读页自己的订阅：501 不在会话 100 的看板上（在看板上且在跑时另有一次订阅，见交付说明的遗留项）。
-test.use({ ownedChildren: [] });
 test("意外 EOF 与主对话同一套有限重连，首帧原地对齐，手动重试恢复完整预算", async ({ page, agent }) => {
   agent.dropStreams = true;
   await open(page, 501);  // 主 Session 页同样常驻订阅并会因断流给出自己的提示；这里只看工作台阅读页。
@@ -195,5 +193,4 @@ test("意外 EOF 与主对话同一套有限重连，首帧原地对齐，手动
   await workbench.getByRole("button", { name: "重新同步", exact: true }).click();
   await expect.poll(() => agent.attaches.get(501)).toBe(12);
   await expect(exhausted).toBeVisible();
-});
 });

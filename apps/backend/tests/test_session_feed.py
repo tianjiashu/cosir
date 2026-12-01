@@ -11,6 +11,7 @@ import pytest
 
 from app.api.session_feed_api import session_feed_stream
 from app.core.tool.terminal_approval.registry import TerminalApprovalRegistry
+from app.core.workflow.cancel.stop_cause import StopCause
 from app.models.session.session_kind import SessionType
 from app.models.session.session_status import SessionStatus
 from app.service.session import session_feed as session_feed_module
@@ -124,7 +125,7 @@ async def test_pending_terminal_approvals_count_separately_on_the_display_sessio
     await asyncio.sleep(0)
     assert subscription.take().statuses == {1: SessionStatus("running", 1, 1, False)}
 
-    registry.cancel(request, "call_cancelled")
+    registry.cancel(request, StopCause.USER_STOPPED_CALL)
     feed.publish_status(1)
     await asyncio.sleep(0)
     assert subscription.take().statuses == {1: SessionStatus("running", 1, 0, False)}

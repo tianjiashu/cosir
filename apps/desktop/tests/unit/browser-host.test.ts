@@ -320,6 +320,24 @@ describe("BrowserHost 资源生命周期", () => {
     expect(FakeTab.instances).toHaveLength(1);
   });
 
+  // 目的：用户关掉的标签 Agent 也要知道；潜在缺陷：Agent 的当前标签悄悄换成别的，未读备注随标签消失。
+  it("用户关掉 Agent 开的标签时告诉 Session 的当前标签并转交未读备注；用户自己开的标签关掉不说", async () => {
+    const host = new BrowserHost(() => null);
+    const first = host.userOpen(1, context(5, 5));
+    tab().finish(); await first;
+    const opening = host.navigate({ sessionId: 1, context: limits, newTab: true, target: { url: "https://example.com" } }, new AbortController().signal);
+    tab(1).finish(); await opening;
+    tab(1).log.undeliveredNotes.mockReturnValue(["the download \"a.csv\" finished"]);
+    host.userClose("t2");
+    expect(tab().log.note).toHaveBeenCalledWith('in tab t2: the download "a.csv" finished');
+    expect(tab().log.note).toHaveBeenLastCalledWith("tab t2 was closed by the user");
+    tab().log.note.mockClear();
+    const second = host.userOpen(1, context(5, 5));
+    tab(2).finish(); await second;
+    host.userClose("t3");
+    expect(tab().log.note).not.toHaveBeenCalled();
+  });
+
   it("关闭当前标签回落到最新标签", async () => {
     const host = new BrowserHost(() => null);
     const openings = [host.userOpen(1, context(5, 5)), host.userOpen(1, context(5, 5)), host.userOpen(1, context(5, 5))];
@@ -439,6 +457,8 @@ describe("回执页面事实与投影语义", () => {
     expect(host.state().tabs[0]).toMatchObject({ agentBusy: false, operation: "running" });
     release(); await navigating;
     expect(host.state().tabs[0]).toMatchObject({ agentBusy: false, operation: null });
+    // Agent 空闲时只有这条备注告诉它页面是用户换走的。
+    expect(tab().log.note).toHaveBeenCalledWith("the user navigated this tab (https://example.com)");
     host.closeAll();
   });
 

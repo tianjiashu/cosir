@@ -1065,11 +1065,11 @@ def _delegated_child(s, run, call_id, title="Scout"):
     return child
 
 
-def _report(s, run, child, status="completed", *, intermediate=False):
+def _report(s, run, child, status="completed", *, ending="final"):
     from app.models.message_context.conversation_input import AgentReport
 
     source = MessageSource(
-        session_id=child.id, name=child.title, report=AgentReport(status=status, intermediate=intermediate)
+        session_id=child.id, name=child.title, report=AgentReport(status=status, ending=ending)
     )
     append(
         s,
@@ -1181,7 +1181,7 @@ def test_the_notice_names_children_whose_final_report_stayed_in_the_source(fork_
     reported = _delegated_child(s, run, "dlg-a", "Reported")
     _report(s, run, reported)
     late = _delegated_child(s, run, "dlg-b", "Late")
-    _report(s, run, late, intermediate=True)
+    _report(s, run, late, ending="interim")
     later = append_run(s, "completed")
     _report(s, later, late)
     notice = _identity_notice(fork(s, run.input_id))

@@ -59,7 +59,7 @@ def test_only_reports_end_with_the_follow_up_reminder_outside_the_tag() -> None:
     report = AgentMessageBody(
         text="查完了",
         launch=RunLaunch(model_config_id="test/m1"),
-        source=MessageSource(session_id=9, name="侧线", report=AgentReport(status="completed", intermediate=False)),
+        source=MessageSource(session_id=9, name="侧线", report=AgentReport(status="completed", ending="final")),
     )
     content = report.render()[0]["content"]
     tail = content.split("</agent_message>", 1)[1]
@@ -68,7 +68,21 @@ def test_only_reports_end_with_the_follow_up_reminder_outside_the_tag() -> None:
     assert _body().render()[0]["content"].endswith("</agent_message>")
 
 
-def test_an_intermediate_report_says_it_is_not_the_conclusion_and_names_what_still_runs() -> None:
+def test_a_failed_final_report_asks_whether_to_retry_instead_of_continuing() -> None:
+    """失败的最终汇报什么也没解锁：不说「接着做它解锁的步骤」，按失败原因决定重试还是告诉用户。"""
+    from app.models.message_context.conversation_input import AgentReport
+
+    report = AgentMessageBody(
+        text="The run failed: the model service was temporarily unavailable; a retry may work.",
+        launch=RunLaunch(model_config_id="test/m1"),
+        source=MessageSource(session_id=9, name="侧线", report=AgentReport(status="failed", ending="final")),
+    )
+    tail = report.render()[0]["content"].split("</agent_message>", 1)[1]
+    assert tail.endswith(AgentMessageBody.FAILED_FINAL_FOLLOW_UP)
+    assert "it unblocks" not in tail
+
+
+def test_an_interim_report_says_it_is_not_the_conclusion_and_names_what_still_runs() -> None:
     """中间结果不能像最终结果那样让上层「告诉用户结果」：说清它还在跑什么、之后会再汇报、要结果就 wait_messages
     （对照 Claude Code 给子 Agent 中间通知的附注）。"""
     from app.models.message_context.conversation_input import AgentReport
@@ -80,7 +94,7 @@ def test_an_intermediate_report_says_it_is_not_the_conclusion_and_names_what_sti
             source=MessageSource(
                 session_id=9,
                 name="侧线",
-                report=AgentReport(status="completed", intermediate=True, still_running=still_running),
+                report=AgentReport(status="completed", ending="interim", still_running=still_running),
             ),
         )
         return body.render()[0]["content"].split("</agent_message>", 1)[1]
@@ -118,16 +132,17 @@ def test_started_session_brief_is_its_assignment_but_the_proposer_is_not_its_pri
     assert not _body().assignment
 
 
-def test_only_intermediate_reports_stay_from_opening_a_run() -> None:
-    """中间汇报只唤醒等它的派生方；最终汇报与普通消息可开新 Run。"""
+def test_only_interim_reports_stay_from_opening_a_run() -> None:
+    """中间汇报只唤醒等它的派生方；最终、已暂停的汇报与普通消息可开新 Run（已暂停之后不会再有汇报）。"""
 
-    def report(intermediate: bool) -> AgentMessageBody:
-        report = AgentReport(status="completed", intermediate=intermediate)
+    def report(ending: str) -> AgentMessageBody:
+        report = AgentReport(status="completed", ending=ending)
         source = MessageSource(session_id=9, name="侧线", report=report)
         return AgentMessageBody(text="结论", launch=RunLaunch(model_config_id="test/m1"), source=source)
 
-    assert report(True).wake_scope() == "active"
-    assert report(False).wake_scope() == "new_or_active"
+    assert report("interim").wake_scope() == "active"
+    assert report("final").wake_scope() == "new_or_active"
+    assert report("paused").wake_scope() == "new_or_active"
     assert _body().wake_scope() == "new_or_active"
 
 
@@ -320,3 +335,27 @@ def test_snapshot_rejects_a_source_on_assistant_messages() -> None:
     }
     with pytest.raises(ValueError, match="only user messages carry a source"):
         validate_snapshot(state)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("status", "reason"),
+    [("failed", "its last run failed"), ("completed", "it has used up its automatic runs")],
+)
+def test_a_paused_report_says_it_will_not_resume_and_hands_the_decision_to_the_deriver(status, reason) -> None:
+    """已暂停：说清原因与下面还在跑什么，不让派生方去等；按用户的请求决定继续或收回，拿不准交给用户。
+    「先想清楚为什么失败」只在失败时说：额度用完的会话没有失败。"""
+    body = AgentMessageBody(
+        text="做到一半",
+        launch=RunLaunch(model_config_id="test/m1"),
+        source=MessageSource(
+            session_id=9,
+            name="侧线",
+            report=AgentReport(status=status, ending="paused", still_running=("跑测试",)),
+        ),
+    )
+    content = str(body.render()[0]["content"])
+    assert f'report="paused" status="{status}"' in content
+    assert reason in content and "(跑测试)" in content
+    assert "do not wait for it" in content and "session_send" in content and "session_stop" in content
+    assert "tell the user" in content and "let them decide" in content
+    assert ("why it failed" in content) == (status == "failed")

@@ -11,6 +11,7 @@ import pytest
 
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
+from app.core.workflow.cancel.stop_cause import StopCause
 from app.tools.terminal_runtime.command.execution_result import ExecutionResult
 from app.tools.tool_handler.terminal import execute_terminal as terminal_module
 from app.tools.tool_handler.terminal.command_job import CommandJob
@@ -299,7 +300,7 @@ def test_foreground_cancel_stops_command_and_waits_for_result(
     if stop_run:
         cancellation_registry.request_cancel(1, "user")
     else:
-        assert command_results.request_cancel(1, "call-1")
+        assert command_results.request_cancel(1, "call-1", StopCause.USER_STOPPED_CALL)
     observation = result.result(timeout=2)
     assert command.stopped.is_set()
     assert observation.status == "cancelled" and observation.background is None

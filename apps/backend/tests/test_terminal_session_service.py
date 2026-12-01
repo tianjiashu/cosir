@@ -387,7 +387,7 @@ def test_second_prefill_on_the_same_prompt_is_rejected(monkeypatch, tmp_path: Pa
     terminal_session_id = start(service, tmp_path)
     prompt(workers[0])
     prefill(service, terminal_session_id, "echo first")
-    with pytest.raises(TerminalPrefillRejectedError, match="already has input"):
+    with pytest.raises(TerminalPrefillRejectedError, match="you already filled a command at this prompt"):
         prefill(service, terminal_session_id, "echo second")
     assert len(workers[0].writes) == 1
 
@@ -420,7 +420,7 @@ def test_user_typing_on_the_prompt_blocks_prefill_until_the_next_prompt(
     terminal_session_id = start(service, tmp_path)
     prompt(workers[0])
     service.require(terminal_session_id, 1).user_input(b"ec")
-    with pytest.raises(TerminalPrefillRejectedError, match="already has input"):
+    with pytest.raises(TerminalPrefillRejectedError, match="the user is typing at this prompt"):
         prefill(service, terminal_session_id, "echo hi")
     prompt(workers[0])
     prefill(service, terminal_session_id, "echo hi")

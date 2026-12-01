@@ -91,7 +91,9 @@ class _Model:
             )
             return stream_frames([{"tool_calls": [call]}], finish_reason="tool_calls")
         final = any('report="final"' in text for text in reports)
-        settled = final or any("which you derived" in text for text in inputs)
+        settled = final or any(
+            "which you derived" in text or "The backend restarted" in text for text in inputs
+        )
         if self.waits_for_final and not settled:
             await self.child_started.wait()
             call = _call(f"call-wait-{len(tools_done)}", "wait_messages", {})
@@ -245,7 +247,7 @@ async def test_background_work_makes_the_first_report_intermediate(derived):
     assert [run.final_output for run in _runs(derived.parent.id)] == ["parent saw 0 reports"]
     # 中间汇报记下落定那一刻还在跑什么，派生方读到的收尾提醒据此点名。
     [held] = depends.get_session_message_queue().pending_nowait(derived.parent.id)
-    assert held.body.source.report.intermediate and len(held.body.source.report.still_running) == 1
+    assert held.body.source.report.ending == "interim" and len(held.body.source.report.still_running) == 1
 
     _Command.gate.set()
     await _until(derived.parent.id, lambda: len(derived.model.parent_reports) == 2)
@@ -253,7 +255,7 @@ async def test_background_work_makes_the_first_report_intermediate(derived):
     assert [run.final_output for run in _runs(child_id)] == ["child result", "child done"]
     assert [run.final_output for run in _runs(derived.parent.id)] == ["parent saw 0 reports", "parent saw 2 reports"]
     first, second = derived.model.parent_reports
-    assert 'report="intermediate" status="completed"' in first and "do not present it as its conclusion" in first
+    assert 'report="interim" status="completed"' in first and "do not present it as its conclusion" in first
     assert 'report="final"' in second and "child done" in second and "nothing left running" in second
 
 
@@ -352,6 +354,21 @@ async def test_a_deriver_waiting_on_a_stopped_child_wakes_up(derived):
     assert run.status == "completed" and run.final_output == "parent saw 0 reports"
     [notice] = [text for text in derived.model.parent_notices if "which you derived" in text]
     assert f"session {child_id}" in notice and "stopped" in notice
+
+
+async def test_a_child_yielding_its_approval_is_not_reported_as_stopped_by_the_user(derived):
+    """子 Agent 的批准显示在父会话页上，那里来了用户输入：子 Agent 的驱动让位停下。用户没有停它，
+    派生方读到的是「它让位暂停、可用 session_send 接着来」，而不是「用户停止了它、连同后台工作」。"""
+    child_id = await _waiting_parent(derived)
+    run_id = _runs(child_id)[-1].id
+    spaces.get_or_create(child_id).actor.cancel_drive(run_id)
+    derived.model.child_gate.set()
+    await _settle(child_id, derived.parent.id)
+
+    assert _runs(child_id)[-1].end_reason == "yielded_to_user"
+    [notice] = [text for text in derived.model.parent_notices if "which you derived" in text]
+    assert "paused because the user sent a new message" in notice
+    assert "The user stopped" not in notice
 
 
 async def test_stopping_an_idle_child_with_work_below_wakes_the_waiting_deriver(derived):
@@ -501,6 +518,32 @@ async def test_a_deriver_waiting_across_a_restart_wakes_up(derived):
     [run] = _runs(derived.parent.id)
     assert run.status == "completed"
     assert any("The backend restarted" in text for text in derived.model.parent_notices)
+
+
+async def test_a_deriver_waiting_on_an_idle_child_across_a_restart_wakes_up(derived):
+    """子 Session 已答复（中间汇报）、名下后台命令还在跑，父 Agent 挂在 wait_messages 上等最终结果；重启后
+    命令没了、子 Session 空闲不会再汇报：父 Agent 也要收到重启通知醒来，并被告知子会话还在、可续上。"""
+    from app.service.recover_service import RecoverService
+
+    derived.model = _Model("background", waits_for_final=True)
+    _send(derived.parent.id, derived.model_config.id, "start")
+    await asyncio.wait_for(derived.model.child_started.wait(), 8)
+    child_id = _child_id(derived.parent.id)
+    await _until(
+        derived.parent.id,
+        lambda: _runs(child_id)[-1].status == "completed"
+        and _runs(derived.parent.id)[-1].status == "suspended"
+        and not _pending_kinds(derived.parent.id),
+    )
+    # 模拟进程退出：执行被直接中止，后台命令随进程消失（登记表清空、不投递结论）。
+    await spaces.aclose()
+    command_results.drop_session(child_id)
+    spaces.bind_loop(asyncio.get_running_loop())
+    await asyncio.to_thread(RecoverService().recover_after_restart)
+    await _until(derived.parent.id, lambda: _runs(derived.parent.id)[-1].status == "completed")
+
+    [notice] = [text for text in derived.model.parent_notices if "The backend restarted" in text]
+    assert f"{child_id} (" in notice and "session_send" in notice
 
 
 # ── 收回赶不上已写完成的 Run：收回截止挡住迟到的汇报 ──────────────────────────────────────
@@ -666,3 +709,104 @@ async def test_new_work_after_a_recall_is_reported(derived):
 
     assert len(_runs(child_id)) == 2
     assert _runs(derived.parent.id)[-1].final_output == "parent saw 2 reports"
+
+
+class _FailingChildModel(_Model):
+    """子 Session 先起一条后台命令，下一步模型请求失败；派生方委派后等一次，收到汇报就答复。
+
+    之后派生方发「继续」：子 Session 读到扣在队列里的后台结论，答完交最终汇报。
+    """
+
+    def __init__(self) -> None:
+        super().__init__("background")
+        self.child_failed = False
+
+    async def _child(self, inputs, tools_done):
+        self.child_started.set()
+        if any("<background_result" in text for text in inputs):
+            return stream_frames([{"content": "child done"}])
+        if not tools_done:
+            return await super()._child(inputs, tools_done)
+        self.child_failed = True
+        raise RuntimeError("provider exploded")
+
+    async def _parent(self, inputs, tools_done):
+        reports = [text for text in inputs if "report=" in text]
+        if not tools_done and not reports:
+            return await super()._parent(inputs, tools_done)
+        if not reports and len(tools_done) == 1:
+            await self.child_started.wait()
+            return stream_frames([{"tool_calls": [_call("call-wait", "wait_messages", {})]}], finish_reason="tool_calls")
+        self.parent_reports = reports
+        return stream_frames([{"content": f"parent saw {len(reports)} reports"}])
+
+
+async def test_a_failed_child_with_work_still_running_reports_paused_and_does_not_strand_its_deriver(derived):
+    """子 Session 的 Run 失败时名下后台命令还在跑：额度清零、它不会自己接着跑，所以交「已暂停」而不是中间结果，
+    叫醒挂在 ``wait_messages`` 上的派生方；之后命令结束，结论扣在子 Session、派生方不再被叫醒，也没有可等的。
+    派生方发一条消息（主人的话重置额度）让它继续：它收下扣着的结论，交最终汇报。"""
+    from app.core.orchestration.outstanding_work import OutstandingWork
+    from app.core.tool.handler.wait_messages import WaitMessagesTool
+    from app.core.tool.multi_agent.agent_message import prepare_agent_message
+    from app.models.message_context.conversation_input import MessageSource
+
+    derived.model = _FailingChildModel()
+    _send(derived.parent.id, derived.model_config.id, "start")
+    await asyncio.wait_for(derived.model.child_started.wait(), 8)
+    child_id = _child_id(derived.parent.id)
+
+    # 子 Session 失败，挂起的派生方被「已暂停」叫醒（同一个 Run）、答复（不再挂着）。
+    await _until(derived.parent.id, lambda: len(derived.model.parent_reports) == 1)
+    await _until(derived.parent.id, lambda: _runs(derived.parent.id)[-1].status == "completed")
+    [paused] = derived.model.parent_reports
+    assert 'report="paused" status="failed"' in paused and "its last run failed" in paused
+    assert "do not wait for it" in paused and "(build)" in paused
+    assert [run.status for run in _runs(child_id)] == ["failed"]
+    # 不再算没了结（等待、看板「进行中」、分叉入口同一口径），但名下的命令仍在跑、停止仍要收回它。
+    tree = depends.get_session_crud().list_derivation_tree(derived.parent.id)
+    assert not await asyncio.to_thread(OutstandingWork.session_open, child_id)
+    assert await asyncio.to_thread(OutstandingWork.open_in, tree) == frozenset()
+    assert await asyncio.to_thread(OutstandingWork.has_running_work, child_id)
+
+    # 命令结束：结论扣在子 Session，不开 Run，派生方也不被叫醒；派生方没有可等的。
+    _Command.gate.set()
+    await _until(child_id, lambda: "background_result" in _pending_kinds(child_id))
+    await asyncio.sleep(0.3)
+    assert [run.status for run in _runs(child_id)] == ["failed"]
+    assert len(_runs(derived.parent.id)) == 1
+    context = SimpleNamespace(session_id=derived.parent.id, run_id=None, tool_call_id="call-wait-again")
+    nothing = await asyncio.to_thread(WaitMessagesTool().execute, execution_context=context)
+    assert nothing.status == "error" and not nothing.suspend
+
+    # 派生方让它继续：主人的话开出 Run，扣着的结论随之并入，交最终汇报。
+    launch = RunLaunch.from_run(_runs(child_id)[-1])
+    spaces.enqueue(
+        child_id,
+        prepare_agent_message(
+            f"{ASSIGNMENT}: continue",
+            source=MessageSource(session_id=derived.parent.id, name="parent", from_deriver=True),
+            launch=launch,
+        ),
+    )
+    await _until(derived.parent.id, lambda: len(_runs(derived.parent.id)) == 2)
+    await _settle(child_id, derived.parent.id)
+    assert [run.status for run in _runs(child_id)] == ["failed", "completed"]
+    assert _runs(child_id)[-1].final_output == "child done"
+    # 派生方读到的历史里先是那份「已暂停」，最新的是最终汇报。
+    *_, final = derived.model.parent_reports
+    assert 'report="final" status="completed"' in final and "child done" in final
+
+
+@pytest.mark.parametrize(
+    ("work_comes_back", "resumes", "ending"),
+    [(False, True, "final"), (False, False, "final"), (True, True, "interim"), (True, False, "paused")],
+)
+def test_the_report_ending_asks_the_budget_whether_it_resumes(monkeypatch, work_comes_back, resumes, ending):
+    """三态结局只由两个事实推出：还有没有会回来的工作（``OutstandingWork``）、回来时会不会自己接着跑
+    （``AutoRunBudget``：上一个 Run 失败或连续自动 Run 到上限即不会）。"""
+    from app.core.orchestration import reporting
+    from app.core.workflow.auto_run_budget import AutoRunBudget
+
+    monkeypatch.setattr(reporting.OutstandingWork, "exists", classmethod(lambda _cls, _id: work_comes_back))
+    monkeypatch.setattr(AutoRunBudget, "read", classmethod(lambda _cls, _id: AutoRunBudget(exhausted=not resumes)))
+    assert reporting.DerivedReport._ending(7) == ending

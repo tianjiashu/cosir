@@ -68,7 +68,7 @@ def test_cancelled_before_start_is_reported_as_not_executed(emitted: list[Any]) 
     assert emitted == []
     assert observation.status == "cancelled"
     assert observation.tool_call_id == "call-pre"
-    assert "was not executed and has no effects" in observation.content
+    assert "the user stopped this session; it did not run and had no effect" in observation.content
     assert "unknown" not in observation.content
 
 

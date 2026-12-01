@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from app.core.tool.schemas import ToolExecutionContext
+from app.core.workflow.cancel.stop_cause import StopCause
 from app.core.workflow.cancel.tool_call_cancellation_registry import (
     tool_call_cancellation_registry,
 )
@@ -32,7 +33,7 @@ def test_returns_result_and_reraises_future_error() -> None:
 
 def test_cancel_signal_cancels_future() -> None:
     future: Future[int] = Future()
-    tool_call_cancellation_registry.mark_cancelled(3, "c")
+    tool_call_cancellation_registry.mark_cancelled(3, "c", StopCause.USER_STOPPED_CALL)
     try:
         with pytest.raises(ToolCallStopped):
             wait_for_call(future, _context(), 5)

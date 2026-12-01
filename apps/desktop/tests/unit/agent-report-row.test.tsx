@@ -17,8 +17,8 @@ describe("派生 Session 的汇报行", () => {
   it("完成不说话，中间结果与失败标在行上；普通 Agent 消息没有标记", () => {
     expect(row(null)).toContain("来自 review");
     expect(row(null)).not.toContain("·");
-    expect(row({ status: "completed", intermediate: false })).not.toContain("·");
-    expect(row({ status: "completed", intermediate: true })).toContain("· 中间结果");
-    expect(row({ status: "failed", intermediate: false })).toContain("· 失败");
+    expect(row({ status: "completed", ending: "final" })).not.toContain("·");
+    expect(row({ status: "completed", ending: "interim" })).toContain("· 中间结果");
+    expect(row({ status: "failed", ending: "final" })).toContain("· 失败");
   });
 });

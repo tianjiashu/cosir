@@ -12,6 +12,7 @@ import pytest
 from app.core.session_actor import SessionActor
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.tool.terminal_approval.registry import terminal_approvals
+from app.core.workflow.cancel.stop_cause import StopCause
 from app.core.workflow.execution_state.run_mailbox import RunMailbox
 from app.models.session.session_command_errors import SessionCommandConflictError
 from app.models.session.session_kind import SessionType
@@ -127,7 +128,7 @@ def test_reject_or_cancel_cannot_start_a_command(terminal, decision):
         if decision == "reject":
             terminal_approvals.decide(1, request["id"], "reject")
         else:
-            terminal_approvals.cancel_originated(1, "stopped")
+            terminal_approvals.cancel_originated(1, StopCause.USER_STOPPED_SESSION)
         assert future.result(5).status in {"error", "cancelled"}
     assert calls == []
     assert terminal_approvals.views(1) == []
@@ -203,7 +204,7 @@ def test_cancel_racing_with_approval_reports_the_actual_winner(monkeypatch, tmp_
 
     monkeypatch.setattr(registry, "cancel", approve_before_cancel)
     # 批准赢得裁决时，调用方必须继续走既有的执行取消链，不能误报已停止。
-    assert registry.cancel_call(1, "call") is False
+    assert registry.cancel_call(1, "call", StopCause.USER_STOPPED_CALL) is False
     assert request.decision == "approve"
 
 

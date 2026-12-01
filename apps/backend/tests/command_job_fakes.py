@@ -30,7 +30,7 @@ class FakeCommandJob:
         self._conclusion: CommandConclusion | None = None
         self._callbacks: list[JobCallback] = []
 
-    def cancel(self) -> None:
+    def cancel(self, cause: object = None) -> None:
         self.cancels += 1
         try:
             if self._on_cancel is not None:

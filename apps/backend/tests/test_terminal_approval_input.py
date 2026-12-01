@@ -13,6 +13,7 @@ from app.assistant_transport.service.assistant_transport_service import Assistan
 from app.core.tool.terminal_approval import yielding
 from app.core.tool.terminal_approval.registry import terminal_approvals
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
+from app.core.workflow.cancel.stop_cause import StopCause
 from app.core.workflow.message_queue.session_message import RunLaunch, SessionMessage, UserInputBody
 from app.core.workflow.message_queue.session_message_queue import SessionMessageQueue
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
@@ -126,7 +127,7 @@ async def test_plain_send_posts_input_before_releasing_old_approval(harness):
     terminal_approvals.set_listener(lambda _id: seen.append(bool(h.space.mailbox.user_input_ids())))
     await h.service.send(h.id, h.request)
     assert old.decision == "cancelled" and old.ready.is_set()
-    assert old.cancel_cause == "user_message"
+    assert old.cancel_cause == StopCause.USER_MESSAGE
     assert seen == [True]
     assert [m.delivery for m in h.queue.pending_nowait(h.id)] == ["immediate"]
     assert h.space.actor._execution._run.id == h.run.id
@@ -228,7 +229,7 @@ async def test_late_approval_registration_cannot_block_new_input(harness):
         cwd=str(Path.cwd()),
         intent="late test",
     )
-    assert result.cancel_cause == "user_message" and terminal_approvals.views(h.id) == []
+    assert result.cancel_cause == StopCause.USER_MESSAGE and terminal_approvals.views(h.id) == []
 
 
 async def test_parent_input_stops_only_drives_with_displayed_pending_approval(harness):
@@ -321,7 +322,7 @@ async def test_late_child_registration_yields_to_the_parent_input(harness):
         cwd=str(Path.cwd()),
         intent="late child test",
     )
-    assert result.cancel_cause == "user_message"
+    assert result.cancel_cause == StopCause.USER_MESSAGE_ELSEWHERE
     assert cancellation_registry.is_cancelled(child.id)
     assert not cancellation_registry.is_cancelled(h.id)
     assert terminal_approvals.views(h.id) == []
@@ -334,8 +335,8 @@ async def test_stopping_the_parent_page_leaves_child_approvals_to_the_user(harne
     h = harness
     own = approval(h.id, call="own-call")
     child_request = approval(h.id + 1000, display=h.id, call="child-call")
-    registry.cancel_originated(h.id, "stopped")
-    assert own.decision == "cancelled" and own.cancel_cause == "stopped"
+    registry.cancel_originated(h.id, StopCause.USER_STOPPED_SESSION)
+    assert own.decision == "cancelled" and own.cancel_cause == StopCause.USER_STOPPED_SESSION
     assert child_request.decision is None
     assert [view["id"] for view in registry.views(h.id)] == [child_request.request_id]
-    registry.cancel(child_request, "call_cancelled")
+    registry.cancel(child_request, StopCause.USER_STOPPED_CALL)

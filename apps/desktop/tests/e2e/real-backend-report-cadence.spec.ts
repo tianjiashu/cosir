@@ -285,9 +285,9 @@ test("C2：子会话交出第一版时孙会话还在，汇报是中间结果、
   await backend.say(parent, "C2-START");
   await settledWith(parent, 1);
   await expect.poll(() => backend.queue(parent).map((m) => m.kind), { timeout: 30_000 }).toEqual(["agent_message"]);
-  const held = backend.queue(parent)[0].payload as { source: { report: { intermediate: boolean } } };
+  const held = backend.queue(parent)[0].payload as { source: { report: { ending: string } } };
   // ★ 子会话答复时孙会话还没了结：中间结果。
-  expect(held.source.report.intermediate).toBe(true);
+  expect(held.source.report.ending).toBe("interim");
   expect(await backend.runs(parent)).toHaveLength(1);
 
   c2Grand.open();
@@ -297,7 +297,7 @@ test("C2：子会话交出第一版时孙会话还在，汇报是中间结果、
   expect(runs[1].opened_by).toBe("agent");
   const last = backend.modelRequests.filter((r) => r.stream && JSON.stringify(r.messages).includes("C2-START")).at(-1)!;
   const seen = last.messages.map(messageText).join("\n");
-  expect(seen).toContain('report="intermediate"');
+  expect(seen).toContain('report="interim"');
   expect(seen).toContain('report="final"');
   // ★ 中间汇报点名还在跑什么，并说清不是结论；最终汇报说名下已经没有在跑的。
   expect(seen).toContain("still running (C2孙)");
@@ -400,7 +400,7 @@ test("计划 5.2：子会话答完、只剩后台命令在跑时，父会话 wai
   expect(runs[1].opened_by).toBe("user");
   expect(runs[1].changes.some((c) => c.previous_status === "suspended" && c.status === "running")).toBe(true);
   const waitRequest = backend.requestsWith("W2-WAIT")[0].messages.map(messageText).join("\n");
-  expect(waitRequest).toContain('report="intermediate"');
+  expect(waitRequest).toContain('report="interim"');
   expect(backend.requestsWith("W2-WAIT").at(-1)!.messages.map(messageText).join("\n")).toContain('report="final"');
 });
 
@@ -443,10 +443,10 @@ test("R2：子会话被提醒后不等、只回一句短话——汇报只有这
   expect(reminders).toHaveLength(1);
   expect(messageText(reminders[0].messages.at(-1)!)).toContain("Only your last reply is reported");
   await expect.poll(() => backend.queue(parent).map((m) => m.kind), { timeout: 30_000 }).toEqual(["agent_message"]);
-  const held = backend.queue(parent)[0].payload as { text: string; source: { report: { intermediate: boolean } } };
+  const held = backend.queue(parent)[0].payload as { text: string; source: { report: { ending: string } } };
   // ★ 汇报就是提醒之后那一句；前面的完整答复不进汇报。
   expect(held.text).toBe("R2 子：不等了。");
-  expect(held.source.report.intermediate).toBe(true);
+  expect(held.source.report.ending).toBe("interim");
   r2Grand.open();
   await settledWith(child, 2);
 });
@@ -641,9 +641,9 @@ test("C3：子会话答复时孙会话已空闲、曾孙会话还在跑——逐
 
   c3ChildAnswer.open();
   await expect.poll(() => backend.queue(parent).map((m) => m.kind), { timeout: 30_000 }).toEqual(["agent_message"]);
-  const report = backend.queue(parent)[0].payload as { source: { report: { intermediate: boolean } } };
+  const report = backend.queue(parent)[0].payload as { source: { report: { ending: string } } };
   // ★ 孙会话空闲但它的下级还在跑：逐层判定为中间结果，不拉起父会话。
-  expect(report.source.report.intermediate).toBe(true);
+  expect(report.source.report.ending).toBe("interim");
   expect(await backend.runs(parent)).toHaveLength(1);
 
   c3GreatGrand.open();

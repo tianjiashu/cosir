@@ -161,13 +161,18 @@ async def test_withdrawing_the_proposing_turn_keeps_the_started_session(derived)
 
     target = depends.get_session_context_service().latest_user_input(derived.parent.id)
     await AssistantTransportService().withdraw(derived.parent.id, target.message_id)
+    parent_runs = len(_runs(derived.parent.id))
     derived.model.child_gate.set()
     await _until(started.id, lambda: _runs(started.id)[-1].status == "completed")
-    # 它照常跑完，结论照常回到提议方（提议所在的回合撤回了，汇报开出提议方的新 Run）。
-    await _until(derived.parent.id, lambda: _last_output(derived.parent.id) == "parent saw report")
     await _settle(started.id, derived.parent.id)
+    # 它照常跑完、照常归用户。提议方那一回合撤回了：不交汇报、不开提议方的新 Run（用户撤回之后它不该自己
+    # 动起来），只留一条不唤醒的短通知，用户改了说法重发时它知道这件事已有会话做完，不会再做一遍。
     assert _runs(started.id)[-1].final_output == "side done"
     assert depends.get_session_service().get_session(started.id).extra.recalled_through_run_id is None
+    assert len(_runs(derived.parent.id)) == parent_runs
+    [held] = depends.get_session_message_queue().pending_nowait(derived.parent.id)
+    assert held.body.notice_kind == "withdrawn_proposal_settled"
+    assert f"Session {started.id} (" in held.body.content and "side done" not in held.body.content
 
 
 async def test_a_proposal_in_a_withdrawn_turn_cannot_be_started(derived):

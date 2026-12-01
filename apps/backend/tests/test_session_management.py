@@ -378,7 +378,7 @@ def _context(caller: int = 1) -> ToolExecutionContext:
 
 def _stop(monkeypatch, target_id: int, run: RunRecord | None, *, caller: int = 1, open_below: bool = False):
     service = _tree_service(run)
-    monkeypatch.setattr(session_stop.OutstandingWork, "exists", classmethod(lambda _cls, _id: open_below))
+    monkeypatch.setattr(session_stop.OutstandingWork, "has_running_work", classmethod(lambda _cls, _id: open_below))
     monkeypatch.setattr(addressing, "get_session_service", lambda: service)
     monkeypatch.setattr(session_stop, "get_session_service", lambda: service)
     actor = _Actor()

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 
+from app.core.workflow.cancel.stop_cause import StopCause
 from app.tools.tool_handler.terminal.command_job import CommandConclusion, CommandJob
 from app.tools.tool_handler.terminal.command_results import (
     CommandResultRegistry,
@@ -22,7 +23,7 @@ def test_start_in_thread_runs_work_off_thread_and_wakes_on_cancel() -> None:
 
     job = CommandJob.start_in_thread(work, wake=woken.set, name="job-test")
     assert job.wait(0.05) is None
-    job.cancel()
+    job.cancel(StopCause.USER_STOPPED_CALL)
     conclusion = job.wait(2)
     assert conclusion is not None and conclusion.result["thread"] == "job-test"
 

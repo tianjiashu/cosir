@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from app.core.tool.schemas import ToolExecutionContext
+from app.core.workflow.cancel.stop_cause import StopCause
 from app.core.workflow.cancel.tool_call_cancellation_registry import tool_call_cancellation_registry
 from app.service.configuration.extension_scope import ExtensionScope
 from app.service.configuration.mcp.configuration import MCPServerConfig, ScopedMCPServer
@@ -168,7 +169,7 @@ def test_cancelled_tool_call_returns_promptly_and_keeps_connection(pool, tmp_pat
     first = _bump(pool, server)
     context = _tool_context("call-slow")
     threading.Timer(
-        0.5, tool_call_cancellation_registry.mark_cancelled, args=(9001, "call-slow")
+        0.5, tool_call_cancellation_registry.mark_cancelled, args=(9001, "call-slow", StopCause.USER_STOPPED_CALL)
     ).start()
 
     started = time.monotonic()
@@ -181,7 +182,7 @@ def test_cancelled_tool_call_returns_promptly_and_keeps_connection(pool, tmp_pat
 
     assert observation.status == "cancelled"
     # 请求已经发给服务，停下只是不再等：不能说成「没有结果」，模型才不会把副作用重做一遍。
-    assert "may already have acted on it" in observation.content
+    assert "may have taken effect" in observation.content
     assert time.monotonic() - started < 5
     assert _bump(pool, server)["pid"] == first["pid"]
 

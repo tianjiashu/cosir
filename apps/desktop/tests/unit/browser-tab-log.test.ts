@@ -26,6 +26,17 @@ describe("TabLog", () => {
   });
 
   // 目的：失败数按落定时刻计；潜在缺陷：页面结果组装时还在途、之后才失败的请求（SPA 首屏接口）永远不计入。
+  // 目的：用户在页面上打字只说一次、每次观察之后重新计；潜在缺陷：每按一次键多一条备注。
+  it("says a since-last-look note once per page result", () => {
+    const log = new TabLog();
+    log.noteSinceLastLook("the user typed on this page since your last look");
+    log.noteSinceLastLook("the user typed on this page since your last look");
+    expect(log.digest().notes).toEqual(["the user typed on this page since your last look"]);
+    log.noteSinceLastLook("the user typed on this page since your last look");
+    expect(log.digest().notes).toEqual(["the user typed on this page since your last look"]);
+    expect(log.digest().notes).toEqual([]);
+  });
+
   it("counts a request that fails after a page result in the next one, once", () => {
     const log = new TabLog();
     log.requestStarted("api", { method: "GET", url: "http://a/api/me", resourceType: "Fetch", timestamp: 1 });

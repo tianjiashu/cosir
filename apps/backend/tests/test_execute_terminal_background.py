@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from app.core.tool.schemas import ToolExecutionContext
+from app.core.workflow.cancel.stop_cause import StopCause
 from app.tools.file_system.facts.file_version import FileVersion
 from app.tools.file_system.write_attribution import write_attribution
 from app.tools.terminal_runtime.command.command_output import CommandOutput as _CommandOutput
@@ -244,10 +245,27 @@ def test_foreground_cancel_retains_real_output(tmp_path) -> None:
             execution_context=_context(tmp_path, "call-cancel-output"),
         )
         _wait_for(marker.exists)
-        assert command_results.request_cancel(_SESSION_ID, "call-cancel-output")
+        assert command_results.request_cancel(_SESSION_ID, "call-cancel-output", StopCause.USER_STOPPED_CALL)
         observation = result.result(timeout=5)
     assert observation.status == "cancelled"
     assert "before-cancel" in observation.display_data["output"]
+    # 模型要知道是用户停的、不要自己重跑：这正是它曾把用户停止读成故障并重跑的地方。
+    assert observation.content.startswith("cancelled: the user stopped this call;")
+    assert "Do not redo it unless the user asks." in observation.content
+
+
+def test_changes_made_before_the_command_are_not_blamed_on_it(tmp_path) -> None:
+    """用户在命令启动前改了读过的文件：命令结果不说「这条命令改的」、也不登记成本会话写的，
+    读后通知才能照实说「by the user or another process」。"""
+    target = tmp_path / "file.txt"
+    target.write_text("original", encoding="utf-8")
+    context = with_read_files(_context(tmp_path, "blame"), "file.txt")
+    target.write_text("edited by the user", encoding="utf-8")
+
+    result = ExecuteTerminalTool().execute(command="true", execution_context=context)
+    assert result.status == "success"
+    assert "changed or removed files you read earlier" not in result.content
+    assert write_attribution.writer_of(target.resolve(), FileVersion.of(target)) is None
 
 
 def test_terminal_is_opaque_to_the_file_system(tmp_path) -> None:
@@ -268,7 +286,7 @@ def test_terminal_is_opaque_to_the_file_system(tmp_path) -> None:
     writer = write_attribution.writer_of(target.resolve(), FileVersion.of(target))
     assert writer is not None and (writer.session_id, writer.by_command) == (_SESSION_ID, True)
 
-    # 读过的版本已经不是磁盘上的了：文件工具照写前版本检查拒绝，模型要先重读。
-    assert WriteFileTool().execute("file.txt", "new", context).display_data == {
-        "status_hint": "文件已变化"
-    }
+    # 读过的版本已经不是磁盘上的了：文件工具照写前版本检查拒绝，模型要先重读；拒绝里说出是谁改的。
+    refused = WriteFileTool().execute("file.txt", "new", context)
+    assert refused.display_data == {"status_hint": "文件已变化"}
+    assert "likely by one of your own commands" in refused.content

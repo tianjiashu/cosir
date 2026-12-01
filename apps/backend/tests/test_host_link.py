@@ -17,11 +17,12 @@ from starlette.websockets import WebSocketDisconnect
 
 from app.app import app
 from app.core.tool.schemas import ToolExecutionContext
+from app.core.workflow.cancel.stop_cause import StopCause
 from app.core.workflow.cancel.tool_call_cancellation_registry import (
     tool_call_cancellation_registry,
 )
 from app.service.depends import get_host_link
-from app.tools.host.errors import CANCELLED, TIMEOUT, UNAVAILABLE, HostCallError
+from app.tools.host.errors import CANCELLED, TIMEOUT, UNAVAILABLE, HostCallError, HostCallStopped
 from app.tools.host.host_call import call_host, host_error_observation
 from app.tools.host.host_link import CLOSE_REPLACED, HOST_TOKEN_ENV, HostLink
 
@@ -137,7 +138,7 @@ def test_cancelled_tool_call_sends_cancel_to_host(link: HostLink, client: TestCl
             call_host, "demo.slow", {}, execution_context=context, timeout_seconds=10
         )
         request = ws.receive_json()
-        tool_call_cancellation_registry.mark_cancelled(context.session_id, context.tool_call_id)
+        tool_call_cancellation_registry.mark_cancelled(context.session_id, context.tool_call_id, StopCause.USER_STOPPED_CALL)
         try:
             with pytest.raises(HostCallError) as exc:
                 pending.result(timeout=2)
@@ -244,4 +245,15 @@ def test_host_error_observation(code: str, status: str, hint: str | None) -> Non
         assert observation.display_data == {"status_hint": hint}
     if code == CANCELLED:
         # 请求已经发给宿主（浏览器的修改操作可能已生效），停下不能说成「没有结果」。
-        assert "may already have acted on it" in observation.content
+        assert "may have taken effect" in observation.content
+
+
+def test_host_and_backend_cancellations_each_say_who_stopped() -> None:
+    """后端停下的按停止原因说；宿主自己停下的（用户把标签导航走）原因在宿主的说明里，不能说成用户停止调用。"""
+    backend = host_error_observation("demo_tool", HostCallStopped(StopCause.DERIVER_RECALLED))
+    assert backend.content.startswith("cancelled: your deriver withdrew this work;")
+    host = host_error_observation(
+        "demo_tool", HostCallError(CANCELLED, "the user navigated the tab elsewhere")
+    )
+    assert host.content.startswith("cancelled: the user navigated the tab elsewhere;")
+    assert "may have taken effect" in host.content
