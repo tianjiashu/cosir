@@ -1,6 +1,6 @@
 """Conversation Transport 的消息契约（Session 视角，扁平排列，以回合为单位）。"""
 
-from typing import Literal
+from typing import Literal, NotRequired
 
 from typing_extensions import TypedDict
 
@@ -13,6 +13,16 @@ from app.models.run.run_record import RunError
 from app.models.run.run_usage import RunUsage
 
 MessageRole = Literal["user", "assistant"]
+
+
+class ConversationStateTask(TypedDict):
+    """按提议开出的会话收到的任务说明（只在开启首个回合的那条 Agent 消息上）：前端画成任务卡。投影自展示绑定
+    ``UserInputPresentation.task``，不解析正文。"""
+
+    title: str
+    message: str
+    context: Literal["fresh", "fork"]
+    background: NotRequired[str]
 
 
 class ConversationStateOutcome(TypedDict):
@@ -50,12 +60,15 @@ class ConversationStateMessage(TypedDict):
     outcome: ConversationStateOutcome | None
     source: ConversationStateMessageSource | None
     clientMessageId: str | None
+    # 只有带任务说明的 Agent 消息才有（见 :class:`ConversationStateTask`）。
+    task: NotRequired[ConversationStateTask]
 
 
 class ConversationQueuedMessage(TypedDict):
     """尚未被模型边界消费、需投影的排队消息；还没有回合。
 
-    ``delivery`` 只供前端区分「下个模型边界并入」与「交给下一个 Run」，事实仍在外部队列。
+    ``delivery`` 只供前端区分「下个模型边界并入」与「交给下一个 Run」，事实仍在外部队列。``source`` 只有 Agent
+    消息非空（等着并入的汇报、其他会话发来的消息），它们不可编辑、不认领乐观发送。
     """
 
     id: str
@@ -63,3 +76,4 @@ class ConversationQueuedMessage(TypedDict):
     parts: list[ConversationStatePart]
     delivery: Delivery
     clientMessageId: str | None
+    source: ConversationStateMessageSource | None

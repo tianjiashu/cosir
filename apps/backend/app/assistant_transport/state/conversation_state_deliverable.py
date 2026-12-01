@@ -55,7 +55,7 @@ def project_session_deliverables(
 
     ``messages`` 必须是工作副本里的完整历史：发给前端的完整快照只按窗口裁剪 ``messages``，顶层清单原样带上，
     所以没加载进窗口的早期交付物也在清单里。继承的消息计入（与后台看板相反）：手动 fork 会展示继承的历史与
-    卡片，侧栏应一致；Agent fork 的继承行本来就不进 Transport。撤回的回合不在工作副本里，自然不在清单里。
+    卡片，侧栏应一致；带上下文的委派的继承行本来就不进 Transport。撤回的回合不在工作副本里，自然不在清单里。
     """
 
     latest: dict[str, ConversationDeliverable] = {}

@@ -13,6 +13,7 @@ from app.assistant_transport.state.conversation_state_part import (
 )
 from app.models.enums.tool_call_status import ToolCallEventStatus
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
+from app.models.session.session_proposal import SessionProposalOutcome
 
 
 class ToolResultFields(TypedDict):
@@ -22,6 +23,7 @@ class ToolResultFields(TypedDict):
     display_data: dict[str, object] | None
     background: NotRequired[ConversationBackgroundWork]
     deliverables: NotRequired[list[ConversationDeliverable]]
+    proposalOutcome: NotRequired[SessionProposalOutcome]
 
 
 def project_tool_result(metadata: ToolMessageMetadata) -> ToolResultFields:
@@ -43,4 +45,6 @@ def project_tool_result(metadata: ToolMessageMetadata) -> ToolResultFields:
         fields["background"] = project_background_work(metadata.background)
     if metadata.facts is not None and metadata.facts.deliverables is not None:
         fields["deliverables"] = project_deliverables(metadata.facts.deliverables)
+    if metadata.proposal_outcome is not None:
+        fields["proposalOutcome"] = metadata.proposal_outcome
     return fields

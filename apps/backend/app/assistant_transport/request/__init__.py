@@ -2,7 +2,8 @@
 
 from app.assistant_transport.request.session_command_request import (
     DecisionRequest,
+    ProposalHereRequest,
     SendMessageRequest,
 )
 
-__all__ = ["DecisionRequest", "SendMessageRequest"]
+__all__ = ["DecisionRequest", "ProposalHereRequest", "SendMessageRequest"]

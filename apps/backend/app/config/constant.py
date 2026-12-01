@@ -113,6 +113,10 @@ class Constant:
         # 停止」通知（见 ``drive_notices``），所以必须落库、不能统一写成一个值。
         RUN_END_REASON_USER_CANCELLED: str = "user_cancelled"
         RUN_END_REASON_PARENT_CANCELLED: str = "parent_cancelled"
+        # 子 Agent 的终端批准显示在别的会话页上，那个页面来了用户输入：驱动让位停下（不是用户停止它）。
+        RUN_END_REASON_YIELDED: str = "yielded_to_user"
+        # 重启收敛给残留 Run 记的结束原因；重启通知与前端都按它识别「被重启中断」。
+        RUN_END_REASON_RUNTIME_RESTARTED: str = "runtime_restarted"
         # 配置期失败：provider / 模型解析不出可用模型，或 Run 缺少 provider 绑定。
         RUN_FAILURE_CODE_MODEL_CONFIG_UNAVAILABLE: str = "model_resolve_failed"
         # 流程类失败：模型未返回可用内容。

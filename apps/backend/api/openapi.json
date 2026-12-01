@@ -203,7 +203,7 @@
     "/sessions/{session_id}/tool-calls/{tool_call_id}/start-session": {
       "post": {
         "summary": "Start Proposed Session",
-        "description": "用户点了 ``start_session`` 的提议卡：开出会话；同一次提议重复点击返回同一个。",
+        "description": "用户点了 ``start_session`` 的提议卡：开出会话；同一次提议重复点击返回同一个。\n\n和分叉同属「建出新会话并返回它」，所以在这里；提议卡上只改本会话状态的命令（不要、在这里做）在\n``assistant_transport/api.py``。409：``PROPOSAL_UNAVAILABLE``（提议已有去向），或复制冲突（同分叉）。",
         "operationId": "start_proposed_session_sessions__session_id__tool_calls__tool_call_id__start_session_post",
         "parameters": [
           {
@@ -232,57 +232,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SessionResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/sessions/{session_id}/tool-calls/{tool_call_id}/dismiss-proposal": {
-      "post": {
-        "summary": "Dismiss Proposal",
-        "description": "用户不要这次提议（卡片上的 ✕）：之后不能再开；结局经快照推回。",
-        "operationId": "dismiss_proposal_sessions__session_id__tool_calls__tool_call_id__dismiss_proposal_post",
-        "parameters": [
-          {
-            "name": "session_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "title": "Session Id"
-            }
-          },
-          {
-            "name": "tool_call_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Tool Call Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Dismiss Proposal Sessions  Session Id  Tool Calls  Tool Call Id  Dismiss Proposal Post"
                 }
               }
             }
@@ -4124,6 +4073,53 @@
         }
       }
     },
+    "/sessions/{session_id}/tool-calls/{tool_call_id}/dismiss-proposal": {
+      "post": {
+        "summary": "Dismiss Proposal",
+        "description": "不要一张 ``start_session`` 提议卡（卡片上的 ✕）：之后不能再开，结局经快照推回；409\n``PROPOSAL_UNAVAILABLE``（已开出、已选了在这里做或所在回合已撤回）。",
+        "operationId": "dismiss_proposal_sessions__session_id__tool_calls__tool_call_id__dismiss_proposal_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "tool_call_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tool Call Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/sessions/{session_id}/tool-calls/{tool_call_id}/decision": {
       "post": {
         "summary": "Submit Decision",
@@ -5256,18 +5252,23 @@
             ],
             "title": "Status"
           },
-          "intermediate": {
-            "type": "boolean",
-            "title": "Intermediate"
+          "ending": {
+            "type": "string",
+            "enum": [
+              "interim",
+              "final",
+              "paused"
+            ],
+            "title": "Ending"
           }
         },
         "type": "object",
         "required": [
           "status",
-          "intermediate"
+          "ending"
         ],
         "title": "ConversationStateReport",
-        "description": "派生 Session 的汇报：它的 Run 以什么结局落定，以及这是不是中间结果（之后还会再汇报）。"
+        "description": "派生 Session 的汇报：它的 Run 以什么结局落定，以及之后还会怎样（``interim`` 还会再汇报、``final`` 结论、\n``paused`` 名下工作仍在跑但它不会自己继续，见领域 ``ReportEnding``）。"
       },
       "ConversationStateTask": {
         "properties": {
@@ -7062,7 +7063,7 @@
         },
         "type": "object",
         "title": "ModelConnectionUpdateRequest",
-        "description": "只覆盖显式传入的连接字段；不传 ``api_key`` 表示保留原 Key。协议不可改，所以不在这里。\n\n地址传空串是合法的写法（Anthropic 连接留空用官方地址）；改完后是否填够由服务按 ``require_endpoint`` 裁决。"
+        "description": "只覆盖显式传入的连接字段；不传 ``api_key`` 表示保留原 Key。协议不可改，所以不在这里。\n\n改完后是否填够由服务按 ``require_endpoint`` 裁决。"
       },
       "ModelDiscoveryRequest": {
         "properties": {

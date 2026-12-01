@@ -65,3 +65,15 @@ class DecisionRequest(BaseModel):
     decision: Literal["approve", "reject"]
     feedback: str | None = None
     data: dict[str, Any] | None = None
+
+
+class ProposalHereRequest(BaseModel):
+    """「在这里做」一张提议卡：后端在提议所在的会话里发出一条「在这里做」的用户消息，发起配置同发送。
+
+    消息正文由后端按提议标题写，请求只带这条消息开新 Run 时用的配置；不做乐观消息，消息随快照推送出现。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    modelConfigId: str = Field(min_length=1)
+    reasoningEffort: ReasoningEffort | None = None

@@ -7,8 +7,9 @@ from typing import Literal, NotRequired
 from typing_extensions import TypedDict
 
 from app.core.tool.presentation import ToolPresentation
-from app.models.enums.tool_call_status import ToolCallEventStatus
 from app.models.enums.file_kind import FileKind
+from app.models.enums.tool_call_status import ToolCallEventStatus
+from app.models.session.session_proposal import SessionProposalOutcome
 
 # 与事件侧共用同一事实来源，避免两处字面量漂移。
 ToolCallStatus = ToolCallEventStatus
@@ -66,6 +67,9 @@ class ConversationStateToolCallPart(TypedDict):
     background: NotRequired[ConversationBackgroundWork]
     # 交付记录（只有 ``present_deliverables``）：投影自结果行 metadata，交付卡与产出清单都读它。
     deliverables: NotRequired[list[ConversationDeliverable]]
+    # 提议的用户结局（只有 ``start_session``）：投影自结果行 metadata；「已开始」不在这里，
+    # 见快照顶层 ``started_sessions``。
+    proposalOutcome: NotRequired[SessionProposalOutcome]
     # 进入 ``running`` 的时刻（ISO 8601，取自状态事件），前端据此本地计时运行时长；其余时候为
     # ``None``（建 part、冷重建与离开 running 时）。冷重建没有运行中的调用，所以恒为 ``None``。
     startedAt: NotRequired[str | None]

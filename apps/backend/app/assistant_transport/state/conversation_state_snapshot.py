@@ -5,7 +5,7 @@
 """
 
 from collections.abc import Callable, Iterable
-from typing import Literal, NotRequired, cast, get_args
+from typing import NotRequired, cast, get_args
 
 from typing_extensions import TypedDict
 
@@ -28,6 +28,7 @@ from app.assistant_transport.state.conversation_state_message import (
     ConversationQueuedMessage,
     ConversationStateMessage,
     ConversationStateOutcome,
+    ConversationStateTask,
     MessageRole,
 )
 from app.assistant_transport.state.conversation_state_mutation import ConversationStateMutation
@@ -71,6 +72,7 @@ from app.models.run.run_status import (
     RunStatus,
 )
 from app.models.run.run_usage import RunUsage
+from app.models.session.session_proposal import SessionProposalOutcome
 from app.models.terminal_permissions import TerminalPermissionMode
 
 _RUN_STATUSES = frozenset({status.value for status in RunStatus})
@@ -82,16 +84,28 @@ _TOOL_PRESENTATIONS = frozenset(get_args(ToolPresentation))
 _TOOL_STATUSES = frozenset(get_args(ToolCallStatus))
 _TEXT_PART_STATUSES = frozenset(get_args(TextPartStatus))
 
-ForkKind = Literal["user_fork", "agent_fork"]
-_FORK_KINDS = frozenset(get_args(ForkKind))
 _TERMINAL_PERMISSION_MODES = frozenset(get_args(TerminalPermissionMode))
+_PROPOSAL_OUTCOMES = frozenset(get_args(SessionProposalOutcome))
+
+
+class ConversationStartedSession(TypedDict):
+    """一次 ``start_session`` 提议开出的会话：提议卡按 ``toolCallId`` 找到自己，开过就显示「打开」。"""
+
+    toolCallId: str
+    sessionId: int
 
 
 class ConversationStateFork(TypedDict):
     sourceSessionId: int
     sourceTitle: str
-    sessionType: ForkKind
     initialLaunch: ConversationStateLaunch
+
+
+class ConversationStateStartedBy(TypedDict):
+    """本会话是按哪个会话的提议开出的：投影自 ``SessionExtra.started_by``（创建后不变）；``title`` 是开出时的快照。"""
+
+    sessionId: int
+    title: str | None
 
 
 class ConversationStateSnapshot(TypedDict):
@@ -110,6 +124,8 @@ class ConversationStateSnapshot(TypedDict):
     ``project_session_deliverables``。
     ``terminal_permission_mode`` 投影自 ``sessions.terminal_permission_mode``（会话的终端权限，随时可切、
     下一条命令生效），选择器只读它。
+    ``started_sessions`` 投影自提议开出的会话的 ``SessionExtra.started_by``（唯一事实源在被开出的那一方），
+    见 ``ConversationStateService.refresh_started_sessions``。
 
     ``messageOffset`` 是 ``messages`` 之前还有多少条消息没带上；
     后端工作副本始终是完整历史（恒为 0），
@@ -118,6 +134,7 @@ class ConversationStateSnapshot(TypedDict):
     """
 
     fork: NotRequired[ConversationStateFork]
+    startedBy: NotRequired[ConversationStateStartedBy]
     queued_messages: list[ConversationQueuedMessage]
     title: str
     messages: list[ConversationStateMessage]
@@ -129,6 +146,7 @@ class ConversationStateSnapshot(TypedDict):
     terminal_approvals: list[ConversationTerminalApproval]
     deliverables: list[ConversationDeliverable]
     terminal_permission_mode: TerminalPermissionMode
+    started_sessions: list[ConversationStartedSession]
 
 
 def empty_snapshot(
@@ -148,6 +166,7 @@ def empty_snapshot(
         terminal_approvals=[],
         deliverables=[],
         queued_messages=[],
+        started_sessions=[],
     )
 
 
@@ -157,6 +176,10 @@ def validate_snapshot(state: ConversationStateSnapshot) -> None:
     snapshot = as_shape(state, ConversationStateSnapshot, "snapshot")
     if "fork" in snapshot:
         _validate_fork(snapshot["fork"])
+    if "startedBy" in snapshot:
+        started_by = as_shape(snapshot["startedBy"], ConversationStateStartedBy, "snapshot startedBy")
+        require_int(started_by["sessionId"], "snapshot startedBy sessionId", minimum=1)
+        require_str(started_by["title"], "snapshot startedBy title", nullable=True)
     require_int(snapshot["messageOffset"], "snapshot messageOffset", minimum=0)
     _validate_title(snapshot["title"])
     seen_message_ids: set[str] = set()
@@ -172,6 +195,18 @@ def validate_snapshot(state: ConversationStateSnapshot) -> None:
     validate_terminal_approvals(snapshot["terminal_approvals"])
     validate_session_deliverables(snapshot["deliverables"])
     _validate_terminal_permission_mode(snapshot["terminal_permission_mode"])
+    _validate_started_sessions(snapshot["started_sessions"])
+
+
+def _validate_started_sessions(value: object) -> None:
+    calls: set[str] = set()
+    for item in require_list(value, "snapshot started_sessions"):
+        started = as_shape(item, ConversationStartedSession, "snapshot started session")
+        require_non_empty_str(started["toolCallId"], "snapshot started session toolCallId")
+        require_int(started["sessionId"], "snapshot started session sessionId", minimum=1)
+        if started["toolCallId"] in calls:
+            raise ValueError("snapshot started_sessions toolCallId must be unique")
+        calls.add(started["toolCallId"])
 
 
 def _validate_terminal_permission_mode(value: object) -> None:
@@ -228,7 +263,6 @@ def _validate_fork(value: object) -> None:
     fork = as_shape(value, ConversationStateFork, "snapshot fork")
     require_int(fork["sourceSessionId"], "snapshot fork sourceSessionId", minimum=0)
     require_str(fork["sourceTitle"], "snapshot fork sourceTitle")
-    require_one_of(fork["sessionType"], _FORK_KINDS, "snapshot fork sessionType")
     _validate_launch(fork["initialLaunch"])
 
 
@@ -290,6 +324,8 @@ def _validate_queued_message(value: object, seen_message_ids: set[str]) -> None:
         raise ValueError("queued_messages must contain user messages")
     require_one_of(message["delivery"], _DELIVERIES, "queued message delivery")
     require_str(message["clientMessageId"], "queued message clientMessageId", nullable=True)
+    if message["source"] is not None:
+        _validate_source(message["source"])
 
 
 def _validate_message(value: object, seen_message_ids: set[str]) -> None:
@@ -309,6 +345,15 @@ def _validate_message(value: object, seen_message_ids: set[str]) -> None:
         if message["role"] != "user":
             raise ValueError("only user messages carry a clientMessageId")
         require_non_empty_str(message["clientMessageId"], "snapshot message clientMessageId")
+    if "task" in message:
+        if message["source"] is None:
+            raise ValueError("only agent messages carry a task")
+        task = as_shape(message["task"], ConversationStateTask, "snapshot message task")
+        require_non_empty_str(task["title"], "snapshot message task title")
+        require_str(task["message"], "snapshot message task message")
+        require_one_of(task["context"], frozenset({"fresh", "fork"}), "snapshot message task context")
+        if "background" in task:
+            require_non_empty_str(task["background"], "snapshot message task background")
 
 
 def _validate_message_fields(
@@ -335,7 +380,9 @@ def _validate_source(value: object) -> None:
         require_one_of(
             report["status"], frozenset({"completed", "failed"}), "snapshot report status"
         )
-        require_bool(report["intermediate"], "snapshot report intermediate")
+        require_one_of(
+            report["ending"], frozenset({"interim", "final", "paused"}), "snapshot report ending"
+        )
 
 
 def _validate_launch(value: object) -> None:
@@ -423,6 +470,10 @@ def _validate_tool_call_part(part: object) -> None:
         validate_background_work(tool_part["background"])
     if "deliverables" in tool_part:
         validate_deliverables(tool_part["deliverables"])
+    if "proposalOutcome" in tool_part:
+        require_one_of(
+            tool_part["proposalOutcome"], _PROPOSAL_OUTCOMES, "snapshot tool proposalOutcome"
+        )
 
 
 # 与消息无关、可单独校验的顶层字段（见 :func:`validate_mutated`）。
@@ -435,4 +486,5 @@ _INDEPENDENT_FIELD_VALIDATORS: dict[str, Callable[[object], None]] = {
     "terminal_approvals": validate_terminal_approvals,
     "deliverables": validate_session_deliverables,
     "terminal_permission_mode": _validate_terminal_permission_mode,
+    "started_sessions": _validate_started_sessions,
 }

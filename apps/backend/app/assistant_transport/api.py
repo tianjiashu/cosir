@@ -17,7 +17,11 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
 from app.app import app
-from app.assistant_transport.request import DecisionRequest, SendMessageRequest
+from app.assistant_transport.request import (
+    DecisionRequest,
+    ProposalHereRequest,
+    SendMessageRequest,
+)
 from app.assistant_transport.service.assistant_transport_service import AssistantTransportService
 from app.assistant_transport.state.snapshot_window import HistoryPage
 from app.config.logging.logger import log
@@ -185,6 +189,33 @@ async def terminal_decision(
         "terminal_approval",
         service.decide_terminal(session_id, request_id, request.decision),
     )
+
+
+@app.post("/sessions/{session_id}/tool-calls/{tool_call_id}/do-here")
+async def do_proposal_here(
+    session_id: int,
+    tool_call_id: str,
+    request: ProposalHereRequest,
+    service: AssistantTransportService = Depends(get_assistant_transport_service),
+) -> JSONResponse:
+    """「在这里做」一张 ``start_session`` 提议卡：在本会话发出「在这里做」的用户消息并记下结局；409
+    ``PROPOSAL_UNAVAILABLE``（已开出、已有结局或所在回合已撤回）。"""
+
+    return await _accept(
+        session_id, "do_proposal_here", service.do_proposal_here(session_id, tool_call_id, request)
+    )
+
+
+@app.post("/sessions/{session_id}/tool-calls/{tool_call_id}/dismiss-proposal")
+async def dismiss_proposal(
+    session_id: int,
+    tool_call_id: str,
+    service: AssistantTransportService = Depends(get_assistant_transport_service),
+) -> JSONResponse:
+    """不要一张 ``start_session`` 提议卡（卡片上的 ✕）：之后不能再开，结局经快照推回；409
+    ``PROPOSAL_UNAVAILABLE``（已开出、已选了在这里做或所在回合已撤回）。"""
+
+    return await _accept(session_id, "dismiss_proposal", service.dismiss_proposal(session_id, tool_call_id))
 
 
 @app.post("/sessions/{session_id}/tool-calls/{tool_call_id}/decision")

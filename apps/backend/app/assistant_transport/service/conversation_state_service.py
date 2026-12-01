@@ -4,19 +4,23 @@ from __future__ import annotations
 
 import asyncio
 import copy
-from dataclasses import replace
 from collections.abc import Callable, Iterable, Mapping
 from contextlib import suppress
+from dataclasses import replace
 from threading import RLock
 from typing import cast
 
 from app.assistant_transport.projection.event_projection import plan_event
 from app.assistant_transport.projection.snapshot_rebuild import rebuild_snapshot
 from app.assistant_transport.projection.tool_presentation import presentation_catalog
-from app.assistant_transport.projection.user_input_projection import build_presentation_parts
+from app.assistant_transport.projection.user_input_projection import (
+    build_presentation_parts,
+    wire_source,
+)
 from app.assistant_transport.state.conversation_state_background_task import (
     ConversationBackgroundTask,
     project_background_tasks,
+    project_subtasks,
 )
 from app.assistant_transport.state.conversation_state_deliverable import (
     project_session_deliverables,
@@ -24,6 +28,7 @@ from app.assistant_transport.state.conversation_state_deliverable import (
 from app.assistant_transport.state.conversation_state_message import ConversationQueuedMessage
 from app.assistant_transport.state.conversation_state_mutation import ConversationStateMutation
 from app.assistant_transport.state.conversation_state_snapshot import (
+    ConversationStartedSession,
     ConversationStateSnapshot,
     validate_mutated,
     validate_snapshot,
@@ -39,10 +44,13 @@ from app.assistant_transport.stream.subscriber import Subscriber
 from app.config.configuration import get_tool_registry
 from app.config.logging.logger import log
 from app.core.events import RunStatusChangedEvent, ToolCallStatusChangedEvent, WorkflowEvent
+from app.core.orchestration.outstanding_work import OutstandingWork
 from app.core.tool.terminal_approval.registry import terminal_approvals
-from app.models.terminal_permissions import TerminalPermissionMode
-from app.core.workflow.message_queue.session_message import UserInputBody
+from app.core.workflow.message_queue.session_message import AgentMessageBody, UserInputBody
+from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
 from app.models.run.run_status import RunStatus
+from app.models.session.session_extra import SessionStart
+from app.models.terminal_permissions import TerminalPermissionMode
 from app.session_runtime.session_runtime_space import SessionRuntimeSpace
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
 from app.tools.tool_handler.terminal.command_results import command_results
@@ -163,16 +171,45 @@ class ConversationStateService:
         """会话终端权限切换后投影新值（事实已写库，未物化的快照重建时自会读到）。"""
         self._refresh(session_id, {"terminal_permission_mode": lambda _state: mode})
 
+    def refresh_started_sessions(self, session_id: int) -> None:
+        """提议方的一张提议卡开出了会话（``SessionProposalService`` 开出后调用）。"""
+        self._refresh(
+            session_id, {"started_sessions": lambda _state: self._started_sessions(session_id)}
+        )
+
+    def _started_sessions(self, session_id: int) -> list[ConversationStartedSession]:
+        return [
+            ConversationStartedSession(
+                toolCallId=cast(SessionStart, session.extra.started_by).tool_call_id,
+                sessionId=session.id,
+            )
+            for session in self._session_source.list_started_by(session_id)
+        ]
+
     def refresh_background_results(self, session_id: int) -> None:
         """后台结果变化入口：看板与前台等待各自有变化时一并发出（同一帧）；由登记表的通知线程调用。"""
 
         self._refresh(
             session_id,
             {
-                "background_tasks": lambda state: self._background_tasks(session_id, state),
+                "background_tasks": self._board_of(session_id),
                 "foreground_waits": lambda _state: command_results.foreground_calls(session_id),
             },
         )
+
+    def refresh_ancestor_boards(self, session_id: int) -> None:
+        """``session_id`` 名下的工作变了（后台命令开始或结束、派生出新会话）：沿派生方链刷新每个上级的看板——
+        它们的子 Agent 条目挂着这个会话的子项（见 ``project_subtasks``）。
+
+        只刷新已物化的快照（:meth:`_refresh`）；链在已删除的会话处断开。调用方是登记表的通知线程与事件投影，
+        须在快照锁外调用（要读库）。
+        """
+        try:
+            session = self._session_source.get(session_id)
+        except KeyError:
+            return
+        for deriver in self._session_source.list_deriver_chain(session):
+            self._refresh(deriver.id, {"background_tasks": self._board_of(deriver.id)})
 
     def _refresh(self, session_id: int, producers: Mapping[str, _FieldProducer]) -> None:
         """整表重读这几个顶层字段，有变化的各发一条 ``set`` mutation（同一帧）。
@@ -212,28 +249,59 @@ class ConversationStateService:
 
     @staticmethod
     def _queued_messages(session_id: int) -> list[ConversationQueuedMessage]:
+        """外部队列里要投影的：用户输入，以及还没并入的 Agent 消息（带 ``source``）。
+
+        Agent 消息在会话运行时随即并入，排在这里多半是在等：中间汇报、或自动续跑额度用完扣下的（见
+        ``AutoRunBudget``），下次运行时一并交给 Agent——不投影的话用户看不到有东西在等。"""
         from app.service.depends import get_session_message_queue
 
-        # 投影只看消息属性；目前需投影的只有用户输入，其它 kind 有可投影形态时在这里加渲染。
-        return [
-            ConversationQueuedMessage(
-                id=user_message_id(cast(int, item.id)),
-                role="user",
-                parts=list(build_presentation_parts(item.body.presentation)),
-                delivery=item.delivery,
-                clientMessageId=item.body.presentation.client_message_id,
-            )
-            for item in get_session_message_queue().pending_nowait(session_id)
-            if item.project_to_transport and isinstance(item.body, UserInputBody)
-        ]
+        queued: list[ConversationQueuedMessage] = []
+        for item in get_session_message_queue().pending_nowait(session_id):
+            if not item.project_to_transport:
+                continue
+            if isinstance(item.body, UserInputBody):
+                queued.append(
+                    ConversationQueuedMessage(
+                        id=user_message_id(cast(int, item.id)),
+                        role="user",
+                        parts=list(build_presentation_parts(item.body.presentation)),
+                        delivery=item.delivery,
+                        clientMessageId=item.body.presentation.client_message_id,
+                        source=None,
+                    )
+                )
+            elif isinstance(item.body, AgentMessageBody):
+                queued.append(
+                    ConversationQueuedMessage(
+                        id=user_message_id(cast(int, item.id)),
+                        role="user",
+                        parts=list(build_presentation_parts(UserInputPresentation(text=item.body.text))),
+                        delivery=item.delivery,
+                        clientMessageId=None,
+                        source=wire_source(item.body.source),
+                    )
+                )
+        return queued
 
-    @staticmethod
+    def _board_of(self, session_id: int) -> _FieldProducer:
+        return lambda state: self._background_tasks(session_id, state)
+
     def _background_tasks(
-        session_id: int, state: ConversationStateSnapshot
+        self, session_id: int, state: ConversationStateSnapshot
     ) -> list[ConversationBackgroundTask]:
-        """从工作副本里的工具 part 与登记表活条目投影看板；纯内存，可在快照锁内调用。"""
+        """从工作副本里的工具 part、登记表活条目与派生子树投影看板。
+
+        子树要读库（派生关系逐层查询，深度受派生上限约束）；与物化一样在快照锁内读——看板只在工具状态事件、
+        登记表变化与物化时重算，频率低。
+        """
+        tree = self._session_source.list_derivation_tree(session_id)
+        live = {node.id: command_results.live_background(node.id) for node in tree}
+        open_ids = OutstandingWork.open_in(tree)
         return project_background_tasks(
-            state["messages"], command_results.live_background(session_id)
+            state["messages"],
+            command_results.live_background(session_id),
+            project_subtasks(session_id, tree, live, open_ids),
+            open_ids,
         )
 
     @staticmethod
@@ -461,6 +529,7 @@ class ConversationStateService:
             state["foreground_waits"] = command_results.foreground_calls(session_id)
             state["terminal_approvals"] = terminal_approvals.views(session_id)
             state["deliverables"] = project_session_deliverables(state["messages"])
+            state["started_sessions"] = self._started_sessions(session_id)
         except Exception as exc:
             log.exception(
                 "state_rebuild_failed",

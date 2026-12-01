@@ -6,10 +6,11 @@ from typing_extensions import TypedDict
 
 
 class ConversationStateReport(TypedDict):
-    """派生 Session 的汇报：它的 Run 以什么结局落定，以及这是不是中间结果（之后还会再汇报）。"""
+    """派生 Session 的汇报：它的 Run 以什么结局落定，以及之后还会怎样（``interim`` 还会再汇报、``final`` 结论、
+    ``paused`` 名下工作仍在跑但它不会自己继续，见领域 ``ReportEnding``）。"""
 
     status: Literal["completed", "failed"]
-    intermediate: bool
+    ending: Literal["interim", "final", "paused"]
 
 
 class ConversationStateMessageSource(TypedDict):

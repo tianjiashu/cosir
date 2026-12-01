@@ -13,27 +13,37 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
-from typing import Literal, cast
+from collections.abc import AsyncIterator, Callable
+from typing import Literal, TypeVar, cast
 
-from app.assistant_transport.request import DecisionRequest, SendMessageRequest
+from app.assistant_transport.request import (
+    DecisionRequest,
+    ProposalHereRequest,
+    SendMessageRequest,
+)
 from app.assistant_transport.state.snapshot_window import HistoryPage
 from app.assistant_transport.stream.session_sse_stream import SessionSseStream
 from app.config.logging.logger import log
 from app.core.tool.terminal_approval.registry import terminal_approvals
+from app.core.workflow.cancel.stop_cause import StopCause
 from app.core.workflow.cancel.tool_call_cancellation_registry import tool_call_cancellation_registry
 from app.core.workflow.message_queue.session_message import (
+    Delivery,
     RunLaunch,
     SessionMessage,
     UserInputBody,
 )
+from app.models.message_context.session_context import SessionContextRecord
+from app.models.run.run_command import RunCommand
 from app.models.session.session_command_errors import SessionCommandConflictError
 from app.models.terminal_permissions import TerminalPermissionMode
 from app.service import depends as service_depends
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
 from app.storage.store_engines import main_db_factory
+from app.storage.write_transaction import begin_immediate
 from app.tools.tool_handler.terminal.command_results import command_results
 
+_Written = TypeVar("_Written")
 
 class AssistantTransportService:
     """用户命令编排与订阅；订阅的连接生命周期与 SSE 编码在 ``SessionSseStream``。"""
@@ -51,40 +61,98 @@ class AssistantTransportService:
         """发送：默认立即处理——空闲开新 Run，运行中插话（下一次模型请求前并入，同批没开始的调用让位），
         挂起时唤醒；用户要求排队（``request.queue``）时有活动 Run 就以 ``next_run`` 排到它结束后，每个
         Run 一条依次处理，用户可在队列里立即发送或删除。判定规则在 ``SessionActor.user_input_delivery``，
-        判定阶段与入队在 Session 闸门内完成，actor 不会在两者之间开出或落定 Run；执行者自行结束不经
-        闸门，此时排队的消息由刚结束的 Run 收尾时接续。
+        投递协议见 :meth:`_deliver_user_input`。
 
         Agent 身份沿用 Session 当前 Run：Session 不绑定 Agent，身份随发起配置走，子 Agent 的 Session
         不能因为用户在它的页面里发一条消息就退回 ``main_agent``。尚无 Run 时用 ``main_agent``。
         """
-        current = await asyncio.to_thread(self._sessions.require_current_run, session_id)
-        initial = (
-            RunLaunch.from_fork(await asyncio.to_thread(self._sessions.get_session, session_id))
-            if current is None
-            else None
-        )
         body = await asyncio.to_thread(
             self._inputs.prepare,
             session_id,
             request.to_run_command(),
             request.modelConfigId,
             request.reasoningEffort,
-            current.agent_id
-            if current is not None and current.agent_id
-            else initial.agent_id
-            if initial
-            else "main_agent",
+            await asyncio.to_thread(self._input_agent, session_id),
         )
+        await self._deliver_user_input(
+            session_id,
+            queue=request.queue,
+            write=lambda delivery: session_runtime_spaces.enqueue(
+                session_id, SessionMessage.of(body, delivery=delivery)
+            ),
+        )
+
+    async def _deliver_user_input(
+        self, session_id: int, *, queue: bool, write: Callable[[Delivery], _Written]
+    ) -> _Written:
+        """用户输入的投递协议，发送与「在这里做」共用：Session 闸门内判定并入时机、写入、立即处理的交给 actor。
+
+        ``write`` 在工作线程里按判定出的 ``delivery`` 把这条输入写进外部队列（可连同同一事务里的其他事实），
+        返回值原样交回。判定与写入必须在同一次闸门内：actor 不会在两者之间开出或落定 Run，判定才不过期；执行者
+        自行结束不经闸门，此时排队的消息由刚结束的 Run 收尾时接续。
+        """
         space = await asyncio.to_thread(session_runtime_spaces.get_or_create, session_id)
         async with space.async_operation():
-            delivery = await space.actor.user_input_delivery(queue=request.queue)
-            await asyncio.to_thread(
-                session_runtime_spaces.enqueue,
-                session_id,
-                SessionMessage.of(body, delivery=delivery),
-            )
+            delivery = await space.actor.user_input_delivery(queue=queue)
+            written = await asyncio.to_thread(write, delivery)
             if delivery == "immediate":
                 await space.actor.accept_immediate_input()
+        return written
+
+    def _input_agent(self, session_id: int) -> str:
+        """用户输入开新 Run 时的 Agent 身份：沿用当前 Run 的，尚无 Run 时取分叉继承的，都没有用 ``main_agent``。"""
+        current = self._sessions.require_current_run(session_id)
+        if current is not None and current.agent_id:
+            return current.agent_id
+        initial = RunLaunch.from_fork(self._sessions.get_session(session_id)) if current is None else None
+        return initial.agent_id if initial else "main_agent"
+
+    async def do_proposal_here(
+        self, session_id: int, tool_call_id: str, request: ProposalHereRequest
+    ) -> None:
+        """「在这里做」一张提议卡：记下结局并在本会话发出一条「在这里做：「标题」」的用户消息，二者同一事务。
+
+        不分两步（前端先发消息、再标记）：那是两个事实，中间失败会留下发了消息却还能开始、或标记了却没发出的卡。
+        投递时机同普通发送（不排队）；模型据它上下文里的这次提议在本会话接着做。
+
+        异常:
+            SessionCommandConflictError: ``PROPOSAL_UNAVAILABLE``（提议已开出、已有结局、所在回合已撤回）。
+            UserInputRejectedError: 发起配置不可用，同发送。
+            KeyError: Session 不存在。
+        """
+        agent_id = await asyncio.to_thread(self._input_agent, session_id)
+        record = await self._deliver_user_input(
+            session_id,
+            queue=False,
+            write=lambda delivery: self._claim_here(session_id, tool_call_id, request, agent_id, delivery),
+        )
+        service_depends.get_session_proposal_service().publish_outcome(record)
+
+    def _claim_here(
+        self,
+        session_id: int,
+        tool_call_id: str,
+        request: ProposalHereRequest,
+        agent_id: str,
+        delivery: Delivery,
+    ) -> SessionContextRecord:
+        with begin_immediate(main_db_factory()) as db:
+            proposal, record = service_depends.get_session_proposal_service().claim_for_here(
+                session_id, tool_call_id, db
+            )
+            body = self._inputs.prepare(
+                session_id,
+                RunCommand(text=f"在这里做：「{proposal.title}」"),
+                request.modelConfigId,
+                request.reasoningEffort,
+                agent_id,
+            )
+            session_runtime_spaces.enqueue(session_id, SessionMessage.of(body, delivery=delivery), db=db)
+        return record
+
+    async def dismiss_proposal(self, session_id: int, tool_call_id: str) -> None:
+        """不要一张提议卡：只记下结局，不投递消息、不经 Session 闸门（规则在 ``SessionProposalService.dismiss``）。"""
+        await asyncio.to_thread(service_depends.get_session_proposal_service().dismiss, session_id, tool_call_id)
 
     def set_terminal_permission(self, session_id: int, mode: TerminalPermissionMode) -> None:
         """切换会话的终端权限（规则在 ``SessionService.set_terminal_permission_mode``）。"""
@@ -111,7 +179,9 @@ class AssistantTransportService:
             await asyncio.to_thread(self._make_immediate, session_id, message_id)
             await space.actor.accept_immediate_input()
             interrupted = tool_call_cancellation_registry.running_call(session_id)
-            if interrupted is not None and not self._cancel_call(session_id, interrupted):
+            if interrupted is not None and not self._cancel_call(
+                session_id, interrupted, StopCause.USER_MESSAGE
+            ):
                 interrupted = None
             if interrupted is not None:
                 # 停下了在途调用：这条输入打断过工作，之后再撤回要告诉模型（见 ``SessionActor.withdraw_input``）。
@@ -223,7 +293,7 @@ class AssistantTransportService:
         await asyncio.to_thread(self._sessions.get_session, session_id)
         space = await asyncio.to_thread(session_runtime_spaces.get_or_create, session_id)
         # 只撤本会话自己发起的：用户停止不动子 Session，子 Agent 显示在这里的批准留给用户处理。
-        terminal_approvals.cancel_originated(session_id, "stopped")
+        terminal_approvals.cancel_originated(session_id, StopCause.USER_STOPPED_SESSION)
         await space.actor.cancel()
 
     def cancel_tool_call(self, session_id: int, tool_call_id: str) -> None:
@@ -231,7 +301,8 @@ class AssistantTransportService:
 
         这次调用登记了后台结果时撤销登记，不要求 Run 在执行（后台工作本来就在 Run 之外）：前台条目
         由撤销回调唤醒工具线程、以取消结果收尾；后台条目回投取消结论：有活动 Run 就交给它（不论
-        登记它的是哪个 Run）；Session 空闲时先结算占位，结论留在队列里随下一次推进并入、不开新 Run。
+        登记它的是哪个 Run）；Session 空闲时先结算占位，结论留在队列里：委派子会话凭它开 Run 收尾（它欠派生方
+        汇报），其余随下一次推进并入。
         没有登记时只中止本 Session 当前执行中的那次调用（执行器登记）：没开始、已结束或不存在的调用
         不受理，挂起的 Run 没有执行者，自然也没有执行中的调用。
 
@@ -241,17 +312,19 @@ class AssistantTransportService:
                 已标记过取消、还没开始或不存在）。
         """
         self._sessions.get_session(session_id)
-        if not self._cancel_call(session_id, tool_call_id):
+        if not self._cancel_call(session_id, tool_call_id, StopCause.USER_STOPPED_CALL):
             raise SessionCommandConflictError(
                 "TOOL_CALL_NOT_CANCELLABLE", "这次工具调用已结束或已在取消", retryable=False
             )
 
     @staticmethod
-    def _cancel_call(session_id: int, tool_call_id: str) -> bool:
-        """单停一次调用：先撤它的终端审批，再停后台作业或当前执行中的调用；没有可停的返回 False。"""
+    def _cancel_call(session_id: int, tool_call_id: str, cause: StopCause) -> bool:
+        """单停一次调用：先撤它的终端审批，再停后台作业或当前执行中的调用；没有可停的返回 False。
+
+        ``cause`` 区分用户点停止与用户插话（立即发送），模型据此知道该不该回应新消息。"""
         return terminal_approvals.cancel_call(
-            session_id, tool_call_id
-        ) or command_results.request_cancel(session_id, tool_call_id)
+            session_id, tool_call_id, cause
+        ) or command_results.request_cancel(session_id, tool_call_id, cause)
 
     def background_tool_call(self, session_id: int, tool_call_id: str) -> None:
         """把一次前台等待中的工具调用转到后台；结论以后作为 ``background_result`` 回投。

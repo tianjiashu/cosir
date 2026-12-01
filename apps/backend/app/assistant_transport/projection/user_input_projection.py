@@ -9,6 +9,7 @@ from app.assistant_transport.projection.snapshot_navigation import (
     reply_index,
     track_turn,
 )
+from app.assistant_transport.state.conversation_state_message import ConversationStateTask
 from app.assistant_transport.state.conversation_state_mutation import ConversationStateMutation
 from app.assistant_transport.state.conversation_state_part import (
     ConversationStateAgentMessagePart,
@@ -22,6 +23,7 @@ from app.assistant_transport.state.message_identity import reply_id, user_messag
 from app.core.events import InputConsumedEvent
 from app.models.message_context.conversation_input import MessageSource
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
+from app.models.session.session_proposal import SessionProposal
 
 UserInputPart = ConversationStateTextPart | ConversationStateImagePart
 
@@ -55,18 +57,28 @@ def build_presentation_parts(presentation: UserInputPresentation) -> list[UserIn
 
 def build_turn_input(
     presentation: UserInputPresentation, source: MessageSource | None
-) -> tuple[list[UserInputPart], ConversationStateMessageSource | None]:
+) -> tuple[list[UserInputPart], ConversationStateMessageSource | None, ConversationStateTask | None]:
     """回合输入的 parts 与 wire 来源；消费投影与全量重建共用，两处展示一致。
 
     Agent 消息（``source`` 非空）是纯文本：不按胶囊投影——Agent 正文里恰好出现形如标签的文字时，
     按胶囊解析会改变展示，而它并不是用户选择的指针。
     """
     if source is None:
-        return build_presentation_parts(presentation), None
+        return build_presentation_parts(presentation), None, None
     parts: list[UserInputPart] = [
         ConversationStateTextPart(type="text", text=presentation.text, status="completed")
     ]
-    return parts, wire_source(source)
+    return parts, wire_source(source), wire_task(presentation.task)
+
+
+def wire_task(task: SessionProposal | None) -> ConversationStateTask | None:
+    """按提议开出的会话收到的任务说明 → wire 任务卡；不是这种消息时为 ``None``。"""
+    if task is None:
+        return None
+    wired = ConversationStateTask(title=task.title, message=task.message, context=task.context)
+    if task.background is not None:
+        wired["background"] = task.background
+    return wired
 
 
 def wire_source(source: MessageSource) -> ConversationStateMessageSource:
@@ -75,7 +87,7 @@ def wire_source(source: MessageSource) -> ConversationStateMessageSource:
     wire_report = (
         None
         if report is None
-        else ConversationStateReport(status=report.status, intermediate=report.intermediate)
+        else ConversationStateReport(status=report.status, ending=report.ending)
     )
     return ConversationStateMessageSource(
         sessionId=source.session_id, name=source.name, report=wire_report
@@ -106,7 +118,8 @@ def plan_input_consumed(
     回合读事件上的回合号（写入时记下，冷重建读行上的同一个号）：这一回合已有回复，说明输入是途中
     来信，并进这条回复（写入规则保证途中来信时回复已存在）；还没有回复就是这条输入开启了回合，插入
     user 消息与这一回合的回复。由输入开启的回合总有回复（之后没有输出也保留空回复），冷重建同一
-    规则，连续并入的输入因此各自成对，不用替换前一条的空回复。Agent 消息不进排队投影。
+    规则，连续并入的输入因此各自成对，不用替换前一条的空回复。两种都从排队投影里移出（Agent 消息等着并入时
+也在排队投影里）。
     """
 
     message_id = user_message_id(event.message_id)
@@ -118,8 +131,13 @@ def plan_input_consumed(
         return []
     tracked = track_turn(state, event.turn)
     existing = reply_index(state, event.turn)
+    queued = state["queued_messages"]
+    dequeued = ConversationStateMutation(
+        "set", ("queued_messages",), [m for m in queued if m["id"] != message_id]
+    )
     if existing is not None:
-        # 不开回合的输入只会是途中来信（用户输入总开回合），必带来源。
+        # 不开回合的输入只会是途中来信（用户输入总开回合），必带来源；它在排队投影里等过（见
+        # ``ConversationStateService._queued_messages``），一并移出。
         assert event.source is not None
         return [
             *tracked,
@@ -128,9 +146,9 @@ def plan_input_consumed(
                 ("messages", existing, "parts", len(messages[existing]["parts"])),
                 build_agent_message_part(event.message_id, event.presentation, event.source),
             ),
+            dequeued,
         ]
-    queued = state["queued_messages"]
-    parts, source = build_turn_input(event.presentation, event.source)
+    parts, source, task = build_turn_input(event.presentation, event.source)
     return [
         *tracked,
         ConversationStateMutation(
@@ -143,6 +161,7 @@ def plan_input_consumed(
                 turn=event.turn,
                 source=source,
                 client_message_id=event.presentation.client_message_id,
+                task=task,
             ),
         ),
         ConversationStateMutation(
@@ -150,7 +169,5 @@ def plan_input_consumed(
             ("messages", len(messages) + 1),
             message(reply_id(event.turn), "assistant", [], turn=event.turn),
         ),
-        ConversationStateMutation(
-            "set", ("queued_messages",), [m for m in queued if m["id"] != message_id]
-        ),
+        dequeued,
     ]

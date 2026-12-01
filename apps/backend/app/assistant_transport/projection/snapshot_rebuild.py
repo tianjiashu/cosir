@@ -39,14 +39,13 @@ from app.assistant_transport.state.conversation_state_part import (
 )
 from app.assistant_transport.state.conversation_state_snapshot import (
     ConversationStateSnapshot,
-    ForkKind,
     empty_snapshot,
 )
 from app.assistant_transport.state.message_identity import reply_id, user_message_id
 from app.core.context.final_reply import CommittedResponse, final_reply_sequences
 from app.core.context.turn_visibility import is_turn_input, is_visible_reply
-from app.core.llm_provider.message_codec import display_arguments
 from app.core.tool.presentation import ToolPresentation
+from app.core.tool.validation.raw_arguments import display_arguments
 from app.models.message_context.conversation_input import MessageSource
 from app.models.message_context.message_metadata.assistant_message_metadata import (
     AssistantMessageMetadata,
@@ -169,7 +168,7 @@ def rebuild_snapshot(
     """
 
     # Session 系统提示词（``run_id=None``、序号 0）是模型上下文事实，不进快照；其余 ``run_id=None`` 的
-    # 行是继承来的副本，可见性归行本身（含 Agent 分叉），不查任何历史实体。
+    # 行是继承来的副本，可见性归行本身（只读委派复制时已隐藏），不查任何历史实体。
     run_groups = {
         run_id: sorted(rows, key=attrgetter("sequence"))
         for run_id, rows in groupby(
@@ -223,12 +222,17 @@ def rebuild_snapshot(
                 contextWindowTotal=run.context_window_total,
                 launch=run_launch_snapshot(run.model_config_id, run.reasoning_effort),
             )
+    started_by = session.extra.started_by
+    if started_by is not None:
+        snapshot["startedBy"] = {
+            "sessionId": started_by.session_id,
+            "title": started_by.source_title,
+        }
     fork = session.extra.fork
     if fork:
         snapshot["fork"] = {
             "sourceSessionId": fork.source_session_id,
             "sourceTitle": fork.source_title,
-            "sessionType": cast(ForkKind, session.session_type),
             "initialLaunch": run_launch_snapshot(
                 fork.initial_launch.model_config_id, fork.initial_launch.reasoning_effort
             ),
@@ -261,7 +265,7 @@ def _final_sequences(
         if row.sequence in sequences
     )
     if not is_final_reply(
-        run.status, cast(AssistantMessageMetadata, committed[-1].metadata).finish_reason, texts
+        run.status, cast(AssistantMessageMetadata, committed[-1].metadata).stop, texts
     ):
         return frozenset()
     return frozenset(sequences)
@@ -314,7 +318,7 @@ def _turn_messages(
             # 只按展示绑定投影，不读 SDK 正文（正文是带 ``<user_input>`` 包装的模型输入）。
             input_metadata = cast(UserMessageMetadata, opener_metadata)
             presentation = cast(UserInputPresentation, input_metadata.presentation)
-            parts, source = build_turn_input(presentation, input_metadata.source)
+            parts, source, task = build_turn_input(presentation, input_metadata.source)
             turn_messages.append(
                 message(
                     user_message_id(cast(int, opener.message_id)),
@@ -324,6 +328,7 @@ def _turn_messages(
                     inherited=inherited,
                     source=source,
                     client_message_id=presentation.client_message_id,
+                    task=task,
                 )
             )
         reply = message(reply_id(turn), "assistant", [], turn=turn, inherited=inherited)

@@ -3,7 +3,10 @@
 from collections.abc import Iterator
 from typing import Literal
 
-from app.assistant_transport.state.conversation_state_message import ConversationStateMessage
+from app.assistant_transport.state.conversation_state_message import (
+    ConversationStateMessage,
+    ConversationStateTask,
+)
 from app.assistant_transport.state.conversation_state_mutation import (
     ConversationStateMutation,
     SnapshotPath,
@@ -27,11 +30,12 @@ def message(
     inherited: bool = False,
     source: ConversationStateMessageSource | None = None,
     client_message_id: str | None = None,
+    task: ConversationStateTask | None = None,
 ) -> ConversationStateMessage:
     """构造消息骨架；结局只在 Run 终态时由 Run 事件投影写入，来源只给 Agent 消息，客户端 id 只给
     用户从界面发送的输入。"""
 
-    return {
+    built: ConversationStateMessage = {
         "id": message_id,
         "role": role,
         "parts": parts,
@@ -41,6 +45,9 @@ def message(
         "source": source,
         "clientMessageId": client_message_id,
     }
+    if task is not None:
+        built["task"] = task
+    return built
 
 
 def is_active(state: ConversationStateSnapshot) -> bool:

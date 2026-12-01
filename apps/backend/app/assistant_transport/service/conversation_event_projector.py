@@ -41,6 +41,8 @@ class ConversationEventProjector:
 
         if isinstance(event, SessionQueueChangedEvent):
             self._state_service.refresh_queued_messages(event.session_id)
+            # 队列里有会让它再推进一次的消息也算没了结（``OutstandingWork``）：上级的看板跟着变。
+            self._state_service.refresh_ancestor_boards(event.session_id)
             return None
         change = self._state_service.apply_planned(event)
         # Session 推送：执行状态随 Run 开始与迁移变化，等你操作随工具调用状态迁移变化（等待占位
@@ -50,4 +52,7 @@ class ConversationEventProjector:
             get_session_feed().publish_status(event.session_id)
         if event.type == "run_initialized":
             get_session_feed().publish_session_catalog(event.session_id)
+        # 派生会话开出 Run、Run 状态变化，都会改变它在上级看板里是否没了结、子项里有没有它（``project_subtasks``）。
+        if event.type in ("run_initialized", "run_status_changed"):
+            self._state_service.refresh_ancestor_boards(event.session_id)
         return change
