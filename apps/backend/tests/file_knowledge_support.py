@@ -6,7 +6,7 @@ from pathlib import Path
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.tool.schemas.tool_observation import ToolObservation
 from app.tools.tool_handler.file.read_file import ReadFileTool
-from app.tools.tool_handler.file.read_file_image import ImageFileReader
+from app.tools.tool_handler.file.reader.read_file_image import ImageFileReader
 
 
 def seen(context: ToolExecutionContext, observation: ToolObservation) -> ToolExecutionContext:

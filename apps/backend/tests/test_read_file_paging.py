@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 from app.config.constant import Constant
 from app.tools.tool_handler.file.read_file import ReadFileTool
-from app.tools.tool_handler.file.read_file_text import TextPageReader
+from app.tools.tool_handler.file.reader.read_file_text import TextPageReader
 
 
 def _ctx(root: Path) -> SimpleNamespace:

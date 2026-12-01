@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-import app.tools.tool_handler.file.read_file_image as read_file_image
+import app.tools.tool_handler.file.reader.read_file_image as read_file_image
 from app.core.agents.define_agents import main_agent
 from app.core.tool.schemas import TOOL_READ_FILE, ToolExecutionContext
 from app.core.tool.schemas.tool_names import ALL_TOOL_NAMES

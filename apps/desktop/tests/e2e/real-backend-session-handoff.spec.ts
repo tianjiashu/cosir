@@ -114,7 +114,8 @@ test("带上下文的提议：点「开始」开出侧栏分叉，跑完汇报�
   const again = await backend.api.post(`/sessions/${proposer}/tool-calls/${toolCallId}/start-session`);
   expect((await again.json()).session_id).toBe(started);
   await expect(page.locator('[data-slot="session-origin"]')).toContainText("开出");
-  await expect(page.locator('[data-slot="session-origin"]')).toContainText("截至发起它的那一步");
+  // 带上下文开出的是一次分叉：复制来的历史在切点分隔行之上，默认收起。
+  await expect(page.locator('[data-slot="fork-boundary"]')).toContainText("复制自");
   await expect(page.locator('[data-slot="session-task-card"]')).toContainText("侧线排查");
   await expect(page.getByText("侧线查清了", { exact: false })).toBeVisible({ timeout: 30_000 });
   await expect(sidebar(page).getByText("侧线排查")).toBeVisible();
@@ -196,10 +197,11 @@ test("带上下文的委派：工作台里只看到它自己的部分，结论�
   // 子 Agent 在看板上：侧栏的「已结束」进工作台看板，点它进子会话视图。
   await page.getByRole("region", { name: "后台任务" }).getByRole("button", { name: /已结束/ }).click();
   await page.getByRole("complementary", { name: "工作台" }).locator('[data-kind="session"]').filter({ hasText: "核对助手" }).getByRole("button", { name: "核对助手" }).click();
-  const workbench = page.locator('[data-slot="session-origin"]');
-  await expect(workbench).toContainText("截至发起它的那一步 · 历史仅供上下文使用");
+  // 三种分叉同一种展示：复制来的历史在切点分隔行之上，默认收起，发起方的原话不出现在工作台。
+  const workbench = page.getByRole("complementary", { name: "工作台" });
+  await expect(workbench.locator('[data-slot="fork-boundary"]')).toContainText("复制自");
   await expect(page.getByText("核对完毕", { exact: false })).toBeVisible();
-  // 继承来的历史在只读子会话里不展示：发起方的原话不出现在工作台。
+  await expect(workbench.getByText("带上下文委派一个子会话去核对", { exact: true })).toHaveCount(0);
   await shot(page, "08-delegate-with-context-workbench");
   // 委派不进侧栏。
   expect((await backend.sessions()).map((s) => s.session_type)).not.toContain("delegated");
