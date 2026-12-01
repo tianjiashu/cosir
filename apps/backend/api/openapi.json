@@ -103,7 +103,7 @@
       },
       "delete": {
         "summary": "Delete Session",
-        "description": "删除单个会话及其级联的轮次与运行时事件。\n\n参数:\n    session_id: 来自路由的会话标识。\n    session_service: 通过依赖注入的会话 service（负责级联清理）。\n    with_children: 为真时连同侧栏树上挂在它下面的全部会话（分叉、提议开出的）一起删除；默认只删这一个，\n        它们改挂到上一级。\n\n返回:\n    删除结果 ``DeleteSessionResponse``。\n\n异常:\n    HTTPException: 会话不存在时 404；删除闸门忙时 409（可重试）。\n\n副作用:\n    经 ``SessionService.delete_session_tree``：先停止所有权子树的活动执行并等待释放，再级联\n    删除；挂在它下面的会话默认不删除、改挂到上一级，``withChildren`` 时一并删除。",
+        "description": "删除单个会话及其级联的轮次与运行时事件。\n\n参数:\n    session_id: 来自路由的会话标识。\n    session_service: 通过依赖注入的会话 service（负责级联清理）。\n    with_children: 为真时连同侧栏树上挂在它下面的全部会话（分叉、提议开出的）一起删除；默认只删这一个，\n        它们改挂到上一级。\n\n返回:\n    删除结果 ``DeleteSessionResponse``。\n\n异常:\n    HTTPException: 会话不存在时 404；删除闸门忙时 409（可重试）；目标是委派子 Agent 时 409\n        ``SESSION_NOT_DELETABLE``（随派生方删除）。\n\n副作用:\n    经 ``SessionService.delete_session_tree``：先停止派生子树的活动执行并等待释放，再级联\n    删除；挂在它下面的会话默认不删除、改挂到上一级，``withChildren`` 时一并删除。",
         "operationId": "delete_session_sessions__session_id__delete",
         "parameters": [
           {
@@ -1162,7 +1162,7 @@
     "/configuration/model-connections/discover": {
       "post": {
         "summary": "Discover Models",
-        "description": "发现远端模型 ID；远端失败时返回空列表而不打断配置表单。",
+        "description": "发现远端模型；远端失败时带回原因而不打断配置表单。",
         "operationId": "discover_models_configuration_model_connections_discover_post",
         "requestBody": {
           "content": {
@@ -1201,7 +1201,7 @@
     "/configuration/model-connections/test": {
       "post": {
         "summary": "Test Draft Model",
-        "description": "对一个尚未保存的「连接 + 模型」执行一次真实 OpenAI 兼容请求。",
+        "description": "对一个尚未保存的「连接 + 模型」执行一次真实模型请求。",
         "operationId": "test_draft_model_configuration_model_connections_test_post",
         "requestBody": {
           "content": {
@@ -5629,6 +5629,78 @@
         ],
         "title": "DirectoryResponse"
       },
+      "DiscoveredModelResponse": {
+        "properties": {
+          "model_name": {
+            "type": "string",
+            "title": "Model Name"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "context_window_k": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Window K"
+          },
+          "supports_image": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supports Image"
+          },
+          "effort_levels": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "low",
+                    "medium",
+                    "high",
+                    "xhigh",
+                    "max"
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort Levels"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model_name",
+          "display_name",
+          "context_window_k",
+          "supports_image",
+          "effort_levels"
+        ],
+        "title": "DiscoveredModelResponse",
+        "description": "目录里的一个模型；接口给不出的能力为 ``null``，由用户在表单里声明。"
+      },
       "EnvironmentChangeRequest": {
         "properties": {
           "operation": {
@@ -6645,20 +6717,31 @@
             "exclusiveMinimum": 0.0,
             "title": "Context Window K"
           },
-          "supports_thinking": {
-            "type": "boolean",
-            "title": "Supports Thinking",
-            "default": false
-          },
-          "supports_reasoning_effort": {
-            "type": "boolean",
-            "title": "Supports Reasoning Effort",
-            "default": false
-          },
           "supports_image": {
             "type": "boolean",
             "title": "Supports Image",
             "default": false
+          },
+          "effort_levels": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "low",
+                    "medium",
+                    "high",
+                    "xhigh",
+                    "max"
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort Levels"
           }
         },
         "type": "object",
@@ -6709,13 +6792,19 @@
             "type": "integer",
             "title": "Context Window K"
           },
-          "supports_thinking": {
-            "type": "boolean",
-            "title": "Supports Thinking"
-          },
-          "supports_reasoning_effort": {
-            "type": "boolean",
-            "title": "Supports Reasoning Effort"
+          "effort_levels": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
+            "type": "array",
+            "title": "Effort Levels"
           },
           "supports_image": {
             "type": "boolean",
@@ -6728,8 +6817,7 @@
           "connection_id",
           "model_name",
           "context_window_k",
-          "supports_thinking",
-          "supports_reasoning_effort",
+          "effort_levels",
           "supports_image"
         ],
         "title": "ModelConfigResponse",
@@ -6737,6 +6825,22 @@
       },
       "ModelConfigTestRequest": {
         "properties": {
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "openai",
+              "anthropic"
+            ],
+            "title": "Protocol"
+          },
+          "base_url": {
+            "type": "string",
+            "title": "Base Url"
+          },
+          "api_key": {
+            "type": "string",
+            "title": "Api Key"
+          },
           "model_name": {
             "type": "string",
             "title": "Model Name"
@@ -6746,39 +6850,43 @@
             "exclusiveMinimum": 0.0,
             "title": "Context Window K"
           },
-          "supports_thinking": {
-            "type": "boolean",
-            "title": "Supports Thinking",
-            "default": false
-          },
-          "supports_reasoning_effort": {
-            "type": "boolean",
-            "title": "Supports Reasoning Effort",
-            "default": false
-          },
           "supports_image": {
             "type": "boolean",
             "title": "Supports Image",
             "default": false
           },
-          "base_url": {
-            "type": "string",
-            "title": "Base Url"
-          },
-          "api_key": {
-            "type": "string",
-            "title": "Api Key"
+          "effort_levels": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "low",
+                    "medium",
+                    "high",
+                    "xhigh",
+                    "max"
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort Levels"
           }
         },
         "type": "object",
         "required": [
-          "model_name",
-          "context_window_k",
+          "protocol",
           "base_url",
-          "api_key"
+          "api_key",
+          "model_name",
+          "context_window_k"
         ],
         "title": "ModelConfigTestRequest",
-        "description": "一个模型的字段加上它要走的连接地址与 Key；不落库。\n\n能力声明会改变请求参数，所以测试要带上与保存时相同的能力，测的是「这个模型按这组能力」。"
+        "description": "一个模型的字段加上它要走的连接（协议、地址与 Key）；不落库。"
       },
       "ModelConfigUpdateRequest": {
         "properties": {
@@ -6794,28 +6902,6 @@
             ],
             "title": "Context Window K"
           },
-          "supports_thinking": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Supports Thinking"
-          },
-          "supports_reasoning_effort": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Supports Reasoning Effort"
-          },
           "supports_image": {
             "anyOf": [
               {
@@ -6830,7 +6916,7 @@
         },
         "type": "object",
         "title": "ModelConfigUpdateRequest",
-        "description": "只覆盖显式传入的上下文窗口与能力声明；模型名不可改，换模型就新增再删除。"
+        "description": "只覆盖显式传入的上下文窗口与图片能力；模型名不可改，换模型就新增再删除。"
       },
       "ModelConfigsAddRequest": {
         "properties": {
@@ -6852,9 +6938,13 @@
       },
       "ModelConnectionCreateRequest": {
         "properties": {
-          "name": {
+          "protocol": {
             "type": "string",
-            "title": "Name"
+            "enum": [
+              "openai",
+              "anthropic"
+            ],
+            "title": "Protocol"
           },
           "base_url": {
             "type": "string",
@@ -6863,6 +6953,10 @@
           "api_key": {
             "type": "string",
             "title": "Api Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
           },
           "models": {
             "items": {
@@ -6875,9 +6969,10 @@
         },
         "type": "object",
         "required": [
-          "name",
+          "protocol",
           "base_url",
           "api_key",
+          "name",
           "models"
         ],
         "title": "ModelConnectionCreateRequest",
@@ -6892,6 +6987,14 @@
           "name": {
             "type": "string",
             "title": "Name"
+          },
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "openai",
+              "anthropic"
+            ],
+            "title": "Protocol"
           },
           "base_url": {
             "type": "string",
@@ -6913,6 +7016,7 @@
         "required": [
           "connection_id",
           "name",
+          "protocol",
           "base_url",
           "api_key",
           "models"
@@ -6958,10 +7062,18 @@
         },
         "type": "object",
         "title": "ModelConnectionUpdateRequest",
-        "description": "只覆盖显式传入的连接字段；不传 ``api_key`` 表示保留原 Key。"
+        "description": "只覆盖显式传入的连接字段；不传 ``api_key`` 表示保留原 Key。协议不可改，所以不在这里。\n\n地址传空串是合法的写法（Anthropic 连接留空用官方地址）；改完后是否填够由服务按 ``require_endpoint`` 裁决。"
       },
       "ModelDiscoveryRequest": {
         "properties": {
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "openai",
+              "anthropic"
+            ],
+            "title": "Protocol"
+          },
           "base_url": {
             "type": "string",
             "title": "Base Url"
@@ -6973,28 +7085,150 @@
         },
         "type": "object",
         "required": [
+          "protocol",
           "base_url",
           "api_key"
         ],
         "title": "ModelDiscoveryRequest",
-        "description": "请求远端模型目录所需的连接字段；Base URL 的路径会被保留，服务层在其后追加 ``/models``。"
+        "description": "请求远端模型目录所需的连接字段；Base URL 的路径会被保留，协议实现在其后追加模型列表的路径。"
       },
       "ModelDiscoveryResponse": {
         "properties": {
           "models": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/DiscoveredModelResponse"
             },
             "type": "array",
             "title": "Models"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "vendor_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor Message"
           }
         },
         "type": "object",
         "required": [
-          "models"
+          "models",
+          "error_code",
+          "error_message",
+          "vendor_message"
         ],
         "title": "ModelDiscoveryResponse",
-        "description": "返回可用于模型名称下拉列表的模型 ID。\n\n响应只保留标准模型对象的 ``id``，不把供应商的完整响应、能力猜测或错误正文透传给前端。\n请求失败时由服务层返回空列表，前端可继续使用手动输入。"
+        "description": "可选模型列表，或发现失败的原因。\n\n失败时 ``models`` 为空、``error_message`` 是受控文案，``vendor_message`` 是厂商的原话（可能为空）；\n不透传厂商的完整响应。成功但目录为空时三个错误字段都是 ``null``。"
+      },
+      "ModelUsage": {
+        "properties": {
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "total_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Tokens"
+          },
+          "cache_hit_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Hit Tokens"
+          },
+          "cache_write_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Write Tokens"
+          },
+          "cache_miss_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Miss Tokens"
+          },
+          "reasoning_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Tokens"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ModelUsage",
+        "description": "单次请求的 token 用量；厂商没给的项保持 ``None``，不当成零。\n\n``input_tokens`` 是这次请求的输入总量（含读缓存与写缓存的部分）——上下文占用按它算；\n``cache_hit_tokens`` 与 ``cache_write_tokens`` 是它的子集，``cache_miss_tokens`` 是没读到缓存的那部分\n（写缓存也算没读到）。``reasoning_tokens`` 是 ``output_tokens`` 的子集。"
       },
       "ObservedMessageResponse": {
         "properties": {
@@ -7089,17 +7323,15 @@
             ],
             "title": "Tool Calls"
           },
-          "usage_metadata": {
+          "usage": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/ModelUsage"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Usage Metadata"
+            ]
           },
           "tool_call_id": {
             "anyOf": [
@@ -7159,6 +7391,10 @@
             "type": "string",
             "title": "Status"
           },
+          "opened_by": {
+            "type": "string",
+            "title": "Opened By"
+          },
           "end_reason": {
             "anyOf": [
               {
@@ -7214,6 +7450,7 @@
         "type": "object",
         "required": [
           "status",
+          "opened_by",
           "end_reason",
           "error_code",
           "usage",
@@ -7297,7 +7534,9 @@
                 "type": "string",
                 "enum": [
                   "low",
+                  "medium",
                   "high",
+                  "xhigh",
                   "max"
                 ]
               },
@@ -7381,6 +7620,17 @@
             ],
             "title": "Cache Hit Tokens"
           },
+          "cache_write_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Write Tokens"
+          },
           "cache_miss_tokens": {
             "anyOf": [
               {
@@ -7410,6 +7660,7 @@
           "output_tokens",
           "total_tokens",
           "cache_hit_tokens",
+          "cache_write_tokens",
           "cache_miss_tokens",
           "reasoning_tokens"
         ],
@@ -7481,7 +7732,9 @@
                 "type": "string",
                 "enum": [
                   "low",
+                  "medium",
                   "high",
+                  "xhigh",
                   "max"
                 ]
               },
@@ -7562,7 +7815,7 @@
             "type": "string",
             "title": "Title"
           },
-          "tree_parent_session_id": {
+          "sidebar_parent_session_id": {
             "anyOf": [
               {
                 "type": "integer"
@@ -7571,22 +7824,11 @@
                 "type": "null"
               }
             ],
-            "title": "Tree Parent Session Id"
+            "title": "Sidebar Parent Session Id"
           },
           "session_type": {
             "$ref": "#/components/schemas/SessionType",
             "default": "user"
-          },
-          "parent_session_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parent Session Id"
           },
           "unstarted": {
             "type": "boolean",
@@ -7611,7 +7853,7 @@
           "updated_at"
         ],
         "title": "SessionResponse",
-        "description": "校验并序列化会话状态响应。\n\nSession 不绑定 Agent：本响应不含 agent_id，Agent 身份固化在各 Run 上。不下发 ``current_run_id``\n（后端的当前 Run 指针，对话界面的 Run 身份只在 snapshot 里供诊断），也不下发执行状态：\n界面的 Session 状态只来自 ``GET /session-feed/stream``，不在这里留第二个读取口。\n\n参数:\n    session_id: 会话标识。\n    workspace_id: 所属工作区标识。\n    title: 会话标题。\n    session_type: 会话类型，取值见 ``models.session.session_kind.SESSION_KINDS``：``\"user\"`` 为用户创建，\n        ``\"user_fork\"`` 为用户分叉（含带上下文的提议开出的），``\"delegated\"`` 为委派子会话。\n    parent_session_id: 父会话标识（所有权），委派子会话有值。\n    unstarted: 未开始的会话（``SessionRecord.unstarted``）：前端目录据此不把它放进侧栏、把它当作\n        所在工作区的新会话页。\n    created_at: 创建时间文本。\n    updated_at: 更新时间文本。\n\n返回:\n    Pydantic 响应模型。\n\n异常:\n    无。\n\n副作用:\n    无。"
+        "description": "校验并序列化会话状态响应。\n\nSession 不绑定 Agent：本响应不含 agent_id，Agent 身份固化在各 Run 上。不下发 ``current_run_id``\n（后端的当前 Run 指针，对话界面的 Run 身份只在 snapshot 里供诊断），也不下发执行状态：\n界面的 Session 状态只来自 ``GET /session-feed/stream``，不在这里留第二个读取口。\n\n参数:\n    session_id: 会话标识。\n    workspace_id: 所属工作区标识。\n    title: 会话标题。\n    session_type: 会话类型，取值见 ``models.session.session_kind.SESSION_KINDS``：``\"user\"`` 为用户创建，\n        ``\"user_fork\"`` 为用户分叉（含带上下文的提议开出的），``\"delegated\"`` 为委派子会话。\n    unstarted: 未开始的会话（``SessionRecord.unstarted``）：前端目录据此不把它放进侧栏、把它当作\n        所在工作区的新会话页。\n    created_at: 创建时间文本。\n    updated_at: 更新时间文本。\n\n返回:\n    Pydantic 响应模型。\n\n异常:\n    无。\n\n副作用:\n    无。"
       },
       "SessionType": {
         "type": "string",
