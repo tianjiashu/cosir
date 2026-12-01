@@ -137,8 +137,8 @@ class SessionRuntimeSpace:
         )
         if any(not schema["name"].strip() for schema in schemas):
             raise ValueError("Session 工具 schema 的 name 不得为空")
-        if any(schema.get("strict") is not True for schema in schemas):
-            raise ValueError("Session 工具 schema 必须为 strict 契约，请新建 Session")
+        if any(not isinstance(schema.get("strict"), bool) for schema in schemas):
+            raise ValueError("Session 工具 schema 必须声明 strict，请新建 Session")
         return copy.deepcopy(schemas)
 
     def __post_init__(self) -> None:

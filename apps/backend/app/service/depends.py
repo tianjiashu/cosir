@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from app.service.model_config.model_discovery_service import ModelDiscoveryService
     from app.service.recover_service import RecoverService
     from app.service.session.session_feed import SessionFeed
+    from app.service.session.session_proposal_service import SessionProposalService
     from app.service.session.session_service import SessionService
     from app.service.workspace.workspace_service import WorkspaceService
     from app.service.workspace_files.workspace_files_service import WorkspaceFilesService
@@ -215,6 +216,15 @@ def get_session_service() -> SessionService:
     from app.service.session.session_service import SessionService
 
     return SessionService()
+
+
+@_process_singleton
+def get_session_proposal_service() -> SessionProposalService:
+    """返回进程级 ``start_session`` 提议服务（开出、不要了、在这里做）。"""
+
+    from app.service.session.session_proposal_service import SessionProposalService
+
+    return SessionProposalService()
 
 
 @_process_singleton
