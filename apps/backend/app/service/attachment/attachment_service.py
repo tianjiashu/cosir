@@ -275,7 +275,7 @@ class AttachmentService:
             source_tmp.unlink(missing_ok=True)
 
     def import_image(self, workspace_id: int, source: Path) -> SavedImage:
-        """本机已有的图片文件（工作区内外均可，如 ``read_image`` 读到的路径）按上传规则规范化并幂等发布。
+        """本机已有的图片文件（工作区内外均可，如 ``read_file`` 读到的图片）按上传规则规范化并幂等发布。
 
         源文件只读、直接作为规范化输入，不先复制进暂存区；规范化产物仍以临时文件写在本工作区的附件目录里。
         同一份内容重复导入得到同一个 asset（SHA-256 去重），导入已发布的附件本身也是幂等的。

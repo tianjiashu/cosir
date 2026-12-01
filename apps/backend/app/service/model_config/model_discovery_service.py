@@ -1,127 +1,75 @@
-"""远端 OpenAI 兼容模型目录发现服务。"""
+"""模型目录发现用例：向连接所用的协议实现要模型列表，把失败归成可展示的原因。"""
 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
-from urllib.parse import urlsplit, urlunsplit
+from dataclasses import dataclass
 
-from app.config.constant import Constant
 from app.config.logging.logger import log
-from app.utils.http_proxy import build_proxy_async_client
+from app.core.llm_provider.base.discovered_model import DiscoveredModel
+from app.core.llm_provider.model_factory import CHAT_MODELS, classify_model_failure
+from app.core.llm_provider.model_failure import extract_model_response_message
+from app.models.enums.error_kind import ErrorKind
+from app.models.enums.model_protocol import ModelProtocol
+from app.service.model_config.probe_failure_messages import probe_failure_message
+
+
+@dataclass(frozen=True)
+class ModelDiscoveryResult:
+    """发现的结果：成功时是模型列表（可能为空），失败时带错误种类、受控文案与厂商原话。"""
+
+    models: tuple[DiscoveredModel, ...] = ()
+    error_code: str | None = None
+    error_message: str | None = None
+    vendor_message: str | None = None
 
 
 class ModelDiscoveryService:
-    """请求并归一化一个 OpenAI 兼容端点的模型目录。
+    """只编排：请求怎么发、响应怎么读归协议实现（``ChatModel.discover``）。
 
-    本服务只负责远端 ``GET <base_url>/models``、鉴权、超时和响应投影；不负责模型配置持久化、
-    模型能力推断、连接测试或前端展示。任何网络、HTTP、JSON 或响应结构错误都会被转换为空目录，
-    使目录发现成为配置表单的可选增强能力。
+    发现是配置表单的辅助能力，失败不抛给调用方，而是把原因带回去——「鉴权失败」和「接口没有返回
+    模型」对用户是两件事，不能都显示成空列表。不负责持久化与连接测试。
     """
 
-    async def discover(self, *, base_url: str, api_key: str) -> list[str]:
-        """返回远端可见的模型 ID，失败时返回空列表。
-
-        参数:
-            base_url: OpenAI 兼容 API 根地址，例如 ``https://api.example.com/v1``；末尾斜杠
-                会被忽略，路径前缀会保留。
-            api_key: 发送给远端的 Bearer API Key；不会写入日志或返回值。
-
-        返回:
-            按远端返回顺序去重后的非空模型 ID 列表；请求失败、响应不是标准模型目录或目录为空时
-            返回空列表。
-
-        异常:
-            不向调用方抛出远端请求异常；仅调用会话被取消时保留 ``asyncio.CancelledError`` 语义。
+    async def discover(
+        self, *, protocol: ModelProtocol, base_url: str, api_key: str
+    ) -> ModelDiscoveryResult:
+        """返回远端可见的模型；不抛远端请求异常，仅保留 ``asyncio.CancelledError`` 语义。
 
         副作用:
-            发起一次带系统代理的外部 HTTP 请求，并写入不含 API Key 和响应正文的结构化日志。
+            发起一次带系统代理的外部 HTTP 请求，并写入不含 API Key 的结构化日志。
         """
 
-        models_url = _build_models_url(base_url)
-        if models_url is None:
-            log.warning(
-                "model_discovery_invalid_base_url",
-                extra={"msg": "模型目录发现地址无效", "data": {"base_url_valid": False}},
-            )
-            return []
-
         try:
-            async with build_proxy_async_client(
-                timeout=Constant.LLM.MODEL_DISCOVERY_TIMEOUT_SECONDS
-            ) as client:
-                response = await client.get(
-                    models_url,
-                    headers={"Authorization": f"Bearer {api_key}"},
-                )
-            response.raise_for_status()
-            model_ids = _extract_model_ids(response.json())
+            models = await CHAT_MODELS[protocol].discover(base_url=base_url, api_key=api_key)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
+            kind = classify_model_failure(exc) or ErrorKind.MODEL_UNKNOWN
+            vendor_message = extract_model_response_message(exc)
             log.warning(
                 "model_discovery_failed",
                 extra={
                     "msg": "模型目录发现失败",
                     "data": {
-                        "models_url": models_url,
+                        "protocol": protocol,
+                        "base_url": base_url,
+                        "failure_kind": kind.value,
                         "error_type": type(exc).__name__,
+                        "vendor_message": vendor_message,
                     },
                 },
             )
-            return []
-
-        if not model_ids:
-            log.warning(
-                "model_discovery_empty",
-                extra={"msg": "模型目录为空或响应结构无效", "data": {"models_url": models_url}},
+            return ModelDiscoveryResult(
+                error_code=kind.value,
+                error_message=probe_failure_message(kind),
+                vendor_message=vendor_message,
             )
-            return []
-
         log.info(
             "model_discovery_succeeded",
             extra={
                 "msg": "模型目录发现成功",
-                "data": {"models_url": models_url, "model_count": len(model_ids)},
+                "data": {"protocol": protocol, "base_url": base_url, "model_count": len(models)},
             },
         )
-        return model_ids
-
-
-def _build_models_url(base_url: str) -> str | None:
-    """在保留 Base URL 路径前缀的前提下构造 ``/models`` 地址。"""
-
-    try:
-        parsed = urlsplit(base_url.rstrip("/"))
-    except ValueError:
-        return None
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        return None
-    path = f"{parsed.path.rstrip('/')}/models"
-    return urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
-
-
-def _extract_model_ids(payload: object) -> list[str]:
-    """从标准目录响应中提取并稳定去重模型 ID。
-
-    标准响应是 ``{"object": "list", "data": [{"id": "..."}]}``；不把供应商的其他字段
-    猜测为模型名。
-    """
-
-    records: object = payload.get("data") if isinstance(payload, Mapping) else None
-    if not isinstance(records, list):
-        return []
-
-    model_ids: list[str] = []
-    seen: set[str] = set()
-    for record in records:
-        if not isinstance(record, Mapping):
-            continue
-        model_id = record.get("id")
-        if not isinstance(model_id, str):
-            continue
-        normalized = model_id.strip()
-        if normalized and normalized not in seen:
-            seen.add(normalized)
-            model_ids.append(normalized)
-    return model_ids
+        return ModelDiscoveryResult(models=tuple(models))

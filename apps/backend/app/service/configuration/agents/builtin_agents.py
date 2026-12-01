@@ -34,7 +34,6 @@ from app.core.tool.schemas.tool_names import (
     TOOL_EXECUTE_TERMINAL,
     TOOL_FIND_FILES,
     TOOL_READ_FILE,
-    TOOL_READ_IMAGE,
     TOOL_SEARCH,
     TOOL_SEARCH_CONTENT,
     TOOL_SESSION_LIST,
@@ -164,7 +163,6 @@ implement.
 # 只读工具面：无写 / 补丁 / 删除 / 移动，无可交互终端。
 _READ_ONLY_TOOLS = (
     TOOL_READ_FILE,
-    TOOL_READ_IMAGE,
     TOOL_SEARCH_CONTENT,
     TOOL_FIND_FILES,
     TOOL_EXECUTE_TERMINAL,
@@ -183,7 +181,7 @@ _READ_ONLY_TOOLS = (
     TOOL_SEARCH,
 )
 
-_DEFAULT_MODEL_SETTINGS = ModelSettings(stream=True, reasoning_effort="high").to_dict()
+_DEFAULT_MODEL_SETTINGS = ModelSettings(reasoning_effort="high").to_dict()
 
 # 出厂配置。``description`` 面向主 Agent，是系统提示词子 Agent 目录里的唯一内容（目录不列工具），是
 # 「委派给谁」的依据：写清定位、什么时候选它、它不做什么，以及委派时要交代什么。能力边界按角色写
@@ -202,7 +200,6 @@ BUILTIN_CHILD_AGENTS: tuple[AgentConfiguration, ...] = (
         system_prompt=_GENERAL_CHILD_AGENT_SYSTEM_PROMPT,
         allowed_tools=[
             TOOL_READ_FILE,
-            TOOL_READ_IMAGE,
             TOOL_WRITE_FILE,
             TOOL_EDIT_FILE,
             TOOL_APPLY_PATCH,

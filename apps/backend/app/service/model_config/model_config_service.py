@@ -7,14 +7,17 @@ from pydantic import ValidationError
 
 from app.config.logging.logger import log
 from app.core.agents.resolved_model import ResolvedModel, resolve_model
-from app.core.llm_provider.model_probe import (
-    ModelProbeFailureKind,
-    ModelProbeOutcome,
-    probe_chat_model,
-)
+from app.core.llm_provider.model_probe import ModelProbeOutcome, probe_chat_model
+from app.models.enums.error_kind import ErrorKind
+from app.models.enums.model_protocol import ModelProtocol
 from app.models.enums.reasoning_effort import ReasoningEffort
 from app.models.errors.input_errors import UserInputRejectedError
-from app.models.model_config_file import ModelConfigFile, ModelConnectionEntry, ModelEntry
+from app.models.model_config_file import (
+    ModelConfigFile,
+    ModelConnectionEntry,
+    ModelEntry,
+    require_endpoint,
+)
 from app.models.model_config_record import ModelConfigRecord
 from app.service.configuration import file_store
 from app.service.model_config.connection_test_result import ModelConfigTestResult
@@ -86,7 +89,9 @@ class ModelConfigService:
     def check_launch_config(
         self, model_config_id: str, reasoning_effort: ReasoningEffort | None
     ) -> ModelConfigRecord:
-        """校验模型存在且支持所选推理强度，返回它供调用方继续校验能力（如图片）。
+        """校验模型存在且有所选的推理强度档位，返回它供调用方继续校验能力（如图片）。
+
+        这是用户亲手选的强度的拒绝点；Agent 偏好与派生带来的强度不经这里，由 ``resolve_model`` 收敛。
 
         异常:
             UserInputRejectedError: 模型不存在、配置文件无效，或不支持所选推理强度。
@@ -103,14 +108,20 @@ class ModelConfigService:
             ) from exc
         except ModelConfigFileError as exc:
             raise UserInputRejectedError("MODEL_CONFIG_FILE_INVALID", str(exc)) from exc
-        if reasoning_effort is not None and not config.model.supports_reasoning_effort:
+        if reasoning_effort is not None and reasoning_effort not in config.model.effort_levels:
             raise UserInputRejectedError(
                 "REASONING_EFFORT_UNSUPPORTED", "当前模型不支持所选的推理强度"
             )
         return config
 
     def create_connection(
-        self, *, name: str, base_url: str, api_key: str, models: Sequence[ModelEntry]
+        self,
+        *,
+        name: str,
+        protocol: ModelProtocol,
+        base_url: str,
+        api_key: str,
+        models: Sequence[ModelEntry],
     ) -> ModelConnectionEntry:
         """新建连接与它的首批模型（一次写入）；连接 id 由名称生成，之后不随改名变化。
 
@@ -126,6 +137,7 @@ class ModelConfigService:
             connection = ModelConnectionEntry(
                 id=current.new_connection_id(name),
                 name=name,
+                protocol=protocol,
                 base_url=base_url,
                 api_key=api_key,
                 models=tuple(models),
@@ -152,6 +164,7 @@ class ModelConfigService:
         异常:
             KeyError: 连接不存在。
             FileExistsError: 新名称被其他连接占用。
+            ValueError: 改完后缺地址或 Key（见 ``require_endpoint``）。
         """
 
         def change(current: ModelConfigFile) -> tuple[ModelConnectionEntry, ...]:
@@ -160,6 +173,8 @@ class ModelConfigService:
             if name and any(c.name == name and c.id != connection_id for c in current.connections):
                 raise FileExistsError("连接名称已存在")
             updated = target.model_copy(update=changes)
+            # ``model_copy`` 不过校验：地址或 Key 被改成空串时，按连接的协议再裁一次。
+            require_endpoint(updated.base_url, updated.api_key)
             return tuple(updated if c.id == connection_id else c for c in current.connections)
 
         written = self._write(change)
@@ -279,17 +294,17 @@ class ModelConfigService:
         return written
 
     async def test_draft(
-        self, *, base_url: str, api_key: str, model: ModelEntry
+        self, *, protocol: ModelProtocol, base_url: str, api_key: str, model: ModelEntry
     ) -> ModelConfigTestResult:
         """对一个尚未保存的「连接 + 模型」执行一次真实探活，不写文件。
 
         草稿经与运行期相同的 ``resolve_model`` 解析为 ``ResolvedModel``，再复用统一的流式探活
-        入口，避免测试成功与实际运行使用两套请求逻辑。能力声明会改变请求参数（如推理强度），
-        所以测试的是「这个模型按这组能力」能否调用；批量添加时前端对每个模型各调一次。
+        入口，避免测试成功与实际运行使用两套请求逻辑。探活不带推理强度，只验证
+        「端点 + 模型 + 流式通道」；批量添加时前端对每个模型各调一次。
 
         返回:
-            ``ModelConfigTestResult``；成功表示至少收到一个模型生成 chunk，失败携带稳定错误分类和
-            受控文案。不抛异常。
+            ``ModelConfigTestResult``；成功表示至少收到一帧模型输出，失败携带错误种类、受控文案与
+            厂商原话。不抛异常。
 
         副作用:
             发起一次真实模型请求；失败时写 ``model_config_connection_test_failed`` warning 日志。
@@ -298,7 +313,9 @@ class ModelConfigService:
         settings = resolve_model(
             ModelConfigRecord(
                 # 草稿连接没有身份：探活只读地址与 Key。
-                ModelConnectionEntry(id="draft", name="draft", base_url=base_url, api_key=api_key),
+                ModelConnectionEntry(
+                    id="draft", name="draft", protocol=protocol, base_url=base_url, api_key=api_key
+                ),
                 model,
             )
         )
@@ -315,7 +332,7 @@ class ModelConfigService:
             outcome: 探活结果。
 
         返回:
-            ``ModelConfigTestResult``；失败时 ``error_code`` 为探活失败分类的稳定取值。
+            ``ModelConfigTestResult``；失败时 ``error_code`` 为模型错误种类的稳定取值。
 
         异常:
             无。
@@ -340,7 +357,7 @@ class ModelConfigService:
                 success=True,
                 elapsed_ms=outcome.elapsed_ms,
             )
-        kind = outcome.failure_kind or ModelProbeFailureKind.UNKNOWN
+        kind = outcome.failure_kind or ErrorKind.MODEL_UNKNOWN
         log.warning(
             "model_config_connection_test_failed",
             extra={
@@ -354,17 +371,12 @@ class ModelConfigService:
                 },
             },
         )
-        return self._failure_result(kind, outcome.elapsed_ms)
-
-    @staticmethod
-    def _failure_result(kind: ModelProbeFailureKind, elapsed_ms: int) -> ModelConfigTestResult:
-        """按失败分类构造结果（文案取自受控文案目录，不携带原始异常正文）。"""
-
         return ModelConfigTestResult(
             success=False,
-            elapsed_ms=elapsed_ms,
+            elapsed_ms=outcome.elapsed_ms,
             error_code=kind.value,
             error_message=probe_failure_message(kind),
+            vendor_message=outcome.vendor_message,
         )
 
 
