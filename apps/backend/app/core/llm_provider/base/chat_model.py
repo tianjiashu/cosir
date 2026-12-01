@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import AsyncGenerator, Sequence
-from typing import Self
+from typing import Any, Self
 
 from openai.types.chat import ChatCompletionMessageParam
 
@@ -56,3 +56,16 @@ class ChatModel(ABC):
     @abstractmethod
     async def discover(cls, *, base_url: str, api_key: str) -> list[DiscoveredModel]:
         """列出这个连接下可用的模型；失败时抛 SDK 异常，由调用方经 ``classify_failure`` 归类。"""
+
+    @classmethod
+    @abstractmethod
+    def reasoning_text(cls, payload: Any) -> str | None:
+        """这种协议的回放状态里给观测看的推理文本；没有时为 ``None``。只读、不参与请求。"""
+
+    @classmethod
+    @abstractmethod
+    def rename_call(cls, payload: Any, position: int, call_id: str) -> Any:
+        """规范消息里第 ``position`` 个调用改名为 ``call_id`` 后，回放状态的新 payload（不改入参）。
+
+        payload 里带调用 id 的协议必须跟着改：回放时原生调用与规范的工具结果按 id 对应。
+        """

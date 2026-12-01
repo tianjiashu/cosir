@@ -1,8 +1,7 @@
-"""读取模型异常中的响应字段并识别无响应体的传输错误。
+"""读取模型异常里厂商的原话：从 SDK 异常保留的 HTTP 响应体中提取 ``message``。
 
-模型端点的业务错误码与状态码并不统一。本模块不推断余额、限流等业务类别，而是从 SDK 异常
-保留的 HTTP 响应体中直接提取 ``message``，交给 Run 错误契约展示。连接和超时通常没有响应体，
-此时仅按通用异常类型名识别。
+两种协议的 SDK 异常都把解析后的响应体放在 ``body`` 数据属性上，所以这里不分协议。把异常归到哪个
+错误种类不在这里：见各协议的 ``ChatModel.classify_failure`` 与 ``model_factory.classify_model_failure``。
 
 本模块不负责日志、用户文案、Run 状态迁移或重试策略。提取失败时返回 ``None``，不影响 workflow
 将 Run 收敛为失败状态。
@@ -15,10 +14,8 @@ from collections import deque
 from collections.abc import Iterator, Mapping
 from typing import Any
 
-from app.models.enums.error_kind import ErrorKind
 
-
-def _exception_chain(exc: BaseException) -> Iterator[BaseException]:
+def exception_chain(exc: BaseException) -> Iterator[BaseException]:
     """按当前异常到最内层 cause 的顺序遍历异常链，并避免循环引用。"""
 
     seen: set[int] = set()
@@ -45,7 +42,7 @@ def _as_mapping(value: Any) -> Mapping[str, Any] | None:
 
 
 def _error_nodes(body: Any) -> Iterator[Mapping[str, Any]]:
-    """按错误对象优先的顺序遍历常见 OpenAI-compatible 响应包装结构。"""
+    """按错误对象优先的顺序遍历常见的响应包装结构（两种协议的错误体都是 ``{"error": {"message": ...}}``）。"""
 
     root = _as_mapping(body)
     if root is None:
@@ -70,7 +67,7 @@ def _error_nodes(body: Any) -> Iterator[Mapping[str, Any]]:
 def _response_body(exc: BaseException) -> Any | None:
     """读取第三方异常的响应体数据属性；不读取状态码或调用异常对象的方法。"""
 
-    # OpenAI SDK 异常会在 body 数据属性中保留解析后的 HTTP 响应体。
+    # 两种协议的 SDK 异常都在 body 数据属性中保留解析后的 HTTP 响应体。
     # 这是第三方对象的数据属性读取；异常对象不满足该形状时按无响应体处理。
     try:
         return getattr(exc, "body", None)
@@ -95,7 +92,7 @@ def extract_model_response_message(exc: BaseException) -> str | None:
         无。只读取异常数据属性并解析已存在的响应体，不访问网络、数据库或写日志。
     """
 
-    for current in _exception_chain(exc):
+    for current in exception_chain(exc):
         body = _response_body(current)
         for node in _error_nodes(body):
             for field in ("message", "msg"):
@@ -105,31 +102,4 @@ def extract_model_response_message(exc: BaseException) -> str | None:
     return None
 
 
-def classify_model_failure(exc: BaseException) -> str | None:
-    """识别没有 HTTP 响应体的通用传输错误，不猜测 provider 业务错误。
-
-    参数:
-        exc: 模型调用链路上抛出的异常；异常可能被 SDK 包装。
-
-    返回:
-        超时或连接失败对应的 ``ErrorKind`` 稳定字符串；其余异常返回 ``None``，由 workflow
-        使用通用 Run 失败 code。余额、限流等业务失败的原始说明由
-        :func:`extract_model_response_message` 单独提取，不由本函数推断。
-
-    异常:
-        无。
-
-    副作用:
-        无。只检查异常类型名，不访问网络、数据库、HTTP 状态码或异常文本。
-    """
-
-    for current in _exception_chain(exc):
-        exception_name = type(current).__name__.lower()
-        if "timeout" in exception_name:
-            return ErrorKind.MODEL_TIMEOUT.value
-        if "connect" in exception_name:
-            return ErrorKind.MODEL_NETWORK_ERROR.value
-    return None
-
-
-__all__ = ["classify_model_failure", "extract_model_response_message"]
+__all__ = ["exception_chain", "extract_model_response_message"]

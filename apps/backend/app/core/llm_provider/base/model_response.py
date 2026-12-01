@@ -7,7 +7,7 @@ from typing import Literal
 
 from openai.types.chat import ChatCompletionAssistantMessageParam
 
-from app.core.llm_provider.model_usage import ModelUsage
+from app.core.llm_provider.base.model_usage import ModelUsage
 
 # 一次响应为什么停下，各协议把厂商原值归到这五类；流被截断、没拿到原因时是 ``None``。
 #   end          正常说完
