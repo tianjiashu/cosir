@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.core.tool.validation.omittable_argument import OmittableStr
 from app.tools.tool_models.browser_args._shared import (
     MODIFIERS,
     REF_FIELD,
@@ -74,7 +75,7 @@ class PressAction(BaseModel):
             "shortcuts such as select-all or undo are not supported; edit text with type."
         ),
     )
-    ref: str | None = Field(
+    ref: OmittableStr = Field(
         default=None,
         pattern=REF_PATTERN,
         description="Focus this element before pressing; null presses on the focused element.",

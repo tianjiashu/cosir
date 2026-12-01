@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.core.tool.validation.omittable_argument import OmittableStr
+
 
 # list 不需要 tab；select / close 需要。
 class BrowserTabsArgs(BaseModel):
@@ -14,7 +16,7 @@ class BrowserTabsArgs(BaseModel):
             "list this session's tabs, select one as the current tab, or close one you no longer need."
         )
     )
-    tab: str | None = Field(
+    tab: OmittableStr = Field(
         default=None, pattern=r"^t\d+$", description="Tab id for select or close; null for list."
     )
 

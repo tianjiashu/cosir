@@ -2,6 +2,8 @@
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.core.tool.validation.omittable_argument import OmittableStr
+
 # 一次最多交付几项：卡片是「成果」的清单，多了就退化成文件操作记录。
 PRESENT_DELIVERABLES_MAX = 5
 # 说明的长度上限：卡片顶部一两句话，内容列里最多三行，所以前端不截断。
@@ -25,7 +27,7 @@ class DeliverableTarget(BaseModel):
             "Paths may point to a file or a directory."
         ),
     )
-    caption: str | None = Field(
+    caption: OmittableStr = Field(
         default=None,
         description=(
             'One line of context the user sees when hovering the card, e.g. "the failing case is '
@@ -44,7 +46,7 @@ class PresentDeliverablesArgs(BaseModel):
         max_length=PRESENT_DELIVERABLES_MAX,
         description=f"Things to show to the user (at most {PRESENT_DELIVERABLES_MAX}).",
     )
-    note: str | None = Field(
+    note: OmittableStr = Field(
         default=None,
         max_length=PRESENT_DELIVERABLES_NOTE_MAX,
         description=(

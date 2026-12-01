@@ -3,6 +3,7 @@
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.config.constant import Constant
+from app.core.tool.validation.omittable_argument import OmittableStr
 
 
 class TerminalWriteArgs(BaseModel):
@@ -10,7 +11,7 @@ class TerminalWriteArgs(BaseModel):
 
     model_config = ConfigDict(strict=True, extra="forbid")
 
-    terminal_id: str | None = Field(
+    terminal_id: OmittableStr = Field(
         default=None,
         min_length=1,
         max_length=128,

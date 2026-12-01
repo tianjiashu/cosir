@@ -2,6 +2,7 @@
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.core.tool.validation.omittable_argument import OmittableStr
 from app.tools.tool_models.browser_args._shared import tab_field
 from app.tools.tool_models.browser_args.actions import BrowserAction
 
@@ -14,4 +15,4 @@ class BrowserActArgs(BaseModel):
         max_length=10,
         description="Actions to run in order; stops at the first failure.",
     )
-    tab: str | None = tab_field()
+    tab: OmittableStr = tab_field()

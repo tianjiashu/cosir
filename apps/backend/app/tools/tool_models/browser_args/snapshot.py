@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.core.tool.validation.omittable_argument import OmittableStr
 from app.tools.tool_models.browser_args._shared import tab_field
 
 
@@ -12,7 +13,7 @@ from app.tools.tool_models.browser_args._shared import tab_field
 class BrowserSnapshotArgs(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
-    tab: str | None = tab_field()
+    tab: OmittableStr = tab_field()
     format: Literal["outline", "text"] = Field(
         default="outline",
         description=(
@@ -28,7 +29,7 @@ class BrowserSnapshotArgs(BaseModel):
             "after scrolling; page for the whole page."
         ),
     )
-    find: str | None = Field(
+    find: OmittableStr = Field(
         default=None,
         min_length=1,
         max_length=200,

@@ -25,6 +25,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.core.tool.validation.omittable_argument import OmittableStr
 from app.tools.shell.host_shells import PosixShell, WindowsShell
 from app.tools.tool_models.call_intent import intent_field
 from app.utils.host_platform import is_windows
@@ -97,11 +98,11 @@ class WindowsExecuteTerminalArgs(BaseModel):
         ),
     )
     timeout: float | None = Field(default=None, gt=0, description=_TIMEOUT_DESCRIPTION)
-    workdir: str | None = Field(
+    workdir: OmittableStr = Field(
         default=None,
         description=(
             "Directory to run in, e.g. C:\\repo\\src or src: absolute, or "
-            "relative to the workspace root. Omitted, the command runs in the workspace root, or in "
+            "relative to the workspace root. Null runs the command in the workspace root, or in "
             "this session's writable root when it was given one. It must already exist."
         ),
     )
@@ -133,11 +134,11 @@ class MacExecuteTerminalArgs(BaseModel):
         ),
     )
     timeout: float | None = Field(default=None, gt=0, description=_TIMEOUT_DESCRIPTION)
-    workdir: str | None = Field(
+    workdir: OmittableStr = Field(
         default=None,
         description=(
             "Directory to run in, e.g. /Users/me/repo/src or src: absolute, "
-            "or relative to the workspace root. Omitted, the command runs in the workspace root, or in "
+            "or relative to the workspace root. Null runs the command in the workspace root, or in "
             "this session's writable root when it was given one. It must already exist."
         ),
     )

@@ -3,6 +3,7 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.config.constant import Constant
+from app.core.tool.validation.omittable_argument import OmittableStr
 
 
 class SearchContentArgs(BaseModel):
@@ -17,7 +18,7 @@ class SearchContentArgs(BaseModel):
             "entire workspace. A file searches only that file; a directory searches recursively."
         )
     )
-    file_glob: str | None = Field(
+    file_glob: OmittableStr = Field(
         default=None,
         description="Optional file-name filter for directory searches, for example '*.py'.",
     )

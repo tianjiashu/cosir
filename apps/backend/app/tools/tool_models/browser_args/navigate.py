@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.core.tool.validation.omittable_argument import OmittableStr
 from app.tools.tool_models.browser_args._shared import tab_field
 
 
@@ -24,7 +25,7 @@ class BrowserViewport(BaseModel):
 class BrowserNavigateArgs(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
-    url: str | None = Field(
+    url: OmittableStr = Field(
         default=None,
         max_length=4096,
         description=(
@@ -38,7 +39,7 @@ class BrowserNavigateArgs(BaseModel):
             "History action on the tab instead of opening a URL. Leave null when using url."
         ),
     )
-    tab: str | None = tab_field()
+    tab: OmittableStr = tab_field()
     new_tab: bool = Field(
         default=False,
         description="Open the URL in a new tab of this session; tab is ignored when true.",

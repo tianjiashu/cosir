@@ -12,15 +12,16 @@ class ReadFileArgs(BaseModel):
         description=(
             "For files inside the workspace, pass a path relative to the workspace root. "
             "For files outside it, pass an absolute path. Absolute paths inside the "
-            "workspace are also accepted; '~' is not expanded."
+            "workspace are also accepted, and a leading '~' is expanded to the home directory."
         )
     )
     offset: int = Field(
         default=1,
         ge=1,
         description=(
-            "1-indexed line number to start reading from; use the continuation offset "
-            "reported by a previous read to resume."
+            "Text files: 1-indexed line number to start reading from; use the continuation "
+            "offset reported by a previous read to resume. Ignored for images."
         ),
     )
-    limit: int = Field(default=500, ge=1, le=2000, description="Maximum number of lines to return.")
+    limit: int = Field(default=500, ge=1, le=2000, description="Text files: maximum number of lines to return. Ignored for images.",
+    )

@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.core.tool.validation.omittable_argument import OmittableStr
 from app.tools.tool_models.browser_args._shared import (
     MODIFIERS,
     POINT_REF_DESCRIPTION,
@@ -23,7 +24,7 @@ class ClickAction(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
     type: Literal["click"]
-    ref: str | None = Field(default=None, pattern=REF_PATTERN, description=POINT_REF_DESCRIPTION)
+    ref: OmittableStr = Field(default=None, pattern=REF_PATTERN, description=POINT_REF_DESCRIPTION)
     x: float | None = X_FIELD
     y: float | None = Y_FIELD
     button: Literal["left", "right"] = Field(
@@ -62,7 +63,7 @@ class HoverAction(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
     type: Literal["hover"]
-    ref: str | None = Field(
+    ref: OmittableStr = Field(
         default=None,
         pattern=REF_PATTERN,
         description=(
@@ -82,7 +83,7 @@ class HoverAction(BaseModel):
 class BrowserPoint(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
-    ref: str | None = Field(default=None, pattern=REF_PATTERN, description=POINT_REF_DESCRIPTION)
+    ref: OmittableStr = Field(default=None, pattern=REF_PATTERN, description=POINT_REF_DESCRIPTION)
     x: float | None = X_FIELD
     y: float | None = Y_FIELD
 

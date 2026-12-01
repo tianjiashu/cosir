@@ -14,7 +14,6 @@ from app.tools.tool_models.edit_file_args import EditFileArgs
 from app.tools.tool_models.find_files_args import FindFilesArgs
 from app.tools.tool_models.present_deliverables_args import PresentDeliverablesArgs
 from app.tools.tool_models.read_file_args import ReadFileArgs
-from app.tools.tool_models.read_image_args import ReadImageArgs
 from app.tools.tool_models.search_content_args import SearchContentArgs
 from app.tools.tool_models.skill_args import SkillArgs
 from app.tools.tool_models.terminal import (
@@ -44,7 +43,6 @@ __all__ = [
     "MacExecuteTerminalArgs",
     "PresentDeliverablesArgs",
     "ReadFileArgs",
-    "ReadImageArgs",
     "SearchContentArgs",
     "SkillArgs",
     "TerminalListArgs",

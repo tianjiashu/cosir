@@ -2,6 +2,7 @@
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.core.tool.validation.omittable_argument import OmittableStr
 from app.tools.tool_models.browser_args._shared import REF_PATTERN, tab_field
 
 
@@ -24,7 +25,7 @@ class BrowserScreenshotArgs(BaseModel):
     full_page: bool = Field(
         default=False, description="Capture the whole page (height capped) instead of the viewport."
     )
-    ref: str | None = Field(
+    ref: OmittableStr = Field(
         default=None,
         pattern=REF_PATTERN,
         description=(
@@ -41,7 +42,7 @@ class BrowserScreenshotArgs(BaseModel):
             "inside the viewport (scroll first); small regions are enlarged. Null otherwise."
         ),
     )
-    tab: str | None = tab_field()
+    tab: OmittableStr = tab_field()
 
     @model_validator(mode="after")
     def _one_area(self) -> "BrowserScreenshotArgs":

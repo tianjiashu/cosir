@@ -2,6 +2,7 @@
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.core.tool.validation.omittable_argument import OmittableStr
 from app.tools.tool_models.browser_args._shared import REF_PATTERN, tab_field
 from app.tools.tool_models.call_intent import intent_field
 
@@ -21,7 +22,7 @@ class BrowserEvaluateArgs(BaseModel):
         ),
     )
     # 在元素所在框架的主世界里求值：跨源、跨进程 iframe 里的元素也够得着（宿主 ``page-evaluate.ts``）。
-    ref: str | None = Field(
+    ref: OmittableStr = Field(
         default=None,
         pattern=REF_PATTERN,
         description=(
@@ -30,4 +31,4 @@ class BrowserEvaluateArgs(BaseModel):
             "Null to run in the page's main frame."
         ),
     )
-    tab: str | None = tab_field()
+    tab: OmittableStr = tab_field()

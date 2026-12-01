@@ -5,6 +5,7 @@ import re
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.config.constant import Constant
+from app.core.tool.validation.omittable_argument import OmittableStr
 from app.tools.terminal_runtime.observation.wait import TerminalWait
 
 _TERMINAL_ID_DESCRIPTION = (
@@ -38,7 +39,7 @@ class TerminalReadArgs(BaseModel):
             f"Last N lines when start_line is null (default {Constant.Terminal.READ_DEFAULT_TAIL})."
         ),
     )
-    pattern: str | None = Field(
+    pattern: OmittableStr = Field(
         default=None,
         min_length=1,
         max_length=512,

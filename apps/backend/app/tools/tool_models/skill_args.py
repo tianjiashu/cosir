@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.core.tool.validation.omittable_argument import OmittableStr
+
 
 class SkillArgs(BaseModel):
     """列出可用 Skill，或加载一个 Skill 的说明及配套资源。"""
@@ -13,14 +15,14 @@ class SkillArgs(BaseModel):
     action: Literal["list", "load"] = Field(
         description="'load' reads a skill or one of its files; 'list' re-reads the available skills."
     )
-    skill_name: str | None = Field(
+    skill_name: OmittableStr = Field(
         default=None,
         description="Exact skill name as listed; required for 'load'.",
     )
-    resource_path: str | None = Field(
+    resource_path: OmittableStr = Field(
         default=None,
         description=(
             "A file the skill refers to, relative to the skill directory (e.g. "
-            "references/checklist.md); omit to load SKILL.md."
+            "references/checklist.md); null loads SKILL.md."
         ),
     )

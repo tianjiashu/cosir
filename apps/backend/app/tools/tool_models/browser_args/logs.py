@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.core.tool.validation.omittable_argument import OmittableStr
 from app.tools.tool_models.browser_args._shared import tab_field
 
 
@@ -35,7 +36,7 @@ class BrowserLogsArgs(BaseModel):
         default=False,
         description="network only: only requests that failed or got a status of 400 or more.",
     )
-    pattern: str | None = Field(
+    pattern: OmittableStr = Field(
         default=None,
         min_length=1,
         max_length=200,
@@ -56,7 +57,7 @@ class BrowserLogsArgs(BaseModel):
             "and failed_only false."
         ),
     )
-    tab: str | None = tab_field()
+    tab: OmittableStr = tab_field()
 
     @model_validator(mode="after")
     def _filters_match_kind(self) -> "BrowserLogsArgs":

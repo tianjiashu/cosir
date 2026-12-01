@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.core.tool.validation.omittable_argument import OmittableStr
 from app.tools.tool_models.browser_args._shared import REF_FIELD, REF_PATTERN
 
 
@@ -35,7 +36,7 @@ class ScrollAction(BaseModel):
             "cannot move further."
         ),
     )
-    ref: str | None = Field(
+    ref: OmittableStr = Field(
         default=None,
         pattern=REF_PATTERN,
         description=(
@@ -55,10 +56,10 @@ class WaitForAction(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
     type: Literal["wait_for"]
-    text: str | None = Field(
+    text: OmittableStr = Field(
         default=None, min_length=1, description="Wait until this text appears on the page."
     )
-    text_gone: str | None = Field(
+    text_gone: OmittableStr = Field(
         default=None,
         min_length=1,
         description="Wait until this text is gone from the page, e.g. a loading message.",
@@ -125,7 +126,7 @@ class UploadAction(BaseModel):
         max_length=10,
         description="Files to upload: paths relative to the workspace root, or absolute paths.",
     )
-    ref: str | None = Field(
+    ref: OmittableStr = Field(
         default=None,
         pattern=REF_PATTERN,
         description=(
