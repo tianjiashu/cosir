@@ -2,7 +2,7 @@
 
 ``ModelSettings`` 只表达「用户在 Agent 配置里明确指定的请求偏好」（采样参数、推理强度等），
 值为 ``None`` 表示交给运行时默认值。模型连接与能力（Base URL、API Key、模型名、上下文窗口、
-各项 supports_*）不属于本值对象：它们只来自受控的模型配置 service，在 Run 装配时由
+推理强度档位、是否支持图片）不属于本值对象：它们只来自受控的模型配置 service，在 Run 装配时由
 ``resolve_model`` 与偏好一起解析成 ``ResolvedModel``。因此 Agent JSON 即使写入连接字段也会按
 未知字段拒绝，API Key 不可能经 Agent 文件伪造或落盘。
 """
@@ -60,8 +60,6 @@ class ModelSettings:
     temperature: float | None = None
     top_p: float | None = None
     max_tokens: int | None = None
-    drop_params: bool | None = None
-    stream: bool | None = None
     reasoning_effort: ReasoningEffort | None = None
 
     def __post_init__(self) -> None:
@@ -69,13 +67,13 @@ class ModelSettings:
         if self.reasoning_effort is not None and self.reasoning_effort not in get_args(
             ReasoningEffort
         ):
-            raise ModelSettingsError("reasoning_effort 必须是 low/high/max")
+            raise ModelSettingsError("reasoning_effort 必须是 low/medium/high/xhigh/max")
 
     @classmethod
     def default_settings(cls) -> ModelSettings:
         """返回系统默认的偏好项。"""
 
-        return cls(stream=True, reasoning_effort="high")
+        return cls(reasoning_effort="high")
 
     def to_dict(self) -> dict[str, Any]:
         """序列化非空偏好项。"""

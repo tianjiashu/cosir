@@ -60,7 +60,6 @@ from app.core.tool.schemas.tool_names import (
     TOOL_OFFER_NEXT_STEP,
     TOOL_PRESENT_DELIVERABLES,
     TOOL_READ_FILE,
-    TOOL_READ_IMAGE,
     TOOL_SEARCH,
     TOOL_SEARCH_CONTENT,
     TOOL_SESSION_SEND,
@@ -309,7 +308,6 @@ class SystemPromptBuilder:
     _READ_ONLY_TOOLS = frozenset(
         {
             TOOL_READ_FILE,
-            TOOL_READ_IMAGE,
             TOOL_SEARCH_CONTENT,
             TOOL_FIND_FILES,
             TOOL_WEB_SEARCH,

@@ -56,7 +56,6 @@ from app.storage.store_engines import main_db_factory
 from app.storage.write_transaction import begin_immediate
 
 
-
 @dataclass(frozen=True)
 class DerivedReport:
     """一条要投给派生方的汇报或停止通知：投给谁（``deriver_id``）、什么消息、报的是哪个 Run（``settled``，
@@ -147,7 +146,10 @@ class DerivedReport:
             "this run" if run is not None else "the work still running under it",
             deriving_call_id=session.extra.deriving_call_id,
         )
-        data: dict[str, object] = {"session_id": session.id, "run_id": None if run is None else run.id}
+        data: dict[str, object] = {
+            "session_id": session.id,
+            "run_id": None if run is None else run.id,
+        }
         return cls(deriver_id=deriver_id, message=message, settled=run, log_data=data)
 
     def deliver(self) -> None:
@@ -165,7 +167,11 @@ class DerivedReport:
                         "derived_report_dropped_recalled",
                         extra={
                             "msg": "派生方已收回这个 Run，汇报放弃",
-                            "data": {"deriver_id": self.deriver_id, "kind": self.message.kind, **self.log_data},
+                            "data": {
+                                "deriver_id": self.deriver_id,
+                                "kind": self.message.kind,
+                                **self.log_data,
+                            },
                         },
                     )
                     return
@@ -193,7 +199,9 @@ class DerivedReport:
         return through is not None and run.id <= through
 
     @staticmethod
-    def _stopped_notice(subject: str, unreported: str, *, deriving_call_id: str | None) -> SessionMessage:
+    def _stopped_notice(
+        subject: str, unreported: str, *, deriving_call_id: str | None
+    ) -> SessionMessage:
         """派生 Session 被用户停止的通知；所指调用是派生它的那次调用：撤回那一回合时通知随之作废。
 
         要不要为它开新 Run 由通知种类的唤醒范围（``owed``）在接收方推进时判定：接收方是委派子会话时开 Run 收尾，

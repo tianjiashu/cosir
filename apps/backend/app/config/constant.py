@@ -146,8 +146,6 @@ class Constant:
     class Workflow:
         """ReAct loop 的共享常量。"""
 
-        # Provider 归一化后表示「正常结束、无需续写」的 finish_reason 集合。
-        NORMAL_FINISH_REASONS: frozenset[str] = frozenset({"stop", "end", "end_turn"})
         # 结构化输出阶段的模型请求总次数上限，包含首次请求与后续重试。
         STRUCTURED_OUTPUT_MAX_ATTEMPTS: int = 4
         # 已完成 Run 的结构化支线失败原因；不改变 Run 生命周期状态。
@@ -163,10 +161,6 @@ class Constant:
             "The agent stopped after reaching the maximum number of steps "
             "before producing a final answer."
         )
-        # 领域用量 metadata 缓存读明细键名（``input_token_details["cache_read"]``）。
-        INPUT_CACHE_READ_KEY: str = "cache_read"
-        # 领域用量 metadata 推理明细键名（``output_token_details["reasoning"]``）。
-        OUTPUT_REASONING_KEY: str = "reasoning"
 
     class SystemPrompt:
         """系统提示词各层预算闸门（原先散落在 ``Settings`` 与 builder 模块内的数值）。

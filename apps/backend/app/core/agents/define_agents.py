@@ -24,7 +24,6 @@ from app.core.tool.schemas.tool_names import (
     TOOL_PRESENT_DELIVERABLES,
     TOOL_PROPOSE_AGENT_CONFIGURATION,
     TOOL_READ_FILE,
-    TOOL_READ_IMAGE,
     TOOL_SEARCH,
     TOOL_SEARCH_CONTENT,
     TOOL_SESSION_LIST,
@@ -69,7 +68,6 @@ def main_agent(*, system_prompt: str = "", max_steps: int = 300) -> AgentProfile
         role="main_agent",
         allowed_tools=[
             TOOL_READ_FILE,
-            TOOL_READ_IMAGE,
             TOOL_WRITE_FILE,
             TOOL_EDIT_FILE,
             TOOL_APPLY_PATCH,
@@ -106,5 +104,5 @@ def main_agent(*, system_prompt: str = "", max_steps: int = 300) -> AgentProfile
         agent_type=AgentProfileType.MAIN,
         system_prompt=system_prompt,
         max_steps=max_steps,
-        model_settings=ModelSettings(stream=True, reasoning_effort="high"),
+        model_settings=ModelSettings(reasoning_effort="high"),
     )
