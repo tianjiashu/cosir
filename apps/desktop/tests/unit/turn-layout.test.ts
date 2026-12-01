@@ -125,13 +125,18 @@ describe("stable conversation projection", () => {
   });
   it("keeps artifacts and required decisions available independently of process folding", () => {
     const question = call("question", { toolName: "ask_user", presentation: "standalone", awaitingUser: true, status: "pending", displayData: { kind: "user-question" } });
-    const draft = call("draft", { displayData: { kind: "agent-configuration-draft" } });
+    const draft = call("draft", { toolName: "propose_configuration", presentation: "standalone", displayData: { kind: "configuration-proposal" } });
     const layout = projectTurn([question, draft, text("回复", true)], "settled", outcome("completed"));
     expect(layout.defaultProcessOpen).toBe(false);
     // 过程收起时，等你操作的调用仍在原位置常显；决定之后随过程开合。
     expect(visibleTurnBlock(layout.blocks[0], false)).toBe(true);
     expect(visibleTurnBlock({ ...layout.blocks[0], part: { ...question, awaitingUser: false } } as typeof layout.blocks[0], false)).toBe(false);
-    expect(layout.artifacts.map((item) => item.kind)).toEqual(["agent-configuration-draft"]);
+    expect(layout.artifacts.map((item) => item.kind)).toEqual(["configuration-proposal"]);
+    // 落定后提议只在产物区成卡，不在过程里再占一行；落定前产物区不显示，它仍是过程里的一行。
+    expect(layout.blocks.some((block) => block.kind === "standalone" && block.part === draft)).toBe(false);
+    const running = projectTurn([draft], "running");
+    expect(running.artifacts).toEqual([]);
+    expect(running.blocks.map((block) => block.kind)).toEqual(["standalone"]);
   });
 });
 

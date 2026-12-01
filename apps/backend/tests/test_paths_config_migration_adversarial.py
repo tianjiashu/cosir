@@ -368,9 +368,11 @@ def test_whitespace_data_dir_env_falls_back_to_platform_default(
         _reset_paths()
 
 
-def test_reset_discards_prior_override(tmp_path: Path) -> None:
+def test_reset_discards_prior_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # 目的：override 后 reset 应丢弃覆盖值，回到环境推导（避免覆盖跨用例泄漏）。
     # 潜在缺陷：override 值被固化。
+    # 公共夹具给每个用例注入了临时数据根；这里要验证的是未注入时的平台默认推导。
+    monkeypatch.delenv("CODING_AGENT_DATA_DIR", raising=False)
     paths.override(LOG_DIR=tmp_path / "temp_logs", DATA_DIR=tmp_path / "temp_data")
     assert tmp_path / "temp_logs" == paths.LOG_DIR
     try:

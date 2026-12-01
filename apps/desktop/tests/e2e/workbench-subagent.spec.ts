@@ -41,17 +41,21 @@ async function openChild(page: Page, name: string) {
 const reviewerSubscriptions = (page: Page) => openedSubscriptionCount(page, { surface: "workbench", sessionId: 501 });
 const testerSubscriptions = (page: Page) => openedSubscriptionCount(page, { surface: "workbench", sessionId: 502 });
 
-test("只读子 Agent 的配置草稿可阅读但不能打开编辑器", async ({ page, request }) => {
+test("只读阅读页里的配置提议可阅读但不能应用或进工作台", async ({ page, request }) => {
+  const display = {
+    kind: "configuration-proposal", title: "只读配置提议", secrets: [],
+    items: [{ id: "i1", type: "skill_enabled", action: "enable", scope: "system", target: "weekly-report", payload: { name: "weekly-report", enabled: true } }],
+  };
   await seedState(request, 501, completedState(3, { id: "draft-input", parts: [{ type: "text", text: "准备配置" }] }, [
-    {presentation: "activity",  type: "tool-call", toolCallId: "agent-draft", toolName: "propose_agent_configuration", args: {}, status: "completed", awaitingUser: false,
-      displayData: { kind: "agent-configuration-draft", status: "draft", agent_id: "只读 Agent 草稿", role: "审查", description: "检查配置", system_prompt: "Review." } },
-    { type: "text", text: "配置草稿已准备。" },
+    { presentation: "standalone", type: "tool-call", toolCallId: "config-proposal", toolName: "propose_configuration", args: {}, status: "completed", awaitingUser: false, displayData: display },
+    { type: "text", text: "配置提议已准备。" },
   ]));
   await page.goto("/sessions/42");
   await expect(page.locator('[data-tool-call-id="delegate-ref-500"]')).toBeVisible();
   const reader = await openChild(page, "审查代码");
-  await expect(reader.locator('[data-slot="agent-configuration-draft-card"]')).toContainText("只读 Agent 草稿");
-  await expect(reader.getByRole("button", { name: "编辑配置" })).toHaveCount(0);
+  await expect(reader.locator('[data-slot="configuration-proposal-card"]')).toContainText("只读配置提议");
+  await expect(reader.getByRole("button", { name: "应用并验证" })).toHaveCount(0);
+  await expect(reader.getByRole("button", { name: "在工作台中审阅" })).toHaveCount(0);
 });
 
 test("主 Thread 委派后可在 Workbench 打开子 Agent 并接收只读流", async ({ page }) => {
@@ -111,82 +115,4 @@ test("两个并行子 Agent 依次进入，各自订阅，返回再进重新订�
   // 同一时刻只看一个子会话：回到 501 时重新订阅一次，502 不受影响。
   await expect.poll(() => reviewerSubscriptions(page)).toBe(2);
   expect(await testerSubscriptions(page)).toBe(1);
-});
-
-test("工作台首存子 Agent 草稿：保存中 Agent ID 不可改，之后的更新以同一 ID 寻址", async ({ page, request }) => {
-  await seedState(request, 42, completedState(3, { id: "command", parts: [{ type: "text", text: "配置草稿" }] }, [
-    { presentation: "activity", type: "tool-call", toolCallId: "agent-draft", toolName: "propose_agent_configuration", args: {}, status: "completed", awaitingUser: false, displayData: { kind: "agent-configuration-draft", status: "draft", agent_id: "draft_first", role: "review", description: "audit", system_prompt: "Review." } },
-    { type: "text", text: "配置草稿已准备。" },
-  ] as never));
-  await page.route("**/tools/groups", (route) => route.fulfill({ json: { groups: [] } }));
-  const saved = (body: Record<string, unknown>) => ({ ...body, source: "custom", deletable: true, validation_status: "valid", validation_error: null });
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => (release = resolve));
-  const creates: string[] = [];
-  const updates: { path: string; agentId: string }[] = [];
-  await page.route(/\/configuration\/agents$/, async (route) => {
-    if (route.request().method() !== "POST") return route.fulfill({ json: [] });
-    const body = route.request().postDataJSON();
-    creates.push(body.agent_id);
-    await gate;
-    await route.fulfill({ json: saved(body) });
-  });
-  await page.route(/\/configuration\/agents\/[^/]+$/, async (route) => {
-    if (route.request().method() !== "PUT") return route.fallback();
-    const body = route.request().postDataJSON();
-    updates.push({ path: new URL(route.request().url()).pathname.split("/").at(-1)!, agentId: body.agent_id });
-    await route.fulfill({ json: saved(body) });
-  });
-  await page.goto("/sessions/42");
-  await page.getByRole("button", { name: "编辑配置" }).click();
-  const panel = page.getByRole("complementary", { name: "工作台" });
-  const agentId = panel.getByRole("textbox", { name: "Agent ID" });
-  await expect(agentId).toHaveValue("draft_first");
-  await panel.getByRole("button", { name: "保存配置" }).click();
-  await expect.poll(() => creates).toEqual(["draft_first"]);
-  await expect(agentId).toBeDisabled();
-  // 其余字段在保存期间照常可改，保留到回执之后。
-  await panel.getByRole("textbox", { name: "角色" }).fill("review2");
-  release();
-  await expect(panel.getByRole("button", { name: "保存配置" })).toBeEnabled();
-  await expect(agentId).toHaveValue("draft_first");
-  await panel.getByRole("button", { name: "保存配置" }).click();
-  await expect.poll(() => updates).toEqual([{ path: "draft_first", agentId: "draft_first" }]);
-});
-
-// 目的：工作台草稿首存后与配置页写同一份文件；之后的更新带首存版本，外部改过就冲突，选覆盖以最新版本为基准再存。
-test("工作台草稿首存后文件被改：更新得到冲突，选覆盖以最新版本重存", async ({ page, request }) => {
-  await seedState(request, 42, completedState(3, { id: "command", parts: [{ type: "text", text: "配置草稿" }] }, [
-    { presentation: "activity", type: "tool-call", toolCallId: "agent-draft", toolName: "propose_agent_configuration", args: {}, status: "completed", awaitingUser: false, displayData: { kind: "agent-configuration-draft", status: "draft", agent_id: "draft_first", role: "review", description: "audit", system_prompt: "Review." } },
-    { type: "text", text: "配置草稿已准备。" },
-  ] as never));
-  await page.route("**/tools/groups", (route) => route.fulfill({ json: { groups: [] } }));
-  let revision = "r0";
-  const saved = (body: Record<string, unknown>) => ({ ...body, revision, source: "custom", deletable: true, validation_status: "valid", validation_error: null });
-  const updates: unknown[] = [];
-  await page.route(/\/configuration\/agents$/, async (route) => {
-    if (route.request().method() !== "POST") return route.fulfill({ json: [] });
-    await route.fulfill({ json: saved(route.request().postDataJSON()) });
-  });
-  await page.route(/\/configuration\/agents\/[^/]+$/, async (route) => {
-    if (route.request().method() !== "PUT") return route.fallback();
-    const { base_revision: base, ...body } = route.request().postDataJSON();
-    updates.push(base);
-    if (base !== revision) {
-      return route.fulfill({ status: 409, json: { detail: { code: "configuration_revision_conflict", message: "配置文件已在别处修改，保存未生效", current_revision: revision } } });
-    }
-    revision = `r${updates.length}`;
-    await route.fulfill({ json: saved(body) });
-  });
-  await page.goto("/sessions/42");
-  await page.getByRole("button", { name: "编辑配置" }).click();
-  const panel = page.getByRole("complementary", { name: "工作台" });
-  await panel.getByRole("button", { name: "保存配置" }).click();
-  await expect(page.getByText("配置已保存", { exact: true })).toBeVisible();
-
-  revision = "r-external";
-  await panel.getByRole("textbox", { name: "角色" }).fill("review2");
-  await panel.getByRole("button", { name: "保存配置" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "用我的版本覆盖" }).click();
-  await expect.poll(() => updates).toEqual(["r0", "r-external"]);
 });

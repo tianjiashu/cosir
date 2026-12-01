@@ -290,7 +290,7 @@ secret GITHUB_TOKEN: filled by user
 | `service/configuration/secret_redaction.py` 与各领域 service 的 `agent_view()` | 约 +320 | 脱敏视图 |
 | `service/configuration/proposal/configuration_proposal_service.py` | 约 +380 | 应用、完成、放弃、取代、结局 |
 | `service/configuration/proposal/restore_points.py` | 约 +200 | 写、还原、回收、对账 |
-| `service/configuration/proposal/proposal_items.py` | 约 +260 | 每类条目的应用与验证，挂在条目类上 |
+| `service/configuration/proposal/targets/`、`payloads/`、`kinds/`（各按配置领域一个文件） | 约 +260 | 目标的读写、指纹与验证；条目内容形状；每类条目解释成目标 |
 | 期望指纹 | 约 +150 | MCP、模型、环境 service 与 `file_store` |
 | 模型「测已保存的连接」 | 约 +40 | `model_config_service.py` |
 | 内置 Skill 身份 | 约 +60 | `skills/skill_root.py`、`catalog.py` |
@@ -344,3 +344,75 @@ secret GITHUB_TOKEN: filled by user
 - **文件工具直接写工作区 `AGENTS.md` / `.agents/skills`**：这条路能绕开确认，已记在 AGENTS 待办「安全与权限 · 受保护路径」，与终端 `full_access` 可改写 `~/.cosir` 一并设计，本次不加特例。
 - **配置页显示「由哪个会话修改」**：还原点里有这个信息，但它属于配置历史功能，与本次的闭环无关。
 - **从 URL 直接导入 Skill**：Agent 可以先用终端或 `web_fetch` 下载到临时目录，再走目录导入。
+
+## 附：接线契约（实现以此为准）
+
+> 实现中的修正：延迟工具不开 strict（AGENTS「延迟工具同样占名额，不开 strict」），`propose_configuration` 改为非 strict，参数由本地校验裁决。「应用中」是前端在命令进行中的暂态，后端不持久化。
+
+### `display_data`（kind = `configuration-proposal`，工具呈现类别 `standalone`）
+
+```ts
+type ConfigurationProposalDisplay = {
+  kind: "configuration-proposal";
+  title: string;                 // 提议摘要
+  items: ProposalItem[];
+  secrets: SecretSlot[];
+};
+type ProposalItem = {
+  id: string;                    // 提议内稳定，如 "i1"
+  type: "mcp_server" | "mcp_server_enabled" | "mcp_server_delete" | "agent" | "agent_delete"
+      | "document" | "skill_import" | "skill_enabled" | "environment" | "model_connection";
+  action: "add" | "modify" | "delete" | "enable" | "disable";
+  scope: "system" | "workspace" | null;
+  target: string;                // 用户认得的名字
+  payload: Record<string, unknown>; // 编辑器初值，按 type 见下
+};
+// payload：
+// mcp_server        { config: {name, transport, command, args, env, url, headers, oauth|null, enabled}, replaces: string|null }
+// mcp_server_enabled{ name, enabled }
+// mcp_server_delete { name }
+// agent             { agent_id, role, description, system_prompt, allowed_tool_groups: string[]|null, max_steps: number|null, model_config_id: string|null }
+// agent_delete      { agent_id }
+// document          { document: "global_instructions"|"workspace_instructions"|"main_agent_prompt"|"fileignore", before: string, after: string, added: number, removed: number }
+// skill_import      { source_path, name, description, files: string[], conflict: "none"|"replace"|"override" }
+// skill_enabled     { name, enabled }
+// environment       { key, label, before: string|null, after: string }
+// model_connection  { connection_id: string|null, name, protocol: "openai"|"anthropic", base_url, models: {model_name, context_window_k, supports_image, effort_levels}[], api_key_slot: string|null }
+type SecretSlot = { id: string; label: string; hint: string | null; help_url: string | null; variable: string | null; configured: boolean };
+```
+
+### 工具 part 字段 `configurationOutcome`（没有结局时不出现）
+
+```ts
+type ConfigurationOutcome = {
+  state: "needs_login" | "applied" | "dismissed" | "superseded" | "restored";
+  items: { id: string; result: "applied" | "applied_edited" | "skipped" | "stale" | "failed";
+           verification: "verified" | "needs_login" | "failed" | null; message: string | null; edited_fields: string[] }[];
+  restorable: boolean;
+};
+```
+
+### 用户消息字段 `configurationApplied`（应用消息的展示绑定）
+
+```ts
+type ConfigurationApplied = { toolCallId: string; title: string; applied: number; failed: number; needsLogin: number };
+```
+
+### 命令（`/sessions/{sessionId}/configuration-proposals/{toolCallId}/…`，成功 200 `{}`，结局随快照推送）
+
+| 路径 | 请求体 | 说明 |
+|---|---|---|
+| `apply` | `{ items: {id, payload: object \| null}[], secrets: Record<slotId, string>, modelConfigId, reasoningEffort }` | 只含勾选的条目；`payload` 为 `null` 表示没改。没有待登录条目时同时发出应用消息 |
+| `finish` | `{ modelConfigId, reasoningEffort }` | 待登录条目授权完成或跳过之后调用 |
+| `dismiss` | 无 | |
+| `restore` | 无 | |
+
+错误：409 `PROPOSAL_UNAVAILABLE`（已有结局、回合已撤回、继承来的）；400 `CONFIGURATION_INVALID`（条目校验失败，`message` 可直接展示）。
+
+## 附：实现与设计稿的差异
+
+- 工作台不能改作用域（应用请求不带作用域）；要换作用域让 Cosir 重新提议。
+- 「已过期」是应用后的逐项结局，卡片没有应用前的「只应用其余」；已应用卡标「配置已变化」并给「让 Cosir 重新提议」。
+- 配置页按条目写入的期望指纹（配置页也防覆盖）没做：比对只在提议应用时、于目标文件锁内进行。
+- Skill 删除接口没做；导入在工作台只显示文件清单与冲突说明，不渲染 SKILL.md。
+- 工作台表单复用配置页组件，改动以「你改了：字段名」列出，没有逐字段高亮。

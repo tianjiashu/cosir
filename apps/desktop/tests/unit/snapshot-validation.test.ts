@@ -13,6 +13,7 @@ import {
   usage,
   userMessage,
 } from "./transport-fixtures";
+import { githubProposal } from "./configuration-proposal-fixtures";
 
 /** 去掉一个必填字段，模拟漂移的后端快照。 */
 function without(value: object, key: string): Record<string, unknown> {
@@ -348,5 +349,31 @@ describe("model activity boundary", () => {
     const withoutStart = { stepId: modelActivity.stepId, phase: modelActivity.phase };
     expect(() => parseTransportState(transportState({ activity: activity(1, "running", { modelActivity: withoutStart as never }) }))).toThrow();
     expect(() => parseTransportState(transportState({ messages: [assistantMessage("a", 1, [{ type: "reasoning", text: "private" } as never])] }))).toThrow();
+  });
+});
+
+describe("配置提议的快照契约", () => {
+  const proposalPart = (overrides: Record<string, unknown> = {}) => ({
+    presentation: "standalone", type: "tool-call", awaitingUser: false, toolCallId: "p1", toolName: "propose_configuration", status: "completed", args: {},
+    displayData: githubProposal(), ...overrides,
+  });
+
+  it("接受提议展示数据与结局字段", () => {
+    const configurationOutcome = { state: "applied", restorable: true, items: [{ id: "i1", result: "applied", verification: "verified", message: "已连接 · 26 个工具", edited_fields: [] }] };
+    expect(() => parseTransportState(withToolPart(proposalPart({ configurationOutcome })))).not.toThrow();
+  });
+
+  it("拒绝漂移的条目、密钥槽与结局", () => {
+    const display = githubProposal();
+    expect(() => parseTransportState(withToolPart(proposalPart({ displayData: { ...display, items: [{ ...display.items[0], type: "unknown" }] } })))).toThrow(TransportSnapshotValidationError);
+    expect(() => parseTransportState(withToolPart(proposalPart({ displayData: { ...display, secrets: [{ ...display.secrets[0], value: "leak" }] } })))).toThrow(TransportSnapshotValidationError);
+    expect(() => parseTransportState(withToolPart(proposalPart({ configurationOutcome: { state: "applying", items: [], restorable: false } })))).toThrow(TransportSnapshotValidationError);
+  });
+
+  it("应用消息的绑定只在用户自己的输入上", () => {
+    const configurationApplied = { toolCallId: "p1", title: "接入 GitHub MCP", applied: 2, failed: 0, needsLogin: 0 };
+    expect(() => parseTransportState(transportState({ messages: [{ ...userMessage("1", 1), configurationApplied }] }))).not.toThrow();
+    expect(() => parseTransportState(transportState({ messages: [{ ...agentMessage("1", 1), configurationApplied }] }))).toThrow(TransportSnapshotValidationError);
+    expect(() => parseTransportState(transportState({ messages: [{ ...userMessage("1", 1), configurationApplied: { ...configurationApplied, failed: -1 } }] }))).toThrow(TransportSnapshotValidationError);
   });
 });

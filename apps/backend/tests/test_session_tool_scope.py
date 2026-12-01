@@ -19,7 +19,7 @@ pytestmark = pytest.mark.usefixtures("backend_env")
 
 # 只能给用户能操作的对话：需要用户作答的 HITL、配置草稿、回复呈现与给用户提议会话。
 _USER_SURFACE_ONLY = {
-    "propose_agent_configuration",
+    "propose_configuration",
     "ask_user",
     "present_deliverables",
     "offer_next_step",

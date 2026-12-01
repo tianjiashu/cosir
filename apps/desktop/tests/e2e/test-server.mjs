@@ -1327,6 +1327,64 @@ const server = createServer(async (req, res) => {
     jsonResponse(res, 200, sessionResponse(sessions.get(startedId)));
     return;
   }
+  const configurationRoute = url.pathname.match(/^\/sessions\/(\d+)\/configuration-proposals\/([^/]+)\/(apply|finish|dismiss|restore)$/);
+  if (req.method === "POST" && configurationRoute) {
+    // 与后端 `ConfigurationProposalService` 的契约一致（设计稿附：接线契约）：只认这个会话里的提议；结局写在提议 part 的
+    // `configurationOutcome` 上，没有待登录条目时同一次提交发出应用消息（用户输入，带 `configurationApplied`）。
+    // 模拟规则：地址里带 `oauth` 的 MCP 服务应用后要登录；`finish` 把仍待登录的条目记为跳过。密钥只记数量，不进快照。
+    const sessionId = Number(configurationRoute[1]);
+    const toolCallId = decodeURIComponent(configurationRoute[2]);
+    const command = configurationRoute[3];
+    const body = await readJson(req);
+    telemetry.requestBodies.push({ sessionId, toolCallId, configurationCommand: command, items: body.items, secretSlots: Object.keys(body.secrets ?? {}), launch: body.modelConfigId === undefined ? undefined : { modelConfigId: body.modelConfigId, reasoningEffort: body.reasoningEffort } });
+    const state = states.get(sessionId);
+    const proposal = state?.messages.flatMap((message) => message.parts)
+      .find((part) => part.type === "tool-call" && part.toolCallId === toolCallId && part.displayData?.kind === "configuration-proposal");
+    const outcome = proposal?.configurationOutcome;
+    const allowed = { apply: !outcome, finish: outcome?.state === "needs_login", dismiss: !outcome, restore: outcome?.state === "applied" && outcome.restorable };
+    if (!proposal || !allowed[command]) {
+      jsonResponse(res, 409, { detail: { code: "PROPOSAL_UNAVAILABLE", message: "这次提议已不可用", retryable: false } });
+      return;
+    }
+    let nextOutcome;
+    if (command === "apply") {
+      const items = body.items.map(({ id, payload }) => {
+        const item = proposal.displayData.items.find((candidate) => candidate.id === id);
+        const loginNeeded = item.type === "mcp_server" && String((payload ?? item.payload).config?.url ?? "").includes("oauth");
+        return {
+          id, result: payload ? "applied_edited" : "applied", edited_fields: payload ? Object.keys(payload).filter((key) => JSON.stringify(payload[key]) !== JSON.stringify(item.payload[key])) : [],
+          verification: loginNeeded ? "needs_login" : item.type === "mcp_server" ? "verified" : null,
+          message: loginNeeded ? null : item.type === "mcp_server" ? "已连接 · 26 个工具" : null,
+        };
+      });
+      nextOutcome = { state: items.some((item) => item.verification === "needs_login") ? "needs_login" : "applied", items, restorable: true };
+    } else if (command === "finish") {
+      nextOutcome = { ...outcome, state: "applied", items: outcome.items.map((item) => item.verification === "needs_login" ? { ...item, result: "skipped", verification: null } : item) };
+    } else {
+      nextOutcome = { state: command === "dismiss" ? "dismissed" : "restored", items: outcome?.items ?? [], restorable: false };
+    }
+    const messages = state.messages.map((message) => ({
+      ...message,
+      parts: message.parts.map((part) => part === proposal ? { ...part, configurationOutcome: nextOutcome } : part),
+    }));
+    if (nextOutcome.state === "applied" && command !== "restore") {
+      const turn = nextTurn++;
+      const count = (match) => nextOutcome.items.filter(match).length;
+      messages.push({
+        id: `user-applied-${turn}`, role: "user", turn, inherited: false, clientMessageId: null, outcome: null, source: null,
+        parts: [{ type: "text", text: `<configuration_applied proposal="${proposal.displayData.title}"></configuration_applied>`, status: "completed" }],
+        configurationApplied: {
+          toolCallId, title: proposal.displayData.title,
+          applied: count((item) => item.result === "applied" || item.result === "applied_edited"),
+          failed: count((item) => item.result === "failed" || item.verification === "failed"),
+          needsLogin: count((item) => item.verification === "needs_login"),
+        },
+      });
+    }
+    commit(sessionId, { ...state, messages });
+    jsonResponse(res, 200, {});
+    return;
+  }
   const outcomeRoute = url.pathname.match(/^\/sessions\/(\d+)\/tool-calls\/([^/]+)\/(dismiss-proposal|do-here)$/);
   if (req.method === "POST" && outcomeRoute) {
     // 与后端 `SessionProposalService` 一致：只认还没开出、没有结局的提议（不要了可重复）；结局写在提议 part 上，

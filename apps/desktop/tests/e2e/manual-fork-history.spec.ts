@@ -113,8 +113,8 @@ test("继承历史共用文件、终端和错误展示，展开状态跨虚拟�
         args: { path: "src/review.py" }, displayData: { kind: "read-file-meta", path: "src/review.py", file_size: 4096, line_range: { start: 12, end: 24 } } },
       { type: "tool-call", presentation: "activity", toolCallId: "context-terminal", toolName: "execute_terminal", status: "failed", awaitingUser: false,
         error: "失败后仍保留输出", args: { intent: "执行验收命令", command: "printf review-output" }, displayData: { kind: "terminal-result", output: "review-output\nretained-output", command: "printf review-output", exit_code: 2 } },
-      { type: "tool-call", presentation: "activity", toolCallId: "context-draft", toolName: "propose_agent_configuration", status: "completed", awaitingUser: false, args: {},
-        displayData: { kind: "agent-configuration-draft", status: "draft", agent_id: "historical-helper", role: "历史角色", description: "历史说明", system_prompt: "历史指令" } },
+      { type: "tool-call", presentation: "standalone", toolCallId: "context-draft", toolName: "propose_configuration", status: "completed", awaitingUser: false, args: {},
+        displayData: { kind: "configuration-proposal", title: "历史配置提议", secrets: [], items: [{ id: "i1", type: "skill_enabled", action: "enable", scope: "system", target: "historical-helper", payload: { name: "historical-helper", enabled: true } }] } },
       { type: "tool-call", presentation: "quiet", toolCallId: "context-wait", toolName: "wait_messages", status: "completed", awaitingUser: false, args: {} },
     ] }],
   });
@@ -131,9 +131,9 @@ test("继承历史共用文件、终端和错误展示，展开状态跨虚拟�
   await expect(turn.getByText(/L12-L24/)).toBeVisible();
   await expect(turn.getByText("失败后仍保留输出", { exact: true })).toBeVisible();
   await expect(turn.locator('[data-tool-call-id="context-wait"]')).toHaveCount(0);
-  await expect(turn.getByText(/继承的配置提案/)).toBeVisible();
-  await expect(turn.getByText("未保存草稿", { exact: true })).toHaveCount(0);
-  await expect(turn.getByRole("button", { name: "编辑配置", exact: true })).toHaveCount(0);
+  // 继承来的提议不是这个会话提的：只留一行「来自来源会话」的痕迹，不能应用、不能进工作台。
+  await expect(turn.locator('[data-slot="configuration-proposal-trace"]')).toContainText("来自来源会话 · 历史配置提议");
+  await expect(turn.getByRole("button", { name: "应用并验证", exact: true })).toHaveCount(0);
   const terminal = turn.locator('[data-tool-call-id="context-terminal"]');
   await terminal.getByRole("button", { name: /执行验收命令/ }).click();
   await terminal.getByRole("button", { name: "查看输出", exact: true }).click();

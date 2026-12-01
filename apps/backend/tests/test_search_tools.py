@@ -11,6 +11,7 @@ from app.tools.tool_handler.file.find_files import FindFilesTool
 from app.tools.tool_handler.file.search.content_engine import search_content
 from app.tools.tool_handler.file.search.errors import SearchCancelled, SearchTimedOut
 from app.tools.tool_handler.file.search.gitignore_rules import GitignoreMatcher
+from app.tools.tool_handler.file.search.ignore_matcher import IgnoredPaths
 from app.tools.tool_handler.file.search.result import ContentSearchPage
 from app.tools.tool_handler.file.search.scope import SearchScope
 from app.tools.tool_handler.file.search_content import SearchContentTool
@@ -37,9 +38,9 @@ def test_search_scope_accepts_file_and_directory(tmp_path: Path) -> None:
     )
 
     assert file_scope.kind == "file"
-    assert list(file_scope.iter_files()) == [source]
+    assert list(file_scope.iter_files(IgnoredPaths())) == [source]
     assert directory_scope.kind == "directory"
-    assert list(directory_scope.iter_files()) == [source]
+    assert list(directory_scope.iter_files(IgnoredPaths())) == [source]
 
 
 def test_search_content_supports_a_single_file(tmp_path: Path) -> None:
@@ -187,7 +188,7 @@ def test_search_interrupts_while_traversing_filtered_entries(
     scope = SearchScope.from_path(tmp_path, tmp_path / "tree", session_id=search_session, deadline=5.0)
 
     with pytest.raises(SearchTimedOut if interrupt == "timeout" else SearchCancelled):
-        list(scope.iter_files("*.py" if filter_kind == "glob" else None))
+        list(scope.iter_files(IgnoredPaths(), "*.py" if filter_kind == "glob" else None))
     assert len(visited) == 1
 
 

@@ -1,5 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { expect, request as playwrightRequest, type APIRequestContext, type Page } from "@playwright/test";
 
@@ -47,7 +49,13 @@ export class WorkspaceFilesBackend {
     const server = spawn(python, [path.join(backend, "tests/fixtures/workspace_files_server.py"), String(REAL_BACKEND_PORT)], {
       cwd: backend,
       // stdin 是从不写入的管道：本进程（worker）退出时由系统关闭，夹具读到 EOF 自行退出（`app/parent_watch.py`）。
-      env: { ...process.env, CODING_AGENT_API_TOKEN: this.identity["x-cosir-capability"], CODING_AGENT_PARENT_PIPE: "stdin" },
+      // 数据根放进临时目录：不注入时后端回落到用户主目录，配置类接口（全局 AGENTS.md、.env）会写到开发者本机的 ~/.cosir。
+      env: {
+        ...process.env,
+        CODING_AGENT_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "cosir-files-e2e-data-")),
+        CODING_AGENT_API_TOKEN: this.identity["x-cosir-capability"],
+        CODING_AGENT_PARENT_PIPE: "stdin",
+      },
       stdio: "pipe",
     });
     this.server = server;

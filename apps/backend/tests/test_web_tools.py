@@ -63,7 +63,7 @@ def _client(respond) -> tuple[FirecrawlClient, list[dict[str, Any]]]:
 
     client = FirecrawlClient()
     http = SimpleNamespace(post=post)
-    client._proxy_http_client = SimpleNamespace(get=lambda timeout: http)  # type: ignore[assignment]
+    client._proxy_http_client = SimpleNamespace(get=lambda _url, timeout: http)  # type: ignore[assignment]
     return client, calls
 
 

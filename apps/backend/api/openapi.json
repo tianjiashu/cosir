@@ -4120,6 +4120,214 @@
         }
       }
     },
+    "/sessions/{session_id}/configuration-proposals/{tool_call_id}/apply": {
+      "post": {
+        "summary": "Apply Configuration Proposal",
+        "description": "应用一张配置提议卡：写入勾选（可能改过）的条目与密钥、验证，结局随快照推回；没有待登录的服务时同时发出\n「你应用了配置」的用户消息。400 ``CONFIGURATION_INVALID``（条目或密钥不成立），409 ``PROPOSAL_UNAVAILABLE``。",
+        "operationId": "apply_configuration_proposal_sessions__session_id__configuration_proposals__tool_call_id__apply_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "tool_call_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tool Call Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyConfigurationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{session_id}/configuration-proposals/{tool_call_id}/finish": {
+      "post": {
+        "summary": "Finish Configuration Proposal",
+        "description": "待登录的提议在用户登录授权（或跳过）之后收尾：按本机测试记录重算，发出应用消息；409 ``PROPOSAL_UNAVAILABLE``。",
+        "operationId": "finish_configuration_proposal_sessions__session_id__configuration_proposals__tool_call_id__finish_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "tool_call_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tool Call Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinishConfigurationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{session_id}/configuration-proposals/{tool_call_id}/dismiss": {
+      "post": {
+        "summary": "Dismiss Configuration Proposal",
+        "description": "不要这张配置提议卡；409 ``PROPOSAL_UNAVAILABLE``（已有别的结局）。",
+        "operationId": "dismiss_configuration_proposal_sessions__session_id__configuration_proposals__tool_call_id__dismiss_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "tool_call_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tool Call Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{session_id}/configuration-proposals/{tool_call_id}/restore": {
+      "post": {
+        "summary": "Restore Configuration Proposal",
+        "description": "把一张已应用的配置提议改过的配置还原；之后在别处又改过的项不动。409 ``PROPOSAL_UNAVAILABLE``。",
+        "operationId": "restore_configuration_proposal_sessions__session_id__configuration_proposals__tool_call_id__restore_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "tool_call_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tool Call Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/sessions/{session_id}/tool-calls/{tool_call_id}/decision": {
       "post": {
         "summary": "Submit Decision",
@@ -4695,6 +4903,54 @@
         "title": "AgentConfigurationUpdateRequest",
         "description": "更新是整份替换：在新建请求的字段之外必须带上编辑开始时读到的 ``revision``，对不上就 409。"
       },
+      "ApplyConfigurationRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProposalItemSelection"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "secrets": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Secrets"
+          },
+          "modelConfigId": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Modelconfigid"
+          },
+          "reasoningEffort": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoningeffort"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "modelConfigId"
+        ],
+        "title": "ApplyConfigurationRequest"
+      },
       "AssistantImagePart": {
         "properties": {
           "type": {
@@ -5036,6 +5292,40 @@
         "title": "ConversationStateAgentMessagePart",
         "description": "回合途中到达的 Agent 消息：是当前回复过程里的一段，不开新回合。\n\n在这个 Run 还没有可见内容时到达的 Agent 消息才开回合（规则只在\n``RuntimeMessageContextManager._opens_turn``），那时它是带 ``source`` 的 user 消息。两种形态\n表达的事实不同（开启回合 / 途中到达），展示上共用同一行。``id`` 是入队消息 id，与 user\n消息同一编码，消费投影据它去重。"
       },
+      "ConversationStateConfigurationApplied": {
+        "properties": {
+          "toolCallId": {
+            "type": "string",
+            "title": "Toolcallid"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "applied": {
+            "type": "integer",
+            "title": "Applied"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "needsLogin": {
+            "type": "integer",
+            "title": "Needslogin"
+          }
+        },
+        "type": "object",
+        "required": [
+          "toolCallId",
+          "title",
+          "applied",
+          "failed",
+          "needsLogin"
+        ],
+        "title": "ConversationStateConfigurationApplied",
+        "description": "应用配置提议时发出的那条用户输入：前端画成一行「你应用了配置」，点它定位到提议卡。投影自展示绑定\n``UserInputPresentation.configuration_applied``，不解析正文。"
+      },
       "ConversationStateImagePart": {
         "properties": {
           "type": {
@@ -5131,6 +5421,9 @@
           },
           "task": {
             "$ref": "#/components/schemas/ConversationStateTask"
+          },
+          "configurationApplied": {
+            "$ref": "#/components/schemas/ConversationStateConfigurationApplied"
           }
         },
         "type": "object",
@@ -5422,6 +5715,11 @@
               "done_here"
             ],
             "title": "Proposaloutcome"
+          },
+          "configurationOutcome": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Configurationoutcome"
           },
           "startedAt": {
             "anyOf": [
@@ -6167,6 +6465,39 @@
           "system_preview"
         ],
         "title": "FileInfoResponse"
+      },
+      "FinishConfigurationRequest": {
+        "properties": {
+          "modelConfigId": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Modelconfigid"
+          },
+          "reasoningEffort": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoningeffort"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "modelConfigId"
+        ],
+        "title": "FinishConfigurationRequest"
       },
       "ForkSessionRequest": {
         "properties": {
@@ -7556,6 +7887,33 @@
         "title": "ProposalHereRequest",
         "description": "「在这里做」一张提议卡：后端在提议所在的会话里发出一条「在这里做」的用户消息，发起配置同发送。\n\n消息正文由后端按提议标题写，请求只带这条消息开新 Run 时用的配置；不做乐观消息，消息随快照推送出现。"
       },
+      "ProposalItemSelection": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Id"
+          },
+          "payload": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payload"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "ProposalItemSelection"
+      },
       "RunError": {
         "properties": {
           "code": {
@@ -7918,6 +8276,7 @@
           "kind": {
             "type": "string",
             "enum": [
+              "builtin",
               "cosir",
               "shared"
             ],
@@ -8022,6 +8381,7 @@
           "kind": {
             "type": "string",
             "enum": [
+              "builtin",
               "cosir",
               "shared"
             ],
@@ -8127,6 +8487,7 @@
           "kind": {
             "type": "string",
             "enum": [
+              "builtin",
               "cosir",
               "shared"
             ],
@@ -8187,6 +8548,7 @@
           "kind": {
             "type": "string",
             "enum": [
+              "builtin",
               "cosir",
               "shared"
             ],
@@ -8340,7 +8702,8 @@
         "required": [
           "mode"
         ],
-        "title": "TerminalModeRequest"
+        "title": "TerminalModeRequest",
+        "description": "切换会话的终端权限；取值与默认值见 ``TerminalPermissionMode`` 与沙箱能力。"
       },
       "TerminalShellsResponse": {
         "properties": {

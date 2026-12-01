@@ -21,6 +21,7 @@ from app.tools.tool_handler.file.search.gitignore_rules import (
     build_gitwildmatch_spec,
     load_gitignore_rules,
 )
+from app.tools.tool_handler.file.search.ignore_matcher import IgnoredPaths
 from app.tools.tool_handler.file.search.ignore_rules import (
     IGNORE_FILE_NAME,
     CompositeIgnoreMatcher,
@@ -163,7 +164,7 @@ def test_search_scope_applies_workspace_fileignore(tmp_path: Path) -> None:
     _touch(tmp_path / "generated" / "gen.py")
     scope = SearchScope.from_path(tmp_path, tmp_path, session_id=1, deadline=monotonic() + 5)
 
-    produced = list(scope.iter_files())
+    produced = list(scope.iter_files(IgnoredPaths()))
 
     assert kept in produced
     assert tmp_path / "generated" / "gen.py" not in produced
@@ -221,7 +222,7 @@ def test_gitignore_skips_files_and_directories(tmp_path: Path) -> None:
     _touch(tmp_path / "data" / "dump.log")  # 文件级跳过
 
     produced = list(
-        SearchScope.from_path(tmp_path, tmp_path, session_id=1, deadline=monotonic() + 5).iter_files()
+        SearchScope.from_path(tmp_path, tmp_path, session_id=1, deadline=monotonic() + 5).iter_files(IgnoredPaths())
     )
 
     assert kept in produced
@@ -239,7 +240,7 @@ def test_search_scope_combines_fileignore_and_gitignore(tmp_path: Path) -> None:
     _touch(tmp_path / "data" / "dump.log")  # .gitignore
 
     produced = list(
-        SearchScope.from_path(tmp_path, tmp_path, session_id=1, deadline=monotonic() + 5).iter_files()
+        SearchScope.from_path(tmp_path, tmp_path, session_id=1, deadline=monotonic() + 5).iter_files(IgnoredPaths())
     )
 
     assert kept in produced

@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-import { seedState } from "./transport-fixtures";
+import type { TransportMessagePart } from "../../lib/assistant/contract";
+import { completedState, seedState } from "./transport-fixtures";
 import { API_ORIGIN as origin } from "./e2e-env";
 
 const session = (session_id: number, workspace_id: number) => ({
@@ -23,22 +24,33 @@ async function fixture(page: Page, request: APIRequestContext) {
   for (const [id, workspace] of [[100, 7], [101, 7], [200, 8], [999, 8], [998, 7]]) {
     await page.route(`${origin}/sessions/${id}`, route => route.fulfill({ json: session(id, workspace) }));
     // 对话 state 与 Session 长订阅由模拟后端持有：订阅需要常驻连接，路由夹具无法保持。
-    await seedState(request, id, { title: "测试对话", messages: [], activity: null });
+    await seedState(request, id, id === 100 ? proposalState() : { title: "测试对话", messages: [], activity: null });
   }
 }
 
-/** 只装配前端草稿夹具，不发起模型运行或配置写入；交互仍经过真实布局、路由和确认框。 */
+/** 会话 100 里的一次配置提议（子 Agent 条目）：工作台「配置变更」标签读它，表单就是配置页的子 Agent 表单。 */
+function proposalState() {
+  const display = {
+    kind: "configuration-proposal", title: "审阅提议", secrets: [],
+    items: [{ id: "i1", type: "agent", action: "add", scope: "workspace", target: "reviewer", payload: {
+      agent_id: "reviewer", role: "审查", description: "保留这份编辑", system_prompt: "检查代码", allowed_tool_groups: null, max_steps: null, model_config_id: null,
+    } }],
+  };
+  return completedState(1, { id: "u1", parts: [{ type: "text", text: "建一个审查子 Agent" }] }, [
+    { type: "tool-call", presentation: "standalone", toolCallId: "draft", toolName: "propose_configuration", status: "completed", awaitingUser: false, args: {}, displayData: display } as TransportMessagePart,
+    { type: "text", text: "提议在下面。", finalReply: true },
+  ]);
+}
+
+/** 只打开会话 100 那次提议的「配置变更」标签，不发起模型运行或配置写入；交互仍经过真实布局与路由。 */
 async function seedDrafts(page: Page) {
   await expect(page.getByRole("button", { name: "浏览工作区文件" })).toBeVisible();
   await page.evaluate(async () => {
     const modulePath = "/lib/workbench/workbench-store.ts";
     const { useWorkbenchStore } = await import(modulePath);
-    useWorkbenchStore.getState().openAgentConfigurationDraft(7, {
-      sessionId: 100, toolCallId: "draft",
-      draft: { agent_id: "未保存Agent", role: "审查", description: "保留这份编辑", system_prompt: "检查代码" },
-    });
+    useWorkbenchStore.getState().openConfigurationProposal(7, { sessionId: 100, toolCallId: "draft", title: "审阅提议" });
   });
-  await expect(page.getByRole("tab", { name: /未保存Agent/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /审阅提议/ })).toBeVisible();
 }
 
 /** 各工作区桶里的标签 id（空桶不列），以及右侧停靠区当前显示的面板。 */
@@ -119,29 +131,31 @@ test("收起入口保留编辑；切到其他工作区的会话不确认、不�
   await expect(page).toHaveURL(/\/sessions\/200$/);
   await expect(switchDialog(page)).toHaveCount(0);
   await expect(page.getByRole("complementary", { name: "工作台" })).toHaveCount(0);
-  await expect(page.getByRole("tab", { name: /未保存Agent/ })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /审阅提议/ })).toHaveCount(0);
 
   await sessionRow(page, 100).click();
   await expect(page).toHaveURL(/\/sessions\/100$/);
-  await expect(page.getByRole("tab", { name: /未保存Agent/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /审阅提议/ })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "描述", exact: true })).toHaveValue("新的草稿内容");
-  expect(await state(page)).toEqual({ tabs: { 7: ["agent-config-draft:100:draft"] }, panel: "workbench" });
+  expect(await state(page)).toEqual({ tabs: { 7: ["configuration-proposal:100:draft"] }, panel: "workbench" });
 });
 
-test("同工作区会话和配置页保活草稿，真正关闭仍确认", async ({ page }) => {
+test("同工作区会话和配置页保留标签；关闭不确认，编辑在提议草稿里，从卡片重新打开仍在", async ({ page }) => {
   await page.goto("/sessions/100");
   await seedDrafts(page);
+  await page.getByRole("textbox", { name: "描述", exact: true }).fill("关闭前的编辑");
   await sessionRow(page, 101).click();
   await expect(page).toHaveURL(/\/sessions\/101$/);
   await expect(switchDialog(page)).toHaveCount(0);
   await page.getByRole("button", { name: "系统配置", exact: true }).click();
   await expect(page).toHaveURL(/\/configuration\//);
-  await expect(page.getByRole("tab", { name: /未保存Agent/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /审阅提议/ })).toBeVisible();
+  await page.getByRole("button", { name: "关闭 审阅提议", exact: true }).click();
   await expect(switchDialog(page)).toHaveCount(0);
-  await page.getByRole("button", { name: "关闭 未保存Agent", exact: true }).click();
-  await expect(switchDialog(page)).toContainText("关闭配置草稿");
-  await switchDialog(page).getByRole("button", { name: "取消", exact: true }).click();
-  expect((await state(page)).tabs[7]).toHaveLength(1);
+  expect((await state(page)).tabs[7]).toBeUndefined();
+  await sessionRow(page, 100).click();
+  await page.locator('[data-slot="configuration-proposal-card"]').getByRole("button", { name: "在工作台中审阅" }).click();
+  await expect(page.getByRole("textbox", { name: "描述", exact: true })).toHaveValue("关闭前的编辑");
 });
 
 test("新会话页选择其他工作区和命令面板跳转都不确认，各工作区的工作台互不影响", async ({ page }) => {
@@ -152,7 +166,7 @@ test("新会话页选择其他工作区和命令面板跳转都不确认，各�
   await expect(page.getByRole("button", { name: "选择工作区，当前 工作区8" })).toBeVisible();
   await expect(switchDialog(page)).toHaveCount(0);
   await expect(page.getByRole("treeitem", { name: "工作区8", exact: true })).toHaveAttribute("aria-current", "true");
-  await expect(page.getByRole("tab", { name: /未保存Agent/ })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /审阅提议/ })).toHaveCount(0);
   // 文件是独立面板，不进工作台的标签桶。
   await page.getByRole("button", { name: "浏览工作区文件" }).click();
   await expect(page.getByRole("complementary", { name: "文件" })).toBeVisible();
@@ -164,9 +178,9 @@ test("新会话页选择其他工作区和命令面板跳转都不确认，各�
   await expect(page).toHaveURL(/\/sessions\/100$/);
   await expect(page.getByRole("complementary", { name: "文件" })).toBeVisible();
   await page.getByRole("button", { name: /工作台，1 个标签，点击打开/ }).click();
-  await expect(page.getByRole("tab", { name: /未保存Agent/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /审阅提议/ })).toBeVisible();
   // 停靠区是全局的一个选择：工作区 7 的工作台有标签，回到它时仍是刚才选中的文件面板，切到工作台后草稿原样还在。
-  expect(await state(page)).toEqual({ tabs: { 7: ["agent-config-draft:100:draft"] }, panel: "workbench" });
+  expect(await state(page)).toEqual({ tabs: { 7: ["configuration-proposal:100:draft"] }, panel: "workbench" });
 });
 
 test("切换工作台快捷键收起与展开当前工作区的工作台", async ({ page }) => {
@@ -178,23 +192,4 @@ test("切换工作台快捷键收起与展开当前工作区的工作台", async
   await expect(page.getByRole("complementary", { name: "工作台" })).toHaveCount(0);
   await page.keyboard.press(shortcut);
   await expect(page.getByRole("complementary", { name: "工作台" })).toBeVisible();
-});
-
-test("Agent 草稿标签直接反映草稿未保存状态", async ({ page }) => {
-  await page.goto("/sessions/100");
-  await seedDrafts(page);
-  const agent = page.getByRole("tab", { name: /未保存Agent/ });
-  await expect(agent.locator(".sr-only")).toHaveText("未保存");
-  await page.evaluate(async () => {
-    const modulePath = "/lib/workbench/workbench-store.ts";
-    const tabs = (await import(modulePath)).useWorkbenchStore.getState().byWorkspace[7].tabs;
-    tabs.find((tab: {kind: string}) => tab.kind === "agent-configuration-draft").session.store.setState({ dirty: false });
-  });
-  await expect(agent.locator(".sr-only")).toHaveCount(0);
-  await page.evaluate(async () => {
-    const modulePath = "/lib/workbench/workbench-store.ts";
-    const tabs = (await import(modulePath)).useWorkbenchStore.getState().byWorkspace[7].tabs;
-    tabs.find((tab: {kind: string}) => tab.kind === "agent-configuration-draft").session.setField("description", "新的后台编辑");
-  });
-  await expect(agent.locator(".sr-only")).toHaveText("未保存");
 });

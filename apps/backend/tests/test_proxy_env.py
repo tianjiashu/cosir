@@ -1,168 +1,124 @@
-"""代理配置 ``app.utils.proxy`` 与 web/model client 注入的单元测试。
+"""后端对外请求的代理决定（``app.utils.http_proxy``）：开关、系统代理、不走代理的例外、直连真的直连。
 
-不访问真实操作系统代理：``urllib.request.getproxies`` 与 ``resolve_httpx_proxy``
-均通过 monkeypatch 控制返回值。重点验证：
-- ``resolve_httpx_proxy`` 的开关解析与系统代理回退规则；
-- FirecrawlClient 复用同一个带代理的 httpx.Client（search / extract 共享）。
+不读真实系统代理：``urllib.request.getproxies`` / ``proxy_bypass`` 都打桩。守住的事实：
+
+- 「使用系统代理」开着才用系统代理（https 优先），关着或系统没代理即直连；
+- 本机回环与系统的不走代理例外（含 ``NO_PROXY``）直连——显式 ``proxy=`` 会绕过 httpx 自己的例外判断；
+- 直连时环境变量里的 ``HTTPS_PROXY`` 也不生效（只传 ``proxy=None`` 时 httpx 仍会用它）；
+- ``ProxyHttpClient`` 判断变了才重建，判断不变时复用；
+- MCP 远程服务的客户端走同一条判断。
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from unittest.mock import patch
+import urllib.request
 
+import httpx
 import pytest
 
 from app.config.settings import Settings
-from app.core.tool.handler.web.firecrawl_client import FirecrawlClient
-from app.utils import http_proxy as proxy_module
-from app.utils.http_proxy import resolve_httpx_proxy
+from app.tools.mcp import client as mcp_client
+from app.utils import http_proxy
+from app.utils.http_proxy import ProxyHttpClient, build_proxy_async_client, proxy_for, system_proxy
 
-
-@pytest.fixture(autouse=True)
-def _clean_proxy_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """每个用例前清理代理相关环境变量，避免本机配置干扰测试结果。"""
-
-    for key in (
-        "HTTP_PROXY",
-        "HTTPS_PROXY",
-        "ALL_PROXY",
-        "NO_PROXY",
-        "CODING_AGENT_PROXY_AUTO_DETECT",
-    ):
-        monkeypatch.delenv(key, raising=False)
+SYSTEM = {"https": "http://127.0.0.1:1082", "http": "http://127.0.0.1:1083"}
 
 
 @pytest.fixture
-def fake_system_proxy() -> Mapping[str, str]:
-    """返回一个稳定的系统代理配置，供 mock 使用。"""
-
-    return {"http": "http://127.0.0.1:7897", "https": "http://127.0.0.1:7897"}
-
-
-def test_resolves_https_proxy_when_enabled(fake_system_proxy: Mapping[str, str]) -> None:
-    """默认开启且系统存在 https 代理时，应返回该代理 URL。"""
-
-    with patch("urllib.request.getproxies", return_value=dict(fake_system_proxy)):
-        proxy = resolve_httpx_proxy()
-
-    assert proxy == "http://127.0.0.1:7897"
+def os_proxy(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    proxies = dict(SYSTEM)
+    monkeypatch.setattr(urllib.request, "getproxies", lambda: proxies)
+    monkeypatch.setattr(urllib.request, "proxy_bypass", lambda host: host.endswith(".corp"))
+    monkeypatch.setattr(Settings, "USE_SYSTEM_PROXY", True)
+    return proxies
 
 
-def test_falls_back_to_http_proxy(fake_system_proxy: Mapping[str, str]) -> None:
-    """仅有 http 代理时，应回退使用 http 代理 URL。"""
-
-    system = {"http": "http://127.0.0.1:7897"}
-    with patch("urllib.request.getproxies", return_value=system):
-        proxy = resolve_httpx_proxy()
-
-    assert proxy == "http://127.0.0.1:7897"
+def test_switch_on_uses_the_system_proxy_https_first(os_proxy: dict[str, str]) -> None:
+    assert system_proxy() == "http://127.0.0.1:1082"
+    del os_proxy["https"]
+    assert proxy_for("https://api.firecrawl.dev/v2") == "http://127.0.0.1:1083"
 
 
-def test_returns_none_without_system_proxy(
-    fake_system_proxy: Mapping[str, str],
+def test_switch_off_or_no_system_proxy_goes_direct(
+    os_proxy: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """系统无代理时（或读取失败）应返回 None，表示不走代理。"""
-
-    with patch("urllib.request.getproxies", return_value={}):
-        assert resolve_httpx_proxy() is None
-
-    with patch("urllib.request.getproxies", side_effect=RuntimeError("boom")):
-        assert resolve_httpx_proxy() is None
+    monkeypatch.setattr(Settings, "USE_SYSTEM_PROXY", False)
+    assert proxy_for("https://api.anthropic.com") is None
+    monkeypatch.setattr(Settings, "USE_SYSTEM_PROXY", True)
+    os_proxy.clear()
+    assert proxy_for("https://api.anthropic.com") is None
 
 
-def test_disabled_by_flag(monkeypatch: pytest.MonkeyPatch) -> None:
-    """``CODING_AGENT_PROXY_AUTO_DETECT=false`` 时应跳过检测返回 None，且不读取系统代理。"""
-
-    monkeypatch.setenv("CODING_AGENT_PROXY_AUTO_DETECT", "false")
-    fake = {"http": "http://127.0.0.1:7897"}
-    with patch("urllib.request.getproxies", return_value=fake) as mock_get:
-        assert resolve_httpx_proxy() is None
-
-    mock_get.assert_not_called()
-
-
-class _CaptureClient:
-    """记录构造参数并模拟最小 httpx.Client 行为，用于断言代理注入与复用。"""
-
-    instances: list[_CaptureClient] = []
-
-    def __init__(self, *args: object, **kwargs: object) -> None:
-        self.kwargs = dict(kwargs)
-        self.closed = False
-        _CaptureClient.instances.append(self)
-
-    def close(self) -> None:
-        self.closed = True
-
-    def post(self, url: str, json: object = None, headers: object = None) -> _FakeResponse:
-        return _FakeResponse()
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://localhost:11434/v1",
+        "http://127.0.0.1:8000",
+        "http://[::1]:9000",
+        "https://git.corp/x",
+    ],
+)
+def test_loopback_and_bypassed_hosts_go_direct(os_proxy: dict[str, str], url: str) -> None:
+    assert proxy_for(url) is None
 
 
-class _FakeResponse:
-    status_code = 200
-
-    def raise_for_status(self) -> None:
-        return None
-
-    def json(self) -> object:
-        return {"success": True, "data": {}}
-
-
-def test_firecrawl_reuses_proxy_aware_client(
-    monkeypatch: pytest.MonkeyPatch,
+def test_direct_really_ignores_proxy_environment_variables(
+    os_proxy: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """search / extract 应复用同一个带代理的 httpx.Client，且 proxy 由配置注入。"""
+    monkeypatch.setattr(Settings, "USE_SYSTEM_PROXY", False)
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:9")
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9")
+    client = build_proxy_async_client("https://api.anthropic.com")
+    transport = client._transport_for_url(httpx.URL("https://api.anthropic.com/v1"))
+    assert transport is client._transport, "直连时不能挂上环境变量里的代理"
 
-    _CaptureClient.instances.clear()
-    monkeypatch.setattr(proxy_module.httpx, "Client", _CaptureClient)
-    monkeypatch.setattr(
-        proxy_module, "resolve_httpx_proxy", lambda: "http://127.0.0.1:7890"
+
+def test_proxy_http_client_rebuilds_only_when_the_decision_changes(
+    os_proxy: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    holder = ProxyHttpClient()
+    first = holder.get("https://api.firecrawl.dev", timeout=5)
+    assert holder.get("https://api.firecrawl.dev", timeout=5) is first
+    monkeypatch.setattr(Settings, "USE_SYSTEM_PROXY", False)
+    second = holder.get("https://api.firecrawl.dev", timeout=5)
+    assert second is not first and first.is_closed
+    holder.close()
+
+
+def test_mcp_remote_clients_follow_the_same_decision(
+    os_proxy: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[str] = []
+    real = http_proxy.build_proxy_async_client
+
+    def spy(url: str, **kwargs: object) -> httpx.AsyncClient:
+        seen.append(url)
+        return real(url, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(mcp_client, "build_proxy_async_client", spy)
+    client = mcp_client._http_client_for("https://mcp.deepwiki.com/mcp")(headers={"X": "1"})
+    assert seen == ["https://mcp.deepwiki.com/mcp"]
+    assert client.timeout.read == 300.0
+
+
+def test_the_settings_switch_takes_effect_without_a_restart(os_proxy: dict[str, str]) -> None:
+    from app.service.configuration.environment.configuration import EnvironmentChange
+    from app.service.configuration.environment.configuration_service import (
+        EnvironmentConfigurationService,
     )
 
-    monkeypatch.setattr(Settings, "FIRECRAWL_API_KEY", "dummy")
-    client = FirecrawlClient()
-    client._post("search", {"query": "q"})
-    client._post("scrape", {"url": "https://example.com"})
-
-    assert len(_CaptureClient.instances) == 1, "应复用同一 client 而非每次新建"
-    assert _CaptureClient.instances[0].kwargs.get("proxy") == "http://127.0.0.1:7890"
-
-
-def test_firecrawl_client_proxy_none_when_disabled(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """自动检测关闭时，注入的 proxy 应为 None（等价不设置代理）。"""
-
-    _CaptureClient.instances.clear()
-    monkeypatch.setattr(proxy_module.httpx, "Client", _CaptureClient)
-    monkeypatch.setattr(proxy_module, "resolve_httpx_proxy", lambda: None)
-
-    monkeypatch.setattr(Settings, "FIRECRAWL_API_KEY", "dummy")
-    client = FirecrawlClient()
-    client._post("search", {"query": "q"})
-
-    assert _CaptureClient.instances[0].kwargs.get("proxy") is None
-
-
-def test_proxy_client_rebuilds_when_proxy_changes(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """系统代理变化时，ProxyHttpClient 应关闭旧 client 并重建新 client（进程不重启即实时生效）。"""
-
-    from app.utils.http_proxy import ProxyHttpClient
-
-    _CaptureClient.instances.clear()
-    monkeypatch.setattr(proxy_module.httpx, "Client", _CaptureClient)
-    states = iter(["http://127.0.0.1:7897", None, "http://127.0.0.1:7890"])
-    monkeypatch.setattr(proxy_module, "resolve_httpx_proxy", lambda: next(states))
-
-    holder = ProxyHttpClient()
-    holder.get(timeout=10)
-    holder.get(timeout=10)  # 代理变为 None -> 重建
-    holder.get(timeout=10)  # 代理变为 7890 -> 重建
-
-    assert len(_CaptureClient.instances) == 3, "代理每次变化都应重建 client"
-    assert _CaptureClient.instances[0].closed is True, "旧 client 应被关闭"
-    assert _CaptureClient.instances[1].closed is True
-    assert _CaptureClient.instances[2].closed is False
+    service = EnvironmentConfigurationService()
+    field = next(item for item in service.read() if item["name"] == "USE_SYSTEM_PROXY")
+    assert (field["group_id"], field["component"], field["default"]) == (
+        "network",
+        "checkbox",
+        True,
+    )
+    service.update(
+        {"USE_SYSTEM_PROXY": EnvironmentChange("replace", False)}, reload_after_write=True
+    )
+    assert Settings.USE_SYSTEM_PROXY is False and proxy_for("https://api.anthropic.com") is None
+    service.update(
+        {"USE_SYSTEM_PROXY": EnvironmentChange("replace", True)}, reload_after_write=True
+    )
+    assert proxy_for("https://api.anthropic.com") == "http://127.0.0.1:1082"

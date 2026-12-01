@@ -252,6 +252,26 @@ def reopen_background_registry() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
+def isolate_system_cosir_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """把系统数据根整体指到用例临时目录（``tmp_path / "data"``，系统 ``.cosir`` 即 ``tmp_path / "data" / ".cosir"``）。
+
+    为什么需要：``isolated_storage`` 只换了主库与日志，系统 ``.cosir`` 仍是开发者本机的；没有逐个打补丁的
+    服务（系统 ``.env``、全局 AGENTS.md、会话临时目录、配置还原点）会直接写进本机 ``~/.cosir``。
+
+    为什么经环境变量而不只是 ``paths.override``：保存环境配置会 ``Settings.load``，它经 ``paths.reset`` 按
+    进程环境重算全部路径，只靠覆盖的话写完 ``.env`` 之后的读写就回到本机目录了。
+    """
+
+    monkeypatch.setenv("CODING_AGENT_DATA_DIR", str(tmp_path / "data"))
+    paths.reset()
+    try:
+        yield
+    finally:
+        monkeypatch.undo()
+        paths.reset()
+
+
+@pytest.fixture(autouse=True)
 def isolate_scope_config_dirs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """把系统作用域的配置文件目录隔离到用例临时目录。
 
@@ -298,6 +318,8 @@ def isolate_scope_config_dirs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     # 用户主目录的 ``.agents/skills``、不随数据根走，主目录指到 ``tmp_path / "home"``。
     monkeypatch.setattr(skill_root, "system_cosir_skills_dir", lambda: system_cosir_root / "skills")
     monkeypatch.setattr(shared_skills, "user_home_dir", lambda: tmp_path / "home")
+    # 随应用发布的内置 Skill 不进普通用例的 Skill 列表；测内置 Skill 的用例自己把它指回真实目录。
+    monkeypatch.setattr(skill_root, "BUILTIN_SKILLS_DIR", tmp_path / "builtin-skills")
     monkeypatch.setattr(mcp_machine_state, "system_cosir_dir", lambda: system_cosir_root)
     monkeypatch.setattr(
         mcp_machine_state,
