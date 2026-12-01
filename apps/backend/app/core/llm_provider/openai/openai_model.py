@@ -21,7 +21,7 @@ from app.core.llm_provider.base.model_response import ModelResponse, StopKind
 from app.core.llm_provider.base.model_stream_frame import ModelStreamFrame
 from app.core.llm_provider.base.model_usage import ModelUsage
 from app.core.llm_provider.canonical_message import ReplayOrigin, attach_replay_state
-from app.core.llm_provider.openai_messages import assistant_message, request_messages
+from app.core.llm_provider.openai.openai_messages import assistant_message, request_messages
 from app.core.tool.schemas.request_tools import RequestTools
 from app.models.enums.error_kind import ErrorKind
 from app.models.enums.reasoning_effort import REASONING_EFFORTS

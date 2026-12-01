@@ -8,6 +8,14 @@ assistant 行除标准字段外还可能带一份回放状态 ``replay_state = {
 
 按连接而不是按协议认来源：同一协议下也可能是不同厂商（Anthropic 协议接兼容地址、OpenAI 协议接各家），
 别家的推理原文或签名块不发给下一家，换来源的行只发公共的正文与调用。键名只在这里出现。
+
+由此带来一条调用方必须守住的前提：**换连接之前，上下文里一定已经隔着一条 user 角色的消息。** 换来源的行
+带不上推理状态，而有的厂商在一轮工具调用进行中（最后一条 user 消息之后）要求 assistant 行必须带回自己的
+推理（DeepSeek 思考模式缺 ``reasoning_content`` 即 400）；隔一条 user 消息后不再要求。cosir 靠调度保证这一点：
+Run 的发起配置冻结、运行中不换模型；新 Run 只有在消费一条带发起配置的输入（用户输入或 Agent 消息，进模型时
+都是 user 角色）时才换配置，没有输入的续跑继承当前 Run（``dispatch_policy.Action.decide``，回归测试
+``test_dispatch_policy`` 的 ``test_a_run_changes_model_only_behind_the_input_it_consumes``）。将来引入运行中换
+模型或不带输入就换配置的 Run，要先解决这条前提，而不是在这里补发别家的状态。
 """
 
 from __future__ import annotations

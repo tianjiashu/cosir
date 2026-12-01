@@ -13,12 +13,12 @@ from openai.types.chat import (
 
 from app.config.logging.logger import log
 from app.core.agents.resolved_model import ResolvedModel
-from app.core.llm_provider.anthropic_model import AnthropicChatModel
+from app.core.llm_provider.anthropic.anthropic_model import AnthropicChatModel
 from app.core.llm_provider.base.chat_model import ChatModel
 from app.core.llm_provider.base.invalid_model_response import InvalidModelResponse
 from app.core.llm_provider.canonical_message import replace_replay_payload, replay_state
 from app.core.llm_provider.model_failure import exception_chain
-from app.core.llm_provider.openai_model import OpenAIChatModel
+from app.core.llm_provider.openai.openai_model import OpenAIChatModel
 from app.models.enums.error_kind import ErrorKind
 from app.models.enums.model_protocol import ModelProtocol
 

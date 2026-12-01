@@ -26,7 +26,7 @@ from openai.types.chat import ChatCompletionMessageParam
 from app.config.constant import Constant
 from app.config.logging.logger import log
 from app.core.agents.resolved_model import ResolvedModel
-from app.core.llm_provider.anthropic_messages import (
+from app.core.llm_provider.anthropic.anthropic_messages import (
     AnthropicRequest,
     assistant_message,
     tool_input,
