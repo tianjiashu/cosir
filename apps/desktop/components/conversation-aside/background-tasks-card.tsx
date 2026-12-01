@@ -1,6 +1,4 @@
-import { SquareIcon } from "lucide-react";
-
-import { BoardRow } from "@/components/background-tasks/board-row";
+import { BoardRow, StopGlyph } from "@/components/background-tasks/board-row";
 import { TooltipIconButton } from "@/components/ui/tooltip-icon-button";
 import { commandPending, stopTarget, useCommandRequests } from "@/lib/assistant/command-request-store";
 import { cancelSession, cancelToolCall } from "@/lib/assistant/session-commands";
@@ -61,7 +59,7 @@ export function BackgroundTasksActions({ sessionId }: { sessionId: number }) {
 
   return (
     <TooltipIconButton tooltip={busy ? "正在停止" : "全部停止"} className="size-6 shrink-0" disabled={busy} onClick={() => void stopAll()}>
-      <SquareIcon aria-hidden="true" />
+      <StopGlyph />
     </TooltipIconButton>
   );
 }

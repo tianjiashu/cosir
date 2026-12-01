@@ -25,7 +25,7 @@ import { confirmBackendRestart } from "@/components/backend/backend-restart";
 import { canRestartBackendRuntime } from "@/lib/backend/runtime-config";
 import { AppSidebar, type SidebarSection } from "@/components/layout/sidebar/app-sidebar";
 import { SidebarControls } from "@/components/layout/sidebar/sidebar-controls";
-import { PageHeader, type Crumb } from "@/components/layout/page-header";
+import { PageHeader, PageHeaderAction, type Crumb } from "@/components/layout/page-header";
 import { useWorkspaceActions } from "@/components/layout/use-workspace-actions";
 import { useWorkspaceCatalog, type WorkspaceCatalog } from "@/components/layout/use-workspace-catalog";
 import { IsolatedRegion } from "@/components/render-isolation/isolated-region";
@@ -34,7 +34,6 @@ import { SessionPage } from "@/components/session/session-page";
 import { StatusDot } from "@/components/ui/status-dot";
 import { StatusLine } from "@/components/ui/status-line";
 import { PanelResizeHandle } from "@/components/ui/panel-resize-handle";
-import { TooltipIconButton } from "@/components/ui/tooltip-icon-button";
 import { Workbench } from "@/components/workbench/workbench";
 import { BrowserPanel } from "@/components/browser/browser-panel";
 import { FilesPanel } from "@/components/workspace-files/workspace-files-panel";
@@ -333,66 +332,59 @@ export function AppLayout() {
             actions={(
               <>
                 {conversationSessionId !== null && (
-                  <TooltipIconButton
+                  <PageHeaderAction
+                    icon={TerminalIcon}
                     tooltip={withShortcut(
                       [terminalPanelOpen ? "收起终端" : "打开终端", terminalBadge.count > 0 && `${terminalBadge.count} 个会话`, terminalBadge.hint].filter(Boolean).join(" · "),
                       "toggleTerminal",
                     )}
                     aria-label={`终端，${terminalBadge.count} 个运行中会话${terminalBadge.hint ? `，${terminalBadge.hint}` : ""}，${terminalPanelOpen ? "点击收起" : "点击打开"}`}
                     aria-pressed={terminalPanelOpen}
-                    className={cn("relative size-7", terminalPanelOpen && "bg-muted text-foreground")}
                     onClick={toggleTerminal}
                   >
-                    <TerminalIcon />
                     {terminalBadge.tone !== null && <StatusDot tone={terminalBadge.tone} />}
-                  </TooltipIconButton>
+                  </PageHeaderAction>
                 )}
                 {conversationSessionId !== null && desktopHost !== null && (
-                  <TooltipIconButton
+                  <PageHeaderAction
+                    icon={GlobeIcon}
                     tooltip={[dock.panel === "browser" ? "收起浏览器" : "打开浏览器", dock.browserBadge.count > 0 && `${dock.browserBadge.count} 个标签页`, dock.browserBadge.hint].filter(Boolean).join(" · ")}
                     aria-label={`浏览器，${dock.browserBadge.count} 个标签页${dock.browserBadge.hint ? `，${dock.browserBadge.hint}` : ""}，${dock.panel === "browser" ? "点击收起" : "点击打开"}`}
                     aria-pressed={dock.panel === "browser"}
-                    className={cn("relative size-7", dock.panel === "browser" && "bg-muted text-foreground")}
                     onClick={() => dock.toggle("browser")}
                   >
-                    <GlobeIcon />
                     {dock.browserBadge.tone !== null && <StatusLine tone={dock.browserBadge.tone === "browsing" ? "breathing" : "static"} />}
-                  </TooltipIconButton>
+                  </PageHeaderAction>
                 )}
                 {dock.available.files && (
-                  <TooltipIconButton
+                  <PageHeaderAction
+                    icon={FolderIcon}
                     tooltip="浏览工作区文件"
                     aria-label="浏览工作区文件"
                     aria-pressed={dock.panel === "files"}
-                    className={cn("size-7", dock.panel === "files" && "bg-muted text-foreground")}
                     onClick={() => dock.toggle("files")}
-                  >
-                    <FolderIcon />
-                  </TooltipIconButton>
+                  />
                 )}
                 {conversationSessionId !== null && rail.hasContent && (
-                  <TooltipIconButton
+                  <PageHeaderAction
+                    icon={LayoutListIcon}
                     ref={rail.buttonRef}
                     tooltip={withShortcut([rail.visible ? "收起会话侧栏" : "打开会话侧栏", rail.runningCount > 0 && `${rail.runningCount} 个后台任务运行中`].filter(Boolean).join(" · "), "toggleConversationAside")}
                     aria-label={`会话侧栏，${rail.runningCount} 个后台任务运行中`}
                     aria-pressed={rail.visible}
-                    className={cn("relative size-7", rail.visible && "bg-muted text-foreground")}
                     onClick={rail.toggle}
                   >
-                    <LayoutListIcon />
                     {rail.runningCount > 0 && <StatusDot tone="activity" />}
-                  </TooltipIconButton>
+                  </PageHeaderAction>
                 )}
                 {dock.available.workbench && (
-                  <TooltipIconButton
+                  <PageHeaderAction
+                    icon={PanelRightIcon}
                     tooltip={withShortcut(`${dock.panel === "workbench" ? "收起工作台" : "打开工作台"} · ${dock.workbenchTabs.length} 个标签`, "toggleWorkbench")}
                     aria-label={`工作台，${dock.workbenchTabs.length} 个标签，${dock.panel === "workbench" ? "点击收起" : "点击打开"}`}
                     aria-pressed={dock.panel === "workbench"}
-                    className={cn("size-7", dock.panel === "workbench" && "bg-muted text-foreground")}
                     onClick={() => dock.toggle("workbench")}
-                  >
-                    <PanelRightIcon />
-                  </TooltipIconButton>
+                  />
                 )}
               </>
             )}

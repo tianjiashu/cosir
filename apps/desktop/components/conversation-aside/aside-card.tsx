@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { CONVERSATION_ASIDE_CARDS } from "./aside-card-registry";
 
 /**
- * 侧栏里一张卡片的外壳：标题行（折叠开关 + 摘要 + 卡片级操作）、拖拽手柄与正文，所有卡片共用。
+ * 侧栏里一张卡片的外壳（平铺、不带边框，对齐 Claude Code 右栏的分段；拖动时才浮起）：标题行（折叠开关 + 摘要 + 卡片级操作）、拖拽手柄与正文，所有卡片共用。
  *
  * 只有手柄能拖（整张卡可拖会让点标题折叠时误拖）；手柄与折叠箭头平时隐藏，悬停标题行或键盘聚焦时出现，
  * 键盘排序由 dnd-kit 提供（空格拿起、方向键移动、空格放下）。折叠状态是全局偏好，见 `useConversationAsideStore`。
@@ -30,11 +30,11 @@ export function AsideCard({ id, sessionId }: { id: AsideCardId; sessionId: numbe
       style={{ transform: CSS.Transform.toString(transform), transition }}
       aria-label={title}
       data-aside-card={id}
-      className={cn("bg-card rounded-xl border p-3 text-sm shadow-xs", isDragging && "relative z-10 shadow-panel")}
+      className={cn("rounded-xl px-2 py-1.5 text-sm", isDragging && "bg-background relative z-10 shadow-panel")}
     >
       <Collapsible open={!collapsed} onOpenChange={(open) => setCollapsed(id, !open)}>
         <div className="group/disclosure flex items-center gap-1">
-          <CollapsibleTrigger className="flex min-w-0 flex-1 items-center gap-1.5 font-medium outline-none focus-visible:underline">
+          <CollapsibleTrigger className="text-muted-foreground hover:text-foreground flex min-w-0 flex-1 items-center gap-1.5 font-medium outline-none focus-visible:underline">
             {title}
             <DisclosureChevron open={!collapsed} reveal />
           </CollapsibleTrigger>

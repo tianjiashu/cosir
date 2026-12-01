@@ -33,8 +33,8 @@ export function BoardRow({ row, onOpen, opens, expanded = false, extra, rowRef, 
   return (
     <li ref={rowRef} className="flex flex-col" data-background-task={row.toolCallId ?? row.key} data-kind={row.kind}
       data-session-id={row.sessionId} data-status={row.status}>
-      <div className="group/disclosure hover:bg-muted/60 flex h-8 items-center gap-2 rounded-md px-1">
-        <Icon className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+      <div className="group/disclosure hover:bg-muted/60 flex h-[31px] items-center gap-2 rounded-md px-1">
+        <Icon className="text-muted-foreground size-[17px] shrink-0" aria-hidden="true" />
         {onOpen ? (
           <button type="button" className="flex min-w-0 flex-1 items-center gap-1 text-left outline-none" title={row.label}
             aria-expanded={opens === "expand" ? expanded : undefined} onClick={onOpen}>
@@ -70,6 +70,11 @@ function BoardRowState({ row }: { row: BoardRowModel }) {
   return <XCircleIcon className="text-muted-foreground size-3.5 shrink-0" aria-label="已停止" />;
 }
 
+/** 停止按钮的实心方块（对齐 Claude Code 的后台任务）：行上的停止与卡片的「全部停止」共用。 */
+export function StopGlyph() {
+  return <SquareIcon className="text-foreground fill-current" aria-hidden="true" />;
+}
+
 /** 后台命令按调用停（回执照常交给 Agent、不开新 Run）。 */
 function CommandStopButton({ sessionId, toolCallId }: { sessionId: number; toolCallId: string }) {
   const request = useCommandRequest(sessionId, stopTarget(toolCallId));
@@ -80,7 +85,7 @@ function CommandStopButton({ sessionId, toolCallId }: { sessionId: number; toolC
   };
   return (
     <TooltipIconButton tooltip={busy ? "正在停止" : request?.error ? "重试停止" : "停止"} className="size-6" disabled={busy} onClick={() => void stop()}>
-      <SquareIcon aria-hidden="true" />
+      <StopGlyph />
     </TooltipIconButton>
   );
 }
@@ -96,7 +101,7 @@ export function SessionStopButton({ sessionId }: { sessionId: number }) {
   };
   return (
     <TooltipIconButton tooltip={busy ? "正在停止子 Agent" : request?.error ? "重试停止子 Agent" : "停止子 Agent"} className="size-6" disabled={busy} onClick={() => void stop()}>
-      <SquareIcon aria-hidden="true" />
+      <StopGlyph />
     </TooltipIconButton>
   );
 }

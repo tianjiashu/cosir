@@ -1,7 +1,8 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, forwardRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon, type LucideIcon } from "lucide-react";
 
+import { TooltipIconButton, type TooltipIconButtonProps } from "@/components/ui/tooltip-icon-button";
 import { cn } from "@/lib/utils";
 
 export type Crumb = { label: string; to?: string };
@@ -57,3 +58,20 @@ export function PageHeader({
     </header>
   );
 }
+
+/**
+ * 页头右侧的一个入口按钮（终端、浏览器、文件、会话侧栏、工作台）。按钮与图标尺寸只在这里定，入口之间不各写一份；
+ * 状态点、状态线等角标作为 `children` 传入（按钮自带 `relative`）。按下态由 `aria-pressed` 同时驱动样式。
+ */
+export const PageHeaderAction = forwardRef<HTMLButtonElement, Omit<TooltipIconButtonProps, "children"> & {
+  icon: LucideIcon;
+  children?: ReactNode;
+}>(({ icon: Icon, children, className, ...rest }, ref) => (
+  <TooltipIconButton ref={ref} {...rest}
+    className={cn("relative size-8", rest["aria-pressed"] && "bg-muted text-foreground", className)}>
+    <Icon className="size-[18px]" aria-hidden="true" />
+    {children}
+  </TooltipIconButton>
+));
+
+PageHeaderAction.displayName = "PageHeaderAction";

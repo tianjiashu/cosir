@@ -115,7 +115,7 @@ export function Workbench({
                       value={tab.id}
                       className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch text-left focus-visible:outline-2 focus-visible:outline-ring"
                     />} >
-                      <TabIcon className="size-3.5 shrink-0" aria-hidden="true" />
+                      <TabIcon className="size-[18px] shrink-0" aria-hidden="true" />
                       <TabLabel tab={tab} />
                     </TooltipTrigger>
                     <TooltipContent side="top"><TabLabel tab={tab} expanded /></TooltipContent>
