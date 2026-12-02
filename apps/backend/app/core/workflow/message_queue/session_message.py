@@ -23,7 +23,6 @@ from app.core.workflow.message_queue.message_bodies import (
     SessionMessageKind,
     ToolImageBody,
     UserInputBody,
-    escape_tag,
     notices_to_context,
 )
 
@@ -52,7 +51,6 @@ __all__ = [
     "SessionMessageKind",
     "ToolImageBody",
     "UserInputBody",
-    "escape_tag",
     "notices_to_context",
 ]
 

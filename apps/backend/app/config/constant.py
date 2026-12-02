@@ -337,6 +337,9 @@ class Constant:
         WORKDIR_SAFE_RE: re.Pattern[str] = re.compile(r"^[A-Za-z0-9/\\:_\-.~ +=@,]+$")
         # 工具结果进入模型通道的 content 字符上限（超出由 ``ToolOutputBudget`` 截断）。
         MAX_OUTPUT_CHARS: int = 20_000
+        # 超出 ``MAX_OUTPUT_CHARS`` 时落盘的全文，每个文件至多这么多字节（``FullOutputFile``）：后台命令挂一小时
+        # 可能产出 GB 级输出；最后的输出模型从结果尾部与运行中读取拿得到，文件保留开头这一段。
+        FULL_OUTPUT_MAX_BYTES: int = 64 * 1024 * 1024
         # 列表型结果（search_content 输出行、find_files 文件）单次最多返回几条：约等于 ``MAX_OUTPUT_CHARS``
         # 能容下的行数，也是卡片列表的条数上限；更多结果靠 ``offset`` 翻页，不靠前端截断。
         LIST_RESULT_LIMIT_MAX: int = 200

@@ -7,7 +7,7 @@
 from app.core.tool.results.tool_cancelled import tool_cancelled
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.schemas import ToolObservation
-from app.core.workflow.node_helper.tool_observation_projection import (
+from app.core.workflow.nodes.tool_observation_projection import (
     to_tool_model_message as _to_message,
 )
 

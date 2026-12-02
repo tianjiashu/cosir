@@ -15,7 +15,7 @@ from app.core.tool.placeholder_settlement import INTERRUPTED_HINT, cancel_placeh
 from app.core.tool.schemas import RunInBackground, ToolObservation
 from app.core.workflow.execution_state.tool_batch import ToolBatch
 from app.core.workflow.message_queue.session_message import BackgroundResultBody
-from app.core.workflow.node_helper import tool_observation_projection as projection_module
+from app.core.workflow.nodes import tool_observation_projection as projection_module
 from app.models.message_context.message_metadata.tool_message_metadata import (
     BackgroundWork,
     ToolMessageMetadata,

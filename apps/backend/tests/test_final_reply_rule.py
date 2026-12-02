@@ -105,7 +105,7 @@ def test_live_projection_and_cold_rebuild_mark_the_same_answer() -> None:
         id=7, workspace_id=1, title="验收", current_run_id=1, created_at=NOW, updated_at=NOW
     )
     run = RunRecord(
-        id=1, session_id=7, status="completed", end_reason="end", created_at=NOW, updated_at=NOW
+        id=1, session_id=7, status="completed", end_reason="end", created_at=NOW, updated_at=NOW, ended_at=NOW
     )
     cold = rebuild_snapshot(session, [run], _rows(), {}, reply_tools=REPLY)
     validate_snapshot(cold)

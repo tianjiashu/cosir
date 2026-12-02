@@ -23,7 +23,7 @@ import type { ModelSettingsForm } from "@/lib/agent-editor/model-settings-form";
 import { REASONING_EFFORT_VALUES, reasoningEffortOptions } from "@/lib/model/reasoning-effort";
 
 /** 子 Agent 仍不可授予交互终端会话、配置生成、向用户提问和回复呈现的能力（都要在用户能操作的界面里才用得了）。 */
-const NON_ASSIGNABLE_TOOL_GROUPS = new Set(["交互终端工具", "配置生成工具", "提问工具", "回复呈现工具"]);
+const NON_ASSIGNABLE_TOOL_GROUPS = new Set(["交互终端工具", "配置工具", "提问工具", "回复呈现工具"]);
 
 const NO_AGENT_MODEL = "__agent_model_default__";
 

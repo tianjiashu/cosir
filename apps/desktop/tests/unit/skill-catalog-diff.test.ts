@@ -6,7 +6,7 @@ import { skillEntry as entry, skillGroup as group } from "./skill-catalog-fixtur
 
 describe("skill catalog diff", () => {
   it("counts rescanned skills per scope, so a same-name workspace skill is its own entry", () => {
-    const view = (groups: SkillGroup[]) => ({ agent_skills: 0, agent_tokens: 0, groups });
+    const view = (groups: SkillGroup[]) => ({ agent_skills: 0, agent_tokens: 0, builtin_skills: 0, groups });
     const before = view([group([entry("review"), entry("gone")])]);
     const after = view([
       group([entry("review")], { scope: "workspace", location: ".agents/skills" }),
@@ -18,7 +18,7 @@ describe("skill catalog diff", () => {
   });
 
   it("counts same-name skills in the two roots of one scope separately", () => {
-    const view = (groups: SkillGroup[]) => ({ agent_skills: 0, agent_tokens: 0, groups });
+    const view = (groups: SkillGroup[]) => ({ agent_skills: 0, agent_tokens: 0, builtin_skills: 0, groups });
     const before = view([group([entry("review")])]);
     const after = view([group([entry("review")], { kind: "cosir", location: "~/.cosir/skills" }), group([entry("review")])]);
 

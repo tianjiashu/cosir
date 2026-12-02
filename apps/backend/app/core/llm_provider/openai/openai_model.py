@@ -6,6 +6,7 @@ import json
 from collections.abc import AsyncGenerator, Sequence
 from typing import Any, Self
 
+import httpx
 import openai
 from openai import AsyncOpenAI
 from openai.lib.streaming.chat import ChatCompletionStreamState
@@ -21,6 +22,7 @@ from app.core.llm_provider.base.model_response import ModelResponse, StopKind
 from app.core.llm_provider.base.model_stream_frame import ModelStreamFrame
 from app.core.llm_provider.base.model_usage import ModelUsage
 from app.core.llm_provider.canonical_message import ReplayOrigin, attach_replay_state
+from app.core.llm_provider.openai import openai_warm_up
 from app.core.llm_provider.openai.openai_messages import assistant_message, request_messages
 from app.core.tool.schemas.request_tools import RequestTools
 from app.models.enums.error_kind import ErrorKind
@@ -103,6 +105,16 @@ class OpenAIChatModel(ChatModel):
             },
             ReplayOrigin(protocol=settings.protocol, connection_id=settings.connection_id),
         )
+
+    @classmethod
+    def for_warm_up(cls) -> Self:
+        client = AsyncOpenAI(
+            api_key="warm-up",
+            base_url="http://warm-up.invalid/v1",
+            max_retries=0,
+            http_client=httpx.AsyncClient(transport=httpx.MockTransport(openai_warm_up.respond)),
+        )
+        return cls(client, {"model": "warm-up"}, ReplayOrigin(protocol="openai", connection_id=""))
 
     async def stream(
         self, messages: Sequence[ChatCompletionMessageParam], *, tools: RequestTools

@@ -67,7 +67,7 @@ def _call_id() -> str:
 
 def prompt(worker: FakeWorker, cwd: str = "/w") -> None:
     """shell 集成报告「已回到提示符」：这是 Agent 填入的前提。"""
-    worker.shell("shell_prompt", cwd=cwd)
+    worker.prompt(cwd=cwd)
 
 
 # ---------------------------------------------------------------- 生命周期与归属
@@ -223,8 +223,11 @@ def test_read_pattern_rejects_tail_and_invalid_regex() -> None:
 
     with pytest.raises(ValidationError, match="tail"):
         TerminalReadArgs.model_validate({"terminal_id": "s", "pattern": "x", "tail": 5})
-    with pytest.raises(ValidationError, match="invalid pattern"):
+    with pytest.raises(ValidationError, match="invalid regex"):
         TerminalReadArgs.model_validate({"terminal_id": "s", "pattern": "("})
+    # RE2 不回溯，所以不支持环视：模型拿到 RE2 给的原因，改写后重试。
+    with pytest.raises(ValidationError, match=r"invalid regex \(RE2 syntax\): invalid perl operator"):
+        TerminalReadArgs.model_validate({"terminal_id": "s", "pattern": "(?<=a)b"})
 
 
 def test_user_typed_lines_are_reported_once(monkeypatch, tmp_path: Path) -> None:
@@ -348,7 +351,7 @@ def test_command_returned_only_counts_commands_that_really_ended(
     if ending == "session_exit":
         workers[0].exit(0)
     else:
-        workers[0].shell("shell_prompt", cwd=str(tmp_path))
+        workers[0].prompt(cwd=str(tmp_path))
     thread.join(1)
     expected = "session_ended" if ending == "session_exit" else "command_returned"
     assert box["result"].wait_result["end_reason"] == expected
@@ -422,9 +425,48 @@ def test_user_typing_on_the_prompt_blocks_prefill_until_the_next_prompt(
     service.require(terminal_session_id, 1).user_input(b"ec")
     with pytest.raises(TerminalPrefillRejectedError, match="the user is typing at this prompt"):
         prefill(service, terminal_session_id, "echo hi")
+    service.require(terminal_session_id, 1).user_input(b"ho\r")  # 用户回车，命令结束回到提示符
     prompt(workers[0])
     prefill(service, terminal_session_id, "echo hi")
     assert workers[0].writes[-1] == {"type": "prefill", "text": "echo hi"}
+
+
+@pytest.mark.parametrize(
+    ("typed", "alternate", "line_taken"),
+    [
+        (b"ls", False, True),  # 敲了没回车：行编辑器会把它读进新提示符那一行
+        (b"\x1b[A", False, True),  # 方向键：会调出历史，行也不空
+        (b"y\r", False, False),  # 回答了命令的提问：程序读走了
+        (b"ls\x03", False, False),  # Ctrl-C：tty 丢弃输入
+        (b"ls\x15", False, False),  # Ctrl-U：删掉整行
+        (b"ls\x7f\x7f", False, False),  # 退格删光
+        (b"q", True, False),  # 全屏程序自己消费的按键
+    ],
+    ids=["typed", "arrow", "answered", "ctrl-c", "ctrl-u", "erased", "fullscreen"],
+)
+def test_keys_typed_while_a_command_runs_decide_whether_the_next_prompt_is_empty(
+    monkeypatch, tmp_path: Path, typed: bytes, alternate: bool, line_taken: bool
+) -> None:
+    """提示符标记只说明 shell 回到输入阶段：命令运行时敲的、没回车的字还在 tty 里，会被行编辑器读进新的一行，
+    这时 Agent 再填就会拼在用户的字后面（修复前真实复现为 ``lsecho hi``）。"""
+    service, workers = make_service(monkeypatch, worker_type=ReadyWorker)
+    terminal_session_id = start(service, tmp_path)
+    runtime = service.require(terminal_session_id, 1)
+    prompt(workers[0])
+    runtime.user_input(b"make\r")
+    workers[0].shell("command_started", command="make")
+    if alternate:
+        workers[0].screen(["~"], alternate=True)
+    runtime.user_input(typed)
+    if alternate:
+        workers[0].screen(["$ make"], cursor=(1, 0))
+    workers[0].shell("command_returned", result={"success": True, "code": 0})
+    prompt(workers[0])
+
+    assert runtime.accepts_prefill is (not line_taken)
+    if line_taken:
+        with pytest.raises(TerminalPrefillRejectedError, match="the user is typing at this prompt"):
+            prefill(service, terminal_session_id, "echo hi")
 
 
 def test_prefill_rejected_while_a_command_runs_or_without_integration(
@@ -637,6 +679,7 @@ def test_prefill_pending_is_projected_until_the_user_takes_over(monkeypatch, tmp
     time.sleep(0.05)
     assert len(changes) == settled
 
+    runtime.user_input(b"\r")
     prompt(workers[0])
     assert runtime.accepts_prefill is True
     prefill(service, terminal_session_id, "ls")
@@ -658,6 +701,56 @@ def test_wait_for_prompt_settles_on_prompt_or_when_it_cannot_come(monkeypatch, t
     no_integration, _ = make_service(monkeypatch)
     plain = no_integration.require(start(no_integration, tmp_path), 1)
     assert plain.wait_for_prompt(2.0, lambda: False) == "settled"
+
+
+def test_prefill_waits_for_the_line_editor_to_open_bracketed_paste(monkeypatch, tmp_path: Path) -> None:
+    """填入只以粘贴送达：提示符标记到了、粘贴模式还没开（zsh 的标记早于 ZLE 就绪）时不准入，新开终端
+    就等到它开；宽限期内一直不开（如 macOS 自带的 bash 3.2），不白等满总时限，准入给出原因。"""
+    monkeypatch.setattr(Constant.Terminal, "PREFILL_PASTE_GRACE_SECONDS", 0.2)
+    service, workers = make_service(monkeypatch, worker_type=ReadyWorker)
+    runtime = service.require(start(service, tmp_path), 1)
+    workers[0].shell("shell_prompt", cwd="/w")
+    assert runtime.accepts_prefill is False
+    with pytest.raises(TerminalPrefillRejectedError, match="bracketed paste off"):
+        prefill(service, runtime.terminal_session_id, "ls")
+    assert workers[0].writes == []
+
+    # 行编辑器随后开启粘贴模式：等待就此结束，填入照常。
+    threading.Timer(0.05, lambda: workers[0].prompt(cwd="/w")).start()
+    started = time.monotonic()
+    assert runtime.wait_for_prompt(5.0, lambda: False) == "settled"
+    assert time.monotonic() - started < 0.2
+    assert runtime.accepts_prefill is True
+
+    paste_less = service.require(start(service, tmp_path), 1)
+    workers[1].shell("shell_prompt", cwd="/w")
+    started = time.monotonic()
+    assert paste_less.wait_for_prompt(5.0, lambda: False) == "settled"
+    assert 0.2 <= time.monotonic() - started < 1.0
+    assert paste_less.accepts_prefill is False
+
+
+def test_prefill_the_worker_could_not_write_is_withdrawn(monkeypatch, tmp_path: Path) -> None:
+    """准入后、worker 写入前用户按了回车（shell 收下那一行、关了粘贴模式）：worker 拒绝写入，
+    「Agent 填过」随之撤掉并重投影，界面不残留「待回车」；用户已接手的行不受影响。"""
+    changes: list[int] = []
+    service, workers = make_service(monkeypatch, worker_type=ReadyWorker, on_changed=changes.append)
+    runtime = service.require(start(service, tmp_path), 1)
+    prompt(workers[0])
+    prefill(service, runtime.terminal_session_id, "npm login")
+    wait_until(lambda: session_entries(service)[0]["prefillPending"] is True)
+
+    baseline = len(changes)
+    workers[0].emit({"type": "error", "code": "prefill_rejected", "message": "bracketed paste is off"})
+    assert runtime.prefill_pending is False
+    wait_until(lambda: len(changes) > baseline)
+    assert session_entries(service)[0]["prefillPending"] is False
+    assert runtime.accepts_prefill is True
+
+    prefill(service, runtime.terminal_session_id, "ls")
+    runtime.user_input(b"x")
+    workers[0].emit({"type": "error", "code": "prefill_rejected", "message": "bracketed paste is off"})
+    assert runtime._observation.prompt_input == "user"
 
 
 def test_start_rejects_a_workspace_directory_that_is_gone(monkeypatch, tmp_path: Path) -> None:

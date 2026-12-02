@@ -177,13 +177,6 @@ describe("Transport snapshot validation", () => {
     expect(() => parseTransportState(withToolPart({ ...part, child_session_id: 501 }))).toThrow("已知字段");
   });
 
-  it("接受后端 execute_terminal 流式输出的去重序号 terminalOutputSeq", () => {
-    const part = {presentation: "activity",  type: "tool-call", awaitingUser: false, toolCallId: "exec-1", toolName: "execute_terminal", status: "running", args: {}, terminalOutputSeq: 3 };
-    const snapshot = withToolPart(part);
-    expect(parseTransportState(snapshot)).toBe(snapshot);
-    expect(() => parseTransportState(withToolPart({ ...part, terminalOutputSeq: -1 }))).toThrow("terminalOutputSeq");
-  });
-
   // 目的：交付记录是卡片的唯一来源，漂移的形状要在入口被拦下；潜在缺陷：多余或错类型字段一路传到胶囊里才崩。
   it("工具 part 的 deliverables 逐项按类型校验字段", () => {
     const part = { presentation: "quiet", type: "tool-call", awaitingUser: false, toolCallId: "p1", toolName: "present_deliverables", status: "completed", args: {} };

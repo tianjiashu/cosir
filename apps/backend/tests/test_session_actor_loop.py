@@ -829,8 +829,9 @@ async def test_stopping_a_run_suspended_on_a_question_expires_it_and_tells_the_m
     assert harness.expired == [(_SESSION_ID, "已停止")]
     [(session_id, notice)] = notices
     assert session_id == _SESSION_ID and notice.kind == "notice"
-    assert "tool_call_id=call-ask" in notice.body.content
-    assert "stopped you instead of answering" in notice.body.content
+    assert notice.body.tool_call_ids == ["call-ask"]
+    # 停止原因由下一次驱动的「用户停了你」交代，这里不重复；调用 id 只在 metadata。
+    assert notice.body.content.startswith("Your question was not answered; do not wait for it")
     # 通知不开新 Run：恢复或下一条消息到来时才并入。
     assert notice.wakes(None) is False
 

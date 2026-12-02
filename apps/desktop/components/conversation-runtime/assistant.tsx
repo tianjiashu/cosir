@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 
 import { useDeliverablesStore } from "@/lib/deliverables/deliverables-store";
+import { useProposalMirrorStore } from "@/lib/configuration-proposal/proposal-session-mirror";
 import { AssistantRuntime } from "@/components/conversation-runtime/assistant-runtime";
 import { ThreadSkeleton } from "@/components/conversation-runtime/thread-skeleton";
 import { TransportStatus } from "@/components/conversation-runtime/transport-status";
@@ -59,6 +60,7 @@ export const Assistant = ({
       useTerminalWorkbenchStore.getState().syncSessions(sessionId, state.terminal.sessions);
       useBackgroundTasksStore.getState().sync(sessionId, { ...state.background, toolCalls });
       useDeliverablesStore.getState().sync(sessionId, state.deliverables);
+      useProposalMirrorStore.getState().sync(sessionId, state, toolCalls);
     },
   });
 

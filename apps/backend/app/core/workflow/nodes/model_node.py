@@ -14,19 +14,17 @@ from app.config.logging.logger import log
 from app.core.context.context_entry import ContextEntry
 from app.core.llm_provider.base.invalid_model_response import InvalidModelResponse
 from app.core.llm_provider.base.model_response import ModelResponse
+from app.core.llm_provider.base.model_stream_frame import ModelStreamFrame
+from app.core.tool.schemas.request_tools import RequestTools
+from app.core.workflow.execution_state.execution_scope import _message_context, _runtime_context
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.react_route import ReactRoute
 from app.core.workflow.execution_state.tool_batch import ToolBatch
 from app.core.workflow.message_queue.session_message import NoticeBody
-from app.core.workflow.node_helper.common import (
-    RunStopped,
-    _message_context,
-    _runtime_context,
-    route_state,
-)
-from app.core.workflow.node_helper.model_stream_state_machine import (
+from app.core.workflow.nodes.model_stream_state_machine import (
     ModelStreamStateMachine,
 )
+from app.core.workflow.nodes.node_outcome import RunStopped, route_state
 from app.core.workflow.notices.finish_reminder import finish_reminder
 from app.core.workflow.run_failure import WorkflowRunFailure
 from app.models.enums.error_kind import ErrorKind
@@ -73,11 +71,8 @@ async def _model_node(state: ReactExecutionState) -> dict[str, object]:
     step_id = f"step-{step_count}"
 
     # 用户输入与运行期通知已由 prepare_input 节点写入；load_message() 出口已归一化 assistant
-    # 消息。load_message 含附件读取，必须离开事件循环。
-    messages: list[ChatCompletionMessageParam] = await asyncio.to_thread(
-        _message_context().load_message
-    )
-    tools = rc.request_tools(_message_context())
+    # 消息。load_message 含附件读取，工具集要读上下文与延迟工具目录：都离开事件循环。
+    messages, tools = await asyncio.to_thread(_request_inputs)
 
     log.info(
         "model_node_started",
@@ -90,7 +85,8 @@ async def _model_node(state: ReactExecutionState) -> dict[str, object]:
             },
         },
     )
-    # 请求阶段与输出事件由同一状态机管理；工具批次仅承担后续执行交接。
+    # 请求阶段与输出事件由同一状态机管理；工具批次仅承担后续执行交接。状态机的每次调用都会交出事件
+    # （投影要读写库），所以和落库一样只在线程里调用；同一步里的调用依次 await，顺序不变。
     batch = ToolBatch()
     parts = ModelStreamStateMachine(session_id=session_id, run_id=run_id, step_id=step_id)
 
@@ -108,24 +104,14 @@ async def _model_node(state: ReactExecutionState) -> dict[str, object]:
                 # 加载上下文期间到达的取消：不开模型请求，走下方同一个取消落定分支。
                 if rc.is_cancelled():
                     raise RunStopped()
-                parts.start()
+                await asyncio.to_thread(parts.start)
                 async with aclosing(model.stream(messages, tools=tools)) as frames:
                     async for frame in frames:
                         if rc.is_cancelled():
                             raise RunStopped()
                         response = frame.response
-                        entry = _message_context().save_model_response(
-                            response, include_in_context=False
-                        )
-                        # 工具预览用落库后的调用身份（id 已冻结）；参数只在流结束后解析一次。
-                        parts.receive(
-                            source_sequence=entry.sequence,
-                            turn=entry.turn,
-                            text=frame.text_delta,
-                            reasoning=frame.reasoning,
-                            tool_delta=frame.tool_delta,
-                            tool_calls=_calls(entry),
-                        )
+                        # 逐帧落库是阻塞写（别的线程持写锁时 SQLite 会原地等），投影要读快照：都放进线程。
+                        entry = await asyncio.to_thread(_record_frame, parts, frame)
                     # 最后一帧之后仍可能收到取消信号，进入完成判定前再检查一次。
                     if rc.is_cancelled():
                         raise RunStopped()
@@ -144,139 +130,204 @@ async def _model_node(state: ReactExecutionState) -> dict[str, object]:
                         },
                     },
                 )
-                # 取消时工具 part 的收敛由状态机按「本请求已投影的调用」完成，不再查询生命周期记录。
-                parts.cancel()
-                service_depends.get_run_ledger().transition(
-                    run_id,
-                    RunTransition.CANCEL,
-                    end_reason=rc.cancel_end_reason(),
-                    usage_stats=rc.usage_stats,
-                )
+                await asyncio.to_thread(_settle_cancel, parts, run_id)
                 raise
             finally:
-                parts.finish()
-            calls = _calls(entry)
-            rc.usage_stats.add(response.usage)
-
-            failure = _UNUSABLE_STOPS.get(response.stop or "")
-            if failure is not None:
-                # 这条响应不进上下文（留库供展示）：拒绝的内容不该回传给模型，装不下的上下文再请求也是
-                # 同样的结果。预览过的调用由外层失败边界收敛。
-                _message_context().abandon_model_response()
-                log.warning(
-                    "model_node_response_unusable",
-                    extra={
-                        "msg": f"模型没有给出可用的响应，step_id={step_id}",
-                        "data": {
-                            "step_id": step_id,
-                            "run_id": run_id,
-                            "stop": response.stop,
-                            "stop_reason": response.stop_reason,
-                            "stop_detail": response.stop_detail,
-                        },
-                    },
-                )
-                raise WorkflowRunFailure(
-                    failure.value,
-                    f"model stopped with {response.stop_reason}",
-                    vendor_message=response.stop_detail,
-                )
-
-            if not calls and response.stop is None:
-                parts.cancel()
-                _message_context().abandon_model_response()
-                rc.mailbox.notify(
-                    NoticeBody(
-                        content="Please continue the unfinished task.",
-                        notice_kind="model_continuation",
-                    )
-                )
-                return route_state(step_count, ReactRoute.PREPARE_INPUT)
-
-            log.info(
-                "model_node_completed",
-                extra={
-                    "msg": f"模型产出完成，step_id={step_id}",
-                    "data": {
-                        "step_id": step_id,
-                        "output_text_length": len(content_to_text(entry.message.get("content"))),
-                        "stop": response.stop,
-                        "stop_reason": response.stop_reason,
-                        "usage": None if response.usage is None else response.usage.model_dump(),
-                    },
-                },
+                await asyncio.to_thread(parts.finish)
+            continuation = await asyncio.to_thread(
+                _commit_response, parts, response, entry, step_id, step_count
             )
-
-            _message_context().save_model_response(response, include_in_context=True)
+            if continuation is not None:
+                return continuation
         except RunStopped:
             raise
         except Exception:
-            parts.cancel()
+            await asyncio.to_thread(parts.cancel)
             raise
 
-        if calls:
-            # 有任意调用都进 tools 节点；工具名与参数是否合法由执行边界决定，失败由 observe 结算；
-            # 工具结果是否回流 model 也由 observe 决定。
-            batch.calls = calls
-            return {**route_state(step_count, ReactRoute.TOOLS), "batch": batch}
+        return await asyncio.to_thread(_route_committed, state, batch, entry, response, step_count)
+    finally:
+        await asyncio.to_thread(parts.exit)
 
-        # 委派子会话停下时名下还有派生会话没了结：先提醒一次，再走一步（见 ``finish_reminder``）。这条回复已纳入
-        # 上下文、照常展示，最终回复改取之后那条；步数到顶时不提醒，免得把完成拖成「步数用完」的失败。
-        if step_count < state.step_limit:
-            reminder = finish_reminder(rc, _message_context())
-            if reminder is not None:
-                rc.mailbox.notify(reminder)
-                log.info(
-                    "model_node_finish_reminded",
-                    extra={
-                        "msg": "停下时名下还有派生会话没了结，提醒后再走一步",
-                        "data": {"step_id": step_id, "run_id": run_id, "open_items": reminder.open_items},
-                    },
-                )
-                return route_state(step_count, ReactRoute.PREPARE_INPUT)
 
-        # 无工具调用且拿到了结束原因：正文可以为空；结构化处理作为已完成 Run 的支线。
-        #
-        # 「这次响应是最终回复」只能在这里、整段流收完之后判定，没法在正文出来之前知道。实测
-        # （2026-11-14，deepseek-flash 与 deepseek-v4-pro 各 12 次流式请求，纯文字 / 给了工具但只答文字 /
-        # 只调工具 / 先说话再调工具四种情形）分块顺序无一例外是：
-        #
-        #     空的首块（只声明角色）→ 推理 → 正文 → 工具调用 → 结束信号
-        #
-        # finish_reason 每次都只出现一次、在最后一块，那一块不带正文或工具增量（与用量同块）。「先说话再
-        # 调工具」时正文块排在工具调用块前面，所以看到正文时无从知道后面是结束还是工具调用。只测了
-        # DeepSeek；这是 OpenAI 流式协议的通行顺序，其他兼容厂商未实测。
-        #
-        # 由此定下的取舍：模型的最终正文拦不住——它已经流给用户了。所以 Run 带着未答的提问完成时
-        # （提问挂着时被后台结果唤醒、模型说完话就结束），不为「回到挂起」另做一套判定：正文照常显示，
-        # 提问的去留由落定点按结局决定（见 ``SessionActor._expire_decisions``）。
-        # 最终回复可能不止这一条：同一回合里紧挨着的、只调用了回复本身那类工具的回复也算（规则见
-        # ``core/context/final_reply``）；``final_output`` 与事件里的序号都取这一组。
-        reply_sequences, final_answer = _message_context().final_reply(get_tool_registry().reply_tool_names())
-        structured = rc.agent.structured_output is not None
-        log.info(
-            "model_node_final_response",
+def _request_inputs() -> tuple[list[ChatCompletionMessageParam], RequestTools]:
+    """这次请求的消息与工具集；同步 IO，由节点放进线程。"""
+    context = _message_context()
+    return context.load_message(), _runtime_context().request_tools(context)
+
+
+def _record_frame(parts: ModelStreamStateMachine, frame: ModelStreamFrame) -> ContextEntry:
+    """一帧：替换持久化响应，再交给状态机投影；返回落库后的那一行。"""
+    entry = _message_context().save_model_response(frame.response, include_in_context=False)
+    # 工具预览用落库后的调用身份（id 已冻结）；参数只在流结束后解析一次。
+    parts.receive(
+        source_sequence=entry.sequence,
+        turn=entry.turn,
+        text=frame.text_delta,
+        reasoning=frame.reasoning,
+        tool_delta=frame.tool_delta,
+        tool_calls=_calls(entry),
+    )
+    return entry
+
+
+def _settle_cancel(parts: ModelStreamStateMachine, run_id: int) -> None:
+    """取消落定：收敛预览过的调用，再把 Run 迁移为 cancelled。"""
+    rc = _runtime_context()
+    # 取消时工具 part 的收敛由状态机按「本请求已投影的调用」完成，不再查询生命周期记录。
+    parts.cancel()
+    service_depends.get_run_ledger().transition(
+        run_id,
+        RunTransition.CANCEL,
+        end_reason=rc.cancel_end_reason(),
+        usage_stats=rc.usage_stats,
+    )
+
+
+def _commit_response(
+    parts: ModelStreamStateMachine,
+    response: ModelResponse,
+    entry: ContextEntry,
+    step_id: str,
+    step_count: int,
+) -> dict[str, object] | None:
+    """流结束后的提交：不可用的响应让 Run 失败，缺结束原因时丢弃并续写（返回续写的路由），否则纳入上下文、
+    返回 ``None``。仍在「响应提交前」边界之内：这里的失败由节点外层收敛预览过的调用。"""
+    rc = _runtime_context()
+    run_id = rc.run.id
+    rc.usage_stats.add(response.usage)
+
+    failure = _UNUSABLE_STOPS.get(response.stop or "")
+    if failure is not None:
+        # 这条响应不进上下文（留库供展示）：拒绝的内容不该回传给模型，装不下的上下文再请求也是
+        # 同样的结果。预览过的调用由外层失败边界收敛。
+        _message_context().abandon_model_response()
+        log.warning(
+            "model_node_response_unusable",
             extra={
-                "msg": f"模型给出最终回复，即将落库，step_id={step_id}",
+                "msg": f"模型没有给出可用的响应，step_id={step_id}",
                 "data": {
                     "step_id": step_id,
-                    "output_text_length": len(final_answer),
+                    "run_id": run_id,
                     "stop": response.stop,
-                    "structured_output_pending": structured,
+                    "stop_reason": response.stop_reason,
+                    "stop_detail": response.stop_detail,
                 },
             },
         )
-        completed = service_depends.get_run_ledger().transition(
-            run_id,
-            RunTransition.COMPLETE,
-            usage_stats=rc.usage_stats,
-            final_output=final_answer,
-            response_sequences=reply_sequences,
-            end_reason=response.stop,
+        raise WorkflowRunFailure(
+            failure.value,
+            f"model stopped with {response.stop_reason}",
+            vendor_message=response.stop_detail,
         )
-        return route_state(
-            step_count,
-            ReactRoute.STRUCTURED_OUTPUT if structured and completed else ReactRoute.END,
+
+    if not _calls(entry) and response.stop is None:
+        parts.cancel()
+        _message_context().abandon_model_response()
+        rc.mailbox.notify(
+            NoticeBody(
+                content="Please continue the unfinished task.",
+                notice_kind="model_continuation",
+            )
         )
-    finally:
-        parts.exit()
+        return route_state(step_count, ReactRoute.PREPARE_INPUT)
+
+    log.info(
+        "model_node_completed",
+        extra={
+            "msg": f"模型产出完成，step_id={step_id}",
+            "data": {
+                "step_id": step_id,
+                "output_text_length": len(content_to_text(entry.message.get("content"))),
+                "stop": response.stop,
+                "stop_reason": response.stop_reason,
+                "usage": None if response.usage is None else response.usage.model_dump(),
+            },
+        },
+    )
+    _message_context().save_model_response(response, include_in_context=True)
+    return None
+
+
+def _route_committed(
+    state: ReactExecutionState,
+    batch: ToolBatch,
+    entry: ContextEntry,
+    response: ModelResponse,
+    step_count: int,
+) -> dict[str, object]:
+    """响应已纳入上下文之后：有调用交给 tools，否则（必要时先提醒一次）落定 Run。"""
+    rc = _runtime_context()
+    run_id = rc.run.id
+    step_id = f"step-{step_count}"
+    calls = _calls(entry)
+    if calls:
+        # 有任意调用都进 tools 节点；工具名与参数是否合法由执行边界决定，失败由 observe 结算；
+        # 工具结果是否回流 model 也由 observe 决定。
+        batch.calls = calls
+        return {**route_state(step_count, ReactRoute.TOOLS), "batch": batch}
+
+    # 委派子会话停下时名下还有派生会话没了结：先提醒一次，再走一步（见 ``finish_reminder``）。这条回复已纳入
+    # 上下文、照常展示，最终回复改取之后那条；步数到顶时不提醒，免得把完成拖成「步数用完」的失败。
+    if step_count < state.step_limit:
+        reminder = finish_reminder(rc, _message_context())
+        if reminder is not None:
+            rc.mailbox.notify(reminder)
+            log.info(
+                "model_node_finish_reminded",
+                extra={
+                    "msg": "停下时名下还有派生会话没了结，提醒后再走一步",
+                    "data": {
+                        "step_id": step_id,
+                        "run_id": run_id,
+                        "open_items": reminder.open_items,
+                    },
+                },
+            )
+            return route_state(step_count, ReactRoute.PREPARE_INPUT)
+
+    # 无工具调用且拿到了结束原因：正文可以为空；结构化处理作为已完成 Run 的支线。
+    #
+    # 「这次响应是最终回复」只能在这里、整段流收完之后判定，没法在正文出来之前知道。实测
+    # （2026-11-14，deepseek-flash 与 deepseek-v4-pro 各 12 次流式请求，纯文字 / 给了工具但只答文字 /
+    # 只调工具 / 先说话再调工具四种情形）分块顺序无一例外是：
+    #
+    #     空的首块（只声明角色）→ 推理 → 正文 → 工具调用 → 结束信号
+    #
+    # finish_reason 每次都只出现一次、在最后一块，那一块不带正文或工具增量（与用量同块）。「先说话再
+    # 调工具」时正文块排在工具调用块前面，所以看到正文时无从知道后面是结束还是工具调用。只测了
+    # DeepSeek；这是 OpenAI 流式协议的通行顺序，其他兼容厂商未实测。
+    #
+    # 由此定下的取舍：模型的最终正文拦不住——它已经流给用户了。所以 Run 带着未答的提问完成时
+    # （提问挂着时被后台结果唤醒、模型说完话就结束），不为「回到挂起」另做一套判定：正文照常显示，
+    # 提问的去留由落定点按结局决定（见 ``SessionActor._expire_decisions``）。
+    # 最终回复可能不止这一条：同一回合里紧挨着的、只调用了回复本身那类工具的回复也算（规则见
+    # ``core/context/final_reply``）；``final_output`` 与事件里的序号都取这一组。
+    reply_sequences, final_answer = _message_context().final_reply(
+        get_tool_registry().reply_tool_names()
+    )
+    structured = rc.agent.structured_output is not None
+    log.info(
+        "model_node_final_response",
+        extra={
+            "msg": f"模型给出最终回复，即将落库，step_id={step_id}",
+            "data": {
+                "step_id": step_id,
+                "output_text_length": len(final_answer),
+                "stop": response.stop,
+                "structured_output_pending": structured,
+            },
+        },
+    )
+    completed = service_depends.get_run_ledger().transition(
+        run_id,
+        RunTransition.COMPLETE,
+        usage_stats=rc.usage_stats,
+        final_output=final_answer,
+        response_sequences=reply_sequences,
+        end_reason=response.stop,
+    )
+    return route_state(
+        step_count,
+        ReactRoute.STRUCTURED_OUTPUT if structured and completed else ReactRoute.END,
+    )

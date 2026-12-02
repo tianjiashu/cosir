@@ -43,7 +43,7 @@ export function TerminalOutputReader({ sessionId, toolCallId, output, omittedLin
         </div>
         {truncated && <p className="text-muted-foreground text-xs">较早内容已移出显示缓冲；下载可获取卡片保留的全部原始输出（含控制字符）。</p>}
         <div className="bg-surface min-h-0 flex-1 rounded-lg p-2" data-terminal-reader="true">
-          <OmittedOutputNotice omittedLines={omittedLines} logPath={logPath} links={{ workspaceRoot: links.getWorkspaceRoot(), open: links.onOpenLink }} />
+          <OmittedOutputNotice omittedLines={omittedLines} logPath={logPath} links={{ open: links.onOpenLink }} />
           <TerminalViewport ref={viewport} output={output} links={links} initialLine={position} onTruncatedChange={setTruncated}
             onPositionChange={(line, bottom) => {
               if (!open) return;

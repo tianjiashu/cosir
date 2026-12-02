@@ -21,7 +21,7 @@ from app.core.tool.schemas import (
 )
 from app.core.tool.schemas.request_tools import RequestTools
 from app.core.tool.tool_registry import ToolRegistry
-from app.core.workflow.node_helper import model_stream_state_machine as stream
+from app.core.workflow.nodes import model_stream_state_machine as stream
 from app.tools.tool_models.call_intent import INTENT_FIELD, intent_field
 
 _INTENT_TOOLS = {TOOL_EXECUTE_TERMINAL, TOOL_BROWSER_EVALUATE}

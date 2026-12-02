@@ -553,18 +553,16 @@ describe("history window", () => {
 
 describe("历史页与增量按 revision 排定先后", () => {
   // 后端：后台命令的输出已到 "A"（帧 1 之前），帧 2 追加 "B"。页取自同一工作副本，读取时已发布到几号就含到几号。
-  const old = (output: string, seq: number) => assistantMessage("old", 1, [toolCallPart("cmd", "execute_terminal", {
+  const old = (output: string) => assistantMessage("old", 1, [toolCallPart("cmd", "execute_terminal", {
     status: "pending",
     background: { label: "command", startedAt: "2026-10-27T00:00:00.000Z", endedAt: null },
     displayData: { kind: "terminal-result", output },
-    terminalOutputSeq: seq,
   })]);
   const appendB: TransportFrameEnvelope = { sessionId: 1, kind: "mutation", revision: 2, mutations: [
     { kind: "append-text", path: ["messages", 0, "parts", 0, "displayData", "output"], value: "B" },
-    { kind: "set", path: ["messages", 0, "parts", 0, "terminalOutputSeq"], value: 2 },
   ] };
-  const pageWithB = { messageOffset: 0, messages: [old("AB", 2)], revision: 2 };
-  const pageWithoutB = { messageOffset: 0, messages: [old("A", 1)], revision: 1 };
+  const pageWithB = { messageOffset: 0, messages: [old("AB")], revision: 2 };
+  const pageWithoutB = { messageOffset: 0, messages: [old("A")], revision: 1 };
   const output = (store: TransportFrameStore) =>
     (store.getSnapshot().state.messages[0].parts[0] as unknown as { displayData: { output: string } }).displayData.output;
   const opened = () => new TransportFrameStore(

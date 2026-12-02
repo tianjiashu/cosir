@@ -80,6 +80,8 @@ class MCPConnectionPool:
         self._thread: threading.Thread | None = None
         self._closed = False
         self._connections: dict[tuple[str, str, str], _Connection] = {}
+        # 配置变了、还有在途调用的旧连接：已让出池中位置，最后一个调用结束时关闭（关池时一并关）。
+        self._retiring: set[_Connection] = set()
         self._open_locks: dict[tuple[str, str, str], asyncio.Lock] = {}
         self._reaper: asyncio.Task[None] | None = None
 
@@ -118,7 +120,7 @@ class MCPConnectionPool:
                 timeout=_CLOSE_TIMEOUT_SECONDS * 2
             )
         except Exception as exc:
-            log.error(
+            log.exception(
                 "mcp_pool_close_failed",
                 extra={"msg": "MCP 连接池关闭连接失败", "data": {"error": describe_exception(exc)}},
             )
@@ -184,7 +186,9 @@ class MCPConnectionPool:
                 raise MCPToolNotFoundError(server.name, tool_name)
             validation = validate_tool_arguments(arguments, tool.inputSchema)
             if not validation.ok and not validation.schema_invalid:
-                raise MCPToolArgumentsError(server.name, tool_name, validation.error, tool.inputSchema)
+                raise MCPToolArgumentsError(
+                    server.name, tool_name, validation.error, tool.inputSchema
+                )
             if validation.schema_invalid:
                 log.warning(
                     "mcp_tool_schema_invalid",
@@ -214,6 +218,9 @@ class MCPConnectionPool:
         finally:
             connection.in_flight -= 1
             connection.last_used = time.monotonic()
+            if connection in self._retiring and connection.in_flight == 0:
+                self._retiring.discard(connection)
+                await self._discard(connection, reason="config_changed")
 
     async def _acquire(self, server: ScopedMCPServer) -> _Connection:
         fingerprint = server.connection_fingerprint()
@@ -223,8 +230,13 @@ class MCPConnectionPool:
             if current is not None:
                 if current.alive and current.fingerprint == fingerprint:
                     return current
-                reason = "config_changed" if current.alive else "connection_lost"
-                await self._discard(current, reason=reason)
+                if current.alive and current.in_flight:
+                    # 配置变了（换 Key 等）但还有调用在跑：新调用用新连接，旧的等在途调用结束再关，不打断它们。
+                    del self._connections[server.pool_key]
+                    self._retiring.add(current)
+                else:
+                    reason = "config_changed" if current.alive else "connection_lost"
+                    await self._discard(current, reason=reason)
             connection = _Connection(server, fingerprint)
             started = time.monotonic()
             await connection.open()
@@ -290,8 +302,9 @@ class MCPConnectionPool:
     async def _close_all(self) -> None:
         if self._reaper is not None:
             self._reaper.cancel()
-        for connection in list(self._connections.values()):
+        for connection in [*self._connections.values(), *self._retiring]:
             await self._discard(connection, reason="pool_closed")
+        self._retiring.clear()
 
 
 class _Connection:
@@ -413,7 +426,12 @@ class _Connection:
         return next((tool for tool in await self.tools() if tool.name == tool_name), None)
 
     async def _own(self) -> None:
-        errlog = self._open_stderr_log(self.server) if self.server.config.transport == "stdio" else None
+        # 连接池的事件循环服务全部 MCP 连接：打开（可能轮转）日志文件放进线程，不让一条连接的建连卡住别的调用。
+        errlog = (
+            await asyncio.to_thread(self._open_stderr_log, self.server)
+            if self.server.config.transport == "stdio"
+            else None
+        )
         try:
             async with open_client_session(
                 self.server,
@@ -423,7 +441,7 @@ class _Connection:
                 self._session, self._initialized = session, initialized
                 self._ready.set_result(None)
                 await self._close_requested.wait()
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 —— 边界：失败交给等待方或记 warning
             self._failure = exc
             if not self._ready.done():
                 self._ready.set_exception(exc)

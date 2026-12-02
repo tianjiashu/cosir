@@ -15,10 +15,14 @@
 工作区文件与终端输出来自用户自己的工作区，不走这里。
 """
 
-from html import escape
 from urllib.parse import urlsplit
 
-from app.core.workflow.message_queue.message_bodies.rendering import escape_tag
+from app.core.workflow.message_queue.message_bodies.rendering import (
+    MESSAGE_TAGS,
+    PROMPT_LAYER_TAGS,
+    escape_tags,
+    tag,
+)
 
 # 收尾句里最多列出几个来源：多页抓取时全列出来只是噪声，「谁说的」有前几个就够判断。
 _NAMED_SOURCES = 3
@@ -33,15 +37,14 @@ class ExternalContent:
     def __init__(self) -> None:
         self._sources: list[str] = []
 
-    def block(self, tag: str, text: str, source: str) -> str:
+    def block(self, name: str, text: str, source: str) -> str:
         """把外部文字包进边界块；``source`` 是用户认得的来源（主机名、MCP 服务名）。"""
 
         if source not in self._sources:
             self._sources.append(source)
-        return (
-            f'<{tag} source="{escape(source, quote=True)}" untrusted>\n'
-            f"{escape_tag(text, tag)}\n</{tag}>"
-        )
+        # 外部文字可能出现在任何一层（工具结果、系统通知、系统提示词的工具层），三类标签都防。
+        body = escape_tags(text, (name, *MESSAGE_TAGS, *PROMPT_LAYER_TAGS))
+        return tag(name, body, {"source": source}, flags=("untrusted",))
 
     def close(self, body: str) -> str:
         """结果正文定稿：用过块时在末尾追加收尾句，没用过原样返回。"""

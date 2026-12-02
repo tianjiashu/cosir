@@ -12,6 +12,7 @@ from pydantic import ValidationError
 from app.app import app
 from app.models.terminal_sandbox_grants import TerminalSandboxGrants
 from app.service.configuration import terminal_sandbox_grants as grants_service
+from app.tools.terminal_runtime.permissions.policy import SandboxCapability
 from app.utils.path.system_cosir import system_terminal_sandbox_grants_file
 from tests.http_test_support import TRUSTED_HEADERS
 
@@ -46,6 +47,18 @@ def test_grants_only_take_effect_where_they_can_be_enforced(monkeypatch):
     assert grants.in_effect().empty
     monkeypatch.setattr(sys, "platform", "darwin")
     assert grants.in_effect() == grants
+
+
+@pytest.mark.parametrize(
+    ("platform", "supported", "expected"),
+    [("darwin", True, True), ("darwin", False, False), ("linux", True, False), ("win32", False, False)],
+)
+def test_capability_says_whether_grants_can_be_honored(monkeypatch, platform, supported, expected):
+    # 配置页只在这台电脑的沙箱能按目标放行时显示「终端沙箱」：平台落实得了且沙箱可用，缺一不可。
+    monkeypatch.setattr(sys, "platform", platform)
+    capability = SandboxCapability(supported=supported, settled=True)
+    assert capability.grants_supported is expected
+    assert capability.model_dump()["grants_supported"] is expected
 
 
 def test_update_merges_only_the_given_fields_into_the_latest_file(macos):
@@ -91,11 +104,10 @@ def test_socket_variables_expand_per_command_and_skip_what_cannot(macos, tmp_pat
 def test_http_reads_and_patches_by_field(macos):
     client = TestClient(app, headers=TRUSTED_HEADERS)
     assert client.get("/configuration/terminal-sandbox-grants").json() == {
-        "grants": {"mach_services": [], "unix_sockets": [], "localhost": False, "apple_events": False},
-        "enforceable": True,
+        "mach_services": [], "unix_sockets": [], "localhost": False, "apple_events": False,
     }
     response = client.patch("/configuration/terminal-sandbox-grants", json={"localhost": True})
     assert response.status_code == 200
-    assert response.json()["grants"]["localhost"] is True
+    assert response.json()["localhost"] is True
     rejected = client.patch("/configuration/terminal-sandbox-grants", json={"mach_services": ["com.apple.*"]})
     assert rejected.status_code == 400

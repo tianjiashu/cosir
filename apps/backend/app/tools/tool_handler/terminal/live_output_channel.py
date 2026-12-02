@@ -53,7 +53,6 @@ class LiveOutputChannel:
         self._draining = False
         self._timer: asyncio.TimerHandle | None = None
         self._closed = False
-        self._seq = 0
 
     @classmethod
     def open(cls, execution_context: ToolExecutionContext) -> LiveOutputChannel | None:
@@ -77,7 +76,7 @@ class LiveOutputChannel:
         data = TerminalCommandStartedData(
             kind="terminal_command_started", display_data=display_data
         )
-        self._wake_loop(lambda: self._publish(data, seq=0))
+        self._wake_loop(lambda: self._publish(data))
 
     def emit(self, text: str) -> None:
         """接收读取线程的原始文本片段；通道关闭后静默丢弃。"""
@@ -154,10 +153,7 @@ class LiveOutputChannel:
             timer.cancel()
 
         for text in _iter_chunks(pending):
-            self._publish(
-                TerminalOutputDeltaData(kind="terminal_output_delta", text=text), seq=self._seq
-            )
-            self._seq += 1
+            self._publish(TerminalOutputDeltaData(kind="terminal_output_delta", text=text))
 
         should_reschedule = False
         with self._lock:
@@ -168,14 +164,13 @@ class LiveOutputChannel:
         if should_reschedule:
             self._wake_loop(self._schedule_drain)
 
-    def _publish(self, data: ToolCallRuntimeUpdateData, *, seq: int) -> None:
+    def _publish(self, data: ToolCallRuntimeUpdateData) -> None:
         """在事件循环上交给 sink；失败由 sink 端口记录，最终工具结果仍会带权威展示数据到达。"""
         self._sink(
             ToolCallRuntimeUpdateEvent(
                 session_id=self._context.session_id,
                 run_id=self._context.run_id,
                 tool_call_id=self._context.tool_call_id,
-                seq=seq,
                 data=data,
             )
         )

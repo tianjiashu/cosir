@@ -27,7 +27,7 @@ from app.service.workspace.workspace_service import WorkspaceService
 
 
 @app.get("/health")
-async def get_health() -> HealthResponse:
+def get_health() -> HealthResponse:
     """后端存活探针（liveness check）。
 
     当前为占位实现：仅确认进程已启动并响应，不探测子系统就绪态。真实探针（TODO）将聚合
@@ -47,7 +47,7 @@ async def get_health() -> HealthResponse:
 
 
 @app.get("/workspaces")
-async def list_workspaces(
+def list_workspaces(
     workspace_service: WorkspaceService = Depends(get_workspace_service),
 ) -> list[WorkspaceResponse]:
     """返回已登记的工作区列表。
@@ -78,7 +78,7 @@ async def list_workspaces(
 
 
 @app.post("/workspaces")
-async def create_workspace(
+def create_workspace(
     payload: CreateWorkspaceRequest,
     workspace_service: WorkspaceService = Depends(get_workspace_service),
 ) -> WorkspaceResponse:
@@ -143,7 +143,7 @@ async def delete_workspace(
 
 
 @app.get("/workspaces/{workspace_id}/sessions")
-async def list_workspace_sessions(
+def list_workspace_sessions(
     workspace_id: int,
     session_service: SessionService = Depends(get_session_service),
 ) -> list[SessionResponse]:

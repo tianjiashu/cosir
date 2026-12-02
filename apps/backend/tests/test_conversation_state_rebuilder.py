@@ -68,7 +68,7 @@ def test_rebuild_activity_uses_latest_runs_frozen_context_window(window: int | N
             session_id=session.id,
             status="completed",
             created_at=timestamp,
-            updated_at=timestamp,
+            updated_at=timestamp, ended_at=timestamp,
             execution_data=ReactExecutionState(),
             context_window_total=frozen,
         )
@@ -101,7 +101,7 @@ def test_rebuild_writes_outcome_only_on_terminal_runs_last_assistant_message() -
             end_reason="final_answer",
             context_window_total=64_000,
             created_at=timestamp,
-            updated_at=timestamp,
+            updated_at=timestamp, ended_at=timestamp,
             execution_data=ReactExecutionState(),
         ),
         RunRecord(
@@ -256,7 +256,6 @@ def test_rebuild_keeps_interrupted_output_stopped_even_when_run_is_active() -> N
             "text": "输出到一半",
             "status": "completed",
             "sourceSequence": 1,
-            "finalReply": False,
         }
     ]
     validate_snapshot(state)
@@ -272,7 +271,7 @@ def test_rebuild_keeps_interrupted_output_when_run_is_cancelled() -> None:
         status="cancelled",
         end_reason="backend_restarted",
         created_at=timestamp,
-        updated_at=timestamp,
+        updated_at=timestamp, ended_at=timestamp,
         execution_data=ReactExecutionState(),
     )
     row = SessionContextRecord(
@@ -293,7 +292,6 @@ def test_rebuild_keeps_interrupted_output_when_run_is_cancelled() -> None:
             "text": "输出到一半",
             "status": "completed",
             "sourceSequence": 1,
-            "finalReply": False,
         }
     ]
 
@@ -367,7 +365,7 @@ def test_rebuild_restores_capsule_text_and_images_from_context_input() -> None:
         session_id=7,
         status="completed",
         created_at=timestamp,
-        updated_at=timestamp,
+        updated_at=timestamp, ended_at=timestamp,
     )
     image_id = "a" * 64
     text = '请查看 <ref path="src/a.py" lines="1-2" />'
@@ -422,7 +420,7 @@ def test_reasoning_stays_in_context_observation_but_not_cold_conversation() -> N
 
     timestamp = _timestamp()
     run = RunRecord(
-        id=1, session_id=7, status="completed", created_at=timestamp, updated_at=timestamp
+        id=1, session_id=7, status="completed", created_at=timestamp, updated_at=timestamp, ended_at=timestamp
     )
     row = SessionContextRecord(
         session_id=7,
@@ -449,7 +447,6 @@ def test_reasoning_stays_in_context_observation_but_not_cold_conversation() -> N
             "text": "结论",
             "status": "completed",
             "sourceSequence": 1,
-            "finalReply": False,
         }
     ]
     assert "推理原文" not in json.dumps(state, ensure_ascii=False)

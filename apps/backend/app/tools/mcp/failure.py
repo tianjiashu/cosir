@@ -18,13 +18,14 @@ from enum import StrEnum
 import httpx
 
 from app.service.configuration.mcp.configuration import ScopedMCPServer
-from app.service.configuration.mcp.variable_references import (
+from app.service.configuration.variable_references import (
     MissingVariablesError,
     find_references,
 )
 from app.tools.mcp.client import describe_exception
 from app.tools.mcp.oauth.callback_listener import OAuthCallbackError, OAuthCallbackTimeout
 from app.tools.mcp.oauth.provider import MCPAuthorizationRequired
+from app.utils.network_failure import NetworkFailure, NetworkFailureKind
 
 
 class MCPFailureKind(StrEnum):
@@ -75,6 +76,8 @@ class MCPFailure:
     detail: str
     status_code: int | None = None
     variables: tuple[str, ...] = ()
+    # 连不上 / 超时出在本机网络或代理这一侧时的具体归类（``NetworkFailure``）：说法改由它给，不说成服务没在运行。
+    network: NetworkFailure | None = None
 
     @classmethod
     def from_exception(cls, exc: BaseException, server: ScopedMCPServer) -> MCPFailure:
@@ -113,6 +116,9 @@ class MCPFailure:
             return cls(kind, server, detail, status_code=code)
         if first(FileNotFoundError) is not None and server.config.transport == "stdio":
             return cls(MCPFailureKind.COMMAND_NOT_FOUND, server, detail)
+        if (network := NetworkFailure.from_exception(exc)) is not None:
+            kind = MCPFailureKind.TIMEOUT if network.kind is NetworkFailureKind.TIMEOUT else MCPFailureKind.UNREACHABLE
+            return cls(kind, server, detail, network=network)
         if first(httpx.TransportError) is not None or first(ConnectionError) is not None:
             return cls(MCPFailureKind.UNREACHABLE, server, detail)
         if first(TimeoutError) is not None:
@@ -137,10 +143,14 @@ class MCPFailure:
                 return f"服务拒绝了认证信息（{self.status_code}）{where}"
             case MCPFailureKind.NOT_FOUND:
                 return "服务地址不存在（404），请检查 URL"
+            case MCPFailureKind.UNREACHABLE if self.network is not None:
+                return self.network.for_user()
             case MCPFailureKind.UNREACHABLE:
                 return f"连不上服务：{self.detail}"
             case MCPFailureKind.COMMAND_NOT_FOUND:
                 return f"找不到启动命令 {self.server.config.command}，请确认已安装并在 PATH 中"
+            case MCPFailureKind.TIMEOUT if self.network is not None:
+                return self.network.for_user()
             case MCPFailureKind.TIMEOUT:
                 if self.server.config.transport == "stdio":
                     return "连接超时（首次启动可能在下载依赖，可稍后重试）"
@@ -167,7 +177,7 @@ class MCPFailure:
     def status_hint(self) -> str:
         """调用行的短提示（≤8 字）：与配置页同一份归类，只说原因的类别，细节在配置页与给模型的说法里。"""
 
-        return _STATUS_HINTS[self.kind]
+        return self.network.status_hint() if self.network is not None else _STATUS_HINTS[self.kind]
 
     def for_model(self) -> str:
         """给模型的说法：说清原因，以及应不应该重试、要不要请用户处理。"""
@@ -182,8 +192,8 @@ class MCPFailure:
                 )
             case kind if kind in _SIGN_IN_KINDS:
                 return (
-                    f"MCP server {name} needs the user to sign in. Ask the user to open cosir's "
-                    "MCP settings and use 'Sign in' on this server, then retry."
+                    f"MCP server {name} needs the user to sign in. Ask the user to use the sign-in button "
+                    "shown under your reply; you are told when they have signed in, then retry."
                 )
             case MCPFailureKind.CREDENTIALS_REJECTED:
                 where = f" (check the value of {names})" if names else ""
@@ -198,6 +208,8 @@ class MCPFailure:
                     f"MCP server {name} could not start: command "
                     f"{self.server.config.command!r} was not found. Ask the user to install it."
                 )
+            case MCPFailureKind.UNREACHABLE | MCPFailureKind.TIMEOUT if self.network is not None:
+                return self.network.for_model(f"MCP server {name}")
             case MCPFailureKind.TIMEOUT:
                 # 只来自建连或列目录（调用本身的时限由 ``mcp_tools`` 另行说明），两者都没有副作用。
                 return (

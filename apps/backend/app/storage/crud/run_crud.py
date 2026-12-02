@@ -22,7 +22,7 @@ from app.models.enums.reasoning_effort import ReasoningEffort
 from app.models.run.run_extra import RunExtra, RunStatusChange
 from app.models.run.run_opener import RunOpener
 from app.models.run.run_record import RunError, RunRecord
-from app.models.run.run_status import RunStatus
+from app.models.run.run_status import TERMINAL_RUN_STATUSES, RunStatus
 from app.models.run.run_usage import RunUsage
 from app.storage.model.run_model import RunModel
 from app.storage.store_engines import main_db_factory
@@ -212,6 +212,7 @@ class RunCrud:
             opened_by=opened_by.value,
             created_at=now,
             updated_at=now,
+            ended_at=now if status in TERMINAL_RUN_STATUSES else None,
             extra=RunExtra(status_history=[RunStatusChange(at=now, status=status)]).model_dump(
                 mode="json"
             ),
@@ -448,6 +449,9 @@ class RunCrud:
     ) -> RunRecord | None:
         """事务内条件更新 Run 状态与结果字段；只返回真正命中的记录。执行状态只经 ``save_execution`` 写。
 
+        ``ended_at`` 随每次迁移一并写：进入终态时取这次的时刻，离开终态（恢复）或停在非终态时清空，
+        所以它非空当且仅当 Run 在终态。
+
         迁移历史在同一条 UPDATE 里追加（``extra.status_history``），所以命中才记、落空不记，
         不会与 ``status`` 对不上；历史只供观测，见 ``RunExtra``。
         """
@@ -457,6 +461,7 @@ class RunCrud:
         values: dict[str, object] = {
             "status": target_status,
             "updated_at": now,
+            "ended_at": now if target_status in TERMINAL_RUN_STATUSES else None,
             "extra": func.json_insert(
                 RunModel.extra, "$.status_history[#]", func.json(change.model_dump_json())
             ),

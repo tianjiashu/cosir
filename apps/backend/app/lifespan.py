@@ -39,6 +39,7 @@ from app.config.logging.logger import log
 from app.config.settings import Settings
 from app.core.agents.agent_profile_config import ensure_system_agent_config_dir
 from app.core.events.event_sink import set_event_sink
+from app.core.llm_provider.model_factory import warm_up_chat_models
 from app.core.tool.background_commands import set_background_commands
 from app.core.tool.external_tools import set_external_tools
 from app.core.tool.file_change_notices import set_file_change_notices
@@ -104,7 +105,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         async with _lifespan_impl(_app):
             yield
     except BaseException as exc:
-        _mark_boot_failed(exc)
+        await asyncio.to_thread(_mark_boot_failed, exc)
         await _cleanup_startup_failure()
         raise
     finally:
@@ -126,7 +127,7 @@ async def _cleanup_startup_failure() -> None:
         # 启动中途失败时可能已有 actor 被拉起，先停下它们。
         await session_runtime_spaces.aclose()
     except BaseException as exc:
-        log.error(
+        log.exception(
             "lifespan_startup_actor_cleanup_failed",
             extra={
                 "msg": "startup failure 后 actor cleanup 失败",
@@ -137,7 +138,7 @@ async def _cleanup_startup_failure() -> None:
     try:
         await asyncio.to_thread(close_service_dependencies)
     except BaseException as exc:
-        log.error(
+        log.exception(
             "lifespan_startup_dependency_cleanup_failed",
             extra={
                 "msg": "startup failure 后 service dependency/storage cleanup 失败",
@@ -163,7 +164,8 @@ async def _lifespan_impl(_app: FastAPI) -> AsyncIterator[None]:
     副作用:
         按启动顺序安装日志管线、加载配置、初始化服务依赖、创建系统级 ``.cosir`` 目录、
         构建 Agent 注册表（补齐缺失的内置子 Agent 配置文件；主 Agent 与子 Agent 由注册表读取作用域时
-        从配置文件生成，按文件签名重读）、装配工具系统，再收敛遗留 Run，并在就绪后写入 ``ready`` 启动状态；关闭时
+        从配置文件生成，按文件签名重读）、装配工具系统，再收敛遗留 Run，并在就绪后写入 ``ready`` 启动状态、
+        在后台线程预热模型 SDK；关闭时
         关闭 Run 执行与终端会话、flush 观测数据、关闭服务依赖，最后写入 ``stopped``
         启动状态并卸载日志管线。日志管线共安装两次：先按当前 ``paths.LOG_DIR`` 建立最小
         管线，覆盖配置加载与依赖初始化的失败窗口；``Settings.load()`` 触发 ``paths.reset()``
@@ -214,11 +216,15 @@ async def _lifespan_impl(_app: FastAPI) -> AsyncIterator[None]:
     # 宿主随后端 ready 连上链路；每次连上对账一次，补回收丢了删除通知的 Session 的浏览器标签。
     get_host_link().set_on_connected(schedule_tab_reclaim)
 
-    _mark_boot_ready()
+    await asyncio.to_thread(_mark_boot_ready)
+    # ready 之后才预热模型 SDK：不推迟就绪，免得首个 Run 在事件循环上付一次性初始化（见 warm_up_chat_models）。
+    # 失败在函数内记录；关闭时等它收尾（通常早已结束），不留悬空任务。
+    sdk_warm_up = asyncio.create_task(asyncio.to_thread(warm_up_chat_models))
     try:
         yield
     finally:
         try:
+            await sdk_warm_up
             # 先禁止后台结果投递（撤销全部条目、等在途投递写完）：之后关闭终端会把会话结束为
             # closed、唤醒等待线程与交接，它们不得在关闭期间写 session_messages。再停下全部 actor
             # （取消执行，不调度后续 Run），最后关闭服务依赖（终端服务随之关闭）。
@@ -230,7 +236,7 @@ async def _lifespan_impl(_app: FastAPI) -> AsyncIterator[None]:
             await session_runtime_spaces.aclose()
             await asyncio.to_thread(close_service_dependencies)
             # 模型 HTTP 连接由模型客户端管理，无需进程级显式释放。
-            _mark_boot_stopped()
+            await asyncio.to_thread(_mark_boot_stopped)
         finally:
             await asyncio.to_thread(shutdown_logging)
 
@@ -351,7 +357,7 @@ def _ensure_system_cosir_dir() -> None:
             if not blank_file.exists():
                 file_store.write_text_atomic(blank_file, "", root=cosir_dir)
     except OSError as exc:
-        log.error(
+        log.exception(
             "system_cosir_init_failed",
             extra={
                 "msg": "failed to initialize system metadata dir, skipped",

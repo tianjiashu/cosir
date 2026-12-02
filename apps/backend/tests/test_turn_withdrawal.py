@@ -365,7 +365,7 @@ def test_notices_about_withdrawn_calls_are_dropped_not_redelivered(history, side
             history.session_id,
             SessionMessage.of(
                 NoticeBody(
-                    content=f"Your question (tool_call_id={call_id}) was not answered",
+                    content="Your question was not answered",
                     notice_kind="decision_expired",
                     tool_call_ids=[call_id],
                 )

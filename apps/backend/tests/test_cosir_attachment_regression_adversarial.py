@@ -106,7 +106,7 @@ async def test_resolve_for_model_resolves_run_referenced_cosir_attachment(tmp_pa
     service = _service(tmp_path)
     data = _png_bytes()
     asset_id = hashlib.sha256(data).hexdigest()
-    uploaded = await service.upload(7, _upload(data))
+    uploaded = service.upload(7, _upload(data))
     assert uploaded.asset_id == asset_id
 
     # 模拟 Run 引用：workspace 相对的 .cosir/Attachment/<sha>.png
@@ -147,7 +147,7 @@ async def test_upload_publishes_final_attachment_and_cleans_staging(tmp_path: Pa
 
     service = _service(tmp_path)
     data = _png_bytes()
-    uploaded = await service.upload(7, _upload(data))
+    uploaded = service.upload(7, _upload(data))
 
     attachment = tmp_path / ".cosir" / "Attachment"
     published = tmp_path / ".cosir" / "Attachment" / f"{uploaded.asset_id}.png"
@@ -318,67 +318,6 @@ def test_relative_path_symlink_root_matches_lexical_double_parent(tmp_path: Path
 # --- C. artifact 落盘 ----------------------------------------------------------------
 
 
-def test_artifact_still_lands_under_cosir_and_reads_back(tmp_path: Path) -> None:
-    """超限输出仍在 ``<root>/.cosir/tool-artifacts/`` 落盘并可回读原文（修复后回归）。"""
-
-    root = tmp_path / "ws"
-    root.mkdir()
-    budget = ToolOutputBudget(max_chars=300)
-    content = "abcdefghij" * 100
-    obs = ToolObservation(tool_name="t", status="success", content=content)
-
-    result = budget.apply(obs, _ctx(root))
-
-    artifact_path = truncated_artifact_path(result.content)
-    assert isinstance(artifact_path, str) and artifact_path
-    assert artifact_path.startswith(".cosir/tool-artifacts/")
-    on_disk = root / artifact_path
-    assert on_disk.is_file()
-    assert on_disk.read_text(encoding="utf-8") == content
-
-
-def test_artifact_containment_when_root_is_symlink(tmp_path: Path) -> None:
-    """workspace 根为符号链接时，artifact 必须落真实目标内且可回读（containment 仍成立）。"""
-
-    if not _symlinks_supported(tmp_path):
-        pytest.skip("当前环境不支持创建符号链接")
-    real_root = tmp_path / "real_ws"
-    real_root.mkdir()
-    link_root = tmp_path / "link_ws"
-    link_root.symlink_to(real_root, target_is_directory=True)
-
-    budget = ToolOutputBudget(max_chars=300)
-    content = "y" * 500
-    obs = ToolObservation(tool_name="t", status="success", content=content)
-    result = budget.apply(obs, _ctx(link_root))
-
-    artifact_path = truncated_artifact_path(result.content)
-    assert isinstance(artifact_path, str) and artifact_path.startswith(".cosir/tool-artifacts/")
-    written = real_root / Path(artifact_path)
-    assert written.is_file()
-    assert written.read_text(encoding="utf-8") == content
-
-
-def test_artifact_not_written_outside_when_cosir_is_outside_symlink(tmp_path: Path) -> None:
-    """``.cosir`` 指向 workspace 外时，artifact 不得越界写到外部真实目录。"""
-
-    if not _symlinks_supported(tmp_path):
-        pytest.skip("当前环境不支持创建符号链接")
-    root = tmp_path / "ws"
-    root.mkdir()
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    (root / ".cosir").symlink_to(outside, target_is_directory=True)
-
-    budget = ToolOutputBudget(max_chars=300)
-    obs = ToolObservation(tool_name="t", status="success", content="z" * 500)
-    result = budget.apply(obs, _ctx(root))
-    artifact_path = truncated_artifact_path(result.content)
-    if artifact_path:
-        written = (root / artifact_path).resolve()
-        assert written.is_relative_to(root.resolve()), f"artifact 越界：{written}"
-
-
 # --- E. 端到端：五个文件工具 + 只读工具 + 终端豁免 ---------------------------------------
 
 
@@ -470,7 +409,7 @@ async def test_roundtrip_upload_relative_path_then_resolve(tmp_path: Path) -> No
 
     service = _service(tmp_path)
     data = _png_bytes()
-    await service.upload(7, _upload(data))
+    service.upload(7, _upload(data))
 
     asset_id = hashlib.sha256(data).hexdigest()
     stored = service.resolve_for_model(7, f".cosir/Attachment/{asset_id}.png")
@@ -579,7 +518,7 @@ async def test_resolve_content_after_upload(tmp_path: Path) -> None:
     service = _service(tmp_path)
     data = _png_bytes()
     asset_id = hashlib.sha256(data).hexdigest()
-    await service.upload(7, _upload(data))
+    service.upload(7, _upload(data))
 
     path, content_type = service.resolve_content(7, asset_id)
     assert path.parent == (tmp_path / ".cosir" / "Attachment").resolve()

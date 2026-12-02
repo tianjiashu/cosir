@@ -7,7 +7,6 @@
 
 from __future__ import annotations
 
-import re
 import time
 from dataclasses import dataclass
 from typing import Literal
@@ -15,11 +14,12 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.config.constant import Constant
-from app.core.tool.validation.omittable_argument import OmittableStr
+from app.core.tool.validation.regex_argument import RE2_REGEX, OmittableRegex
 from app.tools.terminal_runtime.observation.terminal_observation import (
     COMMAND_FINISHED,
     TerminalObservation,
 )
+from app.utils.linear_regex import LinearRegex
 
 WaitUntil = Literal["command_returned", "output_quiet", "match", "elapsed"]
 
@@ -36,10 +36,10 @@ class TerminalWait(BaseModel):
         "the cursor line on, or the redrawn screen in a full-screen app. elapsed: wait "
         "timeout_ms."
     )
-    pattern: OmittableStr = Field(
+    pattern: OmittableRegex = Field(
         default=None,
         max_length=512,
-        description="Python regex for until=match; null otherwise.",
+        description=f"{RE2_REGEX} for until=match; null otherwise.",
     )
     quiet_ms: int | None = Field(
         default=None,
@@ -58,13 +58,8 @@ class TerminalWait(BaseModel):
 
     @model_validator(mode="after")
     def validate_condition(self) -> TerminalWait:
-        if self.until == "match":
-            if not self.pattern:
-                raise ValueError("until=match requires pattern")
-            try:
-                re.compile(self.pattern)
-            except re.error as exc:
-                raise ValueError(f"invalid pattern: {exc}") from exc
+        if self.until == "match" and not self.pattern:
+            raise ValueError("until=match requires pattern")
         return self
 
     @property
@@ -112,7 +107,9 @@ class WaitEvaluator:
         self.deadline = baseline.at + spec.effective_timeout_ms / 1000
         self.matched_line: int | None = None
         self.matched_screen_row: int | None = None
-        self._pattern = re.compile(spec.pattern) if spec.until == "match" and spec.pattern else None
+        self._pattern = (
+            LinearRegex.compile(spec.pattern) if spec.until == "match" and spec.pattern else None
+        )
         self._scan_from = baseline.line
 
     def check(self, observation: TerminalObservation, now: float) -> tuple[str | None, float]:

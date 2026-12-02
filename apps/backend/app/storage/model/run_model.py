@@ -54,6 +54,9 @@ class RunModel(StorageBase):
     usage_json: Mapped[str | None] = mapped_column(Text)
     error_json: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(32), nullable=False)
+    # 到达终态的时刻（ISO 文本），非终态时为空；与那次迁移写下的 ``updated_at`` 同值。耗时只按它算：
+    # ``updated_at`` 在终态之后还会被保存执行状态、结构化输出改写结果推后，不是「何时结束」的事实。
+    ended_at: Mapped[str | None] = mapped_column(Text)
     # 由谁开出（``RunOpener``）：调度的自动续跑额度按它算，所以是正式列而不在 ``extra`` 里。
     opened_by: Mapped[str] = mapped_column(String(16), nullable=False)
     # 严格结构见 ``RunExtra``；状态迁移历史由 ``RunCrud`` 用 SQLite JSON 函数原地追加。

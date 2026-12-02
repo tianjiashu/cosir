@@ -30,6 +30,17 @@ class CommandConclusion:
     display_data: dict[str, object] | None = None
     cancel_hint: str | None = None
 
+    @classmethod
+    def undeliverable(cls) -> CommandConclusion:
+        """结论写不进消息队列时改投的替身（见 ``CommandResultRegistry.complete``）：和作业异常同一种
+        ``failed`` 结局，模型知道这条命令已结束、输出拿不回来；卡片沿用原展示数据。"""
+        return cls(
+            {
+                "end_reason": "failed",
+                "error": "the command ended, but its result could not be saved; its output is lost",
+            }
+        )
+
     @property
     def stop_note(self) -> str | None:
         """被停下时给模型的那句话；没被停下（或停止原因未知）为 ``None``。"""

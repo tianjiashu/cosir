@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { useDeliverablesStore } from "@/lib/deliverables/deliverables-store";
+import { useProposalMirrorStore } from "@/lib/configuration-proposal/proposal-session-mirror";
 import { Assistant } from "@/components/conversation-runtime/assistant";
 import { getSession, type WorkspaceSession } from "@/lib/api/sessions";
 import { frontendLog } from "@/lib/logging/frontend-log";
@@ -110,6 +111,7 @@ export function SessionPage({
     useTerminalWorkbenchStore.getState().syncSessions(sessionId, null);
     useBackgroundTasksStore.getState().sync(sessionId, null);
     useDeliverablesStore.getState().sync(sessionId, null);
+    useProposalMirrorStore.getState().sync(sessionId, null, null);
   }, [sessionId]);
 
   if (error) return (

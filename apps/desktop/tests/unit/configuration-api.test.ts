@@ -65,18 +65,18 @@ describe("configuration API", () => {
     );
   });
 
-  it("preserves clear/unchanged environment operations without version metadata", async () => {
+  it("preserves replace/clear environment operations without version metadata", async () => {
     requestJson.mockResolvedValueOnce({ groups: [] });
     const { updateEnvironmentConfiguration } = await import("@/lib/api/configuration");
     await updateEnvironmentConfiguration({
-      FIRECRAWL_API_KEY: { operation: "unchanged" },
+      FIRECRAWL_API_KEY: { operation: "replace", value: "fc-key" },
       DEFAULT_LANGUAGE: { operation: "clear" },
     });
 
     expect(jsonRequestInit).toHaveBeenCalledWith(
       {
         changes: {
-          FIRECRAWL_API_KEY: { operation: "unchanged" },
+          FIRECRAWL_API_KEY: { operation: "replace", value: "fc-key" },
           DEFAULT_LANGUAGE: { operation: "clear" },
         },
       },

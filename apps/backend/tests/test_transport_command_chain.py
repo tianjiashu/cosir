@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import threading
+import time
 from types import SimpleNamespace
 from typing import Any
 
@@ -463,6 +464,15 @@ def _register_background_work(tool_call_id: str, mode: str, calls: list[str]) ->
     return detached
 
 
+def _wait_delivered() -> None:
+    from app.tools.tool_handler.terminal.command_results import command_results
+
+    deadline = time.monotonic() + 2
+    while command_results.has_work(_SESSION_ID):
+        assert time.monotonic() < deadline, "not delivered"
+        time.sleep(0.01)
+
+
 async def test_cancel_background_work_while_idle_settles_now_and_tells_the_next_drive(
     chain, monkeypatch
 ) -> None:
@@ -481,6 +491,8 @@ async def test_cancel_background_work_while_idle_settles_now_and_tells_the_next_
     _register_background_work("call-bg", "background", calls)
 
     chain.service.cancel_tool_call(_SESSION_ID, "call-bg")
+    # 回执由登记表的投递线程写入：等它交付完。
+    await asyncio.to_thread(_wait_delivered)
 
     assert calls == ["cancel"]
     assert settled == [(_SESSION_ID, ["background_result"])]

@@ -37,12 +37,28 @@ export function ThinkingLabel({ active, className, style, ...props }: ComponentP
 export const CURRENT_ACTIVITY_SLOT = "flex min-h-6 items-center text-2sm";
 
 /**
- * 活动行行首的图标：段头的汇总态与 `ActivityStatus` 共用这一格，执行与汇总之间切换时文字不横移（思考没有图标，见 `ActivityFeedback.icon`）。
- * 与调用行图标同尺寸，展开后段头图标与下方竖线、调用行图标对齐。`null` 是没有图标的状态（思考）：整格不画，文字顶到行首。
+ * 活动行行首的图标格：段头的汇总态与 `ActivityStatus` 共用，与调用行图标同尺寸，展开后与下方竖线、调用行图标对齐。
+ * 格子恒在，思考（`null`）画一个小圆点占位，所以思考与执行来回切换时文字不横移。
+ *
+ * 换一步时旧图标向上滑出、新图标从下方滑入：两层叠在格内，旧的那层动画结束即卸下。首次挂载不动画，否则翻页、
+ * 重连时每一行都会滑一下。减少动态效果时不播动画、旧层直接隐藏，等同硬切。
  */
 export function ActivityIcon({ name }: { name: string | null | undefined }) {
-  if (name === null) return null;
-  return <ToolIcon data-slot="activity-icon" name={name} className="size-3.5" aria-hidden="true" />;
+  const [glyphs, setGlyphs] = useState<{ current: string | null | undefined; leaving: { name: string | null | undefined } | null; step: number }>(
+    { current: name, leaving: null, step: 0 });
+  if (glyphs.current !== name) setGlyphs({ current: name, leaving: { name: glyphs.current }, step: glyphs.step + 1 });
+  return <span data-slot="activity-icon" aria-hidden="true" className="relative size-3.5 shrink-0 overflow-hidden">
+    {glyphs.leaving && <ActivityGlyph key={`out-${glyphs.step}`} name={glyphs.leaving.name}
+      className="motion-safe:animate-activity-icon-out motion-reduce:hidden"
+      onAnimationEnd={() => setGlyphs(state => ({ ...state, leaving: null }))} />}
+    <ActivityGlyph key={glyphs.step} name={glyphs.current} className={glyphs.step > 0 ? "motion-safe:animate-activity-icon-in" : undefined} />
+  </span>;
+}
+
+function ActivityGlyph({ name, className, onAnimationEnd }: { name: string | null | undefined; className?: string; onAnimationEnd?: () => void }) {
+  return <span className={cn("absolute inset-0 flex items-center justify-center", className)} onAnimationEnd={onAnimationEnd}>
+    {name === null ? <span className="size-1 rounded-full bg-current opacity-70" /> : <ToolIcon name={name} className="size-3.5" />}
+  </span>;
 }
 
 /**

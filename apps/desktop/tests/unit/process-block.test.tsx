@@ -7,6 +7,7 @@ vi.mock("@/lib/assistant/turn/disclosure-store", async (original) => ({
   useDisclosure: (_sessionId: number, key: string, defaultOpen: boolean) => [overrides.get(key) ?? defaultOpen, () => undefined],
 }));
 import { ProcessBlock } from "@/components/conversation/turn/process-block";
+import { ActivityStatus } from "@/components/conversation/turn/thinking-label";
 import { projectTurn } from "@/lib/assistant/turn/turn-layout";
 import { toolCallPart } from "./transport-fixtures";
 import type { TransportMessagePart } from "@/lib/assistant/contract";
@@ -41,6 +42,13 @@ describe("activity group", () => {
     expect(live).toContain('data-slot="activity-icon"');
     overrides.set("activity:m:interval:0", true);
     expect(render()).not.toMatch(/data-slot="activity-calls" hidden/);
+  });
+  // 目的：思考也占住图标格；潜在缺陷：思考与执行来回切换时整格消失，文字左右横跳。
+  it("keeps the icon slot while thinking", () => {
+    const html = renderToStaticMarkup(<ActivityStatus feedback={{ icon: null, label: "思考中", animated: true }} />);
+    expect(html).toContain('data-slot="activity-icon"');
+    expect(html).toContain("rounded-full");
+    expect(html).not.toContain("lucide");
   });
   it("restores user disclosure and retains error/cancel summaries", () => {
     overrides.set("activity:m:interval:0", true);

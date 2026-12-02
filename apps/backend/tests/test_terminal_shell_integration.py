@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 import time
 from pathlib import Path
 from typing import Any
@@ -23,8 +24,12 @@ from terminal_test_support import (
     wait_until,
 )
 
+from app.core.tool.schemas import ToolExecutionContext
+from app.service import depends
+from app.tools.terminal_runtime.errors import TerminalPrefillRejectedError
 from app.tools.terminal_runtime.observation.wait import TerminalWait
 from app.tools.terminal_runtime.session.session_service import TerminalSessionService
+from app.tools.tool_handler.terminal.terminal_write import TerminalWriteTool
 
 _UNIX_SHELLS = ["zsh", "/bin/bash", "/opt/homebrew/bin/bash"]
 _WINDOWS_SHELLS = ["powershell", "pwsh"]
@@ -32,6 +37,19 @@ _WINDOWS_SHELLS = ["powershell", "pwsh"]
 
 def _available(shell: str) -> bool:
     return Path(shell).is_file() if shell.startswith("/") else shutil.which(shell) is not None
+
+
+def _opens_bracketed_paste(executable: str) -> bool:
+    """bash 5.1 起默认开启粘贴模式；macOS 自带的 bash 3.2 不支持。zsh 与 PSReadLine 都开。"""
+    if "bash" not in Path(executable).name:
+        return True
+    version = subprocess.run(
+        [executable, "-c", "echo $((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1]))"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return int(version) >= 501
 
 
 @pytest.fixture(params=_WINDOWS_SHELLS if os.name == "nt" else _UNIX_SHELLS)
@@ -152,6 +170,12 @@ def test_prefill_fills_the_prompt_without_running_it(terminal: _Terminal) -> Non
     """填入只把命令写进行里：屏幕上出现文本，但没有出现命令输出；用户回车后才执行。"""
     # Windows 上验证的是 PSReadLine 经 ConPTY 收到括号粘贴：整段进编辑行、不执行、不弹多行粘贴确认。
     wait_until(lambda: terminal.runtime._observation.phase == "editing")
+    if not _opens_bracketed_paste(terminal.runtime.spec.executable):
+        # 不开粘贴模式的 shell 里，填入只能以按键送达、可能被用户的按键绑定执行，所以一律拒绝。
+        with pytest.raises(TerminalPrefillRejectedError, match="bracketed paste off"):
+            terminal.prefill("echo PREFILLED")
+        return
+    wait_until(lambda: terminal.runtime._observation.buffer.bracketed_paste)
     terminal.prefill("echo PREFILLED")
     time.sleep(1)
     shown = terminal.read(tail=40).text
@@ -176,6 +200,12 @@ def test_fresh_terminal_can_be_filled_once_it_reaches_its_first_prompt(
         session_id=1, cwd=str(tmp_path), shell=terminal.runtime.spec.executable
     )
     assert fresh.wait_for_prompt(15.0, lambda: False) == "settled"
+    if not _opens_bracketed_paste(fresh.spec.executable):
+        # 到了提示符、宽限期内粘贴模式也没开：不白等满总时限，准入给出原因。
+        assert not fresh.accepts_prefill
+        with pytest.raises(TerminalPrefillRejectedError, match="bracketed paste off"):
+            fresh.prefill("echo FRESH-FILLED", run_id=1, tool_call_id="call-fresh")
+        return
     assert fresh.accepts_prefill
     fresh.prefill("echo FRESH-FILLED", run_id=1, tool_call_id="call-fresh")
     entry = next(
@@ -190,6 +220,57 @@ def test_fresh_terminal_can_be_filled_once_it_reaches_its_first_prompt(
     )
     assert executed.wait_result["end_reason"] == "matched", executed.text
     assert fresh.prefill_pending is False
+
+
+def test_write_right_after_a_command_returns_reuses_the_terminal(
+    terminal: _Terminal, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Agent 等用户的命令返回后马上填下一条：提示符标记已到、行编辑器还没开粘贴模式（zsh 尤甚）。
+    terminal_write 等它开好、填进同一个终端，不为这段间隔另开终端。"""
+    if not _opens_bracketed_paste(terminal.runtime.spec.executable):
+        pytest.skip("this shell never accepts a prefill")
+    monkeypatch.setattr(depends, "get_terminal_session_service", lambda: terminal.service)
+    wait_until(lambda: terminal.runtime.accepts_prefill, timeout=10)
+    terminal.user("sleep 0.3")
+    wait_until(lambda: terminal.runtime._observation.phase == "executing", timeout=5)
+    returned = terminal.read(wait=TerminalWait(until="command_returned", timeout_ms=10000))
+    assert returned.wait_result["end_reason"] == "command_returned", returned.text
+
+    filled = TerminalWriteTool().execute(
+        terminal_id=None,
+        command="echo NEXT",
+        execution_context=ToolExecutionContext(
+            step_id="s", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=1,
+            tool_call_id="call-next",
+        ),
+    )
+
+    assert filled.status == "success", filled.content
+    assert [runtime.terminal_session_id for runtime in terminal.service.session_runtimes(1)] == [
+        terminal.terminal_session_id
+    ]
+    assert terminal.runtime.prefill_pending
+
+
+def test_keys_typed_during_a_command_keep_the_next_prompt_for_the_user(terminal: _Terminal) -> None:
+    """命令运行时敲了 ls 没回车：回到提示符后行编辑器把它读进新的一行。Agent 不能再往这一行填
+    （修复前填入被准入，行变成 ``lsecho hi``，还被标成「Agent 填入、用户没碰过」）。"""
+    if not _opens_bracketed_paste(terminal.runtime.spec.executable):
+        pytest.skip("this shell never accepts a prefill")
+    wait_until(lambda: terminal.runtime.accepts_prefill, timeout=10)
+    terminal.user("sleep 0.5")
+    wait_until(lambda: terminal.runtime._observation.phase == "executing", timeout=5)
+    terminal.user_bytes(b"ls")
+    wait_until(
+        lambda: terminal.runtime._observation.phase == "editing"
+        and terminal.runtime._observation.buffer.bracketed_paste,
+        timeout=10,
+    )
+
+    with pytest.raises(TerminalPrefillRejectedError, match="the user is typing at this prompt"):
+        terminal.prefill("echo hi")
+    time.sleep(0.5)
+    assert terminal.read(tail=1).text.splitlines()[-1].rstrip().endswith("ls")
 
 
 def test_match_reports_running_command(terminal: _Terminal) -> None:

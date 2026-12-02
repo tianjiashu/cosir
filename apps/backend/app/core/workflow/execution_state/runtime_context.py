@@ -36,7 +36,7 @@ class RuntimeContext:
 
     只承载随 Run / Session 变化的事实与对象；进程级单例（Run 状态写入、外部消息队列、工具系统）由节点经
     ``app.service.depends`` / ``app.config.configuration`` 直接取用，不在此转手。事件只经
-    ``event_sink`` 回调交出，core 因此不依赖 Assistant Transport；节点用 ``node_helper.emit``
+    ``event_sink`` 回调交出，core 因此不依赖 Assistant Transport；节点用 ``execution_scope.emit``
     发事件，sink 失败在那里降级。后一组字段由 ``ReactLikeWorkflow`` 在解析模型、读取进度后补齐。
     """
 

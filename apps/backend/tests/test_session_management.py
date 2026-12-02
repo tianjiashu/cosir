@@ -27,6 +27,7 @@ from app.models.message_context.message_metadata.user_message_metadata import (
 )
 from app.models.message_context.session_context import SessionContextRecord
 from app.models.run.run_record import RunRecord
+from app.models.run.run_status import TERMINAL_RUN_STATUSES
 from app.models.session.session_extra import SessionExtra, SessionFork, SessionForkLaunch
 from app.models.session.session_kind import SessionType
 from app.models.session.session_record import SessionRecord
@@ -55,7 +56,13 @@ def _session(session_id: int = 7, deriver: int = 1) -> SessionRecord:
 
 def _run(status: str, **fields: object) -> RunRecord:
     return RunRecord(
-        id=3, session_id=7, status=status, created_at=_START, updated_at=_START, **fields
+        id=3,
+        session_id=7,
+        status=status,
+        created_at=_START,
+        updated_at=_START,
+        ended_at=_START if status in TERMINAL_RUN_STATUSES else None,
+        **fields,
     )
 
 

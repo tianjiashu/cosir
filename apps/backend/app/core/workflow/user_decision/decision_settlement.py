@@ -11,8 +11,8 @@ from __future__ import annotations
 from sqlalchemy.orm import Session as DbSession
 
 from app.core.events import ToolCallStatusChangedEvent
+from app.core.workflow.execution_state.execution_scope import _message_context, _runtime_context
 from app.core.workflow.message_queue.session_message import DecisionBody
-from app.core.workflow.node_helper.common import _message_context, _runtime_context
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
 
 

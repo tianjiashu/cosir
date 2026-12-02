@@ -1,4 +1,8 @@
-"""构建一条命令的有效权限；Rust 和沙箱外的终端观察消费同一份路径事实。"""
+"""构建一条命令的有效权限；Rust 和沙箱外的终端观察消费同一份路径事实。
+
+收敛三件事：会话模式、这条命令批准过的提权档位、命令启动时读到的用户放行（只在沙箱里有意义，
+不进沙箱的命令不带）。
+"""
 
 from __future__ import annotations
 
@@ -8,11 +12,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, computed_field
 
 from app.config.constant import Constant
 from app.config.logging.logger import log
-from app.models.terminal_permissions import TerminalPermissionMode
+from app.models.terminal_permissions import TerminalEscalation, TerminalPermissionMode
+from app.models.terminal_sandbox_grants import TerminalSandboxGrants
 from app.tools.shell.command_environment import user_command_environment
 from app.utils.path.file_identity import FileIdentity, RootDirectory
 from app.utils.path.system_cosir import (
@@ -33,6 +38,7 @@ class TerminalExecutionPolicy(BaseModel):
     denied_read: tuple[str, ...] = ()
     readable_exceptions: tuple[str, ...] = ()
     readonly_roots: tuple[str, ...] = ()
+    grants: TerminalSandboxGrants = TerminalSandboxGrants()
 
     @staticmethod
     def _contains(root: str, path: Path) -> bool:
@@ -67,11 +73,17 @@ class TerminalExecutionPolicy(BaseModel):
         workspace: Path,
         writable_root: Path,
         scratch: Path,
-        escalated: bool,
+        escalation: TerminalEscalation | None,
+        grants: TerminalSandboxGrants,
     ) -> TerminalExecutionPolicy:
-        """升级时网络开放、可写根加上 ``/``；控制目录与系统数据仍由只读与禁读集合从每个写域里扣除。"""
-        if mode == "full_access":
+        """``in_sandbox`` 时网络开放、可写根加上 ``/``，控制目录与系统数据仍由只读与禁读集合从每个写域里扣除；
+        ``no_sandbox`` 与完全访问模式一样不进沙箱，``grants`` 只对进沙箱的策略有意义，其余丢弃。
+
+        放行由调用方读好交进来（工具层经 ``service/configuration/terminal_sandbox_grants`` 现读）：运行时
+        不依赖应用层（``test_terminal_runtime_import_boundary``）。"""
+        if mode == "full_access" or escalation == "no_sandbox":
             return cls(full_access=True, network=True)
+        escalated = escalation == "in_sandbox"
         reserved = workspace / ".cosir"
         data = system_cosir_dir().resolve()
         # 实际执行的控制程序不能被沙箱命令改写后用于下一次无沙箱启动。
@@ -105,6 +117,7 @@ class TerminalExecutionPolicy(BaseModel):
                 if p.is_dir()
             ),
             readonly_roots=tuple(dict.fromkeys(str(p.resolve()) for p in controls)),
+            grants=grants,
         )
 
 
@@ -114,6 +127,12 @@ class SandboxCapability(BaseModel):
     reason: str = ""
     # Worker 给出了确定结论（跑通或明确不支持）；拉起失败、超时为 False，不能据此判定本机不支持。
     settled: bool = False
+
+    @computed_field  # type: ignore[prop-decorator]  # pydantic 官方写法，mypy 不认装饰过的 property
+    @property
+    def grants_supported(self) -> bool:
+        """这台电脑的沙箱能按目标放行：沙箱可用且平台落实得了。配置页只在为真时出现「终端沙箱」。"""
+        return self.supported and TerminalSandboxGrants.enforceable_here()
 
 
 _probed: dict[str, SandboxCapability] = {}

@@ -15,7 +15,7 @@ import { userQuestionView } from "./call-views/user-question-view";
 /**
  * `displayData.kind` → 调用行视图。这是前端唯一的工具展示路由：只按 kind，不按工具名、不按静态展示声明。
  * 新增一种工具展示只需在这里登记一个 kind。
- * 配置草稿仍在产物区成卡。
+ * 配置提议（`configuration-proposal`）在产物区成卡，不经这里。
  */
 export const CALL_VIEWS: Readonly<Record<string, CallView>> = {
   "read-file-meta": readFileView,

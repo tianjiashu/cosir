@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from itertools import groupby
 from operator import attrgetter
 from typing import cast
@@ -198,16 +199,13 @@ def rebuild_snapshot(
             continue
         error = run_error(run)
         if last_reply is not None and run.status in TERMINAL_RUN_STATUSES:
-            # 终态后 ``updated_at`` 还可能被结构化输出改写结果再推一点，与实时投影的终态时间差在秒级
-            # 以内，耗时只供展示，不另存终态时间戳。
-            elapsed = run.updated_at - run.created_at
             last_reply["outcome"] = ConversationStateOutcome(
                 status=run.status,
                 endReason=run.end_reason,
                 error=error,
                 usage=run.usage,
                 contextWindowTotal=run.context_window_total,
-                durationMs=max(0, int(elapsed.total_seconds() * 1000)),
+                durationMs=RunRecord.elapsed_ms(run.created_at, cast(datetime, run.ended_at)),
             )
         if is_current:
             snapshot["activity"] = ConversationStateActivity(
@@ -370,15 +368,13 @@ def _append_assistant_parts(
     # 把本应连续的调用序列切开。
     content = content_to_text(ai_message.get("content"))
     if content:
-        reply["parts"].append(
-            ConversationStateTextPart(
-                type="text",
-                text=content,
-                status="completed",
-                sourceSequence=source_sequence,
-                finalReply=final_reply,
-            )
+        part = ConversationStateTextPart(
+            type="text", text=content, status="completed", sourceSequence=source_sequence
         )
+        # 与实时投影同一写法：只有最终回复带这个键（见 ``ConversationStateTextPart.finalReply``）。
+        if final_reply:
+            part["finalReply"] = True
+        reply["parts"].append(part)
     calls = cast(
         list[ChatCompletionMessageFunctionToolCallParam], ai_message.get("tool_calls") or []
     )

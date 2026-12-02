@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,7 +26,7 @@ from app.models.message_context.message_metadata.user_message_metadata import (
 )
 from app.models.message_context.session_context import SessionContextRecord
 from app.models.run.run_record import RunRecord
-from app.models.run.run_status import RunStatus, RunTransition
+from app.models.run.run_status import TERMINAL_RUN_STATUSES, RunStatus, RunTransition
 from app.models.session.session_record import SessionRecord
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
 
@@ -74,6 +75,7 @@ def _run(run_id: int, status: str) -> RunRecord:
         status=status,
         created_at=now,
         updated_at=now,
+        ended_at=now if status in TERMINAL_RUN_STATUSES else None,
     )
 
 
@@ -556,8 +558,8 @@ class _RunSources:
 async def test_snapshot_unloads_when_last_subscriber_leaves_an_idle_session() -> None:
     sources = _RunSources("completed")
     service = _make_state_service(sources, sources, sources)
-    _, first_unsubscribe, _ = service.subscribe_with_snapshot(7)
-    _, second_unsubscribe, _ = service.subscribe_with_snapshot(7)
+    _, first_unsubscribe, _ = service.subscribe_with_snapshot(7, asyncio.get_running_loop())
+    _, second_unsubscribe, _ = service.subscribe_with_snapshot(7, asyncio.get_running_loop())
     space = session_runtime_spaces.get(7)
     assert space is not None and space.has_snapshot()
 
@@ -572,7 +574,7 @@ async def test_running_snapshot_is_kept_until_the_run_stops_unwatched() -> None:
     """流式正文没落库：运行中不卸载，Run 停下且无人订阅时再卸载。"""
     sources = _RunSources("running")
     service = _make_state_service(sources, sources, sources)
-    _, unsubscribe, _ = service.subscribe_with_snapshot(7)
+    _, unsubscribe, _ = service.subscribe_with_snapshot(7, asyncio.get_running_loop())
     unsubscribe()
     space = session_runtime_spaces.get(7)
     assert space is not None and space.has_snapshot()

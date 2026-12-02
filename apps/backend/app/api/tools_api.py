@@ -9,7 +9,7 @@ from app.core.tool.schemas.tool_grouping import DEFAULT_TOOL_GROUP
 
 
 @app.get("/tools/groups")
-async def get_tool_groups() -> dict[str, object]:
+def get_tool_groups() -> dict[str, object]:
     """返回主 Agent 可用工具的分组名（``ToolDefinition.group``），供配置中心勾选子 Agent 允许的工具组。
 
     只给组名：组名与工具名的换算由配置 API 在后端完成（``AgentConfigurationRequest``），前端不需要

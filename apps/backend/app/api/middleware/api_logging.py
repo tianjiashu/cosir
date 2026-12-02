@@ -261,7 +261,7 @@ async def _request_body_value(request) -> object | None:
         return None
     try:
         raw = await request.body()
-    except Exception:
+    except Exception:  # noqa: BLE001 —— 诊断旁路：读不到请求体只少记一项，不阻断请求
         return None
     if not raw:
         return None

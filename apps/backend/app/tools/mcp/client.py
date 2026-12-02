@@ -19,7 +19,10 @@ from mcp.client.session import ListRootsFnT, MessageHandlerFnT
 from mcp.client.sse import sse_client
 from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp.client.streamable_http import streamable_http_client
-from mcp.shared._httpx_utils import create_mcp_http_client
+from mcp.shared._httpx_utils import (
+    MCP_DEFAULT_SSE_READ_TIMEOUT,
+    MCP_DEFAULT_TIMEOUT,
+)
 from pydantic import FileUrl
 
 from app.service.configuration.mcp.configuration import MCPServerConfig, ScopedMCPServer
@@ -28,6 +31,7 @@ from app.tools.mcp.oauth.provider import (
     AuthorizationInteraction,
     oauth_auth,
 )
+from app.utils.http_proxy import proxied_async_client
 
 # 异常说明进入模型上下文与日志，只保留足够定位的长度。
 _MAX_ERROR_CHARS = 300
@@ -36,7 +40,9 @@ _MAX_ERROR_CHARS = 300
 class MCPToolArgumentsError(ValueError):
     """调用参数不符合服务声明的输入 schema；请求没有发给服务。``schema`` 随报错交给模型照着改。"""
 
-    def __init__(self, server_name: str, tool_name: str, reason: str, schema: dict[str, Any]) -> None:
+    def __init__(
+        self, server_name: str, tool_name: str, reason: str, schema: dict[str, Any]
+    ) -> None:
         self.schema = schema
         super().__init__(f"Arguments for {server_name}/{tool_name} were rejected: {reason}")
 
@@ -94,7 +100,12 @@ async def open_client_session(
     auth = oauth_auth(server, config, interaction)
     if config.transport == "sse":
         async with (
-            sse_client(config.url, headers=config.headers, auth=auth) as (read, write),
+            sse_client(
+                config.url,
+                headers=config.headers,
+                auth=auth,
+                httpx_client_factory=_mcp_http_client,
+            ) as (read, write),
             ClientSession(
                 read, write, message_handler=message_handler, list_roots_callback=roots
             ) as client,
@@ -102,7 +113,7 @@ async def open_client_session(
             yield client, await client.initialize()
         return
 
-    http_client = create_mcp_http_client(headers=config.headers, auth=auth)
+    http_client = _mcp_http_client(headers=config.headers, auth=auth)
     async with (
         http_client,
         streamable_http_client(config.url, http_client=http_client) as (read, write, _),
@@ -111,6 +122,22 @@ async def open_client_session(
         ) as client,
     ):
         yield client, await client.initialize()
+
+
+def _mcp_http_client(
+    headers: dict[str, str] | None = None,
+    timeout: httpx.Timeout | None = None,
+    auth: httpx.Auth | None = None,
+) -> httpx.AsyncClient:
+    """交给 MCP SDK 的客户端（``McpHttpClientFactory`` 的形状）：同 SDK 的 ``create_mcp_http_client``（同样的默认
+    时限、不跟随重定向），代理按 ``http_proxy`` 逐个请求选路——SDK 自己建的客户端会直接读环境变量里的代理、绕过
+    「使用系统代理」开关；逐个请求选路也让长连接的后续请求跟上开关，OAuth 发往别的主机时按那个主机选路。"""
+
+    return proxied_async_client(
+        headers=headers,
+        auth=auth,
+        timeout=timeout or httpx.Timeout(MCP_DEFAULT_TIMEOUT, read=MCP_DEFAULT_SSE_READ_TIMEOUT),
+    )
 
 
 async def list_server_catalog(
@@ -123,7 +150,9 @@ async def list_server_catalog(
     return server_catalog(initialized, result.tools)
 
 
-def server_catalog(initialized: types.InitializeResult, tools: list[types.Tool]) -> MCPServerCatalog:
+def server_catalog(
+    initialized: types.InitializeResult, tools: list[types.Tool]
+) -> MCPServerCatalog:
     """SDK 的握手结果与工具描述 → 本机记录里的服务目录（测试与连接池回写共用）。"""
 
     return MCPServerCatalog(

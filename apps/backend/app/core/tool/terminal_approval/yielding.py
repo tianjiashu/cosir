@@ -22,6 +22,7 @@ from app.core.tool.terminal_approval.registry import (
 )
 from app.core.workflow.cancel.stop_cause import StopCause
 from app.core.workflow.cancel.tool_call_cancellation_registry import call_stop_cause
+from app.models.terminal_permissions import TerminalEscalation
 
 
 def admit(
@@ -33,6 +34,7 @@ def admit(
     shell: str,
     cwd: str,
     intent: str,
+    escalation: TerminalEscalation,
 ) -> PendingTerminalApproval:
     """工具线程为原调用登记批准；让位时返回已收尾的请求（不登记、不进视图）。"""
     from app.service import depends as service_depends
@@ -44,7 +46,17 @@ def admit(
     display_id = sessions.display_session_id(origin_session_id)
     origin_title = sessions.get_session(origin_session_id).title
     request = PendingTerminalApproval(
-        "", origin_session_id, display_id, run_id, tool_call_id, command, shell, cwd, intent, origin_title
+        request_id="",
+        origin_session_id=origin_session_id,
+        display_session_id=display_id,
+        run_id=run_id,
+        tool_call_id=tool_call_id,
+        command=command,
+        shell=shell,
+        cwd=cwd,
+        intent=intent,
+        escalation=escalation,
+        origin_title=origin_title,
     )
     space = session_runtime_spaces.get_or_create(display_id)
     with space.operation():
@@ -68,6 +80,7 @@ def admit(
             shell=shell,
             cwd=cwd,
             intent=intent,
+            escalation=escalation,
             origin_title=origin_title,
         )
 

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     # 仅为静态分析（IDE / mypy）提供名称声明：``__all__`` 中的名字由下方 ``__getattr__``
     # 惰性返回，静态分析看不到 ⇒ 会报「未解析的引用」。本分支运行时不执行，惰性加载语义不变。
-    from app.core.workflow.node_helper.finalize_max_steps import _finalize_max_steps
+    from app.core.workflow.nodes.finalize_max_steps import _finalize_max_steps
     from app.core.workflow.nodes.model_node import _model_node
     from app.core.workflow.nodes.observation_node import _observe_node
     from app.core.workflow.nodes.structured_output_node import _structured_output_node
@@ -17,7 +17,7 @@ def __getattr__(name: str) -> Any:
     """按需加载节点，避免 state 类型导入触发节点包级循环。"""
 
     if name == "_finalize_max_steps":
-        from app.core.workflow.node_helper.finalize_max_steps import _finalize_max_steps
+        from app.core.workflow.nodes.finalize_max_steps import _finalize_max_steps
 
         return _finalize_max_steps
     if name == "_model_node":

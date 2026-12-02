@@ -16,6 +16,7 @@ from app.assistant_transport.state.conversation_state_snapshot import (
 )
 from app.core.events import SessionTitleUpdatedEvent
 from app.core.workflow.branch import session_title
+from app.core.workflow.execution_state.execution_scope import execution_scope
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.message_queue.session_message import (
     NoticeBody,
@@ -23,7 +24,6 @@ from app.core.workflow.message_queue.session_message import (
     SessionMessage,
     UserInputBody,
 )
-from app.core.workflow.node_helper.common import execution_scope
 from app.core.workflow.nodes import prepare_input_node
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
 from app.service import depends as service_depends

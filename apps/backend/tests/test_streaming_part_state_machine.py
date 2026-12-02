@@ -13,10 +13,8 @@ from app.core.events import (
     ToolCallCreatedEvent,
     ToolCallStatusChangedEvent,
 )
-from app.core.workflow.node_helper import (
-    ModelStreamStateMachine,
-)
-from app.core.workflow.node_helper import model_stream_state_machine as machine_module
+from app.core.workflow.nodes import model_stream_state_machine as machine_module
+from app.core.workflow.nodes.model_stream_state_machine import ModelStreamStateMachine
 from tests.runtime_context_stub import install_runtime_singletons
 
 

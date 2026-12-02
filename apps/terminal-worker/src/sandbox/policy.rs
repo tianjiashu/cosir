@@ -1,7 +1,8 @@
+use super::grants::SandboxGrants;
 use serde::Deserialize;
 use std::path::PathBuf;
 
-/// 一条已获准命令的完整权限；不含用户偏好，也不持有批准请求。
+/// 一条已获准命令的完整权限：后端在启动时把会话模式、单次批准与用户放行收敛成这一份，Worker 不再读配置。
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ExecutionPolicy {
@@ -14,6 +15,9 @@ pub struct ExecutionPolicy {
     pub denied_read: Vec<PathBuf>,
     pub readable_exceptions: Vec<PathBuf>,
     pub readonly_roots: Vec<PathBuf>,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    #[serde(default)]
+    pub grants: SandboxGrants,
 }
 
 impl ExecutionPolicy {
@@ -39,6 +43,7 @@ impl ExecutionPolicy {
     }
 
     pub fn validate(&self) -> anyhow::Result<()> {
+        self.grants.validate()?;
         for path in self
             .writable_roots
             .iter()

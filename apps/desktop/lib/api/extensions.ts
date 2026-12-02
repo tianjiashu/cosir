@@ -89,10 +89,11 @@ export type MCPAuthorizationPending = {
 };
 
 /**
- * Skill 目录的身份：`cosir` 专属（只有 cosir 读，导入落在这里）或 `shared` 共享（`.agents/skills`，Codex 等也读）。
- * 对 Agent 两者平等；身份只回答「还有谁能看到」与「导入落在哪」。
+ * Skill 目录的身份：`builtin` 内置（cosir 自身能力：随应用发布、优先级最高、不能停用，配置页不展示）、`cosir` 专属
+ * （只有 cosir 读，导入落在这里）或 `shared` 共享（`.agents/skills`，Codex 等也读）。对 Agent 三者平等；身份只回答「还有谁
+ * 能看到」「导入落在哪」与「能不能动文件」。
  */
-export type SkillRootKind = "cosir" | "shared";
+export type SkillRootKind = "builtin" | "cosir" | "shared";
 
 /**
  * 一个可见 Skill。`overrides`：它遮住了优先级更低、内容不同的同名 Skill；`warnings`：不合标准但不妨碍使用；
@@ -112,20 +113,21 @@ export type Skill = {
 
 /**
  * 配置页分组里的一个 Skill。`standing`：`effective` 是 Agent 实际用的那一条；`shadowed` 是被优先级更高、
- * 内容不同的同名 Skill 覆盖（内容相同的同一份不单列，见详情的 `also_at`）。停用名单按名称记录，所以只有
- * `effective` 的条目能启停。
+ * 内容不同的同名 Skill 覆盖（内容相同的同一份不单列，见详情的 `also_at`），`shadowed_by` 是生效那份所在目录的身份
+ * （`builtin` 即 cosir 内置：配置页不展示内置，只能从这里知道）。停用名单按名称记录，所以只有 `effective` 的条目能启停。
  */
 export type SkillEntry = Skill & {
   standing: "effective" | "shadowed";
+  shadowed_by: SkillRootKind | null;
 };
 
 /**
  * 一个根目录（作用域 × 身份）。目录还不存在时也列出（空）；`location` 给人看（系统级 `~/…`，工作区写成
- * 相对路径）；`skipped` 是无法加载的子目录及原因。后端按优先级从高到低排好（本层在前，同层专属在前）。
+ * 相对路径）；`skipped` 是无法加载的子目录及原因。只有页面自己这一层、不含内置，后端按优先级排好（专属在前）。
  */
 export type SkillGroup = {
   scope: ConfigurationScope;
-  kind: SkillRootKind;
+  kind: Exclude<SkillRootKind, "builtin">;
   location: string;
   skipped: { directory: string; reason: string }[];
   skills: SkillEntry[];
@@ -133,11 +135,12 @@ export type SkillGroup = {
 
 /**
  * 配置页的分组目录（后端按合并规则算好，前端不再推断谁生效）。分组按优先级从高到低；
- * `agent_skills` / `agent_tokens` 是 Agent 实际看到的目录条数与估算 token。
+ * `agent_skills` / `agent_tokens` 是 Agent 实际看到的目录条数与估算 token，`builtin_skills` 是其中 cosir 内置的条数。
  */
 export type SkillCatalogView = {
   agent_skills: number;
   agent_tokens: number;
+  builtin_skills: number;
   groups: SkillGroup[];
 };
 

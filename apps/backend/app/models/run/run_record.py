@@ -55,6 +55,13 @@ class RunRecord:
     extra: RunExtra = field(default_factory=RunExtra)
     created_at: datetime = field(default_factory=datetime.now)
     updated_at: datetime = field(default_factory=datetime.now)
+    # 到达终态的时刻，非终态时为 ``None``（见 ``RunModel.ended_at``）。
+    ended_at: datetime | None = None
+
+    @staticmethod
+    def elapsed_ms(created_at: datetime, ended_at: datetime) -> int:
+        """Run 创建到终态的毫秒数；实时投影（迁移事件的时刻）与冷重建（``ended_at``）共用这条规则。"""
+        return max(0, int((ended_at - created_at).total_seconds() * 1000))
 
     def to_dict(self) -> dict[str, object]:
         """将轮次状态转换为可序列化为 JSON 的字典。
@@ -89,6 +96,7 @@ class RunRecord:
             "extra": self.extra.model_dump(mode="json"),
             "created_at": to_text(self.created_at),
             "updated_at": to_text(self.updated_at),
+            "ended_at": to_text(self.ended_at) if self.ended_at is not None else None,
         }
 
     @classmethod
@@ -107,6 +115,7 @@ class RunRecord:
             opened_by=RunOpener(row.opened_by),
             created_at=from_text(row.created_at),
             updated_at=from_text(row.updated_at),
+            ended_at=from_text(row.ended_at) if row.ended_at is not None else None,
             end_reason=row.end_reason,
             final_output=row.final_output,
             agent_id=row.agent_id,
@@ -146,6 +155,7 @@ class RunRecord:
             "extra": self.extra.model_dump(mode="json"),
             "created_at": to_text(self.created_at),
             "updated_at": to_text(self.updated_at),
+            "ended_at": to_text(self.ended_at) if self.ended_at is not None else None,
         }
         if self.id:
             model_kwargs["id"] = self.id

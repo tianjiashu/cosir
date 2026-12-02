@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 
 import { BackgroundTasksSurface } from "./background-tasks/background-tasks-surface";
-import { AgentConfigurationDraftSurface } from "./agent-configuration-draft-surface";
+import { ProposalReviewSurface } from "./configuration-proposal/proposal-review-surface";
 import type { Workspace } from "@/lib/api/workspaces";
 import type { WorkbenchTab } from "@/lib/workbench/workbench-tab-types";
 
@@ -10,7 +10,6 @@ type SurfaceProps<K extends WorkbenchTab["kind"]> = {
   tab: Extract<WorkbenchTab, { kind: K }>;
   /** 聚焦会话：看板标签显示它的看板。 */
   boardSessionId: number | null;
-  onClose: () => void;
 };
 
 /**
@@ -21,8 +20,8 @@ const workbenchSurfaces: { [K in WorkbenchTab["kind"]]: ComponentType<SurfacePro
   "background-tasks": ({ workspace, tab, boardSessionId }) => (
     <BackgroundTasksSurface workspaceId={workspace.workspace_id} tab={tab} boardSessionId={boardSessionId} />
   ),
-  "agent-configuration-draft": ({ workspace, tab, onClose }) => (
-    <AgentConfigurationDraftSurface workspaceId={workspace.workspace_id} tab={tab} onClose={onClose} />
+  "configuration-proposal": ({ workspace, tab }) => (
+    <ProposalReviewSurface workspaceId={workspace.workspace_id} tab={tab} />
   ),
 };
 

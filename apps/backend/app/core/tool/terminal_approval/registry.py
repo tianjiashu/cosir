@@ -8,6 +8,7 @@ from __future__ import annotations
 import secrets
 from collections import Counter
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from threading import Event, RLock
 from typing import Literal
@@ -15,6 +16,7 @@ from typing import Literal
 from app.config.logging.logger import log
 from app.core.workflow.cancel.stop_cause import StopCause
 from app.models.session.session_command_errors import SessionCommandConflictError
+from app.models.terminal_permissions import TerminalEscalation
 
 
 @dataclass
@@ -28,6 +30,8 @@ class PendingTerminalApproval:
     shell: str
     cwd: str
     intent: str
+    # 用户批的是哪一档：审批卡按它说清这条命令会得到什么（沙箱内加网络与写入，还是完全不进沙箱）。
+    escalation: TerminalEscalation
     # 发起会话的名字：子 Agent 的批准显示在父会话页上，卡片写它的名字而不是 id。
     origin_title: str
     ready: Event = field(default_factory=Event)
@@ -51,17 +55,24 @@ class PendingTerminalApproval:
             "shell": self.shell,
             "cwd": self.cwd,
             "intent": self.intent,
+            "escalation": self.escalation,
             "originTitle": self.origin_title,
         }
 
 
 class TerminalApprovalRegistry:
-    """登记先于通知，锁外发布；snapshot 读取不反向持有 registry 锁。"""
+    """登记先于通知，锁外发布；snapshot 读取不反向持有 registry 锁。
+
+    变化经单线程通知执行器回调监听方（同 ``command_results``）：监听方要重投影快照、推送状态（读库），而变化
+    可能发生在事件循环上（新输入取代批准、用户停止），在调用方线程同步回调就把读库带上了事件循环。单线程
+    保证通知按发生顺序到达。
+    """
 
     def __init__(self) -> None:
         self._lock = RLock()
         self._pending: dict[str, PendingTerminalApproval] = {}
         self._listener: Callable[[int], None] | None = None
+        self._notifier = ThreadPoolExecutor(max_workers=1, thread_name_prefix="terminal-approval-notify")
 
     def set_listener(self, listener: Callable[[int], None] | None) -> None:
         self._listener = listener
@@ -77,20 +88,22 @@ class TerminalApprovalRegistry:
         shell: str,
         cwd: str,
         intent: str,
+        escalation: TerminalEscalation,
         origin_title: str,
     ) -> PendingTerminalApproval:
         """登记一次批准；调用方已持显示会话闸门并做完让位判定（``yielding.admit``）。"""
         request = PendingTerminalApproval(
-            secrets.token_hex(16),
-            origin_session_id,
-            display_session_id,
-            run_id,
-            tool_call_id,
-            command,
-            shell,
-            cwd,
-            intent,
-            origin_title,
+            request_id=secrets.token_hex(16),
+            origin_session_id=origin_session_id,
+            display_session_id=display_session_id,
+            run_id=run_id,
+            tool_call_id=tool_call_id,
+            command=command,
+            shell=shell,
+            cwd=cwd,
+            intent=intent,
+            escalation=escalation,
+            origin_title=origin_title,
         )
         with self._lock:
             self._pending[request.request_id] = request
@@ -188,19 +201,26 @@ class TerminalApprovalRegistry:
                 },
             },
         )
-        if self._listener is not None:
+        listener = self._listener
+        if listener is None:
+            return
+
+        def notify() -> None:
             try:
-                self._listener(request.display_session_id)
+                listener(request.display_session_id)
             except Exception:
                 log.exception(
                     "terminal_approval_projection_failed",
                     extra={
+                        "msg": "终端批准变化投影失败",
                         "data": {
                             "session_id": request.display_session_id,
                             "request_id": request.request_id,
-                        }
+                        },
                     },
                 )
+
+        self._notifier.submit(notify)
 
 
 terminal_approvals = TerminalApprovalRegistry()

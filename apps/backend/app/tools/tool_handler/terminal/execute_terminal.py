@@ -15,6 +15,7 @@ thread 工具：命令要能在本次调用返回后继续跑，作业必须由�
 shell 清单。
 """
 
+import logging
 import platform
 import threading
 from collections.abc import Sequence
@@ -50,6 +51,8 @@ from app.core.workflow.cancel.tool_call_cancellation_registry import call_stop_c
 from app.models.message_context.message_metadata.tool_message_metadata import (
     BackgroundWork,
 )
+from app.models.terminal_permissions import TerminalEscalation
+from app.service.configuration.terminal_sandbox_grants import grants_for_command
 from app.tools.display.terminal_display import (
     build_terminal_display_data,
     build_terminal_started_display_data,
@@ -310,7 +313,7 @@ class ExecuteTerminalTool(HandlerBase):
         timeout: float | None = None,
         workdir: str | None = None,
         background: bool | None = None,
-        escalate_sandbox: bool | None = None,
+        escalation: TerminalEscalation | None = None,
         *,
         execution_context: ToolExecutionContext,
     ) -> ToolObservation:
@@ -330,7 +333,8 @@ class ExecuteTerminalTool(HandlerBase):
             workdir: 工作目录；缺省 ``execution_context.writable_root``（未收窄的 Session 即工作区根）；
                 相对路径相对工作区根解析，目录必须存在且满足本条命令的可读范围。
             background: ``True`` 立即转后台；``None`` 与 False 均在前台等待。
-            escalate_sandbox: 本条命令升级沙箱（网络与工作区外写入，控制目录仍受保护），请求批准模式下由用户决定。
+            escalation: 本条命令的提权档位（``in_sandbox`` 沙箱内加网络与工作区外写入，``no_sandbox`` 不进沙箱），
+                请求批准模式下由用户逐条决定；完全访问模式本来就不进沙箱，忽略它。
             execution_context: 本次执行的运行时边界（会话、Run、根路径和冻结权限模式）；
                 Rust 对命令及其子进程执行 OS 隔离，后台观察沿用同一有效策略。
 
@@ -373,13 +377,14 @@ class ExecuteTerminalTool(HandlerBase):
             return self._workdir_error_observation(err)
 
         try:
-            escalated = bool(escalate_sandbox)
+            mode = execution_context.terminal_permission_mode
             policy = TerminalExecutionPolicy.for_command(
-                mode=execution_context.terminal_permission_mode,
+                mode=mode,
                 workspace=execution_context.workspace_root,
                 writable_root=execution_context.writable_root,
                 scratch=execution_context.scratch_dir,
-                escalated=escalated,
+                escalation=escalation,
+                grants=grants_for_command(),
             )
             if not policy.can_read(cwd):
                 raise ValueError("工作目录位于终端禁读区域")
@@ -387,22 +392,23 @@ class ExecuteTerminalTool(HandlerBase):
                 capability = worker_sandbox()
                 if not capability.supported:
                     raise ValueError(f"请求批准模式的沙箱不可用：{capability.reason}")
-                if escalated:
-                    approval = self._await_permission(
-                        execution_context, command, shell, str(cwd), intent
+            # 批准看会话模式与档位，不看策略：不进沙箱的策略同样是 full_access，却正是最需要批准的那一档。
+            if mode == "request_approval" and escalation is not None:
+                approval = self._await_permission(
+                    execution_context, command, shell, str(cwd), intent, escalation
+                )
+                if approval.decision == "cancelled":
+                    # 批准没等到决定：按撤销原因说明（新输入取代与用户停止要的下一步不一样）。
+                    return tool_cancelled(
+                        self.name,
+                        reason=cast(StopCause, approval.cancel_cause).describe(StopPhase.NOT_STARTED),
                     )
-                    if approval.decision == "cancelled":
-                        # 批准没等到决定：按撤销原因说明（新输入取代与用户停止要的下一步不一样）。
-                        return tool_cancelled(
-                            self.name,
-                            reason=cast(StopCause, approval.cancel_cause).describe(StopPhase.NOT_STARTED),
-                        )
-                    if approval.decision == "reject":
-                        return tool_error(
-                            self.name,
-                            "The user rejected escalating the sandbox for this command. "
-                            "The command was not started; do not bypass this decision.",
-                        )
+                if approval.decision == "reject":
+                    return tool_error(
+                        self.name,
+                        f"The user rejected the {escalation} escalation for this command. "
+                        "The command was not started; do not bypass this decision.",
+                    )
             stopped = call_stop_cause(execution_context.session_id, execution_context.tool_call_id)
             if stopped is not None:
                 return tool_cancelled(self.name, reason=stopped.describe(StopPhase.NOT_STARTED))
@@ -417,9 +423,12 @@ class ExecuteTerminalTool(HandlerBase):
                     "run_id": execution_context.run_id,
                     "tool_call_id": execution_context.tool_call_id,
                     "mode": execution_context.terminal_permission_mode,
+                    "escalation": escalation,
+                    "full_access": policy.full_access,
                     "network": policy.network,
                     "writable_roots": policy.writable_roots,
                     "writable_exceptions": policy.writable_exceptions,
+                    "grants": policy.grants.model_dump(),
                 },
             },
         )
@@ -446,6 +455,7 @@ class ExecuteTerminalTool(HandlerBase):
         shell: str,
         cwd: str,
         intent: str,
+        escalation: TerminalEscalation,
     ) -> PendingTerminalApproval:
         """在原调用内等到决定（或让位、被撤销）并返回收尾后的请求；不重发命令。"""
         request = terminal_approval_yielding.admit(
@@ -456,6 +466,7 @@ class ExecuteTerminalTool(HandlerBase):
             shell=shell_display_name(shell),
             cwd=cwd,
             intent=intent,
+            escalation=escalation,
         )
         try:
             while not request.ready.wait(0.1):
@@ -503,7 +514,7 @@ class ExecuteTerminalTool(HandlerBase):
             )
             # 命令输出的唯一收集点：卡片要原始文本，模型与读取要整理后的行；全文只在超过预算时落盘。
             output = CommandOutput(
-                workspace_root=Path(execution_context.workspace_root),
+                session_id=execution_context.session_id,
                 model_budget_chars=self.model_output_budget(),
                 on_text=channel.emit if channel is not None else None,
                 on_lines=running.feed,
@@ -541,7 +552,7 @@ class ExecuteTerminalTool(HandlerBase):
             except Exception:
                 log.exception(
                     "terminal_command_execution_failed",
-                    extra={"data": {"tool_call_id": tool_call_id}},
+                    extra={"msg": "终端命令执行异常", "data": {"tool_call_id": tool_call_id}},
                 )
                 result = ExecutionResult(
                     end="worker_failed", failure="the command did not report its outcome"
@@ -554,8 +565,8 @@ class ExecuteTerminalTool(HandlerBase):
             summary = output.summary()
             # 输出日志写盘失败不影响结果（模型正文只是少了日志路径），但要能排查：此时升为 warning。
             assert result is not None
-            log_finished = log.warning if summary.log_error else log.info
-            log_finished(
+            log.log(
+                logging.WARNING if summary.log_error else logging.INFO,
                 "terminal_command_finished",
                 extra={
                     "msg": "终端命令执行完成",
@@ -900,7 +911,7 @@ class ExecuteTerminalTool(HandlerBase):
             summary.model_tail,
             total_chars=summary.model_total_chars,
             total_lines=summary.model_total_lines,
-            artifact_path=summary.log_path,
+            location=summary.log_location,
             max_chars=ExecuteTerminalTool.model_output_budget(),
         )
         return clipped.text

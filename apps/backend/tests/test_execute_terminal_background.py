@@ -24,6 +24,7 @@ from app.tools.terminal_runtime.permissions.policy import TerminalExecutionPolic
 from app.tools.tool_handler.file.write_file import WriteFileTool
 from app.tools.tool_handler.terminal.command_results import CommandResultRegistry, command_results
 from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
+from app.utils.path.system_cosir import session_scratch_dir
 from tests.file_knowledge_support import with_read_files
 from tests.live_cold_support import registered
 from tests.terminal_test_support import requires_terminal_worker
@@ -168,7 +169,8 @@ def test_background_payload_fits_the_tools_own_budget(tmp_path, delivered, monke
     """后台结论通道没有执行器的通用预算：正文由工具裁一次，标记指向命令自己的完整日志。"""
     from app.config.constant import Constant
 
-    monkeypatch.setattr(Constant.Tools, "MAX_OUTPUT_CHARS", 1000)
+    # 预算要留出头尾整行：标记里是全文文件的绝对路径（测试的临时目录很长，约两百字符）。
+    monkeypatch.setattr(Constant.Tools, "MAX_OUTPUT_CHARS", 1500)
     ExecuteTerminalTool().execute(
         command="seq 1 2000",
         background=True,
@@ -176,10 +178,10 @@ def test_background_payload_fits_the_tools_own_budget(tmp_path, delivered, monke
     )
     _wait_for(lambda: len(delivered) == 1)
     output = str(delivered[0][2]["output"])
-    [log] = list((tmp_path / ".cosir" / "tool-artifacts").iterdir())
-    assert len(output) <= 1000 and "2000" in output
+    [log] = list((session_scratch_dir(_SESSION_ID) / "tool-outputs").iterdir())
+    assert len(output) <= 1500 and "2000" in output
     assert output.count("[output truncated:") == 1
-    assert log.relative_to(tmp_path).as_posix() in output
+    assert str(log) in output
 
 
 def test_local_backend_kills_the_command_when_stopped(tmp_path) -> None:
@@ -187,7 +189,7 @@ def test_local_backend_kills_the_command_when_stopped(tmp_path) -> None:
     backend = LocalExecutionBackend()
     threading.Timer(0.2, backend.stop).start()
     started = time.monotonic()
-    output = _CommandOutput(workspace_root=tmp_path, model_budget_chars=20_000)
+    output = _CommandOutput(session_id=1, model_budget_chars=20_000)
     result = backend.execute(
         f"sleep 2; touch {marker}",
         str(tmp_path),

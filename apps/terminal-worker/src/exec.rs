@@ -152,10 +152,10 @@ impl Teardown {
         if std::mem::replace(&mut self.done, true) {
             return;
         }
-        if self.containment.terminate().is_err() {
+        if let Err(error) = self.containment.terminate() {
             let _ = output.send(&WorkerEvent::Error {
                 code: "cleanup_failed",
-                message: None,
+                message: Some(error.to_string()),
             });
         }
     }

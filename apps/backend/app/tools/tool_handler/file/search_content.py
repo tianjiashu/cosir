@@ -25,12 +25,12 @@ from app.tools.file_system.facts.file_read import FileRead
 from app.tools.file_system.path_resolver import PathResolver
 from app.tools.tool_handler.file.search.content_engine import search_content
 from app.tools.tool_handler.file.search.errors import (
-    InvalidSearchPattern,
     SearchCancelled,
     SearchPathNotFound,
     SearchPathUnreadable,
     SearchTimedOut,
 )
+from app.tools.tool_handler.file.search.ignore_matcher import IgnoredPaths
 from app.tools.tool_handler.file.search.scope import SearchScope
 from app.tools.tool_models.search_content_args import SearchContentArgs
 
@@ -94,13 +94,6 @@ class SearchContentTool(HandlerBase):
             )
         except SearchCancelled as stopped:
             return tool_cancelled(self.name, reason=stopped.cause.describe(StopPhase.CUT_SHORT))
-        except InvalidSearchPattern as exc:
-            return tool_error(
-                self.name,
-                f"invalid regular expression: {exc}. "
-                "Correct pattern and call search_content again.",
-                status_hint="正则无效",
-            )
         except SearchPathNotFound as exc:
             return _path_error(self.name, str(exc))
         except SearchPathUnreadable as exc:
@@ -116,7 +109,13 @@ class SearchContentTool(HandlerBase):
                 f"Use offset={offset + limit} to see more, or narrow the pattern or path.]"
             )
         if not content:
-            content = "No matches found."
+            # 空手而归时说清哪些没搜：被忽略规则挡掉的，与读不成文本的。
+            unread = (
+                f" {page.skipped_files} files were not searched (binary or a line too long)."
+                if page.skipped_files
+                else ""
+            )
+            content = "No matches found." + IgnoredPaths.note(page.ignored_paths) + unread
         reads = tuple(
             dict.fromkeys(
                 FileRead(

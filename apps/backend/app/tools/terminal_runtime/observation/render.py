@@ -16,13 +16,13 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
 from app.config.constant import Constant
 from app.tools.terminal_runtime.observation.terminal_observation import TerminalObservation
+from app.utils.linear_regex import LinearRegex
 
 Line = tuple[int, str]
 KeepMode = Literal["tail", "head"]
@@ -88,7 +88,7 @@ def render_lines(
 class LineSearch:
     """read 的搜索请求：``first..last`` 内只保留命中 ``pattern`` 的行，最多 ``max_matches`` 条。"""
 
-    pattern: re.Pattern[str]
+    pattern: LinearRegex
     max_matches: int
 
 

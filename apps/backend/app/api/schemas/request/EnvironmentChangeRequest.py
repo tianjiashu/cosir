@@ -9,8 +9,8 @@ class EnvironmentChangeRequest(BaseModel):
     """校验环境文件中单个字段的变更意图。
 
     参数:
-        operation: 变更类型：``replace`` 覆盖、``clear`` 清空、``unchanged`` 保持不变。
-        value: 新值；仅 ``replace`` 时使用，``clear`` / ``unchanged`` 忽略。
+        operation: 变更类型：``replace`` 覆盖、``clear`` 清空；不改的字段不出现在请求里。
+        value: 新值；仅 ``replace`` 时使用，``clear`` 忽略。
 
     返回:
         Pydantic 请求模型。
@@ -24,5 +24,5 @@ class EnvironmentChangeRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    operation: Literal["replace", "clear", "unchanged"]
+    operation: Literal["replace", "clear"]
     value: Any = None

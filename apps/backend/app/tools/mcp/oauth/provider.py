@@ -66,7 +66,7 @@ class _StorageSyncedProvider(OAuthClientProvider):
 
     async def _initialize(self) -> None:
         await super()._initialize()
-        self.context.token_expiry_time = self._cosir_storage.stored_expiry()
+        self.context.token_expiry_time = await self._cosir_storage.stored_expiry()
 
     async def _refresh_token(self) -> httpx.Request:
         stored = await self._cosir_storage.get_tokens()
@@ -130,7 +130,7 @@ def _refuse_interaction(
     server: ScopedMCPServer, storage: ServerTokenStorage
 ) -> Callable[[str], Awaitable[None]]:
     async def refuse(_authorization_url: str) -> None:
-        storage.mark_needs_authorization()
+        await storage.mark_needs_authorization()
         log.warning(
             "mcp_oauth_authorization_required",
             extra={

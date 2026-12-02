@@ -54,8 +54,8 @@ from app.core.tool.schemas import (
     ToolObservation,
 )
 from app.core.tool.tool_registry import ToolRegistry
+from app.core.workflow.execution_state.execution_scope import execution_scope
 from app.core.workflow.execution_state.tool_batch import ToolBatch
-from app.core.workflow.node_helper.common import execution_scope
 from app.core.workflow.nodes import tools_node
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
@@ -1019,23 +1019,19 @@ def test_completed_terminal_event_uses_authoritative_output() -> None:
             session_id=1,
             run_id=9,
             tool_call_id="call-t",
-            seq=0,
             data=TerminalCommandStartedData(
                 kind="terminal_command_started",
                 display_data={"kind": "terminal-result", "command": "make", "workdir": "/w"},
             ),
         )
     )
-    streamed = "full live output\n" * 600  # 多 chunk，确保 seq 递增而非恒为 0
-    last_seq = -1
-    for seq, start in enumerate(range(0, len(streamed), 4096)):
-        last_seq = seq
+    streamed = "full live output\n" * 600  # 多 chunk
+    for start in range(0, len(streamed), 4096):
         projector.process(
             ToolCallRuntimeUpdateEvent(
                 session_id=1,
                 run_id=9,
                 tool_call_id="call-t",
-                seq=seq,
                 data=TerminalOutputDeltaData(
                     kind="terminal_output_delta", text=streamed[start : start + 4096]
                 ),
@@ -1044,8 +1040,6 @@ def test_completed_terminal_event_uses_authoritative_output() -> None:
 
     streamed_part = _part(owner, 9, "call-t")
     assert streamed_part["displayData"]["output"] == streamed
-    assert streamed_part["terminalOutputSeq"] == last_seq
-    assert last_seq >= 2, "本用例需覆盖多 chunk 场景"
 
     # 最终完整 output 是权威事实，模型上下文预算不应参与这里的展示载荷。
     projector.process(
@@ -1068,7 +1062,6 @@ def test_completed_terminal_event_uses_authoritative_output() -> None:
     part = _part(owner, 9, "call-t")
     assert part["status"] == "completed"
     assert part["displayData"]["output"] == "authoritative final output"
-    assert part["terminalOutputSeq"] == last_seq, "终态投影不得改写终端输出序号"
     # 终态事件自带的 exit_code 仍应保留（展示事实合并）。
     assert part["displayData"]["exit_code"] == 0
 

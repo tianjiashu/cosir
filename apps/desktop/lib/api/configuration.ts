@@ -117,7 +117,7 @@ export function getEnvironmentConfiguration(options?: RequestOptions): Promise<{
   return requestJson("/configuration/environment", options);
 }
 
-export function updateEnvironmentConfiguration(changes: Record<string, { operation: "replace" | "clear" | "unchanged"; value?: unknown }>): Promise<{ groups: EnvironmentGroup[] }> {
+export function updateEnvironmentConfiguration(changes: Record<string, { operation: "replace" | "clear"; value?: unknown }>): Promise<{ groups: EnvironmentGroup[] }> {
   return requestJson("/configuration/environment", jsonRequestInit({ changes }, { method: "PUT" }));
 }
 

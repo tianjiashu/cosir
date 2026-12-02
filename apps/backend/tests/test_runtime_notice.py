@@ -5,6 +5,7 @@ from typing import cast
 
 import pytest
 
+from app.core.workflow.execution_state.execution_scope import execution_scope
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.run_mailbox import RunMailbox
 from app.core.workflow.message_queue.session_message import (
@@ -16,7 +17,6 @@ from app.core.workflow.message_queue.session_message import (
     SessionMessage,
     UserInputBody,
 )
-from app.core.workflow.node_helper.common import execution_scope
 from app.core.workflow.nodes import prepare_input_node
 from app.models.message_context.conversation_input import MessageSource
 from app.models.message_context.message_metadata.user_message_metadata import (
@@ -262,10 +262,10 @@ def test_previous_run_notice_is_derived_from_how_it_ended(
     assert bool(_previous_run_notice(monkeypatch, status, end_reason, withdrawn=withdrawn)) is told
 
 
-def test_user_stop_says_whether_background_work_survived(monkeypatch) -> None:
-    """侧栏会话被用户停下，后台工作照常；委派子会话被用户停下时工作一起收回，不能再说「结果还会到」。"""
+def test_user_stop_only_mentions_work_when_it_was_recalled(monkeypatch) -> None:
+    """侧栏会话被用户停下只说停了（照常运行的工作由未了结清单按类型列出）；委派子会话的工作一起收回，要说结果不会到。"""
     [kept] = _previous_run_notice(monkeypatch, "cancelled", "user_cancelled")
-    assert "keeps running and its results will still arrive" in kept.content
+    assert kept.content == "The user stopped your previous turn before it finished."
     [recalled] = _previous_run_notice(monkeypatch, "cancelled", "user_cancelled", recalls=True)
     assert "their results will not arrive" in recalled.content
     assert "still arrive" not in recalled.content
@@ -285,10 +285,12 @@ def test_failed_and_resumed_runs_say_why_and_that_the_user_asked_to_continue(mon
 # ---------------------------------------------------------------------------
 
 
-def _open(monkeypatch, context, mailbox: RunMailbox | None = None, *, run_id: int = 7):
+def _open(
+    monkeypatch, context, mailbox: RunMailbox | None = None, *, run_id: int = 7, preceding=None
+):
     from app.core.workflow.notices.drive_notices import drive_notices
 
-    rc = _for_run(monkeypatch, _space(mailbox or RunMailbox()), run_id=run_id)
+    rc = _for_run(monkeypatch, _space(mailbox or RunMailbox()), run_id=run_id, preceding=preceding)
     return [n for n in drive_notices(rc, context) if n.notice_kind == "open_items"]
 
 
@@ -331,6 +333,26 @@ def test_open_items_is_said_once_per_run_until_the_list_changes(monkeypatch, ope
     )
     assert notice.open_items == ["decision:call-ask"]
     assert "Background commands" not in notice.content
+
+
+def test_open_items_are_said_again_after_a_user_stop(monkeypatch, open_sources) -> None:
+    """用户停止后恢复同一个 Run：停止通知不再说后台工作，只有这份清单告诉模型停止没带走哪些。"""
+    from app.core.workflow.notices import drive_notices as module
+
+    open_sources.commands = ["cargo check"]
+    monkeypatch.setattr(
+        module,
+        "ContextStore",
+        lambda: SimpleNamespace(run_last_turn_withdrawn=lambda _session, _run: False),
+    )
+    monkeypatch.setattr(
+        module, "StopPolicy", lambda _session: SimpleNamespace(recalls_work=lambda _reason: False)
+    )
+    stopped = SimpleNamespace(id=7, status="cancelled", end_reason="user_cancelled")
+
+    [notice] = _open(monkeypatch, _context(_told(7, "command:cargo check")), preceding=stopped)
+
+    assert "Background commands still running: cargo check" in notice.content
 
 
 def test_decisions_this_drive_is_about_to_settle_are_not_open(monkeypatch, open_sources) -> None:

@@ -13,6 +13,7 @@ export function skillEntry(name: string, overrides: Partial<SkillEntry> = {}): S
     manual_only: false,
     has_scripts: false,
     standing: "effective",
+    shadowed_by: null,
     ...overrides,
   };
 }

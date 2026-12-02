@@ -14,8 +14,10 @@
 已经建立的长流（如 MCP 的 SSE GET）在它重连前仍走原来的路。
 
 这次请求实际走的代理记在请求的 ``extensions``（:func:`request_proxy`），报错文案读它，不在事后重算。
-客户端显式给了 transport，httpx 不再从环境变量读代理（``HTTPS_PROXY`` 等不会绕过开关）；``SSL_CERT_FILE`` 等
-证书配置仍由子 transport 读取。
+客户端显式给了 transport，httpx 不再从环境变量读代理（``HTTPS_PROXY`` 等不会绕过开关）。httpx 的子连接池共用
+进程内一份 SSL 上下文（:func:`_ssl_context`，首次使用时按 ``SSL_CERT_FILE`` 等证书配置建一次）：httpx 每建一个
+transport 就新建一份、重读一遍证书包（约 11ms），而模型客户端每次驱动都新建，这一下就落在事件循环上。
+``httpx2`` 的子连接池用自己的默认上下文，构造不读证书包，不经这里。
 
 后端全部对外 HTTP 客户端（模型、网页工具、MCP 注册表、MCP 远程服务）都经这里建；不归这里的：终端命令用用户
 自己 shell 的环境，内置浏览器由 Chromium 按系统代理走。代理地址可能带凭据，不进日志。
@@ -23,7 +25,9 @@
 
 from __future__ import annotations
 
+import functools
 import ipaddress
+import ssl
 import threading
 import urllib.request
 from collections.abc import Callable
@@ -57,7 +61,7 @@ def system_proxy() -> str | None:
         return None
     try:
         proxies = urllib.request.getproxies()
-    except Exception:  # 读系统代理失败就当没有：不能因此连请求都发不出去。
+    except Exception:  # noqa: BLE001 —— 读不到系统代理就直连，不能因此发不出请求
         return None
     proxy = proxies.get("https") or proxies.get("http")
     return proxy.strip() if isinstance(proxy, str) and proxy.strip() else None
@@ -125,7 +129,9 @@ class _Routes(Generic[T]):
 
 class _ProxyRoutingTransport(httpx.BaseTransport):
     def __init__(self) -> None:
-        self._routes = _Routes(lambda proxy: httpx.HTTPTransport(proxy=proxy))
+        self._routes = _Routes(
+            lambda proxy: httpx.HTTPTransport(proxy=proxy, verify=_ssl_context())
+        )
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         return self._routes.pick(request).handle_request(request)
@@ -137,7 +143,9 @@ class _ProxyRoutingTransport(httpx.BaseTransport):
 
 class _AsyncProxyRoutingTransport(httpx.AsyncBaseTransport):
     def __init__(self) -> None:
-        self._routes = _Routes(lambda proxy: httpx.AsyncHTTPTransport(proxy=proxy))
+        self._routes = _Routes(
+            lambda proxy: httpx.AsyncHTTPTransport(proxy=proxy, verify=_ssl_context())
+        )
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         return await self._routes.pick(request).handle_async_request(request)
@@ -157,6 +165,12 @@ class _AsyncProxyRoutingTransport2(httpx2.AsyncBaseTransport):
     async def aclose(self) -> None:
         for transport in self._routes.take_all():
             await transport.aclose()
+
+
+@functools.cache
+def _ssl_context() -> ssl.SSLContext:
+    """httpx 子连接池共用的证书校验上下文；与 httpx 默认的构造相同（含 ``SSL_CERT_FILE`` / ``SSL_CERT_DIR``）。"""
+    return httpx.create_ssl_context()
 
 
 def _is_loopback(host: str) -> bool:

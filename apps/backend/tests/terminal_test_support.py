@@ -48,6 +48,14 @@ class FakeWorker:
         self.closed = False
         self.on_write: Callable[[FakeWorker, dict[str, Any]], None] | None = None
         self.instance_id = ""
+        self._last_screen: dict[str, Any] = {
+            "rows": self.rows,
+            "columns": self.columns,
+            "lines": [{"text": "", "wrapped": False}] * self.rows,
+            "cursor": {"row": 0, "column": 0},
+            "alternate": False,
+            "bracketed_paste": False,
+        }
 
     def start(self, spec: Any, cwd: str, on_event: Callable[[dict[str, Any]], None]) -> None:
         self.callback = on_event
@@ -84,6 +92,7 @@ class FakeWorker:
         history: list[str] | None = None,
         alternate: bool = False,
         size: tuple[int, int] | None = None,
+        bracketed_paste: bool = False,
     ) -> None:
         height, width = size or (self.rows, self.columns)
         lines = [
@@ -93,19 +102,26 @@ class FakeWorker:
             for row in rows
         ]
         lines += [{"text": "", "wrapped": False}] * (height - len(lines))
-        self.emit(
-            {
-                "type": "screen",
-                "screen": {
-                    "rows": height,
-                    "columns": width,
-                    "lines": lines,
-                    "cursor": {"row": cursor[0], "column": cursor[1]},
-                    "alternate": alternate,
-                },
-                "history": history or [],
-            }
-        )
+        self._last_screen = {
+            "rows": height,
+            "columns": width,
+            "lines": lines,
+            "cursor": {"row": cursor[0], "column": cursor[1]},
+            "alternate": alternate,
+            "bracketed_paste": bracketed_paste,
+        }
+        if history:
+            self.emit({"type": "history", "lines": history})
+        self.emit({"type": "screen", "screen": self._last_screen})
+
+    def prompt(self, cwd: str) -> None:
+        """回到提示符、行编辑器就绪：真实 shell 先发提示符标记，行编辑器随后开启粘贴模式（画面不变）。
+
+        要模拟不开粘贴模式的 shell（如 macOS 自带的 bash 3.2），只发 ``shell("shell_prompt", ...)``。
+        """
+        self.shell("shell_prompt", cwd=cwd)
+        self._last_screen = {**self._last_screen, "bracketed_paste": True}
+        self.emit({"type": "screen", "screen": self._last_screen})
 
     def shell(self, kind: str, **fields: Any) -> None:
         self.emit({"type": "shell", "event": {"kind": kind, **fields}})
@@ -250,9 +266,7 @@ def run_local_command(
     from app.tools.terminal_runtime.command.command_output import CommandOutput
     from app.tools.terminal_runtime.command.local_backend import LocalExecutionBackend
 
-    output = CommandOutput(
-        workspace_root=Path(cwd), model_budget_chars=Constant.Tools.MAX_OUTPUT_CHARS
-    )
+    output = CommandOutput(session_id=1, model_budget_chars=Constant.Tools.MAX_OUTPUT_CHARS)
     from app.tools.terminal_runtime.permissions.policy import TerminalExecutionPolicy
 
     result = LocalExecutionBackend().execute(

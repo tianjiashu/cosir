@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 
 from app.core.workflow.cancel.stop_cause import StopCause
 from app.tools.tool_handler.terminal.command_job import CommandConclusion, CommandJob
@@ -68,4 +69,9 @@ def test_background_registration_delivers_an_already_finished_job(monkeypatch) -
     assert job.wait(2) is not None
     work = command_results.register("call-1", session_id=1, run_id=2, label="child", job=job)
     assert (work.label, work.run_id) == ("child", 2)
+    # 结论已到：交给投递线程回投，不在登记方的线程上写库。
+    deadline = time.monotonic() + 2
+    while command_results.has_work(1):
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
     assert calls == [(1, "call-1", {"value": 3})]

@@ -273,7 +273,7 @@ def test_rebuild_projects_agent_messages_as_turns_with_source() -> None:
         id=7, workspace_id=3, title="child", created_at=timestamp, updated_at=timestamp
     )
     run = RunRecord(
-        id=2, session_id=7, status="completed", created_at=timestamp, updated_at=timestamp
+        id=2, session_id=7, status="completed", created_at=timestamp, updated_at=timestamp, ended_at=timestamp
     )
     rows = [
         SessionContextRecord(

@@ -23,6 +23,21 @@ use crate::worker::{spawn_control_reader, ControlEvent, HEARTBEAT_TIMEOUT};
 /// 读线程推进输出与控制线程 resize 共用；持锁期间发出的帧因此保持字节流顺序。
 type SharedScreen = Arc<Mutex<TerminalScreen>>;
 
+/// 屏幕帧（Agent 观察用的整屏快照）最多多久发一次。每读一块输出就整屏重发时，开销按「输出块数 × 屏幕
+/// 大小」增长：500×1000 的终端里 1.8 MB 输出发了 1764 帧、共 1.57 GB、用了 56 秒。合并后开销只随时间
+/// 增长；shell 标记与 resize 处立即发布（保住「标记之前的画面」这条顺序），输出停了由控制循环补发。
+/// 前端终端画面用逐块照发的原始输出，不受影响。
+const SCREEN_PUBLISH_INTERVAL: Duration = Duration::from_millis(50);
+/// 一帧历史最多装多少字节（按转义后的上界估）：合并之后两帧之间滚出的历史可能很多，分片发送，不丢行。
+const HISTORY_FRAME_BUDGET: usize = 1024 * 1024;
+
+/// 什么时候发布：`Now` 用于 shell 标记、resize 与输出结束，`Due` 用于逐块输出与控制循环补发。
+#[derive(Clone, Copy)]
+enum Publish {
+    Now,
+    Due,
+}
+
 enum InternalEvent {
     Control(ControlFrame),
     BackendEof,
@@ -103,13 +118,12 @@ pub fn run(
         match events_rx.recv_timeout(Duration::from_millis(100)) {
             Ok(InternalEvent::Control(frame)) => match frame {
                 ControlFrame::Write { input } => {
-                    // 内容被拒只影响这一次输入；会话照常运行，由 Python 侧决定如何回报。
                     let data = match encode_input(input, bracketed_paste.load(Ordering::Relaxed)) {
                         Ok(data) => data,
-                        Err(error) => {
+                        Err(rejection) => {
                             let _ = output.send(&WorkerEvent::Error {
-                                code: "input_rejected",
-                                message: Some(error.to_string()),
+                                code: rejection.code(),
+                                message: Some(rejection.message()),
                             });
                             continue;
                         }
@@ -230,6 +244,17 @@ pub fn run(
             }
         }
 
+        // 补发合并中的画面：输出停了，读线程不会再来发布。
+        let flushed = match screen.lock() {
+            Ok(mut screen) => publish_screen(&mut screen, &output, Publish::Due).is_ok(),
+            Err(_) => false,
+        };
+        if !flushed {
+            // 与读线程的 BackendOutputFailed 同样收尾：stdout 断了，exit 也发不出去。
+            let _ = runtime.terminate();
+            return Ok(());
+        }
+
         if lifecycle.exit_ready() {
             end_session(&runtime, &output, &mut lifecycle, None);
             return Ok(());
@@ -254,6 +279,10 @@ fn spawn_pty_reader(
         loop {
             match reader.read(&mut buffer) {
                 Ok(0) => {
+                    // 输出结束：把合并中的最后画面发出去，再报 EOF。
+                    if let Ok(mut screen) = screen.lock() {
+                        let _ = publish_screen(&mut screen, &output, Publish::Now);
+                    }
                     let _ = sender.send(InternalEvent::PtyOutputEof);
                     return;
                 }
@@ -282,7 +311,7 @@ fn spawn_pty_reader(
                                     data_base64: BASE64.encode(&buffer[start..=index]),
                                 })
                                 .is_err()
-                                || publish_screen(&mut screen, &output).is_err()
+                                || publish_screen(&mut screen, &output, Publish::Now).is_err()
                                 || output.send(&WorkerEvent::Shell { event }).is_err()
                             {
                                 let _ = sender.send(InternalEvent::BackendOutputFailed);
@@ -301,7 +330,7 @@ fn spawn_pty_reader(
                         let _ = sender.send(InternalEvent::BackendOutputFailed);
                         return;
                     }
-                    if publish_screen(&mut screen, &output).is_err() {
+                    if publish_screen(&mut screen, &output, Publish::Due).is_err() {
                         let _ = sender.send(InternalEvent::BackendOutputFailed);
                         return;
                     }
@@ -347,14 +376,44 @@ fn resize_terminal(
     }
     screen.resize(geometry);
     screen.drain_history();
-    publish_screen(&mut screen, output)?;
+    publish_screen(&mut screen, output, Publish::Now)?;
     Ok(ResizeOutcome::Applied)
 }
 
-fn publish_screen(screen: &mut TerminalScreen, output: &SharedFrameWriter) -> anyhow::Result<()> {
-    if let Some((screen, history)) = screen.take_update() {
-        output.send(&WorkerEvent::Screen { screen, history })?;
+/// 发布自上次以来的变化：先按预算分片发滚出的历史，再发整屏快照；`Err` 只来自 stdout 写失败（后端已不在）。
+fn publish_screen(
+    screen: &mut TerminalScreen,
+    output: &SharedFrameWriter,
+    when: Publish,
+) -> anyhow::Result<()> {
+    let interval = match when {
+        Publish::Now => Duration::ZERO,
+        Publish::Due => SCREEN_PUBLISH_INTERVAL,
+    };
+    if !screen.due(interval) {
+        return Ok(());
     }
+    let Some((snapshot, history)) = screen.take_update() else {
+        return Ok(());
+    };
+    let mut lines = Vec::new();
+    let mut size = 0;
+    for line in history {
+        // JSON 转义最多把一字节变两字节；单行有上限（列数 × 每格上限），总能装进一帧。
+        let cost = line.len() * 2 + 4;
+        if !lines.is_empty() && size + cost > HISTORY_FRAME_BUDGET {
+            output.send(&WorkerEvent::History {
+                lines: std::mem::take(&mut lines),
+            })?;
+            size = 0;
+        }
+        size += cost;
+        lines.push(line);
+    }
+    if !lines.is_empty() {
+        output.send(&WorkerEvent::History { lines })?;
+    }
+    output.send(&WorkerEvent::Screen { screen: snapshot })?;
     Ok(())
 }
 
@@ -369,10 +428,10 @@ fn end_session(
     if let Some((reason, message)) = stop {
         lifecycle.request_stop(reason, message.map(str::to_owned));
     }
-    if runtime.terminate().is_err() {
+    if let Err(error) = runtime.terminate() {
         let _ = output.send(&WorkerEvent::Error {
             code: "cleanup_failed",
-            message: None,
+            message: Some(error.to_string()),
         });
     }
     if let Some((reason, status, message)) = lifecycle.publish_exit() {

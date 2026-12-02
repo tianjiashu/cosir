@@ -24,7 +24,7 @@ from app.models.message_context.message_metadata.assistant_message_metadata impo
 )
 from app.models.message_context.session_context import SessionContextRecord
 from app.models.run.run_record import RunRecord
-from app.models.run.run_status import RunStatus
+from app.models.run.run_status import TERMINAL_RUN_STATUSES, RunStatus
 from app.models.session.session_record import SessionRecord
 
 NOW = datetime(2026, 11, 7, tzinfo=UTC)
@@ -99,6 +99,7 @@ def test_live_and_rebuild_agree(status, reason, stop, content, expected):
         final_output="结构化支线的其他内容",
         created_at=NOW,
         updated_at=NOW,
+        ended_at=NOW if status in TERMINAL_RUN_STATUSES else None,
     )
     cold = rebuild_snapshot(session, [run], rows, {})
     validate_snapshot(cold)

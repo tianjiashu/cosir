@@ -1,6 +1,5 @@
 import { createElement, type ComponentProps } from "react";
 import {
-  BotIcon,
   CircleHelpIcon,
   ClockIcon,
   EyeIcon,
@@ -13,6 +12,7 @@ import {
   PuzzleIcon,
   SearchIcon,
   SendIcon,
+  SlidersHorizontalIcon,
   TerminalIcon,
   type LucideIcon,
   UsersIcon,
@@ -26,7 +26,6 @@ import { cn } from "@/lib/utils";
  * 状态图标（`ActivityFeedback.icon`：等待、停止）。没登记的名字回落到扳手。
  */
 const TOOL_ICON_MAP: Record<string, LucideIcon> = {
-  bot: BotIcon,
   "circle-help": CircleHelpIcon,
   clock: ClockIcon,
   eye: EyeIcon,
@@ -39,6 +38,7 @@ const TOOL_ICON_MAP: Record<string, LucideIcon> = {
   puzzle: PuzzleIcon,
   search: SearchIcon,
   send: SendIcon,
+  "sliders-horizontal": SlidersHorizontalIcon,
   terminal: TerminalIcon,
   users: UsersIcon,
   wrench: WrenchIcon,

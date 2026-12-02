@@ -212,7 +212,7 @@ def _start_session(service: Any, workers: Any, tmp_path: Path) -> str:
         session_id=1, cwd=str(tmp_path), shell="auto"
     )
     workers[0].screen(["$ "], cursor=(0, 2))
-    workers[0].shell("shell_prompt", cwd="/workspace")
+    workers[0].prompt(cwd="/workspace")
     return runtime.terminal_session_id
 
 
@@ -352,7 +352,7 @@ class _PromptingWorker(ReadyWorker):
     def start(self, spec: Any, cwd: str, on_event: Any) -> None:
         super().start(spec, cwd, on_event)
         self.screen(["$ "], cursor=(0, 2))
-        self.shell("shell_prompt", cwd=cwd)
+        self.prompt(cwd=cwd)
 
 
 @pytest.fixture
@@ -410,6 +410,28 @@ def test_write_opens_a_new_terminal_when_every_terminal_is_busy(write_service, t
     assert (filled.content or "").startswith("opened a new terminal")
     assert workers[0].writes == [{"type": "raw", "data_base64": "dmlt"}]
     assert workers[1].writes == [{"type": "prefill", "text": "npm login"}]
+
+
+@pytest.mark.parametrize("by_id", [False, True], ids=["pick", "by-id"])
+def test_write_waits_for_a_terminal_whose_prompt_is_still_drawing(
+    write_service, tmp_path, by_id
+) -> None:
+    """用户的命令刚结束：提示符标记到了，行编辑器还没开粘贴模式（zsh 主题正在算 git 状态）。不该为这
+    几百毫秒拒绝或多开终端：等它开好再填进这个终端。"""
+    service, workers = write_service
+    runtime = service.start(session_id=1, cwd=str(tmp_path), shell="auto")  # noqa: S604 - 显式 shell 取值，测试不启动真实 shell
+    # 行编辑器收下这一行时关掉粘贴模式，命令开始执行。
+    workers[0].screen(["$ make"], cursor=(1, 0), bracketed_paste=False)
+    workers[0].shell("command_started", command="make")
+    workers[0].shell("command_returned", result={"success": True, "code": 0})
+    workers[0].shell("shell_prompt", cwd=str(tmp_path))  # 标记已到，粘贴模式未开
+    assert runtime.settling_to_prompt and not runtime.accepts_prefill
+    threading.Timer(0.1, lambda: workers[0].prompt(cwd=str(tmp_path))).start()
+
+    filled = _write(tmp_path, terminal_id=runtime.terminal_session_id if by_id else None)
+
+    assert filled.status == "success", filled.content
+    assert len(workers) == 1 and workers[0].writes == [{"type": "prefill", "text": "npm login"}]
 
 
 def test_only_one_filled_command_waits_for_the_user(write_service, tmp_path) -> None:

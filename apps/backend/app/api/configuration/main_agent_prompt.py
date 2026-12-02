@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.api.configuration.errors import raise_configuration_error
+from app.api.configuration.errors import ConfigurationErrorMapping
 from app.api.schemas.request.ConfigurationDocumentUpdateRequest import (
     ConfigurationDocumentUpdateRequest,
 )
@@ -14,23 +14,19 @@ from app.service.configuration.instructions.main_agent_prompt_service import (
 
 
 @app.get("/configuration/main-agent-prompt", response_model=MainAgentPromptResponse)
-async def get_main_agent_prompt_configuration() -> MainAgentPromptResponse:
+def get_main_agent_prompt_configuration() -> MainAgentPromptResponse:
     """读取主 Agent prompt，并返回当前有效正文。"""
 
-    try:
+    with ConfigurationErrorMapping():
         return MainAgentPromptResponse.from_document(MainAgentPromptConfigurationService().read())
-    except Exception as exc:
-        raise_configuration_error(exc)
 
 
 @app.put("/configuration/main-agent-prompt", response_model=MainAgentPromptResponse)
-async def update_main_agent_prompt_configuration(
+def update_main_agent_prompt_configuration(
     payload: ConfigurationDocumentUpdateRequest,
 ) -> MainAgentPromptResponse:
     """保存主 Agent prompt；Registry 按文件签名在下一次读取时生效。"""
 
-    try:
+    with ConfigurationErrorMapping():
         document = MainAgentPromptConfigurationService().update(payload.content, base_revision=payload.base_revision)
         return MainAgentPromptResponse.from_document(document)
-    except Exception as exc:
-        raise_configuration_error(exc)

@@ -183,11 +183,9 @@ def test_close_waits_for_in_flight_delivery(
         finally:
             release.set()
         assert closer.result(timeout=2)
-        if delivery_fails:
-            with pytest.raises(RuntimeError, match="receipt write failed"):
-                deliverer.result(timeout=2)
-        else:
-            assert deliverer.result(timeout=2)
+        # 单停的回执在投递线程上写，request_cancel 本身不碰写库；complete 写不进去时改投「结论丢失」，
+        # 替身同样写不进去就返回 False，异常不抛给交出结论的一方。
+        assert deliverer.result(timeout=2) is (user_cancel or not delivery_fails)
     assert cancelled == (["a"] if user_cancel else [])
 
 

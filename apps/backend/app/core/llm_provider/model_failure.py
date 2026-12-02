@@ -72,10 +72,7 @@ def _response_body(exc: BaseException) -> Any | None:
 
     # 两种协议的 SDK 异常都在 body 数据属性中保留解析后的 HTTP 响应体。
     # 这是第三方对象的数据属性读取；异常对象不满足该形状时按无响应体处理。
-    try:
-        return getattr(exc, "body", None)
-    except Exception:
-        return None
+    return getattr(exc, "body", None)
 
 
 def extract_model_response_message(exc: BaseException) -> str | None:

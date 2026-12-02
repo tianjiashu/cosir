@@ -163,7 +163,7 @@ class EnvironmentConfigurationService:
             写入并（如请求）重载后的脱敏配置快照。
 
         异常:
-            EnvironmentConfigurationError: 字段名、操作或值不符合白名单契约。
+            EnvironmentConfigurationError: 字段名或值不符合白名单契约。
             OSError / ValueError: 写入或运行时配置重载失败；配置文件可能已经写入，调用方应记录
                 失败并提示用户检查运行时状态。
 
@@ -178,14 +178,7 @@ class EnvironmentConfigurationService:
         values: dict[str, str | None] = {}
         for name, change in changes.items():
             field = ENVIRONMENT_FIELDS[name]
-            if change.operation == "unchanged":
-                continue
-            if change.operation == "clear":
-                values[name] = None
-                continue
-            if change.operation != "replace":
-                raise EnvironmentConfigurationError(f"不支持的环境配置操作: {change.operation}")
-            values[name] = self._validate_value(field, change.value)
+            values[name] = None if change.operation == "clear" else self._validate_value(field, change.value)
         self._write(values, reload_after_write=reload_after_write)
         log.info(
             "configuration_environment_written",

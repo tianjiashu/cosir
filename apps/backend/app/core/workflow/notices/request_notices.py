@@ -1,4 +1,4 @@
-"""每次模型请求前推导的通知：提问作废、终端权限、配置变化、读过的文件变化。
+"""每次模型请求前推导的通知：提问作废、终端权限、配置变化、读过的文件变化、用户登录了 MCP 服务。
 
 这几项在驱动中途也会变、下一步就该让模型知道，所以 prepare_input 每次请求前都调用一次（取通知之前），
 推出的通知与本批其余通知合成一条写入。比对基准都取上下文里模型实际看到的那条通知，不取进程内记忆。
@@ -9,25 +9,35 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from pathlib import Path
 
 from app.core.context.prompt_sources.source import SourceContext
 from app.core.context.prompt_sources.view import PromptSourceView
 from app.core.permission.writable_root import absolute as absolute_writable_root
 from app.core.tool.file_change_notices import file_change_notices
+from app.core.workflow.execution_state.execution_scope import _message_context, _runtime_context
 from app.core.workflow.message_queue.message_bodies.notice import NoticeBody
-from app.core.workflow.node_helper.common import _message_context, _runtime_context
 from app.core.workflow.user_decision.decision_expiry import expire_on_user_input
 from app.models.message_context.message_metadata.user_message_metadata import (
     TerminalPermissionBaseline,
 )
+from app.models.terminal_sandbox_grants import TerminalSandboxGrants
 from app.service import depends as service_depends
+from app.service.configuration.mcp.configuration import MCPConfigurationError, visible_servers
+from app.service.configuration.mcp.configuration_view import MCPServerEntry
+from app.service.configuration.terminal_sandbox_grants import grants_in_effect
 
 
 def request_notices(step_id: str) -> list[NoticeBody]:
-    """本次模型请求前应投递的通知，按作废 → 终端权限 → 配置 → 文件的顺序；工作线程执行。"""
+    """本次模型请求前应投递的通知，按作废 → 终端权限 → 配置 → 文件 → MCP 登录的顺序；工作线程执行。"""
     notices = expire_on_user_input(step_id)
-    for notice in (_terminal_permissions(), _configuration_changed(), _read_files_changed()):
+    for notice in (
+        _terminal_permissions(),
+        _configuration_changed(),
+        _read_files_changed(),
+        _mcp_signed_in(),
+    ):
         if notice is not None:
             notices.append(notice)
     return notices
@@ -73,16 +83,57 @@ def _read_files_changed() -> NoticeBody | None:
     )
 
 
-def _terminal_permissions() -> NoticeBody | None:
-    """有效终端权限或可写根与模型上次被告知的不同时说明（用户随时可切，下一条命令生效）。
+def _mcp_signed_in() -> NoticeBody | None:
+    """之前因需要登录而调用失败的 MCP 服务，用户已经登录了：告诉 Agent 可以重试（登录是用户做的事，它看不到）。
 
-    有效权限与可写根都取执行时的同一来源（``SessionService.effective_terminal_mode``、
-    ``core.permission.writable_root``），基准是上下文里最近一条同类通知：没变就不说，跨 Run 也不重发。
+    事实是上下文里调用结果的 ``mcp_sign_in``（撤回移出的不算、分叉继承的算），按服务数失败次数；基准是最近一条
+    同类通知记下的次数，失败次数比基准多、且服务此刻可用的才说，所以同一次登录只说一次，令牌再过期、再登录时
+    再说一次。服务被删、停用或还没登录都不说：卡片上看得到，Agent 下次调用会得到原因。
+    本机 MCP 配置读不了时不说（调用时会得到配置有误的错误）。
+    """
+
+    context = _message_context()
+    failures = Counter(
+        facts.mcp_sign_in.key for facts in context.visible_tool_facts() if facts.mcp_sign_in is not None
+    )
+    if not failures:
+        return None
+    latest = context.latest_notice("mcp_signed_in")
+    told = (latest[1].mcp_sign_ins or {}) if latest is not None else {}
+    waiting = {key for key, count in failures.items() if count > told.get(key, 0)}
+    if not waiting:
+        return None
+    try:
+        entries = MCPServerEntry.for_servers(visible_servers(_runtime_context().workspace.root_path))
+    except MCPConfigurationError:
+        return None
+    signed_in = {
+        key: entry.server.name
+        for entry in entries
+        if (key := f"{entry.server.scope.kind}:{entry.server.name}") in waiting and entry.status == "available"
+    }
+    if not signed_in:
+        return None
+    reported = {**told, **{key: failures[key] for key in signed_in}}
+    return NoticeBody(
+        notice_kind="mcp_signed_in",
+        content=f"The user signed in to MCP server {', '.join(sorted(signed_in.values()))}; retry the calls "
+        "that needed it if they are still needed.",
+        mcp_sign_ins=reported,
+    )
+
+
+def _terminal_permissions() -> NoticeBody | None:
+    """有效终端权限、可写根或生效的用户放行与模型上次被告知的不同时说明（用户随时可改，下一条命令生效）。
+
+    三者都取执行时的同一来源（``SessionService.effective_terminal_mode``、``core.permission.writable_root``、
+    ``grants_in_effect``），基准是上下文里最近一条同类通知：没变就不说，跨 Run 也不重发。
     """
     rc = _runtime_context()
     mode = service_depends.get_session_service().effective_terminal_mode(rc.session.id)
     root = absolute_writable_root(Path(rc.workspace.root_path), rc.session.extra.writable_root)
-    baseline = TerminalPermissionBaseline(mode=mode, writable_root=str(root))
+    grants = grants_in_effect() if mode == "request_approval" else TerminalSandboxGrants()
+    baseline = TerminalPermissionBaseline(mode=mode, writable_root=str(root), grants=grants)
     latest = _message_context().latest_notice("terminal_permissions")
     if latest is not None and latest[1].terminal_permission == baseline:
         return None
@@ -92,12 +143,23 @@ def _terminal_permissions() -> NoticeBody | None:
         + (
             "Commands run with the current OS user permissions without a terminal sandbox. "
             if mode == "full_access"
-            else "Commands run in an OS sandbox with IP networking off. Set escalate_sandbox on execute_terminal, "
-            "saying why in intent, before starting a command that needs network or writes outside the writable "
-            "root; the user must approve this exact command. The Cosir control directory stays protected. "
+            else "Commands run in an OS sandbox with IP networking off. For anything beyond it, set escalation "
+            "on execute_terminal and say why in intent; the user must approve this exact command. "
+            + _granted(grants)
         )
         + "The user can change this at any time; you are told when it changes, and it applies to your next "
         "command. Approval never automatically reruns a failed command. Check partial effects before retrying. "
         "This mode affects Agent commands only; file tools, browser, MCP and user terminals have their own boundaries."
     )
     return NoticeBody(notice_kind="terminal_permissions", content=content, terminal_permission=baseline)
+
+
+def _granted(grants: TerminalSandboxGrants) -> str:
+    """用户放行的目标不必提权；没有放行时不说。"""
+    items = [
+        *(f"Mach service {name}" for name in grants.mach_services),
+        *(f"Unix socket {path}" for path in grants.unix_sockets),
+        *(["localhost"] if grants.localhost else []),
+        *(["Apple Events (other apps)"] if grants.apple_events else []),
+    ]
+    return f"The user granted these without escalation: {', '.join(items)}. " if items else ""

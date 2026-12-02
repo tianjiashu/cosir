@@ -312,7 +312,7 @@ def test_session_send_refuses_a_broader_session_outside_its_tree(isolated_storag
 
 
 def test_terminal_notice_follows_the_effective_mode_and_is_not_repeated(monkeypatch):
-    from app.core.workflow.node_helper.common import execution_scope
+    from app.core.workflow.execution_state.execution_scope import execution_scope
     from app.core.workflow.notices import request_notices as module
     from app.models.message_context.message_metadata.user_message_metadata import NoticeEntry
     from app.models.session.session_extra import SessionExtra

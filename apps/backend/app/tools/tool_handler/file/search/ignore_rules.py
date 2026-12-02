@@ -24,7 +24,7 @@ from pathlib import Path
 from app.config.logging.logger import log
 from app.tools.tool_handler.file.search.gitignore_rules import (
     GitignoreMatcher,
-    build_gitwildmatch_spec,
+    GitWildmatchRules,
     load_gitignore_rules,
     valid_rule_lines,
 )
@@ -80,7 +80,7 @@ def ignore_file_path(workspace_root: str | Path) -> Path:
 def _empty_matcher(workspace_root: Path | None) -> GitignoreMatcher:
     """返回无任何有效规则的匹配器（「不额外忽略任何路径」语义）。"""
 
-    return GitignoreMatcher(workspace_root=workspace_root, spec=build_gitwildmatch_spec([]))
+    return GitignoreMatcher(workspace_root=workspace_root, rules=GitWildmatchRules(()))
 
 
 def load_fileignore_rules(workspace_root: str | Path) -> GitignoreMatcher:
@@ -122,17 +122,18 @@ def load_fileignore_rules(workspace_root: str | Path) -> GitignoreMatcher:
         # 缺失文件会被创建为空文件；空文件和显式空文件都表示 workspace 不额外忽略路径。
         return _empty_matcher(root)
     try:
-        spec = build_gitwildmatch_spec(lines)
-    except Exception as exc:
+        rules = GitWildmatchRules.from_lines(lines)
+    except Exception as exc:  # noqa: BLE001 —— 已记 warning 与堆栈；本次不额外忽略
         log.warning(
             "file_ignore_parse_failed",
+            exc_info=True,
             extra={
                 "msg": ".fileignore 解析失败，本次不额外忽略任何路径",
                 "data": {"path": str(path), "error": str(exc), "error_type": type(exc).__name__},
             },
         )
         return _empty_matcher(root)
-    return GitignoreMatcher(workspace_root=root, spec=spec)
+    return GitignoreMatcher(workspace_root=root, rules=rules)
 
 
 def load_search_ignore_rules(workspace_root: str | Path) -> IgnoreMatcher:

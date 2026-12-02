@@ -39,11 +39,10 @@ ToolCallRuntimeUpdateData = Annotated[
 class ToolCallRuntimeUpdateEvent(WorkflowEventEnvelope):
     """运行中工具调用产生了仅供 UI 展示的运行期数据。
 
-    这类更新不是领域事实，也不持久化工具输出。``seq`` 在同一工具调用、同一更新种类内单调递增，
-    使消费方能独立丢弃陈旧更新。
+    这类更新不是领域事实，也不持久化工具输出。不带序号：唯一的发布方 ``LiveOutputChannel`` 在事件循环上
+    按先进先出逐个投递、每帧只投一次，投影按到达顺序应用即可，没有陈旧或重复帧要丢。
     """
 
     type: Literal["tool_call_runtime_update"] = "tool_call_runtime_update"
     tool_call_id: str = Field(min_length=1)
-    seq: int = Field(ge=0)
     data: ToolCallRuntimeUpdateData

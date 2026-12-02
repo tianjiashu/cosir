@@ -68,22 +68,27 @@ class TerminalWriteTool(HandlerBase):
 
         def action() -> ToolObservation:
             self._refuse_second_pending(execution_context.session_id)
-            if terminal_id is not None:
-                # 填入只针对用户终端：不经 ``find_terminal``（运行中的命令不能输入）。
-                runtime = service_depends.get_terminal_session_service().require(
-                    terminal_id, execution_context.session_id
-                )
-                opened = False
-            else:
-                try:
+            try:
+                if terminal_id is None:
                     runtime, opened = self._idle_or_new(execution_context)
-                except _StoppedWhileStarting as stopped:
-                    # 停止不是失败：按停止原因说明，新开的终端留给用户。
-                    return tool_cancelled(
-                        self.name,
-                        reason=f"{stopped.cause.describe(StopPhase.NOT_STARTED)} "
-                        f"Terminal {stopped.terminal_id} stays open.",
+                else:
+                    # 填入只针对用户终端：不经 ``find_terminal``（运行中的命令不能输入）。
+                    runtime = service_depends.get_terminal_session_service().require(
+                        terminal_id, execution_context.session_id
                     )
+                    opened = False
+                    if runtime.settling_to_prompt:
+                        # 用户的命令刚结束、提示符正在画：等它画完，不让这几百毫秒变成一次拒绝。
+                        self._wait_for_prompt(
+                            runtime, execution_context, Constant.Terminal.PREFILL_PASTE_GRACE_SECONDS
+                        )
+            except _StoppedWhileStarting as stopped:
+                # 停止不是失败：按停止原因说明，终端留给用户。
+                return tool_cancelled(
+                    self.name,
+                    reason=f"{stopped.cause.describe(StopPhase.NOT_STARTED)} "
+                    f"Terminal {stopped.terminal_id} stays open.",
+                )
             result = runtime.prefill(
                 command,
                 run_id=execution_context.run_id,
@@ -119,10 +124,19 @@ class TerminalWriteTool(HandlerBase):
     def _idle_or_new(
         cls, execution_context: ToolExecutionContext
     ) -> tuple[TerminalSessionRuntime, bool]:
-        """最近新建的空闲终端；没有就新开一个并等到第一个提示符。返回终端与「是否新开」。"""
+        """最近新建的空闲终端；没有空闲的就先等正在回到提示符的那个（命令刚结束、提示符正在画），
+        还不行才新开一个并等到它能填。返回终端与「是否新开」。"""
         service = service_depends.get_terminal_session_service()
         session_id = execution_context.session_id
-        idle = [runtime for runtime in service.session_runtimes(session_id) if runtime.accepts_prefill]
+        runtimes = service.session_runtimes(session_id)
+        idle = [runtime for runtime in runtimes if runtime.accepts_prefill]
+        settling = [runtime for runtime in runtimes if runtime.settling_to_prompt]
+        if not idle and settling:
+            newest = max(settling, key=lambda runtime: runtime.created_at)
+            cls._wait_for_prompt(
+                newest, execution_context, Constant.Terminal.PREFILL_PASTE_GRACE_SECONDS
+            )
+            idle = [newest] if newest.accepts_prefill else []
         if idle:
             return max(idle, key=lambda runtime: runtime.created_at), False
         runtime = service.start(
@@ -141,22 +155,33 @@ class TerminalWriteTool(HandlerBase):
                 },
             },
         )
-        outcome = runtime.wait_for_prompt(
-            Constant.Terminal.PREFILL_PROMPT_TIMEOUT_SECONDS,
-            lambda: call_stop_cause(session_id, execution_context.tool_call_id) is not None,
-        )
-        if outcome == "timeout":
+        if (
+            cls._wait_for_prompt(
+                runtime, execution_context, Constant.Terminal.PREFILL_PROMPT_TIMEOUT_SECONDS
+            )
+            == "timeout"
+        ):
             # 终端留给用户：启动脚本慢不等于终端不能用，关掉反而丢了用户可能正要用的 shell。
             raise TerminalPrefillRejectedError(
                 f"opened terminal {runtime.terminal_session_id}, but its shell did not reach a "
                 "prompt in time"
             )
+        return runtime, True
+
+    @staticmethod
+    def _wait_for_prompt(
+        runtime: TerminalSessionRuntime, execution_context: ToolExecutionContext, timeout: float
+    ) -> str:
+        """等终端到能填的提示符；这次调用被停下时抛 :class:`_StoppedWhileStarting`（什么都没填）。"""
+        session_id, call_id = execution_context.session_id, execution_context.tool_call_id
+        outcome = runtime.wait_for_prompt(
+            timeout, lambda: call_stop_cause(session_id, call_id) is not None
+        )
         if outcome == "cancelled":
             raise _StoppedWhileStarting(
-                runtime.terminal_session_id,
-                cast(StopCause, call_stop_cause(session_id, execution_context.tool_call_id)),
+                runtime.terminal_session_id, cast(StopCause, call_stop_cause(session_id, call_id))
             )
-        return runtime, True
+        return outcome
 
     def to_definition(self) -> ToolDefinition:
         return ToolDefinition(

@@ -7,8 +7,8 @@ import { toolHeading, toolIconName } from "../tools/tool-catalog";
  * 起点就不计时：静止的等待、模型步之间的空档、还在写参数的调用（后端没有「开始写参数」的时刻）。
  *
  * `icon` 是这一行前的图标（取值见 `tool-icons.tsx`，`undefined` 回落扳手）：执行调用时是那个工具的图标，
- * 等待、停止各有一个；思考（含正在准备工具）为 `null`，整格不画、不留空位，所以与执行来回切换时文字会横移，
- * 这是有意取舍。与状态在同一处推导，所以「当前是哪次调用」只判一次。
+ * 等待、停止各有一个；思考（含正在准备工具）为 `null`，图标格画圆点占位（`ActivityIcon`）。与状态在同一处推导，
+ * 所以「当前是哪次调用」只判一次。
  */
 export type ActivityFeedback = { icon: string | null | undefined; label: string; animated: boolean; since?: string };
 export const STOPPING_FEEDBACK: ActivityFeedback = { icon: "x", label: "正在停止…", animated: false };

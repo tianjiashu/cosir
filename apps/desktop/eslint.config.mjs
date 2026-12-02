@@ -18,6 +18,35 @@ function rawStyleSelectors() {
   ]);
 }
 
+// 界面错误文案只能经 lib/errors/user-error-message.ts 的 userErrorMessage 产生；
+// 直接取 error.message 会把库与网络层的英文原文、甚至响应体透给用户。
+const ERROR_MESSAGE_AS_TEXT = {
+  selector: "ConditionalExpression[test.operator='instanceof'][test.right.name='Error'][consequent.property.name='message']",
+  message: "不要把 error.message 直接用作界面文案，改用 userErrorMessage(error, 兜底文案)。",
+};
+
+/**
+ * 工具名守卫：展示外壳只按 toolName 查 tool-catalog.ts（声明式），视图只按 display_data.kind 选；
+ * 拿工具名跟字面量比较或 switch 就是在写按工具名的渲染分支（AGENTS「工具 UI 渲染边界」）。
+ */
+function toolNameBranchSelectors() {
+  const message = "不要按工具名写分支：展示文案查 tool-catalog.ts，视图按 display_data.kind 选。";
+  const name = "/^(toolName|tool_name)$/";
+  return [
+    ...["left", "right"].flatMap((side) => {
+      const other = side === "left" ? "right" : "left";
+      return [`${side}.name`, `${side}.property.name`].map((key) => ({
+        selector: `BinaryExpression[operator=/^[!=]==?$/][${key}=${name}][${other}.type='Literal']`,
+        message,
+      }));
+    }),
+    ...["discriminant.name", "discriminant.property.name"].map((key) => ({
+      selector: `SwitchStatement[${key}=${name}]`,
+      message,
+    })),
+  ];
+}
+
 const eslintConfig = defineConfig([
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -38,22 +67,18 @@ const eslintConfig = defineConfig([
     // 色板或任意 px 字号会绕过深色模式与终端岛，导致两套主题各自漂移。
     files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "hooks/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}"],
     rules: {
-      "no-restricted-syntax": [
-        "error",
-        ...rawStyleSelectors(),
-        {
-          // 界面错误文案只能经 lib/errors/user-error-message.ts 的 userErrorMessage 产生；
-          // 直接取 error.message 会把库与网络层的英文原文、甚至响应体透给用户。
-          selector: "ConditionalExpression[test.operator='instanceof'][test.right.name='Error'][consequent.property.name='message']",
-          message: "不要把 error.message 直接用作界面文案，改用 userErrorMessage(error, 兜底文案)。",
-        },
-      ],
+      "no-restricted-syntax": ["error", ...rawStyleSelectors(), ERROR_MESSAGE_AS_TEXT, ...toolNameBranchSelectors()],
     },
   },
   {
     // 日志与错误映射模块本身需要读取原始 message（写入诊断日志 / 判定错误类别）。
     files: ["lib/logging/**", "lib/errors/**"],
-    rules: { "no-restricted-syntax": ["error", ...rawStyleSelectors()] },
+    rules: { "no-restricted-syntax": ["error", ...rawStyleSelectors(), ...toolNameBranchSelectors()] },
+  },
+  {
+    // 工具目录就是按工具名查表的那一处。
+    files: ["lib/assistant/tools/tool-catalog.ts"],
+    rules: { "no-restricted-syntax": ["error", ...rawStyleSelectors(), ERROR_MESSAGE_AS_TEXT] },
   },
   globalIgnores([
     // Ignore stale build output from the pre-Vite toolchain.

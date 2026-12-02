@@ -3,15 +3,13 @@
 from __future__ import annotations
 
 import os
-import re
 from pathlib import Path
 
 from app.tools.file_system.facts.file_version import FileVersion
-from app.tools.tool_handler.file.search.errors import (
-    InvalidSearchPattern,
-)
+from app.tools.tool_handler.file.search.ignore_matcher import IgnoredPaths
 from app.tools.tool_handler.file.search.result import ContentSearchPage, SearchMatch
 from app.tools.tool_handler.file.search.scope import SearchScope
+from app.utils.linear_regex import LinearRegex
 
 MAX_SEARCH_LINE_BYTES = 1024 * 1024
 
@@ -31,17 +29,16 @@ def search_content(
     超时通过异常交给 handler 转换为统一工具状态。
     """
 
-    try:
-        regex = re.compile(pattern)
-    except re.error as exc:
-        raise InvalidSearchPattern(str(exc)) from exc
+    # 合法性已在参数边界按同一引擎校验（SearchContentArgs.pattern）。
+    regex = LinearRegex.compile(pattern)
 
     rows: list[SearchMatch] = []
     match_count = 0
     scanned_files = 0
     skipped_files = 0
 
-    for file_path in scope.iter_files(file_glob):
+    ignored = IgnoredPaths()
+    for file_path in scope.iter_files(ignored, file_glob):
         scope.check_cancel_and_timeout()
         try:
             read = _read_lines(file_path, scope)
@@ -86,6 +83,7 @@ def search_content(
         match_count=match_count,
         scanned_files=scanned_files,
         skipped_files=skipped_files,
+        ignored_paths=ignored.count,
     )
 
 

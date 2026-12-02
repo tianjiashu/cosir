@@ -211,7 +211,6 @@ def test_real_cancel_projection_keeps_streamed_output(
             session_id=_SESSION_ID,
             run_id=_RUN_ID,
             tool_call_id="call-t",
-            seq=0,
             data=TerminalCommandStartedData(
                 kind="terminal_command_started",
                 display_data={"kind": "terminal-result", "command": "make", "workdir": "/w"},
@@ -224,7 +223,6 @@ def test_real_cancel_projection_keeps_streamed_output(
             session_id=_SESSION_ID,
             run_id=_RUN_ID,
             tool_call_id="call-t",
-            seq=0,
             data=TerminalOutputDeltaData(kind="terminal_output_delta", text=streamed),
         )
     )
@@ -235,7 +233,7 @@ def test_real_cancel_projection_keeps_streamed_output(
     # 取消事件本身不带成功态展示；保留输出是投影侧的职责。
     assert event.status == "cancelled"
     assert event.result.error == "已取消"
-    assert event.result.display_data == {}
+    assert event.result.display_data is None
 
     part = owner.state["messages"][1]["parts"][0]
     assert part["status"] == "cancelled"

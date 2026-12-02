@@ -165,8 +165,8 @@ class MCPConfigurationService:
             async with asyncio.timeout(MCP_TEST_TIMEOUT_SECONDS):
                 catalog = await list_server_catalog(server)
         except Exception as exc:  # noqa: BLE001 —— 边界：MCPFailure 归类为测试结果
-            return self._failed(server, MCPFailure.from_exception(exc, server))
-        return self._passed(server, catalog)
+            return await asyncio.to_thread(self._failed, server, MCPFailure.from_exception(exc, server))
+        return await asyncio.to_thread(self._passed, server, catalog)
 
     async def authorize(self, config: MCPServerConfig) -> MCPServerTestResult | PendingAuthorization:
         """用户点了「登录授权」：开回调监听并连接服务，拿到授权地址就交给前端打开（两段式）。
@@ -185,7 +185,7 @@ class MCPConfigurationService:
                 timeout_before_authorization=MCP_TEST_TIMEOUT_SECONDS,
             )
         except Exception as exc:  # noqa: BLE001 —— 边界：MCPFailure 归类为测试结果
-            return self._failed(server, MCPFailure.from_exception(exc, server))
+            return await asyncio.to_thread(self._failed, server, MCPFailure.from_exception(exc, server))
 
     @staticmethod
     async def wait_authorization(flow_id: str) -> MCPServerTestResult:
@@ -229,10 +229,11 @@ class MCPConfigurationService:
             async with asyncio.timeout(AUTHORIZATION_TIMEOUT_SECONDS + MCP_TEST_TIMEOUT_SECONDS):
                 catalog = await list_server_catalog(server, interaction)
         except Exception as exc:  # noqa: BLE001 —— 边界：MCPFailure 归类为测试结果
-            return self._failed(server, MCPFailure.from_exception(exc, server))
-        return self._passed(server, catalog)
+            return await asyncio.to_thread(self._failed, server, MCPFailure.from_exception(exc, server))
+        return await asyncio.to_thread(self._passed, server, catalog)
 
     def _passed(self, server: ScopedMCPServer, catalog: MCPServerCatalog) -> MCPServerTestResult:
+        """记下本机测试记录并组装结果；读写本机记录与配置文件，async 调用方放进线程。"""
         MCPMachineState.record_pass(server, catalog)
         log.info(
             "configuration_mcp_server_test_passed",

@@ -7,6 +7,10 @@
 文件路径与相对根不同。不负责目录遍历（见 ``file_walker``）。
 
 v1 仅支持 workspace 根目录的 ``.gitignore``；子目录嵌套 ``.gitignore`` 暂不支持（后续迭代）。
+
+规则来自仓库，不可信：pathspec 只负责把 gitwildmatch 翻译成正则，匹配交给线性时间的 RE2
+（``app/utils/linear_regex.py``）。pathspec 自己用 Python ``re`` 匹配，一行 ``*a*a*a*a*a*a*a*a*b`` 对一个
+60 字符的路径就要回溯 26 秒、冻住整个后端。
 """
 
 from __future__ import annotations
@@ -14,9 +18,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-import pathspec
+from pathspec.patterns.gitwildmatch import GitWildMatchPattern
 
 from app.config.logging.logger import log
+from app.utils.linear_regex import LinearRegex
 
 GITIGNORE_FILE_NAME: str = ".gitignore"
 """workspace 根目录下的 git 忽略文件名。"""
@@ -28,28 +33,41 @@ def gitignore_path(workspace_root: str | Path) -> Path:
     return Path(workspace_root) / GITIGNORE_FILE_NAME
 
 
-def build_gitwildmatch_spec(lines: list[str]) -> pathspec.PathSpec:
-    """把 gitignore 风格文本行（已过滤注释/空行）解析为 ``pathspec.PathSpec``。
+@dataclass(frozen=True)
+class GitWildmatchRules:
+    """一份 gitignore 风格规则：按出现顺序的「(命中即忽略还是取反, 编译好的正则)」。
 
-    参数:
-        lines: 规则行（调用方负责去除注释与空行）。
-
-    返回:
-        对应的 ``pathspec.PathSpec``；空列表返回无规则的 spec。
-
-    异常:
-        无：pathspec 对绝大多数输入宽容，极端非法输入由调用方兜底。
-
-    副作用:
-        无（纯解析）。
+    语义与 ``pathspec.PathSpec.match_file`` 相同：最后一条命中的规则说了算，``!`` 规则取反，
+    一条也没命中即不忽略。
     """
 
-    return pathspec.PathSpec.from_lines("gitwildmatch", lines)
+    rules: tuple[tuple[bool, LinearRegex], ...]
+
+    @classmethod
+    def from_lines(cls, lines: list[str]) -> GitWildmatchRules:
+        """解析规则行（调用方已去掉注释与空行）。
+
+        异常:
+            ValueError: 规则翻译出的正则 RE2 不接受；pathspec 自身对非法规则抛的异常原样上浮。
+        """
+        rules = []
+        for line in lines:
+            regex, include = GitWildMatchPattern.pattern_to_regex(line)
+            # 不构成规则的行（如单独的 ``!``）两者同为 None。
+            if regex is not None and include is not None:
+                rules.append((include, LinearRegex.compile(regex)))
+        return cls(tuple(rules))
+
+    def ignores(self, path: str) -> bool:
+        for include, regex in reversed(self.rules):
+            if regex.search(path):
+                return include
+        return False
 
 
 @dataclass(frozen=True)
 class GitignoreMatcher:
-    """基于 ``pathspec`` 的 git 忽略匹配器（标准 gitwildmatch 语义）。
+    """git 忽略匹配器（标准 gitwildmatch 语义，规则见 :class:`GitWildmatchRules`）。
 
     ``match_dir`` 用「相对路径 + '/'」判定目录（吞掉 ``build/`` 这类目录模式），``match_file`` 用
     相对路径判定文件；相对根之外的路径退化为不命中（仅 workspace 内路径参与匹配）。
@@ -59,7 +77,7 @@ class GitignoreMatcher:
     """
 
     workspace_root: Path | None
-    spec: pathspec.PathSpec
+    rules: GitWildmatchRules
 
     def _relative_posix(self, path: Path) -> str | None:
         """把路径转为相对 workspace 根的 POSIX 路径；根未知时退化为路径自身的 POSIX 形式。"""
@@ -75,13 +93,13 @@ class GitignoreMatcher:
         """目录是否命中 git 忽略（含其整棵子树）。"""
 
         rel = self._relative_posix(directory)
-        return rel is not None and self.spec.match_file(rel + "/")
+        return rel is not None and self.rules.ignores(rel + "/")
 
     def match_file(self, file: Path) -> bool:
         """文件是否命中 git 忽略。"""
 
         rel = self._relative_posix(file)
-        return rel is not None and self.spec.match_file(rel)
+        return rel is not None and self.rules.ignores(rel)
 
 
 def valid_rule_lines(text: str) -> list[str]:
@@ -134,17 +152,19 @@ def load_gitignore_style(
     if not lines:
         return None
     try:
-        spec = build_gitwildmatch_spec(lines)
-    except Exception as exc:  # pathspec 对绝大多数输入宽容，此处仅兜底极端情形
+        rules = GitWildmatchRules.from_lines(lines)
+    # pathspec 对绝大多数输入宽容，此处仅兜底极端情形。
+    except Exception as exc:  # noqa: BLE001 —— 已记 warning 与堆栈；本次不纳入该文件规则
         log.warning(
             "gitignore_parse_failed",
+            exc_info=True,
             extra={
                 "msg": f"{path.name} 解析失败，本次不纳入其忽略规则",
                 "data": {"path": str(path), "error": str(exc), "error_type": type(exc).__name__},
             },
         )
         return None
-    return GitignoreMatcher(workspace_root=workspace_root, spec=spec)
+    return GitignoreMatcher(workspace_root=workspace_root, rules=rules)
 
 
 def load_gitignore_rules(workspace_root: str | Path) -> GitignoreMatcher | None:

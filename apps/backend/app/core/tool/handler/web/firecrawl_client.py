@@ -18,7 +18,8 @@ import httpx
 from app.config.constant import Constant
 from app.config.logging.logger import log
 from app.config.settings import Settings
-from app.utils.http_proxy import ProxyHttpClient
+from app.utils.http_proxy import proxied_client
+from app.utils.network_failure import NetworkFailure
 
 # 给 Agent 的配置说明：界面名称与配置中心一致（系统配置 → 环境变量 → 网页工具），用户照着就能找到。
 _SETUP_STEPS = (
@@ -30,7 +31,9 @@ _SETUP_STEPS = (
     '(or the server address into "服务地址").\n'
     "3. Save. It takes effect on the next call; no restart is needed."
 )
-_NOT_CONFIGURED = f"web search and fetch are not set up: they need a Firecrawl API key. {_SETUP_STEPS}"
+_NOT_CONFIGURED = (
+    f"web search and fetch are not set up: they need a Firecrawl API key. {_SETUP_STEPS}"
+)
 _KEY_REJECTED = "the Firecrawl API key was rejected (HTTP {status}). " + _SETUP_STEPS
 
 
@@ -53,6 +56,8 @@ class WebFetchItem:
     metadata: dict[str, object] | None = None
     truncated: bool = False
     error: str = ""
+    # 这一页失败在本机网络或代理这一侧时的归类；全部页面都是网络失败时工具整体说明。
+    network: NetworkFailure | None = None
 
 
 class FirecrawlNotConfiguredError(RuntimeError):
@@ -68,10 +73,10 @@ class FirecrawlRequestError(RuntimeError):
 
 
 class FirecrawlClient:
-    """通过 Firecrawl API 执行网页搜索与网页抓取；复用的 httpx 客户端随系统代理变化重建。"""
+    """通过 Firecrawl API 执行网页搜索与网页抓取；一个进程级复用的客户端，代理按请求选路（见 ``http_proxy``）。"""
 
     def __init__(self) -> None:
-        self._proxy_http_client = ProxyHttpClient()
+        self._http = proxied_client()
 
     def search(self, query: str, limit: int) -> list[WebSearchItem]:
         """``limit`` 已由参数模型限定在上限内；远端无结果时返回空列表。"""
@@ -93,12 +98,15 @@ class FirecrawlClient:
     def fetch(self, urls: list[str], output_format: str, char_limit: int) -> list[WebFetchItem]:
         """并发逐页抓取，结果顺序与 ``urls`` 一致；单页失败只让那一页带 ``error``，不中断其余页面。
 
-        没配置或 Key 被拒对每一页都一样，所以不逐页吞掉，直接上抛给工具。
+        没配置或 Key 被拒对每一页都一样、发请求前就知道，所以直接上抛给工具。网络类失败不上抛：读超时、读到
+        一半断开常是 Firecrawl 抓这一页慢，与其余页面无关；「是不是本机网络断了」由工具看整批结果判断。
         """
 
         workers = min(len(urls), Constant.Web.FIRECRAWL_MAX_CONCURRENT_SCRAPES)
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            return list(pool.map(lambda url: self._scrape_one(url, output_format, char_limit), urls))
+            return list(
+                pool.map(lambda url: self._scrape_one(url, output_format, char_limit), urls)
+            )
 
     def _scrape_one(self, url: str, output_format: str, char_limit: int) -> WebFetchItem:
         try:
@@ -113,6 +121,11 @@ class FirecrawlClient:
                     "data": {"url": url, "format": output_format, "error": str(exc)},
                 },
             )
+            # 网络类失败用统一说法（不把本机代理的问题说成远端出错），并留下归类供工具判断整批。
+            if (network := NetworkFailure.from_exception(exc)) is not None:
+                return WebFetchItem(
+                    url=url, error=network.for_model("Fetching this page"), network=network
+                )
             return WebFetchItem(url=url, error=f"Firecrawl scrape failed: {exc}")
         data = payload.get("data") if isinstance(payload, dict) else None
         if not isinstance(data, dict):
@@ -150,8 +163,9 @@ class FirecrawlClient:
         started = time.monotonic()
         status_code: int | None = None
         try:
-            client = self._proxy_http_client.get(timeout=Constant.Web.REQUEST_TIMEOUT_SECONDS)
-            response = client.post(url, json=body, headers=headers)
+            response = self._http.post(
+                url, json=body, headers=headers, timeout=Constant.Web.REQUEST_TIMEOUT_SECONDS
+            )
             status_code = response.status_code
             if status_code in (401, 403):
                 raise FirecrawlNotConfiguredError(
@@ -161,9 +175,11 @@ class FirecrawlClient:
             payload = response.json()
             # HTTP 200 也可能带 success:false（远端超时、限流）：转成显式失败，否则会被当成「0 条结果」。
             if isinstance(payload, dict) and payload.get("success") is False:
-                raise FirecrawlRequestError(str(payload.get("error") or "Firecrawl API request failed."))
+                raise FirecrawlRequestError(
+                    str(payload.get("error") or "Firecrawl API request failed.")
+                )
         except Exception as exc:
-            log.error(
+            log.exception(
                 "firecrawl_api_call_failed",
                 extra={
                     "msg": "Firecrawl API 调用失败",
@@ -189,4 +205,3 @@ class FirecrawlClient:
             },
         )
         return payload
-

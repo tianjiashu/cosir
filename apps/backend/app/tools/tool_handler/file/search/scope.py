@@ -18,6 +18,7 @@ from app.tools.tool_handler.file.search.errors import (
     SearchTimedOut,
 )
 from app.tools.tool_handler.file.search.file_walker import iter_files
+from app.tools.tool_handler.file.search.ignore_matcher import CountingIgnoreMatcher, IgnoredPaths
 from app.tools.tool_handler.file.search.ignore_rules import load_search_ignore_rules
 
 ScopeKind = Literal["file", "directory"]
@@ -63,7 +64,7 @@ class SearchScope:
         if time.monotonic() >= self.deadline:
             raise SearchTimedOut("search timed out")
 
-    def iter_files(self, file_glob: str | None = None) -> Iterator[Path]:
+    def iter_files(self, ignored: IgnoredPaths, file_glob: str | None = None) -> Iterator[Path]:
         """产生 scope 内候选文件，不做内容读取。
 
         目录 scope 按当前 workspace 的 ``.cosir/.fileignore`` 与根 ``.gitignore`` 合并规则跳过
@@ -71,6 +72,7 @@ class SearchScope:
         即可生效。文件 scope 不遍历目录，规则不参与。
 
         参数:
+            ignored: 被忽略规则挡掉的路径记在这里（调用方据此在空结果时提示）。
             file_glob: 可选文件名 glob；None 表示不过滤。
 
         返回:
@@ -93,7 +95,7 @@ class SearchScope:
             yield from iter_files(
                 self.path,
                 file_glob,
-                rules=load_search_ignore_rules(self.workspace_root),
+                rules=CountingIgnoreMatcher(load_search_ignore_rules(self.workspace_root), ignored),
                 check_interrupt=self.check_cancel_and_timeout,
             )
         self.check_cancel_and_timeout()

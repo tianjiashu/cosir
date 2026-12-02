@@ -12,7 +12,7 @@ class SkillImportExistingResponse(BaseModel):
     """一条现有的同名 Skill；``same_content`` 表示与导入的内容相同（同指纹）。"""
 
     scope: Literal["system", "workspace"]
-    kind: Literal["cosir", "shared"]
+    kind: Literal["builtin", "cosir", "shared"]
     location: str
     description: str
     same_content: bool

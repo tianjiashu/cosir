@@ -96,7 +96,10 @@ class FileWritePolicy:
             return
         log.info(
             "file_write_refused",
-            extra={"data": {"tool_call_id": call_id, "path": str(path), "reason": reason}},
+            extra={
+                "msg": "文件写入被拒",
+                "data": {"tool_call_id": call_id, "path": str(path), "reason": reason},
+            },
         )
         raise WriteRefused(f"{path}: {reason}.", hint)
 

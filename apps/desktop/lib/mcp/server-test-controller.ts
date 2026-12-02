@@ -52,6 +52,11 @@ const failed = (error: string, needsSignIn = false): MCPServerTestResult => ({
 export class MCPServerTestController {
   private static readonly scopes = new Map<number | null, MCPServerTestController>();
 
+  /** 已保存服务的键：配置页的服务行、配置提议卡与需要登录卡用同一个键，所以三处看到的是同一个授权进度。 */
+  static serverKey(name: string): string {
+    return `server:${name}`;
+  }
+
   /** 作用域（`null` 为系统级）的常驻实例；首次取得时用 `api()` 绑定接口，之后原样复用。 */
   static forScope(workspaceId: number | null, api: () => MCPServerTestApi): MCPServerTestController {
     let controller = MCPServerTestController.scopes.get(workspaceId);

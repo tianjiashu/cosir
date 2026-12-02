@@ -1,4 +1,5 @@
 import { forgetSessionComposerDrafts } from "@/lib/assistant/composer/composer-drafts";
+import { forgetProposalDrafts } from "@/lib/configuration-proposal/proposal-draft-store";
 import { useDeliverablesStore } from "@/lib/deliverables/deliverables-store";
 import { forgetCommands } from "@/lib/assistant/command-request-store";
 import { useDisclosureStore } from "@/lib/assistant/turn/disclosure-store";
@@ -173,13 +174,14 @@ export function useWorkspaceActions(catalog: WorkspaceCatalog, focusedSessionId:
         : undefined,
     });
     if (!confirmed) return;
-    // 终端工作台、后台工作看板、对话行高缓存、工作台标签与这些 Session 的模型选择、置顶随 Session 删除一并丢弃（后端已清理对应事实）。
+    // 终端工作台、后台工作看板、对话行高缓存、工作台标签、配置提议草稿与这些 Session 的模型选择、置顶随 Session 删除一并丢弃（后端已清理对应事实）。
     useTerminalWorkbenchStore.getState().forget(deletedSessionIds);
     useWorkbenchStore.getState().forgetSessions(deletedSessionIds);
     useBackgroundTasksStore.getState().forget(deletedSessionIds);
     useDeliverablesStore.getState().forget(deletedSessionIds);
     forgetMessageHeights(deletedSessionIds);
     forgetCommands(deletedSessionIds);
+    forgetProposalDrafts(deletedSessionIds);
     useModelSelectionStore.getState().forgetSessions(deletedSessionIds);
     usePinnedSessionsStore.getState().forget(deletedSessionIds);
     for (const sessionId of deletedSessionIds) {

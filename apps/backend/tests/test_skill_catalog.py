@@ -63,6 +63,13 @@ def system_shared(home) -> Path:
 
 
 @pytest.fixture
+def builtin(tmp_path) -> Path:
+    """cosir 内置 Skill 目录（conftest 已把 `BUILTIN_SKILLS_DIR` 指到这里）。"""
+
+    return tmp_path / "builtin-skills"
+
+
+@pytest.fixture
 def workspace(tmp_path, monkeypatch) -> Path:
     root = tmp_path / "workspace"
     root.mkdir()
@@ -468,3 +475,58 @@ def test_agent_catalog_size_matches_the_prompt_catalog(client, home) -> None:
     expected = render_skill_catalog([("release", "Prepare a release"), ("review", "审查代码改动")])
     assert view["agent_skills"] == 2
     assert view["agent_tokens"] == TokenEstimator.estimate(expected)
+
+
+def test_builtin_is_cosir_itself_highest_hidden_and_always_on(
+    client, workspace, builtin, system_own
+) -> None:
+    _skill(builtin / "cosir-guide", description="内置版本")
+    _skill(workspace / ".agents" / "skills" / "cosir-guide", description="工作区版本")
+    _skill(system_own / "review")
+
+    by_name = {info.name: info for info in SkillCatalog.visible_from(workspace).list_skills()}
+    assert (by_name["cosir-guide"].root.kind, by_name["cosir-guide"].description) == (
+        "builtin",
+        "内置版本",
+    )
+
+    view = client.get("/workspaces/7/configuration/skill-catalog").json()
+    assert (view["agent_skills"], view["builtin_skills"]) == (2, 1)
+    # 内置不成组；与它同名的那份说明被谁压住，前端据此不给链接。
+    assert [group["kind"] for group in view["groups"]] == ["cosir", "shared"]
+    [shadowed] = view["groups"][1]["skills"]
+    assert (shadowed["standing"], shadowed["shadowed_by"]) == ("shadowed", "builtin")
+    system_view = client.get("/configuration/skill-catalog").json()
+    assert system_view["builtin_skills"] == 1
+    assert [group["kind"] for group in system_view["groups"]] == ["cosir", "shared"]
+
+    # 不能停用、没有详情；即使停用名单里有它的名字也照常生效。
+    rejected = client.put(
+        "/configuration/skills/enabled", json={"names": ["cosir-guide"], "enabled": False}
+    )
+    assert rejected.status_code == 400
+    assert "内置" in rejected.json()["detail"]["message"]
+    assert client.get("/configuration/skills/cosir-guide").status_code == 404
+    preferences = system_own.parent / "config" / "skills.json"
+    preferences.parent.mkdir(parents=True, exist_ok=True)
+    preferences.write_text(json.dumps({"disabled_skills": ["cosir-guide"]}), encoding="utf-8")
+    assert by_name["cosir-guide"].enabled is True
+    assert [
+        info.enabled
+        for info in SkillCatalog.visible_from(workspace).list_skills()
+        if info.name == "cosir-guide"
+    ] == [True]
+
+
+def test_import_rejects_a_builtin_name(client, tmp_path, builtin, system_own) -> None:
+    _skill(builtin / "cosir-guide")
+    source = _skill(tmp_path / "import-source" / "cosir-guide")
+
+    response = client.post(
+        "/configuration/skills/import",
+        json={"source_path": str(source), "source_type": "directory"},
+    )
+
+    assert response.status_code == 400
+    assert "内置" in response.json()["detail"]["message"]
+    assert not (system_own / "cosir-guide").exists()

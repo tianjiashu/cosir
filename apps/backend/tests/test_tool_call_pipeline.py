@@ -19,10 +19,10 @@ from app.core.workflow.message_queue.session_message import (
     SessionMessage,
     UserInputBody,
 )
-from app.core.workflow.node_helper import model_stream_state_machine as streaming
-from app.core.workflow.node_helper import tool_observation_projection as projection
-from app.core.workflow.node_helper.common import RunStopped
+from app.core.workflow.nodes import model_stream_state_machine as streaming
 from app.core.workflow.nodes import observation_node, prepare_input_node, tools_node
+from app.core.workflow.nodes import tool_observation_projection as projection
+from app.core.workflow.nodes.node_outcome import RunStopped
 from app.core.workflow.user_decision import decision_expiry
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
 from app.models.run.run_status import RunTransition
@@ -310,7 +310,7 @@ def test_observe_node_only_settles_and_keeps_batch(monkeypatch, suspend) -> None
         lambda settled_batch, *, step_id: settled.append((settled_batch, step_id)),
     )
 
-    patch = asyncio.run(observation_node._observe_node(_state(batch)))
+    patch = observation_node._observe_node(_state(batch))
 
     assert settled == [(batch, "step-1")]
     assert batch.observations == [_observation(suspend=suspend)]

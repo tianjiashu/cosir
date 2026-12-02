@@ -5,8 +5,10 @@ import type { SessionStatus } from "@/lib/session-status/session-status-store";
 /**
  * 一种操作一个槽位：同一调用的停止、转后台和决定是三件事，互不占用，后端的并发裁决不靠前端串行。
  * 终端批准按批准请求 id 寻址（`approval:`）：它显示在页面所属会话上，调用 id 只在来源会话内唯一。
+ * 配置提议的三个命令（应用、完成、放弃）各一个槽位，对话卡与工作台标签共用（见 `configuration-proposal/proposal-commands`）。
  */
-export type CommandTarget = "session" | `stop:${string}` | `background:${string}` | `decision:${string}` | `approval:${string}`;
+export type ProposalCommand = "apply" | "finish" | "dismiss";
+export type CommandTarget = "session" | `stop:${string}` | `background:${string}` | `decision:${string}` | `approval:${string}` | `proposal-${ProposalCommand}:${string}`;
 export type CommandRequest = {
   token: object;
   phase: "sending" | "syncing";
@@ -35,6 +37,7 @@ export const stopTarget = (id: string): CommandTarget => `stop:${id}`;
 export const backgroundTarget = (id: string): CommandTarget => `background:${id}`;
 export const decisionTarget = (id: string): CommandTarget => `decision:${id}`;
 export const approvalTarget = (id: string): CommandTarget => `approval:${id}`;
+export const proposalTarget = (command: ProposalCommand, id: string): CommandTarget => `proposal-${command}:${id}`;
 
 export function useCommandRequest(sessionId: number, target: CommandTarget): CommandRequest | undefined {
   return useCommandRequests((state) => state.sessions[sessionId]?.[target]);

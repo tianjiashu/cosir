@@ -22,10 +22,14 @@ from app.core.tool.results.tool_cancelled import tool_cancelled
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.schemas import ToolCall, ToolExecutionContext, ToolObservation
 from app.core.tool.schemas.request_tools import RequestTools
+from app.core.workflow.execution_state.execution_scope import (
+    _message_context,
+    _runtime_context,
+    emit,
+)
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.react_route import ReactRoute
 from app.core.workflow.execution_state.runtime_context import RuntimeContext
-from app.core.workflow.node_helper.common import _message_context, _runtime_context, emit
 from app.models.enums.error_kind import ErrorKind
 from app.models.message_context.message_metadata.tool_message_metadata import ToolResultFacts
 from app.service import depends as service_depends
@@ -76,7 +80,9 @@ async def _tools_node(state: ReactExecutionState) -> dict[str, Any]:
     )
     hitl_names = sorted({call.tool_name for call in calls if _requires_user_decision(call)})
     if hitl_names and len(calls) > 1:
-        observations = _reject_mixed_decision_batch(rc, calls, step_id, hitl_names)
+        observations = await asyncio.to_thread(
+            _reject_mixed_decision_batch, rc, calls, step_id, hitl_names
+        )
     else:
         loop = asyncio.get_running_loop()
         # 准入与发出这次请求时的工具集同源；整批共用一份，批内调用的结果不改变本批准入。
@@ -96,7 +102,8 @@ async def _tools_node(state: ReactExecutionState) -> dict[str, Any]:
                     reason="A new user message superseded this model's tool batch. "
                     "This call was not started; follow the new input before taking further actions.",
                 )
-                _emit_terminal(rc, observation, step_id)
+                # 交出终态事件会投影（读写库），进线程。
+                await asyncio.to_thread(_emit_terminal, rc, observation, step_id)
                 observations.append(observation)
                 continue
             observation = await asyncio.to_thread(
@@ -204,7 +211,7 @@ def _execute_call(
         observation = get_tool_executor().execute(
             call, execution_context=execution_context, request_tools=request_tools
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 —— 边界：_internal_error 记录并收口为 error 观察
         observation = _internal_error(execution_context, call, exc)
     _emit_terminal(rc, observation, step_id)
     return observation

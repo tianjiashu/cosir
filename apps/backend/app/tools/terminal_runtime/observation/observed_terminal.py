@@ -8,7 +8,6 @@
 
 from __future__ import annotations
 
-import re
 import threading
 import time
 from abc import ABC, abstractmethod
@@ -25,6 +24,7 @@ from app.tools.terminal_runtime.observation.render import (
 )
 from app.tools.terminal_runtime.observation.terminal_observation import TerminalObservation
 from app.tools.terminal_runtime.observation.wait import TerminalWait, WaitBaseline, WaitEvaluator
+from app.utils.linear_regex import LinearRegex
 
 RunCancellationCheck = Callable[[], bool]
 
@@ -81,7 +81,7 @@ class ObservedTerminal(ABC):
             if pattern is not None:
                 first = start_line or buffer.first_available_line
                 last, mode = buffer.last_line, "head"
-                search = LineSearch(re.compile(pattern), min(limit or max_limit, max_limit))
+                search = LineSearch(LinearRegex.compile(pattern), min(limit or max_limit, max_limit))
             elif start_line is not None:
                 count = min(limit or max_limit, max_limit)
                 first, last, mode = start_line, start_line + count - 1, "head"

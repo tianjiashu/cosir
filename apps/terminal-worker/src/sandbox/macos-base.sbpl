@@ -21,6 +21,23 @@
     (path "/dev/null")
     (vnode-type CHARACTER-DEVICE)))
 
+; 进程自己的东西不是用户数据：写自己的输出（/dev/stdout、/dev/stderr 是指向 /dev/fd/N 的链接，规则按解析后的
+; 路径判定；打开 /dev/fd/N 等同 dup 已有 fd，不能超出原 fd 的访问模式）；/dev/tty 放行只为报出真实的「没有控制
+; 终端」，不然模型会为它申请提权。
+(allow file-write-data
+  (literal "/dev/tty")
+  (regex #"^/dev/fd/[0-9]+$"))
+
+; 自己新开的 pty（openpty、script、expect）：内核给沙箱内新建的 pty 发 com.apple.sandbox.pty 扩展，
+; 没有扩展的终端（用户的终端、交互会话）读写都不行——读到的是别人的按键。全局读规则同样扣掉 /dev/ttys*（macos.rs）。
+; 同 openai/codex 的 seatbelt_base_policy.sbpl。
+(allow pseudo-tty)
+(allow file-read* file-write* file-ioctl (literal "/dev/ptmx"))
+(allow file-read* file-write* file-ioctl
+  (require-all
+    (regex #"^/dev/ttys[0-9]+$")
+    (extension "com.apple.sandbox.pty")))
+
 ; sysctls permitted.
 (allow sysctl-read
   (sysctl-name "hw.activecpu")
@@ -105,3 +122,23 @@
   (global-name "com.apple.PowerManagement.control")
 )
 
+; 日常命令离不开、又不越过文件与网络边界的系统服务（对齐 sandbox-runtime 的默认集）：
+; dirhelper 解析 DARWIN_USER_TEMP_DIR（git、getconf 依赖它）、读偏好设置、字体、日志、通知、
+; LaunchServices 只读查询。偏好设置可经 cfprefsd 读到文件规则之外的数据，但系统数据不在偏好域里。
+; 钥匙串（SecurityServer）仍只随网络放行；Apple Events 与打开 App 只在用户放行时追加。
+(allow mach-lookup
+  (global-name "com.apple.bsd.dirhelper")
+  (global-name "com.apple.system.opendirectoryd.membership")
+  (global-name "com.apple.cfprefsd.daemon")
+  (global-name "com.apple.cfprefsd.agent")
+  (local-name "com.apple.cfprefsd.agent")
+  (global-name "com.apple.fonts")
+  (global-name "com.apple.FontObjectsServer")
+  (global-name "com.apple.logd")
+  (global-name "com.apple.system.logger")
+  (global-name "com.apple.system.notification_center")
+  (global-name "com.apple.coreservices.launchservicesd")
+  (global-name "com.apple.lsd.mapdb")
+)
+(allow user-preference-read)
+(allow ipc-posix-shm-read* (ipc-posix-name-prefix "apple.cfprefs."))

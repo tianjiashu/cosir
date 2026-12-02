@@ -85,7 +85,7 @@ async def test_history_page_carries_the_revision_of_the_last_published_frame(bac
     workspace = depends.get_workspace_crud().create("revision-contract", str(tmp_path))
     session = depends.get_session_crud().create(workspace.id, "revision-contract")
     states = depends.get_conversation_state_service()
-    subscriber, unsubscribe, first = states.subscribe_with_snapshot(session.id)
+    subscriber, unsubscribe, first = states.subscribe_with_snapshot(session.id, asyncio.get_running_loop())
     try:
         assert states.get_history_page(session.id, 0)["revision"] == first.revision
 
@@ -105,18 +105,18 @@ async def test_revision_stays_monotonic_across_unload_resubscribe_republish_and_
     session = depends.get_session_crud().create(workspace.id, "revision-lifecycle")
     states = depends.get_conversation_state_service()
 
-    subscriber, unsubscribe, first = states.subscribe_with_snapshot(session.id)
+    subscriber, unsubscribe, first = states.subscribe_with_snapshot(session.id, asyncio.get_running_loop())
     states.refresh_terminal_permission(session.id, "full_access")
     published = (await asyncio.wait_for(subscriber.get(), 2)).revision
     assert published == first.revision + 1
     unsubscribe()  # 最后一个订阅者离开、没有 Run：工作副本卸载
     assert not session_runtime_spaces.get_or_create(session.id).has_snapshot()
 
-    _, unsubscribe, again = states.subscribe_with_snapshot(session.id)  # 重建
+    _, unsubscribe, again = states.subscribe_with_snapshot(session.id, asyncio.get_running_loop())  # 重建
     assert again.revision == published == states.get_history_page(session.id, 0)["revision"]
     unsubscribe()
 
-    subscriber, unsubscribe, _ = states.subscribe_with_snapshot(session.id)
+    subscriber, unsubscribe, _ = states.subscribe_with_snapshot(session.id, asyncio.get_running_loop())
     states.republish_from_canonical(session.id)
     republished = await asyncio.wait_for(subscriber.get(), 2)
     assert republished.kind == "full" and republished.revision == published + 1

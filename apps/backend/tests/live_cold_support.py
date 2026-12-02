@@ -1,7 +1,7 @@
 """实时快照与冷重建的差分夹具：真实 actor、workflow、SQLite、projector，只替换模型流。
 
 同一事实有实时投影与冷重建两条派生路径，它们的漂移只有跑完整链路才看得出，这里把两条路径的
-结果规范化后逐项比较。``usage``、``durationMs`` 等只在展示时用到、两边允许有秒级差异的字段不比。
+消息、活动与看板逐字段比较，不做任何豁免：缺省键与 ``False`` / ``None`` / ``{}``、耗时与用量都必须一致。
 """
 
 import asyncio
@@ -206,7 +206,7 @@ class LiveColdEnv:
         spaces.bind_loop(asyncio.get_running_loop())
         command_results.open()
         self.state = depends.get_conversation_state_service()
-        _, self._unsubscribe, _ = self.state.subscribe_with_snapshot(self.session.id)
+        _, self._unsubscribe, _ = self.state.subscribe_with_snapshot(self.session.id, asyncio.get_running_loop())
 
     def send(
         self,
@@ -284,29 +284,21 @@ def tool_parts(state: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-def _part(part: dict[str, Any]) -> dict[str, Any]:
-    kept = {k: v for k, v in part.items() if v not in (None, False, [], {}) or k == "status"}
-    kept.pop("terminalOutputSeq", None)
-    return kept
-
-
 def normalized(state: dict[str, Any]) -> dict[str, Any]:
     messages = []
     for message in state["messages"]:
-        outcome = message["outcome"]
-        if outcome:
-            outcome = {k: v for k, v in outcome.items() if k not in ("durationMs", "usage")}
         messages.append(
             {
                 "id": message["id"],
                 "role": message["role"],
                 "turn": message["turn"],
                 "inherited": message["inherited"],
-                "outcome": outcome,
-                "parts": [_part(part) for part in message["parts"]],
+                "outcome": message["outcome"],
+                "parts": message["parts"],
             }
         )
-    activity = state["activity"]
-    if activity:
-        activity = {k: v for k, v in activity.items() if k != "usage"}
-    return {"messages": messages, "activity": activity, "background": state["background"]["tasks"]}
+    return {
+        "messages": messages,
+        "activity": state["activity"],
+        "background": state["background"]["tasks"],
+    }

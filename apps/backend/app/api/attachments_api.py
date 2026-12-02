@@ -23,13 +23,13 @@ def _raise_attachment_error(error: ImageNormalizationError) -> None:
 
 
 @app.post("/workspaces/{workspace_id}/attachments")
-async def upload_attachment(
+def upload_attachment(
     workspace_id: int,
     file: UploadFile = File(...),
 ) -> dict[str, object]:
     """上传并规范化一张 workspace 级 JPEG/PNG 图片；相同内容由 SHA-256 自动复用。"""
     try:
-        descriptor:AttachmentDescriptor = await AttachmentService().upload(workspace_id, file)
+        descriptor: AttachmentDescriptor = AttachmentService().upload(workspace_id, file)
     except ImageNormalizationError as exc:
         _raise_attachment_error(exc)
     except KeyError as exc:
@@ -58,7 +58,7 @@ async def upload_attachment(
         }
     },
 )
-async def get_attachment_content(workspace_id: int, asset_id: str) -> FileResponse:
+def get_attachment_content(workspace_id: int, asset_id: str) -> FileResponse:
     try:
         path, content_type = AttachmentService().resolve_content(workspace_id, asset_id)
     except ImageNormalizationError as exc:

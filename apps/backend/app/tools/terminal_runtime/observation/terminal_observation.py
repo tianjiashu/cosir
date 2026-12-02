@@ -19,6 +19,11 @@ from app.tools.terminal_runtime.errors import TerminalError
 from app.tools.terminal_runtime.observation.line_buffer import TerminalLineBuffer
 
 # 只有用户会发起命令：Agent 只把一行填进提示符，回车只能由用户按。
+# 让 tty 里还没回车的键入作废或提交的字节：回车、换行、Ctrl-C（tty 丢弃输入）、Ctrl-U（删整行）。
+_LINE_ENDS = frozenset(b"\r\n\x03\x15")
+# 退格：Delete（多数终端的退格键）与 Ctrl-H。
+_ERASE_CHAR = frozenset(b"\x7f\x08")
+
 InputSource = Literal["user"]
 # 这个提示符上的输入是谁写的：Agent 只能往空行里填一次，之后用户的任何按键都让这一行归用户。
 PromptInput = Literal["agent", "user"]
@@ -68,7 +73,8 @@ class TerminalObservation:
     ``prompt_input`` 是「这个提示符出现之后，这一行被谁写过」：``None`` 是空行，``agent`` 是只有 Agent
     填入过，``user`` 是用户碰过。它同时是 Agent 填入的准入依据（只有空行能填，同一个提示符至多填一次）
     与「Agent 填的命令用户还没碰过」的事实（:attr:`prefill_pending`），所以用一个值、不拆成两个标志。
-    它只在 ``shell_prompt`` 到达时复位，与屏幕内容无关。
+    它只在 ``shell_prompt`` 到达时复位，与屏幕内容无关；复位时用户还有没回车的键入（命令运行时预先敲的，
+    还在 tty 里等行编辑器读）就记为 ``user``，见 :meth:`note_user_input`。
     """
 
     def __init__(self, shell_kind: str, integration: str) -> None:
@@ -82,6 +88,8 @@ class TerminalObservation:
         self.latest_command: TerminalCommand | None = None
         self.integration_status = "starting" if integration == "auto" else "off"
         self.prompt_input: PromptInput | None = None
+        # 用户最近一次回车之后送进 tty、还没被消费的键入字节数（近似，见 :meth:`note_user_input`）。
+        self._typed_ahead = 0
 
     @property
     def prefill_pending(self) -> bool:
@@ -96,10 +104,15 @@ class TerminalObservation:
     def output_arrived(self) -> None:
         self.last_output_at = time.monotonic()
 
-    def update_screen(self, screen: dict[str, Any], history: list[str]) -> bool:
+    def append_history(self, lines: list[str]) -> None:
+        """滚出屏幕的行（worker 按预算分片，总在随后的屏幕事件之前）。"""
+        self.buffer.append_history(lines)
+        self.information_version += 1
+
+    def update_screen(self, screen: dict[str, Any]) -> bool:
         """应用屏幕事件；返回几何尺寸是否变化（供交互通道推送 geometry 帧）。"""
         resized = (self.buffer.rows, self.buffer.columns) != (screen["rows"], screen["columns"])
-        self.buffer.apply(screen, history)
+        self.buffer.apply(screen)
         self.information_version += 1
         return resized
 
@@ -149,7 +162,9 @@ class TerminalObservation:
                 self.end_command("prompt_without_command_result")
             self.phase = "editing"
             self.cwd = event.get("cwd")
-            self.prompt_input = None
+            # 命令运行时敲了没回车的字，行编辑器会把它读进这一行：这一行已经归用户。
+            self.prompt_input = "user" if self._typed_ahead else None
+            self._typed_ahead = 0
         else:
             raise TerminalError(f"unknown shell observation: {kind}")
         self.information_version += 1
@@ -162,13 +177,41 @@ class TerminalObservation:
             return cursor - 1
         return cursor
 
-    def note_input(self, by: PromptInput) -> None:
-        """记下这个提示符上的输入来源；输入入队成功之后由会话运行时调用（之后 worker 才写进 PTY）。
+    def note_agent_prefill(self) -> None:
+        """Agent 的填入入队成功（之后 worker 才写进 PTY）：这一行记为 Agent 填过。
 
-        提示符上已有输入后，Agent 填入被拒（见会话运行时的填入准入），直到下一个 ``shell_prompt``
-        把它复位；用户按键一律覆盖为 ``user``（改过、清空都算用户接手）。
+        提示符上已有输入后，Agent 再填被拒（见会话运行时的填入准入），直到下一个 ``shell_prompt``
+        把它复位；用户按键随后一律覆盖为 ``user``（改过、清空都算用户接手，见 :meth:`note_user_input`）。
         """
-        self.prompt_input = by
+        self.prompt_input = "agent"
+
+    def drop_agent_prefill(self) -> bool:
+        """worker 没写进 Agent 的填入（写入时粘贴模式已关）：这一行回到没人写过；用户已接手时不动。"""
+        if self.prompt_input != "agent":
+            return False
+        self.prompt_input = None
+        return True
+
+    def note_user_input(self, data: bytes) -> None:
+        """用户原始按键送达（入队成功之后）：这一行归用户，并跟踪「回车之后还没回车的键入」。
+
+        提示符标记只说明 shell 回到了输入阶段，不说明行是空的：命令运行时敲的字留在 tty 里，提示符出现
+        后被行编辑器读进新的一行。tty 还剩多少没读的输入拿不到（规范模式下没回车的半行不计入可读字节），
+        所以按字节近似：回车、换行，以及会清空输入的 Ctrl-C（tty 丢弃输入）、Ctrl-U（删整行）清零，
+        退格减一，其余字节（含方向键这类转义序列：会调出历史，让行变非空）都算键入。全屏程序期间的按键由
+        程序自己消费，不计。不进全屏、自己吃按键的程序（ssh、fzf）最后一下不是回车就退出时会多算，
+        结果是 Agent 这一次不往这个终端填，偏保守。
+        """
+        self.prompt_input = "user"
+        if self.buffer.alternate:
+            return
+        for byte in data:
+            if byte in _LINE_ENDS:
+                self._typed_ahead = 0
+            elif byte in _ERASE_CHAR:
+                self._typed_ahead = max(self._typed_ahead - 1, 0)
+            else:
+                self._typed_ahead += 1
 
     def end_command(self, reason: str) -> None:
         """正在执行的命令确知已经结束、但没有退出结果（见 :data:`CommandStatus` 的 ``ended``）。"""

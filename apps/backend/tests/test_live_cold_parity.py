@@ -534,3 +534,40 @@ async def test_inputs_merged_together_each_keep_their_reply(backend_env, tmp_pat
         env.assert_parity()
     finally:
         await env.close()
+
+
+async def test_text_then_terminal_then_final_reply_rebuilds_to_the_same_snapshot(
+    backend_env, tmp_path, monkeypatch
+):
+    """流式正文 → execute_terminal（带实时输出）→ 最终回复：Run 落定后整份快照与冷重建逐字段相等。
+
+    守住四处曾经的分叉：非最终回复的正文不带 ``finalReply``、实时输出不在 part 上留游标、没有展示数据只写
+    ``None``、结局耗时按 Run 记下的终态时刻算。
+    """
+    from tests.live_cold_support import GatedCommands
+
+    commands = GatedCommands(monkeypatch, "echo hi")
+    commands.release()
+    env = LiveColdEnv(
+        tmp_path,
+        monkeypatch,
+        [
+            (
+                [
+                    {"content": "先跑一下"},
+                    {"tool_calls": [tool_call("c1", "execute_terminal", {"command": "echo hi"})]},
+                ],
+                "tool_calls",
+            ),
+            ([{"content": "跑完了"}], "stop"),
+        ],
+    )
+    try:
+        env.send()
+        run = await env.parked()
+        assert run.status == "completed"
+        live = env.live()
+        assert [p["status"] for p in tool_parts(live)] == ["completed"]
+        assert live == env.cold()
+    finally:
+        await env.close()

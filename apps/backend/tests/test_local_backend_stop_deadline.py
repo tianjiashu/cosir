@@ -48,7 +48,7 @@ def silent_worker(monkeypatch: pytest.MonkeyPatch) -> list[_SilentWorker]:
 
 
 def _run(backend: LocalExecutionBackend, tmp_path: Path, timeout: float | None):
-    output = CommandOutput(workspace_root=tmp_path, model_budget_chars=1000)
+    output = CommandOutput(session_id=1, model_budget_chars=1000)
     results = []
     thread = threading.Thread(
         target=lambda: results.append(

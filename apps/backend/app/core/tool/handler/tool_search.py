@@ -2,7 +2,8 @@
 
 行为与本仓对齐的 ToolSearch 一致（契约逐条见 ``handler/deferred/catalog_search``）：命中时成功观察的正文是
 ``<functions>`` 块，每个工具一行 ``<function>{...}</function>``，与请求里的定义逐字相同；没有命中也是成功，正文
-``No matching deferred tools found``。块后一句说明这些工具已加载、可以按名字直接调用：定义只在这条结果里，
+``No matching deferred tools found``。``select:`` 里目录中没有的名字另起一行点名。块后一句说明这些工具已加载、
+可以按名字直接调用：定义只在这条结果里，
 不进请求的工具列表（加载不打断提示词缓存，见 ``RequestTools``）。被取出的工具随观察的 ``facts`` 写进结果行
 metadata（外部工具存定义快照、内置工具存名字），那就是「已加载」的唯一事实；同一批里随后调用刚加载的工具仍会
 被拒，下一批才放行。
@@ -17,7 +18,7 @@ metadata（外部工具存定义快照、内置工具存名字），那就是「
 import json
 
 from app.config.logging.logger import log
-from app.core.tool.handler.deferred.catalog_search import search_catalog
+from app.core.tool.handler.deferred.catalog_search import search_catalog, unknown_selected
 from app.core.tool.handler.deferred.deferred_catalog import DeferredCatalog, DeferredEntry
 from app.core.tool.handler.deferred.tool_search_args import ToolSearchArgs
 from app.core.tool.results.tool_error import tool_error
@@ -69,6 +70,11 @@ class ToolSearchTool(HandlerBase):
             request_tools.deferred_schemas, str(execution_context.workspace_root)
         )
         matched = search_catalog(catalog.entries, query, max_results)
+        unknown = unknown_selected(catalog.entries, query)
+        # 点名的名字不在目录里要说出来：否则模型以为都加载了，调用时才被准入拒绝。
+        unknown_note = (
+            f"Not in the catalog (names are exact): {', '.join(unknown)}" if unknown else ""
+        )
         if not matched:
             if catalog.unavailable is not None:
                 return tool_error(
@@ -77,7 +83,8 @@ class ToolSearchTool(HandlerBase):
                     tool_call_id=execution_context.tool_call_id,
                     status_hint="目录不可用",
                 )
-            return tool_success(self.name, NO_MATCH, tool_call_id=execution_context.tool_call_id)
+            content = f"{NO_MATCH}. {unknown_note}" if unknown_note else NO_MATCH
+            return tool_success(self.name, content, tool_call_id=execution_context.tool_call_id)
         fresh = [entry for entry in matched if not self._already_loaded(entry, request_tools)]
         loaded = [entry.name for entry in matched if self._already_loaded(entry, request_tools)]
         if loaded:
@@ -91,6 +98,8 @@ class ToolSearchTool(HandlerBase):
         blocks = [self._render_functions(fresh)] if fresh else []
         if loaded:
             blocks.append(_ALREADY_LOADED + "\n".join(loaded))
+        if unknown_note:
+            blocks.append(unknown_note)
         external = tuple(entry.external for entry in fresh if entry.external is not None)
         builtin = tuple(entry.name for entry in fresh if entry.external is None)
         return tool_success(
@@ -114,9 +123,14 @@ class ToolSearchTool(HandlerBase):
 
     @staticmethod
     def _render_functions(entries: list[DeferredEntry]) -> str:
-        """``<functions>`` 块：每个工具一行，JSON 与请求里的定义同一份。"""
+        """``<functions>`` 块：每个工具一行，JSON 与请求里的定义同一份。
+
+        MCP 服务给的描述是外部文字：``</`` 写成 JSON 等价的 ``<\\/``，值不变，却闭合不了 ``</function>``。
+        """
         lines = (
-            f"<function>{json.dumps(entry.function, ensure_ascii=False)}</function>"
+            "<function>"
+            + json.dumps(entry.function, ensure_ascii=False).replace("</", "<\\/")
+            + "</function>"
             for entry in entries
         )
         return "<functions>\n" + "\n".join(lines) + "\n</functions>\n" + _LOADED_NOTE

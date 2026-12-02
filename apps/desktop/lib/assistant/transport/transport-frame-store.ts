@@ -473,6 +473,7 @@ export class TransportFrameStore {
       inherited: message.inherited,
       source: message.source,
       task: message.task,
+      configurationApplied: message.configurationApplied,
       outcome: message.outcome,
       activity: isCurrentReply(message, activity) ? activity : null,
       backgroundTasks: isLastReply ? this.state.background.tasks : undefined,

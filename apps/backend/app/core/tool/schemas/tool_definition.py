@@ -44,7 +44,7 @@ class ToolDefinition:
     # 决定携带的结构化载荷（见 :class:`DecisionPayload`）；``None`` 表示决定只有批准 / 驳回与附言。
     # 载荷渲染成给模型的正文，并进等待占位的展示数据。
     decision_model: type[DecisionPayload] | None = None
-    # 要在用户能操作的界面里才用得了（交互终端、配置草稿）：只给侧栏会话。需要用户作答的工具
+    # 要在用户能操作的界面里才用得了（交互终端、配置提议）：只给侧栏会话。需要用户作答的工具
     # （``user_decision``）天然如此，不必重复声明，见 :attr:`requires_user_surface`。
     needs_user_surface: bool = False
     # 调用本身就是回复的一部分（回复下方的按钮、交付卡），不是过程：同一回复里它前面的正文与它之后的收尾

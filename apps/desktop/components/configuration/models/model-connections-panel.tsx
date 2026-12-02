@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { AskCosirButton } from "@/components/configuration/ask-cosir-button";
+import { ASK_COSIR_LABELS, ASK_COSIR_PROMPTS } from "@/lib/configuration/ask-cosir";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PlusIcon, ServerIcon } from "lucide-react";
 
@@ -83,6 +85,8 @@ export function ModelConnectionsPanel() {
             />
           )}
         </div>
+        <span className="flex-1" aria-hidden="true" />
+        <AskCosirButton label={ASK_COSIR_LABELS.connectModel} prompt={ASK_COSIR_PROMPTS.connectModel} workspaceId={null} />
         {connections && connections.length > 0 && (
           <Button size="sm" className="shrink-0" disabled={editor?.kind === "create"} onClick={() => void open({ kind: "create" })}>
             <PlusIcon />添加连接

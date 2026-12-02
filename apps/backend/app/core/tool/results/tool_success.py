@@ -53,7 +53,7 @@ def tool_success(
         - ``content`` 是模型可见文本：只保留命令回显、文件内容、网页正文等后续
           推理所需的结果，或语法检查等额外警告；无额外信息时为空。
         - ``display_data`` 是「机读字典」：给上层程序逻辑消费的账本（退出码、对象
-          类型等），类型恒为 ``dict``；例如删除文件时不把路径确认文本重复写入
+          类型等），没有时为 ``None``；例如删除文件时不把路径确认文本重复写入
           ``content``，而由 ``display_data`` 提供展示所需的类型与路径。
 
     返回对象的 ``display_data`` 不变量:
@@ -70,5 +70,5 @@ def tool_success(
         images=tuple(images),
         facts=facts,
     )
-    observation.display_data = copy.deepcopy(dict(display_data or {}))
+    observation.display_data = copy.deepcopy(dict(display_data)) if display_data else None
     return observation

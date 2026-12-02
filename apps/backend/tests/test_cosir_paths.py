@@ -21,7 +21,6 @@ from app.utils.path.workspace_cosir import (
     workspace_attachment_dir,
     workspace_cosir_dir,
     workspace_download_dir,
-    workspace_tool_artifact_dir,
 )
 
 
@@ -31,7 +30,6 @@ def test_workspace_paths_are_nested_under_cosir(tmp_path: Path) -> None:
     root = tmp_path / "ws"
     assert workspace_cosir_dir(root) == root / ".cosir"
     assert workspace_attachment_dir(root) == root / ".cosir" / "Attachment"
-    assert workspace_tool_artifact_dir(root) == root / ".cosir" / "tool-artifacts"
     assert workspace_download_dir(root) == root / ".cosir" / "Download"
 
 

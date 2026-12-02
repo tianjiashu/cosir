@@ -32,6 +32,9 @@ dependencies = [
     # 仅用于运行期读文件，不参与多模态序列化（序列化由 OpenAI SDK 适配器负责）。
     "pillow==11.3.0",
     "unidiff==0.7.5",
+    # 外部给的模式串（模型的正则参数、仓库里的忽略规则）只用线性时间引擎编译：Python re 会回溯，
+    # 一个坏模式就能冻住整个进程（见 app/utils/linear_regex.py）。
+    "google-re2==1.1.20251105",
     "pathspec==0.12.1",
     "mcp==1.30.0",
     "PyYAML==6.0.3",
@@ -93,6 +96,9 @@ select = [
     "PYI",  # 类型存根一致性
     "RUF",  # Ruff 专属规则
     "S",    # flake8-bandit 安全（后端 API Key 场景有意义）
+    "T20",  # 禁止 print：日志走结构化 log（AGENTS「可排查日志」）
+    "BLE001", # 禁止静默吞 Exception：捕获须记录堆栈、转换或上抛（AGENTS「捕获就地承担语义」）
+    "TRY400", # except 里记错误用 log.exception，保留堆栈
 ]
 ignore = [
     "S101",   # assert 在测试/脚本中允许
@@ -101,6 +107,9 @@ ignore = [
     "RUF001", # 中文普通字符串中的“歧义 unicode”多为中文标点误报
 ]
 
+# 后端统一日志对象：让 BLE001 / TRY400 认出 ``log.exception`` 与 ``exc_info`` 算「已记录」。
+logger-objects = ["app.config.logging.logger.log"]
+
 [tool.ruff.lint.pycodestyle]
 # E501 的检查上限单独放宽到 120，格式化仍按 line-length = 100 换行：中文与全角标点按 2 列计宽，
 # 中文注释与 docstring 写不到 50 字就超 100；代码由 ruff format 保证在 100 以内，不受影响。
@@ -108,7 +117,10 @@ max-line-length = 120
 
 [tool.ruff.lint.per-file-ignores]
 # 测试目录允许 assert 与子进程调用类安全规则。
-"tests/**" = ["S101", "S603", "S607"]
+# 测试会在线程里接住任意异常再交回主线程断言，也会 print 供 capsys 捕获。
+"tests/**" = ["S101", "S603", "S607", "BLE001", "T20"]
+# 命令行脚本的输出就是给人看的。
+"scripts/**" = ["T20"]
 # FastAPI 路由用 Depends() 作默认参数是惯用法，B008 在此为误报。
 "app/api/**" = ["B008"]
 # Assistant Transport 同样是 FastAPI 路由边界，依赖注入默认参数是框架契约。

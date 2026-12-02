@@ -34,11 +34,9 @@ from app.utils.path.workspace_cosir import (
     COSIR_ENV_FILE_NAME,
     COSIR_INSTRUCTION_FILE_NAME,
     COSIR_MAIN_AGENT_PROMPT_FILE_NAME,
-    COSIR_TOOL_ARTIFACT_DIR_NAME,
     workspace_agent_config_dir,
     workspace_attachment_dir,
     workspace_cosir_dir,
-    workspace_tool_artifact_dir,
 )
 
 __all__ = [
@@ -48,7 +46,6 @@ __all__ = [
     "COSIR_ENV_FILE_NAME",
     "COSIR_INSTRUCTION_FILE_NAME",
     "COSIR_MAIN_AGENT_PROMPT_FILE_NAME",
-    "COSIR_TOOL_ARTIFACT_DIR_NAME",
     "DATABASE_FILE",
     "DATA_DIR",
     "LOG_DIR",
@@ -71,5 +68,4 @@ __all__ = [
     "workspace_agent_config_dir",
     "workspace_attachment_dir",
     "workspace_cosir_dir",
-    "workspace_tool_artifact_dir",
 ]

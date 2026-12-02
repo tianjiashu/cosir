@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 
 import { SkillBadges, SkillWarnings } from "@/components/configuration/skills/skill-badges";
 import { skillDetailPath } from "@/components/configuration/configuration-tabs";
+import { SKILL_ROOT_COPY } from "@/lib/skills/skill-directory";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { SkillEntry } from "@/lib/api/extensions";
@@ -12,15 +13,12 @@ import { cn } from "@/lib/utils";
  * 停用与被覆盖的行整行变灰，一眼分出哪些 Agent 用不到。
  *
  * 只有生效的条目能进详情、能启停：详情与停用名单都按名称寻址，对被覆盖的条目操作，落到的会是生效的
- * 同名 Skill。`editable` 由分组决定（继承来的系统级分组只读）。
+ * 同名 Skill。
  */
-export function SkillRow({ entry, workspaceId, editable, busy, shadowedBy, onToggle }: {
+export function SkillRow({ entry, workspaceId, busy, onToggle }: {
   entry: SkillEntry;
   workspaceId: number | null;
-  editable: boolean;
   busy: boolean;
-  /** 被覆盖时，生效的那条所在目录的称呼。 */
-  shadowedBy?: string;
   onToggle: () => void;
 }) {
   const effective = entry.standing === "effective";
@@ -39,16 +37,20 @@ export function SkillRow({ entry, workspaceId, editable, busy, shadowedBy, onTog
         <SkillWarnings warnings={entry.warnings} />
       </div>
       <div className="flex shrink-0 justify-end text-xs">
-        {entry.standing === "shadowed" ? (
+        {entry.shadowed_by === "builtin" ? (
+          // 内置是 cosir 自身能力，没有详情页：只说明这一份不会生效。
+          <Tooltip>
+            <TooltipTrigger className="focus-ring rounded-sm">不会生效</TooltipTrigger>
+            <TooltipContent>与 cosir 内置 Skill 同名，Agent 用的是内置的那份；要用这一份请改名</TooltipContent>
+          </Tooltip>
+        ) : entry.standing === "shadowed" ? (
           // 详情按名称落到生效的那条，所以链接直接通向覆盖它的 Skill；被谁覆盖放进提示，行上只留短标签。
           <Tooltip>
             <TooltipTrigger render={<Link to={skillDetailPath(workspaceId, entry.name)} />} className="focus-ring rounded-sm hover:underline">已被覆盖</TooltipTrigger>
-            <TooltipContent>被「{shadowedBy}」的同名 Skill 覆盖，点击查看生效的那份</TooltipContent>
+            <TooltipContent>被「{SKILL_ROOT_COPY[entry.shadowed_by ?? entry.kind].name}」的同名 Skill 覆盖，点击查看生效的那份</TooltipContent>
           </Tooltip>
-        ) : editable ? (
-          <Switch size="sm" checked={entry.enabled} aria-label={`${entry.enabled ? "停用" : "启用"} Skill ${entry.name}`} disabled={busy} onClick={onToggle} />
         ) : (
-          <span className="text-muted-foreground">{entry.enabled ? "已启用" : "已停用"}</span>
+          <Switch size="sm" checked={entry.enabled} aria-label={`${entry.enabled ? "停用" : "启用"} Skill ${entry.name}`} disabled={busy} onClick={onToggle} />
         )}
       </div>
     </li>

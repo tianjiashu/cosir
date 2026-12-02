@@ -154,7 +154,7 @@ async def test_restart_settles_the_cards_of_queued_results(stored) -> None:
 
 
 def test_a_failed_card_settlement_keeps_the_result(stored, monkeypatch) -> None:
-    """先入队再结算：结算写库失败时结论仍在队列里，卡片之后随并入结算。
+    """先入队再结算：结算写库失败时结论仍在队列里、只记录不抛，卡片之后随并入结算。
 
     故障注入点是按结论结算卡片的那次写库（对应 SQLite 写失败，如库被锁超时）；只证明先后顺序。
     """
@@ -168,8 +168,8 @@ def test_a_failed_card_settlement_keeps_the_result(stored, monkeypatch) -> None:
         "call-bg", session_id=stored.session_id, run_id=None, label="terminal:make", job=FakeCommandJob()
     )
     try:
-        with pytest.raises(OperationalError):
-            command_results.complete(stored.session_id, "call-bg", CommandConclusion({"exit_code": 0}))
+        # 结算失败只记录：结论已经投递，complete 照常报告投递成功。
+        assert command_results.complete(stored.session_id, "call-bg", CommandConclusion({"exit_code": 0}))
     finally:
         command_results.drop_session(stored.session_id)
 

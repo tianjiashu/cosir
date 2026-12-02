@@ -191,7 +191,8 @@ async def test_a_run_opened_after_the_cutoff_and_then_recalled_leaves_no_notice(
         SessionMessage.of(
             AgentMessageBody(
                 text=f"{ASSIGNMENT} more",
-                source=MessageSource(session_id=derived.parent.id, name="parent"),
+                # 与 ``session_send`` 给自己派生的会话发消息时一样标明来自派生方：收回只作废这类消息。
+                source=MessageSource(session_id=derived.parent.id, name="parent", from_deriver=True),
                 launch=RunLaunch(model_config_id=derived.model_config.id),
             )
         ),

@@ -66,6 +66,7 @@ from app.core.workflow.cancel.stop_cause import StopCause
 from app.core.workflow.cancel.tool_call_cancellation_registry import tool_call_cancellation_registry
 from app.core.workflow.message_queue.session_message import BackgroundResultBody, SessionMessage
 from app.models.message_context.message_metadata.tool_message_metadata import BackgroundWork
+from app.storage.lock_retry import retry_when_locked
 from app.tools.tool_handler.terminal.command_job import CommandConclusion, CommandJob
 
 BackgroundMode = Literal["foreground", "background"]
@@ -98,6 +99,9 @@ class CommandResultRegistry:
         self._delivering: Counter[int] = Counter()
         self._listener: Callable[[int], None] | None = None
         self._notifier = ThreadPoolExecutor(max_workers=1, thread_name_prefix="background-notify")
+        # 结论回投要写库（可能退避重试），不能落在交出结论的线程上：作业线程之外，结论已到时订阅方
+        # （登记、转后台的 HTTP 请求）会当场收到回调，写库失败就成了它们的异常。
+        self._deliverer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="background-deliver")
 
     def open(self) -> None:
         """lifespan 启动时开放投递；同一进程内 lifespan 可能多次运行（测试），关闭状态不能残留。"""
@@ -213,12 +217,15 @@ class CommandResultRegistry:
         return True
 
     def complete(self, session_id: int, tool_call_id: str, conclusion: CommandConclusion) -> bool:
-        """结束一条登记并把结论投递给它的 Session；已撤销、已完成或已关闭时不投递，返回 False。
+        """结束一条登记并把结论投递给它的 Session；已撤销、已完成或已关闭时不投递，返回 False。不抛异常。
 
         出队与「在途计数」在同一把锁内：``close`` 要么先于出队（不投递），要么等这次投递落定。不看取消
         信号：用户停止不结束后台工作，结论入队后由 loop 在执行落定后照常推进；删除中入队的结论随删除级联
         清掉，删除没提交时留给新 actor 照常处理。收回在打信号后立即撤销，结论恰落在两步之间时仍会入队并
         开出新 Run：窗口只有一次撤销调用，接受。
+        出队之后结论只剩这一份，没有别人会重投，``wait_messages`` 上的 Agent 还在等它：写不进队列时改投
+        「结论丢失」（:meth:`CommandConclusion.undeliverable`），让卡片照常结算、等待方照常被唤醒；这条也写
+        不进去才只记录，交给重启收尾（``RecoverService``）。
         会同步写 SQLite，调用方不得在 PTY 读线程等热路径上调用。
         """
 
@@ -228,18 +235,29 @@ class CommandResultRegistry:
                 return False
             del self._entries[session_id, tool_call_id]
             self._delivering[session_id] += 1
+        data = {"session_id": session_id, "tool_call_id": tool_call_id}
         try:
             self._enqueue_result(session_id, tool_call_id, conclusion)
         except KeyError:
             # 「Session 已删除」只在这里收敛：取当前 Run 与入队都按 KeyError 报告 Session 不存在。
             log.info(
                 "background_result_dropped_session_missing",
-                extra={
-                    "msg": "Session 已删除，丢弃后台结论",
-                    "data": {"session_id": session_id, "tool_call_id": tool_call_id},
-                },
+                extra={"msg": "Session 已删除，丢弃后台结论", "data": data},
             )
             return False
+        except Exception:
+            log.exception(
+                "background_result_enqueue_failed",
+                extra={"msg": "后台结论写不进消息队列，改投「结论丢失」", "data": data},
+            )
+            try:
+                self._enqueue_result(session_id, tool_call_id, CommandConclusion.undeliverable())
+            except Exception:
+                log.exception(
+                    "background_result_lost",
+                    extra={"msg": "「结论丢失」也写不进去；卡片与等待方要等重启收尾", "data": data},
+                )
+                return False
         finally:
             self._finish_delivery(session_id)
             self._notify(session_id)
@@ -433,10 +451,11 @@ class CommandResultRegistry:
         return dropped
 
     def _deliver_on_done(self, session_id: int, tool_call_id: str, job: CommandJob) -> None:
-        """订阅后台条目的结论并回投；须在锁外调用（结论已到时立即回调 :meth:`complete`）。"""
+        """订阅后台条目的结论，交给投递线程回投；须在锁外调用。"""
 
         def deliver(conclusion: CommandConclusion) -> None:
-            self.complete(session_id, tool_call_id, conclusion)
+            # 条目留在表里直到投递线程出队，这段时间 ``has_work`` / ``pending`` 照旧为真。
+            self._deliverer.submit(self.complete, session_id, tool_call_id, conclusion)
 
         job.on_done(deliver)
 
@@ -489,9 +508,11 @@ class CommandResultRegistry:
         决定，见 ``BackgroundResultBody``），再按「没有活动 Run 就按结论结算卡片」收尾
         （规则与另两个调用时刻见 ``placeholder_settlement.settle_queued_results``）。
 
-        先入队再结算：结算失败时结论仍在队列里，卡片随之后的并入结算，不会连结论一起丢。会同步写 SQLite。
-        Session 已删除时入队抛 ``KeyError``（由 :meth:`complete` 收敛）。卡片终态展示随消息持久化：结论可能早于
-        占位行写入就到（这时改不到行，并入时再写），进程内暂存又扛不住重启，所以只能跟着消息走。
+        先入队再结算：结算失败时结论仍在队列里，卡片随之后的并入或 Run 落定结算，只记录、不抛。入队遇到主库
+        被占用时退避重试（入队是一笔事务，重试不会重复写）；重试用完或其他错误照常抛给 :meth:`complete`。
+        会同步写 SQLite。Session 已删除时入队抛 ``KeyError``（由 :meth:`complete` 收敛）。卡片终态展示随消息
+        持久化：结论可能早于占位行写入就到（这时改不到行，并入时再写），进程内暂存又扛不住重启，所以只能跟着
+        消息走。
         """
         from app.core.tool.placeholder_settlement import settle_queued_results
         from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
@@ -506,9 +527,20 @@ class CommandResultRegistry:
             placeholder_error=conclusion.cancel_hint,
             ended_at=_now(),
         )
-        session_runtime_spaces.enqueue(session_id, SessionMessage.of(body))
+        message = SessionMessage.of(body)
+        retry_when_locked(
+            lambda: session_runtime_spaces.enqueue(session_id, message),
+            what="background_result",
+            data=data,
+        )
         log.info("background_result_delivered", extra={"msg": "投递后台结论", "data": data})
-        settle_queued_results(session_id)
+        try:
+            settle_queued_results(session_id)
+        except Exception:
+            log.exception(
+                "background_result_settle_failed",
+                extra={"msg": "按结论结算卡片失败；卡片随之后的并入或 Run 落定结算", "data": data},
+            )
 
 
 def _now() -> str:

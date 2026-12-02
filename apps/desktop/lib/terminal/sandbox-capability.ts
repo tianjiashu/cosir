@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { getApiBaseUrl, requestJson } from "@/lib/http/client";
 
-/** 本机终端沙箱能力（后端 `GET /terminal/sandbox`）；`settled` 为假表示探测没有结论，不能据此判定不支持。 */
-export type SandboxCapability = { supported: boolean; reason: string; settled: boolean };
+/**
+ * 本机终端沙箱能力（后端 `GET /terminal/sandbox`）；`settled` 为假表示探测没有结论，不能据此判定不支持。
+ * `grants_supported`：沙箱能按目标放行（后端按沙箱可用与平台推导），系统配置只在为真时出现「终端沙箱」。
+ */
+export type SandboxCapability = { supported: boolean; reason: string; settled: boolean; grants_supported: boolean };
 
 // 机器级事实：每代后端（地址不同）取一次。只缓存有结论的结果，与后端同一口径；请求失败下次重试。
 let cached: { base: string; capability: SandboxCapability } | null = null;

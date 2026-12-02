@@ -27,7 +27,7 @@ from openai.types.chat import (
 from app.config.constant import Constant
 from app.config.logging.logger import log
 from app.core.events import SessionTitleUpdatedEvent
-from app.core.workflow.node_helper.common import _message_context, emit
+from app.core.workflow.execution_state.execution_scope import _message_context, emit
 from app.models.session.session_kind import USER_FACING_SESSION_TYPES
 from app.service import depends as service_depends
 from app.utils.datetime_utils import SESSION_TITLE_LIMIT, preview
@@ -141,7 +141,7 @@ async def _generate(rc: RuntimeContext, messages: list[ChatCompletionMessagePara
             },
         )
         return
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 —— 已记 warning 与堆栈；支线成败不影响 Run
         log.warning(
             "session_title_generation_failed",
             extra={
@@ -153,7 +153,7 @@ async def _generate(rc: RuntimeContext, messages: list[ChatCompletionMessagePara
                     "elapsed_ms": int((time.monotonic() - started) * 1000),
                 },
             },
-            exc_info=exc,
+            exc_info=True,
         )
         return
     emit(SessionTitleUpdatedEvent(session_id=rc.session.id, run_id=rc.run.id, title=title))

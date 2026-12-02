@@ -126,7 +126,7 @@ async def test_clients_converge_after_a_planning_failure(backend_env, tmp_path, 
     from tests.live_cold_support import normalized
 
     env = LiveColdEnv(tmp_path, monkeypatch, [([{"content": "done"}], "stop")])
-    subscriber, unsubscribe, first = env.state.subscribe_with_snapshot(env.session.id)
+    subscriber, unsubscribe, first = env.state.subscribe_with_snapshot(env.session.id, asyncio.get_running_loop())
     plan = state_module.plan_event
     hits: list[str] = []
 

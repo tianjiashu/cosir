@@ -27,6 +27,7 @@ from pathlib import Path
 
 import pytest
 
+from app.core.tool.execute import full_output_file as full_output_file_module
 from app.core.tool.execute.tool_output_budget import ToolOutputBudget
 from app.core.tool.schemas import ToolExecutionContext, ToolObservation
 from app.tools.file_system.path_resolver import PathResolver
@@ -38,7 +39,7 @@ from app.tools.tool_handler.file.search_content import SearchContentTool
 from app.tools.tool_handler.file.write_file import WriteFileTool
 from app.utils.path import system_cosir as paths
 from app.utils.path.file_identity import RootDirectory
-from app.utils.path.system_cosir import COSIR_DIR_NAME, system_cosir_dir
+from app.utils.path.system_cosir import COSIR_DIR_NAME, session_scratch_dir, system_cosir_dir
 from app.utils.path.workspace_cosir import is_in_workspace_cosir
 from tests.tool_output_support import truncated_artifact_path
 
@@ -462,36 +463,6 @@ def test_find_files_searches_cosir(tmp_path: Path) -> None:
 # --- G. tool_output_budget artifact 落盘 ---------------------------------------
 
 
-def test_artifact_written_under_cosir_tool_artifacts(tmp_path: Path) -> None:
-    """超限输出落盘必须在 `<root>/.cosir/tool-artifacts/`，返回 workspace 相对路径且可回读原文。"""
-
-    root = tmp_path / "ws"
-    root.mkdir()
-    budget = ToolOutputBudget(max_chars=300)
-    content = "abcdefghij" * 100
-    obs = ToolObservation(tool_name="t", status="success", content=content)
-    result = budget.apply(obs, _ctx(root))
-    artifact_path = truncated_artifact_path(result.content)
-    assert isinstance(artifact_path, str) and artifact_path
-    assert artifact_path.startswith(".cosir/tool-artifacts/")
-    assert not Path(artifact_path).is_absolute()
-    on_disk = root / artifact_path
-    assert on_disk.is_file()
-    assert on_disk.read_text(encoding="utf-8") == content
-
-
-def test_artifact_returns_posix_relative_path(tmp_path: Path) -> None:
-    """返回路径必须是 POSIX 风格相对路径（不含反斜杠）。"""
-
-    root = tmp_path / "ws"
-    root.mkdir()
-    budget = ToolOutputBudget(max_chars=300)
-    obs = ToolObservation(tool_name="t", status="success", content="x" * 500)
-    result = budget.apply(obs, _ctx(root))
-    artifact_path = truncated_artifact_path(result.content)
-    assert "\\" not in str(artifact_path)
-
-
 def test_artifact_not_written_to_coding_agent(tmp_path: Path) -> None:
     """落盘不得再写入 `.coding-agent`（迁移回归）。"""
 
@@ -503,16 +474,53 @@ def test_artifact_not_written_to_coding_agent(tmp_path: Path) -> None:
     assert not (root / ".coding-agent").exists()
 
 
-def test_artifact_when_cosir_is_a_file_degrades(tmp_path: Path) -> None:
-    """`.cosir` 位置被同名文件占据时，artifact 落盘必须降级（不抛异常、path 为空）。"""
+@pytest.mark.parametrize(
+    "workspace_state", ["normal", "cosir_is_a_file", "root_missing", "root_is_symlink", "cosir_links_outside"]
+)
+def test_full_output_lands_in_the_session_scratch_whatever_the_workspace_looks_like(
+    tmp_path: Path, workspace_state: str
+) -> None:
+    """全文归产生它的会话、写进会话临时目录：工作区是什么状态（被占、不存在、符号链接）都不影响，也不碰工作区。
+
+    曾经写在工作区的 ``.cosir/tool-artifacts``，要防工作区里的符号链接把它引到外面；现在根本不进工作区。
+    """
 
     root = tmp_path / "ws"
-    root.mkdir()
-    (root / ".cosir").write_text("i am a file", encoding="utf-8")
-    budget = ToolOutputBudget(max_chars=300)
-    obs = ToolObservation(tool_name="t", status="success", content="x" * 500)
-    result = budget.apply(obs, _ctx(root))
-    # 不抛异常即可；路径不可用时截断标记写明全文不可取回。
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    if workspace_state == "root_is_symlink":
+        real = tmp_path / "real_ws"
+        real.mkdir()
+        root.symlink_to(real, target_is_directory=True)
+    elif workspace_state != "root_missing":
+        root.mkdir()
+    if workspace_state == "cosir_is_a_file":
+        (root / ".cosir").write_text("i am a file", encoding="utf-8")
+    if workspace_state == "cosir_links_outside":
+        (root / ".cosir").symlink_to(outside, target_is_directory=True)
+    content = "z" * 500
+
+    result = ToolOutputBudget(max_chars=300).apply(
+        ToolObservation(tool_name="t", status="success", content=content), _ctx(root)
+    )
+
+    artifact = Path(truncated_artifact_path(result.content))
+    assert artifact.parent == session_scratch_dir(1) / "tool-outputs"
+    assert artifact.read_text(encoding="utf-8") == content
+    assert list(outside.iterdir()) == []
+    assert not (tmp_path / "real_ws" / ".cosir").exists()
+
+
+def test_full_output_write_failure_degrades(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """会话临时目录写不进去时不抛异常：截断标记写明全文不可取回。"""
+
+    def failing_open(*_args: object, **_kwargs: object) -> object:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(full_output_file_module, "open", failing_open, raising=False)
+    result = ToolOutputBudget(max_chars=300).apply(
+        ToolObservation(tool_name="t", status="success", content="x" * 500), _ctx(tmp_path)
+    )
     assert "full output unavailable" in (result.content or "")
 
 
@@ -664,16 +672,6 @@ def test_shutil_rmtree_guard_probe_does_not_exist(tmp_path: Path) -> None:
 # --- L. artifact 降级与只读解析异常路径 ----------------------------------------
 
 
-def test_artifact_when_root_does_not_exist_degrades(tmp_path: Path) -> None:
-    """workspace_root 指向不存在的目录时，artifact 落盘必须降级（不抛异常）。"""
-
-    missing = tmp_path / "does-not-exist"
-    budget = ToolOutputBudget(max_chars=300)
-    obs = ToolObservation(tool_name="t", status="success", content="x" * 500)
-    result = budget.apply(obs, _ctx(missing))  # 不得抛异常
-    assert "full output unavailable" in (result.content or "")
-
-
 def test_resolve_read_scope_returns_error_on_resolve_failure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -801,25 +799,6 @@ def test_cosir_root_relative_vs_absolute_consistency(tmp_path: Path) -> None:
     assert _reserved(abs_path, str(root)) is True
 
 
-def test_artifact_containment_when_root_is_symlink(tmp_path: Path) -> None:
-    """workspace_root 为符号链接时，artifact 仍必须落在真实 `.cosir/tool-artifacts` 且可回读。"""
-
-    if not _symlinks_supported(tmp_path):
-        pytest.skip("当前环境不支持创建符号链接")
-    real_root = tmp_path / "real_ws"
-    real_root.mkdir()
-    link_root = tmp_path / "link_ws"
-    link_root.symlink_to(real_root, target_is_directory=True)
-    budget = ToolOutputBudget(max_chars=300)
-    content = "y" * 500
-    obs = ToolObservation(tool_name="t", status="success", content=content)
-    result = budget.apply(obs, _ctx(link_root))
-    artifact_path = truncated_artifact_path(result.content)
-    if artifact_path:
-        assert artifact_path.startswith(".cosir/tool-artifacts/")
-        assert (real_root / ".cosir" / "tool-artifacts" / Path(artifact_path).name).is_file()
-
-
 def test_resolve_read_scope_rejects_blank_and_nul(tmp_path: Path) -> None:
     """resolve_read_scope 对空串/空白/NUL 输入必须拒绝（只读工具入口校验）。"""
 
@@ -855,21 +834,3 @@ def test_resolver_rejects_nested_cosir_prefix_sibling(tmp_path: Path) -> None:
         assert error == ""
 
 
-def test_budget_write_artifact_when_cosir_is_symlink_to_outside(tmp_path: Path) -> None:
-    """`.cosir` 被做成指向 workspace 外的符号链接：artifact 落盘不得越界写到外部。"""
-
-    if not _symlinks_supported(tmp_path):
-        pytest.skip("当前环境不支持创建符号链接")
-    root = tmp_path / "ws"
-    root.mkdir()
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    (root / ".cosir").symlink_to(outside, target_is_directory=True)
-    budget = ToolOutputBudget(max_chars=300)
-    obs = ToolObservation(tool_name="t", status="success", content="z" * 500)
-    result = budget.apply(obs, _ctx(root))
-    artifact_path = truncated_artifact_path(result.content)
-    # 若返回了 artifact 路径，绝不能落在 workspace 之外的真实目录。
-    if artifact_path:
-        written = (root / artifact_path).resolve()
-        assert written.is_relative_to(root.resolve()), f"artifact 越界：{written}"
