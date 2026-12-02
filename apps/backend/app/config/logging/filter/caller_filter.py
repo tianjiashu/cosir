@@ -137,7 +137,7 @@ class CallerFilter(logging.Filter):
             class_name = self._class_name_for(record.pathname, record.funcName)
             method = f"{class_name}.{record.funcName}" if class_name else record.funcName
             return f"{module}:{method}:{record.lineno}"
-        except Exception:
+        except Exception:  # noqa: BLE001 —— 日志过滤器不得抛出，退化为原始位置
             path = getattr(record, "pathname", "?")
             func = getattr(record, "funcName", "?")
             lineno = getattr(record, "lineno", 0)

@@ -80,12 +80,17 @@ class Constant:
         # terminal_write 为填入新开终端后，等 shell 跑完启动脚本、出现第一个提示符的时限；到点不关终端，
         # 只报错让 Agent 改在回复里给命令（启动脚本慢的用户照样能用这个终端）。
         PREFILL_PROMPT_TIMEOUT_SECONDS: float = 15.0
+        # 等终端回到能填入的提示符的宽限：新开终端出现提示符后，与已开终端命令刚结束时，都要等行编辑器开启
+        # 粘贴模式（zsh 的提示符标记早于提示符展开，主题算 git 状态可能要几百毫秒）；等不到就按「不开粘贴模式」
+        # 拒绝或另开终端，不白等满上面的总时限。
+        PREFILL_PASTE_GRACE_SECONDS: float = 3.0
         # --- Agent 观察 ---
         # 用户最后一次按键后多久内视为「正在打字」：terminal_list / read 据此提示 user typing。
         USER_TYPING_IDLE_SECONDS: float = 3.0
         # --- Worker 子进程协议与约束 ---
-        # 单帧最大字节数（Worker 与服务侧帧编解码的共同上限）。
-        MAX_FRAME_BYTES: int = 4 * 1024 * 1024
+        # 单帧最大字节数：与 worker 的 ``protocol::MAX_FRAME_BYTES`` 同值（由最大屏幕帧推出，
+        # ``tests/test_terminal_frame_limit_contract.py`` 守着两边一致）。
+        MAX_FRAME_BYTES: int = 16 * 1024 * 1024
         # Worker 输入队列最大帧数。
         MAX_INPUT_QUEUE_FRAMES: int = 64
         # Worker 输入队列最大字节数（需容纳一帧 base64 编码的最大原始输入）。
