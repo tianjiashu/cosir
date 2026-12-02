@@ -1,199 +1,168 @@
-"""按配置解析 httpx 代理参数，并构建带系统代理的 httpx 客户端（不修改环境变量、不在启动时检测）。
+"""后端对外请求走不走代理、走哪个：唯一的决定处，以及按这个决定为**每个请求**选路的 httpx 客户端。
 
-本模块集中处理「外部请求走系统代理」的全部逻辑，避免在各 provider / 模型工厂里重复：
+规则：
 
-- ``resolve_httpx_proxy()``：仅当 ``CODING_AGENT_PROXY_AUTO_DETECT``（默认开启）为 true、
-  且操作系统存在系统代理时，返回该代理 URL；否则返回 ``None``。
-- ``build_proxy_client`` / ``build_proxy_async_client``：在构建 httpx 客户端时把解析到的系统代理
-  注入 ``proxy=`` 参数；``resolve_httpx_proxy`` 返回 ``None`` 等价于不设置代理。
-- ``ProxyHttpClient``：复用同一个同步 httpx 客户端的缓存 holder；每次取 client 都重新解析一次
-  系统代理（亚毫秒级、不缓存于进程），仅当解析到的代理与已缓存 client 所用代理不一致时才重建，
-  从而让系统代理的开关变化在**不重启进程**的情况下对后续请求实时生效。
+- 开关是配置页「网络 · 使用系统代理」（``Settings.USE_SYSTEM_PROXY``，默认开）。开着时用操作系统代理
+  （macOS scutil / Windows 注册表 / 其他平台的环境变量，经 ``urllib.request.getproxies``），https 优先；
+  关着、或系统没有代理时直连。
+- 目标在本机回环或命中系统的「不走代理」例外（含 ``NO_PROXY``）时直连（模型地址写 ``localhost`` 时不会被送进代理）。
 
-返回 / 注入的代理 URL 是可直接传给 ``httpx.Client(proxy=...)`` 的字符串（如 ``http://127.0.0.1:7897``）。
-调用方在「构建 http client 时」调用一次，由 httpx 负责把代理应用到该 client 的后续所有请求；
-既不在进程启动时、也不在每次请求时重复检测系统代理。
+为什么按请求选路、不在建客户端时定：客户端要长期复用（模型客户端跨一次驱动、MCP 长连接、网页工具是进程级单例），
+建客户端时定死的路由跟不上开关与系统代理的变化；而「判断变了就关掉旧客户端重建」会打断别的线程正在用它的
+请求（关闭连接池不唤醒阻塞在读上的线程，只能等满时限）。这里改成 transport 在每个请求时调 :func:`proxy_for`，
+按结果从「直连 / 各代理地址」分别缓存的子连接池里取一个转发；子连接池只在客户端整体关闭时关，切换不碍在途请求。
+已经建立的长流（如 MCP 的 SSE GET）在它重连前仍走原来的路。
 
-设计边界：
-- 唯一配置开关是 ``CODING_AGENT_PROXY_AUTO_DETECT``；不再支持在系统 ``.env``
-  手动写 ``HTTP_PROXY`` / ``HTTPS_PROXY`` / ``ALL_PROXY`` / ``NO_PROXY`` 来覆盖（旧方案已移除）。
-- 只读取系统代理并返回 URL 字符串或构建 client，不读写任何环境变量。
-- 不记录代理地址中的凭据；调用方也不得将代理 URL 写进日志。
-- 该代理同时用于 http 与 https（同一本地代理如 Clash / V2RayN 的常见场景）。
-- 注入代理的 client 面向外部主机（模型 API、Firecrawl）。若把 LLM ``base_url`` 指向
-  ``localhost`` 等回环地址，需将 ``CODING_AGENT_PROXY_AUTO_DETECT`` 置为 false，避免回环流量被代理。
+这次请求实际走的代理记在请求的 ``extensions``（:func:`request_proxy`），报错文案读它，不在事后重算。
+客户端显式给了 transport，httpx 不再从环境变量读代理（``HTTPS_PROXY`` 等不会绕过开关）；``SSL_CERT_FILE`` 等
+证书配置仍由子 transport 读取。
+
+后端全部对外 HTTP 客户端（模型、网页工具、MCP 注册表、MCP 远程服务）都经这里建；不归这里的：终端命令用用户
+自己 shell 的环境，内置浏览器由 Chromium 按系统代理走。代理地址可能带凭据，不进日志。
 """
 
 from __future__ import annotations
 
-import os
+import ipaddress
+import threading
 import urllib.request
-from typing import Any
+from collections.abc import Callable
+from typing import Any, Generic, TypeVar
+from urllib.parse import urlsplit
 
 import httpx
 import httpx2
 
+from app.config.settings import Settings
+
 __all__ = [
-    "ProxyHttpClient",
-    "build_proxy_async_client",
-    "build_proxy_async_client2",
-    "build_proxy_client",
-    "resolve_httpx_proxy",
+    "proxied_async_client",
+    "proxied_async_client2",
+    "proxied_client",
+    "proxy_for",
+    "request_proxy",
+    "system_proxy",
 ]
 
-# 支持关闭自动检测的布尔值集合（与 Settings._env_bool 保持一致）。
-_FALSE_LITERALS = {"0", "false", "no", "off"}
+# 请求 ``extensions`` 里记「这次请求走的代理」的键；值为代理 URL，直连为 ``None``。
+_ROUTE_KEY = "cosir_proxy"
+
+T = TypeVar("T")
 
 
-def resolve_httpx_proxy() -> str | None:
-    """按 ``CODING_AGENT_PROXY_AUTO_DETECT`` 配置解析 httpx 代理 URL。
+def system_proxy() -> str | None:
+    """开关开着时的系统代理 URL（如 ``http://127.0.0.1:7897``）；开关关着或系统没有代理时为 ``None``。"""
 
-    解析顺序：
-    1. 若 ``CODING_AGENT_PROXY_AUTO_DETECT`` 显式关闭（false/0/no/off）返回 ``None``；
-    2. 读取操作系统代理（Windows 注册表 / macOS scutil / Linux 环境变量）；
-    3. 优先取 https 代理，缺失时回退 http 代理；两者皆无则返回 ``None``；
-    4. 返回清洗后的代理 URL 字符串（如 ``http://127.0.0.1:7897``）。
-
-    参数:
-        无。
-
-    返回:
-        可直接传给 ``httpx.Client(proxy=...)`` 的代理 URL 字符串；
-        配置关闭或系统无代理时返回 ``None``（表示不走代理）。
-
-    异常:
-        无（读取系统代理失败静默返回 ``None``，不影响 client 构建）。
-
-    副作用:
-        无（只读系统配置，不修改环境变量、不创建 client）。
-    """
-
-    auto_detect = os.environ.get("CODING_AGENT_PROXY_AUTO_DETECT", "true").strip().lower()
-    if auto_detect in _FALSE_LITERALS:
+    if not Settings.USE_SYSTEM_PROXY:
         return None
     try:
         proxies = urllib.request.getproxies()
-    except Exception:
+    except Exception:  # 读系统代理失败就当没有：不能因此连请求都发不出去。
         return None
-    if not isinstance(proxies, dict):
+    proxy = proxies.get("https") or proxies.get("http")
+    return proxy.strip() if isinstance(proxy, str) and proxy.strip() else None
+
+
+def proxy_for(url: str) -> str | None:
+    """访问 ``url`` 时该用的代理；``None`` 即直连（开关关、系统没代理、本机回环、命中不走代理的例外）。"""
+
+    proxy = system_proxy()
+    if proxy is None:
         return None
-    proxy_url = proxies.get("https") or proxies.get("http")
-    if not isinstance(proxy_url, str) or not proxy_url.strip():
+    host = urlsplit(url).hostname
+    if host is None or _is_loopback(host) or urllib.request.proxy_bypass(host):
         return None
-    return proxy_url.strip()
+    return proxy
 
 
-def build_proxy_client(**kwargs: Any) -> httpx.Client:
-    """构建带系统代理的同步 ``httpx.Client``。
+def request_proxy(request: httpx.Request | httpx2.Request) -> str | None:
+    """这次请求实际走的代理（发出时由 transport 记下）；直连或不是经这里的客户端发出的为 ``None``。"""
 
-    在 ``kwargs`` 中未显式提供 ``proxy`` 时，自动以 ``resolve_httpx_proxy()`` 的解析结果注入；
-    解析为 ``None`` 则等价于不设置代理（直连）。其余关键字参数原样透传给 ``httpx.Client``。
-
-    参数:
-        **kwargs: 透传给 ``httpx.Client`` 的构造参数（如 ``base_url`` / ``timeout``），
-            可省略 ``proxy`` 以使用自动解析结果。
-
-    返回:
-        已注入系统代理（若启用）的 ``httpx.Client`` 实例。
-
-    异常:
-        无（构造失败由调用方的 httpx.HTTPError 路径统一处理）。
-
-    副作用:
-        构造一个 httpx 客户端（调用方负责在不再需要时关闭）。
-    """
-
-    if "proxy" not in kwargs:
-        kwargs["proxy"] = resolve_httpx_proxy()
-    return httpx.Client(**kwargs)
+    return request.extensions.get(_ROUTE_KEY)
 
 
-def build_proxy_async_client(**kwargs: Any) -> httpx.AsyncClient:
-    """构建带系统代理的异步 ``httpx.AsyncClient``。
+def proxied_client(**kwargs: Any) -> httpx.Client:
+    """按请求选路的同步客户端；其余参数原样交给 ``httpx.Client``（不要再传 ``proxy`` / ``mounts`` / ``transport``）。"""
 
-    与 :func:`build_proxy_client` 同理，仅面向异步客户端。
-
-    参数:
-        **kwargs: 透传给 ``httpx.AsyncClient`` 的构造参数（如 ``base_url`` / ``timeout``），
-            可省略 ``proxy`` 以使用自动解析结果。
-
-    返回:
-        已注入系统代理（若启用）的 ``httpx.AsyncClient`` 实例。
-
-    异常:
-        无（构造失败由调用方的 httpx.HTTPError 路径统一处理）。
-
-    副作用:
-        构造一个异步 httpx 客户端（调用方负责在不再需要时关闭）。
-    """
-
-    if "proxy" not in kwargs:
-        kwargs["proxy"] = resolve_httpx_proxy()
-    return httpx.AsyncClient(**kwargs)
+    return httpx.Client(transport=_ProxyRoutingTransport(), **kwargs)
 
 
-class ProxyHttpClient:
-    """复用同一个同步 httpx 客户端的缓存 holder，系统代理变化时自动重建。
+def proxied_async_client(**kwargs: Any) -> httpx.AsyncClient:
+    """同 :func:`proxied_client` 的异步版本。"""
 
-    典型用法：在需要长期持有 client 的 provider 上维护一个实例，每次取 client 时调用
-    :meth:`get` 并传入构造参数（如 ``timeout``）。该方法会重新解析一次系统代理，仅当解析到的
-    代理与当前缓存 client 所用代理不一致时才关闭旧 client 并重建，从而实现代理设置实时生效。
+    return httpx.AsyncClient(transport=_AsyncProxyRoutingTransport(), **kwargs)
 
-    参数:
-        无。
 
-    异常:
-        无。
+def proxied_async_client2(**kwargs: Any) -> httpx2.AsyncClient:
+    """同 :func:`proxied_async_client`，给只收 ``httpx2`` 客户端的 Anthropic SDK 用。"""
 
-    副作用:
-        :meth:`get` 在代理变化时关闭旧 client 并构造新 client；:meth:`close` 显式释放资源。
-    """
+    return httpx2.AsyncClient(transport=_AsyncProxyRoutingTransport2(), **kwargs)
 
+
+class _Routes(Generic[T]):
+    """按代理地址缓存的子 transport（``None`` 为直连）；跨线程共用，取与建在一把锁里，只在整体关闭时关。"""
+
+    def __init__(self, build: Callable[[str | None], T]) -> None:
+        self._build = build
+        self._lock = threading.Lock()
+        self._by_proxy: dict[str | None, T] = {}
+
+    def pick(self, request: httpx.Request | httpx2.Request) -> T:
+        proxy = proxy_for(str(request.url))
+        request.extensions[_ROUTE_KEY] = proxy
+        with self._lock:
+            transport = self._by_proxy.get(proxy)
+            if transport is None:
+                transport = self._by_proxy[proxy] = self._build(proxy)
+            return transport
+
+    def take_all(self) -> list[T]:
+        with self._lock:
+            transports = list(self._by_proxy.values())
+            self._by_proxy.clear()
+        return transports
+
+
+class _ProxyRoutingTransport(httpx.BaseTransport):
     def __init__(self) -> None:
-        self._client: httpx.Client | None = None
-        # 哨兵值：确保首次 get 一定构造（与 ``None`` 代理值区分开）。
-        self._proxy: str | None = "_unset"
+        self._routes = _Routes(lambda proxy: httpx.HTTPTransport(proxy=proxy))
 
-    def get(self, **kwargs: Any) -> httpx.Client:
-        """返回当前代理对应的复用客户端；代理变化则重建。
-
-        参数:
-            **kwargs: 透传给 ``httpx.Client`` 的构造参数（如 ``timeout`` / ``base_url``）。
-                ``proxy`` 由本方法按当前系统代理自动注入，调用方无需（也不应）显式传入。
-
-        返回:
-            注入了当前系统代理（若启用）的 ``httpx.Client`` 实例。
-
-        异常:
-            无（构造失败由调用方的 httpx.HTTPError 路径统一处理）。
-
-        副作用:
-            代理变化时关闭并重建 ``self._client``。
-        """
-
-        proxy = resolve_httpx_proxy()
-        if self._client is None or self._proxy != proxy:
-            if self._client is not None:
-                self._client.close()
-            self._client = build_proxy_client(**kwargs, proxy=proxy)
-            self._proxy = proxy
-        return self._client
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        return self._routes.pick(request).handle_request(request)
 
     def close(self) -> None:
-        """释放当前缓存的客户端（如有）。"""
-
-        if self._client is not None:
-            self._client.close()
-        self._client = None
-        self._proxy = "_unset"
+        for transport in self._routes.take_all():
+            transport.close()
 
 
-def build_proxy_async_client2(**kwargs: Any) -> httpx2.AsyncClient:
-    """构建带系统代理的异步 ``httpx2.AsyncClient``；代理规则与 :func:`build_proxy_async_client` 相同。
+class _AsyncProxyRoutingTransport(httpx.AsyncBaseTransport):
+    def __init__(self) -> None:
+        self._routes = _Routes(lambda proxy: httpx.AsyncHTTPTransport(proxy=proxy))
 
-    Anthropic SDK 用的是 ``httpx2``，不接受 ``httpx`` 的客户端对象，所以另给一个构造；两者只差包名。
-    """
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        return await self._routes.pick(request).handle_async_request(request)
 
-    if "proxy" not in kwargs:
-        kwargs["proxy"] = resolve_httpx_proxy()
-    return httpx2.AsyncClient(**kwargs)
+    async def aclose(self) -> None:
+        for transport in self._routes.take_all():
+            await transport.aclose()
+
+
+class _AsyncProxyRoutingTransport2(httpx2.AsyncBaseTransport):
+    def __init__(self) -> None:
+        self._routes = _Routes(lambda proxy: httpx2.AsyncHTTPTransport(proxy=proxy))
+
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        return await self._routes.pick(request).handle_async_request(request)
+
+    async def aclose(self) -> None:
+        for transport in self._routes.take_all():
+            await transport.aclose()
+
+
+def _is_loopback(host: str) -> bool:
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        return False

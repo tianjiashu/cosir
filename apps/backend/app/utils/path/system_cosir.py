@@ -13,6 +13,7 @@
 ``<DATA_DIR>/.cosir/config/mcp_servers.json``
 ``<DATA_DIR>/.cosir/config/mcp_machine_state.json``（两个作用域 MCP 服务的本机测试记录与 OAuth 凭据）
 ``<DATA_DIR>/.cosir/config/skills.json``
+``<DATA_DIR>/.cosir/config/terminal_sandbox_grants.json``
 ``<DATA_DIR>/.cosir/skills/``（cosir 专属 Skill；共享的 ``.agents/skills`` 见 ``app.utils.path.shared_skills``）
 ``<DATA_DIR>/.cosir/scratch/<session_id>/``（会话临时目录，见 ``app.service.session.session_scratch``）
 
@@ -47,6 +48,7 @@ _LOG_DIR_NAME: Final[str] = "logs"
 _RUNTIME_DIR_NAME: Final[str] = "runtime"
 _MCP_MACHINE_STATE_FILE_NAME: Final[str] = "mcp_machine_state.json"
 _MODEL_CONFIG_FILE_NAME: Final[str] = "models.json"
+_TERMINAL_SANDBOX_GRANTS_FILE_NAME: Final[str] = "terminal_sandbox_grants.json"
 _DATABASE_FILE_NAME: Final[str] = "app.sqlite3"
 _SCRATCH_DIR_NAME: Final[str] = "scratch"
 LOG_FILE_NAME: Final[str] = "backend.log"
@@ -190,6 +192,16 @@ def system_model_config_file() -> Path:
     """
 
     return system_cosir_dir() / COSIR_CONFIG_DIR_NAME / _MODEL_CONFIG_FILE_NAME
+
+
+def system_terminal_sandbox_grants_file() -> Path:
+    """返回终端沙箱放行的配置文件路径（见 ``service/configuration/terminal_sandbox_grants``）。
+
+    只有系统级：放行让 Agent 的命令越过沙箱和本机其他程序通信，workspace 配置随仓库共享，
+    放在那里等于让仓库作者给自己提权。沙箱里的命令对系统 ``.cosir`` 禁读禁写，改不了它。
+    """
+
+    return system_cosir_dir() / COSIR_CONFIG_DIR_NAME / _TERMINAL_SANDBOX_GRANTS_FILE_NAME
 
 
 def system_cosir_skills_dir() -> Path:

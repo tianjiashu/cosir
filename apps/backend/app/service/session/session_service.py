@@ -750,7 +750,8 @@ class SessionService:
         return deleted
 
     def finalize_deleted_session_spaces(self, session_ids: frozenset[int]) -> None:
-        """数据库提交后回收 Session 级资源（终端、浏览器标签、临时目录、后台结果、看板）与运行时空间；回滚路径
+        """数据库提交后回收 Session 级资源（终端、浏览器标签、临时目录、后台结果、看板）与运行时空间；
+        回滚路径
         一概不碰。
 
         后台结果归 Session、比 Run 活得久，必须在这里撤销而不是指望删除前的停止：停止只在有执行者时

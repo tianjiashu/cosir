@@ -28,6 +28,9 @@ if TYPE_CHECKING:
     from app.assistant_transport.service.user_input_service import UserInputService
     from app.core.workflow.message_queue.session_message_queue import SessionMessageQueue
     from app.core.workflow.run_ledger import RunLedger
+    from app.service.configuration.proposal.configuration_proposal_service import (
+        ConfigurationProposalService,
+    )
     from app.service.conversation.session_context_service import (
         SessionContextService,
     )
@@ -216,6 +219,17 @@ def get_session_service() -> SessionService:
     from app.service.session.session_service import SessionService
 
     return SessionService()
+
+
+@_process_singleton
+def get_configuration_proposal_service() -> ConfigurationProposalService:
+    """返回配置提议服务（生成、取代、应用、收尾、放弃）；无状态。"""
+
+    from app.service.configuration.proposal.configuration_proposal_service import (
+        ConfigurationProposalService,
+    )
+
+    return ConfigurationProposalService()
 
 
 @_process_singleton
