@@ -115,7 +115,7 @@ def _validated_payload(
     try:
         asked = resolve_call_arguments(definition, arguments).arguments
     except CallArgumentsError as exc:
-        log.error(
+        log.exception(
             "tool_decision_call_unreadable",
             extra={
                 "msg": "等待决定的原调用参数已不符合工具当前的参数声明，无法核对回答",

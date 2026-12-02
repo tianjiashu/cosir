@@ -194,7 +194,7 @@ class EnvironmentConfigurationService:
         return self.read()
 
     def set_user_variables(self, values: Mapping[str, str]) -> None:
-        """把用户自己的变量（如 MCP 配置引用的密钥）写进系统 ``.env`` 并重载进程环境。
+        """把用户自己的变量（如 MCP 配置引用的密钥）写进系统 ``.env`` 并重载进程环境；只写值，不删键。
 
         与 :meth:`update` 分工：那里只管白名单字段，这里只管白名单以外的键，所以白名单字段不能从这里
         改（各有校验规则）；宿主契约变量（``Constant.HostEnvironment.VARIABLE_PREFIX``）也不能写。
@@ -202,7 +202,7 @@ class EnvironmentConfigurationService:
         命令的环境（``command_environment`` 按注入记录剔除）。值不回读、不进日志。
 
         异常:
-            EnvironmentConfigurationError: 键名不合法、属于白名单字段或宿主契约变量，或值为空。
+            EnvironmentConfigurationError: 键名不合法、属于白名单字段或宿主契约变量，或值为空串。
         """
 
         for name, value in values.items():
@@ -218,6 +218,24 @@ class EnvironmentConfigurationService:
         log.info(
             "configuration_user_variables_written",
             extra={"msg": "用户变量已写入系统 .env", "data": {"names": sorted(values)}},
+        )
+
+    def disk_value(self, name: str) -> str | None:
+        """``.env`` 里这个键当前写着的原值（白名单字段与用户变量都可；没写为 ``None``）。
+
+        只给后端内部用（配置提议判过期），不经任何接口回显：密钥原文只在本机文件与这条调用链里流动。
+        """
+
+        return self._read_values(self.env_file).get(name)
+
+    def user_variable_names(self) -> list[str]:
+        """``.env`` 里白名单以外的键名（不带值），给 Agent 的配置视图说明「已经有哪些密钥」。"""
+
+        return sorted(
+            name
+            for name in self._read_values(self.env_file)
+            if name not in ENVIRONMENT_FIELDS
+            and not name.startswith(Constant.HostEnvironment.VARIABLE_PREFIX)
         )
 
     def _write(self, values: Mapping[str, str | None], *, reload_after_write: bool) -> None:

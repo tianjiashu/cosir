@@ -113,7 +113,7 @@ class MCPMachineState(BaseModel):
         except FileNotFoundError:
             return cls()
         except (OSError, UnicodeDecodeError) as exc:
-            log.error(
+            log.exception(
                 "mcp_machine_state_read_failed",
                 extra={
                     "msg": "MCP 本机记录无法读取，按未测试、未授权处理",
@@ -124,7 +124,7 @@ class MCPMachineState(BaseModel):
         try:
             return cls.model_validate_json(content)
         except ValidationError as exc:
-            log.error(
+            log.exception(
                 "mcp_machine_state_invalid",
                 extra={
                     "msg": "MCP 本机记录格式无效，按未测试、未授权处理",

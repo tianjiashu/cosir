@@ -371,7 +371,8 @@ def read_skill_metadata(
         name=name,
         description=description.strip(),
         directory=directory,
-        enabled=configuration.skill_enabled(name),
+        # 内置是 cosir 自身能力，停用名单里写了它也不算。
+        enabled=root.kind == "builtin" or configuration.skill_enabled(name),
         root=root,
         fingerprint=_fingerprint(content),
         warnings=tuple(warnings),

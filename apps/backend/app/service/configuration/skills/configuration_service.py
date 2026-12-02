@@ -1,6 +1,7 @@
 """一个作用域（系统级或 workspace 级）内 Agent Skill 的读取与启停用例；导入见 ``skills/skill_import``。
 
-写操作只作用于本作用域自己的停用名单：workspace 配置页能看到继承来的系统级 Skill，但不能启停它们。
+配置页只管本作用域自己这一层：列表、详情与启停都只认本层的 Skill，工作区页不显示也读不到系统级的
+（系统级在系统配置里看）；Agent 与输入框用的仍是两层合并（``list``）。
 
 不提供删除：共享目录里多是别的工具装的，cosir 删了它们也一起失去；工作区的目录在 git 里，删除等于改仓库。
 启停只改 cosir 自己的停用名单、可逆，真要删由用户在文件管理器里做（详情页有「在文件夹中显示」）。
@@ -31,7 +32,7 @@ class SkillConfigurationService:
 
     @property
     def catalog(self) -> SkillCatalog:
-        """本作用域配置页看得到的目录：系统级只有系统层，workspace 级是两层合并。"""
+        """本作用域看得到的目录：系统级只有系统层，workspace 级是两层合并（谁生效按它算）。"""
 
         return SkillCatalog.visible_from(self.scope.workspace_root)
 
@@ -48,12 +49,25 @@ class SkillConfigurationService:
     def read(self, name: str) -> SkillDetail:
         """读取指定 Skill 的详情（正文、元数据、文件清单）；配置界面查看不受启用状态限制。"""
 
-        return SkillDetail.read(self.catalog, name)
+        return SkillDetail.read(self._own(name))
 
     def preview_file(self, name: str, path: str) -> str:
         """读取指定 Skill 目录内一个文本文件给配置页预览，不受启用状态限制。"""
 
-        return read_skill_file(self.catalog.find(name), path)
+        return read_skill_file(self._own(name), path)
+
+    def _own(self, name: str) -> SkillInfo:
+        """本作用域这一层里生效的同名 Skill；别的层的当不存在。
+
+        异常:
+            KeyError: 没有这个名称的 Skill、它在别的层（工作区页打开系统级 Skill 的网址）或是内置的；接口映射为 404。
+        """
+
+        info = self.catalog.find(name)
+        # 内置是 cosir 自身能力，配置页不展示、也不开放详情。
+        if info.scope.key != self.scope.key or info.root.kind == "builtin":
+            raise KeyError(name)
+        return info
 
     def set_enabled(self, names: builtins.list[str], enabled: bool) -> None:
         """一次启用或停用本作用域的若干个 Skill，只写一次配置。
@@ -62,7 +76,7 @@ class SkillConfigurationService:
 
         异常:
             KeyError: 有名称不对应可见 Skill。
-            ValueError: 有 Skill 属于另一个作用域（例如在 workspace 页启停系统级 Skill）。
+            ValueError: 有 Skill 属于另一个作用域（例如在 workspace 页启停系统级 Skill），或是内置的（不能停用）。
         """
 
         with file_store.locked(self.scope.skills_config_file):
@@ -86,6 +100,8 @@ class SkillConfigurationService:
     def _require_own(self, info: SkillInfo) -> SkillInfo:
         """本作用域只管自己这一层的 Skill；继承来的条目只读。"""
 
+        if info.root.kind == "builtin":
+            raise ValueError(f"「{info.name}」是 cosir 内置 Skill，不能停用")
         if info.scope.key != self.scope.key:
             raise ValueError("这个 Skill 继承自系统级，请在系统设置中修改")
         return info

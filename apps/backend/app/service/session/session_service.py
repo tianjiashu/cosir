@@ -278,7 +278,7 @@ class SessionService:
         except asyncio.CancelledError:
             return
         except BaseException as exc:
-            log.error(
+            log.exception(
                 "session_fork_detached_worker_failed",
                 extra={
                     "msg": "已取消请求的 fork supervisor 执行失败",

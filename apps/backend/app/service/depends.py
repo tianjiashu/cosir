@@ -457,7 +457,7 @@ def _shutdown_cached_runtime_before_reset() -> None:
         try:
             get_mcp_connection_pool().close()
         except BaseException as exc:
-            log.error(
+            log.exception(
                 "service_dependency_mcp_pool_reset_failed",
                 extra={
                     "msg": "service dependency reset 的 MCP 连接池关闭失败",
@@ -470,7 +470,7 @@ def _shutdown_cached_runtime_before_reset() -> None:
         try:
             get_terminal_session_service().shutdown()
         except BaseException as exc:
-            log.error(
+            log.exception(
                 "service_dependency_terminal_reset_failed",
                 extra={
                     "msg": "service dependency reset 的 terminal cleanup 失败",

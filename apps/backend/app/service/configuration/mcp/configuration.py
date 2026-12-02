@@ -16,6 +16,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import (
     BaseModel,
@@ -29,7 +30,7 @@ from pydantic import (
 from app.service.configuration import file_store
 from app.service.configuration.extension_scope import ExtensionScope
 from app.service.configuration.mcp.machine_state import MCPMachineState
-from app.service.configuration.mcp.variable_references import (
+from app.service.configuration.variable_references import (
     MissingVariablesError,
     VariableReference,
     find_references,
@@ -128,6 +129,51 @@ class MCPServerConfig(BaseModel):
             key.lower() == "authorization" for key in self.headers
         )
 
+    def serves_url(self, url: str) -> bool:
+        """这份配置是否就连这个远程地址：判断「同一个服务已经配过了」（MCP 注册表搜索据此标注）。
+
+        协议与主机名不分大小写、去掉末尾的 ``/``，路径与查询串照原样比：一个主机下可以挂很多服务（Smithery），
+        不能按主机认。配置里写成变量引用的地址自然对不上（注册表给的地址里没有 ``${...}``）。
+        """
+
+        if self.transport == "stdio":
+            return False
+        return self._endpoint(self.url) == self._endpoint(url)
+
+    def serves_package(self, identifier: str) -> bool:
+        """这份 stdio 配置是否在跑这个包：任一参数去掉版本后与包名相同（不分大小写）。
+
+        不按运行器解析参数（npx、bunx、``uvx --from``、``docker run`` 的选项写法各不相同），只认「有没有一个参数
+        就是这个包」，所以用户自己换了运行器或版本也认得出来。
+        """
+
+        if self.transport != "stdio":
+            return False
+        wanted = self._unversioned(identifier)
+        return any(self._unversioned(arg) == wanted for arg in self.args)
+
+    @staticmethod
+    def _endpoint(url: str) -> tuple[str, str, str, str]:
+        parts = urlsplit(url.strip())
+        return (parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/"), parts.query)
+
+    @staticmethod
+    def _unversioned(token: str) -> str:
+        """包名去掉版本后缀，只留名字。
+
+        去掉的有：npm 的 ``@版本``（作用域包开头的 ``@`` 不算）、pypi 的 ``==版本``、镜像名最后一段的 ``:标签``、
+        ``@sha256:`` 摘要，以及镜像名开头的 ``docker.io/``。
+        """
+
+        name = token.strip().lower().removeprefix("docker.io/").split("==", 1)[0]
+        name = name.split("@sha256:", 1)[0]
+        if (at := name.rfind("@")) > 0:
+            name = name[:at]
+        head, _, last = name.rpartition("/")
+        if ":" in last:
+            name = f"{head}/{last.split(':', 1)[0]}" if head else last.split(":", 1)[0]
+        return name
+
     def variable_references(self) -> list[VariableReference]:
         """引用到的变量，按首次出现排序；同名多处引用时，只要有一处没有默认值就算必填。"""
 
@@ -224,7 +270,6 @@ class MCPConfiguration(BaseModel):
             cls,
             error=MCPConfigurationError,
             label="MCP 配置",
-            event="mcp_configuration",
             log_data={"scope": scope.key},
         )
 

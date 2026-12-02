@@ -12,7 +12,7 @@ from pathlib import Path
 from app.config.logging.logger import log
 from app.service.configuration import file_store
 from app.tools.tool_handler.file.search.gitignore_rules import (
-    build_gitwildmatch_spec,
+    GitWildmatchRules,
     valid_rule_lines,
 )
 from app.tools.tool_handler.file.search.ignore_rules import (
@@ -108,7 +108,7 @@ class WorkspaceFileIgnoreConfigurationService:
                 f".fileignore 规则超过数量限制: {len(lines)} > {FILEIGNORE_MAX_RULES}"
             )
         try:
-            build_gitwildmatch_spec(lines)
+            GitWildmatchRules.from_lines(lines)
         except Exception as exc:
             raise WorkspaceFileIgnoreConfigurationError(
                 f".fileignore 含无效 gitignore 规则: {type(exc).__name__}"

@@ -128,6 +128,31 @@ class SkillImporter:
                 raise ValueError("所选文件夹中没有可导入的 Skill 文件")
             return self._install_staged_skill(staging, resolution)
 
+    def preview_directory(self, source_path: str) -> tuple[SkillInfo, SkillImportRelation | None, list[str]]:
+        """导入前看一眼目录：Skill 的元数据、与现有同名 Skill 的关系、要复制的文件（相对路径，最多 200 个）。
+
+        给配置提议用：提议时就让用户看到导入的是什么、会不会替换别的 Skill；真正导入仍走
+        :meth:`import_directory` 的全部校验。
+
+        异常:
+            ValueError: 不是目录，或 ``SKILL.md`` 不符合标准。
+            SkillLoadError: ``SKILL.md`` 读不了或缺必要字段。
+        """
+
+        source = self._resolve_selected_path(source_path)
+        if not source.is_dir():
+            raise ValueError("请选择 Skill 文件夹")
+        info = read_skill_metadata(source, SkillRoot(self.scope, "cosir"), SkillConfiguration.read(self.scope))
+        if info.warnings:
+            raise ValueError(f"Skill 不符合标准：{'；'.join(info.warnings)}")
+        relation, _ = self._relation(info)
+        files = sorted(
+            relative.as_posix()
+            for relative in (path.relative_to(source) for path in source.rglob("*") if path.is_file())
+            if not self._is_ignored_import_path(PurePosixPath(source.name, *relative.parts))
+        )
+        return info, relation, files[:200]
+
     def import_archive(
         self, source_path: str, resolution: SkillImportResolution | None = None
     ) -> SkillInfo:
@@ -193,7 +218,7 @@ class SkillImporter:
         导入前若停用过同名 Skill，导入即重新启用（用户刚选了它，留着停用名单会让新文件不可用）。
 
         异常:
-            ValueError: 不符合 Agent Skills 标准。
+            ValueError: 不符合 Agent Skills 标准，或撞上内置 Skill 的名字。
             SkillImportConflict: 有冲突，且 ``resolution`` 与判定出的关系不符（或关系为 ``identical``）。
             FileExistsError: 目标目录被另一个声明了不同名称的 Skill 占用。
         """
@@ -205,6 +230,9 @@ class SkillImporter:
             if info.warnings:
                 raise ValueError(f"Skill 不符合标准：{'；'.join(info.warnings)}")
             relation, existing = self._relation(info)
+            # 内置 Skill 的名字保留给 cosir：同名的导入进来也不会生效，直接拒绝、请用户改名。
+            if any(item.root.kind == "builtin" for item in existing):
+                raise ValueError(f"「{info.name}」是 cosir 内置 Skill 的名字，请改名后再导入")
             if relation is not None and (relation == "identical" or resolution != relation):
                 log.info(
                     "configuration_skill_import_conflict",

@@ -216,7 +216,7 @@ class RecoverService:
                         )
                     except ContextProtocolError as error:
                         # 配对计划在任何补写前失败；保留坏 context，仍提交取消并恢复其他 Run。
-                        log.error(
+                        log.exception(
                             "run_recovery_context_protocol_invalid",
                             extra={
                                 "msg": "上下文配对依据不完整，保留原记录并取消遗留 Run",

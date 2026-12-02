@@ -177,7 +177,7 @@ class WorkspaceService:
             )
         except OSError as exc:
             # 元数据目录非运行关键路径：降级处理，避免阻断工作区创建。
-            log.error(
+            log.exception(
                 "workspace_cosir_init_failed",
                 extra={
                     "msg": "failed to initialize workspace metadata dir, skipped",

@@ -90,7 +90,7 @@ class MainAgentPromptConfigurationService:
             try:
                 file_store.write_text_atomic(self.path, "", root=self.root)
             except ConfigurationFileError as exc:
-                log.error(
+                log.exception(
                     "configuration_main_agent_prompt_create_failed",
                     extra={
                         "msg": "主 Agent prompt 空白文件创建失败，本次使用空正文",
@@ -103,7 +103,7 @@ class MainAgentPromptConfigurationService:
         try:
             text = file_store.read_revised_text(self.path, root=self.root)
         except ConfigurationFileError as exc:
-            log.error(
+            log.exception(
                 "configuration_main_agent_prompt_read_failed",
                 extra={
                     "msg": "主 Agent prompt 配置读取失败，本次使用空正文",

@@ -17,6 +17,11 @@ ENVIRONMENT_GROUPS: tuple[EnvironmentGroup, ...] = (
     EnvironmentGroup(
         "browser", "浏览器", "限制内置浏览器同时打开的标签页数量；调小不会关闭已打开的标签。"
     ),
+    EnvironmentGroup(
+        "network",
+        "网络",
+        "cosir 自己发出的请求（模型、网页工具、MCP 远程服务）是否走系统代理；终端命令与内置浏览器不受影响。",
+    ),
 )
 
 ENVIRONMENT_FIELDS: dict[str, EnvironmentField] = {
@@ -73,6 +78,16 @@ ENVIRONMENT_FIELDS: dict[str, EnvironmentField] = {
         False,
         "",
         placeholder=Constant.Web.FIRECRAWL_DEFAULT_BASE_URL,
+    ),
+    "USE_SYSTEM_PROXY": EnvironmentField(
+        "USE_SYSTEM_PROXY",
+        "boolean",
+        "checkbox",
+        "network",
+        "使用系统代理",
+        False,
+        True,
+        clearable=False,
     ),
     "BROWSER_MAX_TABS_PER_SESSION": EnvironmentField(
         "BROWSER_MAX_TABS_PER_SESSION",

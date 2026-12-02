@@ -58,7 +58,7 @@ class ModelConfigService:
             return ModelConfigFile.model_validate_json(content)
         except ValidationError as exc:
             message = f"模型配置文件 {self.path} 无效：{_describe(exc)}"
-            log.error(
+            log.exception(
                 "model_config_file_invalid",
                 extra={"msg": message, "data": {"path": str(self.path)}},
             )
@@ -195,6 +195,41 @@ class ModelConfigService:
             "model_connection_deleted",
             extra={"msg": "模型连接已删除", "data": {"connection_id": connection_id}},
         )
+
+    def put_connection(self, connection_id: str, entry: ModelConnectionEntry) -> None:
+        """把连接 ``connection_id`` 整份换成 ``entry``（原来没有就追加到末尾），其余连接不动。
+
+        配置提议的应用用它：手上是连接的整份目标状态（含 Key），按字段拆成增改反而要重做一遍配置页的判定。
+        新建连接的 id 由调用方经 :meth:`new_connection_id` 取得。
+
+        异常:
+            FileExistsError: 名称被另一个连接占用。
+            ValueError: ``entry.id`` 与 ``connection_id`` 不一致。
+        """
+
+        if entry.id != connection_id:
+            raise ValueError("连接 id 不可变")
+
+        def change(current: ModelConfigFile) -> tuple[ModelConnectionEntry, ...]:
+            if any(c.name == entry.name and c.id != connection_id for c in current.connections):
+                raise FileExistsError("连接名称已存在")
+            if all(c.id != connection_id for c in current.connections):
+                return (*current.connections, entry)
+            return tuple(entry if c.id == connection_id else c for c in current.connections)
+
+        self._write(change)
+        log.info(
+            "model_connection_put",
+            extra={
+                "msg": "模型连接已整份写入",
+                "data": {"connection_id": connection_id},
+            },
+        )
+
+    def new_connection_id(self, name: str) -> str:
+        """按名称为新连接生成 id（与 :meth:`create_connection` 同一规则）。"""
+
+        return self.read().new_connection_id(name)
 
     def add_models(self, connection_id: str, models: Sequence[ModelEntry]) -> ModelConnectionEntry:
         """给已有连接追加一批模型（一次写入，任何一个重名则整批不写）。

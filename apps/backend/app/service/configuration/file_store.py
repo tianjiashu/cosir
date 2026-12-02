@@ -95,7 +95,7 @@ def read_text(path: Path, *, root: Path) -> str:
     try:
         return target.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
-        log.error(
+        log.exception(
             "configuration_read_failed",
             extra={
                 "msg": "配置文件读取失败",
@@ -113,7 +113,7 @@ def read_revised_text(path: Path, *, root: Path) -> RevisedText:
         raw = target.read_bytes()
         content = raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
     except (OSError, UnicodeDecodeError) as exc:
-        log.error(
+        log.exception(
             "configuration_read_failed",
             extra={
                 "msg": "配置文件读取失败",
@@ -133,7 +133,7 @@ def file_revision(path: Path, *, root: Path) -> str | None:
     except FileNotFoundError:
         return None
     except OSError as exc:
-        log.error(
+        log.exception(
             "configuration_read_failed",
             extra={
                 "msg": "配置文件读取失败",
@@ -200,7 +200,7 @@ def write_text_atomic(path: Path, content: str, *, root: Path) -> None:
                     },
                 )
         except (OSError, UnicodeError) as exc:
-            log.error(
+            log.exception(
                 "configuration_write_failed",
                 extra={
                     "msg": "配置文件原子写入失败",
@@ -258,7 +258,7 @@ def delete_file(path: Path, *, root: Path) -> None:
             finally:
                 os.close(directory_fd)
         except OSError as exc:
-            log.error(
+            log.exception(
                 "configuration_delete_failed",
                 extra={
                     "msg": "配置文件删除失败",
@@ -287,14 +287,13 @@ def read_json_model(
     *,
     error: type[ValueError],
     label: str,
-    event: str,
     log_data: dict[str, Any],
 ) -> ConfigModel:
     """读取并校验一个配置 JSON；文件不存在时按模型默认值处理。
 
     读不了或格式不对都记一条错误日志，再抛 ``error``：这类错误是配置内容问题（接入层映射为 400），
     与写入失败的 ``ConfigurationFileError``（500）分开。``label`` 是给人看的配置名（如「Skill 配置」），
-    ``event`` 是日志事件前缀（``<event>_read_failed`` / ``<event>_invalid``）。
+    也写进日志 ``data.config`` 区分是哪份配置（事件名固定，便于检索）。
     """
 
     try:
@@ -302,22 +301,22 @@ def read_json_model(
     except FileNotFoundError:
         return model()
     except (OSError, UnicodeDecodeError) as exc:
-        log.error(
-            f"{event}_read_failed",
+        log.exception(
+            "configuration_read_failed",
             extra={
                 "msg": f"读取 {label}失败",
-                "data": {**log_data, "error_type": type(exc).__name__},
+                "data": {**log_data, "config": label, "error_type": type(exc).__name__},
             },
         )
         raise error(f"{label}文件无法读取") from exc
     try:
         return model.model_validate_json(content)
     except ValidationError as exc:
-        log.error(
-            f"{event}_invalid",
+        log.exception(
+            "configuration_invalid",
             extra={
                 "msg": f"{label}文件格式无效",
-                "data": {**log_data, "error_type": type(exc).__name__},
+                "data": {**log_data, "config": label, "error_type": type(exc).__name__},
             },
         )
         raise error(f"{label}文件格式无效{_invariant_reason(exc)}") from exc

@@ -164,7 +164,7 @@ class MCPConfigurationService:
         try:
             async with asyncio.timeout(MCP_TEST_TIMEOUT_SECONDS):
                 catalog = await list_server_catalog(server)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 —— 边界：MCPFailure 归类为测试结果
             return self._failed(server, MCPFailure.from_exception(exc, server))
         return self._passed(server, catalog)
 
@@ -184,7 +184,7 @@ class MCPConfigurationService:
                 lambda interaction: self._run_interactive(server, interaction),
                 timeout_before_authorization=MCP_TEST_TIMEOUT_SECONDS,
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 —— 边界：MCPFailure 归类为测试结果
             return self._failed(server, MCPFailure.from_exception(exc, server))
 
     @staticmethod
@@ -228,7 +228,7 @@ class MCPConfigurationService:
         try:
             async with asyncio.timeout(AUTHORIZATION_TIMEOUT_SECONDS + MCP_TEST_TIMEOUT_SECONDS):
                 catalog = await list_server_catalog(server, interaction)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 —— 边界：MCPFailure 归类为测试结果
             return self._failed(server, MCPFailure.from_exception(exc, server))
         return self._passed(server, catalog)
 

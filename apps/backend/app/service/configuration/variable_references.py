@@ -1,4 +1,4 @@
-"""MCP 服务配置里的环境变量引用：语法与替换规则的唯一实现。
+"""配置里的环境变量引用：语法与替换规则的唯一实现（MCP 服务配置、终端沙箱放行共用）。
 
 写法与 Claude Code 的 ``.mcp.json`` 一致：``${VAR}``，``${VAR:-默认值}``（变量未设置或为空时用默认值）；
 ``${env:VAR}`` 是 Cursor 的写法，作为同一种引用的别名接受，复制来的配置不用改。
@@ -8,7 +8,7 @@
 （``Constant.HostEnvironment.VARIABLE_PREFIX``）不许引用：工作区配置随仓库共享，否则仓库作者能把宿主
 token 拼进 url 发到任意服务。
 
-本模块只处理字符串；哪些字段允许引用由 ``MCPServerConfig`` 决定。
+本模块只处理字符串；哪些字段允许引用由各配置的模型决定。
 """
 
 from __future__ import annotations
@@ -31,11 +31,11 @@ class VariableReference:
 
 
 class MissingVariablesError(ValueError):
-    """引用的变量没有设置、也没有默认值；连接因此无法建立。"""
+    """引用的变量没有设置、也没有默认值。"""
 
     def __init__(self, names: list[str]) -> None:
         self.names = names
-        super().__init__(f"MCP 服务引用的环境变量未设置：{', '.join(names)}")
+        super().__init__(f"引用的环境变量未设置：{', '.join(names)}")
 
 
 def find_references(text: str) -> list[VariableReference]:

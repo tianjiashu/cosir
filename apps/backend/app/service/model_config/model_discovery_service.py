@@ -44,7 +44,7 @@ class ModelDiscoveryService:
             models = await CHAT_MODELS[protocol].discover(base_url=base_url, api_key=api_key)
         except asyncio.CancelledError:
             raise
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 —— 边界：归类为发现失败并记 warning
             kind = classify_model_failure(exc) or ErrorKind.MODEL_UNKNOWN
             vendor_message = extract_model_response_message(exc)
             log.warning(

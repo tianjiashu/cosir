@@ -36,7 +36,6 @@ class SkillConfiguration(BaseModel):
             cls,
             error=SkillConfigurationError,
             label="Skill 配置",
-            event="skill_configuration",
             log_data={"scope": scope.key},
         )
 

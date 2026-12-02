@@ -278,7 +278,7 @@ def seed_builtin_agent_files(directory: Path) -> None:
         try:
             file_store.write_json(path, agent.to_json_document(), root=directory)
         except OSError as exc:
-            log.error(
+            log.exception(
                 "builtin_agent_seed_failed",
                 extra={
                     "msg": "内置子 Agent 配置文件生成失败，本次启动没有这个 Agent",

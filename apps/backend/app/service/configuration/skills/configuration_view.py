@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Literal
 
 from app.core.context.prompt_sources.sources.skills import render_skill_catalog
+from app.service.configuration.extension_scope import ExtensionScope
 from app.service.configuration.skills.catalog import (
     SKILL_FILE_NAME,
     SkillCatalog,
@@ -22,7 +23,7 @@ from app.service.configuration.skills.catalog import (
     parse_skill_markdown,
     read_skill_file,
 )
-from app.service.configuration.skills.skill_root import SkillRoot
+from app.service.configuration.skills.skill_root import SkillRoot, SkillRootKind
 from app.utils.path.shared_skills import home_relative
 from app.utils.token_estimator import TokenEstimator
 
@@ -48,6 +49,8 @@ class SkillEntry:
 
     info: SkillInfo
     standing: SkillStanding
+    # 被覆盖时，生效的那份在哪种目录：配置页据此说明「被谁覆盖」；内置不展示，只能从这里知道是它。
+    shadowed_by: SkillRootKind | None = None
 
 
 @dataclass(frozen=True)
@@ -70,13 +73,16 @@ class SkillGroup:
 class SkillCatalogView:
     """配置页的分组目录与 Agent 目录体量。
 
-    分组按优先级从高到低：页面自己这一层在前（工作区页先列工作区，再列继承来的系统级），同一层里专属在前。
+    只有页面自己这一层的分组（工作区页不列系统级，系统级在系统配置里看；内置是 cosir 自身能力，哪一页都不列），
+    按优先级从高到低，专属在前。谁生效、谁被覆盖仍按全部层合并算：本层条目的处境与 Agent 实际看到的一致。
+    ``agent_skills`` 是 Agent 在这里实际可用的个数（含系统级与内置），``builtin_skills`` 是其中内置的个数。
     ``agent_tokens`` 用系统提示词同一个渲染函数拼出目录文本后估算，与 Agent 实际看到的同源。
     """
 
     groups: tuple[SkillGroup, ...]
     agent_skills: int
     agent_tokens: int
+    builtin_skills: int
 
     @classmethod
     def build(cls, workspace_root: Path | None) -> SkillCatalogView:
@@ -88,6 +94,7 @@ class SkillCatalogView:
 
         scans = SkillCatalog.visible_from(workspace_root).scans()
         effective = SkillCatalog.merge(scans)
+        page = ExtensionScope(workspace_root).key
         groups = tuple(
             SkillGroup(
                 scan,
@@ -98,6 +105,7 @@ class SkillCatalogView:
                 ),
             )
             for scan in reversed(scans)
+            if scan.root.scope.key == page and scan.root.kind != "builtin"
         )
         offered = sorted(
             (info for info in effective.values() if info.offered_to_model),
@@ -106,7 +114,8 @@ class SkillCatalogView:
         catalog_text = render_skill_catalog(
             (info.name, info.description) for info in offered
         )
-        return cls(groups, len(offered), TokenEstimator.estimate(catalog_text))
+        builtin = sum(1 for info in offered if info.root.kind == "builtin")
+        return cls(groups, len(offered), TokenEstimator.estimate(catalog_text), builtin)
 
 
 def _entry(info: SkillInfo, winner: SkillInfo) -> SkillEntry | None:
@@ -117,7 +126,7 @@ def _entry(info: SkillInfo, winner: SkillInfo) -> SkillEntry | None:
         return SkillEntry(winner, "effective")
     if winner.fingerprint == info.fingerprint:
         return None
-    return SkillEntry(info, "shadowed")
+    return SkillEntry(info, "shadowed", winner.root.kind)
 
 
 @dataclass(frozen=True)
@@ -154,15 +163,13 @@ class SkillDetail:
         return tuple(home_relative(directory) for directory in self.info.also_at)
 
     @classmethod
-    def read(cls, catalog: SkillCatalog, name: str) -> SkillDetail:
-        """读取一个可见 Skill 的详情，不受启用状态限制：停用的 Skill 也要能看清再决定是否启用。
+    def read(cls, info: SkillInfo) -> SkillDetail:
+        """读取一个 Skill 的详情，不受启用状态限制：停用的 Skill 也要能看清再决定是否启用。
 
         异常:
-            KeyError: 没有这个名称的 Skill。
             SkillLoadError: SKILL.md 读取或解析失败（列表扫描之后文件被改坏）。
         """
 
-        info = catalog.find(name)
         frontmatter, body = parse_skill_markdown(read_skill_file(info))
         metadata = {
             key: value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
