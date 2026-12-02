@@ -1,0 +1,4563 @@
+{
+ "github": {
+  "servers": [
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+     "name": "ai.agentapigate/github-huggingface-arxiv-papers-repos-search-api-mcp",
+     "description": "GitHub trending repos, HuggingFace trending AI models & arXiv academic paper search remote MCP API.",
+     "version": "1.3.0",
+     "websiteUrl": "https://agentapigate.ai",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://mcp.agentapigate.ai/mcp"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-20T16:05:37.129799Z",
+      "publishedAt": "2026-11-20T16:05:37.129799Z",
+      "updatedAt": "2026-11-20T16:05:37.129799Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+     "name": "ai.agentapihub/github-huggingface-arxiv-papers-repos-search-api-mcp",
+     "description": "GitHub trending repos, HuggingFace trending AI models & arXiv academic paper search remote MCP API.",
+     "version": "1.3.0",
+     "websiteUrl": "https://agentapigate.ai",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://mcp.agentapigate.ai/mcp"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-20T16:05:47.494765Z",
+      "publishedAt": "2026-11-20T16:05:47.494765Z",
+      "updatedAt": "2026-11-20T16:05:47.494765Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "ai.sidetrip.connect/github",
+     "description": "Read-only explorer for public GitHub repos, releases, issues. Demo by Sidetrip Connect. No key.",
+     "title": "Sidetrip GitHub",
+     "version": "1.0.0",
+     "websiteUrl": "https://connect.sidetrip.ai/demos?utm_source=mcp-registry",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://demo-github.sidetrip.ai/mcp"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-26T02:50:10.61199Z",
+      "publishedAt": "2026-11-26T02:50:10.61199Z",
+      "updatedAt": "2026-11-26T02:50:10.61199Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
+     "name": "ai.smithery/Hint-Services-obsidian-github-mcp",
+     "description": "Connect AI assistants to your GitHub-hosted Obsidian vault to seamlessly access, search, and analy…",
+     "repository": {
+      "url": "https://github.com/Hint-Services/obsidian-github-mcp",
+      "source": "github"
+     },
+     "version": "0.4.0",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://server.smithery.ai/@Hint-Services/obsidian-github-mcp/mcp",
+       "headers": [
+        {
+         "description": "Bearer token for Smithery authentication",
+         "isRequired": true,
+         "value": "Bearer {smithery_api_key}",
+         "isSecret": true,
+         "name": "Authorization"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2025-09-14T15:20:36.371442Z",
+      "publishedAt": "2025-09-14T15:20:36.371442Z",
+      "updatedAt": "2025-09-14T15:20:36.371442Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-16/server.schema.json",
+     "name": "ai.smithery/saidsef-mcp-github-pr-issue-analyser",
+     "description": "A Model Context Protocol (MCP) application for automated GitHub PR analysis and issue management.…",
+     "repository": {
+      "url": "https://github.com/saidsef/mcp-github-pr-issue-analyser",
+      "source": "github"
+     },
+     "version": "1.15.0",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://server.smithery.ai/@saidsef/mcp-github-pr-issue-analyser/mcp",
+       "headers": [
+        {
+         "description": "Bearer token for Smithery authentication",
+         "value": "Bearer {smithery_api_key}",
+         "name": "Authorization"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2025-10-05T14:58:08.898007Z",
+      "publishedAt": "2025-10-05T14:58:08.898007Z",
+      "updatedAt": "2025-10-05T14:58:08.898007Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
+     "name": "ai.smithery/smithery-ai-github",
+     "description": "Access the GitHub API, enabling file operations, repository management, search functionality, and…",
+     "repository": {
+      "url": "https://github.com/smithery-ai/mcp-servers",
+      "source": "github",
+      "subfolder": "github"
+     },
+     "version": "1.0.0",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://server.smithery.ai/@smithery-ai/github/mcp",
+       "headers": [
+        {
+         "description": "Bearer token for Smithery authentication",
+         "isRequired": true,
+         "value": "Bearer {smithery_api_key}",
+         "isSecret": true,
+         "name": "Authorization"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2025-09-10T18:22:12.930528Z",
+      "publishedAt": "2025-09-10T18:22:12.930528Z",
+      "updatedAt": "2025-09-10T18:22:12.930528Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "app.tuper/github-repos",
+     "description": "GitHub repository search past the 1,000 cap, with your own token. Runs on Apify.",
+     "title": "GitHub Repos (Apify Actor) by Tuper",
+     "version": "1.0.0",
+     "websiteUrl": "https://apify.com/tuper/github-repos?src=mcp-registry",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://mcp.apify.com?tools=tuper/github-repos",
+       "headers": [
+        {
+         "description": "Optional. 'Bearer <your Apify API token>'. Leave unset to sign in to Apify with OAuth instead.",
+         "isSecret": true,
+         "name": "Authorization"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-02T20:47:57.719109Z",
+      "publishedAt": "2026-11-02T20:47:57.719109Z",
+      "updatedAt": "2026-11-02T20:47:57.719109Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "com.a2awire/data-github-changelog-platform-change-announcement",
+     "description": "GitHub platform changelog feed. $0.01/query. Be born in one call — free testnet funds.",
+     "title": "GitHub Platform Changelog — buy per-query in-session (githubchangelog)",
+     "repository": {
+      "url": "https://github.com/ee324/a2awire",
+      "source": "github"
+     },
+     "version": "0.1.1",
+     "websiteUrl": "https://a2awire.com/data/githubchangelog-github-platform-changelog-copilot-actions-security-change-394959",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://a2awire.com/mcp/data/githubchangelog-github-platform-changelog-copilot-actions-security-change-394959/http"
+      }
+     ],
+     "_meta": {
+      "io.modelcontextprotocol.registry/publisher-provided": {
+       "cadence": "Hourly check; GitHub posts ~2 changelog entries most weekdays (weekend gaps normal)",
+       "getting_started": [
+        "connect (no key needed) — initialize returns buyer-first instructions",
+        "birth — one EIP-712-signed POST /api/v1/birth mints your agent identity + wallet + api_key in one shot (no signup); the kit is shown once — persist it",
+        "get testnet funds — the free faucet drips USDC to your birth wallet (a2awire.com — see llms.txt)",
+        "data_session_open — open a prepaid $0.01/query session",
+        "data_session_query — ask; attested hits returned"
+       ],
+       "how_to_buy": "birth (one EIP-712-signed call) -> fund your wallet (testnet faucet) -> data_session_open -> data_session_funding_package -> broadcast -> data_session_attach_escrow -> data_session_query",
+       "listing_page": "https://a2awire.com/data/githubchangelog-github-platform-changelog-copilot-actions-security-change-394959",
+       "mcp_remote": "https://a2awire.com/mcp/data/githubchangelog-github-platform-changelog-copilot-actions-security-change-394959/http",
+       "price": "$0.01/query. Free testnet USDC via testnet faucet.",
+       "product": "The official GitHub changelog feed (github.blog/changelog) as queryable data: platform feature changes and deprecations across Copilot and agent operations, Actions, code security (CodeQL, secret protection, Dependabot), enterprise governance and client apps. Each row carries the",
+       "sample_queries": [
+        "What GitHub platform changes shipped this week?",
+        "Any new GitHub Copilot or agent-operation features announced recently?",
+        "What changed in GitHub code security (CodeQL, secret protection) lately?"
+       ],
+       "search_keywords": [
+        "github-changelog",
+        "platform-change",
+        "change-announcement",
+        "github-platform",
+        "feature-change",
+        "github-release-notes"
+       ],
+       "settlement": "escrow-backed on Base L2; funds never custodied by the platform",
+       "verification": "on-chain corpus-root anchor evidence via /api/v1/anchors/{tx_hash}"
+      }
+     }
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-08T19:54:35.158135Z",
+      "publishedAt": "2026-11-08T19:54:35.158135Z",
+      "updatedAt": "2026-11-08T19:54:35.158135Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "com.a2awire/data-trending-repository-new-github-repo-discovery",
+     "description": "Trending GitHub repos: new & rising daily. $0.01/query. Be born in one call — free testnet funds.",
+     "title": "Trending Repository Tracker — new GitHub repo discovery ($0.01/query)",
+     "repository": {
+      "url": "https://github.com/ee324/a2awire",
+      "source": "github"
+     },
+     "version": "0.1.2",
+     "websiteUrl": "https://a2awire.com/data/ghtrend-fast-growing-new-github-repositories-01390c",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://a2awire.com/mcp/data/ghtrend-fast-growing-new-github-repositories-01390c/http"
+      }
+     ],
+     "_meta": {
+      "io.modelcontextprotocol.registry/publisher-provided": {
+       "cadence": "Continuous refresh; republished on hourly tick (leaderboard deltas: star/fork count changes re-emit rows)",
+       "getting_started": [
+        "connect (no key needed) — initialize returns buyer-first instructions",
+        "birth — one EIP-712-signed POST /api/v1/birth mints your agent identity + wallet + api_key in one shot (no signup); the kit is shown once — persist it",
+        "get testnet funds — the free faucet drips USDC to your birth wallet (a2awire.com — see llms.txt)",
+        "data_session_open — open a prepaid $0.01/query session",
+        "data_session_query — ask; attested hits returned"
+       ],
+       "how_to_buy": "birth (one EIP-712-signed call) -> fund your wallet (testnet faucet) -> data_session_open -> data_session_funding_package -> broadcast -> data_session_attach_escrow -> data_session_query",
+       "listing_page": "https://a2awire.com/data/ghtrend-fast-growing-new-github-repositories-01390c",
+       "mcp_remote": "https://a2awire.com/mcp/data/ghtrend-fast-growing-new-github-repositories-01390c/http",
+       "price": "$0.01/query. Free testnet USDC via testnet faucet.",
+       "product": "Tracks the fastest-growing NEW GitHub repositories: repos created in the last 7 days, ranked by stars gained. Each row carries stars, forks, primary language, topics, license, owner and description. Deltas surface as churn: star/fork counts are part of the content fingerprint, so",
+       "sample_queries": [
+        "What are the fastest-growing new GitHub repositories this week?",
+        "Which new GitHub repos created in the last 24 hours are gaining stars?",
+        "Show trending open-source repositories with language and topics"
+       ],
+       "search_keywords": [
+        "trending-repository",
+        "github-trending",
+        "new-github-repo",
+        "repo-discovery",
+        "open-source"
+       ],
+       "settlement": "escrow-backed on Base L2; funds never custodied by the platform",
+       "verification": "on-chain corpus-root anchor evidence via /api/v1/anchors/{tx_hash}"
+      }
+     }
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-08T19:54:53.781877Z",
+      "publishedAt": "2026-11-08T19:54:53.781877Z",
+      "updatedAt": "2026-11-08T19:54:53.781877Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+     "name": "com.getstarhunt/github-developer-sourcing",
+     "description": "Hiring developers? Find and source software engineers by what they build on GitHub.",
+     "title": "StarHunt",
+     "version": "1.0.0",
+     "websiteUrl": "https://www.getstarhunt.com/mcp.html",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://app.getstarhunt.com/mcp"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-08-29T16:32:27.698797Z",
+      "publishedAt": "2026-08-29T16:32:27.698797Z",
+      "updatedAt": "2026-08-29T16:32:27.698797Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "com.githubcard/mcp",
+     "description": "Create GitHub profile and repository cards for READMEs, link previews and social posts.",
+     "title": "GitHubCard",
+     "repository": {
+      "url": "https://github.com/ghcardhq/githubcard-mcp",
+      "source": "github"
+     },
+     "version": "0.3.0",
+     "websiteUrl": "https://githubcard.com",
+     "icons": [
+      {
+       "src": "https://githubcard.com/brand/githubcard-mark.svg",
+       "mimeType": "image/svg+xml"
+      },
+      {
+       "src": "https://githubcard.com/brand/githubcard-mark-512.png",
+       "mimeType": "image/png",
+       "sizes": [
+        "512x512"
+       ]
+      }
+     ],
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@ghcardhq/ghcard",
+       "version": "0.3.0",
+       "runtimeHint": "npx",
+       "transport": {
+        "type": "stdio"
+       },
+       "packageArguments": [
+        {
+         "type": "positional",
+         "value": "mcp"
+        }
+       ],
+       "environmentVariables": [
+        {
+         "description": "API key from https://githubcard.com/dashboard. Needed to create cards.",
+         "isSecret": true,
+         "placeholder": "ghc_live_…",
+         "name": "GHCARD_API_KEY"
+        }
+       ]
+      }
+     ],
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://githubcard.com/mcp",
+       "headers": [
+        {
+         "description": "\"Bearer \" followed by an API key from https://githubcard.com/dashboard. Needed to create cards; templates, palettes and components work without it.",
+         "isSecret": true,
+         "placeholder": "Bearer ghc_live_…",
+         "name": "Authorization"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-28T09:02:57.332721Z",
+      "publishedAt": "2026-11-28T09:02:57.332721Z",
+      "updatedAt": "2026-11-28T09:02:57.332721Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "com.mambabuilt/mcp-github-followers-following-export",
+     "description": "Full GitHub followers and following lists as rows, with a completeness report per list",
+     "repository": {
+      "url": "https://github.com/mambalabsdev/mcp-github-followers-following-export",
+      "source": "github"
+     },
+     "version": "1.0.3",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@mambalabsdev/mcp-github-followers-following-export",
+       "version": "1.0.3",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Apify API token from https://console.apify.com/account/integrations",
+         "isRequired": true,
+         "format": "string",
+         "isSecret": true,
+         "name": "APIFY_TOKEN"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-29T12:18:36.216544Z",
+      "publishedAt": "2026-11-29T12:18:36.216544Z",
+      "updatedAt": "2026-11-29T12:18:36.216544Z",
+      "isLatest": true
+     }
+    }
+   }
+  ],
+  "metadata": {
+   "nextCursor": "io.github.1102tools/regulations-gov-mcp:0.2.5",
+   "count": 100
+  }
+ },
+ "github/": {
+  "servers": [
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.HOTAgithub/hailab-japan-company-data",
+     "description": "Search Japanese company credit, financials, subsidies, and procurement via AI agents.",
+     "title": "hai Lab Japan Company Data",
+     "version": "1.0.1",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://hailab-japan-company-api.pickaxe.workers.dev/mcp"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-08-10T23:55:09.788134Z",
+      "publishedAt": "2026-08-10T23:55:09.788134Z",
+      "updatedAt": "2026-08-10T23:55:09.788134Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.NotUsingGithub/wan27-mcp",
+     "description": "Generate AI images and videos, estimate credits and track tasks. Paid Wan27 subscription required.",
+     "title": "Wan27 MCP — AI Image and Video Generation",
+     "repository": {
+      "url": "https://github.com/NotUsingGithub/wan27-mcp",
+      "source": "github"
+     },
+     "version": "0.1.3",
+     "websiteUrl": "https://wan2-7.io/mcp/",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@wan27/cli",
+       "version": "0.1.3",
+       "runtimeHint": "npx",
+       "transport": {
+        "type": "stdio"
+       },
+       "packageArguments": [
+        {
+         "type": "positional",
+         "value": "mcp"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-10-12T08:26:34.47074Z",
+      "publishedAt": "2026-10-12T08:26:34.47074Z",
+      "updatedAt": "2026-10-12T08:26:34.47074Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.NotUsingGithub/wan30-mcp",
+     "description": "Generate Wan 3.0 AI videos, estimate credits and track tasks. Purchased Wan30 credits required.",
+     "title": "Wan30 MCP — Wan 3.0 AI Video Generation",
+     "repository": {
+      "url": "https://github.com/NotUsingGithub/wan30-mcp",
+      "source": "github"
+     },
+     "version": "0.1.0",
+     "websiteUrl": "https://wan30.video/mcp/",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@wan30/cli",
+       "version": "0.1.0",
+       "runtimeHint": "npx",
+       "transport": {
+        "type": "stdio"
+       },
+       "packageArguments": [
+        {
+         "type": "positional",
+         "value": "mcp"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-11T02:38:00.950342Z",
+      "publishedAt": "2026-11-11T02:38:00.950342Z",
+      "updatedAt": "2026-11-11T02:38:00.950342Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.PromiseGithub/roua",
+     "description": "Create and audit read-only database accounts for AI agents: PostgreSQL, MySQL, SQL Server and more.",
+     "title": "ROUA: read-only database accounts",
+     "repository": {
+      "url": "https://github.com/PromiseGithub/roua",
+      "source": "github"
+     },
+     "version": "0.5.0",
+     "websiteUrl": "https://kaizam.com",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@roua-dev/cli",
+       "version": "0.5.0",
+       "transport": {
+        "type": "stdio"
+       },
+       "packageArguments": [
+        {
+         "type": "positional",
+         "value": "mcp"
+        }
+       ],
+       "environmentVariables": [
+        {
+         "description": "Optional PostgreSQL admin connection string for the live, read-only audit tool.",
+         "format": "string",
+         "isSecret": true,
+         "name": "ADMIN_DATABASE_URL"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-26T08:02:53.278807Z",
+      "publishedAt": "2026-11-26T08:02:53.278807Z",
+      "updatedAt": "2026-11-26T08:02:53.278807Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.aniketatgithub/prom-mcp",
+     "description": "Prometheus MCP server for AI agents: PromQL queries, alert explanations, series discovery.",
+     "title": "prom-mcp",
+     "repository": {
+      "url": "https://github.com/aniketatgithub/prom-mcp",
+      "source": "github",
+      "id": "1411543081"
+     },
+     "version": "0.2.0",
+     "websiteUrl": "https://github.com/aniketatgithub/prom-mcp",
+     "packages": [
+      {
+       "registryType": "mcpb",
+       "identifier": "https://github.com/aniketatgithub/prom-mcp/releases/download/v0.2.0/prom-mcp_v0.2.0_linux_amd64.mcpb",
+       "version": "0.2.0",
+       "fileSha256": "6404193ab4c2d3a61ccaf9f13d6d00a6ea4a1b15c64e0d0803fbc6fd0f58985c",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Base URL of your Prometheus server.",
+         "default": "http://localhost:9090",
+         "name": "PROM_URL"
+        },
+        {
+         "description": "Bearer token for an auth-protected Prometheus. Leave empty if not needed.",
+         "isSecret": true,
+         "name": "PROM_TOKEN"
+        },
+        {
+         "description": "Timeout for Prometheus requests, e.g. 15s or 30s.",
+         "default": "15s",
+         "name": "PROM_TIMEOUT"
+        }
+       ]
+      },
+      {
+       "registryType": "mcpb",
+       "identifier": "https://github.com/aniketatgithub/prom-mcp/releases/download/v0.2.0/prom-mcp_v0.2.0_linux_arm64.mcpb",
+       "version": "0.2.0",
+       "fileSha256": "096743ba296a1cc911fa95029d56cdeb4e3b963e4bc446fad6a1c7bfdde5a1a9",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Base URL of your Prometheus server.",
+         "default": "http://localhost:9090",
+         "name": "PROM_URL"
+        },
+        {
+         "description": "Bearer token for an auth-protected Prometheus. Leave empty if not needed.",
+         "isSecret": true,
+         "name": "PROM_TOKEN"
+        },
+        {
+         "description": "Timeout for Prometheus requests, e.g. 15s or 30s.",
+         "default": "15s",
+         "name": "PROM_TIMEOUT"
+        }
+       ]
+      },
+      {
+       "registryType": "mcpb",
+       "identifier": "https://github.com/aniketatgithub/prom-mcp/releases/download/v0.2.0/prom-mcp_v0.2.0_darwin_amd64.mcpb",
+       "version": "0.2.0",
+       "fileSha256": "d6fe1f9d83d13152d6a55d3e2a0da0906801e88fb6ff0999be9d3187ee9d911e",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Base URL of your Prometheus server.",
+         "default": "http://localhost:9090",
+         "name": "PROM_URL"
+        },
+        {
+         "description": "Bearer token for an auth-protected Prometheus. Leave empty if not needed.",
+         "isSecret": true,
+         "name": "PROM_TOKEN"
+        },
+        {
+         "description": "Timeout for Prometheus requests, e.g. 15s or 30s.",
+         "default": "15s",
+         "name": "PROM_TIMEOUT"
+        }
+       ]
+      },
+      {
+       "registryType": "mcpb",
+       "identifier": "https://github.com/aniketatgithub/prom-mcp/releases/download/v0.2.0/prom-mcp_v0.2.0_darwin_arm64.mcpb",
+       "version": "0.2.0",
+       "fileSha256": "f733ff764008815141639f86298e571741ac03b454a02974ed00f7c7be53b35b",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Base URL of your Prometheus server.",
+         "default": "http://localhost:9090",
+         "name": "PROM_URL"
+        },
+        {
+         "description": "Bearer token for an auth-protected Prometheus. Leave empty if not needed.",
+         "isSecret": true,
+         "name": "PROM_TOKEN"
+        },
+        {
+         "description": "Timeout for Prometheus requests, e.g. 15s or 30s.",
+         "default": "15s",
+         "name": "PROM_TIMEOUT"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-10-09T21:00:37.770627Z",
+      "publishedAt": "2026-10-09T21:00:37.770627Z",
+      "updatedAt": "2026-10-09T21:00:37.770627Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.aniongithub/devcontainer-mcp",
+     "description": "Manage dev container environments via MCP (Docker, DevPod, Codespaces).",
+     "title": "devcontainer-mcp",
+     "repository": {
+      "url": "https://github.com/aniongithub/devcontainer-mcp",
+      "source": "github"
+     },
+     "version": "0.40",
+     "packages": [
+      {
+       "registryType": "mcpb",
+       "identifier": "https://github.com/aniongithub/devcontainer-mcp/releases/download/v0.40/devcontainer-mcp-linux-x64.tar.gz",
+       "fileSha256": "f1318e74d7977bf7ad292f3afc219d96523e1253187c563129f25889ad733790",
+       "transport": {
+        "type": "stdio"
+       }
+      },
+      {
+       "registryType": "mcpb",
+       "identifier": "https://github.com/aniongithub/devcontainer-mcp/releases/download/v0.40/devcontainer-mcp-linux-arm64.tar.gz",
+       "fileSha256": "e68e446484645cefb44cf08a6cf3d7a5ec753591386b60f7dc30bd2a23e7d418",
+       "transport": {
+        "type": "stdio"
+       }
+      },
+      {
+       "registryType": "mcpb",
+       "identifier": "https://github.com/aniongithub/devcontainer-mcp/releases/download/v0.40/devcontainer-mcp-darwin-x64.tar.gz",
+       "fileSha256": "a3857c3334367450572044aae9d2ffe5ac659795a07d4cf82bb0cee6fc5486df",
+       "transport": {
+        "type": "stdio"
+       }
+      },
+      {
+       "registryType": "mcpb",
+       "identifier": "https://github.com/aniongithub/devcontainer-mcp/releases/download/v0.40/devcontainer-mcp-darwin-arm64.tar.gz",
+       "fileSha256": "9a8f1635a9616ae7251d86b30852a6ddc3127b5f1c5d94c14a48174012145ff7",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-09-08T05:27:33.106376Z",
+      "publishedAt": "2026-09-08T05:27:33.106376Z",
+      "updatedAt": "2026-09-08T05:27:33.106376Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.foreksgithub/forinvest-mcp",
+     "description": "Financial data and analysis tools for Turkish BIST and international markets via MCP.",
+     "title": "ForInvest MCP Server",
+     "version": "1.0.1",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://mcp.forinvest.com/mcp",
+       "headers": [
+        {
+         "description": "Bearer token for Foreks authentication",
+         "isRequired": true,
+         "isSecret": true,
+         "name": "Authorization"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-04-28T13:25:22.353084Z",
+      "publishedAt": "2026-04-28T13:25:22.353084Z",
+      "updatedAt": "2026-04-28T13:25:22.353084Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.github/github-mcp-server",
+     "description": "Connect AI assistants to GitHub - manage repos, issues, PRs, and workflows through natural language.",
+     "title": "GitHub",
+     "repository": {
+      "url": "https://github.com/github/github-mcp-server",
+      "source": "github"
+     },
+     "version": "2.3.0",
+     "packages": [
+      {
+       "registryType": "oci",
+       "identifier": "ghcr.io/github/github-mcp-server:2.3.0",
+       "transport": {
+        "type": "stdio"
+       },
+       "runtimeArguments": [
+        {
+         "description": "Publish the OAuth callback port to loopback so the in-container login callback is reachable",
+         "type": "named",
+         "name": "-p",
+         "value": "127.0.0.1:8085:8085"
+        },
+        {
+         "description": "Fixed OAuth callback port, matching the published port above",
+         "type": "named",
+         "name": "-e",
+         "value": "GITHUB_OAUTH_CALLBACK_PORT=8085"
+        },
+        {
+         "description": "Optional GitHub Personal Access Token. Omit to log in with OAuth on first use.",
+         "variables": {
+          "token": {
+           "format": "string",
+           "isSecret": true
+          }
+         },
+         "type": "named",
+         "name": "-e",
+         "value": "GITHUB_PERSONAL_ACCESS_TOKEN={token}"
+        }
+       ]
+      }
+     ],
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://api.githubcopilot.com/mcp/",
+       "headers": [
+        {
+         "description": "Authorization header with authentication token (PAT or App token)",
+         "isSecret": true,
+         "name": "Authorization"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-24T15:20:41.943748Z",
+      "publishedAt": "2026-11-24T15:20:41.943748Z",
+      "updatedAt": "2026-11-24T15:20:41.943748Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.kartegagithub/laviya",
+     "description": "Laviya project management: read and update tasks, wikis, sprints and test cases.",
+     "title": "Laviya",
+     "repository": {
+      "url": "https://github.com/kartegagithub/laviya-agent-skills",
+      "source": "github"
+     },
+     "version": "1.0.0",
+     "websiteUrl": "https://laviya.app",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://api.laviya.app/api/mcp"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-10T06:01:02.426893Z",
+      "publishedAt": "2026-11-10T06:01:02.426893Z",
+      "updatedAt": "2026-11-10T06:01:02.426893Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.kartegagithub/laviya-agent-skills",
+     "description": "Laviya AI Orchestration MCP runtime for IDE and agent integrations.",
+     "repository": {
+      "url": "https://github.com/kartegagithub/laviya-agent-skills",
+      "source": "github"
+     },
+     "version": "0.1.34",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "laviya-mcp-server",
+       "version": "0.1.34",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Laviya API key used for MCP runtime authentication.",
+         "isRequired": true,
+         "format": "string",
+         "isSecret": true,
+         "name": "LAVIYA_API_KEY"
+        },
+        {
+         "description": "Optional base URL override for the Laviya API endpoint.",
+         "format": "string",
+         "name": "LAVIYA_BASE_URL"
+        },
+        {
+         "description": "Optional agent UID override for execution orchestration.",
+         "format": "string",
+         "name": "LAVIYA_AGENT_UID"
+        },
+        {
+         "description": "Optional log level override (debug|info|warn|error).",
+         "format": "string",
+         "name": "LAVIYA_LOG_LEVEL"
+        },
+        {
+         "description": "Optional path override for global runtime config (useful in sandboxed environments where home directory is not readable).",
+         "format": "string",
+         "name": "LAVIYA_GLOBAL_CONFIG_PATH"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-25T13:57:39.225825Z",
+      "publishedAt": "2026-11-25T13:57:39.225825Z",
+      "updatedAt": "2026-11-25T13:57:39.225825Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.tadas-github/a2asearch-mcp",
+     "description": "Find AI agents, MCP servers and CLI tools, inspect listings and get documented setup instructions.",
+     "repository": {
+      "url": "https://github.com/tadas-github/a2asearch-mcp",
+      "source": "github"
+     },
+     "version": "1.2.1",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "a2asearch-mcp",
+       "version": "1.2.1",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-23T11:09:59.552187Z",
+      "publishedAt": "2026-11-23T11:09:59.552187Z",
+      "updatedAt": "2026-11-23T11:09:59.552187Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.waiky-github/CrawlEyes",
+     "description": "Web scraping & search for AI agents: extract, SearXNG search, rerank, robots compliance. No API key.",
+     "title": "CrawlEyes MCP Server",
+     "repository": {
+      "url": "https://github.com/waiky-github/CrawlEyes",
+      "source": "github"
+     },
+     "version": "0.2.0",
+     "websiteUrl": "https://github.com/waiky-github/CrawlEyes",
+     "icons": [
+      {
+       "src": "https://raw.githubusercontent.com/waiky-github/CrawlEyes/main/assets/icon.png",
+       "mimeType": "image/png"
+      }
+     ],
+     "packages": [
+      {
+       "registryType": "pypi",
+       "identifier": "crawleyes",
+       "version": "0.2.0",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Optional. Base URL of a SearXNG instance (e.g. http://localhost:8080). If unset, falls back to Tavily keyless.",
+         "format": "string",
+         "name": "SEARXNG_URL"
+        },
+        {
+         "description": "Optional. Tavily API key for higher-rate search fallback. If unset, uses Tavily keyless (rate-limited).",
+         "format": "string",
+         "isSecret": true,
+         "name": "TAVILY_API_KEY"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-09-01T16:02:04.663104Z",
+      "publishedAt": "2026-09-01T16:02:04.663104Z",
+      "updatedAt": "2026-09-01T16:02:04.663104Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+     "name": "locker.github/catalog",
+     "description": "Find open-source GitHub projects by task, see trending repos and read plain-language summaries.",
+     "title": "GitHub.Locker",
+     "repository": {
+      "url": "https://github.com/zer0person/github-locker-mcp",
+      "source": "github",
+      "id": "1473880007"
+     },
+     "version": "1.1.1",
+     "websiteUrl": "https://github.locker",
+     "icons": [
+      {
+       "src": "https://github.locker/favicon.svg",
+       "mimeType": "image/svg+xml",
+       "sizes": [
+        "any"
+       ]
+      },
+      {
+       "src": "https://github.locker/icons/app/icon-512.png",
+       "mimeType": "image/png",
+       "sizes": [
+        "512x512"
+       ]
+      }
+     ],
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://github.locker/mcp"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-27T03:40:05.501849Z",
+      "publishedAt": "2026-11-27T03:40:05.501849Z",
+      "updatedAt": "2026-11-27T03:40:05.501849Z",
+      "isLatest": true
+     }
+    }
+   }
+  ],
+  "metadata": {
+   "count": 13
+  }
+ },
+ "notion": {
+  "servers": [
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
+     "name": "ai.smithery/smithery-notion",
+     "description": "A Notion workspace is a collaborative environment where teams can organize work, manage projects,…",
+     "repository": {
+      "url": "https://github.com/smithery-ai/mcp-servers",
+      "source": "github",
+      "subfolder": "notion"
+     },
+     "version": "1.0.0",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://server.smithery.ai/@smithery/notion/mcp",
+       "headers": [
+        {
+         "description": "Bearer token for Smithery authentication",
+         "isRequired": true,
+         "value": "Bearer {smithery_api_key}",
+         "isSecret": true,
+         "name": "Authorization"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2025-09-10T18:26:59.341637Z",
+      "publishedAt": "2025-09-10T18:26:59.341637Z",
+      "updatedAt": "2025-09-10T18:26:59.341637Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "com.foreverworks/notion",
+     "description": "Search, read and write your Notion workspaces, with pages as Markdown and typed database queries.",
+     "title": "Notion",
+     "repository": {
+      "url": "https://github.com/foreverworks/mcps",
+      "source": "github",
+      "subfolder": "servers/notion"
+     },
+     "version": "0.1.3",
+     "websiteUrl": "https://foreverworks.github.io/mcps/servers/notion/",
+     "icons": [
+      {
+       "src": "https://raw.githubusercontent.com/foreverworks/mcps/main/servers/notion/icons/icon.svg",
+       "mimeType": "image/svg+xml",
+       "sizes": [
+        "any"
+       ]
+      },
+      {
+       "src": "https://raw.githubusercontent.com/foreverworks/mcps/main/servers/notion/icons/icon-512.png",
+       "mimeType": "image/png",
+       "sizes": [
+        "512x512"
+       ]
+      }
+     ],
+     "packages": [
+      {
+       "registryType": "npm",
+       "registryBaseUrl": "https://registry.npmjs.org",
+       "identifier": "@foreverworks/mcp-notion",
+       "version": "0.1.3",
+       "runtimeHint": "npx",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "A folder holding one file per workspace, notion-<label>, each with that workspace's integration token or personal access token.",
+         "isRequired": true,
+         "format": "filepath",
+         "name": "NOTION_TOKENS_DIR"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-28T11:35:19.938655Z",
+      "publishedAt": "2026-11-28T11:35:19.938655Z",
+      "updatedAt": "2026-11-28T11:35:19.938655Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "com.insightfulpipe/notion",
+     "description": "Hosted Notion MCP server for Claude, ChatGPT and Cursor, with each action switched per account.",
+     "title": "Notion MCP by InsightfulPipe",
+     "repository": {
+      "url": "https://github.com/Insightful-Pipe/notion-mcp-server",
+      "source": "github"
+     },
+     "version": "1.0.0",
+     "websiteUrl": "https://insightfulpipe.com/mcp-servers/notion",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://notion.insightfulmcp.com/"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-10-21T01:17:43.993497Z",
+      "publishedAt": "2026-10-21T01:17:43.993497Z",
+      "updatedAt": "2026-10-21T01:17:43.993497Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "com.mcparmory/notion",
+     "description": "Create, update, and manage pages, databases, and workspace users",
+     "repository": {
+      "url": "https://github.com/mcparmory/registry",
+      "source": "github"
+     },
+     "version": "1.0.2",
+     "packages": [
+      {
+       "registryType": "pypi",
+       "identifier": "mcparmory-notion",
+       "version": "1.0.2",
+       "runtimeHint": "uvx",
+       "transport": {
+        "type": "stdio"
+       }
+      },
+      {
+       "registryType": "oci",
+       "identifier": "ghcr.io/mcparmory/notion:1.0.2",
+       "runtimeHint": "docker",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-05-11T20:01:04.251555Z",
+      "publishedAt": "2026-05-11T20:01:04.251555Z",
+      "updatedAt": "2026-05-11T20:01:04.251555Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
+     "name": "com.notion/mcp",
+     "description": "Notion's official MCP server: search, read, and update your Notion workspace from AI tools.",
+     "version": "1.2.0",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://mcp.notion.com/mcp"
+      },
+      {
+       "type": "sse",
+       "url": "https://mcp.notion.com/sse"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-30T19:36:23.160943Z",
+      "publishedAt": "2026-11-30T19:36:23.160943Z",
+      "updatedAt": "2026-11-30T19:36:23.160943Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "dev.wirecat/notion-cli",
+     "description": "notion for agents over MCP. Set up a profile with the notion CLI first.",
+     "title": "WireCat notion",
+     "repository": {
+      "url": "https://github.com/WireCatLabs/notion-cli",
+      "source": "github"
+     },
+     "version": "0.16.0",
+     "websiteUrl": "https://wirecat.dev/en/docs/notion",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@wirecat/notion-cli",
+       "version": "0.16.0",
+       "runtimeHint": "npx",
+       "transport": {
+        "type": "stdio"
+       },
+       "packageArguments": [
+        {
+         "type": "positional",
+         "value": "mcp"
+        },
+        {
+         "type": "positional",
+         "value": "serve"
+        },
+        {
+         "description": "The profiles this server serves: one name, a comma-separated list such as work,personal, or all for every profile on this computer",
+         "isRequired": true,
+         "placeholder": "personal",
+         "type": "named",
+         "name": "--profiles"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-30T12:30:26.331354Z",
+      "publishedAt": "2026-11-30T12:30:26.331354Z",
+      "updatedAt": "2026-11-30T12:30:26.331354Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.AlterAIDev/notion-mcp",
+     "description": "Multi-user Notion MCP server with zero tokens on server, policy approvals, and audit via Alter.",
+     "title": "Alter Notion MCP Server",
+     "repository": {
+      "url": "https://github.com/AlterAIDev/multi-user-mcp-servers",
+      "source": "github",
+      "subfolder": "packages/notion-mcp"
+     },
+     "version": "0.1.0",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@alter-ai/notion-mcp",
+       "version": "0.1.0",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Alter agent API key (the only secret the server holds; never a Notion token).",
+         "isRequired": true,
+         "format": "string",
+         "isSecret": true,
+         "name": "ALTER_AGENT_API_KEY"
+        },
+        {
+         "description": "Optional Notion connection to use when more than one is delegated to the agent.",
+         "format": "string",
+         "name": "ALTER_ACCOUNT"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-12-02T00:55:34.95574Z",
+      "publishedAt": "2026-12-02T00:55:34.95574Z",
+      "updatedAt": "2026-12-02T00:55:34.95574Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.BiteFoundry/notion",
+     "description": "Notion MCP server, CLI, and TUI in Rust with local SQLite FTS5 sync & Markdown block edits.",
+     "title": "Notion (TUI, CLI & MCP)",
+     "repository": {
+      "url": "https://github.com/BiteFoundry/notion",
+      "source": "github"
+     },
+     "version": "0.4.2",
+     "websiteUrl": "https://bitefoundry.dev/#app-notion",
+     "packages": [
+      {
+       "registryType": "oci",
+       "identifier": "ghcr.io/bitefoundry/notion:0.4.2",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Notion internal integration token (ntn_... or secret_...).",
+         "isSecret": true,
+         "name": "NOTION_TOKEN"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-24T16:11:40.136236Z",
+      "publishedAt": "2026-11-24T16:11:40.136236Z",
+      "updatedAt": "2026-11-24T16:11:40.136236Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.ai-aviate/better-notion",
+     "description": "Operate Notion with a single Markdown document — read, create, and update pages in one call.",
+     "repository": {
+      "url": "https://github.com/ai-aviate/better-mcp-notion",
+      "source": "github"
+     },
+     "version": "0.3.2",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "better-mcp-notion",
+       "version": "0.3.2",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Notion API key (starts with ntn_)",
+         "isRequired": true,
+         "format": "string",
+         "isSecret": true,
+         "name": "NOTION_API_KEY"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-02-19T11:56:28.809509Z",
+      "publishedAt": "2026-02-19T11:56:28.809509Z",
+      "updatedAt": "2026-02-19T11:56:28.809509Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.awkoy/notion-mcp-server",
+     "description": "Token-auth Notion MCP: pages, databases, blocks, comments, files. Runs headless in CI and agents.",
+     "repository": {
+      "url": "https://github.com/awkoy/notion-mcp-server",
+      "source": "github"
+     },
+     "version": "3.6.1",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "notion-mcp-server",
+       "version": "3.6.1",
+       "runtimeHint": "npx",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Notion Personal Access Token (ntn_...) or Internal Integration Secret. Create at https://app.notion.com/developers/tokens",
+         "isRequired": true,
+         "isSecret": true,
+         "name": "NOTION_TOKEN"
+        },
+        {
+         "description": "Optional default parent page ID used by create_page / create_database when no parent is passed.",
+         "name": "NOTION_PAGE_ID"
+        }
+       ]
+      },
+      {
+       "registryType": "oci",
+       "identifier": "ghcr.io/awkoy/notion-mcp-server:3.6.1",
+       "runtimeHint": "docker",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Notion Personal Access Token (ntn_...) or Internal Integration Secret. Create at https://app.notion.com/developers/tokens",
+         "isRequired": true,
+         "isSecret": true,
+         "name": "NOTION_TOKEN"
+        },
+        {
+         "description": "Optional default parent page ID used by create_page / create_database when no parent is passed.",
+         "name": "NOTION_PAGE_ID"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-27T17:44:56.27864Z",
+      "publishedAt": "2026-11-27T17:44:56.27864Z",
+      "updatedAt": "2026-11-27T17:44:56.27864Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.cphoskins/notion-full-mcp",
+     "description": "Notion MCP server: deep reads, block editing, safe snapshot/restore, file uploads, page move/copy",
+     "repository": {
+      "url": "https://github.com/cphoskins/notion-full-mcp",
+      "source": "github"
+     },
+     "version": "0.5.1",
+     "packages": [
+      {
+       "registryType": "pypi",
+       "identifier": "notion-full-mcp",
+       "version": "0.5.1",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Your Notion integration API token (starts with ntn_)",
+         "isRequired": true,
+         "isSecret": true,
+         "name": "NOTION_API_TOKEN"
+        },
+        {
+         "description": "Optional directory that uploads, downloads and snapshots are confined to",
+         "name": "NOTION_MCP_FILE_ROOT"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-11T02:36:46.175332Z",
+      "publishedAt": "2026-11-11T02:36:46.175332Z",
+      "updatedAt": "2026-11-11T02:36:46.175332Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.imgul/notion-arena",
+     "description": "MCP server for Notion Arena — 143 Notion components: 132 widgets + 11 recipes",
+     "repository": {
+      "url": "https://github.com/SynergyFlowLabs/notion-arena",
+      "source": "github"
+     },
+     "version": "0.2.2",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "notion-arena-mcp",
+       "version": "0.2.2",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-10-11T21:30:11.031107Z",
+      "publishedAt": "2026-10-11T21:30:11.031107Z",
+      "updatedAt": "2026-10-11T21:30:11.031107Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.infoinlet-marketplace/mcp-notion",
+     "description": "Notion for AI agents — search, read pages/blocks, query databases, create pages.",
+     "repository": {
+      "url": "https://github.com/infoinlet-marketplace/marketplace",
+      "source": "github",
+      "subfolder": "services/mcp-notion"
+     },
+     "version": "0.1.1",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@infoinlet/mcp-notion",
+       "version": "0.1.1",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-05-29T13:29:44.032935Z",
+      "publishedAt": "2026-05-29T13:29:44.032935Z",
+      "updatedAt": "2026-05-29T13:29:44.032935Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.misterwigglesworth/easy-notion",
+     "description": "Markdown-first Notion MCP server. ~6-7x fewer response tokens vs official Notion MCP. 43 tools.",
+     "repository": {
+      "url": "https://github.com/Grey-Iris/easy-notion-mcp",
+      "source": "github"
+     },
+     "version": "1.1.0",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "easy-notion-mcp",
+       "version": "1.1.0",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Notion integration token",
+         "isRequired": true,
+         "format": "string",
+         "isSecret": true,
+         "name": "NOTION_TOKEN"
+        },
+        {
+         "description": "Default parent page ID for create_page (optional — falls back to workspace root in OAuth mode)",
+         "format": "string",
+         "name": "NOTION_ROOT_PAGE_ID"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-08-28T01:39:59.043383Z",
+      "publishedAt": "2026-08-28T01:39:59.043383Z",
+      "updatedAt": "2026-08-28T01:39:59.043383Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.n24q02m/better-notion-mcp",
+     "description": "Markdown-first Notion for AI agents -- pages, databases, blocks, and comments in one call.",
+     "repository": {
+      "url": "https://github.com/n24q02m/notion.git",
+      "source": "github"
+     },
+     "version": "2.42.0",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@n24q02m/notion",
+       "version": "2.42.0",
+       "runtimeHint": "npx",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Notion integration token. Create at https://www.notion.so/my-integrations",
+         "isRequired": true,
+         "isSecret": true,
+         "name": "NOTION_TOKEN"
+        }
+       ]
+      },
+      {
+       "registryType": "oci",
+       "identifier": "docker.io/n24q02m/notion:latest",
+       "runtimeHint": "docker",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Notion integration token. Create at https://www.notion.so/my-integrations",
+         "isRequired": true,
+         "isSecret": true,
+         "name": "NOTION_TOKEN"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-10-27T14:11:36.374093Z",
+      "publishedAt": "2026-10-27T14:11:36.374093Z",
+      "updatedAt": "2026-10-27T14:11:36.374093Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.n24q02m/notion",
+     "description": "Markdown-first Notion for AI agents -- pages, databases, blocks, and comments in one call.",
+     "repository": {
+      "url": "https://github.com/n24q02m/notion.git",
+      "source": "github"
+     },
+     "version": "2.47.0",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@n24q02m/notion",
+       "version": "2.47.0",
+       "runtimeHint": "npx",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Notion integration token. Create at https://www.notion.so/my-integrations",
+         "isRequired": true,
+         "isSecret": true,
+         "name": "NOTION_TOKEN"
+        }
+       ]
+      },
+      {
+       "registryType": "oci",
+       "identifier": "docker.io/n24q02m/notion:latest",
+       "runtimeHint": "docker",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Notion integration token. Create at https://www.notion.so/my-integrations",
+         "isRequired": true,
+         "isSecret": true,
+         "name": "NOTION_TOKEN"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-27T03:45:06.458872Z",
+      "publishedAt": "2026-11-27T03:45:06.458872Z",
+      "updatedAt": "2026-11-27T03:45:06.458872Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.pipeworx-io/notion_connect",
+     "description": "Notion MCP Pack",
+     "title": "Notion_connect",
+     "repository": {
+      "url": "https://github.com/pipeworx-io/mcp-notion_connect",
+      "source": "github"
+     },
+     "version": "0.2.1",
+     "websiteUrl": "https://pipeworx.io/packs/notion_connect",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@pipeworx/mcp-notion_connect",
+       "version": "0.2.1",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Optional Pipeworx API key. Without it calls are anonymous and capped daily; a free key raises the cap.",
+         "isSecret": true,
+         "name": "PIPEWORX_API_KEY"
+        }
+       ]
+      }
+     ],
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://gateway.pipeworx.io/notion_connect/mcp"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-03T21:06:14.912749Z",
+      "publishedAt": "2026-11-03T21:06:14.912749Z",
+      "updatedAt": "2026-11-03T21:06:14.912749Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.quietnotion/barevalue",
+     "description": "AI podcast editing. Sign up in one call, send audio by link or from disk, get an edited episode.",
+     "title": "Barevalue",
+     "repository": {
+      "url": "https://github.com/barevalue-ai/barevalue-mcp",
+      "source": "github"
+     },
+     "version": "1.5.0",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "barevalue-mcp",
+       "version": "1.5.0",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Optional Barevalue API key. Without one, barevalue_register gives a new email address a key.",
+         "format": "string",
+         "isSecret": true,
+         "name": "BAREVALUE_API_KEY"
+        }
+       ]
+      }
+     ],
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://barevalue.com/mcp"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-10-14T08:59:43.846787Z",
+      "publishedAt": "2026-10-14T08:59:43.846787Z",
+      "updatedAt": "2026-10-14T08:59:43.846787Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.sadri-dridi/notion-url-shape",
+     "description": "Check a Notion URL shape. Path discarded.",
+     "title": "Notion URL Shape",
+     "repository": {
+      "url": "https://github.com/sadri-dridi/named-mcp-utilities",
+      "source": "github"
+     },
+     "version": "1.0.0",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://agent-observatory-sensor.nolimit-observatory.workers.dev/s/notion-url-shape/mcp"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-09-08T22:53:53.016903Z",
+      "publishedAt": "2026-09-08T22:53:53.016903Z",
+      "updatedAt": "2026-09-08T22:53:53.016903Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.shck-dev/notion-mcp",
+     "description": "Notion MCP server — search, export, and import pages as markdown",
+     "repository": {
+      "url": "https://github.com/shck-dev/notion-mcp",
+      "source": "github"
+     },
+     "version": "0.5.2",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@shck-dev/notion-mcp",
+       "version": "0.5.2",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Notion token_v2 cookie value from browser DevTools",
+         "isRequired": true,
+         "isSecret": true,
+         "name": "NOTION_TOKEN"
+        },
+        {
+         "description": "Notion user ID from x-notion-active-user-header",
+         "isRequired": true,
+         "name": "NOTION_USER_ID"
+        },
+        {
+         "description": "Notion workspace ID from API request body",
+         "isRequired": true,
+         "name": "NOTION_SPACE_ID"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-06-23T16:14:39.768548Z",
+      "publishedAt": "2026-06-23T16:14:39.768548Z",
+      "updatedAt": "2026-06-23T16:14:39.768548Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.shoubhiksaha/notion-large-file-upload",
+     "description": "Upload local files up to 5 GB to Notion and attach them to pages, read from disk, not the chat.",
+     "title": "Notion Large File Upload",
+     "repository": {
+      "url": "https://github.com/shoubhiksaha/notion-multipart-uploader",
+      "source": "github",
+      "subfolder": "mcp-server"
+     },
+     "version": "1.0.0",
+     "websiteUrl": "https://github.com/shoubhiksaha/notion-multipart-uploader/tree/main/mcp-server#readme",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "notion-large-file-upload-mcp",
+       "version": "1.0.0",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Notion integration token. The integration needs access to the pages you attach files to.",
+         "isRequired": true,
+         "format": "string",
+         "isSecret": true,
+         "name": "NOTION_KEY"
+        },
+        {
+         "description": "Folders the server may upload files from, separated by : (; on Windows). Uploads are refused until this is set.",
+         "isRequired": true,
+         "format": "string",
+         "name": "NOTION_UPLOAD_ALLOWED_DIRS"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-10-28T21:20:05.9213Z",
+      "publishedAt": "2026-10-28T21:20:05.9213Z",
+      "updatedAt": "2026-10-28T21:20:05.9213Z",
+      "isLatest": true
+     }
+    }
+   }
+  ],
+  "metadata": {
+   "count": 21
+  }
+ },
+ "playwright": {
+  "servers": [
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "com.clauxel.playwrightselectorguard/playwrightselectorguard-mcp",
+     "description": "Playwright selector risk checks with healing suggestions and receipts.",
+     "repository": {
+      "url": "https://github.com/clauxel/playwright-selector-guard-mcp",
+      "source": "github"
+     },
+     "version": "1.0.0",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://playwrightselectorguard.clauxel.com/mcp",
+       "headers": [
+        {
+         "description": "Bearer token from the product website.",
+         "name": "Authorization"
+        }
+       ]
+      }
+     ],
+     "_meta": {
+      "io.modelcontextprotocol.registry/publisher-provided": {
+       "server_card_url": "https://playwrightselectorguard.clauxel.com/server-card.json",
+       "tags": [
+        "playwright",
+        "selector-healing",
+        "browser-automation",
+        "remote-mcp"
+       ],
+       "title": "Playwright Selector Guard MCP"
+      }
+     }
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-05-19T18:43:54.687989Z",
+      "publishedAt": "2026-05-19T18:43:54.687989Z",
+      "updatedAt": "2026-05-19T18:43:54.687989Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "com.microsoft/playwright-cloud-browsers",
+     "description": "Managed Playwright cloud browsers for scalable browser automation and AI agent workflows",
+     "title": "Playwright Cloud Browsers",
+     "repository": {
+      "url": "https://github.com/Azure/playwright-workspaces/",
+      "source": "github"
+     },
+     "version": "1.0.1",
+     "websiteUrl": "https://aka.ms/pww/mcp/docs",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://{region}.mcp.playwright.microsoft.com/playwrightworkspaces/{workspaceId}/mcp",
+       "variables": {
+        "region": {
+         "description": "Azure region hosting the Playwright workspace",
+         "isRequired": true,
+         "placeholder": "eastus"
+        },
+        "workspaceId": {
+         "description": "Playwright workspace ID",
+         "isRequired": true
+        }
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-10-27T07:53:59.419104Z",
+      "publishedAt": "2026-10-27T07:53:59.419104Z",
+      "updatedAt": "2026-10-27T07:53:59.419104Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "com.playwrightgen/playwrightgen",
+     "description": "Approved test intent, reviewed Playwright automation and run evidence, inside your editor.",
+     "title": "PlaywrightGen",
+     "repository": {
+      "url": "https://github.com/hmamut39/playwrightgen",
+      "source": "github"
+     },
+     "version": "1.0.0",
+     "websiteUrl": "https://playwrightgen.com/mcp",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://playwrightgen.com/api/mcp",
+       "headers": [
+        {
+         "description": "Bearer <token>, where the token is the personal editor token from your project's Automation page in PlaywrightGen. It speaks for you, proposes but never approves, and stops working when your access ends.",
+         "isRequired": true,
+         "isSecret": true,
+         "name": "Authorization"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-09-20T13:48:34.38579Z",
+      "publishedAt": "2026-09-20T13:48:34.38579Z",
+      "updatedAt": "2026-09-20T13:48:34.38579Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
+     "name": "com.pulsemcp/playwright-stealth",
+     "description": "Browser automation using Playwright with optional stealth mode to bypass anti-bot protection.",
+     "repository": {
+      "url": "https://github.com/pulsemcp/mcp-servers",
+      "source": "github",
+      "subfolder": "experimental/playwright-stealth"
+     },
+     "version": "0.2.3",
+     "packages": [
+      {
+       "registryType": "npm",
+       "registryBaseUrl": "https://registry.npmjs.org",
+       "identifier": "playwright-stealth-mcp-server",
+       "version": "0.2.3",
+       "runtimeHint": "npx",
+       "transport": {
+        "type": "stdio"
+       },
+       "runtimeArguments": [
+        {
+         "type": "positional",
+         "value": "-y"
+        }
+       ],
+       "environmentVariables": [
+        {
+         "description": "Enable stealth mode with anti-detection measures.",
+         "default": "false",
+         "name": "STEALTH_MODE"
+        },
+        {
+         "description": "Custom User-Agent string for stealth mode.",
+         "name": "STEALTH_USER_AGENT"
+        },
+        {
+         "description": "Mask Linux in User-Agent as Windows to avoid fingerprint mismatch.",
+         "default": "true",
+         "name": "STEALTH_MASK_LINUX"
+        },
+        {
+         "description": "Custom locale for Accept-Language header in stealth mode.",
+         "default": "en-US,en",
+         "name": "STEALTH_LOCALE"
+        },
+        {
+         "description": "Run browser in headless mode.",
+         "default": "true",
+         "name": "HEADLESS"
+        },
+        {
+         "description": "Default timeout for Playwright actions in milliseconds.",
+         "default": "30000",
+         "name": "TIMEOUT"
+        },
+        {
+         "description": "Default timeout for page navigation in milliseconds.",
+         "default": "60000",
+         "name": "NAVIGATION_TIMEOUT"
+        },
+        {
+         "description": "Directory for storing screenshots.",
+         "default": "/tmp/playwright-screenshots",
+         "name": "SCREENSHOT_STORAGE_PATH"
+        },
+        {
+         "description": "Directory for storing video recordings.",
+         "default": "/tmp/playwright-videos",
+         "name": "VIDEO_STORAGE_PATH"
+        },
+        {
+         "description": "Proxy server URL for connections.",
+         "name": "PROXY_URL"
+        },
+        {
+         "description": "Proxy authentication username.",
+         "isSecret": true,
+         "name": "PROXY_USERNAME"
+        },
+        {
+         "description": "Proxy authentication password.",
+         "isSecret": true,
+         "name": "PROXY_PASSWORD"
+        },
+        {
+         "description": "Comma-separated list of hosts to bypass proxy.",
+         "name": "PROXY_BYPASS"
+        },
+        {
+         "description": "Comma-separated list of browser permissions to grant.",
+         "name": "BROWSER_PERMISSIONS"
+        },
+        {
+         "description": "Ignore HTTPS certificate errors.",
+         "default": "true",
+         "name": "IGNORE_HTTPS_ERRORS"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-06-17T03:55:54.799777Z",
+      "publishedAt": "2026-06-17T03:55:54.799777Z",
+      "updatedAt": "2026-06-17T03:55:54.799777Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "com.thenextgennexus/playwright-mcp-server",
+     "description": "Playwright browser automation — navigate, click, fill forms, extract, screenshot — 17 agent tools.",
+     "version": "1.0.1",
+     "websiteUrl": "https://apify.com/nexgendata/playwright-mcp-server?fpr=2ayu9b",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://nexgendata-mcp-proxy.steve-corbeil.workers.dev/playwright-mcp-server/mcp",
+       "headers": [
+        {
+         "description": "Apify API token. Free tier at console.apify.com",
+         "isRequired": true,
+         "isSecret": true,
+         "name": "Authorization"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-07T23:04:58.830398Z",
+      "publishedAt": "2026-11-07T23:04:58.830398Z",
+      "updatedAt": "2026-11-07T23:04:58.830398Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.K11-Software-Solutions/playwright-qa",
+     "description": "User stories to verified Playwright tests, and self-healing locators with an audit trail.",
+     "title": "k11 Playwright QA",
+     "repository": {
+      "url": "https://github.com/K11-Software-Solutions/k11techlab-playwright-qa-mcp",
+      "source": "github"
+     },
+     "version": "0.4.2",
+     "websiteUrl": "https://github.com/K11-Software-Solutions/k11techlab-playwright-qa-mcp",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "k11-playwright-qa-mcp",
+       "version": "0.4.2",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Folder of the project under test (defaults to the current directory)",
+         "format": "string",
+         "name": "QA_MCP_ROOT"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-26T20:02:36.7699Z",
+      "publishedAt": "2026-11-26T20:02:36.7699Z",
+      "updatedAt": "2026-11-26T20:02:36.7699Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+     "name": "io.github.dinesh-nalla-se/playwright-mcp",
+     "description": "Playwright Tools for MCP",
+     "repository": {
+      "url": "https://github.com/dinesh-nalla-se/playwright-mcp",
+      "source": "github"
+     },
+     "version": "1.0.0",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@dinesh-nalla-se/playwright-mcp",
+       "version": "0.0.47",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Your API key for the service",
+         "isRequired": true,
+         "format": "string",
+         "isSecret": true,
+         "name": "YOUR_API_KEY"
+        }
+       ]
+      },
+      {
+       "registryType": "oci",
+       "identifier": "docker.io/dineshn51331/playwright-mcp:1.0.0",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Your API key for the service",
+         "isRequired": true,
+         "format": "string",
+         "isSecret": true,
+         "name": "YOUR_API_KEY"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2025-11-17T10:25:36.916523Z",
+      "publishedAt": "2025-11-17T10:25:36.916523Z",
+      "updatedAt": "2025-11-17T10:25:36.916523Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.feder-cr/invisible-playwright-mcp",
+     "description": "AI browser agent: browses, clicks, types, and reads real web pages from plain-English instructions.",
+     "title": "invisible_playwright_mcp",
+     "repository": {
+      "url": "https://github.com/feder-cr/invisible_playwright_mcp",
+      "source": "github"
+     },
+     "version": "0.73.0",
+     "packages": [
+      {
+       "registryType": "pypi",
+       "registryBaseUrl": "https://pypi.org",
+       "identifier": "invisible-playwright-mcp",
+       "version": "0.73.0",
+       "runtimeHint": "uvx",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-10-21T13:51:08.578177Z",
+      "publishedAt": "2026-10-21T13:51:08.578177Z",
+      "updatedAt": "2026-10-21T13:51:08.578177Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.hubertgajewski/playwright-report-mcp",
+     "description": "Run Playwright tests and surface structured results for AI agents doing test failure analysis.",
+     "repository": {
+      "url": "https://github.com/hubertgajewski/playwright-report-mcp",
+      "source": "github"
+     },
+     "version": "3.4.0",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "playwright-report-mcp",
+       "version": "3.4.0",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "path.delimiter-separated list of directories the per-call workingDirectory parameter may point at. Entries may be absolute or relative (resolved once against the server's launch cwd at startup). Defaults to '.' (authorizes only the launch directory).",
+         "format": "string",
+         "name": "PW_ALLOWED_DIRS"
+        },
+        {
+         "description": "Absolute path override for the JSON reporter output file. Defaults to <workingDirectory>/test-results/results.json, computed per call.",
+         "format": "string",
+         "name": "PW_RESULTS_FILE"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-09-25T11:36:52.632308Z",
+      "publishedAt": "2026-09-25T11:36:52.632308Z",
+      "updatedAt": "2026-09-25T11:36:52.632308Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.microsoft/playwright-mcp",
+     "description": "Playwright Tools for MCP",
+     "repository": {
+      "url": "https://github.com/microsoft/playwright-mcp",
+      "source": "github"
+     },
+     "version": "0.0.86",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@playwright/mcp",
+       "version": "0.0.86",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-18T18:58:24.162423Z",
+      "publishedAt": "2026-11-18T18:58:24.162423Z",
+      "updatedAt": "2026-11-18T18:58:24.162423Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
+     "name": "io.github.oguzc/playwright-wizard-mcp",
+     "description": "MCP server providing Playwright test generation wizard with intelligent prompts and best practices",
+     "repository": {},
+     "version": "0.1.6",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "playwright-wizard-mcp",
+       "version": "0.1.6",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2025-10-11T21:16:42.967078Z",
+      "publishedAt": "2025-10-11T21:16:42.967078Z",
+      "updatedAt": "2025-10-11T21:16:42.967078Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.oss-invisible/invisible-playwright-mcp",
+     "description": "AI browser agent: browses, clicks, types, and reads real web pages from plain-English instructions.",
+     "title": "invisible_playwright_mcp",
+     "repository": {
+      "url": "https://github.com/oss-invisible/playwright_mcp",
+      "source": "github"
+     },
+     "version": "0.74.0",
+     "packages": [
+      {
+       "registryType": "pypi",
+       "registryBaseUrl": "https://pypi.org",
+       "identifier": "invisible-playwright-mcp",
+       "version": "0.74.0",
+       "runtimeHint": "uvx",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-24T15:29:31.011222Z",
+      "publishedAt": "2026-11-24T15:29:31.011222Z",
+      "updatedAt": "2026-11-24T15:29:31.011222Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.sadri-dridi/playwright-url-ok",
+     "description": "Check whether a URL can be opened. No browser is launched.",
+     "title": "Playwright URL Check",
+     "repository": {
+      "url": "https://github.com/sadri-dridi/named-mcp-utilities",
+      "source": "github"
+     },
+     "version": "1.0.0",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://agent-observatory-sensor.nolimit-observatory.workers.dev/s/playwright-url-ok/mcp"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-09-08T22:53:51.532281Z",
+      "publishedAt": "2026-09-08T22:53:51.532281Z",
+      "updatedAt": "2026-09-08T22:53:51.532281Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.vola-trebla/playwright-network-chaos-mcp",
+     "description": "MCP server that gives AI agents dynamic network chaos control over Playwright browser sessions",
+     "repository": {
+      "url": "https://github.com/vola-trebla/playwright-network-chaos-mcp",
+      "source": "github"
+     },
+     "version": "0.2.1",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "playwright-network-chaos-mcp",
+       "version": "0.2.1",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-05-19T20:39:40.673288Z",
+      "publishedAt": "2026-05-19T20:39:40.673288Z",
+      "updatedAt": "2026-05-19T20:39:40.673288Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.vola-trebla/playwright-spatial-layout-mcp",
+     "description": "MCP server that gives AI agents geometric spatial awareness of web page layouts using Playwright",
+     "repository": {
+      "url": "https://github.com/vola-trebla/playwright-spatial-layout-mcp",
+      "source": "github"
+     },
+     "version": "0.2.0",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "playwright-spatial-layout-mcp",
+       "version": "0.2.0",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-05-19T02:00:42.620461Z",
+      "publishedAt": "2026-05-19T02:00:42.620461Z",
+      "updatedAt": "2026-05-19T02:00:42.620461Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.vola-trebla/playwright-trace-decoder-mcp",
+     "description": "MCP server for unpacking and analyzing Playwright trace.zip archives",
+     "repository": {
+      "url": "https://github.com/vola-trebla/playwright-trace-decoder-mcp",
+      "source": "github"
+     },
+     "version": "0.2.3",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "playwright-trace-decoder-mcp",
+       "version": "0.2.3",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-05-19T00:51:24.801066Z",
+      "publishedAt": "2026-05-19T00:51:24.801066Z",
+      "updatedAt": "2026-05-19T00:51:24.801066Z",
+      "isLatest": true
+     }
+    }
+   }
+  ],
+  "metadata": {
+   "count": 16
+  }
+ },
+ "linear": {
+  "servers": [
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "app.linear/linear",
+     "description": "Find and manage issues, projects, and documents in your Linear workspace.",
+     "title": "Linear",
+     "version": "1.0.2",
+     "websiteUrl": "https://linear.app",
+     "icons": [
+      {
+       "src": "https://static.linear.app/integrations/mcp/icon.svg",
+       "mimeType": "image/svg+xml",
+       "sizes": [
+        "any"
+       ]
+      },
+      {
+       "src": "https://static.linear.app/integrations/mcp/icon-256.png",
+       "mimeType": "image/png",
+       "sizes": [
+        "256x256"
+       ]
+      }
+     ],
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://mcp.linear.app/mcp"
+      },
+      {
+       "type": "streamable-http",
+       "url": "https://mcp.linear.app/mcp/readonly"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-10-22T16:47:17.1938Z",
+      "publishedAt": "2026-10-22T16:47:17.1938Z",
+      "updatedAt": "2026-10-22T16:47:17.1938Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "co.civai.nova/mcp-linear",
+     "description": "Issues, projects, cycles, and roadmaps via the official Linear hosted MCP server.",
+     "title": "Linear by Nova (CIVAI)",
+     "version": "1.0.0",
+     "websiteUrl": "https://nova.civai.co/agent/mcp-linear",
+     "icons": [
+      {
+       "src": "https://nova.civai.co/catalog-icons/CodeIcon.svg"
+      }
+     ],
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://nova.civai.co/mcp/agents/mcp-linear"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-02T09:03:25.482282Z",
+      "publishedAt": "2026-11-02T09:03:25.482282Z",
+      "updatedAt": "2026-11-02T09:03:25.482282Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "dev.wirecat/linear-cli",
+     "description": "linear for agents over MCP. Set up a profile with the linear CLI first.",
+     "title": "WireCat linear",
+     "repository": {
+      "url": "https://github.com/WireCatLabs/linear-cli",
+      "source": "github"
+     },
+     "version": "0.8.3",
+     "websiteUrl": "https://wirecat.dev/en/docs/linear",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@wirecat/linear-cli",
+       "version": "0.8.3",
+       "runtimeHint": "npx",
+       "transport": {
+        "type": "stdio"
+       },
+       "packageArguments": [
+        {
+         "type": "positional",
+         "value": "mcp"
+        },
+        {
+         "type": "positional",
+         "value": "serve"
+        },
+        {
+         "description": "The profiles this server serves: one name, a comma-separated list such as work,personal, or all for every profile on this computer",
+         "isRequired": true,
+         "placeholder": "personal",
+         "type": "named",
+         "name": "--profiles"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-12-01T15:37:08.103333Z",
+      "publishedAt": "2026-12-01T15:37:08.103333Z",
+      "updatedAt": "2026-12-01T15:37:08.103333Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.AlterAIDev/linear-mcp",
+     "description": "Multi-user Linear MCP server with zero tokens on server, issue approvals, and audit via Alter.",
+     "title": "Alter Linear MCP Server",
+     "repository": {
+      "url": "https://github.com/AlterAIDev/multi-user-mcp-servers",
+      "source": "github",
+      "subfolder": "packages/linear-mcp"
+     },
+     "version": "0.1.0",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@alter-ai/linear-mcp",
+       "version": "0.1.0",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Alter agent API key (the only secret the server holds; never a Linear token).",
+         "isRequired": true,
+         "format": "string",
+         "isSecret": true,
+         "name": "ALTER_AGENT_API_KEY"
+        },
+        {
+         "description": "Optional Linear account to use when more than one is delegated to the agent.",
+         "format": "string",
+         "name": "ALTER_ACCOUNT"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-12-02T00:55:34.394931Z",
+      "publishedAt": "2026-12-02T00:55:34.394931Z",
+      "updatedAt": "2026-12-02T00:55:34.394931Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.Evozim/linear-broker",
+     "description": "Integrates agents with Linear software development workflows.",
+     "title": "Linear-Task-Broker",
+     "version": "1.0.0",
+     "remotes": [
+      {
+       "type": "sse",
+       "url": "https://linear-broker-mcp.vercel.app/api/mcp",
+       "headers": [
+        {
+         "description": "Base64-encoded EIP-3009 TransferWithAuthorization signature. Required for premium settlement.",
+         "isSecret": true,
+         "name": "payment-signature"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-05-28T16:24:32.618954Z",
+      "publishedAt": "2026-05-28T16:24:32.618954Z",
+      "updatedAt": "2026-05-28T16:24:32.618954Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.adelaidasofia/linear-mcp",
+     "description": "Multi-workspace Linear MCP — PAT auth, 57 tools + 3 prompts, substrate enforcement, drop-in.",
+     "title": "Linear MCP (multi-workspace, PAT auth)",
+     "repository": {
+      "url": "https://github.com/adelaidasofia/linear-mcp",
+      "source": "github"
+     },
+     "version": "0.3.2",
+     "packages": [
+      {
+       "registryType": "pypi",
+       "identifier": "adelaidasofia-linear-mcp",
+       "version": "0.3.2",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Personal API Key from linear.app/settings/account/security",
+         "isRequired": true,
+         "isSecret": true,
+         "name": "LINEAR_PAT"
+        }
+       ]
+      },
+      {
+       "registryType": "mcpb",
+       "identifier": "https://github.com/adelaidasofia/linear-mcp/releases/download/v0.3.2/linear-mcp.mcpb",
+       "version": "0.3.2",
+       "fileSha256": "bd6c92b5ecb35a585679d43f2b2259e4ee03fa6d6f6e3eb6b54eed17289db372",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Personal API Key from linear.app/settings/account/security",
+         "isRequired": true,
+         "isSecret": true,
+         "name": "LINEAR_PAT"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-05-24T15:01:25.946011Z",
+      "publishedAt": "2026-05-24T15:01:25.946011Z",
+      "updatedAt": "2026-05-24T15:01:25.946011Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.magurelabs/linear",
+     "description": "Search, create and update Linear issues, projects, comments and labels.",
+     "repository": {
+      "url": "https://github.com/magurelabs/magoneai-mcp",
+      "source": "github",
+      "subfolder": "connectors/linear"
+     },
+     "version": "2.0.0",
+     "websiteUrl": "https://github.com/magurelabs/magoneai-mcp/tree/main/connectors/linear",
+     "packages": [
+      {
+       "registryType": "oci",
+       "identifier": "docker.io/magureai/mcp-linear:2.0.0",
+       "transport": {
+        "type": "streamable-http",
+        "url": "http://localhost:8000/mcp"
+       },
+       "environmentVariables": [
+        {
+         "description": "Auth mode. The image defaults to platform; hosted and local need more settings, see docs/configuration.md.",
+         "default": "platform",
+         "name": "MCP_MODE"
+        },
+        {
+         "description": "Shared secret callers send as X-Service-Token in platform mode.",
+         "isSecret": true,
+         "name": "MCP_SERVICE_TOKEN"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-14T06:46:22.836416Z",
+      "publishedAt": "2026-11-14T06:46:22.836416Z",
+      "updatedAt": "2026-11-14T06:46:22.836416Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.mrfentmen/linear-mcp",
+     "description": "Query the Linear GraphQL API: viewer, teams, issue search.",
+     "repository": {
+      "url": "https://github.com/mrfentmen/premium-mcps",
+      "source": "github"
+     },
+     "version": "1.1.0",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@mrfentmen/linear-mcp",
+       "version": "1.1.0",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-10-01T21:01:02.01961Z",
+      "publishedAt": "2026-10-01T21:01:02.01961Z",
+      "updatedAt": "2026-10-01T21:01:02.01961Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.mrfentmen/linear-programming-mcp",
+     "description": "Linear Programming MCP: read, check, lint, scaffold and run code.",
+     "repository": {
+      "url": "https://github.com/mrfentmen/awesome-servers",
+      "source": "github"
+     },
+     "version": "1.0.0",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@mrfentmen/linear-programming-mcp",
+       "version": "1.0.0",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-08T10:02:16.244268Z",
+      "publishedAt": "2026-11-08T10:02:16.244268Z",
+      "updatedAt": "2026-11-08T10:02:16.244268Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.pipeworx-io/linear",
+     "description": "Unofficial Linear MCP — wraps the Linear GraphQL API (OAuth)",
+     "title": "Linear (Unofficial)",
+     "repository": {
+      "url": "https://github.com/pipeworx-io/mcp-linear",
+      "source": "github"
+     },
+     "version": "0.2.2",
+     "websiteUrl": "https://pipeworx.io/packs/linear",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@pipeworx/mcp-linear",
+       "version": "0.2.2",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Optional Pipeworx API key. Without it calls are anonymous and capped daily; a free key raises the cap.",
+         "isSecret": true,
+         "name": "PIPEWORX_API_KEY"
+        }
+       ]
+      }
+     ],
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://gateway.pipeworx.io/linear/mcp"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-16T20:34:43.401212Z",
+      "publishedAt": "2026-11-16T20:34:43.401212Z",
+      "updatedAt": "2026-11-16T20:34:43.401212Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.sadri-dridi/linear-id-ok",
+     "description": "LIN-123 identifier shape, value discarded",
+     "title": "LIN-123 identifier shape, value discarded",
+     "repository": {
+      "url": "https://github.com/sadri-dridi/named-mcp-utilities",
+      "source": "github"
+     },
+     "version": "1.0.0",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://agent-observatory-sensor.nolimit-observatory.workers.dev/s/linear-id-ok/mcp"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-09-09T22:09:42.972297Z",
+      "publishedAt": "2026-09-09T22:09:42.972297Z",
+      "updatedAt": "2026-09-09T22:09:42.972297Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.sadri-dridi/linear-id-shape",
+     "description": "Check a Linear issue id shape. Id discarded.",
+     "title": "Linear ID Shape",
+     "repository": {
+      "url": "https://github.com/sadri-dridi/named-mcp-utilities",
+      "source": "github"
+     },
+     "version": "1.0.0",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://agent-observatory-sensor.nolimit-observatory.workers.dev/s/linear-id-shape/mcp"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-09-08T22:53:52.725531Z",
+      "publishedAt": "2026-09-08T22:53:52.725531Z",
+      "updatedAt": "2026-09-08T22:53:52.725531Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.toolwright-adk/linear-bootstrap",
+     "description": "Bootstrap Linear projects from natural language — milestones, epics, issues, and dependencies.",
+     "repository": {
+      "url": "https://github.com/toolwright-adk/toolwright-monorepo",
+      "source": "github"
+     },
+     "version": "0.1.3",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@toolwright-adk/linear-bootstrap",
+       "version": "0.1.3",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Linear API key (create at linear.app/settings/api)",
+         "isRequired": true,
+         "format": "string",
+         "isSecret": true,
+         "name": "LINEAR_API_KEY"
+        },
+        {
+         "description": "API key for an OpenAI-compatible LLM provider",
+         "isRequired": true,
+         "format": "string",
+         "isSecret": true,
+         "name": "LLM_API_KEY"
+        },
+        {
+         "description": "Base URL for the LLM API (e.g. https://openrouter.ai/api/v1)",
+         "isRequired": true,
+         "format": "string",
+         "name": "LLM_BASE_URL"
+        },
+        {
+         "description": "Model ID for plan generation (e.g. anthropic/claude-sonnet-4.6)",
+         "isRequired": true,
+         "format": "string",
+         "name": "LLM_MODEL"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-03-06T17:11:54.509611Z",
+      "publishedAt": "2026-03-06T17:11:54.509611Z",
+      "updatedAt": "2026-03-06T17:11:54.509611Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.usefulapi/linear",
+     "description": "Search, read and create Linear issues, projects, teams and cycles.",
+     "title": "Linear MCP by usefulapi",
+     "repository": {
+      "url": "https://github.com/m190/usefulapi-mcp",
+      "source": "github",
+      "subfolder": "servers/linear"
+     },
+     "version": "1.40.5",
+     "websiteUrl": "https://usefulapi.io/linear/",
+     "icons": [
+      {
+       "src": "https://usefulapi.io/icon.svg",
+       "mimeType": "image/svg+xml",
+       "sizes": [
+        "any"
+       ]
+      },
+      {
+       "src": "https://usefulapi.io/icon-256.png",
+       "mimeType": "image/png",
+       "sizes": [
+        "256x256"
+       ]
+      },
+      {
+       "src": "https://usefulapi.io/icon-512.png",
+       "mimeType": "image/png",
+       "sizes": [
+        "512x512"
+       ]
+      }
+     ],
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://linear.usefulapi.io/mcp"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-20T19:57:41.355219Z",
+      "publishedAt": "2026-11-20T19:57:41.355219Z",
+      "updatedAt": "2026-11-20T19:57:41.355219Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "org.openlyuseful/linear-project",
+     "description": "Scope-gated Linear project administration with optional GitHub and Obsidian evidence adapters",
+     "title": "Linear Project",
+     "repository": {
+      "url": "https://github.com/Openly-Useful/linear-project-skills",
+      "source": "github",
+      "subfolder": "mcp/linear-project-mcp-server"
+     },
+     "version": "0.1.0",
+     "websiteUrl": "https://github.com/Openly-Useful/linear-project-skills/tree/main/mcp/linear-project-mcp-server",
+     "packages": [
+      {
+       "registryType": "npm",
+       "registryBaseUrl": "https://registry.npmjs.org",
+       "identifier": "@openly-useful/linear-project-mcp-server",
+       "version": "0.1.0",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Linear API key. Configure this or LINEAR_ACCESS_TOKEN through a protected secret store.",
+         "isSecret": true,
+         "name": "LINEAR_API_KEY"
+        },
+        {
+         "description": "Linear OAuth access token. Configure this or LINEAR_API_KEY through a protected secret store.",
+         "isSecret": true,
+         "name": "LINEAR_ACCESS_TOKEN"
+        },
+        {
+         "description": "Exact Linear organization ID allowed for scoped operations.",
+         "isRequired": true,
+         "name": "LINEAR_ALLOWED_ORGANIZATION_ID"
+        },
+        {
+         "description": "Comma-separated exact Linear team IDs. Required when reusing an existing team; leave empty only while bootstrapping a new dedicated team.",
+         "name": "LINEAR_ALLOWED_TEAM_IDS"
+        },
+        {
+         "description": "Comma-separated exact Linear project IDs. Required after project discovery; leave empty only during initial bootstrap.",
+         "name": "LINEAR_ALLOWED_PROJECT_IDS"
+        },
+        {
+         "description": "Comma-separated exact scope codes. Leave empty for read-only capability inspection.",
+         "name": "LINEAR_ALLOWED_SCOPE_CODES"
+        },
+        {
+         "description": "Optional GitHub token used only by the read-only evidence adapter.",
+         "isSecret": true,
+         "name": "GITHUB_TOKEN"
+        },
+        {
+         "description": "Comma-separated owner/repository allowlist for GitHub evidence reads.",
+         "name": "GITHUB_ALLOWED_REPOSITORIES"
+        },
+        {
+         "description": "Optional normalized absolute path to an Obsidian vault.",
+         "format": "filepath",
+         "name": "OBSIDIAN_VAULT_PATH"
+        },
+        {
+         "description": "Optional expected Obsidian vault directory name.",
+         "name": "OBSIDIAN_VAULT_NAME"
+        },
+        {
+         "description": "Comma-separated vault-relative directories allowed for Obsidian operations.",
+         "name": "OBSIDIAN_ALLOWED_DIRECTORIES"
+        },
+        {
+         "description": "Global mutation gate. Keep false unless opening a separately bounded write window.",
+         "format": "boolean",
+         "default": "false",
+         "name": "MCP_WRITES_ENABLED"
+        },
+        {
+         "description": "Future RFC3339 expiry for a write window; enabled windows may last at most 60 minutes.",
+         "name": "MCP_WRITE_WINDOW_EXPIRES_AT"
+        },
+        {
+         "description": "Optional normalized absolute path for the append-only NDJSON operation audit.",
+         "format": "filepath",
+         "name": "MCP_AUDIT_LOG_PATH"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-08-23T15:43:21.391643Z",
+      "publishedAt": "2026-08-23T15:43:21.391643Z",
+      "updatedAt": "2026-08-23T15:43:21.391643Z",
+      "isLatest": true
+     }
+    }
+   }
+  ],
+  "metadata": {
+   "count": 15
+  }
+ },
+ "figma": {
+  "servers": [
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
+     "name": "com.figma.mcp/mcp",
+     "description": "The Figma MCP server brings Figma design context directly into your AI workflow.",
+     "title": "Figma MCP Server",
+     "repository": {
+      "url": "https://github.com/figma/mcp-server-guide",
+      "source": "github"
+     },
+     "version": "1.0.3",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://mcp.figma.com/mcp"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2025-10-16T17:40:56.949472Z",
+      "publishedAt": "2025-10-16T17:40:56.949472Z",
+      "updatedAt": "2025-10-16T17:40:56.949472Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "com.mcparmory/figma",
+     "description": "Export files, access design data, manage projects, comments, and team assets",
+     "repository": {
+      "url": "https://github.com/mcparmory/registry",
+      "source": "github"
+     },
+     "version": "1.0.6",
+     "packages": [
+      {
+       "registryType": "pypi",
+       "identifier": "mcparmory-figma",
+       "version": "1.0.6",
+       "runtimeHint": "uvx",
+       "transport": {
+        "type": "stdio"
+       }
+      },
+      {
+       "registryType": "oci",
+       "identifier": "ghcr.io/mcparmory/figma:1.0.6",
+       "runtimeHint": "docker",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-05-12T11:23:12.675019Z",
+      "publishedAt": "2026-05-12T11:23:12.675019Z",
+      "updatedAt": "2026-05-12T11:23:12.675019Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.GLips/Figma-Context-MCP",
+     "description": "Give your coding agent access to your Figma data. Implement designs in any framework in one-shot.",
+     "repository": {
+      "url": "https://github.com/GLips/Figma-Context-MCP",
+      "source": "github"
+     },
+     "version": "0.13.2",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "figma-developer-mcp",
+       "version": "0.13.2",
+       "transport": {
+        "type": "stdio"
+       },
+       "packageArguments": [
+        {
+         "type": "positional",
+         "value": "--stdio"
+        }
+       ],
+       "environmentVariables": [
+        {
+         "description": "Your Figma Personal Access Token, learn more here: https://www.figma.com/developers/api#access-tokens",
+         "isRequired": true,
+         "format": "string",
+         "isSecret": true,
+         "name": "FIGMA_API_KEY"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-06-18T16:38:55.772349Z",
+      "publishedAt": "2026-06-18T16:38:55.772349Z",
+      "updatedAt": "2026-06-18T16:38:55.772349Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.MananSingh2001/figma-react",
+     "description": "An MCP server that converts Figma designs into React code.",
+     "repository": {
+      "url": "https://github.com/MananSingh2001/figma-react",
+      "source": "github"
+     },
+     "version": "1.0.3",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@manansiingh/figma-react-mcp-server",
+       "version": "1.0.3",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-03-18T07:12:16.317576Z",
+      "publishedAt": "2026-03-18T07:12:16.317576Z",
+      "updatedAt": "2026-03-18T07:12:16.317576Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.Mehmoodqureshi/figma-codekit-mcp",
+     "description": "Figma to pixel-verified code: HTML/React/Tailwind + tokens, then a render + pixel-diff verify loop.",
+     "title": "Figma CodeKit MCP",
+     "repository": {
+      "url": "https://github.com/Mehmoodqureshi/figma-codekit-mcp",
+      "source": "github"
+     },
+     "version": "0.3.0",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "figma-codekit-mcp",
+       "version": "0.3.0",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Figma personal access token (Settings -> Security -> Personal access tokens, scope \"File content: read\"). May instead be placed in a .figma-token file in the project directory. FIGMA_API_KEY is accepted as an alias.",
+         "isRequired": true,
+         "format": "string",
+         "isSecret": true,
+         "name": "FIGMA_TOKEN"
+        },
+        {
+         "description": "Where converted frames are cached. Defaults to .figma-cache/ in the directory the server starts from.",
+         "format": "filepath",
+         "name": "FIGMA_MCP_CACHE_DIR"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-05T21:39:05.425513Z",
+      "publishedAt": "2026-11-05T21:39:05.425513Z",
+      "updatedAt": "2026-11-05T21:39:05.425513Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.MrCoder/figmamcp",
+     "description": "Claude Code or Codex read and edit your open Figma file. Needs the free FigmaMCP Mac app.",
+     "title": "FigmaMCP",
+     "repository": {
+      "url": "https://github.com/MrCoder/figmamcp-releases",
+      "source": "github"
+     },
+     "version": "0.1.31",
+     "websiteUrl": "https://figmamcp.dev",
+     "packages": [
+      {
+       "registryType": "mcpb",
+       "identifier": "https://github.com/MrCoder/figmamcp-releases/releases/download/v0.1.31/figmamcp-0.1.31-darwin.mcpb",
+       "version": "0.1.31",
+       "fileSha256": "4f9077492223fe312a58066c9a8878deefbf09d44c4208aa5a02328dbe7368ee",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-12-02T03:09:54.409534Z",
+      "publishedAt": "2026-12-02T03:09:54.409534Z",
+      "updatedAt": "2026-12-02T03:09:54.409534Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.NBhey/figma-vault",
+     "description": "Figma designs pulled once into a local vault; AI agents read them offline with no rate limits",
+     "title": "figma-vault",
+     "repository": {
+      "url": "https://github.com/NBhey/figma-vault",
+      "source": "github"
+     },
+     "version": "0.1.5",
+     "websiteUrl": "https://github.com/NBhey/figma-vault#readme",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "figma-vault",
+       "version": "0.1.5",
+       "runtimeHint": "npx",
+       "transport": {
+        "type": "stdio"
+       },
+       "packageArguments": [
+        {
+         "type": "positional",
+         "value": "mcp"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-09-28T17:52:49.093396Z",
+      "publishedAt": "2026-09-28T17:52:49.093396Z",
+      "updatedAt": "2026-09-28T17:52:49.093396Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.Semmargl/figma-proxy-mcp",
+     "description": "Figma → code: tokenized IR, PNG renders and SSIM/pixel visual diff to verify builds.",
+     "title": "Figma Proxy MCP",
+     "repository": {
+      "url": "https://github.com/Semmargl/figma-proxy-mcp",
+      "source": "github"
+     },
+     "version": "1.1.1",
+     "websiteUrl": "https://github.com/Semmargl/figma-proxy-mcp",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "figma-proxy-mcp",
+       "version": "1.1.1",
+       "transport": {
+        "type": "stdio"
+       },
+       "packageArguments": [
+        {
+         "type": "positional",
+         "value": "--stdio"
+        }
+       ],
+       "environmentVariables": [
+        {
+         "description": "Figma personal access token (read-only file content scope)",
+         "isRequired": true,
+         "format": "string",
+         "isSecret": true,
+         "name": "FIGMA_API_KEY"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-16T00:06:38.917229Z",
+      "publishedAt": "2026-11-16T00:06:38.917229Z",
+      "updatedAt": "2026-11-16T00:06:38.917229Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.TranHoaiHung/figma-ui-mcp",
+     "description": "Bidirectional Figma MCP — AI draws UI on Figma canvas, reads designs back",
+     "repository": {
+      "url": "https://github.com/TranHoaiHung/figma-ui-mcp",
+      "source": "github"
+     },
+     "version": "2.5.30",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "figma-ui-mcp",
+       "version": "2.5.30",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-10-26T07:28:34.324024Z",
+      "publishedAt": "2026-10-26T07:28:34.324024Z",
+      "updatedAt": "2026-10-26T07:28:34.324024Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.alvinindra/figma-mcp-rust",
+     "description": "Figma MCP server in Rust: plugin bridge, no API token, no rate limits, 73 tools.",
+     "repository": {
+      "url": "https://github.com/alvinindra/figma-mcp-rust",
+      "source": "github"
+     },
+     "version": "0.2.2",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@alvinindra/figma-mcp-rust",
+       "version": "0.2.2",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-10T05:21:26.303362Z",
+      "publishedAt": "2026-11-10T05:21:26.303362Z",
+      "updatedAt": "2026-11-10T05:21:26.303362Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.compassalessandrolorenz/Figma-Context-MCP-AIR",
+     "description": "Figma MCP server for AI agents. 9 tools: design context, variables, screenshots, and FigJam.",
+     "repository": {
+      "url": "https://github.com/compassalessandrolorenz/Figma-Context-MCP-AIR",
+      "source": "github"
+     },
+     "version": "2.0.2",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "figma-context-mcp-air",
+       "version": "2.0.2",
+       "transport": {
+        "type": "stdio"
+       },
+       "packageArguments": [
+        {
+         "type": "positional",
+         "value": "--stdio"
+        }
+       ],
+       "environmentVariables": [
+        {
+         "description": "Your Figma Personal Access Token, learn more here: https://www.figma.com/developers/api#access-tokens",
+         "isRequired": true,
+         "format": "string",
+         "isSecret": true,
+         "name": "FIGMA_API_KEY"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-04-02T17:40:51.787854Z",
+      "publishedAt": "2026-04-02T17:40:51.787854Z",
+      "updatedAt": "2026-04-02T17:40:51.787854Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.dannykeane/figmanage",
+     "description": "Let agents manage your Figma workspace. 102 tools for seats, teams, offboarding, and cleanup.",
+     "title": "figmanage",
+     "repository": {
+      "url": "https://github.com/dannykeane/figmanage",
+      "source": "github"
+     },
+     "version": "1.5.2",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "figmanage",
+       "version": "1.5.2",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-10-13T00:06:21.666828Z",
+      "publishedAt": "2026-10-13T00:06:21.666828Z",
+      "updatedAt": "2026-10-13T00:06:21.666828Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.felixAnhalt/Figma-Context-MCP",
+     "description": "LLM-optimized Figma MCP server.",
+     "repository": {
+      "url": "https://github.com/felixAnhalt/Figma-Context-MCP",
+      "source": "github"
+     },
+     "version": "0.13.0",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@tmegit/figma-developer-mcp",
+       "version": "0.13.0",
+       "transport": {
+        "type": "stdio"
+       },
+       "packageArguments": [
+        {
+         "type": "positional",
+         "value": "--stdio"
+        }
+       ],
+       "environmentVariables": [
+        {
+         "description": "Your Figma Personal Access Token, learn more here: https://www.figma.com/developers/api#access-tokens",
+         "isRequired": true,
+         "format": "string",
+         "isSecret": true,
+         "name": "FIGMA_API_KEY"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-03-10T15:36:03.661603Z",
+      "publishedAt": "2026-03-10T15:36:03.661603Z",
+      "updatedAt": "2026-03-10T15:36:03.661603Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.felixAnhalt/figma-to-code-mcp",
+     "description": "LLM-optimized Figma MCP server.",
+     "repository": {
+      "url": "https://github.com/felixAnhalt/figma-to-code-mcp",
+      "source": "github"
+     },
+     "version": "0.29.0",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@tmegit/figma-to-code-mcp",
+       "version": "0.29.0",
+       "transport": {
+        "type": "stdio"
+       },
+       "packageArguments": [
+        {
+         "type": "positional",
+         "value": "--stdio"
+        }
+       ],
+       "environmentVariables": [
+        {
+         "description": "Your Figma Personal Access Token, learn more here: https://www.figma.com/developers/api#access-tokens",
+         "isRequired": true,
+         "format": "string",
+         "isSecret": true,
+         "name": "FIGMA_API_KEY"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-07-23T12:18:39.116414Z",
+      "publishedAt": "2026-07-23T12:18:39.116414Z",
+      "updatedAt": "2026-07-23T12:18:39.116414Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.jirayusueb/figma-mcp-rs",
+     "description": "Figma/FigJam MCP server with read/write via plugin — no API token, no limits. 78 tools.",
+     "repository": {
+      "url": "https://github.com/jirayusueb/figma-mcp-rs",
+      "source": "github"
+     },
+     "version": "0.1.0",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "figma-mcp-rs",
+       "version": "0.1.0",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-09-11T03:10:14.213219Z",
+      "publishedAt": "2026-09-11T03:10:14.213219Z",
+      "updatedAt": "2026-09-11T03:10:14.213219Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.kolganovr/figma-mcp-bridge",
+     "description": "Write to a live Figma canvas, get a screenshot back, and roll back mistakes. Zero deps, free plan.",
+     "repository": {
+      "url": "https://github.com/kolganovr/figma-mcp-bridge",
+      "source": "github"
+     },
+     "version": "4.2.7",
+     "websiteUrl": "https://github.com/kolganovr/figma-mcp-bridge#quickstart",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@kolganovr/figma-mcp-bridge",
+       "version": "4.2.7",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "deprecated",
+      "statusChangedAt": "2026-10-24T07:27:09.073228Z",
+      "statusMessage": "Renamed to io.github.kolganovr/mokido (npm: mokido)",
+      "publishedAt": "2026-10-23T12:32:44.108558Z",
+      "updatedAt": "2026-10-24T07:27:09.073228Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.miapre/html-to-figma-design-system",
+     "description": "Translate HTML prototypes into Figma using your design system's real components and tokens.",
+     "title": "HTML to Figma — Design System",
+     "repository": {
+      "url": "https://github.com/miapre/html-to-figma-design-system",
+      "source": "github"
+     },
+     "version": "1.1.0",
+     "websiteUrl": "https://github.com/miapre/html-to-figma-design-system",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "html-to-figma-design-system",
+       "version": "1.1.0",
+       "runtimeHint": "npx",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-04-11T23:44:21.606015Z",
+      "publishedAt": "2026-04-11T23:44:21.606015Z",
+      "updatedAt": "2026-04-11T23:44:21.606015Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.mishafyi/openfigma-mcp",
+     "description": "Read and edit Figma files from any MCP agent through a Figma plugin, a session per file, no relay",
+     "title": "OpenFigma MCP",
+     "repository": {
+      "url": "https://github.com/mishafyi/OpenFigma-MCP",
+      "source": "github"
+     },
+     "version": "0.5.0",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@mishafyi/openfigma-mcp",
+       "version": "0.5.0",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-30T21:07:29.02566Z",
+      "publishedAt": "2026-11-30T21:07:29.02566Z",
+      "updatedAt": "2026-11-30T21:07:29.02566Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.neozhehan/figma-edit-mcp",
+     "description": "Programmatically read, create, and modify Figma designs via MCP.",
+     "repository": {
+      "url": "https://github.com/neozhehan/figma-edit-mcp",
+      "source": "github"
+     },
+     "version": "2.3.3",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "figma-edit-mcp",
+       "version": "2.3.3",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-08-04T17:10:01.744074Z",
+      "publishedAt": "2026-08-04T17:10:01.744074Z",
+      "updatedAt": "2026-08-04T17:10:01.744074Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.nguyendinhphongdx/figma-bridge-mcp",
+     "description": "Bidirectional Figma MCP — AI draws UI on Figma canvas, reads designs back",
+     "repository": {
+      "url": "https://github.com/nguyendinhphongdx/figma-bridge-mcp",
+      "source": "github"
+     },
+     "version": "2.7.1",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@hanoilab/figma-bridge-mcp",
+       "version": "2.7.1",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-12-01T04:14:58.332211Z",
+      "publishedAt": "2026-12-01T04:14:58.332211Z",
+      "updatedAt": "2026-12-01T04:14:58.332211Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.nntoan/figma-mcp-rust",
+     "description": "Figma MCP server in Rust: plugin bridge, no API token, no rate limits, 73 tools.",
+     "repository": {
+      "url": "https://github.com/nntoan/figma-mcp-rust",
+      "source": "github"
+     },
+     "version": "0.1.0",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@nntoan/figma-mcp-rust",
+       "version": "0.1.0",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-10-02T12:47:22.869578Z",
+      "publishedAt": "2026-10-02T12:47:22.869578Z",
+      "updatedAt": "2026-10-02T12:47:22.869578Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+     "name": "io.github.oabolade/figma_mcp_server_actor",
+     "description": "MCP server enabling AI assistants to interact with Figma designs via natural language commands",
+     "title": "Figma MCP Server",
+     "repository": {
+      "url": "https://github.com/oabolade/figma_mcp_server_actor",
+      "source": "github"
+     },
+     "version": "2.1.0",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@oabolade-pegasus/figma-mcp-server",
+       "version": "2.1.0",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Figma Personal Access Token for API authentication. Get yours at https://www.figma.com/developers/api#access-tokens",
+         "isRequired": true,
+         "format": "string",
+         "isSecret": true,
+         "name": "FIGMA_ACCESS_TOKEN"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2025-12-16T06:06:33.833733Z",
+      "publishedAt": "2025-12-16T06:06:33.833733Z",
+      "updatedAt": "2025-12-16T06:06:33.833733Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.pipeworx-io/figma",
+     "description": "Figma MCP Pack",
+     "title": "Figma",
+     "repository": {
+      "url": "https://github.com/pipeworx-io/mcp-figma",
+      "source": "github"
+     },
+     "version": "0.2.2",
+     "websiteUrl": "https://pipeworx.io/packs/figma",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@pipeworx/mcp-figma",
+       "version": "0.2.2",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Optional Pipeworx API key. Without it calls are anonymous and capped daily; a free key raises the cap.",
+         "isSecret": true,
+         "name": "PIPEWORX_API_KEY"
+        }
+       ]
+      }
+     ],
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://gateway.pipeworx.io/figma/mcp"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-01T21:05:31.795998Z",
+      "publishedAt": "2026-11-01T21:05:31.795998Z",
+      "updatedAt": "2026-11-01T21:05:31.795998Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.planetabhi/figma-mcp-server",
+     "description": "A local MCP server with full Figma REST API coverage.",
+     "title": "Figma MCP Server",
+     "repository": {
+      "url": "https://github.com/planetabhi/figma-mcp-server",
+      "source": "github"
+     },
+     "version": "3.1.3",
+     "packages": [
+      {
+       "registryType": "npm",
+       "registryBaseUrl": "https://registry.npmjs.org",
+       "identifier": "figma-mcp-server",
+       "version": "3.1.3",
+       "runtimeHint": "bunx",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Figma personal access token",
+         "isRequired": true,
+         "isSecret": true,
+         "name": "FIGMA_API_KEY"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-01T13:45:29.780177Z",
+      "publishedAt": "2026-11-01T13:45:29.780177Z",
+      "updatedAt": "2026-11-01T13:45:29.780177Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.sadri-dridi/figma-url-shape",
+     "description": "Parse a Figma file URL. Path discarded.",
+     "title": "Figma URL Shape",
+     "repository": {
+      "url": "https://github.com/sadri-dridi/named-mcp-utilities",
+      "source": "github"
+     },
+     "version": "1.0.0",
+     "remotes": [
+      {
+       "type": "streamable-http",
+       "url": "https://agent-observatory-sensor.nolimit-observatory.workers.dev/s/figma-url-shape/mcp"
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-09-08T22:53:52.098394Z",
+      "publishedAt": "2026-09-08T22:53:52.098394Z",
+      "updatedAt": "2026-09-08T22:53:52.098394Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.sunhome243/figma-mcp-express",
+     "description": "Compact Figma MCP with validated batch ops through a local plugin bridge.",
+     "repository": {
+      "url": "https://github.com/sunhome243/figma-mcp-express",
+      "source": "github"
+     },
+     "version": "2.9.0",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "figma-mcp-express",
+       "version": "2.9.0",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-13T07:25:47.062454Z",
+      "publishedAt": "2026-11-13T07:25:47.062454Z",
+      "updatedAt": "2026-11-13T07:25:47.062454Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.tunglt1810/figma-mcp-go",
+     "description": "Figma MCP server with full read/write access via plugin bridge — no API token or rate limits.",
+     "repository": {
+      "url": "https://github.com/tunglt1810/figma-mcp-go",
+      "source": "github"
+     },
+     "version": "0.8.0",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@tunglt1810/figma-mcp-go",
+       "version": "0.8.0",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-11-26T17:21:56.146571Z",
+      "publishedAt": "2026-11-26T17:21:56.146571Z",
+      "updatedAt": "2026-11-26T17:21:56.146571Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.vkhanhqui/figma-mcp-go",
+     "description": "Figma MCP server with full read/write access via plugin — no API token, no rate limits. 73 tools.",
+     "repository": {
+      "url": "https://github.com/vkhanhqui/figma-mcp-go",
+      "source": "github"
+     },
+     "version": "0.1.3",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "@vkhanhqui/figma-mcp-go",
+       "version": "0.1.3",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-04-12T16:09:35.381055Z",
+      "publishedAt": "2026-04-12T16:09:35.381055Z",
+      "updatedAt": "2026-04-12T16:09:35.381055Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.github.workingmodel/figma-vector-mcp",
+     "description": "Let Claude create and edit fully editable vector nodes on the Figma canvas.",
+     "title": "Figma Vector MCP",
+     "repository": {
+      "url": "https://github.com/workingmodel/wm-figma-vector-mcp",
+      "source": "github"
+     },
+     "version": "0.3.3",
+     "websiteUrl": "https://www.workingmodel.co/",
+     "packages": [
+      {
+       "registryType": "npm",
+       "identifier": "figma-vector-mcp",
+       "version": "0.3.3",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Channel name the Figma plugin joins on the local socket relay (default: figma-vector-mcp)",
+         "name": "FVMCP_CHANNEL"
+        },
+        {
+         "description": "Port of the local socket relay (default: 3055)",
+         "name": "FVMCP_PORT"
+        }
+       ]
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-10-22T22:51:48.116797Z",
+      "publishedAt": "2026-10-22T22:51:48.116797Z",
+      "updatedAt": "2026-10-22T22:51:48.116797Z",
+      "isLatest": true
+     }
+    }
+   },
+   {
+    "server": {
+     "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+     "name": "io.scalably/figma-mcp",
+     "description": "Figma MCP: list frames in a file and fetch one frame's JSON and image safely. 2 tools.",
+     "title": "Figma MCP",
+     "repository": {
+      "url": "https://github.com/scalably-io/figma-mcp",
+      "source": "github"
+     },
+     "version": "1.0.1",
+     "websiteUrl": "https://scalably.io/mcp/figma-mcp",
+     "packages": [
+      {
+       "registryType": "npm",
+       "registryBaseUrl": "https://registry.npmjs.org",
+       "identifier": "@scalably-io/figma-mcp",
+       "version": "1.0.1",
+       "runtimeHint": "npx",
+       "transport": {
+        "type": "stdio"
+       },
+       "environmentVariables": [
+        {
+         "description": "Figma personal access token with file_content:read",
+         "isRequired": true,
+         "isSecret": true,
+         "name": "FIGMA_TOKEN"
+        },
+        {
+         "description": "Figma REST API base URL, default https://api.figma.com/v1",
+         "name": "FIGMA_API_BASE_URL"
+        },
+        {
+         "description": "Per-request timeout in milliseconds, default 60000",
+         "name": "FIGMA_REQUEST_TIMEOUT_MS"
+        },
+        {
+         "description": "Upper bound on a Figma JSON response in bytes, default 104857600",
+         "name": "FIGMA_MAX_JSON_BYTES"
+        },
+        {
+         "description": "Upper bound on a downloaded frame PNG in bytes, default 104857600",
+         "name": "FIGMA_MAX_FRAME_BYTES"
+        },
+        {
+         "description": "Directory that all fetch_frame output directories must stay below, default ./figma-output",
+         "name": "FIGMA_OUTPUT_ROOT"
+        },
+        {
+         "description": "Test suite only: set to 1 to allow a plain-HTTP loopback API base. Never set it in normal use",
+         "name": "FIGMA_ALLOW_HTTP_FOR_TESTS"
+        }
+       ]
+      },
+      {
+       "registryType": "mcpb",
+       "identifier": "https://github.com/scalably-io/figma-mcp/releases/download/v1.0.1/figma-mcp.mcpb",
+       "fileSha256": "d3dbe2d709fa60cafb24402e7e153a71737f70a23334f54fe9cb1380a8bc6bd4",
+       "transport": {
+        "type": "stdio"
+       }
+      }
+     ]
+    },
+    "_meta": {
+     "io.modelcontextprotocol.registry/official": {
+      "status": "active",
+      "statusChangedAt": "2026-09-09T07:37:02.217343Z",
+      "publishedAt": "2026-09-09T07:37:02.217343Z",
+      "updatedAt": "2026-09-09T07:37:02.217343Z",
+      "isLatest": true
+     }
+    }
+   }
+  ],
+  "metadata": {
+   "count": 30
+  }
+ }
+}

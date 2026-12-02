@@ -6,12 +6,14 @@
 
 | 模式 | 默认文件范围 | 默认网络 | 越界处理 |
 | --- | --- | --- | --- |
-| 请求批准 `request_approval` | Session 可写根和 own scratch 可写；其他可读路径只读；系统 `.cosir` 禁读，skills/scratch 保留读取例外 | 关闭 IP 网络 | 调用设置 `escalate_sandbox` 并在 `intent` 里说明用途，用户批准这条原命令后执行 |
+| 请求批准 `request_approval` | Session 可写根和 own scratch 可写；其他可读路径只读；系统 `.cosir` 禁读，skills/scratch 保留读取例外 | 关闭 IP 网络 | 用户放行的本机目标直接可用；其余设置 `escalation`（`in_sandbox` / `no_sandbox`）并在 `intent` 里说明用途，用户批准这条原命令后执行 |
 | 完全访问权限 `full_access` | 当前 OS 用户权限 | 当前 OS 用户权限 | 直接执行，不进入终端沙箱，不要求单次批准；不自动 sudo |
 
 终端权限是会话的事实（`sessions.terminal_permission_mode`），前端只从 snapshot 读、经命令切换，不在本地保存。新会话默认请求批准；本机确定不支持沙箱时默认完全访问权限，且不能选请求批准。运行中随时可切：Agent 每条命令启动时现读「本会话与所有权祖先中最严的那个」，降权立即对子 Agent 生效，已启动的命令沿用启动时的策略。`session_send` 不能发给另一棵所有权树里权限更宽的会话。
 
-升级只对这条命令及其子进程生效，不记住永久授权；一次给足 IP 网络与工作区外写入（写域为 `/`），模型不必猜命令会写哪些目录。批准的是整个 shell 命令，不对管道内部逐步放行。网络包含互联网、局域网、localhost 与监听端口；不按域名过滤。控制目录、后端/宿主/前端程序和 Worker 保持只读，系统数据保持禁读，升级也不能解除；own scratch 是独立的显式写入例外。
+提权分两档，都只对这条命令及其子进程生效、批准的是整个 shell 命令。`in_sandbox` 一次给足 IP 网络与工作区外写入（写域为 `/`），模型不必猜命令会写哪些目录；网络包含互联网、局域网、localhost 与监听端口，不按域名过滤；控制目录、后端/宿主/前端程序和 Worker 保持只读，系统数据保持禁读，own scratch 是独立的显式写入例外。`no_sandbox` 这条命令不进沙箱、等同完全访问（可改写控制目录与放行配置），给沙箱怎么放都够不着的目标（其他 App、ssh-agent、钥匙串、沙箱外进程），审批卡照实说明。
+
+用户放行（系统级 `config/terminal_sandbox_grants.json`，配置页「终端沙箱」，`service/configuration/terminal_sandbox_grants.py`）让请求批准模式下的每条命令不经批准就能连这些目标：Mach 服务（全名或 `com.x.*` 前缀，`com.apple.` 只能写全名）、Unix socket 路径（可写 `${SSH_AUTH_SOCK}`，命令启动时展开并解析真实路径）、localhost、Apple Events。只在系统级、Agent 只能只读查看，文件坏了按没有放行处理；只有 macOS 能落实，其他平台为空。
 
 路径在批准前解析，Rust 启动前重新验证实际路径。工作目录可以是可读的外部目录，工作目录不是权限边界。终端对文件系统不透明：不解析命令的读写目标，也不建立已读资格，写入范围只由 OS 沙箱限制；改到读过的文件由读后变更通知告知模型。
 
@@ -30,12 +32,12 @@ LocalExecutionBackend → Worker start_exec(policy) → Rust 平台沙箱 → sh
 - `app/tools/terminal_runtime/permissions/policy.py` 构建有效文件与网络策略；Python 侧的终端观察消费它，不能在沙箱外替命令打开禁读文件。
 - `core/tool/terminal_approval/registry.py` 保存进程内待批准请求，`yielding.py` 裁决它与新用户输入的先后；用户停止只撤本会话自己发起的批准。原工具线程等待，不使用 `ask_user`，不把命令重发给模型。错误显示会话、重复决定和过期决定拒绝。取消与批准竞争以真实裁决结果为准，批准先赢时继续走执行取消链。
 - 后端重启、Session 删除、运行取消或调用取消使相关待批准请求失效。未批准命令不会执行；执行结果未知或存在部分副作用时不自动重放。
-- 权限通知在每次模型请求前推导（`notices.request_notices`），有效权限或可写根变了才发。前置通知、空 assistant 草稿不会另占一个可见回合；写入与冷重建共用 `core/context/turn_visibility.py`。
+- 权限通知在每次模型请求前推导（`notices.request_notices`），有效权限、可写根或生效的放行变了才发。前置通知、空 assistant 草稿不会另占一个可见回合；写入与冷重建共用 `core/context/turn_visibility.py`。
 - 日志事件 `terminal_policy_resolved` 和 `terminal_approval_changed` 关联 session/run/tool call；终端、批准、策略失败均使用现有落盘日志链路。
 
 ## macOS
 
-Rust 直接构造 Seatbelt profile，经系统 `/usr/bin/sandbox-exec` 执行；默认拒绝，子进程继承。每个允许写域扣除控制区，scratch 单独恢复；保护路径的祖先禁止改名，特殊 fcntl 写入被拒绝。默认网络关闭，获准后只开放 IP 和 DNS/TLS 所需的精确系统服务，包括 `/private/var/run/mDNSResponder` 的出站解析通道。其他 Unix socket、任意 Mach 服务和桌面自动化通道仍受限制。
+Rust 直接构造 Seatbelt profile，经系统 `/usr/bin/sandbox-exec` 执行；默认拒绝，子进程继承。每个允许写域扣除控制区，scratch 单独恢复；保护路径的祖先禁止改名，特殊 fcntl 写入被拒绝。默认放行一组不越过文件与网络边界的系统服务（dirhelper、偏好设置、字体、日志、通知、LaunchServices 只读查询，对齐 sandbox-runtime）。默认网络关闭，获准后只开放 IP 和 DNS/TLS 所需的精确系统服务（含钥匙串 SecurityServer），包括 `/private/var/run/mDNSResponder` 的出站解析通道。其他 Unix socket、Mach 服务和桌面自动化通道只按用户放行开放（`sandbox/grants.rs` 与 `macos.rs`）。
 
 正常命令、超时、取消和进程组清理由现有 Worker 生命周期负责。macOS 下主动 `setsid`、daemonize 或其他脱离进程组的程序，不能保证全部随停止回收；它们仍继承沙箱限制。此实现不把命令停止等同于文件副作用回滚。
 
@@ -43,7 +45,7 @@ Rust 直接构造 Seatbelt profile，经系统 `/usr/bin/sandbox-exec` 执行；
 
 Worker 同目录自带非 setuid 的 `cosir-bwrap`；不依赖系统 PATH 中的 bwrap，不启动 Node 服务，不让 Worker 自重入。独立 user/PID/IPC namespace，禁止再次创建嵌套 user namespace（同时覆盖 raw clone/clone3 取回 namespace capabilities 的路径）；默认另有 network namespace。根文件系统只读，再绑定本条写域；保护路径祖先固定为挂载点，防止改名后重建旧控制程序路径。先恢复只读保护，再遮蔽系统数据，恢复 skills/scratch 子挂载；最后把被遮蔽数据根设回只读。`/proc`、`/dev` 的固定视图晚于广泛目录授权，批准 `/` 也不能恢复宿主 proc。
 
-seccomp 通过 FD 传给 bwrap，始终限制 ptrace、跨进程内存、mount、namespace 变更、io_uring 等旁路。网络授权只允许 AF_INET/AF_INET6，不开放宿主 Unix socket；匿名 AF_UNIX stream pair 用于子进程管理，DGRAM/RAW pair 均拒绝。x86_64 的 x32 编号空间拒绝。bwrap 的 PID 1 负责收割子进程，退出时销毁 PID namespace。限制模式停止时以整 namespace 无残留收尾为准，不保证内部 shell 的 HUP/TERM trap 得到宽限执行；完全访问路径沿用原停止策略。
+seccomp 通过 FD 传给 bwrap，始终限制 ptrace、跨进程内存、mount、namespace 变更、io_uring 等旁路。网络授权只允许 AF_INET/AF_INET6，不开放宿主 Unix socket（seccomp 不能按路径放行，用户放行在 Linux 上不生效）；匿名 AF_UNIX stream pair 用于子进程管理，DGRAM/RAW pair 均拒绝。x86_64 的 x32 编号空间拒绝。bwrap 的 PID 1 负责收割子进程，退出时销毁 PID namespace。限制模式停止时以整 namespace 无残留收尾为准，不保证内部 shell 的 HUP/TERM trap 得到宽限执行；完全访问路径沿用原停止策略。
 
 构建依赖 C 编译器、pkg-config 与 libcap 开发包（Ubuntu/Debian 为 `libcap-dev`）；运行要求宿主允许非特权 user namespace、对应 namespace/mount 操作和 seccomp。能力探测真实启动一次最小沙箱，失败则拒绝请求批准模式，绝不自动裸跑。容器限制、AppArmor 或禁用 user namespace 的机器可能不可用，需要调整宿主环境或由用户显式选择完全访问权限。
 

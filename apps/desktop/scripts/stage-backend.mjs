@@ -111,6 +111,9 @@ const pyinstallerArgs = [
   buildRoot,
   "--collect-submodules",
   "app",
+  // 内置 Skill 是数据文件（SKILL.md），不随模块收集；运行时按 app 包旁的 builtin_skills 找（skill_root.py）。
+  "--add-data",
+  `${path.join(backendRoot, "app", "builtin_skills")}${path.delimiter}app/builtin_skills`,
   entrypoint,
 ];
 run(actualPyinstallerPath, pyinstallerArgs, {

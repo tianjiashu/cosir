@@ -356,3 +356,102 @@ fn macos_hard_link_cannot_write_into_read_only_control_files() {
     assert_ne!(exit["exit_code"], 0, "{exit}");
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "original");
 }
+
+/// 默认档放行的系统服务：git、getconf 靠 dirhelper 解析用户临时目录。
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_default_services_resolve_the_user_temp_dir() {
+    let f = Fixture::new();
+    let (output, exit) = f.run(
+        "getconf DARWIN_USER_TEMP_DIR",
+        f.policy(false, false, false),
+    );
+    assert_eq!(exit["exit_code"], 0, "{output} {exit}");
+    assert!(output.contains("/T/"), "{output}");
+}
+
+/// 按名字放行 Mach 服务：全名与前缀都生效，没放行的照旧拒绝。钥匙串服务默认档不放，正好做对照。
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_mach_service_grant_opens_only_named_services() {
+    let f = Fixture::new();
+    let script = "security list-keychains >/dev/null 2>&1 && echo reached";
+    let (output, _) = f.run(script, f.policy(false, false, false));
+    assert!(
+        !output.contains("reached"),
+        "keychain reachable without a grant"
+    );
+    for name in ["com.apple.SecurityServer", "com.apple.SecuritySer*"] {
+        let mut policy = f.policy(false, false, false);
+        policy["grants"] = json!({"mach_services":[name],"unix_sockets":[],"localhost":false,"apple_events":false});
+        let (output, exit) = f.run(script, policy);
+        assert!(
+            output.contains("reached"),
+            "grant {name} did not apply: {exit}"
+        );
+    }
+}
+
+/// 按路径放行 Unix socket：只有放行的那个能连，同目录的另一个仍被拒。
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_unix_socket_grant_reaches_only_the_granted_path() {
+    let f = Fixture::new();
+    // sun_path 只有 104 字节，测试用的临时目录太深，socket 放到 /tmp 下。
+    let dir = tempfile::Builder::new()
+        .prefix("cw")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let dir = dir.path().canonicalize().unwrap();
+    let granted = dir.join("a.sock");
+    let other = dir.join("b.sock");
+    let _a = std::os::unix::net::UnixListener::bind(&granted).unwrap();
+    let _b = std::os::unix::net::UnixListener::bind(&other).unwrap();
+    let probe = |path: &Path| {
+        format!("/usr/bin/python3 -c 'import socket; s=socket.socket(socket.AF_UNIX); s.connect(\"{}\"); print(\"connected\")'", path.display())
+    };
+    let (output, _) = f.run(&probe(&granted), f.policy(false, false, false));
+    assert!(
+        !output.contains("connected"),
+        "socket reachable without a grant"
+    );
+    let mut policy = f.policy(false, false, false);
+    policy["grants"] =
+        json!({"mach_services":[],"unix_sockets":[granted],"localhost":false,"apple_events":false});
+    let (output, exit) = f.run(&probe(&granted), policy);
+    assert!(output.contains("connected"), "{output} {exit}");
+    let mut policy = f.policy(false, false, false);
+    policy["grants"] =
+        json!({"mach_services":[],"unix_sockets":[granted],"localhost":false,"apple_events":false});
+    let (output, _) = f.run(&probe(&other), policy);
+    assert!(!output.contains("connected"), "ungranted socket reachable");
+}
+
+/// 放行 localhost 只开本机回环：本机端口能连，外网地址仍被拒。
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_localhost_grant_keeps_external_network_closed() {
+    let f = Fixture::new();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let connect = |host: &str, port: u16| {
+        format!("/usr/bin/python3 -c 'import socket; socket.create_connection((\"{host}\",{port}),2); print(\"connected\")'")
+    };
+    let (output, _) = f.run(&connect("127.0.0.1", port), f.policy(false, false, false));
+    assert!(
+        !output.contains("connected"),
+        "loopback reachable without a grant"
+    );
+    let grant = json!({"mach_services":[],"unix_sockets":[],"localhost":true,"apple_events":false});
+    let mut policy = f.policy(false, false, false);
+    policy["grants"] = grant.clone();
+    let (output, exit) = f.run(&connect("127.0.0.1", port), policy);
+    assert!(output.contains("connected"), "{output} {exit}");
+    let mut policy = f.policy(false, false, false);
+    policy["grants"] = grant;
+    let (output, _) = f.run(&connect("1.1.1.1", 80), policy);
+    assert!(
+        !output.contains("connected"),
+        "external network reachable via localhost grant"
+    );
+}
