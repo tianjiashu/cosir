@@ -25,7 +25,7 @@ from app.core.llm_provider.openai.openai_messages import assistant_message, requ
 from app.core.tool.schemas.request_tools import RequestTools
 from app.models.enums.error_kind import ErrorKind
 from app.models.enums.reasoning_effort import REASONING_EFFORTS
-from app.utils.http_proxy import build_proxy_async_client
+from app.utils.http_proxy import proxied_async_client
 
 # 厂商完成原因 → 归一；不认识的原因一律当作「没有正常收尾」，不把它误判成最终回复。
 _STOP_KINDS: dict[str, StopKind] = {
@@ -245,7 +245,7 @@ class OpenAIChatModel(ChatModel):
             base_url=base_url,
             max_retries=Constant.LLM.MAX_RETRIES,
             timeout=timeout,
-            http_client=build_proxy_async_client(base_url=base_url, timeout=timeout),
+            http_client=proxied_async_client(base_url=base_url, timeout=timeout),
         )
 
     @staticmethod

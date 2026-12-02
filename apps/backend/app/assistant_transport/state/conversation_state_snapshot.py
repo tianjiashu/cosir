@@ -29,6 +29,7 @@ from app.assistant_transport.state.conversation_state_lineage import (
 )
 from app.assistant_transport.state.conversation_state_message import (
     ConversationQueuedMessage,
+    ConversationStateConfigurationApplied,
     ConversationStateMessage,
     ConversationStateOutcome,
     ConversationStateTask,
@@ -65,6 +66,7 @@ from app.config.constant import Constant
 from app.core.events.model_activity_event import ModelActivityPhase
 from app.core.tool.presentation import ToolPresentation
 from app.core.workflow.message_queue.session_message import Delivery
+from app.models.configuration_proposal import ConfigurationProposalOutcome
 from app.models.run.run_record import RunError
 from app.models.run.run_status import (
     TERMINAL_RUN_STATUSES,
@@ -276,6 +278,18 @@ def _validate_message(value: object, seen_message_ids: set[str]) -> None:
         if message["role"] != "user":
             raise ValueError("only user messages carry a clientMessageId")
         require_non_empty_str(message["clientMessageId"], "snapshot message clientMessageId")
+    if "configurationApplied" in message:
+        if message["role"] != "user" or message["source"] is not None:
+            raise ValueError("only user input carries configurationApplied")
+        applied = as_shape(
+            message["configurationApplied"],
+            ConversationStateConfigurationApplied,
+            "snapshot message configurationApplied",
+        )
+        require_non_empty_str(applied["toolCallId"], "snapshot configurationApplied toolCallId")
+        require_str(applied["title"], "snapshot configurationApplied title")
+        for key in ("applied", "failed", "needsLogin"):
+            require_int(applied[key], f"snapshot configurationApplied {key}", minimum=0)  # type: ignore[literal-required]
     if "task" in message:
         if message["source"] is None:
             raise ValueError("only agent messages carry a task")
@@ -397,6 +411,8 @@ def _validate_tool_call_part(part: object) -> None:
         require_one_of(
             tool_part["proposalOutcome"], _PROPOSAL_OUTCOMES, "snapshot tool proposalOutcome"
         )
+    if "configurationOutcome" in tool_part:
+        ConfigurationProposalOutcome.model_validate(tool_part["configurationOutcome"])
 
 
 # 与消息无关、可单独校验的顶层字段与组（见 :func:`validate_mutated`）。

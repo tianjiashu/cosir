@@ -70,6 +70,9 @@ class ConversationStateToolCallPart(TypedDict):
     # 提议的用户结局（只有 ``start_session``）：投影自结果行 metadata；「已开始」不在这里，
     # 见快照的 ``lineage.startedSessions``。
     proposalOutcome: NotRequired[SessionProposalOutcome]
+    # 配置提议的用户结局（只有 ``propose_configuration``）：``ConfigurationProposalOutcome`` 的 JSON 形态，
+    # 投影自结果行 metadata。
+    configurationOutcome: NotRequired[dict[str, object]]
     # 进入 ``running`` 的时刻（ISO 8601，取自状态事件），前端据此本地计时运行时长；其余时候为
     # ``None``（建 part、冷重建与离开 running 时）。冷重建没有运行中的调用，所以恒为 ``None``。
     startedAt: NotRequired[str | None]

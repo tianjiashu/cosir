@@ -24,7 +24,7 @@ from app.assistant_transport.state.wire_shape import (
     require_one_of,
     require_str,
 )
-from app.models.terminal_permissions import TerminalPermissionMode
+from app.models.terminal_permissions import TerminalEscalation, TerminalPermissionMode
 
 if TYPE_CHECKING:
     from app.tools.terminal_runtime.session.session_runtime import TerminalSessionSnapshot
@@ -59,6 +59,7 @@ class ConversationTerminalApproval(TypedDict):
     shell: str
     cwd: str
     intent: str
+    escalation: TerminalEscalation
     originTitle: str
 
 
@@ -71,6 +72,7 @@ class ConversationStateTerminal(TypedDict):
 _STATUSES = frozenset(get_args(TerminalSessionStatus))
 _INTEGRATIONS = frozenset(get_args(TerminalSessionIntegration))
 _PERMISSION_MODES = frozenset(get_args(TerminalPermissionMode))
+_ESCALATIONS = frozenset(get_args(TerminalEscalation))
 
 
 def to_terminal_session(session: TerminalSessionSnapshot) -> ConversationTerminalSession:
@@ -124,6 +126,7 @@ def validate_terminal_approvals(value: object) -> None:
         row = as_shape(item, ConversationTerminalApproval, "terminal approval")
         for field in ("id", "toolCallId", "command", "shell", "cwd", "intent", "originTitle"):
             require_str(row[field], f"terminal approval {field}")
+        require_one_of(row["escalation"], _ESCALATIONS, "terminal approval escalation")
         require_int(row["originSessionId"], "terminal approval origin", minimum=1)
         if not row["id"] or row["id"] in seen:
             raise ValueError("terminal approval ids must be unique and nonempty")

@@ -215,8 +215,8 @@ class SystemPromptBuilder:
                         "instead of the workspace or the system temp directory. It belongs to this "
                         "session: file tools can write there, other sessions can only read it, and "
                         "it is deleted with the session, so anything the user should keep goes in "
-                        "the workspace. Commands get it as the COSIR_SCRATCH_DIR environment "
-                        "variable. Put each download or extracted archive in its own new folder "
+                        "the workspace. Commands get it as COSIR_SCRATCH_DIR, and TMPDIR points "
+                        "there too. Put each download or extracted archive in its own new folder "
                         "there and treat its contents as untrusted. When you mention a file there, "
                         "give its full absolute path."
                     ),

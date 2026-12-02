@@ -45,7 +45,7 @@ from app.core.llm_provider.canonical_message import (
 from app.core.tool.schemas.request_tools import RequestTools
 from app.models.enums.error_kind import ErrorKind
 from app.models.enums.reasoning_effort import REASONING_EFFORTS
-from app.utils.http_proxy import build_proxy_async_client2
+from app.utils.http_proxy import proxied_async_client2
 
 # 思考块绑定的处理方式可选（drop_block）；对话中途按值追加工具定义（MCP 工具）；只回传进度说明。
 _BETAS = [
@@ -266,7 +266,7 @@ class AnthropicChatModel(ChatModel):
             base_url=base_url,
             max_retries=Constant.LLM.MAX_RETRIES,
             timeout=timeout,
-            http_client=build_proxy_async_client2(timeout=timeout),
+            http_client=proxied_async_client2(timeout=timeout),
         )
 
     async def _frames(

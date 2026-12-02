@@ -17,7 +17,9 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from app.api.error_response import api_error
 from app.app import app
 from app.assistant_transport.request import (
+    ApplyConfigurationRequest,
     DecisionRequest,
+    FinishConfigurationRequest,
     ProposalHereRequest,
     SendMessageRequest,
     TerminalModeRequest,
@@ -199,6 +201,61 @@ async def dismiss_proposal(
     return await _accept(session_id, "dismiss_proposal", service.dismiss_proposal(session_id, tool_call_id))
 
 
+@app.post("/sessions/{session_id}/configuration-proposals/{tool_call_id}/apply")
+async def apply_configuration_proposal(
+    session_id: int,
+    tool_call_id: str,
+    request: ApplyConfigurationRequest,
+    service: AssistantTransportService = Depends(get_assistant_transport_service),
+) -> JSONResponse:
+    """应用一张配置提议卡：写入勾选（可能改过）的条目与密钥、验证，结局随快照推回；没有待登录的服务时同时发出
+    「你应用了配置」的用户消息。400 ``CONFIGURATION_INVALID``（条目或密钥不成立），409 ``PROPOSAL_UNAVAILABLE``。"""
+
+    return await _accept(
+        session_id, "apply_configuration", service.apply_configuration(session_id, tool_call_id, request)
+    )
+
+
+@app.post("/sessions/{session_id}/configuration-proposals/{tool_call_id}/finish")
+async def finish_configuration_proposal(
+    session_id: int,
+    tool_call_id: str,
+    request: FinishConfigurationRequest,
+    service: AssistantTransportService = Depends(get_assistant_transport_service),
+) -> JSONResponse:
+    """待登录的提议在用户登录授权（或跳过）之后收尾：按本机测试记录重算，发出应用消息；409 ``PROPOSAL_UNAVAILABLE``。"""
+
+    return await _accept(
+        session_id, "finish_configuration", service.finish_configuration(session_id, tool_call_id, request)
+    )
+
+
+@app.post("/sessions/{session_id}/configuration-proposals/{tool_call_id}/dismiss")
+async def dismiss_configuration_proposal(
+    session_id: int,
+    tool_call_id: str,
+    service: AssistantTransportService = Depends(get_assistant_transport_service),
+) -> JSONResponse:
+    """不要这张配置提议卡；409 ``PROPOSAL_UNAVAILABLE``（已有别的结局）。"""
+
+    return await _accept(
+        session_id, "dismiss_configuration", service.dismiss_configuration(session_id, tool_call_id)
+    )
+
+
+@app.post("/sessions/{session_id}/configuration-proposals/{tool_call_id}/restore")
+async def restore_configuration_proposal(
+    session_id: int,
+    tool_call_id: str,
+    service: AssistantTransportService = Depends(get_assistant_transport_service),
+) -> JSONResponse:
+    """把一张已应用的配置提议改过的配置还原；之后在别处又改过的项不动。409 ``PROPOSAL_UNAVAILABLE``。"""
+
+    return await _accept(
+        session_id, "restore_configuration", service.restore_configuration(session_id, tool_call_id)
+    )
+
+
 @app.post("/sessions/{session_id}/tool-calls/{tool_call_id}/decision")
 async def submit_decision(
     session_id: int,
@@ -222,7 +279,7 @@ async def assistant_transport_attach(
     """订阅 Session 的 snapshot（长订阅），不触发业务 resume。"""
 
     with _session_addressed():
-        records = service.attach(session_id)
+        records = await asyncio.to_thread(service.attach, session_id)
     return StreamingResponse(
         records,
         media_type="text/event-stream",
@@ -235,7 +292,7 @@ async def assistant_transport_attach(
 
 
 @app.get("/sessions/{session_id}/assistant/messages")
-async def assistant_history_page(
+def assistant_history_page(
     session_id: int,
     end: int = Query(ge=0),
     service: AssistantTransportService = Depends(get_assistant_transport_service),

@@ -70,6 +70,8 @@ class Settings:
     # 所以在配置中心保存后下一次调用即生效。
     FIRECRAWL_API_KEY: ClassVar[str] = ""
     FIRECRAWL_API_URL: ClassVar[str] = ""
+    # 后端对外请求是否走系统代理（配置页「网络」）；代理怎么用只在 ``utils/http_proxy`` 决定。
+    USE_SYSTEM_PROXY: ClassVar[bool] = True
 
     # 记录由系统配置文件注入的值，使配置中心能够与桌面宿主/启动器提供的进程环境区分。
     _LOADED_ENV_VALUES: ClassVar[dict[str, str]] = {}
@@ -89,27 +91,31 @@ class Settings:
             OSError: 当 env 文件存在但无法读取时抛出。
 
         副作用:
-            将系统级 ``.cosir/.env`` 中的键值对写入当前进程环境，但不会覆盖已存在的环境变量；同时
-            记录本次由文件注入的键，供下次加载时先撤回，避免旧文件值粘住。
+            将系统级 ``.cosir/.env`` 中的键值对写入当前进程环境，但不会覆盖不是本文件写入的环境变量；
+            同时记录本次由文件注入的键，下次加载时文件里没有了的就撤回，避免旧文件值粘住。
+
+        先读完文件、算好差异再一次改环境，不「先撤回、读文件、再补回」：别的线程（MCP 连接指纹、工具）随时在读
+        ``os.environ``，中间那段窗口里变量会短暂消失（配置页每保存一次都会重新加载）。
         """
 
-        previous_file_values = dict(Settings._LOADED_ENV_VALUES)
-        for key, previous_value in previous_file_values.items():
-            if os.environ.get(key) == previous_value:
-                os.environ.pop(key, None)
+        previous = dict(Settings._LOADED_ENV_VALUES)
         env_file = paths.env_file()
-        if not env_file.exists():
-            Settings._LOADED_ENV_VALUES = {}
-            return
-        content = file_store.read_text(env_file, root=paths.SYSTEM_COSIR_DIR)
-        file_values: dict[str, str] = {}
+        content = (
+            file_store.read_text(env_file, root=paths.SYSTEM_COSIR_DIR) if env_file.exists() else ""
+        )
+        loaded: dict[str, str] = {}
         for key, value in dotenv_values(stream=StringIO(content)).items():
             if value is None:
                 continue
-            if key not in os.environ or key in previous_file_values:
-                file_values[key] = value
-            os.environ.setdefault(key, value)
-        Settings._LOADED_ENV_VALUES = dict(file_values)
+            # 进程环境里已有、又不是上次由文件写入的值（用户在 shell 里显式设置的）：不覆盖。
+            owned = key in previous and os.environ.get(key) == previous[key]
+            if key not in os.environ or owned:
+                os.environ[key] = value
+                loaded[key] = value
+        for key, value in previous.items():
+            if key not in loaded and os.environ.get(key) == value:
+                os.environ.pop(key, None)
+        Settings._LOADED_ENV_VALUES = loaded
 
     @classmethod
     def is_file_loaded_value(cls, name: str) -> bool:
@@ -177,3 +183,10 @@ class Settings:
         cls.BROWSER_MAX_TABS = cls._env_positive_int("BROWSER_MAX_TABS", 20)
         cls.FIRECRAWL_API_KEY = os.environ.get("FIRECRAWL_API_KEY", "").strip()
         cls.FIRECRAWL_API_URL = os.environ.get("FIRECRAWL_API_URL", "").strip()
+        # 关掉即后端对外请求全部直连（见 ``utils/http_proxy``）；只认明确的否定写法，其余（含未设置）都算开。
+        cls.USE_SYSTEM_PROXY = os.environ.get("USE_SYSTEM_PROXY", "true").strip().lower() not in {
+            "0",
+            "false",
+            "no",
+            "off",
+        }

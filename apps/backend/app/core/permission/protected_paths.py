@@ -9,8 +9,7 @@
   只有调用方传入的「本会话的临时目录」可写。里面只有 Agent 自己的工作产物，没有凭据。
 
 根目录来自路径变量（``system_cosir_dir()`` 随 ``CODING_AGENT_DATA_DIR`` 与测试 ``override`` 变化），每次
-:meth:`ProtectedPaths.current` 现取，不写死、不缓存。权限模型扩展为多条规则时见设计稿
-``docs/plan/agent-permission-sandbox-design.md``。
+:meth:`ProtectedPaths.current` 现取，不写死、不缓存。终端一侧的对应规则见 ``docs/development/terminal-permissions.md``。
 
 消费方：``PathResolver`` 的读入口（读一份文件、读一个范围）与写入口，搜索遍历的剪枝，以及 Skill 文件
 读取（外部软链可能指进这里）。工作区 ``.cosir`` 不在这里：它可读（下载、超长输出日志），拒写由

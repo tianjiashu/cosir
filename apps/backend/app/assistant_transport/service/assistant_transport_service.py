@@ -17,7 +17,9 @@ from collections.abc import AsyncIterator, Callable
 from typing import Literal, TypeVar, cast
 
 from app.assistant_transport.request import (
+    ApplyConfigurationRequest,
     DecisionRequest,
+    FinishConfigurationRequest,
     ProposalHereRequest,
     SendMessageRequest,
 )
@@ -33,17 +35,24 @@ from app.core.workflow.message_queue.session_message import (
     SessionMessage,
     UserInputBody,
 )
+from app.models.configuration_proposal import ConfigurationProposalOutcome
+from app.models.enums.reasoning_effort import ReasoningEffort
+from app.models.errors.input_errors import UserInputRejectedError
 from app.models.message_context.session_context import SessionContextRecord
 from app.models.run.run_command import RunCommand
 from app.models.session.session_command_errors import SessionCommandConflictError
 from app.models.terminal_permissions import TerminalPermissionMode
 from app.service import depends as service_depends
+from app.service.configuration.proposal.configuration_proposal_service import SelectedItem
+from app.service.configuration.proposal.kinds.item_kind import ProposalItemError
+from app.session_runtime.session_runtime_space import SessionRuntimeSpace
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
 from app.storage.store_engines import main_db_factory
 from app.storage.write_transaction import begin_immediate
 from app.tools.tool_handler.terminal.command_results import command_results
 
 _Written = TypeVar("_Written")
+
 
 class AssistantTransportService:
     """用户命令编排与订阅；订阅的连接生命周期与 SSE 编码在 ``SessionSseStream``。"""
@@ -93,10 +102,17 @@ class AssistantTransportService:
         """
         space = await asyncio.to_thread(session_runtime_spaces.get_or_create, session_id)
         async with space.async_operation():
-            delivery = await space.actor.user_input_delivery(queue=queue)
-            written = await asyncio.to_thread(write, delivery)
-            if delivery == "immediate":
-                await space.actor.accept_immediate_input()
+            return await self._deliver_in_gate(space, queue=queue, write=write)
+
+    @staticmethod
+    async def _deliver_in_gate(
+        space: SessionRuntimeSpace, *, queue: bool, write: Callable[[Delivery], _Written]
+    ) -> _Written:
+        """:meth:`_deliver_user_input` 的闸门内部分：调用方已持这个 Session 的闸门（闸门不可重入）。"""
+        delivery = await space.actor.user_input_delivery(queue=queue)
+        written = await asyncio.to_thread(write, delivery)
+        if delivery == "immediate":
+            await space.actor.accept_immediate_input()
         return written
 
     def _input_agent(self, session_id: int) -> str:
@@ -104,7 +120,9 @@ class AssistantTransportService:
         current = self._sessions.require_current_run(session_id)
         if current is not None and current.agent_id:
             return current.agent_id
-        initial = RunLaunch.from_fork(self._sessions.get_session(session_id)) if current is None else None
+        initial = (
+            RunLaunch.from_fork(self._sessions.get_session(session_id)) if current is None else None
+        )
         return initial.agent_id if initial else "main_agent"
 
     async def do_proposal_here(
@@ -124,7 +142,9 @@ class AssistantTransportService:
         record = await self._deliver_user_input(
             session_id,
             queue=False,
-            write=lambda delivery: self._claim_here(session_id, tool_call_id, request, agent_id, delivery),
+            write=lambda delivery: self._claim_here(
+                session_id, tool_call_id, request, agent_id, delivery
+            ),
         )
         service_depends.get_session_proposal_service().publish_outcome(record)
 
@@ -147,12 +167,153 @@ class AssistantTransportService:
                 request.reasoningEffort,
                 agent_id,
             )
-            session_runtime_spaces.enqueue(session_id, SessionMessage.of(body, delivery=delivery), db=db)
+            session_runtime_spaces.enqueue(
+                session_id, SessionMessage.of(body, delivery=delivery), db=db
+            )
         return record
 
     async def dismiss_proposal(self, session_id: int, tool_call_id: str) -> None:
         """不要一张提议卡：只记下结局，不投递消息、不经 Session 闸门（规则在 ``SessionProposalService.dismiss``）。"""
-        await asyncio.to_thread(service_depends.get_session_proposal_service().dismiss, session_id, tool_call_id)
+        await asyncio.to_thread(
+            service_depends.get_session_proposal_service().dismiss, session_id, tool_call_id
+        )
+
+    async def apply_configuration(
+        self, session_id: int, tool_call_id: str, request: ApplyConfigurationRequest
+    ) -> None:
+        """应用一张配置提议卡（规则在 ``ConfigurationProposalService.apply``），再按结局收尾
+        （见 :meth:`_settle_configuration`）。
+
+        先确认这条应用消息开新 Run 用的配置可用：配置已写进本机却发不出消息，Agent 就不知道发生了什么。
+
+        应用、写结局与发出应用消息在同一次 Session 闸门里：同一张卡的重复点击、放弃与还原都按闸门排队，后到的看到
+        已有结局即被拒绝，不会出现「配置写了两遍」或「写进本机了、卡片却记成放弃」。代价是验证（MCP 连接测试、
+        模型探活）期间这个 Session 的发送与调度要等它。
+
+        异常:
+            UserInputRejectedError: ``CONFIGURATION_INVALID``（条目或密钥不成立）；发起配置不可用，同发送。
+            SessionCommandConflictError: ``PROPOSAL_UNAVAILABLE``。
+            KeyError: Session 不存在。
+        """
+        proposals = service_depends.get_configuration_proposal_service()
+        agent_id = await asyncio.to_thread(self._input_agent, session_id)
+        await asyncio.to_thread(
+            service_depends.get_model_config_service().check_launch_config,
+            request.modelConfigId,
+            request.reasoningEffort,
+        )
+        space = await asyncio.to_thread(session_runtime_spaces.get_or_create, session_id)
+        async with space.async_operation():
+            try:
+                changes = await proposals.apply(
+                    session_id,
+                    tool_call_id,
+                    [SelectedItem(item.id, item.payload) for item in request.items],
+                    request.secrets,
+                )
+            except ProposalItemError as exc:
+                raise UserInputRejectedError("CONFIGURATION_INVALID", str(exc)) from exc
+            await self._settle_configuration(
+                space,
+                tool_call_id,
+                changes.outcome,
+                request.modelConfigId,
+                request.reasoningEffort,
+                agent_id,
+            )
+
+    async def finish_configuration(
+        self, session_id: int, tool_call_id: str, request: FinishConfigurationRequest
+    ) -> None:
+        """待登录的配置提议在登录授权或跳过之后收尾：重算逐项结局并发出应用消息；与应用同一个闸门。"""
+        proposals = service_depends.get_configuration_proposal_service()
+        agent_id = await asyncio.to_thread(self._input_agent, session_id)
+        space = await asyncio.to_thread(session_runtime_spaces.get_or_create, session_id)
+        async with space.async_operation():
+            outcome = await asyncio.to_thread(
+                proposals.refreshed_after_login, session_id, tool_call_id
+            )
+            await self._settle_configuration(
+                space,
+                tool_call_id,
+                outcome,
+                request.modelConfigId,
+                request.reasoningEffort,
+                agent_id,
+            )
+
+    async def _settle_configuration(
+        self,
+        space: SessionRuntimeSpace,
+        tool_call_id: str,
+        outcome: ConfigurationProposalOutcome,
+        model_config_id: str,
+        reasoning_effort: ReasoningEffort | None,
+        agent_id: str,
+    ) -> None:
+        """写下结局；已应用（没有服务在等登录）时与「你应用了配置」的用户消息同一事务，投递时机同普通发送。
+
+        不分两步的理由同「在这里做」：结局写了消息却没发出，Agent 永远不知道配置变了。还在等登录时只写结局、
+        不发消息，等 :meth:`finish_configuration`。调用方已持 ``space`` 的闸门。
+        """
+        session_id = space.session_id
+        proposals = service_depends.get_configuration_proposal_service()
+        if outcome.state == "needs_login":
+
+            def write_pending() -> SessionContextRecord:
+                with begin_immediate(main_db_factory()) as db:
+                    return proposals.settle(session_id, tool_call_id, outcome, db)
+
+            record = await asyncio.to_thread(write_pending)
+        else:
+
+            def write_applied(delivery: Delivery) -> SessionContextRecord:
+                with begin_immediate(main_db_factory()) as db:
+                    record = proposals.settle(session_id, tool_call_id, outcome, db)
+                    text, applied = proposals.applied_input(
+                        proposals.proposal_of(record), outcome, tool_call_id
+                    )
+                    body = self._inputs.prepare(
+                        session_id,
+                        RunCommand(text=text),
+                        model_config_id,
+                        reasoning_effort,
+                        agent_id,
+                    )
+                    body = body.model_copy(
+                        update={
+                            "presentation": body.presentation.model_copy(
+                                update={"configuration_applied": applied}
+                            )
+                        }
+                    )
+                    session_runtime_spaces.enqueue(
+                        session_id, SessionMessage.of(body, delivery=delivery), db=db
+                    )
+                return record
+
+            record = await self._deliver_in_gate(space, queue=False, write=write_applied)
+        proposals.publish(record)
+
+    async def dismiss_configuration(self, session_id: int, tool_call_id: str) -> None:
+        """不要一张配置提议卡（规则在 ``ConfigurationProposalService.dismiss``）；与应用同一个闸门。"""
+        space = await asyncio.to_thread(session_runtime_spaces.get_or_create, session_id)
+        async with space.async_operation():
+            await asyncio.to_thread(
+                service_depends.get_configuration_proposal_service().dismiss,
+                session_id,
+                tool_call_id,
+            )
+
+    async def restore_configuration(self, session_id: int, tool_call_id: str) -> None:
+        """还原一张已应用的配置提议（规则在 ``ConfigurationProposalService.restore``）；与应用同一个闸门。"""
+        space = await asyncio.to_thread(session_runtime_spaces.get_or_create, session_id)
+        async with space.async_operation():
+            await asyncio.to_thread(
+                service_depends.get_configuration_proposal_service().restore,
+                session_id,
+                tool_call_id,
+            )
 
     def set_terminal_permission(self, session_id: int, mode: TerminalPermissionMode) -> None:
         """切换会话的终端权限（规则在 ``SessionService.set_terminal_permission_mode``）。"""

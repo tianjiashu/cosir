@@ -24,6 +24,7 @@ class ToolResultFields(TypedDict):
     background: NotRequired[ConversationBackgroundWork]
     deliverables: NotRequired[list[ConversationDeliverable]]
     proposalOutcome: NotRequired[SessionProposalOutcome]
+    configurationOutcome: NotRequired[dict[str, object]]
 
 
 def project_tool_result(metadata: ToolMessageMetadata) -> ToolResultFields:
@@ -47,4 +48,6 @@ def project_tool_result(metadata: ToolMessageMetadata) -> ToolResultFields:
         fields["deliverables"] = project_deliverables(metadata.facts.deliverables)
     if metadata.proposal_outcome is not None:
         fields["proposalOutcome"] = metadata.proposal_outcome
+    if metadata.configuration_outcome is not None:
+        fields["configurationOutcome"] = metadata.configuration_outcome.model_dump(mode="json")
     return fields
