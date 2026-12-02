@@ -67,6 +67,7 @@ from app.core.events.model_activity_event import ModelActivityPhase
 from app.core.tool.presentation import ToolPresentation
 from app.core.workflow.message_queue.session_message import Delivery
 from app.models.configuration_proposal import ConfigurationProposalOutcome
+from app.models.mcp_sign_in_target import MCPSignInTarget
 from app.models.run.run_record import RunError
 from app.models.run.run_status import (
     TERMINAL_RUN_STATUSES,
@@ -413,6 +414,8 @@ def _validate_tool_call_part(part: object) -> None:
         )
     if "configurationOutcome" in tool_part:
         ConfigurationProposalOutcome.model_validate(tool_part["configurationOutcome"])
+    if "mcpSignIn" in tool_part:
+        MCPSignInTarget.model_validate(tool_part["mcpSignIn"])
 
 
 # 与消息无关、可单独校验的顶层字段与组（见 :func:`validate_mutated`）。

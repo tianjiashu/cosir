@@ -186,7 +186,7 @@ class AssistantTransportService:
 
         先确认这条应用消息开新 Run 用的配置可用：配置已写进本机却发不出消息，Agent 就不知道发生了什么。
 
-        应用、写结局与发出应用消息在同一次 Session 闸门里：同一张卡的重复点击、放弃与还原都按闸门排队，后到的看到
+        应用、写结局与发出应用消息在同一次 Session 闸门里：同一张卡的重复点击与放弃都按闸门排队，后到的看到
         已有结局即被拒绝，不会出现「配置写了两遍」或「写进本机了、卡片却记成放弃」。代价是验证（MCP 连接测试、
         模型探活）期间这个 Session 的发送与调度要等它。
 
@@ -301,16 +301,6 @@ class AssistantTransportService:
         async with space.async_operation():
             await asyncio.to_thread(
                 service_depends.get_configuration_proposal_service().dismiss,
-                session_id,
-                tool_call_id,
-            )
-
-    async def restore_configuration(self, session_id: int, tool_call_id: str) -> None:
-        """还原一张已应用的配置提议（规则在 ``ConfigurationProposalService.restore``）；与应用同一个闸门。"""
-        space = await asyncio.to_thread(session_runtime_spaces.get_or_create, session_id)
-        async with space.async_operation():
-            await asyncio.to_thread(
-                service_depends.get_configuration_proposal_service().restore,
                 session_id,
                 tool_call_id,
             )

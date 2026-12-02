@@ -243,19 +243,6 @@ async def dismiss_configuration_proposal(
     )
 
 
-@app.post("/sessions/{session_id}/configuration-proposals/{tool_call_id}/restore")
-async def restore_configuration_proposal(
-    session_id: int,
-    tool_call_id: str,
-    service: AssistantTransportService = Depends(get_assistant_transport_service),
-) -> JSONResponse:
-    """把一张已应用的配置提议改过的配置还原；之后在别处又改过的项不动。409 ``PROPOSAL_UNAVAILABLE``。"""
-
-    return await _accept(
-        session_id, "restore_configuration", service.restore_configuration(session_id, tool_call_id)
-    )
-
-
 @app.post("/sessions/{session_id}/tool-calls/{tool_call_id}/decision")
 async def submit_decision(
     session_id: int,

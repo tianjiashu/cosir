@@ -25,6 +25,7 @@ class ToolResultFields(TypedDict):
     deliverables: NotRequired[list[ConversationDeliverable]]
     proposalOutcome: NotRequired[SessionProposalOutcome]
     configurationOutcome: NotRequired[dict[str, object]]
+    mcpSignIn: NotRequired[dict[str, str]]
 
 
 def project_tool_result(metadata: ToolMessageMetadata) -> ToolResultFields:
@@ -50,4 +51,6 @@ def project_tool_result(metadata: ToolMessageMetadata) -> ToolResultFields:
         fields["proposalOutcome"] = metadata.proposal_outcome
     if metadata.configuration_outcome is not None:
         fields["configurationOutcome"] = metadata.configuration_outcome.model_dump(mode="json")
+    if metadata.facts is not None and metadata.facts.mcp_sign_in is not None:
+        fields["mcpSignIn"] = metadata.facts.mcp_sign_in.model_dump(mode="json")
     return fields
