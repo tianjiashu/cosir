@@ -36,7 +36,7 @@ test("approves the exact command, runs it in Rust and switches the next run to f
     } else {
       const args = { intent: full ? "验证终端权限" : "写入工作区外的临时目录以验证终端权限", command: `printf verified > ${quote(path.join(outside, reject ? "rejected.txt" : full ? "full.txt" : "approved.txt"))}`,
         shell: "auto", background: false, timeout: null, workdir: null,
-        escalate_sandbox: full ? null : true };
+        escalation: full ? null : "in_sandbox" };
       event({ role: "assistant", tool_calls: [{ index: 0, id: callId, type: "function", function: { name: "execute_terminal", arguments: JSON.stringify(args) } }] }, null);
       event({}, "tool_calls");
     }

@@ -1327,7 +1327,7 @@ const server = createServer(async (req, res) => {
     jsonResponse(res, 200, sessionResponse(sessions.get(startedId)));
     return;
   }
-  const configurationRoute = url.pathname.match(/^\/sessions\/(\d+)\/configuration-proposals\/([^/]+)\/(apply|finish|dismiss|restore)$/);
+  const configurationRoute = url.pathname.match(/^\/sessions\/(\d+)\/configuration-proposals\/([^/]+)\/(apply|finish|dismiss)$/);
   if (req.method === "POST" && configurationRoute) {
     // 与后端 `ConfigurationProposalService` 的契约一致（设计稿附：接线契约）：只认这个会话里的提议；结局写在提议 part 的
     // `configurationOutcome` 上，没有待登录条目时同一次提交发出应用消息（用户输入，带 `configurationApplied`）。
@@ -1341,7 +1341,7 @@ const server = createServer(async (req, res) => {
     const proposal = state?.messages.flatMap((message) => message.parts)
       .find((part) => part.type === "tool-call" && part.toolCallId === toolCallId && part.displayData?.kind === "configuration-proposal");
     const outcome = proposal?.configurationOutcome;
-    const allowed = { apply: !outcome, finish: outcome?.state === "needs_login", dismiss: !outcome, restore: outcome?.state === "applied" && outcome.restorable };
+    const allowed = { apply: !outcome, finish: outcome?.state === "needs_login", dismiss: !outcome };
     if (!proposal || !allowed[command]) {
       jsonResponse(res, 409, { detail: { code: "PROPOSAL_UNAVAILABLE", message: "这次提议已不可用", retryable: false } });
       return;
@@ -1357,17 +1357,17 @@ const server = createServer(async (req, res) => {
           message: loginNeeded ? null : item.type === "mcp_server" ? "已连接 · 26 个工具" : null,
         };
       });
-      nextOutcome = { state: items.some((item) => item.verification === "needs_login") ? "needs_login" : "applied", items, restorable: true };
+      nextOutcome = { state: items.some((item) => item.verification === "needs_login") ? "needs_login" : "applied", items };
     } else if (command === "finish") {
       nextOutcome = { ...outcome, state: "applied", items: outcome.items.map((item) => item.verification === "needs_login" ? { ...item, result: "skipped", verification: null } : item) };
     } else {
-      nextOutcome = { state: command === "dismiss" ? "dismissed" : "restored", items: outcome?.items ?? [], restorable: false };
+      nextOutcome = { state: "dismissed", items: outcome?.items ?? [] };
     }
     const messages = state.messages.map((message) => ({
       ...message,
       parts: message.parts.map((part) => part === proposal ? { ...part, configurationOutcome: nextOutcome } : part),
     }));
-    if (nextOutcome.state === "applied" && command !== "restore") {
+    if (nextOutcome.state === "applied") {
       const turn = nextTurn++;
       const count = (match) => nextOutcome.items.filter(match).length;
       messages.push({

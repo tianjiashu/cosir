@@ -302,3 +302,50 @@ time.sleep(60)
     finally:
         if backend.poll() is None:
             backend.kill()
+
+
+async def test_a_config_change_does_not_break_calls_in_flight(tmp_path, monkeypatch):
+    """换 Key 保存时（连接指纹变了）正在跑的调用照常完成；之后的调用用新连接，旧连接在调用结束后关闭。"""
+    import asyncio
+    import os
+
+    from mcp.server.fastmcp import FastMCP
+
+    from tests.proxy_lab import free_port, serve
+
+    mcp = FastMCP("slow", stateless_http=True, json_response=True)
+
+    @mcp.tool()
+    async def slow() -> str:
+        await asyncio.sleep(1.5)
+        return "done"
+
+    @mcp.tool()
+    def quick() -> str:
+        return "ok"
+
+    port = free_port()
+    http = serve(mcp.streamable_http_app(), port)
+    monkeypatch.setattr(system_cosir, "LOG_DIR", tmp_path / "logs")
+    monkeypatch.setenv("POOL_KEY", "old")
+    server = ScopedMCPServer(
+        ExtensionScope.system(),
+        MCPServerConfig(
+            name="s",
+            transport="streamable_http",
+            url=f"http://127.0.0.1:{port}/mcp",
+            headers={"X-Key": "${POOL_KEY}"},
+        ),
+    )
+    pool = MCPConnectionPool()
+    try:
+        pool.submit(pool.call_tool(server, "quick", {})).result(timeout=30)
+        long_call = pool.submit(pool.call_tool(server, "slow", {}))
+        await asyncio.sleep(0.5)
+        os.environ["POOL_KEY"] = "new"
+        assert not pool.submit(pool.call_tool(server, "quick", {})).result(timeout=30).isError
+        assert MCPCallResult.from_sdk(long_call.result(timeout=30)).text == "done"
+        assert not pool._retiring  # 旧连接在最后一个调用结束时已关闭
+    finally:
+        pool.close()
+        http.should_exit = True

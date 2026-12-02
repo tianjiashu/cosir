@@ -6,6 +6,7 @@ import { _electron as electron, expect, type ElectronApplication, type Page } fr
 const desktopRoot = path.resolve(__dirname, "..", "..");
 const repositoryRoot = path.resolve(desktopRoot, "..", "..");
 const backendPython = path.join(repositoryRoot, "apps", "backend", process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python");
+const hiddenWindowsHook = path.join(__dirname, "hidden-windows.cjs");
 const capabilities = new Map<string, string>();
 
 /** 测试驱动作为可信用户客户端；凭据从真实宿主出站请求捕获，只保留在测试内存。 */
@@ -21,11 +22,12 @@ export function desktopFetch(input: string, init: RequestInit = {}): Promise<Res
  * 用户主目录也指向它（`HOME` / `USERPROFILE`）：系统级 Skill 目录固定在主目录的 `.agents/skills`、不随数据根走，
  * 不改主目录的话测试会读写开发者真实的 Skill。
  * 已有后端虚拟环境时直接用它的解释器，省去在全新 uv 缓存里重新同步依赖。
+ * 窗口默认隐藏（`hidden-windows.cjs`），不打扰正在用电脑的人；只有要截屏看原生外框的用例传 `visibleWindow`。
  */
-export async function launchDesktop(): Promise<{ app: ElectronApplication; page: Page; home: string }> {
+export async function launchDesktop({ visibleWindow = false }: { visibleWindow?: boolean } = {}): Promise<{ app: ElectronApplication; page: Page; home: string }> {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "cosir-desktop-e2e-"));
   const app = await electron.launch({
-    args: [desktopRoot],
+    args: visibleWindow ? [desktopRoot] : ["-r", hiddenWindowsHook, desktopRoot],
     env: {
       ...process.env,
       CODING_AGENT_DATA_DIR: home,

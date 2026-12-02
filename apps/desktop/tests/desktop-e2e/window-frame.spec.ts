@@ -12,7 +12,7 @@ import { launchDesktop, waitForAppShell } from "./desktop-app";
 test.skip(process.platform !== "win32", "Windows titleBarOverlay only");
 
 test("leaves room for the system window buttons and captures them in light and dark", async () => {
-  const { app, page } = await launchDesktop();
+  const { app, page } = await launchDesktop({ visibleWindow: true });
   try {
     await waitForAppShell(page);
 

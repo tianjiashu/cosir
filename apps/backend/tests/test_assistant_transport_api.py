@@ -59,7 +59,7 @@ async def test_session_endpoint_returns_session_response_without_session_level_f
         def get_context_window_total(self, _session_id: int) -> int | None:
             return None
 
-    result = await get_session(7, _SessionService())
+    result = get_session(7, _SessionService())
 
     assert result.session_id == 7
     assert result.workspace_id == 3
@@ -188,12 +188,12 @@ async def test_history_page_maps_a_stale_position_to_409() -> None:
                 raise ValueError("stale")
             return {"messages": [], "messageOffset": 0}
 
-    assert await assistant_history_page(1, 3, _TransportService()) == {
+    assert assistant_history_page(1, 3, _TransportService()) == {
         "messages": [],
         "messageOffset": 0,
     }
     with pytest.raises(HTTPException) as caught:
-        await assistant_history_page(1, 9, _TransportService())
+        assistant_history_page(1, 9, _TransportService())
     assert caught.value.status_code == 409
     assert caught.value.detail["code"] == "HISTORY_STALE"
 

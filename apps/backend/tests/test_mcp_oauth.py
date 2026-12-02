@@ -220,7 +220,7 @@ def test_agent_calls_never_open_the_browser_and_mark_reauthorization() -> None:
 
             failure = MCPFailure.from_exception(error.value, server)
             assert failure.kind == MCPFailureKind.AUTHORIZATION_REQUIRED
-            assert "Sign in" in failure.for_model()
+            assert "sign-in button" in failure.for_model()
             assert auth.authorize_queries == []
             record = MCPMachineState.read().oauth(server, f"{base}/mcp")
             assert record is not None and record.needs_authorization is True
@@ -466,5 +466,137 @@ def test_server_error_on_a_live_connection_fails_the_call_promptly() -> None:
                 assert not isinstance(error.value, asyncio.TimeoutError), "调用挂住了，没有报错"
             finally:
                 await asyncio.to_thread(pool.close)
+
+    asyncio.run(scenario())
+
+
+# ── 调用因需要登录而失败：记下服务 → 回复下方的需要登录卡 → 用户登录后告诉 Agent ──────────────────────
+
+
+class _Context:
+    """请求前通知读的上下文：调用结果的事实与最近一条同类通知（替身，规则见 ``RuntimeMessageContextManager``）。"""
+
+    def __init__(self) -> None:
+        self.facts: list = []
+        self.notice = None
+
+    def visible_tool_facts(self):
+        return tuple(self.facts)
+
+    def latest_notice(self, kind: str):
+        assert kind == "mcp_signed_in"
+        return None if self.notice is None else (1, self.notice)
+
+
+def test_a_call_that_needs_sign_in_names_the_server_and_agent_is_told_once_after_sign_in(
+    tmp_path, monkeypatch
+) -> None:
+    from types import SimpleNamespace
+
+    from app.assistant_transport.projection.tool_result import project_tool_result
+    from app.core.tool.schemas import ToolExecutionContext
+    from app.core.workflow.notices import request_notices
+    from app.models.mcp_sign_in_target import MCPSignInTarget
+    from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
+    from app.tools.mcp.mcp_tools import MCPExternalTools
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    context = _Context()
+    monkeypatch.setattr(request_notices, "_message_context", lambda: context)
+    monkeypatch.setattr(
+        request_notices,
+        "_runtime_context",
+        lambda: SimpleNamespace(workspace=SimpleNamespace(root_path=str(workspace))),
+    )
+    # 每个阶段换一个新连接池（关掉的池不能再用），新连接按本机记下的令牌建连。
+    pools = [MCPConnectionPool()]
+    monkeypatch.setattr("app.service.depends.get_mcp_connection_pool", lambda: pools[-1])
+    tools = MCPExternalTools()
+    call_context = ToolExecutionContext(
+        session_id=1, workspace_id=1, workspace_root=workspace, step_id="step", run_id=1
+    )
+
+    async def reconnect() -> None:
+        await asyncio.to_thread(pools[-1].close)
+        pools.append(MCPConnectionPool())
+
+    async def call():
+        [definition] = [d for d in tools.catalog(str(workspace)) if d.name == "mcp__remote__echo"]
+        return await asyncio.to_thread(tools.execute, definition, {"value": "hi"}, call_context)
+
+    async def scenario() -> None:
+        async with _protected_server() as (auth, base):
+            server = _server(base)
+            MCPConfigurationService().create(server.config)
+            await _sign_in(server)
+            assert (await call()).status == "success"
+
+            # 令牌过期、也刷新不了：这次调用需要用户重新登录。
+            auth.valid_tokens.clear()
+            auth.valid_refresh_tokens.clear()
+            await reconnect()
+            failed = await call()
+            assert failed.status == "error"
+            assert failed.display_data == {"status_hint": "需要登录"}
+            assert "sign-in button" in failed.content
+            target = MCPSignInTarget(scope="system", server="remote")
+            assert failed.facts is not None and failed.facts.mcp_sign_in == target
+            metadata = ToolMessageMetadata(status="failed", facts=failed.facts)
+            assert project_tool_result(metadata)["mcpSignIn"] == {"scope": "system", "server": "remote"}
+            assert _page_status() == "authorization_required"
+
+            # 还没登录：不说。
+            context.facts.append(failed.facts)
+            assert request_notices._mcp_signed_in() is None
+
+            # 用户在需要登录卡上登录（与配置页同一个流程）：下一次请求前告诉 Agent，只说一次。
+            await _sign_in(server)
+            notice = request_notices._mcp_signed_in()
+            assert notice is not None and notice.notice_kind == "mcp_signed_in"
+            assert "signed in to MCP server remote" in notice.content
+            assert notice.mcp_sign_ins == {"system:remote": 1}
+            context.notice = notice
+            assert request_notices._mcp_signed_in() is None
+
+            # 令牌又过期、又失败一次：用户再登录时再说一次。
+            context.facts.append(failed.facts)
+            auth.valid_tokens.clear()
+            auth.valid_refresh_tokens.clear()
+            await reconnect()
+            assert (await call()).facts.mcp_sign_in == target
+            assert request_notices._mcp_signed_in() is None
+            await _sign_in(server)
+            again = request_notices._mcp_signed_in()
+            assert again is not None and again.mcp_sign_ins == {"system:remote": 2}
+            await asyncio.to_thread(pools[-1].close)
+
+    asyncio.run(scenario())
+
+
+def test_failures_that_are_not_about_sign_in_carry_no_sign_in_fact(tmp_path, monkeypatch) -> None:
+    from app.core.tool.schemas import ToolExecutionContext
+    from app.tools.mcp.mcp_tools import MCPExternalTools
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    pools = [MCPConnectionPool()]
+    monkeypatch.setattr("app.service.depends.get_mcp_connection_pool", lambda: pools[-1])
+    tools = MCPExternalTools()
+    call_context = ToolExecutionContext(
+        session_id=1, workspace_id=1, workspace_root=workspace, step_id="step", run_id=1
+    )
+
+    async def scenario() -> None:
+        async with _protected_server() as (auth, base):
+            server = _server(base)
+            MCPConfigurationService().create(server.config)
+            await _sign_in(server)
+            [definition] = [d for d in tools.catalog(str(workspace)) if d.name == "mcp__remote__echo"]
+            auth.failing = True  # 服务端出错，不是登录问题
+            failed = await asyncio.to_thread(tools.execute, definition, {"value": "hi"}, call_context)
+            assert failed.status == "error"
+            assert failed.facts is None
+            await asyncio.to_thread(pools[-1].close)
 
     asyncio.run(scenario())

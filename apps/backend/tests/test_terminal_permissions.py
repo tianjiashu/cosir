@@ -16,6 +16,7 @@ from app.core.workflow.cancel.stop_cause import StopCause
 from app.core.workflow.execution_state.run_mailbox import RunMailbox
 from app.models.session.session_command_errors import SessionCommandConflictError
 from app.models.session.session_kind import SessionType
+from app.models.terminal_sandbox_grants import TerminalSandboxGrants
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
 from app.tools.terminal_runtime.command.execution_result import ExecutionResult
 from app.tools.terminal_runtime.permissions import policy as policy_module
@@ -35,6 +36,7 @@ def terminal(tmp_path, monkeypatch):
     monkeypatch.setattr(policy_module, "system_cosir_dir", lambda: data)
     monkeypatch.setattr(policy_module, "system_scratch_dir", lambda: data / "scratch")
     monkeypatch.setattr(policy_module, "system_cosir_skills_dir", lambda: data / "skills")
+    monkeypatch.setattr(module, "grants_for_command", lambda: TerminalSandboxGrants())
     monkeypatch.setattr(module, "worker_sandbox", lambda: SimpleNamespace(supported=True))
     monkeypatch.setattr(module.LiveOutputChannel, "open", lambda _: None)
     from app.service import depends
@@ -91,7 +93,7 @@ def test_approval_runs_the_original_call_once_with_an_escalated_sandbox(terminal
         future = pool.submit(
             ExecuteTerminalTool().execute,
             command="original-command",
-            escalate_sandbox=True,
+            escalation="in_sandbox",
             intent="Fetch dependency",
             execution_context=context,
         )
@@ -120,7 +122,7 @@ def test_reject_or_cancel_cannot_start_a_command(terminal, decision):
         future = pool.submit(
             ExecuteTerminalTool().execute,
             command="never-run",
-            escalate_sandbox=True,
+            escalation="in_sandbox",
             intent="Access service",
             execution_context=context,
         )
@@ -142,7 +144,8 @@ def test_escalation_opens_network_and_writes_but_keeps_control_data_protected(te
         workspace=workspace,
         writable_root=workspace,
         scratch=scratch,
-        escalated=True,
+        escalation="in_sandbox",
+        grants=TerminalSandboxGrants(),
     )
     # 强制执行在 Rust（见 sandbox_permissions.rs）；这里钉住交给它的事实。
     assert policy.network is True and "/" in policy.writable_roots
@@ -161,7 +164,8 @@ def test_default_sandbox_keeps_network_off_and_writes_inside_the_root(terminal, 
         workspace=workspace,
         writable_root=workspace,
         scratch=scratch,
-        escalated=False,
+        escalation=None,
+        grants=TerminalSandboxGrants(),
     )
     assert policy.network is False
     assert policy.writable_roots == (str(workspace.resolve()),)
@@ -173,12 +177,51 @@ def test_full_access_needs_no_approval(terminal):
     *_, context, calls = terminal
     result = ExecuteTerminalTool().execute(
         command="native-command",
-        escalate_sandbox=True,
+        escalation="in_sandbox",
         execution_context=replace(context, read_terminal_mode=lambda: "full_access"),
     )
     assert result.status == "success"
     assert len(calls) == 1 and calls[0][2].full_access
     assert terminal_approvals.views(1) == []
+
+
+def test_no_sandbox_escalation_needs_approval_and_drops_the_sandbox(terminal):
+    """不进沙箱的策略是 full_access，批准却不能因此被跳过：批准看会话模式与档位，不看策略。"""
+    *_, context, calls = terminal
+    with ThreadPoolExecutor() as pool:
+        future = pool.submit(
+            ExecuteTerminalTool().execute,
+            command="ego-browser nodejs -e 1",
+            escalation="no_sandbox",
+            intent="Drive the local browser app",
+            execution_context=context,
+        )
+        request = pending()
+        assert calls == []
+        assert request["escalation"] == "no_sandbox"
+        terminal_approvals.decide(1, request["id"], "approve")
+        assert future.result(5).status == "success"
+    assert len(calls) == 1 and calls[0][2].full_access
+
+
+def test_sandboxed_policy_carries_the_user_grants_and_unsandboxed_ones_do_not(terminal, monkeypatch):
+    workspace, _, scratch, _, _ = terminal
+    grants = TerminalSandboxGrants(mach_services=("com.citrolabs.*",), localhost=True)
+    common = dict(workspace=workspace, writable_root=workspace, scratch=scratch, grants=grants)
+    for escalation in (None, "in_sandbox"):
+        policy = TerminalExecutionPolicy.for_command(mode="request_approval", escalation=escalation, **common)
+        assert policy.grants == grants
+    for mode, escalation in (("request_approval", "no_sandbox"), ("full_access", None)):
+        policy = TerminalExecutionPolicy.for_command(mode=mode, escalation=escalation, **common)
+        assert policy.full_access and policy.grants.empty
+    # 交给 Worker 的 wire 与 Rust 的 SandboxGrants 字段一一对应。
+    wire = TerminalExecutionPolicy.for_command(mode="request_approval", escalation=None, **common).model_dump(mode="json")
+    assert wire["grants"] == {
+        "mach_services": ["com.citrolabs.*"],
+        "unix_sockets": [],
+        "localhost": True,
+        "apple_events": False,
+    }
 
 
 def test_cancel_racing_with_approval_reports_the_actual_winner(monkeypatch, tmp_path):
@@ -194,6 +237,7 @@ def test_cancel_racing_with_approval_reports_the_actual_winner(monkeypatch, tmp_
         shell="sh",
         cwd=str(tmp_path),
         intent="test",
+        escalation="in_sandbox",
         origin_title="测试会话",
     )
     cancel = registry.cancel

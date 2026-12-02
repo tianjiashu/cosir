@@ -112,6 +112,7 @@ async def test_pending_terminal_approvals_count_separately_on_the_display_sessio
         shell="zsh",
         cwd=str(Path.cwd()),
         intent="",
+        escalation="in_sandbox",
         origin_title="测试会话",
     )
     # 批准与 HITL 提问分开计数：会话 1 原有一个提问，现在另有一个批准。

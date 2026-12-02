@@ -7,7 +7,7 @@ import { parseTransportState, TransportSnapshotValidationError } from "@/lib/ass
 import type { TransportTerminal } from "@/lib/assistant/contract";
 import { transportState } from "./transport-fixtures";
 
-const approval = (id: string) => ({ id, originSessionId: 2, originTitle: "子 Agent", toolCallId: `call-${id}`, command: "npm i", shell: "sh", cwd: "/w", intent: "装依赖" });
+const approval = (id: string) => ({ id, originSessionId: 2, originTitle: "子 Agent", toolCallId: `call-${id}`, command: "npm i", shell: "sh", cwd: "/w", intent: "装依赖", escalation: "in_sandbox" as const });
 
 describe("sandbox capability", () => {
   beforeEach(() => {

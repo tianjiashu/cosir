@@ -7,7 +7,7 @@ import pytest
 
 from app.service.configuration.extension_scope import ExtensionScope
 from app.service.configuration.mcp.configuration import MCPServerConfig, ScopedMCPServer
-from app.service.configuration.mcp.variable_references import MissingVariablesError
+from app.service.configuration.variable_references import MissingVariablesError
 from app.tools.mcp.failure import MCPFailure, MCPFailureKind
 from app.tools.mcp.oauth.callback_listener import OAuthCallbackError, OAuthCallbackTimeout
 from app.tools.mcp.oauth.provider import MCPAuthorizationRequired

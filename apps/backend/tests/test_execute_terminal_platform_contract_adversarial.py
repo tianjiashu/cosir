@@ -366,7 +366,7 @@ def test_all_field_descriptions_are_nonempty_english_and_stop_with_period(
         "timeout",
         "workdir",
         "background",
-        "escalate_sandbox",
+        "escalation",
     }
     for name, schema in properties.items():
         description = str(schema["description"])
@@ -614,7 +614,7 @@ def test_resolver_result_is_usable_as_args_model_directly() -> None:
         "timeout": None,
         "workdir": None,
         "background": None,
-        "escalate_sandbox": None,
+        "escalation": None,
     }
 
 

@@ -7,7 +7,7 @@ import { completedState, readState, seedState } from "./transport-fixtures";
 
 /**
  * 配置提议（`propose_configuration`，展示数据 `configuration-proposal`）的界面流程：对话卡的待应用、填密钥后应用、差一步时跳过登录、
- * 工作台里的文档 diff、已应用后的还原确认，以及配置页「让 Cosir 帮我添加」的预填。结局只读后端事实（模拟后端按契约写回 part 的
+ * 工作台里的文档 diff、已应用后的一行卡，以及配置页「让 Cosir 帮我添加」的预填。结局只读后端事实（模拟后端按契约写回 part 的
  * `configurationOutcome` 与应用消息）。
  */
 const SESSION = 9;
@@ -20,10 +20,12 @@ function proposal(overrides: Partial<ConfigurationProposal> = {}): Configuration
     kind: "configuration-proposal",
     title: "接入 GitHub MCP",
     items: [
-      { id: "i1", type: "mcp_server", action: "add", scope: "system", target: "github", payload: { config: githubServer("https://api.githubcopilot.com/mcp/"), replaces: null } },
+      { id: "i1", type: "mcp_server", action: "add", scope: "system", target: "github", payload: { config: githubServer("https://api.githubcopilot.com/mcp/"), replaces: null }, preview: {}, secret_slots: ["s1"] },
       {
         id: "i2", type: "document", action: "modify", scope: "workspace", target: "AGENTS.md",
-        payload: { document: "workspace_instructions", before: "## 开发约定\n- 提交前跑一次测试\n", after: "## 开发约定\n- 提交前运行 pnpm test\n- 提交信息用中文\n", added: 2, removed: 1 },
+        payload: { document: "workspace_instructions", after: "## 开发约定\n- 提交前运行 pnpm test\n- 提交信息用中文\n" },
+        preview: { before: "## 开发约定\n- 提交前跑一次测试\n", added: 2, removed: 1 },
+        secret_slots: [],
       },
     ],
     secrets: [{ id: "s1", label: "GitHub 个人访问令牌", hint: "需要 repo、read:org 权限", help_url: "https://github.com/settings/tokens", variable: "GITHUB_TOKEN", configured: false }],
@@ -88,7 +90,7 @@ test("待应用：密钥没填时主按钮禁用并说明；填好后应用，�
 test("差一步：需要登录的条目就地展开「登录授权 / 跳过」，跳过后自动完成并发出应用消息", async ({ page, request }) => {
   const display = proposal({
     title: "接入 Notion MCP",
-    items: [{ id: "i1", type: "mcp_server", action: "add", scope: "system", target: "notion", payload: { config: { ...githubServer("https://mcp.notion.com/oauth"), name: "notion", headers: {} }, replaces: null } }],
+    items: [{ id: "i1", type: "mcp_server", action: "add", scope: "system", target: "notion", payload: { config: { ...githubServer("https://mcp.notion.com/oauth"), name: "notion", headers: {} }, replaces: null }, preview: {}, secret_slots: [] }],
     secrets: [],
   });
   await seedState(request, SESSION, proposalState(display));
@@ -125,6 +127,10 @@ test("在工作台中审阅：文档条目显示按行 diff，取消勾选的条
   await surface.getByRole("button", { name: "全文" }).click();
   await expect(diff.locator('[data-diff="same"]').first()).toContainText("## 开发约定");
 
+  // 身份在提议时定下：MCP 服务名不能改（改名会被后端判这一项失败），其余字段照常可改。
+  await surface.getByRole("button", { name: /github/ }).click();
+  await expect(surface.getByRole("textbox", { name: "服务名称" })).toBeDisabled();
+
   // 不应用 MCP 服务：它引用的密钥随之不再必填，主按钮可点。
   await surface.getByRole("checkbox", { name: "应用 MCP 服务 github" }).uncheck();
   await expect(surface).toContainText("已选 1 / 2 项");
@@ -136,31 +142,21 @@ test("在工作台中审阅：文档条目显示按行 diff，取消勾选的条
   expect(sent.secretSlots).toEqual([]);
 });
 
-test("还原先确认（设计 3.6 的文案），确认后卡片只留「已还原」的痕迹；没有还原点（只导入了 Skill）时不出还原", async ({ page, request }) => {
+test("已应用：收成一行普通卡，没有一键还原", async ({ page, request }) => {
   const outcome: TransportConfigurationOutcome = {
-    state: "applied", restorable: true,
+    state: "applied",
     items: [{ id: "i1", result: "applied", verification: "verified", message: "已连接 · 26 个工具", edited_fields: [] }],
   };
   await seedState(request, SESSION, proposalState(proposal(), outcome));
   await page.goto(`/sessions/${SESSION}`);
   const applied = page.locator('[data-slot="configuration-proposal-applied"]');
   await expect(applied).toContainText("已连接 · 26 个工具");
-  await applied.getByRole("button", { name: "还原" }).click();
-  const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"));
-  await expect(dialog).toContainText("恢复到应用之前的配置？");
-  await expect(dialog).toContainText("之后在别处做的修改不受影响。");
-  await dialog.getByRole("button", { name: "还原" }).click();
-  await expect(page.locator('[data-slot="configuration-proposal-trace"]')).toContainText("已还原 · 接入 GitHub MCP");
-
-  await seedState(request, SESSION, proposalState(proposal(), { ...outcome, restorable: false }));
-  await page.reload();
-  await expect(page.locator('[data-slot="configuration-proposal-applied"]')).toBeVisible();
-  await expect(page.locator('[data-slot="configuration-proposal-applied"]').getByRole("button", { name: "还原" })).toHaveCount(0);
+  await expect(applied.getByRole("button", { name: "还原" })).toHaveCount(0);
 });
 
 test("部分失败：警示色计数并默认展开原因，「让 Cosir 修复」把预填放进输入框、不发送", async ({ page, request }) => {
   const outcome: TransportConfigurationOutcome = {
-    state: "applied", restorable: true,
+    state: "applied",
     items: [
       { id: "i1", result: "applied", verification: "failed", message: "命令不存在：npx", edited_fields: [] },
       { id: "i2", result: "applied", verification: null, message: null, edited_fields: [] },

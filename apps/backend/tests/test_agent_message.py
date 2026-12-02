@@ -44,7 +44,7 @@ def test_render_tags_the_sender_and_escapes_the_text() -> None:
 
     content = message["content"]
     assert content.startswith('<agent_message time="')
-    assert 'source_session_id="4"' in content and "from=\"主会话 'A'\"" in content
+    assert 'source_session_id="4"' in content and "from=\"主会话 &quot;A&quot;\"" in content
     assert content.count("</agent_message>") == 1
     assert metadata.kind == "agent_message"
     assert metadata.source == _SOURCE

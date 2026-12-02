@@ -7,6 +7,9 @@
 from __future__ import annotations
 
 import socket
+import urllib.request
+from collections.abc import Callable
+from pathlib import Path
 
 import httpcore
 import httpx
@@ -15,22 +18,24 @@ import pytest
 
 from app.core.llm_provider.model_failure import extract_model_response_message
 from app.core.tool.handler.search_mcp_registry import SearchMCPRegistryTool
-from app.core.tool.handler.web.firecrawl_client import WebFetchItem
-from app.core.tool.handler.web.mcp_registry_client import MCPRegistryClient, RegistryServer
+from app.core.tool.handler.web.firecrawl_client import FirecrawlClient
 from app.core.tool.handler.web_fetch import WebFetchTool
 from app.core.tool.handler.web_search import WebSearchTool
-from app.utils import network_failure
+from app.core.tool.schemas import ToolExecutionContext
+from app.utils import http_proxy
 from app.utils.network_failure import NetworkFailure, NetworkFailureKind
 
-REQUEST = httpx.Request("POST", "https://api.firecrawl.dev/v2/search")
+PROXY = "http://user:pw@127.0.0.1:1082"
 
 
-@pytest.fixture(autouse=True)
-def system_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
-    """固定「系统代理」：结果不随跑测试的机器的代理设置变化。"""
-    proxy = "http://user:pw@127.0.0.1:1082"
-    monkeypatch.setattr(network_failure, "proxy_for", lambda _url: proxy)
-    monkeypatch.setattr(network_failure, "system_proxy", lambda: proxy)
+def _routed(url: str) -> httpx.Request:
+    """经代理发出的请求：选路 transport 发出时会把走的代理记在请求上（见 ``http_proxy.request_proxy``）。"""
+    request = httpx.Request("POST", url)
+    request.extensions[http_proxy._ROUTE_KEY] = PROXY
+    return request
+
+
+REQUEST = _routed("https://api.firecrawl.dev/v2/search")
 
 
 def _raised(inner: BaseException, outer: type[httpx.RequestError]) -> BaseException:
@@ -99,64 +104,67 @@ class _Failing:
     def search(self, *_args: object) -> list[object]:
         raise self.exc
 
-    def fetch(self, *_args: object) -> list[WebFetchItem]:
-        raise self.exc
+
+def _client_posting(answer: Callable[[str], object]) -> FirecrawlClient:
+    """真实的 ``FirecrawlClient``，只把一次请求换成 ``answer(url)``：返回值即响应，抛出即失败。"""
+    client = FirecrawlClient()
+
+    def post(_endpoint: str, body: dict[str, object]) -> object:
+        result = answer(str(body["url"]))
+        if isinstance(result, BaseException):
+            raise result
+        return result
+
+    client._post = post  # type: ignore[method-assign]
+    return client
 
 
 def test_web_search_and_fetch_report_the_network_instead_of_asking_for_a_retry() -> None:
     searched = WebSearchTool(_Failing(PROXY_ERROR)).execute("x")  # type: ignore[arg-type]
-    fetched = WebFetchTool(_Failing(PROXY_ERROR)).execute(["https://example.com"])  # type: ignore[arg-type]
+    # 每一页都败在本机代理：整体说成网络问题，不逐页列「抓取失败」、不建议换来源。
+    fetched = WebFetchTool(_client_posting(lambda _url: PROXY_ERROR)).execute(
+        ["https://a.example", "https://b.example"]
+    )
     for observation in (searched, fetched):
         assert observation.status == "error"
         assert "the local proxy 127.0.0.1:1082" in observation.content
         assert "Try the" not in observation.content
+        assert "choose other sources" not in observation.content
         assert observation.display_data["status_hint"] == "代理不通"  # type: ignore[index]
 
 
-def test_fetch_raises_a_network_failure_once_instead_of_failing_every_page(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from app.core.tool.handler.web.firecrawl_client import FirecrawlClient
+def test_one_slow_page_fails_alone_instead_of_the_whole_fetch() -> None:
+    """读超时是 Firecrawl 抓这一页慢，不是本机断网：其余页面照常返回，这一页用统一的超时说法。"""
+    timeout = httpx.ReadTimeout("timed out", request=_routed("https://api.firecrawl.dev/v2/scrape"))
+    ok = {"success": True, "data": {"markdown": "hello", "metadata": {"title": "ok"}}}
+    client = _client_posting(lambda url: timeout if "slow" in url else ok)
 
-    client = FirecrawlClient()
-    monkeypatch.setattr(client, "_post", lambda *_: (_ for _ in ()).throw(PROXY_ERROR))
-    with pytest.raises(httpx.ProxyError):
-        client.fetch(["https://a.example", "https://b.example"], "markdown", 100)
+    items = client.fetch(["https://good.example", "https://slow.example"], "markdown", 100)
+    assert items[0].error == "" and items[0].network is None
+    assert items[1].network is not None and items[1].network.kind is NetworkFailureKind.TIMEOUT
+
+    observation = WebFetchTool(client).execute(["https://good.example", "https://slow.example"])
+    assert observation.status == "success"
+    assert observation.content.startswith("partial: 1 of 2 pages failed")
+    failed_line = "failed: https://slow.example: Fetching this page failed: the connection to api.firecrawl.dev"
+    assert f"{failed_line} timed out" in observation.content
+    assert "hello" in observation.content
 
 
-def test_registry_search_reports_the_network_and_splits_several_words(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    failed = SearchMCPRegistryTool(_Failing(PROXY_ERROR)).execute("playwright")  # type: ignore[arg-type]
+def test_registry_search_reports_the_network() -> None:
+    failed = SearchMCPRegistryTool(_Failing(PROXY_ERROR)).execute(  # type: ignore[arg-type]
+        "playwright",
+        8,
+        ToolExecutionContext(
+            step_id="s", session_id=1, workspace_id=1, workspace_root=Path("/w"), run_id=1
+        ),
+    )
     assert failed.status == "error" and "MCP Registry search failed" in failed.content
-
-    asked: list[str] = []
-
-    def one(word: str, _limit: int) -> list[RegistryServer]:
-        asked.append(word)
-        names = {
-            "playwright": ["ms/playwright", "a/playwright-browser"],
-            "browser": ["a/playwright-browser", "b/browser"],
-        }
-        return [
-            RegistryServer(name=name, description="", website=None, repository=None)
-            for name in names[word]
-        ]
-
-    client = MCPRegistryClient()
-    monkeypatch.setattr(client, "_search_one", one)
-    found = client.search("Playwright  browser playwright", 5)
-    assert asked == ["playwright", "browser"]
-    # 两个词都命中的排在最前，其余按首次出现的顺序。
-    assert [server.name for server in found] == [
-        "a/playwright-browser",
-        "ms/playwright",
-        "b/browser",
-    ]
+    assert failed.display_data["status_hint"] == "代理不通"  # type: ignore[index]
 
 
 def test_model_failure_text_names_the_proxy_when_no_response_came_back() -> None:
-    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    request = _routed("https://api.anthropic.com/v1/messages")
     try:
         try:
             raise httpx.ProxyError("503 Service Unavailable", request=request)
@@ -180,3 +188,23 @@ def test_an_mcp_server_behind_a_broken_proxy_is_not_reported_as_down() -> None:
     assert "Check whether the server is running" not in failure.for_model()
     # 一时连不上不撤销测试记录：网络好了服务照旧可用。
     assert not failure.invalidates_test
+
+
+def test_the_proxy_named_is_the_one_the_request_took_not_the_current_switch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """真实请求经一个连不上的代理失败；之后开关关掉，同一个失败仍说经过了那个代理（不事后重算）。"""
+    from app.config.settings import Settings
+    from app.utils.http_proxy import proxied_client
+    from tests.proxy_lab import free_port
+
+    dead = f"http://127.0.0.1:{free_port()}"
+    monkeypatch.setattr(Settings, "USE_SYSTEM_PROXY", True)
+    monkeypatch.setattr(urllib.request, "getproxies", lambda: {"http": dead, "https": dead})
+    monkeypatch.setattr(urllib.request, "proxy_bypass", lambda host: False)
+    with pytest.raises(httpx.HTTPError) as raised:
+        proxied_client(timeout=3).get("http://api.repro.test:9/x")
+    monkeypatch.setattr(Settings, "USE_SYSTEM_PROXY", False)
+    failure = NetworkFailure.from_exception(raised.value)
+    assert failure is not None and failure.proxy == dead.removeprefix("http://")
+    assert failure.target == "api.repro.test"

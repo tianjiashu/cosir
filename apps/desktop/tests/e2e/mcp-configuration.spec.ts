@@ -37,7 +37,7 @@ const listing = {
   ],
 };
 
-test("MCP 服务按作用域分节：状态正常不说话，要动手的事留在行下，操作悬停才出现，编辑后只替换这一个服务", async ({ page }) => {
+test("工作区 MCP 服务只列本层：状态正常不说话，要动手的事留在行下，操作悬停才出现，编辑后只替换这一个服务", async ({ page }) => {
   const saved: { method: string; path: string; body: unknown }[] = [];
   await page.route(`${API_ORIGIN}/workspaces/7/configuration/mcp-servers**`, async (route) => {
     const request = route.request();
@@ -49,10 +49,10 @@ test("MCP 服务按作用域分节：状态正常不说话，要动手的事留�
   }));
   await page.goto("/workspaces/7/configuration/mcp");
 
-  // 两节：本工作区与继承来的系统级（只读，没有开关与操作）。
+  // 只列本工作区自己的服务：接口给的列表含系统级（需要登录卡等界面要用），配置页不列它们。
   await expect(page.getByRole("heading", { name: "本工作区" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "系统级" })).toBeVisible();
-  await expect(page.getByText("· 只读")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "系统级" })).toHaveCount(0);
+  await expect(page.getByText("shared", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("switch", { name: /shared/ })).toHaveCount(0);
 
   // 「可用」不再出徽标；要填变量的服务把徽标与变量留在行下。

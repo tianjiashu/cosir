@@ -14,11 +14,12 @@ const SESSION_ID = 42;
 const OWN: TerminalApproval = {
   id: "own", originSessionId: SESSION_ID, originTitle: "审批", toolCallId: "call-own",
   command: "npm install && npm test -- --reporter=dot", shell: "/bin/zsh",
-  cwd: "/Users/demo/projects/cosir/apps/desktop", intent: "安装依赖并运行测试",
+  cwd: "/Users/demo/projects/cosir/apps/desktop", intent: "安装依赖并运行测试", escalation: "in_sandbox",
 };
 const CHILD: TerminalApproval = {
   id: "child", originSessionId: 77, originTitle: "", toolCallId: "call-child",
   command: "npx playwright install chromium", shell: "/bin/zsh", cwd: "/Users/demo/projects/cosir", intent: "",
+  escalation: "no_sandbox",
 };
 
 function state(approvals: TerminalApproval[]): TransportState {
@@ -61,6 +62,8 @@ test("批准卡：意图作标题、命令原样、风险摘要在底栏，复�
   await expect(own.getByRole("button", { name: /打开来源会话/ })).toHaveCount(0);
   await expect(own.locator("pre")).toHaveText(OWN.command);
   await expect(own.getByText("升级运行：可联网、可写工作区外 · 仅此一次")).toBeVisible();
+  // 不进沙箱是另一档：底栏照实说「等同完全访问」，不能沿用沙箱内的说法。
+  await expect(cards.nth(1).getByText("不进沙箱运行：等同完全访问 · 仅此一次")).toBeVisible();
   // 完整说明只在提示里，不常驻占版面。
   await expect(own.getByText(/可写你有权限的任何位置/)).toHaveCount(0);
 

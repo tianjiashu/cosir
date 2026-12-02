@@ -121,8 +121,8 @@ class _Api:
         self.responses: list[httpx2.Response] = []
         monkeypatch.setattr(
             anthropic_model,
-            "build_proxy_async_client2",
-            lambda _url, **kwargs: httpx2.AsyncClient(
+            "proxied_async_client2",
+            lambda **kwargs: httpx2.AsyncClient(
                 transport=httpx2.MockTransport(self._handle), **kwargs
             ),
         )

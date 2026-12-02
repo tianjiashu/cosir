@@ -22,32 +22,24 @@ function skill(name: string, extra: Record<string, unknown> = {}) {
   };
 }
 
-// 后端按优先级从高到低给出：本工作区专属、本工作区共享、系统级专属（空）、系统级共享。
+// 工作区页的视图只有本工作区这一层（系统级在系统配置里看），按优先级从高到低：专属、共享。
+// 「Agent 可用」仍按 Agent 实际看到的算（含系统级）。
 const catalog = {
-  agent_skills: 3,
+  agent_skills: 5,
   agent_tokens: 1234,
   groups: [
-    { scope: "workspace", kind: "cosir", location: ".cosir/skills", skipped: [], skills: [] },
+    { scope: "workspace", kind: "cosir", location: ".cosir/skills", skipped: [], skills: [skill("review", { has_scripts: true })] },
     {
       scope: "workspace", kind: "shared", location: ".agents/skills",
       skipped: [{ directory: "broken", reason: "Skill description 不能为空" }],
-      skills: [skill("review", { overrides: true, has_scripts: true })],
-    },
-    { scope: "system", kind: "cosir", location: "~/.cosir/skills", skipped: [], skills: [] },
-    {
-      scope: "system", kind: "shared", location: "~/.agents/skills", skipped: [],
-      skills: [
-        skill("lark-base", { scope: "system" }),
-        skill("lark-mail", { scope: "system" }),
-        skill("review", { scope: "system", standing: "shadowed" }),
-      ],
+      skills: [skill("lark-base"), skill("lark-mail"), skill("review", { standing: "shadowed" })],
     },
   ],
 };
 
 const rescanned = {
   ...catalog,
-  groups: [...catalog.groups.slice(0, 3), { ...catalog.groups[3], skills: [...catalog.groups[3].skills, skill("fresh", { scope: "system" })] }],
+  groups: [catalog.groups[0], { ...catalog.groups[1], skills: [...catalog.groups[1].skills, skill("fresh")] }],
 };
 
 test("工作区 Skills 页按身份分卡：摘要、覆盖关系、导入落点、重新扫描、搜索后批量停用", async ({ page }) => {
@@ -62,23 +54,22 @@ test("工作区 Skills 页按身份分卡：摘要、覆盖关系、导入落点
   await page.goto(`/workspaces/7/configuration/skills`);
 
   // 摘要直接给出 Agent 能用几个、目录多大。
-  await expect(page.getByText("这个工作区里 Agent 可用 3 个")).toBeVisible();
+  await expect(page.getByText("这个工作区里 Agent 可用 5 个（含系统级）")).toBeVisible();
   await expect(page.getByText("1,234")).toBeVisible();
 
-  // 本工作区两节（空的专属一节也在，告诉用户往哪放），节标题自带作用域；继承来的系统级空专属目录不列。
+  // 只有本工作区两节，按身份称呼；没有系统级的分组、也没有只读标记。
   await expect(page.getByText(".cosir/skills", { exact: true })).toBeVisible();
-  await expect(page.getByText("还没有。用右上角「导入」放进来。")).toBeVisible();
   await expect(page.getByText(".agents/skills", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "本工作区 · cosir 专属" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "系统级 · 共享" })).toBeVisible();
-  await expect(page.getByText("· 只读")).toBeVisible();
-  await expect(page.getByText("~/.agents/skills", { exact: true })).toBeVisible();
-  await expect(page.getByText("~/.cosir/skills", { exact: true })).toHaveCount(0);
-  // 被覆盖的系统级同名 Skill 只留短标签、悬停说明被谁覆盖，不给开关；无法加载的目录只计数一次。
+  await expect(page.getByRole("heading", { name: "cosir 专属" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "共享" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /系统级/ })).toHaveCount(0);
+  await expect(page.getByText("· 只读")).toHaveCount(0);
+  await expect(page.getByText("~/.agents/skills", { exact: true })).toHaveCount(0);
+  // 被覆盖的同名 Skill 只留短标签、悬停说明被谁覆盖，不给开关；无法加载的目录只计数一次。
   const shadowed = page.getByRole("link", { name: "已被覆盖" });
   await expect(shadowed).toBeVisible();
   await shadowed.hover();
-  await expect(page.getByText("被「本工作区 · 共享」的同名 Skill 覆盖，点击查看生效的那份")).toBeVisible();
+  await expect(page.getByText("被「cosir 专属」的同名 Skill 覆盖，点击查看生效的那份")).toBeVisible();
   await expect(page.getByRole("switch", { name: "停用 Skill review" })).toHaveCount(1);
   await expect(page.getByText("1 个无法加载")).toHaveCount(1);
 
@@ -98,8 +89,7 @@ test("工作区 Skills 页按身份分卡：摘要、覆盖关系、导入落点
   // 搜索后只剩命中的条目，批量停用一次请求发出全部名称。
   await page.getByRole("textbox", { name: "搜索 Skill" }).fill("lark");
   await expect(page.getByText("review 的说明")).toHaveCount(0);
-  // 继承来的系统级只读，批量操作只作用于本工作区：这里没有可停用的。
-  await expect(page.getByRole("button", { name: /停用这/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "停用这 2 个" })).toBeVisible();
   await page.getByRole("textbox", { name: "搜索 Skill" }).fill("review");
   await page.getByRole("button", { name: "停用这 1 个" }).click();
   await expect.poll(() => enabledRequests).toEqual([{ names: ["review"], enabled: false }]);

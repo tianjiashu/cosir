@@ -1,6 +1,5 @@
 """主 Agent 系统提示词配置与 Registry 注入契约测试。"""
 
-import asyncio
 from pathlib import Path
 
 import pytest
@@ -137,12 +136,10 @@ def test_update_api_saves_the_file_and_registry_sees_it(
     assert _main_profile(registry).system_prompt == ""
     monkeypatch.setattr(configuration, "_AGENT_REGISTRY", registry)
 
-    response = asyncio.run(
-        main_agent_prompt_api.update_main_agent_prompt_configuration(
-            ConfigurationDocumentUpdateRequest(
-                content="新协议",
-                base_revision=MainAgentPromptConfigurationService().read().revision,
-            )
+    response = main_agent_prompt_api.update_main_agent_prompt_configuration(
+        ConfigurationDocumentUpdateRequest(
+            content="新协议",
+            base_revision=MainAgentPromptConfigurationService().read().revision,
         )
     )
 

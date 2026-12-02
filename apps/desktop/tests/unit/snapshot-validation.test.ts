@@ -74,6 +74,16 @@ describe("Transport snapshot validation", () => {
     expect(parseTransportState(snapshot)).toBe(snapshot);
   });
 
+  it("终端批准带提权档位，只认两档", () => {
+    const approval = { id: "a1", originSessionId: 1, originTitle: "", toolCallId: "c1", command: "ls", shell: "sh", cwd: "/w", intent: "" };
+    expect(parseTransportState(transportState({ terminal: { approvals: [{ ...approval, escalation: "no_sandbox" }] } })).terminal.approvals[0].escalation)
+      .toBe("no_sandbox");
+    expect(() => parseTransportState(transportState({ terminal: { approvals: [{ ...approval, escalation: "full" } as never] } })))
+      .toThrow(/terminal\.approvals\[0\]\.escalation/);
+    expect(() => parseTransportState(transportState({ terminal: { approvals: [approval as never] } })))
+      .toThrow(TransportSnapshotValidationError);
+  });
+
   it("拒绝重复会话、未知状态与多余字段", () => {
     expect(() => parseTransportState(transportState({ terminal: { sessions: [terminalSession("t1"), terminalSession("t1")] } })))
       .toThrow(/terminal\.sessions\[1\]\.terminalSessionId/);
@@ -359,7 +369,7 @@ describe("配置提议的快照契约", () => {
   });
 
   it("接受提议展示数据与结局字段", () => {
-    const configurationOutcome = { state: "applied", restorable: true, items: [{ id: "i1", result: "applied", verification: "verified", message: "已连接 · 26 个工具", edited_fields: [] }] };
+    const configurationOutcome = { state: "applied", items: [{ id: "i1", result: "applied", verification: "verified", message: "已连接 · 26 个工具", edited_fields: [] }] };
     expect(() => parseTransportState(withToolPart(proposalPart({ configurationOutcome })))).not.toThrow();
   });
 
@@ -367,7 +377,10 @@ describe("配置提议的快照契约", () => {
     const display = githubProposal();
     expect(() => parseTransportState(withToolPart(proposalPart({ displayData: { ...display, items: [{ ...display.items[0], type: "unknown" }] } })))).toThrow(TransportSnapshotValidationError);
     expect(() => parseTransportState(withToolPart(proposalPart({ displayData: { ...display, secrets: [{ ...display.secrets[0], value: "leak" }] } })))).toThrow(TransportSnapshotValidationError);
-    expect(() => parseTransportState(withToolPart(proposalPart({ configurationOutcome: { state: "applying", items: [], restorable: false } })))).toThrow(TransportSnapshotValidationError);
+    expect(() => parseTransportState(withToolPart(proposalPart({ configurationOutcome: { state: "applying", items: [] } })))).toThrow(TransportSnapshotValidationError);
+    // 已删掉的一键还原：结局里不再有 restored 状态与 restorable 字段。
+    expect(() => parseTransportState(withToolPart(proposalPart({ configurationOutcome: { state: "restored", items: [] } })))).toThrow(TransportSnapshotValidationError);
+    expect(() => parseTransportState(withToolPart(proposalPart({ configurationOutcome: { state: "applied", items: [], restorable: true } })))).toThrow(TransportSnapshotValidationError);
   });
 
   it("应用消息的绑定只在用户自己的输入上", () => {

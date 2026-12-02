@@ -21,13 +21,13 @@ describe("skill catalog search", () => {
     ]);
   });
 
-  it("offers bulk toggles only for effective entries of the page's own scope", () => {
+  // 分组目录只有本层（后端视图）；被覆盖的条目改不到它自己，不进批量。
+  it("offers bulk toggles only for effective entries", () => {
     const searched = searchSkillGroups([
       group([entry("own-on"), entry("own-off", { enabled: false })], { scope: "workspace" }),
-      group([entry("shadowed", { standing: "shadowed" })]),
-      group([entry("inherited")]),
-    ].map((item) => ({ ...item, skills: item.skills.map((skill) => ({ ...skill, scope: item.scope })) })), "o");
+      group([entry("shadowed-o", { standing: "shadowed" })], { scope: "workspace" }),
+    ], "o");
 
-    expect(bulkToggleTargets(searched, "workspace")).toEqual({ enabled: ["own-on"], disabled: ["own-off"] });
+    expect(bulkToggleTargets(searched)).toEqual({ enabled: ["own-on"], disabled: ["own-off"] });
   });
 });

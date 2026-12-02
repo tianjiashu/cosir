@@ -46,6 +46,7 @@ def approval(origin, display=None, run_id=100, call="old-call"):
         shell="sh",
         cwd=str(Path.cwd()),
         intent="isolated test",
+        escalation="in_sandbox",
         origin_title="测试会话",
     )
 
@@ -228,6 +229,7 @@ async def test_late_approval_registration_cannot_block_new_input(harness):
         shell="sh",
         cwd=str(Path.cwd()),
         intent="late test",
+        escalation="in_sandbox",
     )
     assert result.cancel_cause == StopCause.USER_MESSAGE and terminal_approvals.views(h.id) == []
 
@@ -321,6 +323,7 @@ async def test_late_child_registration_yields_to_the_parent_input(harness):
         shell="sh",
         cwd=str(Path.cwd()),
         intent="late child test",
+        escalation="in_sandbox",
     )
     assert result.cancel_cause == StopCause.USER_MESSAGE_ELSEWHERE
     assert cancellation_registry.is_cancelled(child.id)

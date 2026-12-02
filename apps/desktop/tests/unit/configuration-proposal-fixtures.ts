@@ -12,10 +12,14 @@ export function githubProposal(): ConfigurationProposal {
           config: { name: "github", transport: "streamable_http", command: "", args: [], env: {}, url: "https://api.githubcopilot.com/mcp/", headers: { Authorization: "Bearer ${GITHUB_TOKEN}" }, oauth: null, enabled: true },
           replaces: null,
         },
+        preview: {},
+        secret_slots: ["s1"],
       },
       {
         id: "i2", type: "document", action: "modify", scope: "workspace", target: "AGENTS.md",
-        payload: { document: "workspace_instructions", before: "## 开发约定\n- 提交前跑一次测试\n", after: "## 开发约定\n- 提交前运行 pnpm test\n- 提交信息用中文\n", added: 2, removed: 1 },
+        payload: { document: "workspace_instructions", after: "## 开发约定\n- 提交前运行 pnpm test\n- 提交信息用中文\n" },
+        preview: { before: "## 开发约定\n- 提交前跑一次测试\n", added: 2, removed: 1 },
+        secret_slots: [],
       },
     ],
     secrets: [

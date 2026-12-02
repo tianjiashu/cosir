@@ -84,5 +84,7 @@ class _NoServers:
 
 
 def test_an_empty_registry_search_says_it_only_matches_server_names() -> None:
-    result = SearchMCPRegistryTool(_NoServers()).execute("headless chrome automation")  # type: ignore[arg-type]
+    result = SearchMCPRegistryTool(_NoServers()).execute(  # type: ignore[arg-type]
+        "headless chrome automation", 8, _context(Path("/w"))
+    )
     assert "matches server names only" in result.content

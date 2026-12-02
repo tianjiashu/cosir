@@ -43,8 +43,8 @@ def remote(monkeypatch: pytest.MonkeyPatch) -> Callable[[Any], list[httpx.Reques
 
         monkeypatch.setattr(
             openai_model,
-            "build_proxy_async_client",
-            lambda _url, **kwargs: httpx.AsyncClient(
+            "proxied_async_client",
+            lambda **kwargs: httpx.AsyncClient(
                 transport=httpx.MockTransport(record), timeout=kwargs["timeout"]
             ),
         )

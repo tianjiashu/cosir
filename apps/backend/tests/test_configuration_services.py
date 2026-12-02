@@ -503,3 +503,40 @@ def test_environment_configuration_schema_error(
 
 # 本文件全部用例都需要真实后端环境（隔离主库 + 进程级单例）。
 pytestmark = pytest.mark.usefixtures("backend_env")
+
+
+def test_reloading_settings_never_hides_a_variable_from_other_threads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """配置页每保存一次都会重新加载：加载期间别的线程（MCP 连接指纹、工具）读环境变量不能读到「没有」。"""
+    import os
+    import threading
+
+    from app.utils.path import system_cosir as paths
+
+    env_file = paths.env_file()
+    env_file.parent.mkdir(parents=True, exist_ok=True)
+    env_file.write_text(
+        "RELOAD_TOKEN=abc\n" + "".join(f"PAD_{i}=x\n" for i in range(2000)), encoding="utf-8"
+    )
+    monkeypatch.delenv("RELOAD_TOKEN", raising=False)
+    Settings.load()
+    stop, misses = threading.Event(), []
+
+    def reader() -> None:
+        while not stop.is_set():
+            if os.environ.get("RELOAD_TOKEN") is None:
+                misses.append(1)
+
+    thread = threading.Thread(target=reader)
+    thread.start()
+    for _ in range(30):
+        Settings.load()
+    stop.set()
+    thread.join()
+    assert misses == []
+    # 文件里删掉的变量仍会撤回；用户在 shell 里自己设的不被覆盖。
+    monkeypatch.setenv("SHELL_ONLY", "mine")
+    env_file.write_text("SHELL_ONLY=file\n", encoding="utf-8")
+    Settings.load()
+    assert "RELOAD_TOKEN" not in os.environ and os.environ["SHELL_ONLY"] == "mine"

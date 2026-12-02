@@ -161,7 +161,8 @@ def skip_request_reconcile(monkeypatch: pytest.MonkeyPatch) -> None:
     """prepare_input 节点单测用替身上下文（没有工具名、配置基准与读取证据）：显式关掉每次请求前的
     配置对账与读过的文件对账。
 
-    对账本身由 ``test_configuration_notice.py`` 与 ``test_read_change_notice.py`` 覆盖；走真实上下文的用例不用它。
+    对账本身由 ``test_configuration_notice.py``、``test_read_change_notice.py`` 与 ``test_mcp_oauth.py``（MCP 登录）
+    覆盖；走真实上下文的用例不用它。
     """
 
     from app.core.workflow.notices import request_notices
@@ -169,6 +170,7 @@ def skip_request_reconcile(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(request_notices, "_configuration_changed", lambda: None)
     monkeypatch.setattr(request_notices, "_read_files_changed", lambda: None)
     monkeypatch.setattr(request_notices, "_terminal_permissions", lambda: None)
+    monkeypatch.setattr(request_notices, "_mcp_signed_in", lambda: None)
 
 
 @pytest.fixture(autouse=True)
@@ -256,7 +258,7 @@ def isolate_system_cosir_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     """把系统数据根整体指到用例临时目录（``tmp_path / "data"``，系统 ``.cosir`` 即 ``tmp_path / "data" / ".cosir"``）。
 
     为什么需要：``isolated_storage`` 只换了主库与日志，系统 ``.cosir`` 仍是开发者本机的；没有逐个打补丁的
-    服务（系统 ``.env``、全局 AGENTS.md、会话临时目录、配置还原点）会直接写进本机 ``~/.cosir``。
+    服务（系统 ``.env``、全局 AGENTS.md、会话临时目录）会直接写进本机 ``~/.cosir``。
 
     为什么经环境变量而不只是 ``paths.override``：保存环境配置会 ``Settings.load``，它经 ``paths.reset`` 按
     进程环境重算全部路径，只靠覆盖的话写完 ``.env`` 之后的读写就回到本机目录了。

@@ -1,7 +1,6 @@
 """Session 状态的读取投影：执行状态只认当前 Run 指针，等你回答只认等待占位行，未读只认 extra 标记；
 Session 读取接口不携带状态。"""
 
-import asyncio
 from types import SimpleNamespace
 
 import pytest
@@ -151,10 +150,10 @@ def test_session_responses_carry_no_execution_state(store):
         )
         run = store.runs.create(session.id, status="suspended")
         store.sessions.set_current_run_id(session.id, run.id)
-    records = asyncio.run(list_workspace_sessions(store.workspace.id, store.service))
+    records = list_workspace_sessions(store.workspace.id, store.service)
     assert {record.session_type for record in records} == {"user", "user_fork"}
     # 当前 Run 指针是后端内部事实；执行状态只经状态推送下发。二者都不进 Session 响应。
-    for response in [*records, asyncio.run(get_session(session.id, store.service))]:
+    for response in [*records, get_session(session.id, store.service)]:
         dumped = response.model_dump()
         assert "current_run_id" not in dumped and "execution_status" not in dumped
 

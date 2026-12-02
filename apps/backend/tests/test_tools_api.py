@@ -30,6 +30,6 @@ async def test_tool_groups_returns_sorted_group_names_of_main_agent_tools(monkey
         lambda: SimpleNamespace(get_all_definitions=lambda: definitions),
     )
 
-    response = await tools_api.get_tool_groups()
+    response = tools_api.get_tool_groups()
 
     assert response == {"groups": ["文件", "联网"]}

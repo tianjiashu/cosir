@@ -161,3 +161,30 @@ def test_tool_part_deliverables_are_validated_by_type() -> None:
         state["messages"][1]["parts"][1]["deliverables"] = bad
         with pytest.raises(ValueError):
             validate_mutated(state, [ConversationStateMutation("set", path, bad)])
+
+
+def test_tool_part_mcp_sign_in_is_validated() -> None:
+    """需要登录的 MCP 服务只能是 ``{scope, server}``：坏值让这次变更失败，前端拿到的形状由此保证。"""
+    state = _history(2)
+    state["messages"][1]["parts"].append(
+        cast(
+            Any,
+            {
+                "type": "tool-call",
+                "toolCallId": "c1",
+                "toolName": "mcp__remote__echo",
+                "presentation": "activity",
+                "status": "failed",
+                "awaitingUser": False,
+            },
+        )
+    )
+    path = ("messages", 1, "parts", 1, "mcpSignIn")
+    good = {"scope": "workspace", "server": "notion"}
+    state["messages"][1]["parts"][1]["mcpSignIn"] = good
+    validate_mutated(state, [ConversationStateMutation("set", path, good)])
+
+    for bad in ({"scope": "user", "server": "notion"}, {"scope": "system"}, {**good, "extra": 1}):
+        state["messages"][1]["parts"][1]["mcpSignIn"] = bad
+        with pytest.raises(ValueError):
+            validate_mutated(state, [ConversationStateMutation("set", path, bad)])

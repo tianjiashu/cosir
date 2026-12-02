@@ -17,7 +17,7 @@ from app.service.configuration.environment.configuration_service import (
 from app.service.configuration.extension_scope import ExtensionScope
 from app.service.configuration.mcp.configuration import MCPServerConfig, ScopedMCPServer
 from app.service.configuration.mcp.machine_state import MCPMachineState, MCPServerCatalog
-from app.service.configuration.mcp.variable_references import MissingVariablesError
+from app.service.configuration.variable_references import MissingVariablesError
 from tests.http_test_support import TRUSTED_HEADERS
 
 _ENVIRON = {"TOKEN": "secret", "HOST": "api.example.com"}

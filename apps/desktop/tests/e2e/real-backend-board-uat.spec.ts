@@ -45,7 +45,7 @@ const script: ModelScript = ({ input, toolResults, tools, raw }) => {
   g = tag(input, "UAT-FAILER");
   if (g) return { content: "", fail: 500 };
   g = tag(input, "UAT-ESCALATE");
-  if (g) return callTool(tools, toolResults, "execute_terminal", { intent: "提权跑一条命令", command: "echo escalated", escalate_sandbox: true }) ?? { content: "提权子：做完了。" };
+  if (g) return callTool(tools, toolResults, "execute_terminal", { intent: "提权跑一条命令", command: "echo escalated", escalation: "in_sandbox" }) ?? { content: "提权子：做完了。" };
   g = tag(input, "UAT-LEAD");
   if (g) return callTool(tools, toolResults, "delegate_task", { context: "fresh", child_agent_id: "runner", agent_name: "跑命令孙", message: `UAT-RUNNER:${g} 跑一条后台命令` })
     ?? { content: "带队子：先交一版，孙会话的命令还在跑。" };

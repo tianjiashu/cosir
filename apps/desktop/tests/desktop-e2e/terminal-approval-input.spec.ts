@@ -22,7 +22,7 @@ for (const delivery of ["direct", "send-now", "child"] as const) {
       id, name: "execute_terminal", args: {
         intent: approved ? "写入隔离测试目录以验证输入接管" : "验证输入接管", command: `${prefix}printf verified > ${quote(file)}`,
         shell: "auto", timeout: null, background: false, workdir: null,
-        escalate_sandbox: approved ? true : null,
+        escalation: approved ? "in_sandbox" : null,
       },
     });
     const server = http.createServer(async (request, response) => {
@@ -95,7 +95,8 @@ for (const delivery of ["direct", "send-now", "child"] as const) {
       const card = page.getByRole("region", { name: "终端执行批准" });
       if (delivery === "send-now") {
         await expect.poll(() => fs.existsSync(path.join(workspacePath, "queue-ready.txt")), { timeout: 30_000 }).toBe(true);
-        await input.fill("NEW_INPUT_ACCEPTED"); await input.press("Enter");
+        // ⌘回车排队（回车是插话，会让同批调用让位、审批卡不会出现），再用「立即发送」接管。
+        await input.fill("NEW_INPUT_ACCEPTED"); await input.press("ControlOrMeta+Enter");
         await expect(page.getByLabel("立即发送")).toBeVisible();
       }
       await expect(card).toBeVisible({ timeout: 30_000 });

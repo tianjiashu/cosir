@@ -100,7 +100,7 @@ def test_each_page_lists_both_directories_even_before_they_exist(
     system = client.get("/configuration/skill-catalog").json()["groups"]
     workspace_page = client.get("/workspaces/7/configuration/skill-catalog").json()["groups"]
 
-    # 优先级从高到低：本层在前、继承在后，同一层里专属在前。
+    # 每页只列自己这一层（工作区页不列系统级，系统级在系统配置里看），专属在前。
     assert [(group["scope"], group["kind"], group["location"]) for group in system] == [
         ("system", "cosir", str(system_own)),
         ("system", "shared", "~/.agents/skills"),
@@ -108,8 +108,6 @@ def test_each_page_lists_both_directories_even_before_they_exist(
     assert [(group["scope"], group["kind"], group["location"]) for group in workspace_page] == [
         ("workspace", "cosir", ".cosir/skills"),
         ("workspace", "shared", ".agents/skills"),
-        ("system", "cosir", str(system_own)),
-        ("system", "shared", "~/.agents/skills"),
     ]
 
 
@@ -190,12 +188,31 @@ def test_workspace_overrides_system_with_the_same_name(client, workspace, system
     )
     assert review.has_scripts is True
     assert infos["lint"].overrides is False
-    assert _groups(client.get("/workspaces/7/configuration/skill-catalog").json()) == [
+    # 工作区页只列本层；处境仍按两层合并算，Agent 可用数含系统级的 lint。
+    workspace_page = client.get("/workspaces/7/configuration/skill-catalog").json()
+    assert _groups(workspace_page) == [
         ("workspace", "cosir", []),
         ("workspace", "shared", [("review", "effective")]),
-        ("system", "cosir", []),
-        ("system", "shared", [("lint", "effective"), ("review", "shadowed")]),
     ]
+    assert workspace_page["agent_skills"] == 2
+    # 系统级在系统配置里看：那里的 review 被工作区覆盖与否不归系统页管，它在系统层就是生效的。
+    assert _groups(client.get("/configuration/skill-catalog").json()) == [
+        ("system", "cosir", []),
+        ("system", "shared", [("lint", "effective"), ("review", "effective")]),
+    ]
+
+
+def test_workspace_page_cannot_open_a_system_skill(client, workspace, system_shared) -> None:
+    """工作区页只认本层：系统级 Skill 的详情与文件在工作区路由下当不存在（手输网址也到不了），系统页照常。"""
+    _skill(system_shared / "lint", description="只在系统级")
+    _skill(workspace / ".agents" / "skills" / "review", description="项目级")
+
+    assert client.get("/workspaces/7/configuration/skills/lint").status_code == 404
+    file = {"path": "SKILL.md"}
+    assert client.get("/workspaces/7/configuration/skills/lint/file", params=file).status_code == 404
+    assert client.get("/configuration/skills/lint").status_code == 200
+    assert client.get("/configuration/skills/lint/file", params=file).status_code == 200
+    assert client.get("/workspaces/7/configuration/skills/review").status_code == 200
 
 
 def test_metadata_follows_the_standard_lenient_rules(client, system_shared) -> None:

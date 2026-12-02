@@ -554,18 +554,21 @@ class _ReleaseGatedModel(_Model):
 
     def __init__(self) -> None:
         super().__init__("answer")
-        self.last_was_child = False
+        # 父、子 Session 共用这一个替身：按驱动所在的 task 记「这是子 Session 的驱动」，不能记成实例上的一个
+        # 布尔值——两边的流式交错时，后流的一方会把它改掉，父 Session 的收尾就会被错当成子 Session 的停住。
+        self.child_drives: set[asyncio.Task] = set()
         self.release = asyncio.Event()
         self.child_releasing = asyncio.Event()
 
     async def stream(self, messages, *, tools):
         inputs = [str(m.get("content")) for m in messages if m["role"] == "user"]
-        self.last_was_child = any('from="parent"' in t and ASSIGNMENT in t for t in inputs)
+        if any('from="parent"' in t and ASSIGNMENT in t for t in inputs):
+            self.child_drives.add(asyncio.current_task())
         async for frame in super().stream(messages, tools=tools):
             yield frame
 
     async def close(self):
-        if self.last_was_child:
+        if asyncio.current_task() in self.child_drives:
             self.child_releasing.set()
             await self.release.wait()
 

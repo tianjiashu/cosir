@@ -9,7 +9,7 @@ import {
 } from "@/lib/configuration-proposal/proposal-draft-store";
 import { githubProposal } from "./configuration-proposal-fixtures";
 
-const applied = (items: TransportConfigurationOutcome["items"], state: TransportConfigurationOutcome["state"] = "applied"): TransportConfigurationOutcome => ({ state, items, restorable: true });
+const applied = (items: TransportConfigurationOutcome["items"], state: TransportConfigurationOutcome["state"] = "applied"): TransportConfigurationOutcome => ({ state, items });
 const itemOutcome = (id: string, overrides: Partial<TransportConfigurationOutcome["items"][number]> = {}) => ({
   id, result: "applied" as const, verification: "verified" as const, message: null, edited_fields: [], ...overrides,
 });
@@ -37,10 +37,9 @@ describe("提议卡形态只由后端事实与命令在途推出", () => {
     expect(proposalCardState({ outcome, inherited: false, inFlight: false })).toEqual({ kind: "applied", problems: 3 });
   });
 
-  it("放弃、取代、还原只留痕迹；继承来的优先显示为来源会话的痕迹，不看结局", () => {
+  it("放弃、取代只留痕迹；继承来的优先显示为来源会话的痕迹，不看结局", () => {
     expect(proposalCardState({ outcome: applied([], "dismissed"), inherited: false, inFlight: false })).toEqual({ kind: "trace", label: "已放弃" });
     expect(proposalCardState({ outcome: applied([], "superseded"), inherited: false, inFlight: false })).toEqual({ kind: "trace", label: "已被新的提议取代" });
-    expect(proposalCardState({ outcome: applied([], "restored"), inherited: false, inFlight: false })).toEqual({ kind: "trace", label: "已还原" });
     expect(proposalCardState({ outcome: applied([itemOutcome("i1")]), inherited: true, inFlight: false })).toEqual({ kind: "inherited" });
   });
 
