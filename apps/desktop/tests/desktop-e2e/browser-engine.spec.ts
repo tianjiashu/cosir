@@ -449,6 +449,25 @@ test("recovers from a renderer crash by navigating again", async () => {
   expect(await navigate(1, { url: `${origin}/second` })).toMatchObject({ ok: true, value: { title: "Second" } });
 });
 
+// 目的：Agent 的操作进行中渲染进程崩溃，这次调用立即报 PAGE_CRASHED，随后的导航能恢复标签；潜在缺陷：崩溃页面的原始
+// 命令一直不返回，操作永远收不了尾，标签此后的修改一律 OPERATION_UNKNOWN，只能关掉。
+test("recovers by navigating after the page crashes during an agent operation", async () => {
+  const roomyNavigate = (url: string) => call("navigate", { sessionId: 35, target: { url }, context: context(roomy) });
+  const tabId = pageOf(await roomyNavigate(`${origin}/form`)).tabId;
+  const running = link("browser.evaluate", 35, { expression: "new Promise((resolve) => setTimeout(resolve, 30000))" });
+  await app.evaluate(async (_electron, tabId) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const { host } = (globalThis as unknown as { browserHarness: { host: { tabs: Map<string, { tab: { view: Electron.WebContentsView } }> } } }).browserHarness;
+    host.tabs.get(tabId)!.tab.view.webContents.forcefullyCrashRenderer();
+  }, tabId);
+  expect(await running).toMatchObject({ ok: false, code: "PAGE_CRASHED" });
+  expect(await roomyNavigate(`${origin}/second`)).toMatchObject({ ok: true, value: { title: "Second" } });
+  // 标签上限按全部 Session 计：用完即回收，不占后面用例的名额。
+  await app.evaluate(() => {
+    (globalThis as unknown as { browserHarness: { host: { dropSessions(ids: number[]): void } } }).browserHarness.host.dropSessions([35]);
+  });
+});
+
 // 目的：标签归属是硬边界、上限生效、删除后回收；潜在缺陷：子 Agent 操作父 Agent 的页面或标签无限增长。
 test("keeps tabs per session, enforces limits and drops a session's tabs", async () => {
   const sessionOneTab = pageOf(await navigate(1, { url: `${origin}/second` })).tabId;

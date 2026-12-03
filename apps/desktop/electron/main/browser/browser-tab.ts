@@ -244,6 +244,9 @@ export class BrowserTab {
     contents.on("did-stop-loading", changed);
     contents.on("render-process-gone", (_event, details) => {
       logDesktopEvent("WARNING", "browser", "browser_tab_crashed", { tab_id: tabId, session_id: sessionId, reason: details.reason });
+      // 在途命令由 CDP 闸门以 PAGE_CRASHED 结束（它自己订阅这个事件）；这里让正在进行的修改操作当场收尾。两者先后
+      // 无关：操作已落定时，调用失败后的收尾（`finish`）什么也不做。
+      this.operation?.rendererGone();
       this.dismissDialog("the page's process ended");
       changed();
     });
