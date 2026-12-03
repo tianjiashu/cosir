@@ -62,7 +62,7 @@ class WebFetchTool(HandlerBase):
         char_limit: int | None = None,
         execution_context: ToolExecutionContext | None = None,
     ) -> ToolObservation:
-        """任一 URL 不能抓就整次不发请求；部分页面失败仍按成功返回，全部失败才是错误。
+        """任一 URL 不能抓就整次不发请求；部分页面失败仍按成功返回，全部失败才是错误（都败在本机网络时整体说明）。
 
         日志只记数量与原因，不记 URL 与正文；单页失败由客户端记 ``web_fetch_page_failed``（含 URL）。
         """
@@ -91,6 +91,13 @@ class WebFetchTool(HandlerBase):
                 "web_fetch_all_pages_failed",
                 extra={"msg": "网页抓取全部页面失败", "data": {"failed_count": len(failures)}},
             )
+            # 每一页都败在本机网络这一侧才说成网络问题：换网址同样会失败，「换来源」的建议是错的。
+            # 同一主机，说法取第一页的；有一页不是网络失败，就照旧逐页说明。
+            network = failures[0].network
+            if network is not None and all(item.network is not None for item in failures):
+                return tool_error(
+                    self.name, network.for_model("Web fetch"), status_hint=network.status_hint()
+                )
             reasons = "; ".join(item.error for item in failures)
             return tool_error(
                 self.name,

@@ -18,6 +18,7 @@ from app.core.tool.schemas import (
 )
 from app.core.tool.schemas.tool_grouping import TOOL_GROUP_WEB
 from app.core.tool.tool_base import HandlerBase
+from app.utils.network_failure import NetworkFailure
 
 
 class WebSearchTool(HandlerBase):
@@ -54,8 +55,10 @@ class WebSearchTool(HandlerBase):
             results = self._client.search(query, limit)
         except FirecrawlNotConfiguredError as exc:
             return tool_error(self.name, str(exc), status_hint=exc.status_hint)
-        except Exception:
+        except Exception as exc:
             log.exception("web_search_failed", extra={"msg": "网页搜索调用失败", "data": {}})
+            if (network := NetworkFailure.from_exception(exc)) is not None:
+                return tool_error(self.name, network.for_model("Web search"), status_hint=network.status_hint())
             return tool_error(self.name, "Web search failed. Try the search again.")
         # 标题与摘要来自各个网站，整份结果一个块；来源写搜索本身，各条的网址就在块里。顺序即排名。
         rows = [{"title": item.title, "url": item.url, "description": item.description} for item in results]

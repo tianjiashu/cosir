@@ -2,8 +2,9 @@
 
 三种写法（与工具描述一致）：
 
-- ``select:a,b``：按名字精确选取，大小写敏感；目录里没有的名字静默丢弃，已加载的照样返回（要不要重给定义由
-  ``tool_search`` 判断）；按写下的顺序返回、去重，不受 ``max_results`` 限制——模型点名要的就是这几个。
+- ``select:a,b``：按名字精确选取，大小写敏感；目录里没有的名字不返回（``unknown_selected`` 列出它们，由
+  ``tool_search`` 告诉模型，否则模型会以为都加载了），已加载的照样返回（要不要重给定义由 ``tool_search``
+  判断）；按写下的顺序返回、去重，不受 ``max_results`` 限制——模型点名要的就是这几个。
 - ``+词 其余词``：名字里必须含 ``+`` 后面的词（不区分大小写），再按其余词打分；只有必含词时按名字排序。
 - 其余：关键词按名字与描述打分，取前 ``max_results`` 个；一个词都没命中的工具不返回，不为凑数硬塞。
 
@@ -45,6 +46,16 @@ def search_catalog(
     scored = [(score, d) for d in candidates if (score := _score(d, ranked)) > 0]
     scored.sort(key=lambda item: (-item[0], item[1].name))
     return [d for _, d in scored[:max_results]]
+
+
+def unknown_selected(catalog: Sequence[DeferredEntry], query: str) -> list[str]:
+    """``select:`` 查询里目录中没有的名字（按写下的顺序、去重）；不是 ``select:`` 查询时为空。"""
+    query = query.strip()
+    if not query.startswith(SELECT_PREFIX):
+        return []
+    known = {d.name for d in catalog}
+    names = (part.strip() for part in query[len(SELECT_PREFIX) :].split(","))
+    return list(dict.fromkeys(name for name in names if name and name not in known))
 
 
 def _select(catalog: Sequence[DeferredEntry], names: str) -> list[DeferredEntry]:
