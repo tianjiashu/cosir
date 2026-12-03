@@ -1,6 +1,7 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MessagePrimitive, useAuiState, useScrollLock } from "@assistant-ui/react";
 
+import { MCPSignInCard } from "@/components/conversation/mcp-sign-in/mcp-sign-in-card";
 import { CallRow } from "@/components/conversation/tools/call-row";
 import { DeliverablesCard } from "@/components/conversation/tools/reply-presentation/deliverables-card";
 import { NextStepCard } from "@/components/conversation/tools/reply-presentation/next-step-card";
@@ -124,7 +125,7 @@ export function Turn({ sessionId, readonly, cancelling, footerAction }: TurnProp
       })}
       {stopping && stoppingSegment === undefined && <div className={CURRENT_ACTIVITY_SLOT}><ActivityStatus feedback={STOPPING_FEEDBACK} /></div>}
       {layout.stopped && <p data-slot="partial-reply" className="text-muted-foreground text-2sm">{answerText.trim() ? "回复可能尚未完成。" : "尚未生成回复。"}</p>}
-      <ArtifactZone inherited={inherited} sessionId={sessionId} artifacts={layout.artifacts} interactive={interactive} sessionCancelling={cancelling} />
+      <ArtifactZone inherited={inherited} sessionId={sessionId} artifacts={layout.artifacts} interactive={interactive} />
       {/* 另开会话卡挂在回复下方、各阶段常显：提议要等用户处理，不随过程收起，也不像下一步建议那样等落定。 */}
       {layout.proposals.length > 0 && <RenderIsolationBoundary
         scope="part"
@@ -132,6 +133,13 @@ export function Turn({ sessionId, readonly, cancelling, footerAction }: TurnProp
         metadata={{ renderer: "session-proposals-card", partId: layout.proposals[0].part.toolCallId, partIndex: layout.proposals[0].index }}
         fallback={({ onRetry }) => <RenderErrorCard scope="part" label="另开会话" onRetry={onRetry} />}
       ><SessionProposalsCard entries={layout.proposals} sessionId={sessionId} interactive={interactive} /></RenderIsolationBoundary>}
+      {/* 需要登录卡同样挂在回复下方、各阶段常显：失败的调用行收在过程里，收起时用户也得看到要去登录。 */}
+      {layout.signIns.length > 0 && <RenderIsolationBoundary
+        scope="part"
+        resetKey={`mcp-sign-in:${layout.signIns[0].index}`}
+        metadata={{ renderer: "mcp-sign-in-card", partIndex: layout.signIns[0].index }}
+        fallback={({ onRetry }) => <RenderErrorCard scope="part" label="需要登录的 MCP 服务" onRetry={onRetry} />}
+      ><MCPSignInCard entries={layout.signIns} interactive={interactive} /></RenderIsolationBoundary>}
       {layout.nextStep && phase === "settled" && (nextStepActionable
         ? <NextStepCard offer={layout.nextStep.offer} sessionId={sessionId} />
         : <NextStepTrace offer={layout.nextStep.offer} toolCallId={layout.nextStep.part.toolCallId} sessionId={sessionId} />)}

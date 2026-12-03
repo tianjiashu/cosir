@@ -13,7 +13,7 @@
 
 提权分两档，都只对这条命令及其子进程生效、批准的是整个 shell 命令。`in_sandbox` 一次给足 IP 网络与工作区外写入（写域为 `/`），模型不必猜命令会写哪些目录；网络包含互联网、局域网、localhost 与监听端口，不按域名过滤；控制目录、后端/宿主/前端程序和 Worker 保持只读，系统数据保持禁读，own scratch 是独立的显式写入例外。`no_sandbox` 这条命令不进沙箱、等同完全访问（可改写控制目录与放行配置），给沙箱怎么放都够不着的目标（其他 App、ssh-agent、钥匙串、沙箱外进程），审批卡照实说明。
 
-用户放行（系统级 `config/terminal_sandbox_grants.json`，配置页「终端沙箱」，`service/configuration/terminal_sandbox_grants.py`）让请求批准模式下的每条命令不经批准就能连这些目标：Mach 服务（全名或 `com.x.*` 前缀，`com.apple.` 只能写全名）、Unix socket 路径（可写 `${SSH_AUTH_SOCK}`，命令启动时展开并解析真实路径）、localhost、Apple Events。只在系统级、Agent 只能只读查看，文件坏了按没有放行处理；只有 macOS 能落实，其他平台为空。
+用户放行（系统级 `config/terminal_sandbox_grants.json`，配置页「终端沙箱」，`service/configuration/terminal_sandbox_grants.py`）让请求批准模式下的每条命令不经批准就能连这些目标：Mach 服务（全名或 `com.x.*` 前缀，`com.apple.` 只能写全名）、Unix socket 路径（可写 `${SSH_AUTH_SOCK}`，命令启动时展开并解析真实路径）、localhost、Apple Events。只在系统级、Agent 只能只读查看，文件坏了按没有放行处理；只有 macOS 能落实，其他平台为空；能否落实是沙箱能力 `GET /terminal/sandbox` 的 `grants_enforceable`（只看平台），为假时系统配置不显示这一项。
 
 路径在批准前解析，Rust 启动前重新验证实际路径。工作目录可以是可读的外部目录，工作目录不是权限边界。终端对文件系统不透明：不解析命令的读写目标，也不建立已读资格，写入范围只由 OS 沙箱限制；改到读过的文件由读后变更通知告知模型。
 
@@ -29,7 +29,7 @@ LocalExecutionBackend → Worker start_exec(policy) → Rust 平台沙箱 → sh
 终端输出读取沿用启动时的策略；批准投影进 Session snapshot
 ```
 
-- `app/tools/terminal_runtime/permissions/policy.py` 构建有效文件与网络策略；Python 侧的终端观察消费它，不能在沙箱外替命令打开禁读文件。
+- `app/tools/terminal_runtime/permissions/execution_policy.py` 构建有效文件与网络策略（沙箱能力探测在同目录 `sandbox_capability.py`）；Python 侧的终端观察消费它，不能在沙箱外替命令打开禁读文件。
 - `core/tool/terminal_approval/registry.py` 保存进程内待批准请求，`yielding.py` 裁决它与新用户输入的先后；用户停止只撤本会话自己发起的批准。原工具线程等待，不使用 `ask_user`，不把命令重发给模型。错误显示会话、重复决定和过期决定拒绝。取消与批准竞争以真实裁决结果为准，批准先赢时继续走执行取消链。
 - 后端重启、Session 删除、运行取消或调用取消使相关待批准请求失效。未批准命令不会执行；执行结果未知或存在部分副作用时不自动重放。
 - 权限通知在每次模型请求前推导（`notices.request_notices`），有效权限、可写根或生效的放行变了才发。前置通知、空 assistant 草稿不会另占一个可见回合；写入与冷重建共用 `core/context/turn_visibility.py`。
@@ -37,7 +37,7 @@ LocalExecutionBackend → Worker start_exec(policy) → Rust 平台沙箱 → sh
 
 ## macOS
 
-Rust 直接构造 Seatbelt profile，经系统 `/usr/bin/sandbox-exec` 执行；默认拒绝，子进程继承。每个允许写域扣除控制区，scratch 单独恢复；保护路径的祖先禁止改名，特殊 fcntl 写入被拒绝。默认放行一组不越过文件与网络边界的系统服务（dirhelper、偏好设置、字体、日志、通知、LaunchServices 只读查询，对齐 sandbox-runtime）。默认网络关闭，获准后只开放 IP 和 DNS/TLS 所需的精确系统服务（含钥匙串 SecurityServer），包括 `/private/var/run/mDNSResponder` 的出站解析通道。其他 Unix socket、Mach 服务和桌面自动化通道只按用户放行开放（`sandbox/grants.rs` 与 `macos.rs`）。
+Rust 直接构造 Seatbelt profile，经系统 `/usr/bin/sandbox-exec` 执行；默认拒绝，子进程继承。每个允许写域扣除控制区，scratch 单独恢复；系统分给本用户的临时目录也可写（macOS 的 `mktemp` 不认 `TMPDIR`）；进程自身资源（`/dev/fd/N`、`/dev/tty`、自己新开的 pty）可用，别的终端的 tty 从所有读写域扣除，`/` 可写也不例外；保护路径的祖先禁止改名，特殊 fcntl 写入被拒绝。默认放行一组不越过文件与网络边界的系统服务（dirhelper、偏好设置、字体、日志、通知、LaunchServices 只读查询，对齐 sandbox-runtime）。默认网络关闭，获准后只开放 IP 和 DNS/TLS 所需的精确系统服务（含钥匙串 SecurityServer），包括 `/private/var/run/mDNSResponder` 的出站解析通道。其他 Unix socket、Mach 服务和桌面自动化通道只按用户放行开放（`sandbox/grants.rs` 与 `macos.rs`）。
 
 正常命令、超时、取消和进程组清理由现有 Worker 生命周期负责。macOS 下主动 `setsid`、daemonize 或其他脱离进程组的程序，不能保证全部随停止回收；它们仍继承沙箱限制。此实现不把命令停止等同于文件副作用回滚。
 
@@ -47,7 +47,7 @@ Worker 同目录自带非 setuid 的 `cosir-bwrap`；不依赖系统 PATH 中的
 
 seccomp 通过 FD 传给 bwrap，始终限制 ptrace、跨进程内存、mount、namespace 变更、io_uring 等旁路。网络授权只允许 AF_INET/AF_INET6，不开放宿主 Unix socket（seccomp 不能按路径放行，用户放行在 Linux 上不生效）；匿名 AF_UNIX stream pair 用于子进程管理，DGRAM/RAW pair 均拒绝。x86_64 的 x32 编号空间拒绝。bwrap 的 PID 1 负责收割子进程，退出时销毁 PID namespace。限制模式停止时以整 namespace 无残留收尾为准，不保证内部 shell 的 HUP/TERM trap 得到宽限执行；完全访问路径沿用原停止策略。
 
-构建依赖 C 编译器、pkg-config 与 libcap 开发包（Ubuntu/Debian 为 `libcap-dev`）；运行要求宿主允许非特权 user namespace、对应 namespace/mount 操作和 seccomp。能力探测真实启动一次最小沙箱，失败则拒绝请求批准模式，绝不自动裸跑。容器限制、AppArmor 或禁用 user namespace 的机器可能不可用，需要调整宿主环境或由用户显式选择完全访问权限。
+构建依赖 C 编译器、pkg-config 与 libcap 开发包（Ubuntu/Debian 为 `libcap-dev`）；运行要求宿主允许非特权 user namespace、对应 namespace/mount 操作和 seccomp。能力探测真实启动一次最小沙箱，系统拒绝（worker 退出码 3）则拒绝请求批准模式、绝不自动裸跑；探测自己没跑起来只算没结论，下次再探、不降级。容器限制、AppArmor 或禁用 user namespace 的机器可能不可用，需要调整宿主环境或由用户显式选择完全访问权限。
 
 第三方来源固定于 `apps/terminal-worker/vendor/`；bubblewrap 0.11.2 为 LGPL-2.0-or-later，Codex 复用的 profile/build/wrapper 规则为 Apache-2.0，保留源码来源、LICENSE、NOTICE。stage 产物携带第三方许可和 vendored C 源码；Linux 附带 helper，其他平台不附带它。
 
@@ -132,7 +132,7 @@ macOS 原生 sandbox 测试必须在允许 sandbox-exec 的宿主执行，外部
 - 两路独立审查完成。本次发现并修复提交后 HTTP 断开导致的审批接管缺口；新增测试假驱动漏清委派取消信号的问题修在夹具，原顺序独立对照由 49 passed / 1 failed 收敛为 50 passed。
 - 最后一次全量后端为 **3,042 passed、1 failed、23 skipped、1 xfailed**，不能算全量通过。剩余失败是 `test_local_backend_process_cleanup.py::test_timeout_stops_the_command_gently_first` 的 HUP 标记未写出。本轮未修改该测试、LocalExecutionBackend、exec.rs 或 containment.rs。
 
-**刻意不做：Worker 温和收尾契约。** 该用例以 full_access 直接调用 Worker，不经过本次输入/审批逻辑。独立原生实验确认，既有 Worker 发 HUP 后约 20ms 即升级 TERM，1 秒是 KILL 前总宽限；HUP handler 先等待 0.15 秒时连续 3/3 被 TERM 打断，忽略 TERM 后连续 3/3 完成收尾。它证明旧机制存在风险；原全量现场没有信号轨迹，不能认定这是该次缺标记的唯一原因。本方案明确不修改 Rust，保留此问题，后续需单独确定 HUP/TERM/KILL 的收尾契约。
+**Worker 温和收尾契约（已解决）。** 偶发缺标记的根因是 Worker 在宽限期里每 20ms 重发 TERM，收尾本身被打断。现改为每种信号只发一次：HUP，0.5 秒后仍在的发 TERM，满 1 秒发 KILL（`containment.rs`），该用例改为收尾 0.2 秒的确定性用例并覆盖 TERM 阶段。
 
 另一轮全量曾出现原有 MCP OAuth 短 TTL 测试的刷新计数差异。独立基线不注入延迟也复现：1 秒令牌在首次长连接调用前已经过期，SDK 正常额外刷新，使精确计数断言从 1 变为 2；MCP 实现与本次基线一致。本次不修改 MCP；最后一次全量该项通过。
 

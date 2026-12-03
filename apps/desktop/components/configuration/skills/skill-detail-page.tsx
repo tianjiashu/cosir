@@ -17,7 +17,6 @@ import { ErrorState, LoadingState } from "@/components/ui/state-panel";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { OutlineButton, revealSourceLine } from "@/components/markdown/outline-button";
-import { scopeOf } from "@/lib/api/configuration-scope";
 import { getSkill, getSkillFile, type SkillDetail } from "@/lib/api/extensions";
 import { desktopHost } from "@/lib/desktop-host";
 import { userErrorMessage } from "@/lib/errors/user-error-message";
@@ -57,8 +56,6 @@ export function SkillDetailPage({ workspaceId, name }: { workspaceId: number | n
   }
 
   const skill = detailQuery.data;
-  // 工作区页里继承来的系统级 Skill 只读。
-  const inherited = skill.scope !== scopeOf(workspaceId);
 
   const reveal = () => {
     desktopHost!.files.reveal(skill.directory).catch((error: unknown) => {
@@ -77,11 +74,7 @@ export function SkillDetailPage({ workspaceId, name }: { workspaceId: number | n
             <SkillBadges skill={skill} />
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            {inherited ? (
-              <span className="text-muted-foreground text-xs">{skill.enabled ? "已启用" : "已停用"} · 在系统配置中管理</span>
-            ) : (
-              <Switch checked={skill.enabled} aria-label={`${skill.enabled ? "停用" : "启用"} Skill ${skill.name}`} disabled={actions.busy} onClick={() => actions.setEnabled([skill.name], !skill.enabled)} />
-            )}
+            <Switch checked={skill.enabled} aria-label={`${skill.enabled ? "停用" : "启用"} Skill ${skill.name}`} disabled={actions.busy} onClick={() => actions.setEnabled([skill.name], !skill.enabled)} />
             {desktopHost && (
               <TooltipIconButton tooltip="在文件夹中显示" className="size-7" onClick={reveal}><FolderOpenIcon /></TooltipIconButton>
             )}

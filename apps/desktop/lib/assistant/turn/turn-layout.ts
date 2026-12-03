@@ -5,6 +5,7 @@ import { readFileChanges, type FileChange } from "../tools/file-changes";
 import { collectDeliverableBatches, type DeliverablesBatch } from "./deliverable-layout";
 import type { TransportActivity, TransportAgentMessagePart, TransportMessagePart, TransportOutcome, TransportTextPart, TransportToolCallPart } from "../contract";
 import { readNextStepOffer, type NextStepOffer } from "../tools/next-step-offer";
+import { collectMCPSignIns, type MCPSignInEntry } from "./mcp-sign-in-layout";
 import { collectSessionProposals, SESSION_PROPOSAL_KIND, type SessionProposalEntry } from "./session-proposal-layout";
 import { toolHeading, toolIconName, toolMention, toolVerb, type ToolMention } from "../tools/tool-catalog";
 import { toolResultSignal } from "../tools/tool-result-signals";
@@ -16,7 +17,8 @@ export function turnPhaseOf(activity: TransportActivity | null): TurnPhase {
   return activity?.status === "running" ? "running" : activity?.status === "suspended" ? "suspended" : "settled";
 }
 export const CHANGES_KIND = "file-changes";
-export const STANDALONE_ARTIFACT_KINDS = ["agent-configuration-draft"] as const;
+/** 落定后画进产物区的独立工具（配置提议卡），按 `displayData.kind` 认，不按工具名。 */
+export const STANDALONE_ARTIFACT_KINDS = ["configuration-proposal"] as const;
 export const NEXT_STEP_KIND = "next-step";
 export type StandaloneArtifactKind = (typeof STANDALONE_ARTIFACT_KINDS)[number];
 /**
@@ -74,7 +76,7 @@ export type TurnLayout = {
   /** 过程里的全部条目（标题据此判断能否展开）。 */
   process: { items: ProcessItem[] };
   /**
-   * 产出卡（改动、配置草稿）是这一回合的报告，只在落定后出现，与过程默认收起同一刻：它排在回复之后，运行中
+   * 产出卡（改动、配置提议）是这一回合的报告，只在落定后出现，与过程默认收起同一刻：它排在回复之后，运行中
    * 出现会被之后的过程一路往下推，挂起时出现又会在唤醒时消失。运行中每次操作的那一行就是反馈。交付卡不在这里，
    * 它是 `blocks` 里的块（见 `DeliverablesBlock`）。
    */
@@ -90,6 +92,11 @@ export type TurnLayout = {
    * （见 `collectSessionProposals`）；没有提议时为空数组。
    */
   proposals: SessionProposalEntry[];
+  /**
+   * 这一回合因需要登录而失败的 MCP 服务（按服务去重），合成回复下方的一张需要登录卡，各阶段都常显：调用行收在过程里，
+   * 过程收起时用户也得看得到要去登录（见 `collectMCPSignIns`）；没有时为空数组。
+   */
+  signIns: readonly MCPSignInEntry[];
   answer: AnswerItem[];
   hasFinalReply: boolean;
   defaultProcessOpen: boolean;
@@ -199,6 +206,13 @@ export function projectTurn(parts: readonly TransportMessagePart[], phase: TurnP
       if (part.presentation === "standalone") {
         group = null;
         segmentStart = index + 1;
+        const kind = part.displayData?.kind;
+        if (STANDALONE_ARTIFACT_KINDS.includes(kind as StandaloneArtifactKind)) {
+          const old = previousArtifacts.get(index);
+          artifacts.push(old?.part === part ? old : { kind: kind as StandaloneArtifactKind, index, part });
+          // 落定后它就是产物区里的卡，不再在过程里占一行；落定前产物区不显示（见 `artifacts`），仍是过程里的一行。
+          if (phase === "settled") continue;
+        }
         const item: StandaloneItem = { kind: "standalone", index, part, live: false };
         blocks.push(item);
         items.push(item);
@@ -216,10 +230,6 @@ export function projectTurn(parts: readonly TransportMessagePart[], phase: TurnP
           const offer = readNextStepOffer(part.displayData);
           if (offer) nextStep = { index, part, offer };
         }
-      }
-      else if (STANDALONE_ARTIFACT_KINDS.includes(kind as StandaloneArtifactKind)) {
-        const old = previousArtifacts.get(index);
-        artifacts.push(old?.part === part ? old : { kind: kind as StandaloneArtifactKind, index, part });
       }
     } else {
       group = null;
@@ -274,7 +284,8 @@ export function projectTurn(parts: readonly TransportMessagePart[], phase: TurnP
     : previous?.artifacts.length === artifacts.length && artifacts.every((card, i) => card === previous.artifacts[i]) ? previous.artifacts : artifacts;
   const collected = collectSessionProposals(proposalCalls, previous?.proposals);
   const proposals = previous?.proposals.length === collected.length && collected.every((entry, i) => entry === previous.proposals[i]) ? previous.proposals : collected;
-  return { parts, phase, intro, blocks, process: { items }, artifacts: reported, nextStep, proposals, answer, hasFinalReply,
+  const signIns = collectMCPSignIns(parts, previous?.signIns);
+  return { parts, phase, intro, blocks, process: { items }, artifacts: reported, nextStep, proposals, signIns, answer, hasFinalReply,
     defaultProcessOpen: !hasFinalReply, stopped: outcome?.status === "failed" || outcome?.status === "cancelled" ? outcome.status : null };
 }
 

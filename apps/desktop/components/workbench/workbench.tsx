@@ -5,7 +5,7 @@ import {
   ListTodoIcon,
   Maximize2Icon,
   Minimize2Icon,
-  UserCogIcon,
+  SlidersHorizontalIcon,
   type LucideIcon,
 } from "lucide-react";
 import { useCallback } from "react";
@@ -19,28 +19,18 @@ import { PANEL_HEADER_CLASS, panelTabClass } from "@/components/ui/panel-tokens"
 import { WorkbenchSurface } from "./workbench-surface";
 import type { Workspace } from "@/lib/api/workspaces";
 import { frontendLog } from "@/lib/logging/frontend-log";
-import { confirmCloseWorkbenchTab, useWorkbenchTabDirty } from "@/lib/workbench/drafts";
 import { useWorkbenchStore } from "@/lib/workbench/workbench-store";
 import type { WorkbenchTab } from "@/lib/workbench/workbench-tab-types";
 
 /** 标签图标按 tab 种类区分。新增 kind 时此表强制补齐。 */
 const TAB_KIND_ICONS: Record<WorkbenchTab["kind"], LucideIcon> = {
   "background-tasks": ListTodoIcon,
-  "agent-configuration-draft": UserCogIcon,
+  "configuration-proposal": SlidersHorizontalIcon,
 };
-
-/** 草稿标签直接订阅会话，未激活标签也能及时显示未保存状态。 */
-function TabLabel({ tab, expanded = false }: { tab: WorkbenchTab; expanded?: boolean }) {
-  const dirty = useWorkbenchTabDirty(tab);
-  return <>
-    <span className="truncate">{tab.title}</span>
-    {dirty && (expanded ? <span> · 未保存</span> : <><span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" /><span className="sr-only">未保存</span></>)}
-  </>;
-}
 
 /**
  * 右侧工作台：展示一个工作区桶里的标签。是否渲染、显示哪些标签由布局决定（见 AppLayout），
- * 这里只负责标签栏、关闭确认、铺满与当前面板；只挂载激活标签的面板。铺满与停靠共用同一层外壳（`PanelDock` 的
+ * 这里只负责标签栏、铺满与当前面板；只挂载激活标签的面板。铺满与停靠共用同一层外壳（`PanelDock` 的
  * `size="fill"`），换外壳会卸载重挂面板内容。
  */
 export function Workbench({
@@ -76,17 +66,6 @@ export function Workbench({
     [closeTab, workspaceId],
   );
 
-  /**
-   * 标签栏上的关闭：会连同会话中的草稿一起丢弃（含未激活标签），未保存时先确认。
-   * 草稿面板自带的关闭按钮已自行确认，走 closeTabNow，避免重复询问。
-   */
-  const requestCloseTab = useCallback(
-    async (tab: WorkbenchTab) => {
-      if (await confirmCloseWorkbenchTab(tab)) closeTabNow(tab.id);
-    },
-    [closeTabNow],
-  );
-
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   return (
       <PanelDock side="right" size={maximized ? "fill" : width} minSize={minWidth} maxSize={maxWidth}
@@ -116,16 +95,16 @@ export function Workbench({
                       className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch text-left focus-visible:outline-2 focus-visible:outline-ring"
                     />} >
                       <TabIcon className="size-[18px] shrink-0" aria-hidden="true" />
-                      <TabLabel tab={tab} />
+                      <span className="truncate">{tab.title}</span>
                     </TooltipTrigger>
-                    <TooltipContent side="top"><TabLabel tab={tab} expanded /></TooltipContent>
+                    <TooltipContent side="top">{tab.title}</TooltipContent>
                   </Tooltip>
                   <TooltipIconButton
                     tooltip="关闭标签"
                     side="top"
                     className="size-6 shrink-0 opacity-60 hover:bg-background/80 hover:opacity-100"
                     aria-label={`关闭 ${tab.title}`}
-                    onClick={() => void requestCloseTab(tab)}
+                    onClick={() => closeTabNow(tab.id)}
                   >
                     <XIcon className="size-3" aria-hidden="true" />
                   </TooltipIconButton>
@@ -147,7 +126,7 @@ export function Workbench({
             className="min-h-0 flex-1 overflow-hidden"
           >
             {tab.id === activeTab.id && (
-              <WorkbenchSurface workspace={workspace} tab={tab} boardSessionId={boardSessionId} onClose={() => closeTabNow(tab.id)} />
+              <WorkbenchSurface workspace={workspace} tab={tab} boardSessionId={boardSessionId} />
             )}
           </Tabs.Content>
         ))}

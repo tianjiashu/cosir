@@ -1,5 +1,5 @@
 """Terminal Worker（Rust）与后端（Python）两侧同值的协议常量：任一侧单改，另一侧就会把合法输入当成
-协议错误（帧、输入、尺寸）、误判后端已不在（心跳），或对没有集成脚本的 shell 等命令边界。
+协议错误（帧、输入、尺寸）、误判后端已不在（心跳），把没探出结论的沙箱当成本机不支持（探测退出码），或对没有集成脚本的 shell 等命令边界。
 
 只读 Rust 源码里的常量定义，不编译 worker；常量的表达式限于整数乘法与 ``Duration::from_secs``。
 """
@@ -45,6 +45,7 @@ def _rust_int(file: str, name: str) -> int:
         ("session/geometry.rs", "MAX_ROWS", Constant.Terminal.MAX_ROWS),
         ("session/geometry.rs", "MIN_COLS", Constant.Terminal.MIN_COLS),
         ("session/geometry.rs", "MAX_COLS", Constant.Terminal.MAX_COLS),
+        ("sandbox/mod.rs", "PROBE_REFUSED_EXIT", Constant.Terminal.SANDBOX_PROBE_REFUSED_EXIT),
     ],
 )
 def test_worker_and_backend_share_the_limit(file: str, rust_name: str, python_value: int) -> None:

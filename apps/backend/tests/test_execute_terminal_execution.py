@@ -6,6 +6,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -13,6 +14,7 @@ from app.core.tool.schemas import ToolExecutionContext
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
 from app.core.workflow.cancel.stop_cause import StopCause
 from app.tools.terminal_runtime.command.execution_result import ExecutionResult
+from app.tools.terminal_runtime.permissions.sandbox_capability import SandboxCapability
 from app.tools.tool_handler.terminal import execute_terminal as terminal_module
 from app.tools.tool_handler.terminal.command_job import CommandJob
 from app.tools.tool_handler.terminal.command_results import command_results
@@ -60,9 +62,8 @@ class _Command:
 
 @pytest.fixture(autouse=True)
 def mock_sandbox_capability(monkeypatch):
-    monkeypatch.setattr(
-        terminal_module, "worker_sandbox", lambda: type("Capability", (), {"supported": True})()
-    )
+    supported = SandboxCapability(status="supported")
+    monkeypatch.setattr(terminal_module, "worker_sandbox", SimpleNamespace(settle=lambda: supported))
 
 
 @pytest.fixture

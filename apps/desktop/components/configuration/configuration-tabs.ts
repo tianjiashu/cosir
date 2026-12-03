@@ -7,6 +7,7 @@ import {
   KeyRoundIcon,
   NetworkIcon,
   PuzzleIcon,
+  ShieldCheckIcon,
   SlidersHorizontalIcon,
   SunMoonIcon,
   type LucideIcon,
@@ -25,6 +26,7 @@ export const SYSTEM_CONFIGURATION_TABS = [
   { id: "main-agent", label: "主 Agent 提示词", icon: BotIcon },
   { id: "instructions", label: "全局 AGENTS.md", icon: FileTextIcon },
   { id: "environment", label: "环境变量", icon: KeyRoundIcon },
+  { id: "terminal-sandbox", label: "终端沙箱", icon: ShieldCheckIcon },
   { id: "mcp", label: "MCP 服务", icon: NetworkIcon },
   { id: "skills", label: "Skills", icon: PuzzleIcon },
 ] as const satisfies readonly ConfigurationTab<string>[];

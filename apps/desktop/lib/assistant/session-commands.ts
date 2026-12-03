@@ -141,6 +141,25 @@ export function dismissProposal(sessionId: number, toolCallId: string, init?: Co
   return postSessionCommand(`/sessions/${sessionId}/tool-calls/${encodeURIComponent(toolCallId)}/dismiss-proposal`, undefined, init);
 }
 
+export type ConfigurationProposalCommand = "apply" | "finish" | "dismiss";
+
+/**
+ * 配置提议卡的命令（`/configuration-proposals/{call_id}/{command}`）：应用（勾选、改动与密钥）、登录授权后的完成、放弃。
+ * 成功 200，结局随快照推回；已有结局 409 `PROPOSAL_UNAVAILABLE`，条目或密钥不成立 400 `CONFIGURATION_INVALID`。应用与完成
+ * 要当场验证（MCP 连接、模型探活），由调用方放宽时限；暂态与失败原因的编排在 `lib/configuration-proposal/proposal-commands.ts`。
+ */
+export function postConfigurationProposalCommand(
+  sessionId: number,
+  toolCallId: string,
+  command: ConfigurationProposalCommand,
+  body: unknown,
+  init: CommandInit & Pick<HttpRequestInit, "timeoutMs">,
+): Promise<void> {
+  const path = `/sessions/${sessionId}/configuration-proposals/${encodeURIComponent(toolCallId)}/${command}`;
+  const requestInit: HttpRequestInit = { ...init, method: "POST" };
+  return requestOk(path, body === undefined ? requestInit : jsonRequestInit(body, requestInit)).then(() => undefined);
+}
+
 /** 最新 Run 已取消或失败时续跑同一个 Run。 */
 export function resumeSession(sessionId: number, init?: CommandInit): Promise<void> {
   return postSessionCommand(`/sessions/${sessionId}/resume`, undefined, init);

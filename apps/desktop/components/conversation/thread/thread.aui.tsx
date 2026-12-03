@@ -33,7 +33,7 @@ import {
   messageDelivery,
 } from "@/lib/assistant/composer/action-policy";
 import { readRuntimeTransportState } from "@/lib/assistant/transport/transport-state-operations";
-import { isActiveRunStatus, type TransportActivity, type TransportMessageSource, type TransportSessionTask } from "@/lib/assistant/contract";
+import { isActiveRunStatus, type TransportActivity, type TransportMessageSource, type TransportSessionTask, type TransportConfigurationApplied } from "@/lib/assistant/contract";
 import { shortcutLabel } from "@/lib/keyboard/shortcuts";
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { cn } from "@/lib/utils";
@@ -41,6 +41,7 @@ import { COMPOSER_LAUNCH_BLOCKER_TEXT, useComposerLaunch, type ComposerLaunchBlo
 import { AttachmentWorkspaceContext } from "@/components/conversation/thread/attachment-context";
 import { SessionOrigin } from "@/components/conversation/thread/session-origin";
 import { FORK_BLOCKER_TEXT, useForkBlocker } from "@/lib/session-fork/fork-readiness";
+import { ConfigurationAppliedRow } from "@/components/conversation/thread/configuration-applied-row";
 import { SessionTaskCard } from "@/components/conversation/thread/session-task-card";
 import { VirtualizedThreadMessages } from "@/components/conversation/thread/virtualized-thread-messages";
 import { ConversationAsideSlot } from "@/components/conversation/thread/conversation-aside";
@@ -361,8 +362,11 @@ const ThreadMessage: FC = () => {
   const role = useAuiState((state) => state.message.role);
   const source = useAuiState((state) => messageSource(state.message.metadata.custom));
   const task = useAuiState((state) => state.message.metadata.custom?.task as TransportSessionTask | undefined);
+  const configurationApplied = useAuiState((state) => state.message.metadata.custom?.configurationApplied as TransportConfigurationApplied | undefined);
   // Agent 消息在这里就分流：它不能进入 UserMessage 的编辑态恢复与排队判定。按提议开出的会话收到的任务说明画成任务卡。
   if (source !== null) return task ? <SessionTaskCard task={task} source={source} /> : <AgentInboundMessage source={source} sessionId={sessionId} />;
+  // 应用配置提议发出的用户输入画成一行小卡，不进气泡的编辑、撤回与排队判定。
+  if (configurationApplied) return <ConfigurationAppliedRow applied={configurationApplied} />;
   return role === "user" ? <UserMessage /> : <AssistantMessage />;
 };
 

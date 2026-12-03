@@ -120,6 +120,16 @@ function browserActTarget(args: ToolArgs): string | null {
   return args.actions.length > 1 ? `${verb} +${args.actions.length - 1}` : verb;
 }
 
+/** `read_configuration` 读了哪些配置域（后端 `ConfigurationDomain`）；没给就是全部，不写目标。 */
+const CONFIGURATION_DOMAIN_LABELS: Record<string, string> = {
+  mcp: "MCP 服务", skills: "Skill", agents: "子 Agent", documents: "文档", environment: "环境", models: "模型",
+};
+
+function configurationDomains(args: ToolArgs): string | null {
+  if (!Array.isArray(args.domains) || args.domains.length === 0) return null;
+  return args.domains.map((domain) => CONFIGURATION_DOMAIN_LABELS[String(domain)] ?? String(domain)).join("、");
+}
+
 export const TOOL_CATALOG: Record<string, ToolCatalogEntry> = {
   read_file: { verb: "读取文件", icon: "eye", target: path, pathTarget: true },
   search_content: { verb: "搜索内容", icon: "search", target: (args) => joined('"', str(args.pattern), '" in ', str(args.path)) },
@@ -153,7 +163,9 @@ export const TOOL_CATALOG: Record<string, ToolCatalogEntry> = {
   ask_user: { verb: "向你提问", icon: "circle-help", target: questionHeaders },
   present_deliverables: { verb: "交付成果", icon: "file-text", target: (args) => withMore(Array.isArray(args.items) ? args.items.map((item) => (item as { target?: unknown } | null)?.target) : undefined) },
   offer_next_step: { verb: "建议下一步", icon: "circle-help", target: (args) => str(args.ask) },
-  propose_agent_configuration: { verb: "生成子 Agent 配置草稿", icon: "bot", target: (args) => str(args.agent_id) },
+  read_configuration: { verb: "读取配置", icon: "sliders-horizontal", target: configurationDomains },
+  propose_configuration: { verb: "提议修改配置", icon: "sliders-horizontal", target: (args) => str(args.title) },
+  search_mcp_registry: { verb: "查找 MCP 服务", icon: "search", target: (args) => str(args.query) },
 };
 
 /**

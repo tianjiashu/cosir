@@ -48,7 +48,7 @@ test("终端沙箱放行：列表按行编辑，只提交改过的字段", async
 
 test("终端沙箱放行：本机沙箱不能按目标放行时（Linux、Windows）不显示这一项，直接打开只给说明", async ({ page }) => {
   await page.route(`${API_ORIGIN}/terminal/sandbox`, (route) => route.fulfill({
-    json: { supported: true, reason: "", settled: true, grants_supported: false },
+    json: { status: "supported", reason: "", grants_enforceable: false },
   }));
   await page.goto("/configuration/appearance");
   await expect(page.getByRole("link", { name: "外观" })).toBeVisible();
@@ -57,4 +57,28 @@ test("终端沙箱放行：本机沙箱不能按目标放行时（Linux、Window
   await page.goto("/configuration/terminal-sandbox");
   await expect(page.getByText("这台电脑上没有可配置的终端沙箱放行。")).toBeVisible();
   await expect(page.getByRole("button", { name: "保存放行" })).toHaveCount(0);
+});
+
+test("终端沙箱放行：这次没探出沙箱结论时标签照常在、可以编辑，说明原因并能重新检查", async ({ page }) => {
+  // 后端探测超时时的原样返回：没结论不等于这台电脑没有放行，标签与编辑器都不能消失。
+  let answers = 0;
+  await page.route(`${API_ORIGIN}/terminal/sandbox`, (route) => {
+    answers += 1;
+    return route.fulfill({
+      json: answers === 1
+        ? { status: "inconclusive", reason: "Command 'w' timed out after 15 seconds", grants_enforceable: true }
+        : { status: "supported", reason: "", grants_enforceable: true },
+    });
+  });
+  await page.route(`${API_ORIGIN}/configuration/terminal-sandbox-grants`, (route) => route.fulfill({
+    json: { mach_services: [], unix_sockets: [], localhost: false, apple_events: false },
+  }));
+  await page.goto("/configuration/terminal-sandbox");
+  await expect(page.getByRole("link", { name: "终端沙箱" })).toBeVisible();
+  await expect(page.getByText("暂时无法确认本机终端沙箱")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Mach 服务" })).toBeEditable();
+
+  await page.getByRole("button", { name: "重新检查" }).click();
+  await expect(page.getByText("暂时无法确认本机终端沙箱")).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Mach 服务" })).toBeEditable();
 });

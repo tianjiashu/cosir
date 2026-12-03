@@ -1,7 +1,7 @@
 import { FileIcon, FolderIcon, GlobeIcon, ImageIcon, MailIcon, MonitorIcon } from "lucide-react";
 
 import { resolveLink, type LinkTarget, type WebLink } from "@/lib/links/resolve-link";
-import { brandIconPath } from "@/lib/links/site-icon";
+import { brandIconPath } from "@/lib/brand/brand-icons";
 import { cn } from "@/lib/utils";
 
 /** 跟随所在文字的字号，调用方可用 `size-*` 改写；子元素铺满，文件、站点、通用图标大小一致。 */

@@ -13,6 +13,7 @@ import {
   updateEnvironmentConfiguration,
 } from "@/lib/api/configuration";
 import { userErrorMessage } from "@/lib/errors/user-error-message";
+import { useFieldEdits } from "@/lib/form/use-field-edits";
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { notify } from "@/lib/notify";
 import { queryKeys } from "@/lib/query/query-keys";
@@ -28,15 +29,19 @@ function environmentFormValues(groups: EnvironmentGroup[]): Record<string, strin
   ]));
 }
 
+/**
+ * 一个有改动的字段要提交的操作。密钥的表单基准是空串，所以「输入后又删空」不会走到这里；
+ * 清除密钥是显式操作，由 `clearSecret` 表达，不靠值推断。
+ */
 function environmentChange(field: EnvironmentField, value: string | boolean, clearSecret: boolean): EnvironmentChanges[string] {
-  const operation = field.secret
-    ? clearSecret && field.clearable ? "clear" : value === "" ? "unchanged" : "replace"
-    : field.type === "boolean" ? "replace" : value === "" && field.clearable ? "clear" : "replace";
-  return { operation, value };
+  if (clearSecret || (field.type !== "boolean" && value === "" && field.clearable)) return { operation: "clear" };
+  return { operation: "replace", value };
 }
 
 /** 系统配置的「环境变量」标签：读取白名单字段，交给编辑副本。 */
 export function EnvironmentPanel() {
+  // 保存成功后换 key 重新挂载编辑副本：改动记录随之清空，不在后续重读时盖住外部改动。
+  const [saved, setSaved] = useState(0);
   const query = useQuery({
     queryKey: queryKeys.environment(),
     queryFn: ({ signal }) => getEnvironmentConfiguration({ signal }),
@@ -46,50 +51,45 @@ export function EnvironmentPanel() {
       ? <ErrorState className="my-10" message={userErrorMessage(query.error, "读取环境变量失败")} onRetry={() => void query.refetch()} retryLabel="重新读取" />
       : <LoadingState label="正在读取系统配置…" />;
   }
-  return <EnvironmentEditor groups={query.data.groups} />;
+  return <EnvironmentEditor key={saved} groups={query.data.groups} onSaved={() => setSaved((count) => count + 1)} />;
 }
 
 /**
- * 环境变量编辑副本：只记录用户改动过的字段（edits），其余字段跟随服务端，
- * 因此后台重新读取不会覆盖未保存的改动；保存时只提交改动字段。
+ * 环境变量编辑副本：值经 `useFieldEdits` 只记用户改过的字段、与服务端比较得出改动（改回原值即不算改动），
+ * 待清除的密钥另记在 `clearSecrets`（密钥不回显，清除无法用值表达）。保存只提交这两者。
  */
-function EnvironmentEditor({ groups }: { groups: EnvironmentGroup[] }) {
+function EnvironmentEditor({ groups, onSaved }: { groups: EnvironmentGroup[]; onSaved: () => void }) {
   const queryClient = useQueryClient();
-  const [edits, setEdits] = useState<Record<string, string | boolean>>({});
-  const [clearSecrets, setClearSecrets] = useState<Set<string>>(() => new Set());
-  const serverValues = useMemo(() => environmentFormValues(groups), [groups]);
-  const values = { ...serverValues, ...edits };
-  const dirtyCount = Object.keys(edits).length;
+  const form = useFieldEdits(useMemo(() => environmentFormValues(groups), [groups]));
+  const [clearSecrets, setClearSecrets] = useState<ReadonlySet<string>>(() => new Set());
+  const fields = new Map(groups.flatMap((group) => group.fields).map((field) => [field.name, field]));
+  // 后端换代后字段可能已下线：不提交未知字段。
+  const changes: EnvironmentChanges = Object.fromEntries(
+    [...new Set([...Object.keys(form.changes), ...clearSecrets])].flatMap((name) => {
+      const field = fields.get(name);
+      return field ? [[name, environmentChange(field, form.values[name], clearSecrets.has(name))]] : [];
+    }),
+  );
+  const dirtyCount = Object.keys(changes).length;
   useUnsavedChanges("环境变量", dirtyCount > 0);
 
   const mutation = useMutation({
     mutationFn: updateEnvironmentConfiguration,
     onSuccess: (result) => {
       queryClient.setQueryData(queryKeys.environment(), result);
-      setEdits({});
-      setClearSecrets(new Set());
+      onSaved();
       notify.success("环境变量已保存");
     },
-    onError: (error, changes) => {
+    onError: (error, submitted) => {
       void frontendLog("ERROR", "environment_configuration_save_failed", "保存环境变量失败", {
-        data: { fields: Object.keys(changes) },
+        data: { fields: Object.keys(submitted) },
         error,
       });
     },
   });
 
-  const save = () => {
-    const fields = new Map(groups.flatMap((group) => group.fields).map((field) => [field.name, field]));
-    const changes: EnvironmentChanges = Object.fromEntries(Object.entries(edits).map(([name, value]) => {
-      const field = fields.get(name);
-      // 后端换代后字段可能已下线：不提交未知字段的值。
-      return [name, field ? environmentChange(field, value, clearSecrets.has(name)) : { operation: "unchanged" }];
-    }));
-    mutation.mutate(changes);
-  };
-
   const edit = (field: EnvironmentField, value: string | boolean) => {
-    setEdits((current) => ({ ...current, [field.name]: value }));
+    form.edit({ ...form.values, [field.name]: value });
     if (mutation.isError) mutation.reset();
   };
 
@@ -106,7 +106,7 @@ function EnvironmentEditor({ groups }: { groups: EnvironmentGroup[] }) {
           <h2 className="font-medium">环境变量</h2>
           <p className="text-muted-foreground mt-1 text-xs">管理本机 Agent 的运行环境配置。</p>
         </div>
-        <Button onClick={save} disabled={mutation.isPending || dirtyCount === 0}>
+        <Button onClick={() => mutation.mutate(changes)} disabled={mutation.isPending || dirtyCount === 0}>
           {mutation.isPending ? <Loader2Icon className="animate-spin" /> : <SaveIcon />}保存变量{dirtyCount > 0 ? `（${dirtyCount}）` : ""}
         </Button>
       </div>
@@ -115,26 +115,19 @@ function EnvironmentEditor({ groups }: { groups: EnvironmentGroup[] }) {
       <fieldset disabled={mutation.isPending} className="m-0 min-w-0 border-0 p-0">
         <EnvironmentForm
           groups={groups}
-          values={values}
+          values={form.values}
           onChange={(field, value) => {
             edit(field, value);
             forgetClear(field.name);
           }}
-          onToggle={(field) => edit(field, values[field.name] !== true)}
+          onToggle={(field) => edit(field, form.values[field.name] !== true)}
           onClear={(field) => {
             edit(field, "");
             setClearSecrets((current) => new Set(current).add(field.name));
           }}
           pendingClears={clearSecrets}
-          onUndoClear={(field) => {
-            // 撤销即回到「未改动」：从改动集合中移除，保存时不再提交该字段。
-            setEdits((current) => {
-              const next = { ...current };
-              delete next[field.name];
-              return next;
-            });
-            forgetClear(field.name);
-          }}
+          // 清除时输入框已置空、与服务端基准相同，撤销只需去掉「将清除」标记。
+          onUndoClear={(field) => forgetClear(field.name)}
         />
       </fieldset>
     </div>

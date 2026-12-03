@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { AskCosirButton } from "@/components/configuration/ask-cosir-button";
+import { ASK_COSIR_LABELS, ASK_COSIR_PROMPTS } from "@/lib/configuration/ask-cosir";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStore } from "zustand";
 import { ArrowLeftIcon, Code2Icon, Loader2Icon, PlusIcon, SaveIcon, Settings2Icon, Trash2Icon } from "lucide-react";
@@ -139,7 +141,7 @@ export function AgentConfigurationPanel({ workspaceId }: { workspaceId: number |
   }
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-end"><TooltipIconButton tooltip="新建子 Agent" className="size-7" onClick={() => setEditing(null)}><PlusIcon /></TooltipIconButton></div>
+      <div className="flex items-center justify-end gap-1"><AskCosirButton label={ASK_COSIR_LABELS.designAgent} prompt={ASK_COSIR_PROMPTS.designAgent} workspaceId={workspaceId} /><TooltipIconButton tooltip="新建子 Agent" className="size-7" onClick={() => setEditing(null)}><PlusIcon /></TooltipIconButton></div>
       <div className="grid gap-3 xl:grid-cols-2">
         {agents.map((agent) => (
           <Card key={`${agent.source}:${agent.agent_id}`} className="p-4 transition-shadow hover:shadow-md">

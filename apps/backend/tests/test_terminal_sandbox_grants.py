@@ -49,16 +49,13 @@ def test_grants_only_take_effect_where_they_can_be_enforced(monkeypatch):
     assert grants.in_effect() == grants
 
 
-@pytest.mark.parametrize(
-    ("platform", "supported", "expected"),
-    [("darwin", True, True), ("darwin", False, False), ("linux", True, False), ("win32", False, False)],
-)
-def test_capability_says_whether_grants_can_be_honored(monkeypatch, platform, supported, expected):
-    # 配置页只在这台电脑的沙箱能按目标放行时显示「终端沙箱」：平台落实得了且沙箱可用，缺一不可。
+@pytest.mark.parametrize(("platform", "expected"), [("darwin", True), ("linux", False), ("win32", False)])
+@pytest.mark.parametrize("status", ["supported", "unsupported", "inconclusive"])
+def test_capability_says_whether_grants_can_be_honored(monkeypatch, platform, expected, status):
+    # 配置页按它显示「终端沙箱」：只看平台，探测有没有结论都不影响，标签不会因一次没探出来而消失。
     monkeypatch.setattr(sys, "platform", platform)
-    capability = SandboxCapability(supported=supported, settled=True)
-    assert capability.grants_supported is expected
-    assert capability.model_dump()["grants_supported"] is expected
+    capability = SandboxCapability(status=status)
+    assert capability.model_dump()["grants_enforceable"] is expected
 
 
 def test_update_merges_only_the_given_fields_into_the_latest_file(macos):

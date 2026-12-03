@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { CopyIconButton } from "@/components/ui/copy-icon-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { PathText } from "@/components/workspace-references/workspace-path-link";
-import type { TerminalApproval } from "@/lib/assistant/contract";
+import type { TerminalApproval, TerminalEscalation } from "@/lib/assistant/contract";
 import { approvalTarget, commandPending, useCommandRequest } from "@/lib/assistant/command-request-store";
 import { decideTerminalApproval } from "@/lib/assistant/session-commands";
 import { readRuntimeTransportState } from "@/lib/assistant/transport/transport-state-operations";
@@ -21,9 +21,19 @@ import { AwaitingFooter, AwaitingFrame, AwaitingHeader } from "./awaiting-frame"
 
 const EMPTY_APPROVALS: TerminalApproval[] = [];
 
-/** 升级运行意味着什么：底栏只留一句摘要，全文在提示里（每次都一样，读过一次就不必占版面）。 */
-const ESCALATION_SUMMARY = "升级运行：可联网、可写工作区外 · 仅此一次";
-const ESCALATION_DETAIL = "这条命令将升级运行：可联网（含 localhost 与监听端口），可写你有权限的任何位置（包括启动项与其他程序）；只有 Cosir 的数据与程序受保护。只对这一次有效。";
+/** 每一档意味着什么：底栏只留一句摘要，全文在提示里（同一档每次都一样，读过一次就不必占版面）。 */
+const ESCALATIONS: Record<TerminalEscalation, { summary: string; detail: string; tone: string }> = {
+  in_sandbox: {
+    summary: "升级运行：可联网、可写工作区外 · 仅此一次",
+    detail: "这条命令将升级运行：可联网（含 localhost 与监听端口），可写你有权限的任何位置（包括启动项与其他程序）；只有 Cosir 的数据与程序受保护。只对这一次有效。",
+    tone: "text-warning",
+  },
+  no_sandbox: {
+    summary: "不进沙箱运行：等同完全访问 · 仅此一次",
+    detail: "这条命令将不受任何沙箱限制，和你自己在终端里运行一样：可以操作其他 App、本机服务与钥匙串，也能改写 Cosir 的数据与配置（包括终端沙箱放行）。只对这一次有效。经常需要的目标可以在「配置 → 终端沙箱」里长期放行。",
+    tone: "text-destructive",
+  },
+};
 
 /** 命令块悬停才出现复制：分组只在本文件用，按 `reveal-on-hover.ts` 的约定就地写。 */
 const REVEAL_ON_COMMAND_HOVER = "opacity-0 group-hover/approval-command:opacity-100 group-has-[:focus-visible]/approval-command:opacity-100 [@media(hover:none)]:opacity-100";
@@ -48,6 +58,7 @@ function TerminalApprovalCard({ sessionId, request }: { sessionId: number; reque
   const openSession = useOpenSession();
   const foreign = request.originSessionId !== sessionId;
   const originName = sessionDisplayTitle(request.originTitle);
+  const escalation = ESCALATIONS[request.escalation];
 
   const decide = async (decision: "approve" | "reject") => {
     setChosen(decision);
@@ -107,14 +118,14 @@ function TerminalApprovalCard({ sessionId, request }: { sessionId: number; reque
         </div>
       </div>
       <AwaitingFooter>
-        <span className="text-warning flex min-w-0 flex-1 items-center gap-1.5 text-xs">
+        <span className={cn("flex min-w-0 flex-1 items-center gap-1.5 text-xs", escalation.tone)}>
           <ShieldAlertIcon className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">{ESCALATION_SUMMARY}</span>
+          <span className="truncate">{escalation.summary}</span>
           <Tooltip>
-            <TooltipTrigger aria-label="升级运行的完整说明" className="text-muted-foreground hover:text-foreground focus-ring shrink-0 rounded-sm">
+            <TooltipTrigger aria-label="提权运行的完整说明" className="text-muted-foreground hover:text-foreground focus-ring shrink-0 rounded-sm">
               <InfoIcon className="size-3.5" />
             </TooltipTrigger>
-            <TooltipContent className="max-w-80">{ESCALATION_DETAIL}</TooltipContent>
+            <TooltipContent className="max-w-80">{escalation.detail}</TooltipContent>
           </Tooltip>
         </span>
         <Button type="button" size="sm" variant="outline" disabled={submitting} onClick={() => void decide("reject")}>{label("reject", "拒绝")}</Button>

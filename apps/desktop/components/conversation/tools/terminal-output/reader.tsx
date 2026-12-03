@@ -7,7 +7,7 @@ import { useDisclosureStore } from "@/lib/assistant/turn/disclosure-store";
 import { OmittedOutputNotice } from "./omitted-notice";
 import { TerminalViewport, type TerminalViewportHandle } from "./viewport";
 
-/** 下载卡片保留的原始输出（后端只保留最近一段，更早的在完整日志里）；不把有限的 xterm 屏幕缓冲伪称为它。 */
+/** 下载卡片保留的原始输出（后端只保留最近一段，更早的在完整输出文件里）；不把有限的 xterm 屏幕缓冲伪称为它。 */
 function downloadTerminalOutput(output: string) {
   const url = URL.createObjectURL(new Blob([output], { type: "text/plain;charset=utf-8" }));
   const anchor = document.createElement("a");
@@ -18,8 +18,8 @@ function downloadTerminalOutput(output: string) {
 }
 
 /** 阅读位置属于 Session UI，-1 表示跟随最新；不会写入后端执行事实。 */
-export function TerminalOutputReader({ sessionId, toolCallId, output, omittedLines, logPath, links, open, onOpenChange, command, statusLabel, finalFocus }: {
-  sessionId: number; toolCallId: string; output: string; omittedLines?: number; logPath?: string; links: TerminalLinkOptions;
+export function TerminalOutputReader({ sessionId, toolCallId, output, omittedLines, fullOutputPath, links, open, onOpenChange, command, statusLabel, finalFocus }: {
+  sessionId: number; toolCallId: string; output: string; omittedLines?: number; fullOutputPath?: string; links: TerminalLinkOptions;
   open: boolean; onOpenChange: (open: boolean) => void; command?: string; statusLabel: string; finalFocus?: () => HTMLElement | boolean;
 }) {
   const viewport = useRef<TerminalViewportHandle>(null);
@@ -43,7 +43,7 @@ export function TerminalOutputReader({ sessionId, toolCallId, output, omittedLin
         </div>
         {truncated && <p className="text-muted-foreground text-xs">较早内容已移出显示缓冲；下载可获取卡片保留的全部原始输出（含控制字符）。</p>}
         <div className="bg-surface min-h-0 flex-1 rounded-lg p-2" data-terminal-reader="true">
-          <OmittedOutputNotice omittedLines={omittedLines} logPath={logPath} links={{ workspaceRoot: links.getWorkspaceRoot(), open: links.onOpenLink }} />
+          <OmittedOutputNotice omittedLines={omittedLines} fullOutputPath={fullOutputPath} links={{ open: links.onOpenLink }} />
           <TerminalViewport ref={viewport} output={output} links={links} initialLine={position} onTruncatedChange={setTruncated}
             onPositionChange={(line, bottom) => {
               if (!open) return;

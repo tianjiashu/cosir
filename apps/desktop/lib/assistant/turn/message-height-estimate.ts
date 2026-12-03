@@ -9,6 +9,7 @@ import { capsuleTextToPlainText } from "@/lib/assistant/capsules";
 import { IMAGE_TILE_GAP, IMAGE_TILE_SIZE } from "@/lib/image/tile-size";
 import { IMAGES_PER_ROW, shouldStackImages } from "./image-stack-policy";
 import { questionCardHeight, readUserQuestionDisplay } from "@/lib/assistant/tools/user-question";
+import { readConfigurationProposal } from "@/lib/configuration-proposal/proposal-display";
 import { useQuestionDraftStore } from "./question-draft-store";
 import { visibleTurnBlock, type TurnLayout } from "./turn-layout";
 import { projectTurnHeading, TURN_HEADING_HEIGHT } from "./turn-heading";
@@ -30,7 +31,8 @@ export function estimateMessageHeight(message: ThreadMessage | undefined, sessio
   // 内容计算按不可变消息版本与列宽缓存；开合仍实时读取，不能缓存依赖 Session 偏好的最终高度。
   return Math.round(message.role !== "user" ? assistantHeight(message, scale, sessionId)
     : isAgentMessage(message) ? ROW_GAP + agentRowHeight(message.id, message.content.map((part) => part.type === "text" ? part.text : "").join("\n"), scale, sessionId)
-      : userHeight(message, scale, sessionId));
+      : (message.metadata?.custom as { configurationApplied?: unknown } | undefined)?.configurationApplied ? ROW_GAP + CONFIGURATION_APPLIED_ROW
+        : userHeight(message, scale, sessionId));
 }
 
 /** 正文常量标定时的行宽（`max-w-3xl` 对话列的内容宽度）。 */
@@ -98,6 +100,8 @@ function userHeight(message: ThreadMessage, scale: number, sessionId?: number): 
 // Agent 消息（`AgentInboundMessage`）：一行来源，展开后正文按 Markdown 排版；常量按
 // 样式类推算，未单独实测。
 const AGENT_LABEL = 22;
+// 应用配置的消息只画成一行小卡（`configuration-applied-row`），不按正文排版。
+const CONFIGURATION_APPLIED_ROW = 36;
 const AGENT_PANEL_PADDING = 20;
 
 function isAgentMessage(message: ThreadMessage): boolean {
@@ -127,7 +131,11 @@ const TURN_ERROR = 36;
 const AWAITING_CARD = 96;
 const CHANGES_CARD_CHROME = 40;
 const CHANGES_FILE_ROW = 28;
-const STANDALONE_ARTIFACT_CARD = 120;
+// 配置提议卡：待应用时是页头 + 底栏，加每个条目一行、每个密钥槽一组输入；有结局后收成一行。
+const PROPOSAL_CARD_CHROME = 120;
+const PROPOSAL_ITEM_ROW = 32;
+const PROPOSAL_SECRET_SLOT = 96;
+const PROPOSAL_SETTLED_ROW = 44;
 // 产物区内卡片之间是 `gap-2`（artifact-zone），整个产物区与其余块之间才是 ZONE_GAP。
 const ARTIFACT_GAP = 8;
 // 胶囊行间 `gap-2`。
@@ -150,6 +158,9 @@ function deliverablesHeight(card: DeliverablesBatch, scale: number): number {
 // 另开会话卡：表头一行，每行按待开始的提议计（标题、两行预览与按钮行）；已处理的单行更矮，由首次测量修正。
 const PROPOSALS_HEADER = 37;
 const PROPOSAL_ROW = 110;
+/** 需要登录卡：标题行 + 底栏，每个服务一行（与 `MCPSignInCard` 的样式对应）。 */
+const SIGN_IN_CHROME = 80;
+const SIGN_IN_ROW = 40;
 
 // 下一步建议：已落定的回合按过期痕迹计（一行 `leading-6`，展开为回顾与选项列表，块间 `gap-2`）。最后一条回复
 // 上是可点的卡片，估算拿不到消息位置，按痕迹计、由首次测量修正——只有这一条行会差。
@@ -209,10 +220,11 @@ function assistantHeight(message: ThreadMessage, scale: number, sessionId?: numb
   if (layout.stopped === "failed") blocks.push(TURN_ERROR);
   if (layout.artifacts.length) {
     const cards = layout.artifacts.map((card) => card.kind === "changes" ? CHANGES_CARD_CHROME + card.files.length * CHANGES_FILE_ROW
-      : STANDALONE_ARTIFACT_CARD);
+      : proposalCardHeight(card.part));
     blocks.push(cards.reduce((sum, height) => sum + height, 0) + (cards.length - 1) * ARTIFACT_GAP);
   }
   if (layout.proposals.length) blocks.push(PROPOSALS_HEADER + layout.proposals.length * PROPOSAL_ROW);
+  if (layout.signIns.length) blocks.push(SIGN_IN_CHROME + layout.signIns.length * SIGN_IN_ROW);
   if (layout.nextStep && layout.phase === "settled") {
     const key = nextStepKey(layout.nextStep.part.toolCallId);
     blocks.push(nextStepHeight(layout.nextStep.offer, sessionId !== undefined && resolveDisclosure(sessionId, key, false), scale));
@@ -292,4 +304,10 @@ function textLines(text: string, unitsPerLine: number): number {
     lines += Math.max(1, Math.ceil(units / unitsPerLine));
   }
   return lines;
+}
+
+function proposalCardHeight(part: TransportToolCallPart): number {
+  const proposal = readConfigurationProposal(part.displayData);
+  if (part.configurationOutcome || !proposal) return PROPOSAL_SETTLED_ROW;
+  return PROPOSAL_CARD_CHROME + proposal.items.length * PROPOSAL_ITEM_ROW + proposal.secrets.length * PROPOSAL_SECRET_SLOT;
 }

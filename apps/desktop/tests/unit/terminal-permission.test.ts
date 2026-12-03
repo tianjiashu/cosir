@@ -15,17 +15,18 @@ describe("sandbox capability", () => {
     http.requestJson.mockReset();
   });
 
-  it("fetches once per backend and only caches settled results", async () => {
+  it("fetches once per backend and only caches definite verdicts", async () => {
     const { loadSandboxCapability } = await import("@/lib/terminal/sandbox-capability");
-    http.requestJson.mockResolvedValueOnce({ supported: false, reason: "timeout", settled: false });
-    http.requestJson.mockResolvedValueOnce({ supported: true, reason: "", settled: true });
-    expect((await loadSandboxCapability()).settled).toBe(false);
-    expect((await loadSandboxCapability()).supported).toBe(true);
+    // 没探出结论不缓存：一次偶发失败不能让整个页面生命周期都当成没结论。
+    http.requestJson.mockResolvedValueOnce({ status: "inconclusive", reason: "timeout", grants_enforceable: true });
+    http.requestJson.mockResolvedValueOnce({ status: "supported", reason: "", grants_enforceable: true });
+    expect((await loadSandboxCapability()).status).toBe("inconclusive");
+    expect((await loadSandboxCapability()).status).toBe("supported");
     await loadSandboxCapability();
     expect(http.requestJson).toHaveBeenCalledTimes(2);
     // 后端换代（地址变了）重新取：能力是机器级事实，但旧缓存可能来自上一代 Worker。
     http.base = "http://127.0.0.1:2";
-    http.requestJson.mockResolvedValueOnce({ supported: true, reason: "", settled: true });
+    http.requestJson.mockResolvedValueOnce({ status: "supported", reason: "", grants_enforceable: true });
     await loadSandboxCapability();
     expect(http.requestJson).toHaveBeenCalledTimes(3);
   });

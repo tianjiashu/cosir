@@ -31,7 +31,7 @@ if (process.platform === "darwin" || process.platform === "linux") {
 }
 assert.equal(fs.existsSync(path.join(path.dirname(workerPath), "third-party", "openai-codex", "LICENSE")), true);
 
-/** 控制帧与事件帧的结构以 `apps/terminal-worker/src/protocol.rs` 为准（4 字节大端长度 + JSON）；协议变更时须同步这里。 */
+/** 控制帧与事件帧的结构以 `apps/terminal-worker/src/protocol/mod.rs` 为准（4 字节大端长度 + JSON）；协议变更时须同步这里。 */
 function frame(message) {
   const payload = Buffer.from(JSON.stringify(message), "utf8");
   const header = Buffer.alloc(4);

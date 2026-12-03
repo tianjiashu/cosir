@@ -18,7 +18,6 @@ from pathlib import Path, PurePath
 COSIR_DIR_NAME: str = ".cosir"
 COSIR_ATTACHMENT_DIR_NAME: str = "Attachment"
 COSIR_DOWNLOAD_DIR_NAME: str = "Download"
-COSIR_TOOL_ARTIFACT_DIR_NAME: str = "tool-artifacts"
 COSIR_AGENT_CONFIG_DIR_NAME: str = "agents"
 COSIR_INSTRUCTION_FILE_NAME: str = "AGENTS.md"
 COSIR_MAIN_AGENT_PROMPT_FILE_NAME: str = "main_agent_system_prompt.md"
@@ -72,12 +71,6 @@ def workspace_download_dir(workspace_root: str | Path) -> Path:
     return workspace_cosir_dir(workspace_root) / COSIR_DOWNLOAD_DIR_NAME
 
 
-def workspace_tool_artifact_dir(workspace_root: str | Path) -> Path:
-    """返回 workspace 工具输出 artifact 目录路径（``<workspace>/.cosir/tool-artifacts``）。"""
-
-    return workspace_cosir_dir(workspace_root) / COSIR_TOOL_ARTIFACT_DIR_NAME
-
-
 def workspace_agent_config_dir(workspace_root: str | Path) -> Path:
     """返回 workspace 子 Agent JSON 配置目录路径（``<workspace>/.cosir/agents``）。"""
 
@@ -126,7 +119,6 @@ __all__ = [
     "COSIR_MCP_SERVERS_FILE_NAME",
     "COSIR_SKILLS_CONFIG_FILE_NAME",
     "COSIR_SKILLS_DIR_NAME",
-    "COSIR_TOOL_ARTIFACT_DIR_NAME",
     "workspace_agent_config_dir",
     "workspace_attachment_dir",
     "workspace_cosir_dir",
@@ -135,5 +127,4 @@ __all__ = [
     "workspace_file_browser_settings_file",
     "workspace_mcp_servers_file",
     "workspace_skills_config_file",
-    "workspace_tool_artifact_dir",
 ]

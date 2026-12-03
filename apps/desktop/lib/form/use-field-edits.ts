@@ -18,7 +18,6 @@ export type FieldEdits<T extends object> = {
  * 外部改的字段与用户改的字段各自保留；两边改了同一个字段以用户为准（单用户本机应用可接受的取舍）。
  *
  * `equal` 决定「改了但和服务端一样」算不算改动（如忽略首尾空白），缺省为严格相等。
- * 环境变量面板不用它：密钥只写不读、清空是显式操作，那是另一种契约（见 `environment-panel.tsx`）。
  */
 export function useFieldEdits<T extends object>(
   live: T,

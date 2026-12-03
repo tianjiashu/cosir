@@ -1,5 +1,6 @@
 """执行批准、路径策略和沙箱外观察的行为回归；原生隔离另由 Rust 测试覆盖。"""
 
+import subprocess
 import sys
 import threading
 import time
@@ -21,8 +22,10 @@ from app.session_runtime.session_runtime_space_registry import session_runtime_s
 from app.tools.terminal_runtime.command.execution_result import ExecutionResult
 from app.tools.terminal_runtime.permissions import execution_policy as policy_module
 from app.tools.terminal_runtime.permissions.execution_policy import TerminalExecutionPolicy
+from app.tools.terminal_runtime.permissions.sandbox_capability import SandboxCapability, WorkerSandbox
 from app.tools.tool_handler.terminal import execute_terminal as module
 from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
+from tests.terminal_test_support import requires_terminal_worker, terminal_worker_path
 
 
 @pytest.fixture
@@ -37,7 +40,7 @@ def terminal(tmp_path, monkeypatch):
     monkeypatch.setattr(policy_module, "system_scratch_dir", lambda: data / "scratch")
     monkeypatch.setattr(policy_module, "system_cosir_skills_dir", lambda: data / "skills")
     monkeypatch.setattr(module, "grants_for_command", lambda: TerminalSandboxGrants())
-    monkeypatch.setattr(module, "worker_sandbox", lambda: SimpleNamespace(supported=True))
+    monkeypatch.setattr(module, "worker_sandbox", SimpleNamespace(settle=lambda: SandboxCapability(status="supported")))
     monkeypatch.setattr(module.LiveOutputChannel, "open", lambda _: None)
     from app.service import depends
 
@@ -278,23 +281,23 @@ def test_effective_mode_is_the_strictest_along_ownership_and_applies_at_once(iso
 
 
 @pytest.mark.parametrize(
-    ("capability", "default", "approval_allowed"),
+    ("known", "default", "approval_allowed"),
     [
-        ({"supported": False, "settled": True}, "full_access", False),
-        ({"supported": False, "settled": False}, "request_approval", True),
-        ({"supported": True, "settled": True}, "request_approval", True),
+        (SandboxCapability(status="unsupported", reason="no seatbelt"), "full_access", False),
+        # 还没探出确定结论（含这次没结论，它不进缓存）：不降级。
+        (None, "request_approval", True),
+        (SandboxCapability(status="supported"), "request_approval", True),
     ],
 )
 def test_default_mode_and_switching_share_the_known_unsupported_rule(
-    isolated_storage, tmp_path, monkeypatch, capability, default, approval_allowed
+    isolated_storage, tmp_path, monkeypatch, known, default, approval_allowed
 ):
     """新会话的默认权限与切换校验读同一条规则：只有本机确定不支持沙箱时才落在完全访问、拒绝请求批准。"""
     from app.service import depends
     from app.service.session import session_service as service_module
     from app.storage.crud.workspace_crud import WorkspaceCrud
-    from app.tools.terminal_runtime.permissions.sandbox_capability import SandboxCapability
 
-    monkeypatch.setattr(service_module, "worker_sandbox", lambda: SandboxCapability(**capability))
+    monkeypatch.setattr(service_module, "worker_sandbox", SimpleNamespace(peek=lambda: known))
     workspace = WorkspaceCrud().create("test", str(tmp_path))
     service = depends.get_session_service()
     session = service.create_session(workspace.id, "s")
@@ -371,29 +374,78 @@ def test_terminal_notice_follows_the_effective_mode_and_is_not_repeated(monkeypa
         assert changed is not None and "full_access" in changed.content
 
 
-def test_inconclusive_sandbox_probes_are_retried(monkeypatch):
-    """拉起失败或超时不缓存：一次冷启动超时不能让整个进程的请求批准模式都不可用。"""
-    import subprocess
+@pytest.mark.parametrize(
+    ("outcomes", "statuses", "probes"),
+    [
+        # 拉起超时、worker 自己没跑起来（退出 1）都不缓存，下次要结论再探；确定结论之后不再探。
+        ([subprocess.TimeoutExpired("worker", 15), 0, 0], ["inconclusive", "supported", "supported"], 2),
+        ([1, 0], ["inconclusive", "supported"], 2),
+        ([3, 0], ["unsupported", "unsupported"], 1),
+    ],
+)
+def test_only_definite_sandbox_verdicts_are_kept(monkeypatch, outcomes, statuses, probes):
+    """一次冷启动超时或偶发失败不能在整个进程里把沙箱当成不支持（那会让新会话默认完全访问权限）。"""
+    from app.tools.terminal_runtime.permissions import sandbox_capability
+
+    calls: list[object] = []
+
+    def run(*_args, **_kwargs):
+        outcome = outcomes[len(calls)]
+        calls.append(outcome)
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return SimpleNamespace(returncode=outcome, stderr=b"why")
+
+    monkeypatch.setenv("CODING_AGENT_TERMINAL_WORKER", "/fake/worker")
+    monkeypatch.setattr(sandbox_capability.subprocess, "run", run)
+    sandbox = WorkerSandbox()
+    assert [sandbox.settle().status for _ in statuses] == statuses
+    assert len(calls) == probes
+
+
+def test_concurrent_callers_share_one_probe(monkeypatch):
+    """同一时刻只跑一个探测：启动时的后台探测、配置页与命令准入一起要结论，不各起一个子进程。"""
+    from app.tools.terminal_runtime.permissions import sandbox_capability
+
+    release = threading.Event()
+    calls: list[int] = []
+
+    def run(*_args, **_kwargs):
+        calls.append(1)
+        release.wait(5)
+        return SimpleNamespace(returncode=0, stderr=b"")
+
+    monkeypatch.setenv("CODING_AGENT_TERMINAL_WORKER", "/fake/worker")
+    monkeypatch.setattr(sandbox_capability.subprocess, "run", run)
+    sandbox = WorkerSandbox()
+    assert sandbox.peek() is None
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        results = [pool.submit(sandbox.settle) for _ in range(3)]
+        time.sleep(0.2)
+        release.set()
+        assert {each.result(5).status for each in results} == {"supported"}
+    assert calls == [1]
+    assert sandbox.peek() == SandboxCapability(status="supported")
+
+
+@requires_terminal_worker
+def test_a_probe_that_cannot_run_is_not_taken_as_unsupported(monkeypatch):
+    """真实 worker：临时目录不可用时探测没跑起来，报「没结论」；环境恢复后重探得到支持。"""
+    import os
 
     from app.tools.terminal_runtime.permissions import sandbox_capability
 
-    calls: list[str] = []
-
-    def flaky(*_args, **_kwargs):
-        calls.append("probe")
-        if len(calls) == 1:
-            raise subprocess.TimeoutExpired("worker", 15)
-        return SimpleNamespace(returncode=0, stderr=b"")
-
-    monkeypatch.setattr(sandbox_capability, "_probed", {})
-    monkeypatch.setattr(sandbox_capability.subprocess, "run", flaky)
-    assert sandbox_capability.probe_sandbox("/fake/worker").supported is False
-    assert sandbox_capability.probe_sandbox("/fake/worker").supported is True
-    assert sandbox_capability.probe_sandbox("/fake/worker").supported is True
-    assert calls == ["probe", "probe"]
+    monkeypatch.setenv("CODING_AGENT_TERMINAL_WORKER", str(terminal_worker_path()))
+    broken = dict(os.environ, TMPDIR="/nonexistent-cosir-probe-dir")
+    monkeypatch.setattr(sandbox_capability, "user_command_environment", lambda: broken)
+    sandbox = WorkerSandbox()
+    assert sandbox.settle().status == "inconclusive"
+    assert sandbox.peek() is None
+    monkeypatch.setattr(sandbox_capability, "user_command_environment", lambda: dict(os.environ))
+    assert sandbox.settle().status == ("supported" if sys.platform in ("darwin", "linux") else "unsupported")
 
 
-@pytest.mark.parametrize("refusal", ["broken_grants", "no_sandbox"])
+@pytest.mark.parametrize("refusal", ["broken_grants", "unsupported", "inconclusive"])
 def test_admission_refusals_start_nothing_and_say_why(terminal, monkeypatch, refusal):
     """准入不成立时当场返回工具错误（状态提示「终端权限」），命令不启动、也不出审批卡。"""
     *_, context, calls = terminal
@@ -404,10 +456,9 @@ def test_admission_refusals_start_nothing_and_say_why(terminal, monkeypatch, ref
         monkeypatch.setattr(module, "grants_for_command", broken)
         expected = "grants file is invalid"
     else:
-        monkeypatch.setattr(
-            module, "worker_sandbox", lambda: SimpleNamespace(supported=False, reason="seatbelt missing")
-        )
-        expected = "seatbelt missing"
+        verdict = SandboxCapability(status=refusal, reason="seatbelt missing")
+        monkeypatch.setattr(module, "worker_sandbox", SimpleNamespace(settle=lambda: verdict))
+        expected = "本机不支持终端沙箱：seatbelt missing" if refusal == "unsupported" else "暂时无法确认"
     result = ExecuteTerminalTool().execute(
         command="echo hi", escalation="in_sandbox", execution_context=context
     )

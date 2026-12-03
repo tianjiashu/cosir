@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { InfoIcon, NetworkIcon, PlusIcon, WrenchIcon } from "lucide-react";
 
+import { AskCosirButton } from "@/components/configuration/ask-cosir-button";
 import { ConfigListSection } from "@/components/configuration/config-list-section";
 import { MCPServerEditor } from "@/components/configuration/mcp/mcp-server-editor";
 import { MCPServerRow } from "@/components/configuration/mcp/mcp-server-row";
@@ -24,14 +25,25 @@ import { invalidateMcpServers } from "@/lib/query/extension-invalidation";
 import { queryKeys } from "@/lib/query/query-keys";
 import { mcpServersQueryOptions } from "@/lib/query/query-options";
 import { TooltipIconButton } from "@/components/ui/tooltip-icon-button";
+import { ASK_COSIR_LABELS, ASK_COSIR_PROMPTS } from "@/lib/configuration/ask-cosir";
+import { MCPServerTestController, type ServerTestState } from "@/lib/mcp/server-test-controller";
 
 // 测试进展的键：已保存的服务按名称，编辑框里的草稿单独一个（与同名的已保存服务互不覆盖）。
 const DRAFT_KEY = "draft";
-const serverKey = (name: string) => `server:${name}`;
+const serverKey = MCPServerTestController.serverKey;
+
+/** 连不上的服务（配置有误、需要授权，或本次测试失败）给「让 Cosir 排查」，预填里带上原因；其余不出这个入口。 */
+function troubleshootReason(server: MCPServer, testState: ServerTestState | undefined): string | null | undefined {
+  if (testState?.phase === "done" && !testState.result.success) return testState.result.error || null;
+  if (server.status === "invalid_configuration") return "配置有误";
+  if (server.status === "authorization_required") return "需要登录授权";
+  return undefined;
+}
 
 /**
  * 一个作用域的 MCP 服务连接配置、工具发现与启停管理。`workspaceId` 为 `null` 时管理系统级服务；
- * 否则管理该工作区的 `.cosir/config/mcp_servers.json`，并列出继承来的系统级服务（只读）。
+ * 否则管理该工作区的 `.cosir/config/mcp_servers.json`。只列本作用域自己的服务：系统级在系统配置里看。
+ * 接口给的是这个作用域实际可用的服务（工作区含系统级，需要登录卡等界面要用），这里按作用域筛出本层。
  */
 export function MCPConfigurationPanel({ workspaceId }: { workspaceId: number | null }) {
   const queryClient = useQueryClient();
@@ -41,10 +53,7 @@ export function MCPConfigurationPanel({ workspaceId }: { workspaceId: number | n
   const { controller: tests, states: testStates } = useMCPServerTests(workspaceId);
 
   const serversQuery = useQuery(mcpServersQueryOptions(workspaceId));
-  const allServers = serversQuery.data?.servers ?? [];
-  // 本作用域自己的服务：只有它们能在这里编辑、启停与删除，继承来的系统级服务只读。
-  const ownServers = allServers.filter((server) => server.scope === scope);
-  const inheritedServers = allServers.filter((server) => server.scope !== scope);
+  const ownServers = (serversQuery.data?.servers ?? []).filter((server) => server.scope === scope);
 
   // 写入按服务寻址、只带这一项的意图（后端基于最新文件合并，页面列表过期也不会覆盖别的服务）。每次写入返回完整
   // 列表直接落进缓存，所以同一时刻只发一次（按钮在忙时禁用）：并发时响应先后不定，旧列表会盖住新列表。
@@ -57,7 +66,7 @@ export function MCPConfigurationPanel({ workspaceId }: { workspaceId: number | n
   });
   const busy = saveMutation.isPending;
 
-  // 本作用域里已启用的服务；「全部测试」与改变量后的重测只测它们（继承来的系统级服务在系统配置里测）。
+  // 本作用域里已启用的服务；「全部测试」与改变量后的重测只测它们。
   const testable = ownServers.filter((server) => server.enabled);
 
   function testServers(items: MCPServerConfiguration[]) {
@@ -117,16 +126,16 @@ export function MCPConfigurationPanel({ workspaceId }: { workspaceId: number | n
     if (deleted) notify.success(`已删除 MCP 服务 ${server.name}`);
   }
 
-  const renderRows = (items: MCPServer[], inherited: boolean) => (
+  const renderRows = (items: MCPServer[]) => (
     <ul>
       {items.map((server) => {
         const key = serverKey(server.name);
+        const reason = troubleshootReason(server, testStates[key]);
         return (
           <MCPServerRow
-            key={`${server.scope}:${server.name}`}
+            key={server.name}
             server={server}
-            inherited={inherited}
-            testState={inherited ? undefined : testStates[key]}
+            testState={testStates[key]}
             busy={busy}
             onEdit={() => openEditor(server)}
             onTest={() => void tests.test(key, server)}
@@ -135,6 +144,9 @@ export function MCPConfigurationPanel({ workspaceId }: { workspaceId: number | n
             onToggle={() => toggleServer(server)}
             onDelete={() => void deleteServer(server)}
             onVariablesSaved={retestServersUsing}
+            troubleshoot={reason === undefined ? null : (
+              <AskCosirButton inline label={ASK_COSIR_LABELS.troubleshootMcpServer} prompt={ASK_COSIR_PROMPTS.troubleshootMcpServer(server.name, reason)} workspaceId={workspaceId} />
+            )}
           />
         );
       })}
@@ -162,6 +174,7 @@ export function MCPConfigurationPanel({ workspaceId }: { workspaceId: number | n
           </Tooltip>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          <AskCosirButton label={ASK_COSIR_LABELS.addMcpServer} prompt={ASK_COSIR_PROMPTS.addMcpServer} workspaceId={workspaceId} />
           <TooltipIconButton tooltip="全部测试" className="size-7" onClick={() => testServers(testable)} disabled={testable.length === 0}><WrenchIcon /></TooltipIconButton>
           <TooltipIconButton tooltip="添加服务" className="size-7" onClick={() => openEditor(null)} disabled={!serversQuery.data || busy}><PlusIcon /></TooltipIconButton>
         </div>
@@ -175,30 +188,20 @@ export function MCPConfigurationPanel({ workspaceId }: { workspaceId: number | n
           onRetry={() => void serversQuery.refetch()}
           retryLabel="重新读取"
         />
-      ) : allServers.length === 0 ? (
+      ) : ownServers.length === 0 ? (
         <EmptyState
           icon={<NetworkIcon />}
           title="还没有 MCP 服务"
           description="添加服务并测试通过后，Agent 就可以发现并调用它提供的工具。"
         />
       ) : (
-        // 工作区页先列本工作区、再列继承来的系统级（只读）；同名时本工作区的在前，覆盖关系由顺序与徽标表达。
-        <div className="space-y-5">
-          <ConfigListSection
-            title={workspaceId === null ? "系统级" : "本工作区"}
-            count={ownServers.length}
-            info={workspaceId === null ? "所有工作区都能用；工作区可以另加自己的，同名时工作区的优先。" : "只有这个工作区的 Agent 能用。"}
-          >
-            {ownServers.length > 0
-              ? renderRows(ownServers, false)
-              : <p className="text-muted-foreground px-2 py-1.5 text-xs">还没有本工作区的服务，点右上角「添加服务」。</p>}
-          </ConfigListSection>
-          {inheritedServers.length > 0 && (
-            <ConfigListSection title="系统级" count={inheritedServers.length} info="所有工作区共用；在系统配置里编辑、测试与启停。" readOnly>
-              {renderRows(inheritedServers, true)}
-            </ConfigListSection>
-          )}
-        </div>
+        <ConfigListSection
+          title={workspaceId === null ? "系统级" : "本工作区"}
+          count={ownServers.length}
+          info={workspaceId === null ? "所有工作区都能用；工作区可以另加自己的，同名时工作区的优先。" : "只有这个工作区的 Agent 能用。"}
+        >
+          {renderRows(ownServers)}
+        </ConfigListSection>
       )}
 
       {editing && (

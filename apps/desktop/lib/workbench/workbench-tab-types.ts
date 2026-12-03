@@ -1,5 +1,3 @@
-import type { AgentEditorSession } from "@/lib/agent-editor/agent-editor-session";
-
 /**
  * 看板里打开的子会话：属于哪个会话的看板（`ownerSessionId`），看的是哪个会话（任意委派会话，含孙会话）。
  * 只在所属会话就是看板此刻显示的会话时生效，换到别的会话看板回到列表。
@@ -19,20 +17,21 @@ export type WorkbenchBackgroundTasksTab = {
   reveal: { ownerSessionId: number; rowKey: string } | null;
 };
 
-/** 工具生成的子 Agent 配置草稿；编辑状态全部归会话，标签只负责定位与展示。 */
-export type WorkbenchAgentConfigurationDraftTab = {
-  id: `agent-config-draft:${string}`;
-  kind: "agent-configuration-draft";
-  /** 提出草稿的对话 Session；Session 删除时标签随之移除。 */
+/**
+ * 「配置变更」：一次配置提议（`propose_configuration`）的深度审阅，按会话加调用登记，同一个提议只开一个标签。标签只负责定位：
+ * 提议内容与结局读会话镜像（`proposal-session-mirror`），编辑态（勾选、改过的条目、密钥）在 `proposal-draft-store`，与对话卡共用，
+ * 所以关闭标签不丢编辑、不需要确认。
+ */
+export type WorkbenchConfigurationProposalTab = {
+  id: `configuration-proposal:${string}`;
+  kind: "configuration-proposal";
+  /** 提出提议的对话 Session；Session 删除时标签随之移除。 */
   sessionId: number;
   toolCallId: string;
   title: string;
-  session: AgentEditorSession;
 };
 
-export type WorkbenchDraftTab = WorkbenchAgentConfigurationDraftTab;
-
-/** 工作台只放后台任务看板与配置草稿；文件与内置浏览器是各自独立的停靠面板（`lib/layout/dock-store.ts`）。 */
+/** 工作台只放后台任务看板与配置变更；文件与内置浏览器是各自独立的停靠面板（`lib/layout/dock-store.ts`）。 */
 export type WorkbenchTab =
   | WorkbenchBackgroundTasksTab
-  | WorkbenchDraftTab;
+  | WorkbenchConfigurationProposalTab;

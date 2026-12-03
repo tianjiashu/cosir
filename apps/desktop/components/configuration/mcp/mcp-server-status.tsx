@@ -20,18 +20,16 @@ const STATUS_EXPLAINED_FAILURES = new Set(["authorization_required", "missing_va
  *
  * `status` 是后端由本机事实推出的主状态（编辑框里的草稿没有，传 `null`）；`testState` 是界面上的临时进展。
  * 主状态或本次测试结果要求授权时给出「登录授权」（草稿没有主状态，只看测试结果）。授权进行中可以取消，
- * 不会锁住别的服务。`readOnly` 用于工作区里继承来的系统级服务（只能在系统配置里操作）。
+ * 不会锁住别的服务。
  */
 export function MCPServerStatusLine({
   status,
   testState,
-  readOnly = false,
   onAuthorize,
   onCancel,
 }: {
   status: MCPServerStatus | null;
   testState: ServerTestState | undefined;
-  readOnly?: boolean;
   onAuthorize: () => void;
   onCancel: () => void;
 }) {
@@ -55,7 +53,7 @@ export function MCPServerStatusLine({
             <Button variant="ghost" size="xs" onClick={onCancel}>取消</Button>
           </>
         )}
-        {needsSignIn && !readOnly && !isTestInProgress(testState) && (
+        {needsSignIn && !isTestInProgress(testState) && (
           <Button variant="ghost" size="xs" onClick={onAuthorize}><KeyRoundIcon />登录授权</Button>
         )}
       </div>

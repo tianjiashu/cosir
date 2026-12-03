@@ -32,13 +32,13 @@ function exitCode(data: Record<string, unknown>): number | undefined {
   return typeof data.exit_code === "number" ? data.exit_code : undefined;
 }
 
-/** 卡片输出只保留最近一段；被省略的行数与完整日志路径由后端展示数据给出。 */
+/** 卡片输出只保留最近一段；被省略的行数与完整输出路径由后端展示数据给出。 */
 function omittedLines(data: Record<string, unknown>): number | undefined {
   return typeof data.output_omitted_lines === "number" ? data.output_omitted_lines : undefined;
 }
 
-function outputLogPath(data: Record<string, unknown>): string | undefined {
-  return typeof data.output_log_path === "string" ? data.output_log_path : undefined;
+function fullOutputPath(data: Record<string, unknown>): string | undefined {
+  return typeof data.full_output_path === "string" ? data.full_output_path : undefined;
 }
 
 /** 命令自己结束时的结局文案；结局事实是后端的 `end`，前端不从退出码或工具状态反推。 */
@@ -143,7 +143,7 @@ function TerminalResultBody({ data, context }: { data: Record<string, unknown>; 
         {(commandOpen || commandClipped) && <Button variant="ghost" size="sm" onClick={() => setCommandOpen(!commandOpen)} aria-expanded={commandOpen}>{commandOpen ? "收起命令" : "显示完整命令"}</Button>}
       </div>}
       {output ? <div className="relative">
-        <OmittedOutputNotice omittedLines={omittedLines(data)} logPath={outputLogPath(data)} links={{ workspaceRoot: links.workspaceRoot, open: links.open }} />
+        <OmittedOutputNotice omittedLines={omittedLines(data)} fullOutputPath={fullOutputPath(data)} links={{ open: links.open }} />
         <div className={cn("bg-card absolute top-0 right-0 flex gap-1", REVEAL_ON_DISCLOSURE_HOVER)}>
           <CopyIconButton label="复制输出" size="xs" getText={readText} logEvent="terminal_output_copy_failed" logData={{ sessionId, toolCallId }} />
           <TooltipIconButton tooltip="查看输出" className="size-6" onClick={() => setReaderOpen(true)}><Maximize2Icon aria-hidden="true" /></TooltipIconButton>
@@ -177,7 +177,7 @@ function TerminalReaderOverlay({ data, context }: { data: Record<string, unknown
     return processHead?.checkVisibility() ? processHead : false;
   };
   return <><span ref={anchor} hidden /><TerminalOutputReader finalFocus={finalFocus} sessionId={sessionId} toolCallId={toolCallId} output={rawOutput(data)}
-    omittedLines={omittedLines(data)} logPath={outputLogPath(data)}
+    omittedLines={omittedLines(data)} fullOutputPath={fullOutputPath(data)}
     links={{ getWorkspaceRoot: () => links.workspaceRoot, onOpenLink: links.open }} open={open} onOpenChange={setOpen}
     command={text(data.command) ?? text(context.args.command)}
     statusLabel={terminalStatusLabel(data, context)} /></>;

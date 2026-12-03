@@ -29,7 +29,7 @@ export function TerminalPermissionSelector({ sessionId }: { sessionId: number })
   const { capability, error: probeError } = useSandboxCapability();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const unsupported = capability?.settled === true && !capability.supported;
+  const unsupported = capability?.status === "unsupported";
   if (mode === null) return null;
 
   const choose = async (value: TerminalPermissionMode) => {
@@ -47,7 +47,9 @@ export function TerminalPermissionSelector({ sessionId }: { sessionId: number })
   };
   const approvalDescription = unsupported
     ? "本机不支持终端沙箱"
-    : probeError || "沙箱内直接运行，越界的命令先问你";
+    : capability?.status === "inconclusive"
+      ? "暂时无法确认本机沙箱，下一条命令会重新检查"
+      : probeError || "沙箱内直接运行，越界的命令先问你";
 
   return (
     <Popover open={open} onOpenChange={setOpen}>

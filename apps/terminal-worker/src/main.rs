@@ -20,7 +20,7 @@ fn main() {
 
 fn run() -> anyhow::Result<()> {
     if std::env::args().nth(1).as_deref() == Some("--probe-sandbox") {
-        return sandbox::probe();
+        std::process::exit(sandbox::probe().report());
     }
     let mut args = std::env::args_os().skip(1);
     let mut stdio = false;

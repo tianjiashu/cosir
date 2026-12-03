@@ -58,6 +58,7 @@ from app.session_runtime.session_runtime_space_registry import session_runtime_s
 from app.tools.browser_runtime.tab_reclaim import schedule_tab_reclaim
 from app.tools.file_system.read_changes import read_changes
 from app.tools.mcp.mcp_tools import MCPExternalTools
+from app.tools.terminal_runtime.permissions.sandbox_capability import worker_sandbox
 from app.tools.tool_handler.terminal.command_results import command_results
 from app.tools.tool_registration import build_tool_registry
 from app.utils.json_utils import JsonFileError, read_json_object
@@ -195,6 +196,8 @@ async def _lifespan_impl(_app: FastAPI) -> AsyncIterator[None]:
     agent_registry = build_agent_registry()
     set_agent_registry(agent_registry)
     set_tool_registry(build_tool_registry())
+    # 沙箱能力是机器级事实：现在就在后台探，用户打开会话或配置页时通常已有结论（见 ``WorkerSandbox``）。
+    worker_sandbox.start()
 
     # 先接好运行时（事件循环、后台结果登记表与看板监听），再做重启恢复：恢复会物化 space、拉起
     # actor 并投递重启结论。恢复要消费已装配的工具系统，且须在后端 ready 前完成；步骤顺序见

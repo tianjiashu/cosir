@@ -16,6 +16,7 @@ export const queryKeys = {
   instruction: (kind: "global" | "main-agent-prompt" | "workspace", workspaceId?: number) =>
     ["cosir", "instruction", kind, workspaceId ?? null] as const,
   environment: () => ["cosir", "environment"] as const,
+  terminalSandboxGrants: () => ["cosir", "terminal-sandbox-grants"] as const,
   terminalShells: () => ["cosir", "terminal-shells"] as const,
   workspaceFileIgnore: (workspaceId: number) => ["cosir", "workspace-file-ignore", workspaceId] as const,
   // Skill / MCP：工作区列表含继承来的系统级条目，所以系统级写入后要按前缀失效全部作用域

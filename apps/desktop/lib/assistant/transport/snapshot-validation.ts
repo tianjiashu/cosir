@@ -91,14 +91,75 @@ function validateAgentSessionResultDisplayData(data: Record<string, unknown>, pa
   if (data.end_reason !== null && typeof data.end_reason !== "string") throw new TransportSnapshotValidationError(`${path}.end_reason`, "字符串或 null");
 }
 
-function validateAgentConfigurationDraftDisplayData(data: Record<string, unknown>, path: string): void {
-  requireExactKeys(data, ["kind", "status", "agent_id", "role", "description", "system_prompt"], path);
-  if (data.status !== "draft") throw new TransportSnapshotValidationError(`${path}.status`, "draft");
-  for (const field of ["agent_id", "role", "description", "system_prompt"]) {
-    if (typeof data[field] !== "string" || data[field].trim() === "") {
-      throw new TransportSnapshotValidationError(`${path}.${field}`, "非空字符串");
+const PROPOSAL_ITEM_TYPES = [
+  "mcp_server", "mcp_server_enabled", "mcp_server_delete", "agent", "agent_delete",
+  "document", "skill_import", "skill_enabled", "environment",
+] as const;
+const PROPOSAL_ACTIONS = ["add", "modify", "delete", "enable", "disable"] as const;
+
+/**
+ * 配置提议（`propose_configuration`）：条目与密钥槽的外形守在这里，条目 `payload` 按 `type` 各有形状、只作编辑器初值，
+ * 只校验是对象（字段由各编辑器读取时容忍缺失）。字段同后端 `app/tools/display/configuration_proposal.py`。
+ */
+function validateConfigurationProposalDisplayData(data: Record<string, unknown>, path: string): void {
+  requireExactKeys(data, ["kind", "title", "items", "secrets"], path);
+  if (typeof data.title !== "string" || data.title.trim() === "") throw new TransportSnapshotValidationError(`${path}.title`, "非空字符串");
+  if (!Array.isArray(data.items) || data.items.length === 0) throw new TransportSnapshotValidationError(`${path}.items`, "非空数组");
+  const itemIds = new Set<string>();
+  data.items.forEach((raw, index) => {
+    const at = `${path}.items[${index}]`;
+    const item = requireRecord(raw, at);
+    requireExactKeys(item, ["id", "type", "action", "scope", "target", "payload", "preview", "secret_slots"], at);
+    const id = requireString(item.id, `${at}.id`);
+    if (id === "" || itemIds.has(id)) throw new TransportSnapshotValidationError(`${at}.id`, "非空且在提议内唯一");
+    itemIds.add(id);
+    if (!(PROPOSAL_ITEM_TYPES as readonly unknown[]).includes(item.type)) throw new TransportSnapshotValidationError(`${at}.type`, "已知条目类型");
+    if (!(PROPOSAL_ACTIONS as readonly unknown[]).includes(item.action)) throw new TransportSnapshotValidationError(`${at}.action`, "已知动作");
+    if (item.scope !== null && item.scope !== "system" && item.scope !== "workspace") throw new TransportSnapshotValidationError(`${at}.scope`, "system、workspace 或 null");
+    requireString(item.target, `${at}.target`);
+    requireRecord(item.payload, `${at}.payload`);
+    requireRecord(item.preview, `${at}.preview`);
+    if (!Array.isArray(item.secret_slots) || !item.secret_slots.every((slot) => typeof slot === "string")) {
+      throw new TransportSnapshotValidationError(`${at}.secret_slots`, "字符串数组");
     }
-  }
+  });
+  if (!Array.isArray(data.secrets)) throw new TransportSnapshotValidationError(`${path}.secrets`, "数组");
+  const slotIds = new Set<string>();
+  data.secrets.forEach((raw, index) => {
+    const at = `${path}.secrets[${index}]`;
+    const slot = requireRecord(raw, at);
+    requireExactKeys(slot, ["id", "label", "hint", "help_url", "variable", "configured"], at);
+    const id = requireString(slot.id, `${at}.id`);
+    if (id === "" || slotIds.has(id)) throw new TransportSnapshotValidationError(`${at}.id`, "非空且在提议内唯一");
+    slotIds.add(id);
+    if (requireString(slot.label, `${at}.label`).trim() === "") throw new TransportSnapshotValidationError(`${at}.label`, "非空字符串");
+    for (const field of ["hint", "help_url"] as const) {
+      if (slot[field] !== null) requireString(slot[field], `${at}.${field}`);
+    }
+    requireString(slot.variable, `${at}.variable`);
+    if (typeof slot.configured !== "boolean") throw new TransportSnapshotValidationError(`${at}.configured`, "布尔值");
+  });
+}
+
+const OUTCOME_STATES = ["needs_login", "applied", "dismissed", "superseded"] as const;
+const ITEM_RESULTS = ["applied", "applied_edited", "skipped", "stale", "failed"] as const;
+const ITEM_VERIFICATIONS = ["verified", "needs_login", "failed", null] as const;
+
+function validateConfigurationOutcome(value: unknown, path: string): void {
+  const outcome = requireRecord(value, path);
+  requireExactKeys(outcome, ["state", "items"], path);
+  if (!(OUTCOME_STATES as readonly unknown[]).includes(outcome.state)) throw new TransportSnapshotValidationError(`${path}.state`, "已知结局");
+  if (!Array.isArray(outcome.items)) throw new TransportSnapshotValidationError(`${path}.items`, "数组");
+  outcome.items.forEach((raw, index) => {
+    const at = `${path}.items[${index}]`;
+    const item = requireRecord(raw, at);
+    requireExactKeys(item, ["id", "result", "verification", "message", "edited_fields"], at);
+    requireString(item.id, `${at}.id`);
+    if (!(ITEM_RESULTS as readonly unknown[]).includes(item.result)) throw new TransportSnapshotValidationError(`${at}.result`, "已知条目结局");
+    if (!(ITEM_VERIFICATIONS as readonly unknown[]).includes(item.verification)) throw new TransportSnapshotValidationError(`${at}.verification`, "已知验证结果或 null");
+    if (item.message !== null) requireString(item.message, `${at}.message`);
+    if (!Array.isArray(item.edited_fields) || item.edited_fields.some((field) => typeof field !== "string")) throw new TransportSnapshotValidationError(`${at}.edited_fields`, "字符串数组");
+  });
 }
 
 function validateDisplayData(value: unknown, path: string): void {
@@ -108,7 +169,7 @@ function validateDisplayData(value: unknown, path: string): void {
   if (data.kind === "delegation-result") validateDelegationDisplayData(data, path);
   if (data.kind === "session-proposal") validateSessionProposalDisplayData(data, path);
   if (data.kind === "agent-session-result") validateAgentSessionResultDisplayData(data, path);
-  if (data.kind === "agent-configuration-draft") validateAgentConfigurationDraftDisplayData(data, path);
+  if (data.kind === "configuration-proposal") validateConfigurationProposalDisplayData(data, path);
 }
 
 const USAGE_KEYS = [
@@ -192,7 +253,7 @@ function validatePart(value: unknown, path: string): void {
     return;
   }
   if (type !== "tool-call") throw new TransportSnapshotValidationError(`${path}.type`, "已知消息 part 类型");
-  const allowed = ["type", "toolCallId", "toolName", "presentation", "status", "args", "error", "awaitingUser", "displayData", "background", "deliverables", "proposalOutcome", "startedAt", "terminalOutputSeq"];
+  const allowed = ["type", "toolCallId", "toolName", "presentation", "status", "args", "error", "awaitingUser", "displayData", "background", "deliverables", "proposalOutcome", "configurationOutcome", "mcpSignIn", "startedAt"];
   if (Object.keys(part).some((key) => !allowed.includes(key))) throw new TransportSnapshotValidationError(path, "已知字段");
   requireString(part.toolCallId, `${path}.toolCallId`);
   requireString(part.toolName, `${path}.toolName`);
@@ -209,8 +270,15 @@ function validatePart(value: unknown, path: string): void {
   if (hasOwn(part, "background")) validateBackgroundWork(part.background, `${path}.background`);
   if (hasOwn(part, "deliverables")) validateDeliverables(part.deliverables, `${path}.deliverables`);
   if (hasOwn(part, "proposalOutcome") && part.proposalOutcome !== "dismissed" && part.proposalOutcome !== "done_here") throw new TransportSnapshotValidationError(`${path}.proposalOutcome`, "dismissed 或 done_here");
+  if (hasOwn(part, "configurationOutcome")) validateConfigurationOutcome(part.configurationOutcome, `${path}.configurationOutcome`);
+  if (hasOwn(part, "mcpSignIn")) validateMCPSignIn(part.mcpSignIn, `${path}.mcpSignIn`);
   if (hasOwn(part, "startedAt") && part.startedAt !== null && (typeof part.startedAt !== "string" || !part.startedAt)) throw new TransportSnapshotValidationError(`${path}.startedAt`, "非空字符串或 null");
-  if (hasOwn(part, "terminalOutputSeq") && (!Number.isInteger(part.terminalOutputSeq) || (part.terminalOutputSeq as number) < 0)) throw new TransportSnapshotValidationError(`${path}.terminalOutputSeq`, "非负整数");
+}
+
+function validateMCPSignIn(value: unknown, path: string): void {
+  if (!isRecord(value) || Object.keys(value).some((key) => key !== "scope" && key !== "server")) throw new TransportSnapshotValidationError(path, "{scope, server}");
+  if (value.scope !== "system" && value.scope !== "workspace") throw new TransportSnapshotValidationError(`${path}.scope`, "system 或 workspace");
+  requireString(value.server, `${path}.server`);
 }
 
 const RUN_STATUSES = ["running", "suspended", "completed", "failed", "cancelled"] as const;
@@ -402,10 +470,26 @@ function validateSessionTask(message: Record<string, unknown>, path: string): vo
   requireOptionalNonEmptyString(task.background, `${path}.background`);
 }
 
+/** 应用配置的消息绑定只在用户自己的输入上（没有 `source`）；字段同后端 `ConversationStateConfigurationApplied`。 */
+function validateConfigurationApplied(message: Record<string, unknown>, path: string): void {
+  if (message.role !== "user" || message.source !== null) throw new TransportSnapshotValidationError(path, "只在用户输入上");
+  const applied = requireRecord(message.configurationApplied, path);
+  requireExactKeys(applied, ["toolCallId", "title", "applied", "failed", "needsLogin"], path);
+  if (requireString(applied.toolCallId, `${path}.toolCallId`) === "") throw new TransportSnapshotValidationError(`${path}.toolCallId`, "非空字符串");
+  requireString(applied.title, `${path}.title`);
+  for (const field of ["applied", "failed", "needsLogin"] as const) {
+    if (requireNullableNonNegativeInteger(applied[field], `${path}.${field}`) === null) throw new TransportSnapshotValidationError(`${path}.${field}`, "非负整数");
+  }
+}
+
 function validateMessage(rawMessage: unknown, messagePath: string, ids: Set<string>): void {
   const message = requireRecord(rawMessage, messagePath);
-  requireExactKeys(message, ["id", "role", "parts", "turn", "inherited", "outcome", "source", "clientMessageId", ...("task" in message ? ["task"] : [])], messagePath);
+  requireExactKeys(message, [
+    "id", "role", "parts", "turn", "inherited", "outcome", "source", "clientMessageId",
+    ...("task" in message ? ["task"] : []), ...("configurationApplied" in message ? ["configurationApplied"] : []),
+  ], messagePath);
   if ("task" in message) validateSessionTask(message, `${messagePath}.task`);
+  if ("configurationApplied" in message) validateConfigurationApplied(message, `${messagePath}.configurationApplied`);
   validateMessageBody(message, messagePath, ids);
   if (requireNullableNonNegativeInteger(message.turn, `${messagePath}.turn`) === null) {
     throw new TransportSnapshotValidationError(`${messagePath}.turn`, "非负整数");
@@ -502,8 +586,9 @@ function validateTerminal(value: unknown): void {
   terminal.approvals.forEach((value, index) => {
     const path = `terminal.approvals[${index}]`;
     const row = requireRecord(value, path);
-    requireExactKeys(row, ["id", "originSessionId", "originTitle", "toolCallId", "command", "shell", "cwd", "intent"], path);
+    requireExactKeys(row, ["id", "originSessionId", "originTitle", "toolCallId", "command", "shell", "cwd", "intent", "escalation"], path);
     for (const key of ["id", "originTitle", "toolCallId", "command", "shell", "cwd", "intent"]) requireString(row[key], `${path}.${key}`);
+    if (!["in_sandbox", "no_sandbox"].includes(row.escalation as string)) throw new TransportSnapshotValidationError(`${path}.escalation`, "提权档位");
     if (typeof row.originSessionId !== "number" || !Number.isInteger(row.originSessionId) || row.originSessionId < 1) throw new TransportSnapshotValidationError(`${path}.originSessionId`, "有效的发起会话");
     // 与后端同一口径：id 非空且唯一（卡片按它作 key）。
     if (row.id === "" || approvalIds.has(row.id as string)) throw new TransportSnapshotValidationError(`${path}.id`, "非空且唯一");

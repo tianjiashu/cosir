@@ -1438,7 +1438,7 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === "GET" && url.pathname === "/terminal/sandbox") {
     // 本机沙箱能力是机器级事实；模拟后端按「支持」回答，「请求批准」可选。
-    jsonResponse(res, 200, { supported: true, reason: "", settled: true, grants_supported: true });
+    jsonResponse(res, 200, { status: "supported", reason: "", grants_enforceable: true });
     return;
   }
   const permissionRoute = url.pathname.match(/^\/sessions\/(\d+)\/terminal-permission$/);

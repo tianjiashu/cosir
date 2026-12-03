@@ -4,7 +4,7 @@ import { commandRowKey } from "@/lib/background-tasks/board-items";
 import { frontendLog } from "@/lib/logging/frontend-log";
 
 import type { BoardOpenInput } from "./workbench-store";
-import { useWorkbenchStore, type AgentDraftInput } from "./workbench-store";
+import { useWorkbenchStore, type ProposalOpenInput } from "./workbench-store";
 
 type WorkbenchContextValue = {
   /** 工作台当前显示的工作区；工具卡片据此决定能否打开标签，以及打开到哪个工作区的桶。 */
@@ -16,7 +16,8 @@ type WorkbenchContextValue = {
    * 同一条目从哪里点进去去处都一样。命令的 `sessionId` 是所属会话，顶层条目为 null（属于看板所在的会话）。
    */
   openBoardEntry: ((target: BoardTarget) => void) | null;
-  openAgentConfigurationDraft: (input: AgentDraftInput) => void;
+  /** 打开配置提议的「配置变更」标签（同一提议只开一个）。 */
+  openConfigurationProposal: (input: ProposalOpenInput) => void;
 };
 
 /** 看板上能打开的一条：快照里的顶层条目与看板的行（`BoardRowModel`）都满足它。 */
@@ -45,7 +46,10 @@ export function WorkbenchProvider({ workspaceId, boardSessionId, children }: { w
       openBoardEntry: boardSessionId === null || openBackgroundTasks === null ? null : (target) => openBackgroundTasks(target.kind === "session"
         ? { focus: { sessionId: target.sessionId, title: target.label } }
         : { revealRowKey: commandRowKey(target.sessionId ?? boardSessionId, target.toolCallId) }),
-      openAgentConfigurationDraft: (input) => store.openAgentConfigurationDraft(workspaceId, input),
+      openConfigurationProposal: (input) => {
+        void frontendLog("INFO", "workbench_proposal_opened", "打开配置变更标签", { data: { workspaceId, sessionId: input.sessionId, toolCallId: input.toolCallId } });
+        store.openConfigurationProposal(workspaceId, input);
+      },
     };
   }, [workspaceId, boardSessionId]);
   return <WorkbenchContext.Provider value={value}>{children}</WorkbenchContext.Provider>;

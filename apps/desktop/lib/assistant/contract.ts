@@ -91,10 +91,18 @@ export type TransportToolCallPart = {
    * 这里，读快照的 `lineage.startedSessions`。
    */
   proposalOutcome?: "dismissed" | "done_here";
+  /**
+   * 配置提议的用户结局（只有 `propose_configuration`）：投影自结果行 metadata `configuration_outcome`，还没有结局时不出现。
+   * 「应用中」是前端命令进行中的暂态，后端不持久化，不在这里。
+   */
+  configurationOutcome?: TransportConfigurationOutcome;
+  /**
+   * 需要登录的 MCP 服务（只有因需要登录而失败的 MCP 调用）：投影自结果行 metadata 的 `facts.mcp_sign_in`。回复下方的
+   * 需要登录卡按回合收集它（`mcp-sign-in-layout`），按钮看服务此刻的状态，不看这里。
+   */
+  mcpSignIn?: TransportMCPSignIn;
   /** 进入 running 的时刻（ISO 8601，取自后端状态事件），其余时候为 null；调用行据此本地计时运行时长。 */
   startedAt?: string | null;
-  /** execute_terminal 流式输出的去重序号，后端投影内部使用；前端只接受、不消费。 */
-  terminalOutputSeq?: number;
 };
 
 /** 用户图片 part：只携带后端生成的稳定 locator。 */
@@ -146,7 +154,9 @@ export type TransportTerminalRunStatus = Extract<TransportRunStatus, "completed"
  * `modelConfigId` 是「连接 id/模型名」；模型从配置文件删除后仍是原 id，在目录里查不到即视为已删除。
  */
 export type TerminalPermissionMode = "request_approval" | "full_access";
-export type TerminalApproval = { id: string; originSessionId: number; originTitle: string; toolCallId: string; command: string; shell: string; cwd: string; intent: string };
+/** 单条命令申请的提权档位：沙箱内加网络与工作区外写入，或这条命令不进沙箱。 */
+export type TerminalEscalation = "in_sandbox" | "no_sandbox";
+export type TerminalApproval = { id: string; originSessionId: number; originTitle: string; toolCallId: string; command: string; shell: string; cwd: string; intent: string; escalation: TerminalEscalation };
 
 export type TransportRunLaunch = {
   modelConfigId: string | null;
@@ -209,6 +219,30 @@ export type TransportMessage = {
   clientMessageId: string | null;
   /** 按提议开出的会话收到的任务说明（只在那条 Agent 消息上）：画成任务卡，不解析正文。 */
   task?: TransportSessionTask;
+  /** 用户应用配置提议后发出的那条用户输入（只在它上面）：画成用户侧一行小卡，不解析正文。 */
+  configurationApplied?: TransportConfigurationApplied;
+};
+
+/** 应用配置提议的消息绑定：对应哪次提议、标题与逐项结局的计数。 */
+export type TransportConfigurationApplied = { toolCallId: string; title: string; applied: number; failed: number; needsLogin: number };
+
+/** 配置提议一项的结局：`result` 是写入结果，`verification` 是写入后的验证（没验证的为 null）。 */
+export type TransportConfigurationItemOutcome = {
+  id: string;
+  result: "applied" | "applied_edited" | "skipped" | "stale" | "failed";
+  verification: "verified" | "needs_login" | "failed" | null;
+  /** 可直接展示的结果说明（如「已连接 · 26 个工具」「命令不存在：npx」）。 */
+  message: string | null;
+  /** 用户改过的字段名（不含值）。 */
+  edited_fields: string[];
+};
+
+/**
+ * 配置提议的结局（后端 `configuration_outcome`）：`needs_login` 是已写入、还有条目等登录授权。
+ */
+export type TransportConfigurationOutcome = {
+  state: "needs_login" | "applied" | "dismissed" | "superseded";
+  items: TransportConfigurationItemOutcome[];
 };
 
 /** 任务卡：提议的标题、任务说明、带不带上下文，全新会话另有背景。 */
@@ -427,3 +461,6 @@ export type TransportState = {
   terminal: TransportTerminal;
   background: TransportBackground;
 };
+
+/** 需要登录的 MCP 服务：定义作用域 + 服务名（与配置页的寻址相同）。 */
+export type TransportMCPSignIn = { scope: "system" | "workspace"; server: string };
