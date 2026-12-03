@@ -64,28 +64,28 @@ class StartSessionArgs(BaseModel):
     @model_validator(mode="after")
     def _validate_budget(self) -> "StartSessionArgs":
         if not self.title.strip() or not self.message.strip():
-            raise ValueError("start_session.empty_input: title 与 message 都不能为空。")
+            raise ValueError("title and message must not be blank")
         # 全新会话只有任务说明与背景，背景必填；带上下文的会话看得到整段对话，再写一遍背景只会与历史重复。
         fresh = self.context == "fresh"
         if fresh != (self.background is not None):
             raise ValueError(
-                'start_session.background: required with context "fresh", null with "fork".'
+                'background: required with context "fresh", null with "fork"'
             )
         if fresh and len(cast(str, self.background).strip()) < BACKGROUND_MIN:
             raise ValueError(
-                f"start_session.background_too_short: background 至少 {BACKGROUND_MIN} 个字符，"
-                "写清目标、已定的决定与约束、已排除的方向和这件事在整体里的位置。"
+                f"background: at least {BACKGROUND_MIN} characters, got "
+                f"{len(cast(str, self.background).strip())}; cover what its description lists"
             )
         if self.background is not None and len(self.background) > MESSAGE_MAX:
             raise ValueError(
-                f"start_session.background_over_budget: background 不得超过 {MESSAGE_MAX} 个字符。"
+                f"background: at most {MESSAGE_MAX} characters, got {len(self.background)}"
             )
         if len(self.title) > SESSION_TITLE_LIMIT:
             raise ValueError(
-                f"start_session.title_over_budget: 标题不得超过 {SESSION_TITLE_LIMIT} 个字符。"
+                f"title: at most {SESSION_TITLE_LIMIT} characters, got {len(self.title)}"
             )
         if len(self.message) > MESSAGE_MAX:
             raise ValueError(
-                f"start_session.message_over_budget: message 不得超过 {MESSAGE_MAX} 个字符。"
+                f"message: at most {MESSAGE_MAX} characters, got {len(self.message)}"
             )
         return self

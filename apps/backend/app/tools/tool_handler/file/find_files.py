@@ -22,8 +22,7 @@ from app.tools.display.filesystem_display import (
 from app.tools.file_system.path_resolver import PathResolver
 from app.tools.tool_handler.file.search.errors import (
     SearchCancelled,
-    SearchPathNotFound,
-    SearchPathUnreadable,
+    SearchPathError,
     SearchTimedOut,
 )
 from app.tools.tool_handler.file.search.filename_engine import find_files
@@ -85,18 +84,8 @@ class FindFilesTool(HandlerBase):
                 "Narrow the path or pattern and call find_files again.",
                 status_hint="搜索超时",
             )
-        except SearchPathNotFound as exc:
-            return tool_error(
-                self.name,
-                f"could not search path: {exc}. "
-                "Provide an existing file or directory path relative to the workspace.",
-            )
-        except SearchPathUnreadable as exc:
-            return tool_error(
-                self.name,
-                f"could not search path: {exc}. "
-                "Provide a readable file or directory path.",
-            )
+        except SearchPathError as exc:
+            return tool_error(self.name, exc.for_model())
 
         paths = [item.file_path for item in page.matches]
         content = "\n".join(paths)

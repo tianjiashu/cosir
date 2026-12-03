@@ -5,6 +5,7 @@
 //! 清理按沙箱层声明的归属（`containment`），清理之后才回收（POSIX 上回收之后 PID 可能被复用，清理就会认错进程）。
 //! 有进程脱离进程组还握着管道时，输出等到排空时限为止。
 
+use anyhow::Context;
 use std::io::{self, Read};
 use std::process::{Child, Stdio};
 use std::sync::mpsc::{self, Sender};
@@ -111,7 +112,10 @@ fn spawn(
         .stdin(Stdio::null())
         .stdout(writer.try_clone()?)
         .stderr(writer);
-    let mut child = command.spawn()?;
+    // 程序或工作目录找不到时系统只报 ENOENT，不说是谁：补上两者，失败原因原样交给 Agent。
+    let mut child = command
+        .spawn()
+        .with_context(|| format!("could not start {program} in {cwd}"))?;
     // `Command` 还握着管道写端的副本：不放掉，命令结束后读端永远等不到 EOF。
     drop(command);
     match Containment::for_exec(&child, boundary) {

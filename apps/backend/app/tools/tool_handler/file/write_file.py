@@ -125,8 +125,7 @@ class WriteFileTool(HandlerBase):
         if resolved is None:
             return tool_error(
                 self.name,
-                f"could not write the file: {error}. "
-                "Provide a file path inside the project workspace.",
+                f"could not write the file: {error}.",
                 status_hint="路径不可写",
             )
         device_error = resolver.blocked_device_reason(path, resolved)

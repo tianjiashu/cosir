@@ -191,7 +191,7 @@ def test_invalid_arguments_rejected(tmp_path: Path) -> None:
     )
 
     assert observation.status == "error"
-    assert "invalid tool arguments" in observation.content
+    assert "Invalid arguments, not run" in observation.content
 
 
 @pytest.mark.parametrize("arguments", ['{"path":', "[1]", "null", '{"n":NaN}', ""])
@@ -206,7 +206,7 @@ def test_malformed_arguments_rejected_before_validation(tmp_path: Path, argument
     )
 
     assert observation.status == "error"
-    assert observation.content.startswith("Invalid tool arguments")
+    assert observation.content.startswith("Invalid arguments, not run")
     assert observation.tool_call_id == "call-malformed"
 
 

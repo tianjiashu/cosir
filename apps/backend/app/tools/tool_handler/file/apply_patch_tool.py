@@ -27,6 +27,7 @@ from app.tools.file_system.write_attribution import write_attribution
 from app.tools.file_system.write_policy import WriteRefused, file_write_policy
 from app.tools.tool_handler.file.file_edit.patch_apply import (
     PatchApplyError,
+    PatchProblem,
     apply_all_with_diff,
     prepare_patch,
 )
@@ -100,9 +101,8 @@ class ApplyPatchTool(HandlerBase):
             return tool_error(
                 tool_name=self.name,
                 content=(
-                    f"invalid Git unified diff: {outcome.error}. "
-                    "Correct the issue above and submit only the raw diff; choose the "
-                    "matching file tool if the requested operation is unsupported."
+                    f"Not a valid Git unified diff: {outcome.error}. Send only the raw diff; to "
+                    "create, delete, or move files use write_file or execute_terminal."
                 ),
                 status_hint="补丁格式错误",
             )
@@ -116,15 +116,7 @@ class ApplyPatchTool(HandlerBase):
         if validation_errors:
             return tool_error(
                 tool_name=self.name,
-                content=(
-                    "unified diff validation failed (no files were modified):\n"
-                    + "\n".join(f"  - {error}" for error in validation_errors)
-                    + "\nFix every cause listed above, then submit a new Git unified diff. Causes "
-                    "that live in a target file itself (missing or irregular file, binary content, "
-                    "non-UTF-8 bytes, reserved or blocked path) cannot be fixed by editing the "
-                    "diff: pick another target, or use write_file / execute_terminal. This tool "
-                    "cannot create, delete, or move files."
-                ),
+                content=self._validation_failure(validation_errors),
                 status_hint="补丁校验失败",
             )
         if cancellation_registry.is_cancelled(execution_context.session_id):
@@ -176,6 +168,21 @@ class ApplyPatchTool(HandlerBase):
             display_data=display_data,
             facts=self._mutation_facts(results, execution_context.session_id),
         )
+
+    @staticmethod
+    def _validation_failure(problems: list[PatchProblem]) -> str:
+        """逐条原因，再按原因所在给下一步：diff 对不上就改 diff，目标文件本身的问题改 diff 没用。"""
+        lines = ["Patch not applied; no files were modified:"]
+        lines.extend(f"- {problem.text}" for problem in problems)
+        if any(not problem.in_target for problem in problems):
+            lines.append("Re-read those files and send a new diff that matches their current contents.")
+        if any(problem.in_target for problem in problems):
+            lines.append(
+                "A problem in the target file itself cannot be fixed by editing the diff: pick another "
+                "target, or use write_file / execute_terminal (this tool cannot create, delete, or "
+                "move files)."
+            )
+        return "\n".join(lines)
 
     @staticmethod
     def _mutation_facts(results: list[FileDiffResult], session_id: int) -> ToolResultFacts:

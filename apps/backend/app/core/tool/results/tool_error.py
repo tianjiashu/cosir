@@ -61,27 +61,29 @@ def normalize_status_hint(tool_name: str, status_hint: object) -> str:
     return hint
 
 
-def os_error_message(exc: OSError, action: str) -> str:
-    """把 ``OSError`` 转成面向模型友好的可读错误描述（共享助手）。
+# 按 errno 给下一步：系统原因只说发生了什么，模型还要知道能做什么。没登记的只报原因——多半是
+# 磁盘、设备一类模型修不了的问题，硬给建议反而误导。
+_OS_ERROR_ADVICE = {
+    errno.ENOENT: "Check the path.",
+    errno.ENOTDIR: "Check the path.",
+    errno.EISDIR: "Give a file path, not a directory.",
+    errno.EACCES: "Ask the user if you need access.",
+    errno.EPERM: "Ask the user if you need access.",
+    errno.ENOSPC: "Tell the user the disk is full.",
+    errno.EROFS: "The file system is read-only; write somewhere else.",
+}
 
-    该助手是文件类工具（read_file / edit_file / apply_patch 等）构造失败观察时
-    复用的唯一收口：把原始异常噪声（``[WinError 32] ...`` / ``[Errno 2] ...``）
-    包成「动作 + 人读原因」的英文短句，便于模型一次理解并自行修正。
+
+def os_error_message(exc: OSError, action: str) -> str:
+    """把 ``OSError`` 转成给模型的一句话（文件类工具共用）：动作、路径、人读原因，加上按 errno 的下一步。
 
     参数:
-        exc: 捕获到的操作系统异常。
-        action: 正在进行的动作（如 ``"read the file"`` / ``"delete the target"``），
-            用于构成主语，让模型立刻知道失败发生在哪一步。
+        exc: 捕获到的操作系统异常；有 ``filename`` 时写进句子，模型不必回头对是哪个文件。
+        action: 正在进行的动作（如 ``"read the file"``），构成「could not …」的主语。
 
     返回:
-        英文、对模型友好的错误描述；优先用 ``strerror`` 人读原因，``strerror``
-        缺失或为空时退化为异常原文，并清理可能存在的尾部标点以保持句式一致。
-
-    异常:
-        无。
-
-    副作用:
-        无（纯函数，只读 ``exc`` 属性）。
+        以句号结尾的完整文本，调用方原样交给模型、不再另加建议；原因优先取 ``strerror`` 并转成小写，
+        缺失时退化为异常原文或 errno 名。
     """
 
     detail = (exc.strerror or str(exc)).strip().rstrip(". ")
@@ -89,7 +91,10 @@ def os_error_message(exc: OSError, action: str) -> str:
         code = exc.errno
         fallback = errno.errorcode.get(code) if code is not None else None
         detail = fallback or "unknown OS error"
-    return f"could not {action}: {detail}"
+    detail = detail[:1].lower() + detail[1:]
+    where = f" {exc.filename}" if exc.filename else ""
+    advice = _OS_ERROR_ADVICE.get(exc.errno) if exc.errno is not None else None
+    return f"could not {action}{where}: {detail}." + (f" {advice}" if advice else "")
 
 
 def tool_error(

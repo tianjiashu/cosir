@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from app.core.tool.schemas import ToolExecutionContext
 from app.tools.tool_handler.file.apply_patch_tool import ApplyPatchTool
-from app.tools.tool_handler.file.file_edit.patch_apply import PatchApplyError
+from app.tools.tool_handler.file.file_edit.patch_apply import PatchApplyError, PatchProblem
 from app.tools.tool_handler.file.file_edit.patch_diff import FileDiffResult
 from tests.file_knowledge_support import with_workspace_reads
 
@@ -31,10 +31,9 @@ def test_invalid_diff_reports_tool_specific_guidance(tmp_path: Path) -> None:
 
     assert observation.status == "error"
     assert "Git unified diff" in observation.content
-    # 解析失败的建议已统一为通用指引：具体诊断在前半句，不支持的操作改用对应文件工具
-    # （替代工具的名字由工具描述承载）。
-    assert "Correct the issue above" in observation.content
-    assert "matching file tool" in observation.content
+    # 具体诊断在前半句；建议只说「只发 diff」与不支持的操作改用哪个工具。
+    assert "Send only the raw diff" in observation.content
+    assert "write_file" in observation.content
 
 
 def test_success_returns_success_without_repeating_the_patch(monkeypatch, tmp_path: Path) -> None:
@@ -171,7 +170,7 @@ def test_apply_patch_failures_carry_distinct_status_hints(monkeypatch, tmp_path:
     assert bad.display_data == {"status_hint": "补丁格式错误"}
     monkeypatch.setattr(
         "app.tools.tool_handler.file.apply_patch_tool.prepare_patch",
-        lambda _operations, _resolver: ({}, ["a.txt: context does not match"]),
+        lambda _operations, _resolver: ({}, [PatchProblem("a.txt: context does not match", in_target=False)]),
     )
     invalid = ApplyPatchTool().execute(with_workspace_reads(_context(tmp_path)), patch=_valid_patch())
     assert invalid.display_data == {"status_hint": "补丁校验失败"}

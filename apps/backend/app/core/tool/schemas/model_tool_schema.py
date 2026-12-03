@@ -45,11 +45,15 @@ def closed_parameters_schema(args_model: type[BaseModel]) -> FunctionParameters:
     出口只留对模型有用的内容：
     - 模型类 docstring 不进入结果：它由 pydantic 写成定义级 description，会让开发注释
       变成模型可见文本，并与字段描述构成第二个描述源。模型可见说明只来自字段描述。
+    - 判别联合（``Field(discriminator=...)``）在 pydantic 里导出成 ``oneOf`` + ``discriminator``，规整回
+      ``anyOf``：OpenAI strict 不接受 ``oneOf``，``discriminator`` 映射与各分支的判别字段常量重复；
+      分支靠判别字段互斥，两种写法含义相同。宿主契约（``export_browser_tool_schema``）不经这里，原样保留。
     - pydantic 给每个字段和模型生成的 ``title``（字段名或类名的人读形式）不进入结果：它不带
       任何字段名之外的信息，全部工具加起来却有几千字符，每次请求都随工具定义发出。
     """
     parameters = pydantic_function_tool(args_model)["function"]["parameters"]
     _drop_model_level_descriptions(parameters)
+    _tagged_unions_as_any_of(parameters)
     _drop_titles(parameters)
     return parameters
 
@@ -91,6 +95,29 @@ def _describe_unsupported_constraints(schema: object) -> None:
                 _describe_unsupported_constraints(nested)
         elif key in _SUBSCHEMA_KEYS or key in _SUBSCHEMA_LIST_KEYS:
             _describe_unsupported_constraints(child)
+
+
+def _tagged_unions_as_any_of(schema: object) -> None:
+    """就地把带 ``discriminator`` 的 ``oneOf`` 改成 ``anyOf`` 并去掉 ``discriminator``。
+
+    只看 schema 节点；``properties`` / ``$defs`` 里叫这些名字的是字段名或定义名，按值下行即可（值才是节点）。
+    """
+
+    if isinstance(schema, list):
+        for child in schema:
+            _tagged_unions_as_any_of(child)
+        return
+    if not isinstance(schema, dict):
+        return
+    if isinstance(schema.get("discriminator"), dict) and "oneOf" in schema:
+        del schema["discriminator"]
+        schema["anyOf"] = schema.pop("oneOf")
+    for key, child in schema.items():
+        if key in ("properties", "$defs") and isinstance(child, dict):
+            for nested in child.values():
+                _tagged_unions_as_any_of(nested)
+        elif key in _SUBSCHEMA_KEYS or key in _SUBSCHEMA_LIST_KEYS:
+            _tagged_unions_as_any_of(child)
 
 
 def _drop_model_level_descriptions(schema: dict[str, object]) -> None:

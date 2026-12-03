@@ -577,7 +577,9 @@ def test_internal_error_observation_when_executor_raises() -> None:
     observation = observations[0]
     assert observation.status == "error"
     assert observation.tool_call_id == "call-boom"
-    assert observation.content.startswith("internal execution error in the tool pipeline: RuntimeError")
+    assert observation.content.startswith(
+        "Internal error in the agent runtime while running this tool (RuntimeError)"
+    )
 
 
 def test_empty_batch_returns_no_observations() -> None:

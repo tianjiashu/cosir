@@ -873,7 +873,7 @@ def test_executor_exception_becomes_error_observation_and_failed_terminal(
     assert observation.status == "error"
     assert observation.tool_call_id == "call-boom"
     assert observation.content.startswith(
-        "internal execution error in the tool pipeline: RuntimeError"
+        "Internal error in the agent runtime while running this tool (RuntimeError)"
     )
     assert "inner pipeline exploded" not in observation.content
     assert recorder.statuses("call-boom") == ["failed"]
@@ -907,7 +907,7 @@ def test_executor_exception_after_start_closes_running_card(
     )
 
     assert observation.content.startswith(
-        "internal execution error in the tool pipeline: ValueError"
+        "Internal error in the agent runtime while running this tool (ValueError)"
     )
     assert recorder.statuses("call-late") == ["running", "failed"]
 

@@ -26,8 +26,7 @@ from app.tools.file_system.path_resolver import PathResolver
 from app.tools.tool_handler.file.search.content_engine import search_content
 from app.tools.tool_handler.file.search.errors import (
     SearchCancelled,
-    SearchPathNotFound,
-    SearchPathUnreadable,
+    SearchPathError,
     SearchTimedOut,
 )
 from app.tools.tool_handler.file.search.ignore_matcher import IgnoredPaths
@@ -94,13 +93,8 @@ class SearchContentTool(HandlerBase):
             )
         except SearchCancelled as stopped:
             return tool_cancelled(self.name, reason=stopped.cause.describe(StopPhase.CUT_SHORT))
-        except SearchPathNotFound as exc:
-            return _path_error(self.name, str(exc))
-        except SearchPathUnreadable as exc:
-            return tool_error(
-                self.name,
-                f"could not search path: {exc}. " "Provide a readable file or directory path.",
-            )
+        except SearchPathError as exc:
+            return tool_error(self.name, exc.for_model())
 
         content = _format_content(page.matches)
         if page.total_rows > offset + limit:
@@ -166,14 +160,4 @@ def _format_content(matches: tuple[Any, ...]) -> str:
     return "\n".join(
         f"{item.file_path}:{item.line_number}:{'>' if item.is_match else ' '}{item.content}"
         for item in matches
-    )
-
-
-def _path_error(tool_name: str, detail: str) -> ToolObservation:
-    """构造统一的搜索路径错误。"""
-
-    return tool_error(
-        tool_name,
-        f"could not search path: {detail}. "
-        "Provide an existing file or directory path relative to the workspace.",
     )

@@ -664,7 +664,7 @@ def test_resolve_read_scope_returns_error_on_resolve_failure(
 def test_resolve_for_write_returns_error_on_resolve_failure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """写路径解析在 Path.resolve 抛 OSError 时必须归一化为「escapes project root」。"""
+    """写路径解析在 Path.resolve 抛 OSError 时归一化为「解析不了」的拒绝，不向外抛。"""
 
     root = tmp_path / "ws"
     root.mkdir()
@@ -679,7 +679,7 @@ def test_resolve_for_write_returns_error_on_resolve_failure(
     try:
         resolved, error = resolver.resolve_for_write("a.txt")
         assert resolved is None
-        assert "escapes project root" in error
+        assert "cannot resolve path" in error
     finally:
         monkeypatch.setattr(Path, "resolve", original_resolve)
 

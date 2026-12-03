@@ -641,7 +641,22 @@
       "actions": {
         "description": "Actions to run in order.",
         "items": {
-          "anyOf": [
+          "discriminator": {
+            "mapping": {
+              "click": "#/$defs/ClickAction",
+              "dialog": "#/$defs/DialogAction",
+              "drag": "#/$defs/DragAction",
+              "hover": "#/$defs/HoverAction",
+              "press": "#/$defs/PressAction",
+              "scroll": "#/$defs/ScrollAction",
+              "select": "#/$defs/SelectAction",
+              "type": "#/$defs/TypeAction",
+              "upload": "#/$defs/UploadAction",
+              "wait_for": "#/$defs/WaitForAction"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
             {
               "$ref": "#/$defs/ClickAction"
             },

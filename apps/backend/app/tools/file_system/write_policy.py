@@ -67,31 +67,35 @@ class FileWritePolicy:
         path = target.path
         version = FileVersion.of(path)
         hint = "文件已变化"
+        # 每条都是完整的一句：先说发生了什么、路径在句中，再给下一步。路径放句首时模型要读完一长串路径才知道
+        # 是什么错；「读」一律指 read_file，终端输出不算（已读资格只从 read_file 的结果折叠）。
+        reread = (
+            "Read it with read_file (terminal output does not count), wait for the result, then make "
+            "the change again."
+        )
         if target.action == "create" and (path.exists() or path.is_symlink()):
-            reason = "the creation target already exists"
+            reason = f"{path} appeared while this call was creating it. {reread}"
         elif version != target.version:
-            reason = "the target changed during preparation. Read its current contents and retry"
+            reason = f"{path} changed while this call was preparing to write it. {reread}"
         elif any(
             self._overlaps(target, active) for batch in self._active.values() for active in batch
         ):
             reason, hint = (
-                "another tool is modifying this target. Wait for it to finish or stop it",
+                f"Another tool call is modifying {path}. Wait for it to finish or stop it.",
                 "正在修改",
             )
         elif version is not None and target.action != "create" and not knowledge.has_read(version):
             changed = knowledge.previous(path, version)
-            reason = (
-                f"the file changed after you last read it ({self._writer_of(path, version, context)})"
-                if changed
-                else "you have not read it in this conversation"
-            )
-            reason += (
-                ". Read it with read_file (terminal output does not count), wait for the result, "
-                "then issue a new modification"
-            )
+            if changed:
+                reason = (
+                    f"{path} changed after you last read it "
+                    f"({self._writer_of(path, version, context)}). {reread}"
+                )
+            else:
+                reason = f"You have not read {path} in this conversation. {reread}"
             hint = "文件已变化" if changed else "需先读取"
         elif version is not None and target.whole and not knowledge.has_read_whole(version):
-            reason, hint = "read the entire current file with read_file before replacing it", "需读全文"
+            reason, hint = f"Read all of {path} with read_file before replacing it.", "需读全文"
         else:
             return
         log.info(
@@ -101,7 +105,7 @@ class FileWritePolicy:
                 "data": {"tool_call_id": call_id, "path": str(path), "reason": reason},
             },
         )
-        raise WriteRefused(f"{path}: {reason}.", hint)
+        raise WriteRefused(reason, hint)
 
     @staticmethod
     def _writer_of(path: Path, version: FileVersion, context: ToolExecutionContext) -> str:

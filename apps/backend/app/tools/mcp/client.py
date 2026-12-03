@@ -25,6 +25,7 @@ from mcp.shared._httpx_utils import (
 )
 from pydantic import FileUrl
 
+from app.core.tool.validation.arguments import ToolArgumentValidation
 from app.service.configuration.mcp.configuration import MCPServerConfig, ScopedMCPServer
 from app.service.configuration.mcp.machine_state import MCPServerCatalog, MCPToolEntry
 from app.tools.mcp.oauth.provider import (
@@ -38,13 +39,13 @@ _MAX_ERROR_CHARS = 300
 
 
 class MCPToolArgumentsError(ValueError):
-    """调用参数不符合服务声明的输入 schema；请求没有发给服务。``schema`` 随报错交给模型照着改。"""
+    """调用参数不符合服务当前声明的输入 schema；请求没有发给服务。``validation`` 与 ``schema`` 随报错交给模型
+    照着改（文案由调用工具一处组装）。"""
 
-    def __init__(
-        self, server_name: str, tool_name: str, reason: str, schema: dict[str, Any]
-    ) -> None:
+    def __init__(self, validation: ToolArgumentValidation, schema: dict[str, Any]) -> None:
+        self.validation = validation
         self.schema = schema
-        super().__init__(f"Arguments for {server_name}/{tool_name} were rejected: {reason}")
+        super().__init__(validation.error)
 
 
 class MCPToolNotFoundError(LookupError):

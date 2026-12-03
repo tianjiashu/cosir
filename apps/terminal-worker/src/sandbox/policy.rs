@@ -1,4 +1,5 @@
 use super::grants::SandboxGrants;
+use anyhow::Context;
 use serde::Deserialize;
 use std::path::PathBuf;
 
@@ -54,8 +55,13 @@ impl ExecutionPolicy {
         {
             anyhow::ensure!(path.is_absolute(), "sandbox policy requires absolute paths");
             // 后端在批准前解析真实目录；等待期间被替换的路径不能获得旧批准。
+            // 错误会原样成为命令的启动失败原因交给 Agent：带上是哪条路径，否则只剩一句
+            // 「No such file or directory」，看起来像 shell 或工作目录找不到。
+            let real = path
+                .canonicalize()
+                .with_context(|| format!("sandbox path {} is not accessible", path.display()))?;
             anyhow::ensure!(
-                path.canonicalize()? == *path,
+                real == *path,
                 "sandbox path changed before launch: {}",
                 path.display()
             );

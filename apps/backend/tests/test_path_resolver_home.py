@@ -36,7 +36,7 @@ def test_write_outside_workspace_via_home_is_rejected(layout: tuple[Path, Path])
     resolved, error = PathResolver(workspace).resolve_for_write("~/foo.txt")
 
     assert resolved is None
-    assert "escapes project root" in error
+    assert "outside the workspace" in error
     assert not (workspace / "~").exists()
 
 

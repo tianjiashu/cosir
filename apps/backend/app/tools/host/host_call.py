@@ -19,7 +19,15 @@ from app.tools.cancellable_wait import (
     ToolCallStopped,
     wait_for_call,
 )
-from app.tools.host.errors import CANCELLED, TIMEOUT, UNAVAILABLE, HostCallError, HostCallStopped
+from app.tools.host.errors import (
+    CANCELLED,
+    INVALID_PARAMS,
+    METHOD_NOT_FOUND,
+    TIMEOUT,
+    UNAVAILABLE,
+    HostCallError,
+    HostCallStopped,
+)
 
 
 def call_host(
@@ -68,22 +76,38 @@ def host_error_observation(
     if error.code == UNAVAILABLE:
         return tool_error(
             tool_name,
-            "the desktop host is not available (the backend is not running inside the desktop app, "
-            "or the app is reconnecting). This capability cannot be used right now; do not retry "
-            "in a loop.",
+            "The desktop app is not available (the backend is not running inside it, or it is "
+            "reconnecting). This capability cannot be used right now; do not retry in a loop.",
             tool_call_id,
             status_hint="宿主不可用",
         )
     if error.code == TIMEOUT:
         return tool_error(
             tool_name,
-            f"the desktop host did not respond in time ({error.message}); the action may still "
+            f"The desktop app did not respond in time ({error.message}); the action may still "
             "have taken effect. Check the current state before retrying.",
             tool_call_id,
             status_hint="宿主超时",
         )
+    message = error.message.rstrip(".")
+    if error.code == INVALID_PARAMS:
+        # 宿主的运行期校验（地址不合法、请求序号不存在等），消息已点名哪里不对。
+        return tool_error(
+            tool_name, f"{message}. Fix the arguments and call again.", tool_call_id, status_hint="参数无效"
+        )
+    if error.code == METHOD_NOT_FOUND:
+        # 只会在宿主与后端版本不一致时出现，模型修不了。
+        return tool_error(
+            tool_name,
+            "The desktop app does not support this action (the app and its backend may be different "
+            "versions). Do not retry; tell the user to restart or update the app.",
+            tool_call_id,
+            status_hint="宿主不支持",
+        )
+    # INTERNAL 与没登记的码：宿主做到一半出的错，动作可能已生效。
     return tool_error(
         tool_name,
-        f"the desktop host failed to perform the action ({error.code}: {error.message}).",
+        f"The desktop app failed to perform the action ({error.code}: {message}). It may have taken "
+        "effect: check the current state before acting again, and tell the user if it repeats.",
         tool_call_id,
     )

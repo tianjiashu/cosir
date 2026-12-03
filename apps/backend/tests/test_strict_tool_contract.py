@@ -195,6 +195,37 @@ def test_registered_tool_schemas_reference_nested_models_instead_of_inlining_the
 
 
 @pytest.mark.usefixtures("backend_env")
+def test_unions_of_models_are_tagged_and_exported_as_any_of():
+    """多个模型的联合一律按判别字段判别，给模型的 schema 里仍是 ``anyOf``。
+
+    普通联合校验失败时每个分支各报一遍：``browser_act`` 一个 ref 写错曾报出 26 条，真正那条埋在里面。
+    判别联合只报选中分支的错误；它在 pydantic 原始 schema 里是 ``oneOf`` + ``discriminator``，由
+    ``closed_parameters_schema`` 规整回 ``anyOf``（OpenAI strict 不接受 ``oneOf``）。
+    """
+
+    problems: list[str] = []
+    for tool in get_tool_registry().get_all_definitions():
+        raw = json.dumps(tool.args_model.model_json_schema())
+        if _plain_model_unions(json.loads(raw)):
+            problems.append(f"{tool.name}: 参数里有未判别的模型联合，改成 Annotated[A | B, Field(discriminator=...)]")
+        exported = json.dumps(tool.to_model_tool_definition()["parameters"])
+        if '"oneOf"' in exported or '"discriminator"' in exported:
+            problems.append(f"{tool.name}: 给模型的 schema 带 oneOf / discriminator")
+    assert not problems, "\n".join(problems)
+
+
+def _plain_model_unions(schema: object) -> bool:
+    if isinstance(schema, list):
+        return any(_plain_model_unions(child) for child in schema)
+    if not isinstance(schema, dict):
+        return False
+    branches = schema.get("anyOf")
+    if isinstance(branches, list) and sum("$ref" in branch for branch in branches) >= 2:
+        return True
+    return any(_plain_model_unions(child) for child in schema.values())
+
+
+@pytest.mark.usefixtures("backend_env")
 def test_registered_tools_share_one_closed_shape_and_survive_session_json_snapshot():
     """开不开 strict 都是同一种形状（封闭对象、全量 required）：有本地默认值的字段模型也得显式填。"""
     definitions = get_tool_registry().get_all_definitions()

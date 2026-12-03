@@ -325,7 +325,7 @@ def test_loaded_deferred_call_goes_to_source_with_whole_arguments(source, tmp_pa
 
 def test_deferred_arguments_are_checked_against_the_source_schema(source, tmp_path) -> None:
     observation = _execute(tmp_path, SLACK_SEND.name, '{"text": 3}')
-    assert observation.status == "error" and "invalid tool arguments" in observation.content
+    assert observation.status == "error" and "Invalid arguments, not run" in observation.content
     assert source.calls == []
 
 

@@ -40,12 +40,13 @@ def with_terminal_errors(
     action: Callable[[], ToolObservation],
 ) -> ToolObservation:
     """领域错误归一化为错误观察（事实来自 message，下一步动作来自错误类型的 advice）；其他异常继续
-    上抛，避免把缺陷伪装成工具失败。"""
+    上抛，避免把缺陷伪装成工具失败。
+
+    错误码不进正文：它是给前端分支用的契约，message 已经说清发生了什么，模型多读一个码没有新信息。"""
 
     try:
         return action()
     except TerminalError as exc:
-        content = f"terminal operation failed ({exc.code}): {exc}"
-        if exc.advice:
-            content = f"{content} {exc.advice}"
+        content = str(exc).rstrip(".")
+        content = f"{content}. {exc.advice}" if exc.advice else f"{content}."
         return tool_error(tool_name, content, status_hint=_STATUS_HINTS.get(type(exc), "终端失败"))

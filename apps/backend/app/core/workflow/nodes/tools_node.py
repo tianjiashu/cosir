@@ -257,9 +257,8 @@ def _internal_error(
     )
     return tool_error(
         call.tool_name,
-        f"internal execution error in the tool pipeline: {type(exc).__name__}. This came from the agent "
-        "runtime, not from your arguments, so changing them will not help. The tool may or may not have "
-        "run: if it changes state (files, commands, child agents), check the current state with a "
-        "read-only tool before acting again. If it happens again, stop using this tool and tell the user.",
+        f"Internal error in the agent runtime while running this tool ({type(exc).__name__}); not caused by "
+        "your arguments. It may or may not have run: check the state before acting again, and tell the "
+        "user if it repeats.",
         call.call_id,
     )

@@ -125,7 +125,20 @@ class SkippedSkill:
 
 
 class SkillLoadError(ValueError):
-    """Skill 不存在、格式无效或请求的资源无法读取。"""
+    """Skill 不存在、格式无效或请求的资源无法读取。
+
+    同一个失败有两个读者：``str()`` 是给用户的中文（配置页、导入）；``for_model`` 是给 Agent 的英文一句话，
+    原因加下一步（改参数、换路径，或交给用户修）。两份在抛出点一起写，不在调用方各自翻译。
+    """
+
+    def __init__(self, message: str, *, for_model: str) -> None:
+        super().__init__(message)
+        self.for_model = for_model
+
+    @classmethod
+    def broken_skill_md(cls, message: str, problem: str) -> SkillLoadError:
+        """SKILL.md 本身坏了：Agent 修不了别人的 Skill，交给用户。"""
+        return cls(message, for_model=f"This Skill's SKILL.md {problem}; tell the user to fix it.")
 
 
 @dataclass(frozen=True)
@@ -230,9 +243,14 @@ class SkillCatalog:
         try:
             info = self.find(name)
         except KeyError:
-            raise SkillLoadError(f"未找到 Skill：{name}") from None
+            raise SkillLoadError(
+                f"未找到 Skill：{name}",
+                for_model=f"No Skill named {name!r}; call skill with action 'list' to see the names.",
+            ) from None
         if not info.enabled:
-            raise SkillLoadError(f"Skill 已禁用：{name}")
+            raise SkillLoadError(
+                f"Skill 已禁用：{name}", for_model=f"Skill {name!r} is turned off by the user; do not use it."
+            )
         return info
 
 
@@ -304,14 +322,23 @@ def read_skill_file(info: SkillInfo, resource_path: str | None = None) -> str:
 
     relative_path = Path(resource_path) if resource_path else Path(SKILL_FILE_NAME)
     if relative_path.is_absolute() or not relative_path.parts:
-        raise SkillLoadError("Skill 资源路径必须是目录内的相对路径")
+        raise SkillLoadError(
+            "Skill 资源路径必须是目录内的相对路径",
+            for_model="resource_path must be relative to the Skill's folder, e.g. 'reference/api.md'.",
+        )
     try:
         skill_directory = info.directory.resolve(strict=True)
         target = (skill_directory / relative_path).resolve(strict=True)
     except FileNotFoundError:
-        raise SkillLoadError("Skill 目录内没有这个文件") from None
+        raise SkillLoadError(
+            "Skill 目录内没有这个文件",
+            for_model=f"No file {relative_path} in this Skill's folder; use a path SKILL.md gives.",
+        ) from None
     if not RootDirectory.at(skill_directory).contains(target) or not target.is_file():
-        raise SkillLoadError("Skill 资源必须是 Skill 目录内的文件")
+        raise SkillLoadError(
+            "Skill 资源必须是 Skill 目录内的文件",
+            for_model="resource_path must name a file inside the Skill's folder.",
+        )
     return _read_skill_text(target)
 
 
@@ -323,13 +350,21 @@ def _read_skill_text(path: Path) -> str:
     """
 
     if ProtectedPaths.current().denies_read(path):
-        raise SkillLoadError("Skill 文件位于受保护目录，无法读取")
+        raise SkillLoadError(
+            "Skill 文件位于受保护目录，无法读取",
+            for_model="This Skill file is in a protected location and cannot be read; tell the user.",
+        )
     try:
         if path.stat().st_size > _MAX_RESOURCE_BYTES:
-            raise SkillLoadError("Skill 文件超过 1 MB，无法加载")
+            raise SkillLoadError(
+                "Skill 文件超过 1 MB，无法加载", for_model="This Skill file is over 1 MB and cannot be loaded."
+            )
         return path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
-        raise SkillLoadError("Skill 文件无法读取") from exc
+        raise SkillLoadError(
+            "Skill 文件无法读取",
+            for_model="This Skill file is unreadable or not UTF-8 text; tell the user.",
+        ) from exc
 
 
 def read_skill_metadata(
@@ -349,7 +384,7 @@ def read_skill_metadata(
     metadata, _ = parse_skill_markdown(content)
     description = metadata.get("description")
     if not isinstance(description, str) or not description.strip():
-        raise SkillLoadError("Skill description 不能为空")
+        raise SkillLoadError.broken_skill_md("Skill description 不能为空", "has no description")
 
     warnings: list[str] = []
     name = metadata.get("name")
@@ -358,7 +393,9 @@ def read_skill_metadata(
         warnings.append("缺少 name，已按目录名使用")
     elif not isinstance(name, str) or not _is_single_line_name(name):
         # 名称会出现在 URL 路径、胶囊标签与模型目录里，斜杠、换行与首尾空白都会破坏这些位置。
-        raise SkillLoadError("Skill name 必须是不含斜杠的单行文本")
+        raise SkillLoadError.broken_skill_md(
+            "Skill name 必须是不含斜杠的单行文本", "has an invalid name (one line, no slashes)"
+        )
     else:
         if len(name) > _SKILL_NAME_MAX_CHARS or not _SKILL_NAME_PATTERN.fullmatch(name):
             warnings.append("name 不符合标准：只能用小写字母、数字和单个连字符，最长 64 个字符")
@@ -411,9 +448,13 @@ def parse_skill_markdown(content: str) -> tuple[dict[str, object], str]:
     try:
         metadata = yaml.safe_load(frontmatter)
     except yaml.YAMLError as exc:
-        raise SkillLoadError("SKILL.md 的 YAML frontmatter 格式无效") from exc
+        raise SkillLoadError.broken_skill_md(
+            "SKILL.md 的 YAML frontmatter 格式无效", "has invalid YAML frontmatter"
+        ) from exc
     if not isinstance(metadata, dict):
-        raise SkillLoadError("SKILL.md frontmatter 必须是对象")
+        raise SkillLoadError.broken_skill_md(
+            "SKILL.md frontmatter 必须是对象", "has frontmatter that is not a mapping"
+        )
     return {str(key): value for key, value in metadata.items()}, body
 
 
@@ -421,14 +462,18 @@ def _split_frontmatter(content: str) -> tuple[str, str]:
     """拆分以 YAML 分隔线开头的 SKILL.md。"""
 
     if not content.startswith("---\n"):
-        raise SkillLoadError("SKILL.md 必须以 YAML frontmatter 开始")
+        raise SkillLoadError.broken_skill_md(
+            "SKILL.md 必须以 YAML frontmatter 开始", "does not start with YAML frontmatter"
+        )
     lines = content.splitlines(keepends=True)
     end_index = next(
         (index for index, line in enumerate(lines[1:], start=1) if line.rstrip("\r\n") == "---"),
         None,
     )
     if end_index is None:
-        raise SkillLoadError("SKILL.md 的 YAML frontmatter 缺少结束分隔线")
+        raise SkillLoadError.broken_skill_md(
+            "SKILL.md 的 YAML frontmatter 缺少结束分隔线", "has no closing '---' after its frontmatter"
+        )
     frontmatter = "".join(lines[1:end_index])
     body = "".join(lines[end_index + 1 :]).lstrip("\r\n")
     return frontmatter, body

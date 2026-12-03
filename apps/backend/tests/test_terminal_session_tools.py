@@ -115,8 +115,8 @@ def test_error_observations_use_controlled_status_hints() -> None:
     assert "running commands" in (gone.content or "")
     other = _error_observation("terminal_read", TerminalSessionStateError("x"))
     assert other.display_data["status_hint"] == "终端失败"
-    # 多因的 StateError 不追加类型级建议：message 已是完整事实。
-    assert (other.content or "").endswith(": x")
+    # 多因的 StateError 不追加类型级建议：message 已是完整事实；错误码给前端，不进正文。
+    assert other.content == "x."
 
 
 def test_shell_resolver_lists_installed_shells_with_integration(monkeypatch) -> None:
@@ -251,7 +251,7 @@ def test_tool_handlers_return_observation_text_and_display_data(tool_service, tm
     again = TerminalWriteTool().execute(
         terminal_id=terminal_session_id, command="echo again", execution_context=_context(tmp_path)
     )
-    assert again.status == "error" and "TERMINAL_PREFILL_REJECTED" in (again.content or "")
+    assert again.status == "error" and "TERMINAL_PREFILL_REJECTED" not in (again.content or "")
     assert again.display_data["status_hint"] == "无法填入"
 
     read = TerminalReadTool().execute(

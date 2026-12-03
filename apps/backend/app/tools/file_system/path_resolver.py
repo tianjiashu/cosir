@@ -165,9 +165,12 @@ class PathResolver:
                 else RootDirectory.at(self.writable_root)
             )
         except (OSError, RuntimeError, ValueError) as exc:
-            return None, f"path escapes project root: {path} ({exc})"
+            return None, f"cannot resolve path: {path} ({exc})"
         if relative is None:
-            return None, f"path escapes project root: {path}"
+            return None, (
+                f"path is outside the workspace: {path}; only the workspace and your scratch directory "
+                "are writable"
+            )
         if not writable.contains(resolved):
             return None, (
                 f"path is outside this session's writable root {self.writable_root}: {path}. "

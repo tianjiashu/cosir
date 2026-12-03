@@ -112,7 +112,7 @@ def test_t2_disabled_and_invalid_args_yields_argument_denial(tmp_path: Any) -> N
     """T2-a：「已注册但不在 allowed_tool_names」∩「参数非法」→ 必须命中**权限门禁** denial。
 
     被测行为：``evaluate`` 的三段检查实际执行顺序（注册表 → 权限门禁 → 参数校验）。
-    修复前实际观测（缺陷）：denial.content 以 ``"invalid tool arguments: "`` 开头 ——
+    修复前实际观测（缺陷）：denial.content 是参数非法的说明 ——
     参数校验排在权限门禁之前，被禁用的工具会向模型回传
     「改改参数就能重试」的错误信号。
     修复后（当前断言）：权限门禁先于参数校验，参数是否合法都不影响命中「本轮禁用」分支。

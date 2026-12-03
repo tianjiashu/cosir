@@ -131,10 +131,8 @@ class DelegateTaskTool(HandlerBase):
             if profile is None:
                 return tool_error(
                     self.name,
-                    f"delegate_task child not found: {child_agent_id}. "
-                    f"The child agent '{child_agent_id}' is not available in this workspace; "
-                    f"verify the child_agent_id against the available child agents "
-                    f"before retrying.",
+                    f"No child agent {child_agent_id!r} in this workspace; use an id from "
+                    "the available child agents listed in your instructions.",
                 )
         try:
             deriver = self._session_service.get_session(execution_context.session_id)

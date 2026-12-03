@@ -32,6 +32,12 @@ _END_HINTS: dict[str, str] = {
         f"Use a larger timeout (up to {MAX_COMMAND_TIMEOUT_S:g}s) "
         "or split the command into smaller steps."
     ),
+    # 启动失败：什么也没执行。原因可能在命令（程序、工作目录），也可能在运行环境（沙箱路径、worker），
+    # 后者模型修不了，所以按原因所在给两条路。
+    "start_failed": (
+        "Nothing ran. If the cause is in your command or workdir, fix it and run again; "
+        "otherwise tell the user."
+    ),
     # worker 失联、作业异常或结论丢失：命令可能已经执行。
     "worker_failed": (
         "The command may have run (fully or partly); check its effects before running it again."

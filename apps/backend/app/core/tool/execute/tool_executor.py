@@ -127,10 +127,13 @@ class ToolExecutor:
                     },
                 },
             )
+            # 只有类型才认得出是什么错（``KeyError`` 的原文只是一个键）；模型看不到堆栈，能做的只有核对状态、
+            # 告诉用户，所以不让它「排查」。
+            detail = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
             return tool_error(
                 tool_name,
-                f"the tool handler raised an exception: {exc}. Inspect the underlying tool failure "
-                "and change the plan before calling the tool again.",
+                f"The tool crashed ({detail}); this is a bug in the tool, not in your arguments. It may "
+                "have partly run: check the state before acting again, and tell the user if it repeats.",
                 tool_call_id=tool_call_id,
             )
         finally:

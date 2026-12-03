@@ -100,7 +100,7 @@ def test_search_content_rejects_invalid_path(tmp_path: Path) -> None:
     )
 
     assert observation.status == "error"
-    assert "existing file or directory" in observation.content
+    assert "no such file or directory" in observation.content
 
 
 def test_search_content_has_cooperative_thread_timeout(tmp_path: Path, monkeypatch) -> None:

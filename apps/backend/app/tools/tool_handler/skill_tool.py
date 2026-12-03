@@ -88,13 +88,15 @@ class SkillTool(HandlerBase):
                 )
             else:
                 info, content = catalog.load_resource(skill_name, resource_path)
-        except SkillConfigurationError as exc:
-            return tool_error(self.name, f"{exc}. Fix the Skill config file, then retry.")
-        except SkillLoadError as exc:
+        except SkillConfigurationError:
+            # 原因是给用户的中文（含文件路径），已记日志；Agent 只需知道修不了、要交给用户。
             return tool_error(
                 self.name,
-                f"{exc}. Check the Skill name, SKILL.md, and resource path, then retry.",
+                "cosir's Skill settings file is unreadable or invalid; tell the user to fix it in the "
+                "Skill settings.",
             )
+        except SkillLoadError as exc:
+            return tool_error(self.name, exc.for_model)
 
         return tool_success(
             self.name,

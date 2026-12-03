@@ -238,16 +238,18 @@ class TestValidationIntegration:
         assert "shelll" in unknown.error
 
     def test_type_error_message_carries_actionable_hint(self) -> None:
-        """类型类错误必须附带「传 JSON 原生类型」的可操作提示。潜在缺陷：模型无法自纠。"""
+        """把数字写成字符串时，那条问题后面点明该传什么；传的不是字符串（如数组）时不提示，免得答非所问。"""
 
         result = validate_tool_arguments(
             {"terminal_id": "term_x", "tail": "abc"},
             {},
             TerminalReadArgs,
         )
-        assert result.ok is False
-        assert "tail" in result.error
-        assert "JSON numbers/booleans" in result.error
+        assert result.issues == (
+            "tail: Input should be a valid integer (pass a JSON number, not a string)",
+        )
+        listed = validate_tool_arguments({"terminal_id": "term_x", "tail": [1]}, {}, TerminalReadArgs)
+        assert listed.issues == ("tail: Input should be a valid integer",)
 
     def test_non_mapping_arguments_still_rejected(self) -> None:
         """非对象入参不被归一，仍按 strict 报错。"""

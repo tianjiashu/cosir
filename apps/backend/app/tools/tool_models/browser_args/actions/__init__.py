@@ -6,7 +6,15 @@
 
 按输入方式分模块：指针在 :mod:`.pointer`，键盘在 :mod:`.keyboard`，页面状态（选择、滚动、等待、
 弹窗、上传）在 :mod:`.page`。``BrowserAction`` 的成员顺序就是 schema 里 ``anyOf`` 的顺序。
+
+按 ``type`` 判别（而不是普通联合）：校验只报 ``type`` 选中的那个分支的错误；普通联合会把每个分支各报
+一遍，一处写错能报出几十条，真正的那条埋在里面。给模型的 schema 由 ``closed_parameters_schema`` 规整回
+``anyOf``。
 """
+
+from typing import Annotated
+
+from pydantic import Field
 
 from app.tools.tool_models.browser_args.actions.keyboard import PressAction, TypeAction
 from app.tools.tool_models.browser_args.actions.page import (
@@ -23,7 +31,7 @@ from app.tools.tool_models.browser_args.actions.pointer import (
     HoverAction,
 )
 
-BrowserAction = (
+BrowserAction = Annotated[
     ClickAction
     | HoverAction
     | DragAction
@@ -33,8 +41,9 @@ BrowserAction = (
     | ScrollAction
     | WaitForAction
     | DialogAction
-    | UploadAction
-)
+    | UploadAction,
+    Field(discriminator="type"),
+]
 
 __all__ = [
     "BrowserAction",

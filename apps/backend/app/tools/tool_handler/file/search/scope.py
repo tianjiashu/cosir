@@ -51,9 +51,13 @@ class SearchScope:
                 return cls(workspace_root, path, "file", session_id, deadline)
             if path.is_dir():
                 return cls(workspace_root, path, "directory", session_id, deadline)
+            exists = path.exists()
         except OSError as exc:
-            raise SearchPathUnreadable(str(path)) from exc
-        raise SearchPathNotFound(str(path))
+            reason = (exc.strerror or str(exc)).lower()
+            raise SearchPathUnreadable(f"{path}: {reason}") from exc
+        if exists:
+            raise SearchPathNotFound(f"{path}: not a file or directory")
+        raise SearchPathNotFound(f"{path}: no such file or directory")
 
     def check_cancel_and_timeout(self) -> None:
         """检查 scope 是否已被取消或超时。"""

@@ -169,10 +169,7 @@ class TextPageReader:
             )
         except OSError as exc:
             return TextReadResult(
-                error=(
-                    f"{os_error_message(exc, 'read the file')}. "
-                    "Make the file readable, then call read_file again."
-                ),
+                error=os_error_message(exc, "read the file"),
             )
 
         return TextReadResult(

@@ -28,7 +28,29 @@ class CallArguments:
 
 
 class CallArgumentsError(ValueError):
-    """原始参数不能成为这个工具的业务参数；消息是面向模型的完整说明（错在哪、怎么改）。"""
+    """原始参数不能成为这个工具的业务参数；消息是面向模型的完整说明（错在哪、怎么改）。
+
+    参数类报错面向模型的那句话只在这里写：校验层只给问题清单，MCP 连接池复核时也用 :meth:`for_validation`，
+    再补上它自己的那一句。
+    """
+
+    # 一句交代「没执行、改了再调」：原样重试只会再错一次，所以点明「不改必错」，不另写重试建议。
+    _FIX = "Fix them and call again; unchanged arguments always fail."
+
+    @classmethod
+    def for_validation(cls, validation: ToolArgumentValidation) -> "CallArgumentsError":
+        if validation.schema_invalid:
+            # 坏的是工具自己的 schema（只会来自外部服务），改参数没用，不引导重试。
+            return cls(f"This tool cannot be called: {validation.error}.")
+        count = len(validation.issues)
+        return cls(
+            f"Invalid arguments, not run ({count} issue{'s' if count > 1 else ''}): "
+            f"{validation.error}. {cls._FIX}"
+        )
+
+    @classmethod
+    def undecodable(cls, reason: str) -> "CallArgumentsError":
+        return cls(f"Invalid arguments, not run: {reason}. {cls._FIX}")
 
 
 def resolve_call_arguments(tool: ToolDefinition, raw: str) -> CallArguments:
@@ -57,17 +79,10 @@ def _decode(raw: str) -> dict[str, Any]:
     try:
         return decode_tool_arguments(raw)
     except ValueError as exc:
-        raise CallArgumentsError(
-            f"Invalid tool arguments. {exc}. Correct the arguments before retrying."
-        ) from exc
+        raise CallArgumentsError.undecodable(str(exc)) from exc
 
 
 def _checked(validation: ToolArgumentValidation) -> ToolArgumentValidation:
     if not validation.ok:
-        raise CallArgumentsError(
-            f"invalid tool arguments: {validation.error}. "
-            "This is deterministic, so fix the argument values/types per "
-            "the tool's parameter schema and call again. The same "
-            "arguments will always be rejected."
-        )
+        raise CallArgumentsError.for_validation(validation)
     return validation

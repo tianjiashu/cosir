@@ -170,7 +170,9 @@ def _result(
     cause: BackendStop | None,
     command: str,
 ) -> ExecutionResult:
-    """把 worker 的 ``exit`` 与本端的停止原因归一成结果；``exit`` 为空表示 worker 没报结局。"""
+    """把 worker 的 ``exit`` 与本端的停止原因归一成结果；``exit`` 为空表示 worker 没报结局。
+
+    启动失败的原因由 worker 写全（失败在哪一步、哪条路径）：只有它知道是程序、工作目录还是沙箱路径找不到。"""
     if exit is None:
         if cause is not None:
             # 已要求停止但 worker 到点没报回（已被 ``close`` 结束）：停止原因仍是事实，清理未确认。

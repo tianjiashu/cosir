@@ -117,7 +117,7 @@ async def test_delivered_read_qualifies_the_next_model_request(
             if message["role"] == "tool"
         }
         assert "original" in first_results["read"]
-        assert "you have not read" in first_results["too-early"]
+        assert "You have not read" in first_results["too-early"]
         assert target.read_text() == "replacement"
         env.assert_parity()
     finally:

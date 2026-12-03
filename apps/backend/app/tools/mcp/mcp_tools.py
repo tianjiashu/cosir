@@ -35,6 +35,7 @@ from app.core.tool.results.tool_cancelled import tool_cancelled
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.results.tool_success import tool_success
 from app.core.tool.schemas import ToolExecutionContext, ToolObservation
+from app.core.tool.validation.call_arguments import CallArgumentsError
 from app.models.external_tool import ExternalInstructions, ExternalToolDefinition
 from app.models.mcp_sign_in_target import MCPSignInTarget
 from app.models.message_context.message_metadata.tool_message_metadata import ToolResultFacts
@@ -173,11 +174,11 @@ class MCPExternalTools:
             )
         except MCPToolArgumentsError as exc:
             self._log_call_failure(server, tool_name, execution_context, "invalid_arguments", error=str(exc))
+            # 门禁已按加载时的定义放行，这里还被拒只能是服务改了 schema：给出当前那份让模型照着改。
             return tool_error(
                 model_name,
-                f"{exc}. The request was not sent. The server's current input schema differs from the one "
-                f"you loaded; fix the arguments to match it and call again: "
-                f"{json.dumps(exc.schema, ensure_ascii=False)}",
+                f"{CallArgumentsError.for_validation(exc.validation)} The server changed this tool's "
+                f"schema since you loaded it; the current one: {json.dumps(exc.schema, ensure_ascii=False)}",
                 status_hint="参数无效",
             )
         except MCPToolNotFoundError as exc:

@@ -239,9 +239,9 @@ def test_validation_reason_is_accurate_for_a_missing_target(tmp_path: pathlib.Pa
 
     assert observation.status == "error"
     assert "not an existing regular file" in observation.content
-    # reason 现在按「原因类别」如实列举（缺失 / 不规则文件、二进制、非 UTF-8、保留区），
-    # 不再把二进制/编码类原因误归因为「路径或 hunk 上下文」。
-    assert "missing or irregular file" in observation.content
+    # 目标本身的原因只给「改 diff 修不好、换目标或换工具」，不引向改 hunk。
+    assert "cannot be fixed by editing the diff" in observation.content
+    assert "matches their current contents" not in observation.content
 
 
 # 目的：解析失败分支的 reason 声称「make every hunk header count exactly ...」。当失败
@@ -251,11 +251,10 @@ def test_parse_error_reason_is_actionable_for_a_missing_header() -> None:
     observation = _execute(pathlib.Path("."), "not a diff", 4105)
 
     assert observation.status == "error"
-    # 具体诊断（缺失的头部类型）由 ``error`` 承载；``reason`` 已统一为通用指引，必须把模型
-    # 引向 ``error`` 里的诊断，而不是引向改计数之类的无关方向。
+    # 具体诊断（缺失的头部类型）在前半句；建议只说「只发 diff」，不把模型引向改计数之类的无关方向。
     assert "expected a Git 'diff --git' header" in observation.content
     reason = observation.content.split("header at the start of the patch. ", 1)[-1]
-    assert "Correct the issue above" in reason, "建议必须把模型引向前面的具体诊断"
+    assert "Send only the raw diff" in reason
     assert "count" not in reason.lower(), "reason 不得把缺头部误导为改计数"
 
 

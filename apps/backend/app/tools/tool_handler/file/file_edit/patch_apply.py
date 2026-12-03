@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 from app.tools.file_system.facts.file_mutation import FileMutation
@@ -12,6 +13,16 @@ from app.tools.tool_handler.file.file_edit.patch_diff import FileDiffResult
 from app.tools.tool_handler.file.file_edit.patch_parser import Hunk, PatchOperation
 from app.tools.tool_handler.file.file_edit.text_match import TextMatchError, replace_exact
 from app.utils.atomic_write import atomic_write_text
+
+
+@dataclass(frozen=True)
+class PatchProblem:
+    """补丁校验没过的一条原因。``in_target`` 区分原因在哪：目标文件本身（不存在、不是普通文件、二进制、
+    非 UTF-8、路径被拒）改 diff 修不好，只能换目标或换工具；否则是 diff 内容与文件对不上，重读后改 diff 就行。
+    两类的下一步不同，所以工具按它给建议，不把两种建议都塞给模型。"""
+
+    text: str
+    in_target: bool
 
 
 class PatchApplyError(RuntimeError):
@@ -116,32 +127,36 @@ def _apply_hunks(content: str, operation: PatchOperation) -> str:
 
 def prepare_patch(
     operations: list[PatchOperation], resolver: PathResolver,
-) -> tuple[dict[str, WriteTarget], list[str]]:
+) -> tuple[dict[str, WriteTarget], list[PatchProblem]]:
     """解析并校验补丁的各个目标，保留校验时的路径与版本供写入检查。"""
 
-    errors: list[str] = []
+    errors: list[PatchProblem] = []
     targets: dict[str, WriteTarget] = {}
     for operation in operations:
         resolved, error = resolve_patch_path(resolver, operation.file_path)
         if resolved is None:
-            errors.append(f"{operation.file_path}: {error}")
+            errors.append(PatchProblem(f"{operation.file_path}: {error}", in_target=True))
             continue
         version = FileVersion.of(resolved)
         if version is None:
-            errors.append(f"{operation.file_path}: target is not an existing regular file")
+            errors.append(
+                PatchProblem(f"{operation.file_path}: not an existing regular file", in_target=True)
+            )
             continue
         try:
             original = _normalize_text(resolved.read_bytes().decode("utf-8"))
         except (OSError, UnicodeDecodeError) as exc:
-            errors.append(f"{operation.file_path}: target is not a readable UTF-8 text file: {exc}")
+            errors.append(
+                PatchProblem(f"{operation.file_path}: not a readable UTF-8 text file: {exc}", in_target=True)
+            )
             continue
         if "\x00" in original:
-            errors.append(f"{operation.file_path}: binary files are not supported")
+            errors.append(PatchProblem(f"{operation.file_path}: binary files are not supported", in_target=True))
             continue
         try:
             _apply_hunks(original, operation)
         except (RuntimeError, ValueError) as exc:
-            errors.append(str(exc))
+            errors.append(PatchProblem(str(exc), in_target=False))
         targets[operation.file_path] = WriteTarget(resolved, "modify", version)
     return targets, errors
 

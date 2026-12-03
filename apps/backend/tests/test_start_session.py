@@ -218,7 +218,7 @@ def test_background_comes_with_a_fresh_proposal_only(context, background, accept
     if accepted:
         StartSessionArgs.model_validate(args)
     else:
-        with pytest.raises(ValidationError, match="start_session.background"):
+        with pytest.raises(ValidationError, match="background: "):
             StartSessionArgs.model_validate(args)
 
 

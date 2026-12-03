@@ -11,12 +11,15 @@ from typing import Any
 
 def _reject_json_constant(value: str) -> None:
     """工具参数必须为标准 JSON，不能把 NaN/Infinity 传入执行或 UI。"""
-    raise ValueError(value)
+    raise ValueError(f"{value} is not valid JSON")
 
 
 def decode_tool_arguments(arguments: str) -> dict[str, Any]:
-    """解码完整工具参数；格式不合法或顶层非对象时抛 ValueError，由边界决定拒绝方式。"""
-    value = json.loads(arguments, parse_constant=_reject_json_constant)
+    """解码完整工具参数；格式不合法或顶层非对象时抛 ValueError，消息是给模型看的原因短语，由边界决定拒绝方式。"""
+    try:
+        value = json.loads(arguments, parse_constant=_reject_json_constant)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"not valid JSON ({exc.msg} at character {exc.pos})") from exc
     if not isinstance(value, dict):
         raise ValueError("arguments must be a JSON object")
     return value

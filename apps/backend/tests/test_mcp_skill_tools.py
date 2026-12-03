@@ -620,7 +620,7 @@ def test_arguments_are_checked_against_the_live_schema_before_calling(echo_tool)
     accepted = source.execute(definition, {"value": "hi"}, _context(echo_tool))
 
     assert rejected.status == "error"
-    assert "was not sent" in rejected.content and '"required": ["value"]' in rejected.content
+    assert "not run" in rejected.content and '"required": ["value"]' in rejected.content
     # 被拒的那次没有到达服务：服务端只记到一次调用。
     assert _blocks(accepted.content) == [{"echo": "hi", "calls": 1}]
     assert accepted.tool_name == "mcp__echo__echo"

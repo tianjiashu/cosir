@@ -6,7 +6,7 @@
 ``type`` 字面量与 ``extra="forbid"`` 区分。
 """
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -134,7 +134,8 @@ class EnvironmentChangeArg(_Change):
     value: str = Field(description="New value.")
 
 
-ConfigurationChange = (
+# 按 ``type`` 判别：校验只报选中分支的错误（理由见 ``browser_args.actions``）。
+ConfigurationChange = Annotated[
     MCPServerChange
     | MCPServerEnabledChange
     | MCPServerDeleteChange
@@ -143,8 +144,9 @@ ConfigurationChange = (
     | DocumentChange
     | SkillImportChange
     | SkillEnabledChange
-    | EnvironmentChangeArg
-)
+    | EnvironmentChangeArg,
+    Field(discriminator="type"),
+]
 
 
 class SecretSlotArg(BaseModel):

@@ -186,9 +186,7 @@ class MCPConnectionPool:
                 raise MCPToolNotFoundError(server.name, tool_name)
             validation = validate_tool_arguments(arguments, tool.inputSchema)
             if not validation.ok and not validation.schema_invalid:
-                raise MCPToolArgumentsError(
-                    server.name, tool_name, validation.error, tool.inputSchema
-                )
+                raise MCPToolArgumentsError(validation, tool.inputSchema)
             if validation.schema_invalid:
                 log.warning(
                     "mcp_tool_schema_invalid",

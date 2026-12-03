@@ -284,29 +284,25 @@ def _validation_cases(tmp_path: pathlib.Path) -> dict[str, tuple[str, str]]:
 # in ``reason`` without pointing at a fix that cannot work. Defect type: reason attribution
 # error (the round-4 finding's regression guard).
 def test_every_validation_cause_is_attributed_in_the_reason(tmp_path: pathlib.Path) -> None:
-    expectations = {
-        "missing file": ("missing or irregular file",),
-        "directory target": ("missing or irregular file",),
-        "binary target": ("binary content",),
-        "non-UTF-8 target": ("non-UTF-8 bytes",),
-        "reserved area": ("reserved or blocked path",),
-        "hunk context mismatch": ("then submit a new Git unified diff",),
-    }
+    """目标文件本身的原因只给「换目标 / 换工具」，diff 对不上只给「重读后改 diff」：建议按原因所在给。"""
+    target_advice = "cannot be fixed by editing the diff"
+    diff_advice = "send a new diff that matches their current contents"
 
     failures = []
     for index, (name, (patch, error_needle)) in enumerate(
         _validation_cases(tmp_path).items(), start=1
     ):
         observation = _execute(tmp_path, patch, 5100 + index)
-        reason = observation.content.split("\nFix every cause listed above", 1)[-1]
         if observation.status != "error":
             failures.append(f"{name}: status={observation.status} 期望 error")
             continue
         if error_needle not in observation.content:
             failures.append(f"{name}: error 未点名原因 {error_needle!r}: {observation.content!r}")
-        for needle in expectations[name]:
-            if needle not in reason:
-                failures.append(f"{name}: reason 未按原因类别归因 {needle!r}: {reason!r}")
+        in_diff = name == "hunk context mismatch"
+        if (diff_advice in observation.content) != in_diff:
+            failures.append(f"{name}: 「改 diff」建议归属错误: {observation.content!r}")
+        if (target_advice in observation.content) == in_diff:
+            failures.append(f"{name}: 「改 diff 修不好」建议归属错误: {observation.content!r}")
 
     assert not failures, "reason 归因缺陷:\n" + "\n".join(failures)
 
@@ -321,7 +317,7 @@ def test_target_file_causes_say_the_diff_cannot_fix_them(tmp_path: pathlib.Path)
     for index, name in enumerate(("binary target", "non-UTF-8 target", "reserved area"), start=1):
         patch, _ = cases[name]
         observation = _execute(tmp_path, patch, 5200 + index)
-        reason = observation.content.split("\nFix every cause listed above", 1)[-1]
+        reason = observation.content
         if "cannot be fixed by editing the diff" not in reason:
             failures.append(f"{name}: reason 未说明「改 diff 无法修复」: {reason!r}")
         if "pick another target" not in reason:
@@ -340,10 +336,9 @@ def test_hunk_context_failure_keeps_the_diff_repair_path_open(tmp_path: pathlib.
 
     assert observation.status == "error"
     assert "no files were modified" in observation.content
-    reason = observation.content.split("\nFix every cause listed above", 1)[-1]
     assert (
-        "then submit a new Git unified diff" in reason
-    ), f"可修正的上下文不符原因被剥夺了「改 diff 重提」的修复路径: {reason!r}"
+        "send a new diff that matches their current contents" in observation.content
+    ), f"可修正的上下文不符原因被剥夺了「改 diff 重提」的修复路径: {observation.content!r}"
 
 
 # Purpose: the rejected validation path must not have written anything, for every cause

@@ -84,7 +84,7 @@ class DelegateTaskArgs(BaseModel):
         # 身份二选一：不带上下文要挑一个子 Agent；带上下文就是自己的副本，没有子 Agent 可挑。
         if (self.context == "fresh") != (self.child_agent_id is not None):
             raise ValueError(
-                "delegate_task.child_agent_id: required with context \"fresh\", null with \"fork\"."
+                'child_agent_id: required with context "fresh", null with "fork"'
             )
         if not self.agent_name or not self.agent_name.strip():
             log.warning(
@@ -94,7 +94,7 @@ class DelegateTaskArgs(BaseModel):
                     "data": {"field": "agent_name"},
                 },
             )
-            raise ValueError("delegate_task.agent_name_required: 会话标题不能为空或纯空白。")
+            raise ValueError("agent_name: must not be blank")
         if len(self.agent_name) > AGENT_NAME_MAX:
             log.warning(
                 "delegate_task_args_over_budget",
@@ -108,14 +108,14 @@ class DelegateTaskArgs(BaseModel):
                 },
             )
             raise ValueError(
-                f"delegate_task.agent_name_over_budget: 会话标题不得超过 {AGENT_NAME_MAX} 个字符。"
+                f"agent_name: at most {AGENT_NAME_MAX} characters, got {len(self.agent_name)}"
             )
         if not self.message or not self.message.strip():
             log.warning(
                 "delegate_task_args_over_budget",
                 extra={"msg": "delegate_task message 为空或纯空白", "data": {"field": "message"}},
             )
-            raise ValueError("delegate_task.message_required: 委派任务内容不能为空或纯空白。")
+            raise ValueError("message: must not be blank")
         if len(self.message) > MESSAGE_MAX:
             log.warning(
                 "delegate_task_args_over_budget",
@@ -125,6 +125,6 @@ class DelegateTaskArgs(BaseModel):
                 },
             )
             raise ValueError(
-                f"delegate_task.message_over_budget: 会话 message 不得超过 {MESSAGE_MAX} 个字符。"
+                f"message: at most {MESSAGE_MAX} characters, got {len(self.message)}"
             )
         return self

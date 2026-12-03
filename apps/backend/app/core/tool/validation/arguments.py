@@ -18,12 +18,17 @@ from app.core.tool.validation.argument_coercion import (
     coerce_tool_arguments,
 )
 
-# strict 下的类型类错误（模型把数字/布尔写成了字符串等）前缀；命中时追加可操作提示。
-_TYPE_ERROR_PREFIXES = ("int_", "float_", "bool_")
-_TYPE_HINT = (
-    " Hint: numeric and boolean parameters must be JSON numbers/booleans "
-    '(30, true), not strings ("30", "true").'
-)
+# strict 下模型把数字 / 布尔写成了字符串（无损的如 "30" 已由宽容归一还原，到这里的是 "yes" 这类）：
+# 在这一条问题后面点明该传什么；输入不是字符串时（如传了数组）不提示，免得答非所问。
+_STRING_FOR_TYPE_HINTS = {
+    "int_": " (pass a JSON number, not a string)",
+    "float_": " (pass a JSON number, not a string)",
+    "bool_": " (pass true or false, not a string)",
+}
+
+
+# pydantic 给校验器异常加的前缀（``ValueError`` / ``assert``），对模型只是噪声。
+_VALIDATOR_PREFIXES = ("Value error, ", "Assertion failed, ")
 
 
 @dataclass(frozen=True)
@@ -33,7 +38,8 @@ class ToolArgumentValidation:
     字段:
         ok: 校验是否通过。
         arguments: 校验通过后的归一化参数字典；未通过时为空字典。
-        error: 校验失败时的可读错误描述；通过时为空字符串。
+        issues: 校验失败时逐条的问题（``位置: 原因``，没有位置的只写原因）；通过时为空。只写事实，
+            不带标题与「怎么办」：面向模型的那句话由调用方（``call_arguments``）写一次。
         coercions: 本次校验**之前**发生的宽容归一事实（strict 白名单内，见
             ``argument_coercion``）；无归一时为空元组。仅供可观测落盘，不参与判定——
             归一后仍以 strict 校验结果为准。
@@ -43,9 +49,14 @@ class ToolArgumentValidation:
 
     ok: bool
     arguments: dict[str, Any] = field(default_factory=dict)
-    error: str = ""
+    issues: tuple[str, ...] = ()
     coercions: tuple[ArgumentCoercion, ...] = ()
     schema_invalid: bool = False
+
+    @property
+    def error(self) -> str:
+        """问题清单连成一行，给日志与只需一段文字的地方。"""
+        return "; ".join(self.issues)
 
 
 def validate_tool_arguments(
@@ -64,9 +75,8 @@ def validate_tool_arguments(
        校验入参；schema 自身非法也会被归一化为校验失败，不会向上抛异常。
 
     函数契约：无论参数非法还是 schema 自身非法，始终返回 ``ToolArgumentValidation``，
-    绝不抛出，便于调度层统一转为错误观察。失败时的 ``error`` 为面向模型（Agent）的
-    聚合可读描述：包含出错字段/位置与原因，便于模型一次修正多处，而非仅报告首个错误；
-    命中类型类错误时追加一句「数字/布尔须传 JSON 原生类型」的可操作提示。
+    绝不抛出，便于调度层统一转为错误观察。失败时 ``issues`` 逐条列出位置与原因：pydantic 分支一次报全，
+    便于模型一次改完；JSON Schema 分支只报第一个。把数字 / 布尔写成字符串的那条问题后面点明该传什么。
     通过时 ``coercions`` 记录本次发生过的输入适配事实，供调用方落日志。
 
     参数:
@@ -75,8 +85,7 @@ def validate_tool_arguments(
         args_model: 可选的 pydantic 模型；一旦传入即以前者为准校验并归一化入参。
 
     返回:
-        ok=True 时 ``arguments`` 为归一化后的参数字典；ok=False 时 ``error`` 为聚合后的
-        可读错误（含出错字段/位置与原因）。
+        ok=True 时 ``arguments`` 为归一化后的参数字典；ok=False 时 ``issues`` 为逐条问题。
 
     异常:
         无（schema 自身非法也归一化为 ok=False，不向外抛出）。
@@ -91,18 +100,8 @@ def validate_tool_arguments(
         try:
             model = args_model.model_validate(adapted)
         except PydanticValidationError as exc:
-            parts = []
-            type_mismatch = False
-            for err in exc.errors():
-                loc = ".".join(str(p) for p in err.get("loc", ())) or "<root>"
-                parts.append(f"{loc}: {err.get('msg', 'invalid value')}")
-                if str(err.get("type", "")).startswith(_TYPE_ERROR_PREFIXES):
-                    type_mismatch = True
-            detail = "; ".join(parts)
-            hint = _TYPE_HINT if type_mismatch else ""
             return ToolArgumentValidation(
-                ok=False,
-                error=f"Argument validation failed ({len(parts)} issue(s)): {detail}{hint}",
+                ok=False, issues=tuple(_pydantic_issue(err) for err in exc.errors())
             )
         return ToolArgumentValidation(
             ok=True,
@@ -110,25 +109,13 @@ def validate_tool_arguments(
             coercions=coercions,
         )
 
-    if not schema:
-        if isinstance(arguments, Mapping):
-            return ToolArgumentValidation(ok=True, arguments=dict(arguments))
-        return ToolArgumentValidation(
-            ok=False,
-            error=(
-                f"Arguments must be an object (key-value structure), "
-                f"but received {type(arguments).__name__}"
-            ),
-        )
-
     if not isinstance(arguments, Mapping):
         return ToolArgumentValidation(
             ok=False,
-            error=(
-                f"Arguments must be an object (key-value structure), "
-                f"but received {type(arguments).__name__}"
-            ),
+            issues=(f"arguments must be a JSON object, not {type(arguments).__name__}",),
         )
+    if not schema:
+        return ToolArgumentValidation(ok=True, arguments=dict(arguments))
 
     try:
         # 实例的 validate 不检查 schema 本身，非法 schema 会在校验中途抛出别的异常；先查 schema，
@@ -138,14 +125,33 @@ def validate_tool_arguments(
     except SchemaError as exc:
         return ToolArgumentValidation(
             ok=False,
-            error=(f"Tool argument schema definition is invalid: {exc.message}"),
+            issues=(f"the tool's own parameter schema is invalid: {exc.message}",),
             schema_invalid=True,
         )
     except JsonSchemaValidationError as exc:
-        path = getattr(exc, "json_path", "") or ""
-        where = f" (at {path})" if path else ""
+        # 位置写法与 pydantic 分支一致（``a.0.b``，顶层不标位置），模型看到的是同一种格式。
+        where = ".".join(str(part) for part in exc.absolute_path)
         return ToolArgumentValidation(
-            ok=False,
-            error=(f"Arguments do not match schema{where}: {exc.message}"),
+            ok=False, issues=(f"{where}: {exc.message}" if where else exc.message,)
         )
     return ToolArgumentValidation(ok=True, arguments=dict(arguments))
+
+
+def _pydantic_issue(err: Mapping[str, Any]) -> str:
+    """一条 pydantic 错误 → ``位置: 原因``。
+
+    校验器自己抛的 ``ValueError`` 被 pydantic 加上 ``Value error, `` 前缀，消息自带的句号又会和外层拼句的句号
+    叠成 ``..``，两者都去掉。整个模型上的规则（跨字段校验）没有位置，消息本身点名字段，不再标 ``<root>``。
+    """
+    message = str(err.get("msg", "invalid value"))
+    for prefix in _VALIDATOR_PREFIXES:
+        message = message.removeprefix(prefix)
+    message = message.rstrip(".")
+    error_type = str(err.get("type", ""))
+    if isinstance(err.get("input"), str):
+        message += next(
+            (text for prefix, text in _STRING_FOR_TYPE_HINTS.items() if error_type.startswith(prefix)),
+            "",
+        )
+    loc = ".".join(str(part) for part in err.get("loc", ()))
+    return f"{loc}: {message}" if loc else message

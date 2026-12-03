@@ -278,7 +278,7 @@ def test_validation_reports_all_issues_at_once() -> None:
     )
     assert result.ok is False
     # command 缺失 + shell 非法 + timeout 非法 = 3 个问题，必须一次性全部回报
-    assert "3 issue(s)" in result.error
+    assert len(result.issues) == 3
 
 
 # ----------------------------------------------------------------------
