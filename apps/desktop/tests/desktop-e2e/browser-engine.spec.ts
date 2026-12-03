@@ -552,18 +552,21 @@ test("drops the placement when the window's document is replaced", async () => {
     };
     const { host, window } = (globalThis as unknown as { browserHarness: Harness }).browserHarness;
     const view = host.tabs.get(tabId)!.tab.view;
-    host.place(tabId, { x: 10, y: 20, width: 300, height: 200 });
+    // 占位与视口同大：不起「面板尺寸停稳」计时（200ms），慢机上加载第二页超过它时视口会先跟上面板，断言就不再只看摘下。
+    host.place(tabId, { x: 10, y: 20, width: 1280, height: 800 });
     const placed = window.contentView.children.includes(view);
+    const placedBounds = view.getBounds();
     await window.webContents.loadURL(`${origin}/second`);
     const afterReload = window.contentView.children.includes(view);
     const viewport = view.getBounds();
     await window.webContents.loadURL("about:blank");
-    return { placed, afterReload, viewport };
+    return { placed, placedBounds, afterReload, viewport };
   }, { tabId, origin });
 
   expect(result.placed).toBe(true);
+  expect(result.placedBounds).toEqual({ x: 10, y: 20, width: 1280, height: 800 });
   expect(result.afterReload).toBe(false);
-  // 摘下即恢复原视口，后台继续按 1280×800 工作。
+  // 摘下即离开面板坐标，后台继续按 1280×800 工作。
   expect(result.viewport).toEqual({ x: 0, y: 0, width: 1280, height: 800 });
 });
 
