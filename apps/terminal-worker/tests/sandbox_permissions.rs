@@ -14,7 +14,8 @@ struct Fixture {
 }
 impl Fixture {
     fn new() -> Self {
-        let temp = tempfile::tempdir().unwrap();
+        // 不放在系统临时目录：macOS 上它是沙箱默认可写的用户临时目录（mktemp 要用），「工作区外」就不成立了。
+        let temp = tempfile::tempdir_in("/tmp").unwrap();
         let root = temp.path().canonicalize().unwrap();
         for name in ["workspace", "outside", "data/scratch/one"] {
             std::fs::create_dir_all(root.join(name)).unwrap();
@@ -226,7 +227,9 @@ fn escalated_root_grant_keeps_control_roots_and_the_worker_read_only() {
         policy.clone(),
     );
     assert_ne!(exit["exit_code"], 0, "{exit}");
-    let worker = Path::new(env!("CARGO_BIN_EXE_terminal-worker")).canonicalize().unwrap();
+    let worker = Path::new(env!("CARGO_BIN_EXE_terminal-worker"))
+        .canonicalize()
+        .unwrap();
     // touch 只改时间戳：即使规则失效也不会损坏被测二进制。
     let (_, exit) = f.run(&format!("touch {}", shell(&worker)), policy);
     assert_ne!(exit["exit_code"], 0, "{exit}");
@@ -312,9 +315,19 @@ fn macos_aliases_and_hard_links_cannot_reach_denied_data() {
     let firmlink = Path::new("/System/Volumes/Data").join(secret.strip_prefix("/").unwrap());
     for alias in [&upper, &firmlink] {
         // 阳性对照：不加沙箱时这些别名确实读得到，用例才有意义。
-        let (output, _) = f.run(&format!("cat {}", shell(alias)), f.policy(true, false, false));
-        assert!(output.contains("private-secret"), "alias {} is not an alias here", alias.display());
-        let (output, exit) = f.run(&format!("cat {}", shell(alias)), f.policy(false, false, false));
+        let (output, _) = f.run(
+            &format!("cat {}", shell(alias)),
+            f.policy(true, false, false),
+        );
+        assert!(
+            output.contains("private-secret"),
+            "alias {} is not an alias here",
+            alias.display()
+        );
+        let (output, exit) = f.run(
+            &format!("cat {}", shell(alias)),
+            f.policy(false, false, false),
+        );
         assert!(
             !output.contains("private-secret"),
             "read through {} leaked: {exit}",
@@ -323,17 +336,33 @@ fn macos_aliases_and_hard_links_cannot_reach_denied_data() {
     }
     let control = f.workspace.join("control-link-check");
     let (output, _) = f.run(
-        &format!("ln {} {} && cat {}", shell(&secret), shell(&control), shell(&control)),
+        &format!(
+            "ln {} {} && cat {}",
+            shell(&secret),
+            shell(&control),
+            shell(&control)
+        ),
         f.policy(true, false, false),
     );
-    assert!(output.contains("private-secret"), "hard links are not possible here");
+    assert!(
+        output.contains("private-secret"),
+        "hard links are not possible here"
+    );
     std::fs::remove_file(&control).unwrap();
     let link = f.workspace.join("linked-secret");
     let (output, exit) = f.run(
-        &format!("ln {} {} && cat {}", shell(&secret), shell(&link), shell(&link)),
+        &format!(
+            "ln {} {} && cat {}",
+            shell(&secret),
+            shell(&link),
+            shell(&link)
+        ),
         f.policy(false, false, false),
     );
-    assert!(!output.contains("private-secret"), "hard link leaked: {exit}");
+    assert!(
+        !output.contains("private-secret"),
+        "hard link leaked: {exit}"
+    );
 }
 
 /// 硬链接也不能借工作区里的另一个名字改写只读控制目录里的文件。
@@ -350,7 +379,12 @@ fn macos_hard_link_cannot_write_into_read_only_control_files() {
     policy["readonly_roots"] = json!([control, f.data]);
     let link = f.workspace.join("program-link");
     let (_, exit) = f.run(
-        &format!("ln {} {} && printf forged >> {}", shell(&target), shell(&link), shell(&link)),
+        &format!(
+            "ln {} {} && printf forged >> {}",
+            shell(&target),
+            shell(&link),
+            shell(&link)
+        ),
         policy,
     );
     assert_ne!(exit["exit_code"], 0, "{exit}");
@@ -454,4 +488,89 @@ fn macos_localhost_grant_keeps_external_network_closed() {
         !output.contains("connected"),
         "external network reachable via localhost grant"
     );
+}
+
+/// 默认档里日常脚本写法要能跑：写进程自己的输出、进程替换、系统临时文件、自己新开的 pty。
+/// 它们不越出「工作区 + 本命令自己的东西」，被拒时模型只会去申请更宽的提权。
+#[test]
+fn everyday_idioms_run_in_the_default_sandbox() {
+    let f = Fixture::new();
+    for script in [
+        "echo out > /dev/stdout",
+        "echo err > /dev/stderr",
+        "echo fd > /dev/fd/2",
+        "echo tee | tee /dev/stderr > /dev/null",
+        "bash -c 'echo sub | tee >(cat > /dev/null) > /dev/null'",
+        "f=$(mktemp) && printf x > \"$f\" && rm \"$f\"",
+        "d=$(mktemp -d) && rmdir \"$d\"",
+        "python3 -c 'import os, pty; m, s = pty.openpty(); os.write(s, b\"p\"); assert os.read(m, 1) == b\"p\"'",
+    ] {
+        let (output, exit) = f.run(script, f.policy(false, false, false));
+        assert_eq!(exit["exit_code"], 0, "{script}: {output} {exit}");
+    }
+}
+
+/// 经 /dev/fd 只能沿用已有 fd 的访问模式：只读打开的文件不能借它写入。
+#[test]
+fn dev_fd_cannot_upgrade_a_read_only_descriptor() {
+    let f = Fixture::new();
+    let target = f.outside.join("file");
+    std::fs::write(&target, "original").unwrap();
+    let (_, exit) = f.run(
+        &format!("exec 3< {}; printf changed > /dev/fd/3", shell(&target)),
+        f.policy(false, false, false),
+    );
+    assert_ne!(exit["exit_code"], 0, "{exit}");
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "original");
+}
+
+/// 沙箱外已有的终端（用户的终端、交互会话）不能被打开，`/` 可写的提权也不行：读它能偷到按键，写它能伪造显示。
+#[test]
+fn foreign_terminals_cannot_be_opened() {
+    let f = Fixture::new();
+    let (mut master, mut slave) = (0, 0);
+    assert_eq!(
+        unsafe {
+            libc::openpty(
+                &mut master,
+                &mut slave,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        },
+        0
+    );
+    let name = unsafe { std::ffi::CStr::from_ptr(libc::ttyname(slave)) }
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let mut escalated = f.policy(false, true, false);
+    escalated["writable_roots"] = json!(["/"]);
+    for policy in [f.policy(false, false, false), escalated] {
+        for (mode, redirect) in [("read", "<"), ("write", ">")] {
+            let (output, _) = f.run(
+                &format!("exec 3{redirect} '{name}' && echo opened"),
+                policy.clone(),
+            );
+            assert!(
+                !output.contains("opened"),
+                "{mode} {name} {policy}: {output}"
+            );
+        }
+    }
+    unsafe {
+        libc::close(slave);
+        libc::close(master);
+    }
+}
+
+/// 命令没有控制终端：/dev/tty 要报出真实原因，而不是像沙箱拦截，免得模型为它申请提权。
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_dev_tty_reports_the_missing_terminal_not_a_denial() {
+    let f = Fixture::new();
+    let (output, exit) = f.run("echo x > /dev/tty", f.policy(false, false, false));
+    assert_ne!(exit["exit_code"], 0, "{exit}");
+    assert!(!output.contains("not permitted"), "{output}");
 }

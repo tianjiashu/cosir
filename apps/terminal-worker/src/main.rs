@@ -1,15 +1,13 @@
-mod containment;
+// 发布平台只有 macOS、Linux、Windows：进程归属、沙箱与退出观察都只为这三者实现，别的平台没有可用的
+// 清理与隔离，不能悄悄编译出一个「看似能跑、实则不清理」的 worker。
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+compile_error!("terminal worker supports only macOS, Linux and Windows");
+
 mod exec;
-mod exit_watch;
-mod geometry;
-mod io;
-mod lifecycle;
+mod process;
 mod protocol;
-mod pty;
 mod sandbox;
 mod session;
-mod shell_integration;
-mod terminal_screen;
 mod worker;
 
 fn main() {

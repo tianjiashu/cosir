@@ -6,6 +6,8 @@ pub use parser::ShellParser;
 use std::path::Path;
 use tempfile::TempDir;
 
+/// 有集成脚本的 shell 种类；Python 侧 `shell_resolver.INTEGRATED_SHELLS` 同一份集合（跨语言守卫在后端测试）。
+const INTEGRATED_SHELLS: [&str; 4] = ["zsh", "bash", "powershell", "pwsh"];
 pub struct ShellLaunch {
     pub argv: Vec<String>,
     pub env: Vec<(String, String)>,
@@ -44,7 +46,7 @@ impl ShellLaunch {
         if integration == "off" {
             return Ok(launch);
         }
-        if !matches!(kind, "zsh" | "bash" | "powershell" | "pwsh") {
+        if !INTEGRATED_SHELLS.contains(&kind) {
             launch.unavailable = Some("unsupported_shell");
             return Ok(launch);
         }
@@ -62,21 +64,21 @@ impl ShellLaunch {
             let path = directory.path();
             std::fs::write(
                 path.join(".zshenv"),
-                include_str!("../../resources/shell_integration/zsh/.zshenv"),
+                include_str!("../../../resources/shell_integration/zsh/.zshenv"),
             )?;
             std::fs::write(
                 path.join(".zshrc"),
-                include_str!("../../resources/shell_integration/zsh/.zshrc"),
+                include_str!("../../../resources/shell_integration/zsh/.zshrc"),
             )?;
             std::fs::write(
                 path.join("integration.zsh"),
-                include_str!("../../resources/shell_integration/zsh/integration.zsh"),
+                include_str!("../../../resources/shell_integration/zsh/integration.zsh"),
             )?;
             // login shell 才读 .zprofile；不包 .zlogin：.zshrc 之后 ZDOTDIR 已指回用户目录，zsh 直接读
             // 用户的 .zlogin。
             std::fs::write(
                 path.join(".zprofile"),
-                include_str!("../../resources/shell_integration/zsh/.zprofile"),
+                include_str!("../../../resources/shell_integration/zsh/.zprofile"),
             )?;
             let user_dir = std::env::var("ZDOTDIR").or_else(|_| std::env::var("HOME"))?;
             launch.env.push(("COSIR_USER_ZDOTDIR".into(), user_dir));
@@ -94,11 +96,11 @@ impl ShellLaunch {
             let rcfile = path.join("bashrc");
             std::fs::write(
                 &rcfile,
-                include_str!("../../resources/shell_integration/bash/bashrc"),
+                include_str!("../../../resources/shell_integration/bash/bashrc"),
             )?;
             std::fs::write(
                 path.join("integration.bash"),
-                include_str!("../../resources/shell_integration/bash/integration.bash"),
+                include_str!("../../../resources/shell_integration/bash/integration.bash"),
             )?;
             launch.env.push((
                 "COSIR_BASH_BOOT_DIR".into(),
@@ -118,7 +120,7 @@ impl ShellLaunch {
             let script = directory.path().join("integration.ps1");
             std::fs::write(
                 &script,
-                include_str!("../../resources/shell_integration/integration.ps1"),
+                include_str!("../../../resources/shell_integration/integration.ps1"),
             )?;
             // -Command 是启动装配，不包装后续输入；不修改机器执行策略或永久 profile。
             launch.argv.extend([

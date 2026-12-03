@@ -5,9 +5,9 @@ use std::sync::{Arc, Mutex};
 
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 
-use crate::containment::Containment;
-use crate::exit_watch::ChildExit;
-use crate::geometry::Geometry;
+use crate::process::containment::Containment;
+use crate::process::exit_watch::ChildExit;
+use crate::session::geometry::Geometry;
 
 /// 写入队列容量（帧）：与后端输入队列同量级；单帧是一次输入，不超过 64 KiB（填入开启括号粘贴时
 /// 另加 12 字节包裹）。
@@ -126,7 +126,7 @@ impl PtyRuntime {
     pub fn exit_status(&self) -> anyhow::Result<Option<ChildExit>> {
         #[cfg(unix)]
         {
-            Ok(crate::exit_watch::poll_exit(self.pid)?)
+            Ok(crate::process::exit_watch::poll_exit(self.pid)?)
         }
         #[cfg(not(unix))]
         {
@@ -141,9 +141,10 @@ impl PtyRuntime {
         }
     }
 
-    /// 结束会话里的全部进程并回收 shell。会话关闭与 shell 自己退出都走这里；清理在回收之前，
-    /// 所以 POSIX 上 shell 此时至多是僵尸，`kill` 打到的仍是它自己。
-    pub fn terminate(&self) -> anyhow::Result<()> {
+    /// 结束会话里的全部进程并回收 shell，返回它的退出状态。会话关闭与 shell 自己退出都走这里；清理在回收
+    /// 之前，所以 POSIX 上 shell 此时至多是僵尸，`kill` 打到的仍是它自己。退出状态在回收前按 PID 观察
+    /// （带信号）：回收之后就拿不到了，被停下的会话靠它在 `exit` 里带上 shell 被停下时的状态。
+    pub fn terminate(&self) -> anyhow::Result<ChildExit> {
         let mut child = self
             .child
             .lock()
@@ -153,11 +154,20 @@ impl PtyRuntime {
             .lock()
             .map_err(|_| anyhow::anyhow!("containment lock poisoned"))?;
         let cleanup = containment.terminate();
-        // 归属清理通常已结束 shell；枚举不到进程的平台或作业结束失败时由这里兜底，shell 已退出时
-        // 的报错无意义，所以忽略。
+        // 观察必须在 `kill` 之前：portable_pty 的 `kill` 发 SIGHUP 后用 `try_wait` 回收，之后按 PID 只得到
+        // ECHILD。清理成功时 shell 已是僵尸，这里一定观察得到；兜底只在它还活着时用，那时清理已失败。
+        #[cfg(unix)]
+        let observed = crate::process::exit_watch::poll_exit(self.pid)?;
+        #[cfg(not(unix))]
+        let observed: Option<ChildExit> = None;
+        // 作业结束失败时由这里兜底；shell 已退出时的报错无意义，所以忽略。
         let _ = child.kill();
-        child.wait()?;
-        cleanup
+        let waited = child.wait()?;
+        let status = observed.unwrap_or(ChildExit {
+            code: Some(waited.exit_code()),
+            signal: None,
+        });
+        cleanup.map(|()| status)
     }
 }
 

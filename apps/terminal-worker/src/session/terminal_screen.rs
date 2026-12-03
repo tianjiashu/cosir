@@ -2,6 +2,7 @@
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use alacritty_terminal::event::{Event, EventListener, WindowSize};
 use alacritty_terminal::grid::Dimensions;
@@ -12,7 +13,12 @@ use alacritty_terminal::vte::ansi::Processor;
 use alacritty_terminal::Term;
 use serde::Serialize;
 
-use crate::geometry::{Geometry, MAX_ROWS};
+use crate::session::geometry::{Geometry, MAX_ROWS};
+
+/// 每格最多投影几个组合符号（变音、声调等零宽字符）。真实文字每格一般不超过 2–3 个；不设上限时，一格可以
+/// 被灌进上百万个（zalgo 文本），每次投影都要整格拼一遍、帧也随之无限变大。只影响观察到的文本，用户看到的
+/// 终端画面由前端按原始输出渲染。屏幕帧的大小上界由它与最大尺寸推出（见 `protocol::MAX_FRAME_BYTES`）。
+pub const MAX_MARKS_PER_CELL: usize = 4;
 
 struct Size(Geometry);
 impl Dimensions for Size {
@@ -74,9 +80,12 @@ pub struct ScreenSnapshot {
     pub lines: Vec<ScreenRow>,
     pub cursor: ScreenCursor,
     pub alternate: bool,
+    /// 粘贴模式（DECSET 2004）：行编辑器在读一行输入时开、收下这一行时关。Python 据此判定此刻能否填入。
+    pub bracketed_paste: bool,
 }
 
-/// 屏幕只有一份；滚出可见区的行立即移交后端有界历史，不做文本去重。
+/// 屏幕只有一份；滚出可见区的行先攒在 `history`，随下一次画面发布（`take_update`）按序交给后端有界
+/// 历史，不做文本去重。
 ///
 /// 读线程推进输出、控制线程执行 resize，二者经 worker 持有的同一把锁串行，
 /// 保证 resize 产生的历史与新尺寸画面不会插进同一输出块的中间。
@@ -88,6 +97,9 @@ pub struct TerminalScreen {
     previous: Option<ScreenSnapshot>,
     geometry: Arc<AtomicU32>,
     bracketed_paste: Arc<AtomicBool>,
+    /// 上次取走变化之后是否又有输出或 resize：没有就不必重建快照（重建要投影整屏）。
+    dirty: bool,
+    published_at: Instant,
 }
 impl TerminalScreen {
     pub fn new(geometry: Geometry) -> Self {
@@ -111,20 +123,23 @@ impl TerminalScreen {
             previous: None,
             geometry: shared_geometry,
             bracketed_paste: Arc::new(AtomicBool::new(false)),
+            dirty: false,
+            published_at: Instant::now(),
         }
     }
 
     /// bracketed paste 模式（DECSET 2004）的只读视图：控制线程编码填入时无锁读取，
     /// 不必为一次输入等待读线程处理完整个输出块。
     ///
-    /// 模式位反映的是读线程**已解析**到的输出，有固有延迟；即使读到旧值，也只影响包不包裹，
-    /// 不影响「不执行」。
+    /// 模式位反映的是读线程**已解析**到的输出：读到旧的「开」只发生在 shell 刚收下一行、还没解析到
+    /// 关闭序列的瞬间；读到旧的「关」时填入被拒，不会以按键送达（见 `encode_input`）。
     pub fn bracketed_paste_flag(&self) -> Arc<AtomicBool> {
         self.bracketed_paste.clone()
     }
 
     /// 逐字节推进后导出历史，避免同一块内的清屏/切换屏幕抹去尚未移交的行。
     pub fn advance(&mut self, byte: u8) {
+        self.dirty = true;
         self.parser.advance(&mut self.terminal, &[byte]);
         // 无界面观察不延迟同步更新；逐字节导出确保批次内的历史也不被库容量淘汰。
         if self.parser.sync_timeout().sync_timeout().is_some() {
@@ -139,6 +154,7 @@ impl TerminalScreen {
 
     /// 只调整屏幕内核；缩行推出的行留在库历史里，由随后的 `drain_history` 移交。
     pub fn resize(&mut self, geometry: Geometry) {
+        self.dirty = true;
         self.terminal.resize(Size(geometry));
         self.geometry.store(pack(geometry), Ordering::Relaxed);
     }
@@ -172,7 +188,7 @@ impl TerminalScreen {
             }
             text.push(cell.c);
             if let Some(marks) = cell.zerowidth() {
-                text.extend(marks);
+                text.extend(marks.iter().take(MAX_MARKS_PER_CELL));
             }
         }
         let wrapped = row[Column(columns - 1)].flags.contains(Flags::WRAPLINE);
@@ -186,8 +202,15 @@ impl TerminalScreen {
         self.replies.try_iter().collect()
     }
 
+    /// 自上次取走以来有变化，且距上次取走已满 `interval`（`interval` 为零即只看有没有变化）。
+    pub fn due(&self, interval: Duration) -> bool {
+        self.dirty && self.published_at.elapsed() >= interval
+    }
+
     /// 观察边界发布完整替换快照；只在投影变化或有新历史时发布，历史另行追加。
     pub fn take_update(&mut self) -> Option<(ScreenSnapshot, Vec<String>)> {
+        self.dirty = false;
+        self.published_at = Instant::now();
         let point = self.terminal.grid().cursor.point;
         let screen = ScreenSnapshot {
             rows: self.terminal.screen_lines() as u16,
@@ -200,6 +223,7 @@ impl TerminalScreen {
                 column: point.column.0,
             },
             alternate: self.terminal.mode().contains(TermMode::ALT_SCREEN),
+            bracketed_paste: self.terminal.mode().contains(TermMode::BRACKETED_PASTE),
         };
         let changed = self.previous.as_ref() != Some(&screen);
         if changed {
@@ -344,5 +368,42 @@ mod tests {
         assert!(flag.load(Ordering::Relaxed));
         feed(&mut s, b"\x1b[?2004l");
         assert!(!flag.load(Ordering::Relaxed));
+    }
+
+    /// 只变粘贴模式、画面不变也要发一帧：shell 开启粘贴模式时往往不再输出别的，Python 靠这一帧知道能填了。
+    #[test]
+    fn a_paste_mode_change_alone_publishes_a_screen() {
+        let mut s = TerminalScreen::new(Geometry::DEFAULT);
+        feed(&mut s, b"$ ");
+        assert!(!s.take_update().unwrap().0.bracketed_paste);
+        assert!(s.take_update().is_none());
+        feed(&mut s, b"\x1b[?2004h");
+        assert!(s.take_update().unwrap().0.bracketed_paste);
+    }
+
+    /// 一格被灌进成百上千个组合符号（zalgo 文本）时只投影前几个：修复前 220 万个组合符号让每帧 4 MB、
+    /// 会话卡 211 秒后被当成后端断开结束。
+    #[test]
+    fn a_cell_projects_at_most_a_few_combining_marks() {
+        let mut s = TerminalScreen::new(Geometry::DEFAULT);
+        let mut input = String::from("e");
+        input.extend(std::iter::repeat_n('\u{301}', 100));
+        feed(&mut s, input.as_bytes());
+        let text = s.take_update().unwrap().0.lines[0].text.clone();
+        assert_eq!(text.chars().count(), 1 + MAX_MARKS_PER_CELL);
+    }
+
+    /// 发布节奏的依据：有变化且到时间才发；取走变化后归零，没有新输出就一直不必重建快照。
+    #[test]
+    fn changes_are_due_only_after_the_interval() {
+        let mut s = TerminalScreen::new(Geometry::DEFAULT);
+        assert!(!s.due(Duration::ZERO));
+        feed(&mut s, b"x");
+        assert!(s.due(Duration::ZERO));
+        s.take_update();
+        assert!(!s.due(Duration::ZERO));
+        feed(&mut s, b"y");
+        assert!(!s.due(Duration::from_secs(60)));
+        assert!(s.due(Duration::ZERO));
     }
 }

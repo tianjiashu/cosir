@@ -3,6 +3,7 @@
 //! 尺寸随人的面板变化（`resize` 帧），因此不再是编译期常量；取值范围在此一处校验，
 //! PTY 与屏幕内核只接收已校验的 `Geometry`。
 
+/// 四项与 Python 侧 `Constant.Terminal` 的同名常量同值（前端 resize 先在后端夹到这个范围），跨语言守卫在后端测试。
 pub const MIN_ROWS: u16 = 2;
 pub const MAX_ROWS: u16 = 500;
 pub const MIN_COLS: u16 = 10;

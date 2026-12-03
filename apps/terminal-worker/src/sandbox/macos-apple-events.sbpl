@@ -1,0 +1,8 @@
+; 用户放行 Apple Events 时追加：被驱动或被打开的 App 不在沙箱里，等于交出代码执行隔离。
+; 驱动已在运行的 App 另受 macOS 自动化授权（TCC）约束，授权算在 Cosir 头上。
+(allow appleevent-send)
+(allow lsopen)
+(allow mach-lookup
+  (global-name "com.apple.coreservices.appleevents")
+  (global-name "com.apple.CoreServices.coreservicesd")
+  (global-name "com.apple.coreservices.quarantine-resolver"))

@@ -2,94 +2,15 @@
 
 #![cfg(unix)]
 
-use std::io::{Read, Write};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+mod support;
+
 use std::time::{Duration, Instant};
 
-use base64::engine::general_purpose::STANDARD as BASE64;
-use base64::Engine;
 use serde_json::{json, Value};
-
-struct Worker {
-    child: Child,
-    stdin: Option<ChildStdin>,
-    stdout: ChildStdout,
-}
-
-impl Worker {
-    fn start(frame: Value) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_terminal-worker"))
-            .args(["--stdio", "--instance-id", "exec-test"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("spawn worker");
-        let stdin = child.stdin.take();
-        let stdout = child.stdout.take().expect("stdout");
-        let mut worker = Self {
-            child,
-            stdin,
-            stdout,
-        };
-        worker.send(frame);
-        worker
-    }
-
-    fn send(&mut self, frame: Value) {
-        let payload = serde_json::to_vec(&frame).unwrap();
-        let stdin = self.stdin.as_mut().expect("stdin open");
-        stdin
-            .write_all(&(payload.len() as u32).to_be_bytes())
-            .unwrap();
-        stdin.write_all(&payload).unwrap();
-        stdin.flush().unwrap();
-    }
-
-    /// 读到 worker 关闭 stdout 为止。
-    fn events(&mut self) -> Vec<Value> {
-        let mut events = Vec::new();
-        let mut header = [0_u8; 4];
-        while self.stdout.read_exact(&mut header).is_ok() {
-            let mut payload = vec![0_u8; u32::from_be_bytes(header) as usize];
-            self.stdout.read_exact(&mut payload).unwrap();
-            events.push(serde_json::from_slice(&payload).unwrap());
-        }
-        events
-    }
-
-    fn next_event(&mut self) -> Value {
-        let mut header = [0_u8; 4];
-        self.stdout.read_exact(&mut header).unwrap();
-        let mut payload = vec![0_u8; u32::from_be_bytes(header) as usize];
-        self.stdout.read_exact(&mut payload).unwrap();
-        serde_json::from_slice(&payload).unwrap()
-    }
-}
-
-impl Drop for Worker {
-    fn drop(&mut self) {
-        drop(self.stdin.take());
-        let _ = self.child.wait();
-    }
-}
+use support::{output, Worker};
 
 fn exec(script: &str) -> Value {
     json!({"type": "start_exec", "policy": {"full_access":true,"network":true,"writable_roots":[],"writable_exceptions":[],"denied_read":[],"readable_exceptions":[],"readonly_roots":[]}, "program": "/bin/sh", "args": ["-c", script], "raw_args": false, "cwd": "/"})
-}
-
-fn output(events: &[Value]) -> String {
-    events
-        .iter()
-        .filter(|event| event["type"] == "output")
-        .map(|event| {
-            String::from_utf8(
-                BASE64
-                    .decode(event["data_base64"].as_str().unwrap())
-                    .unwrap(),
-            )
-            .unwrap()
-        })
-        .collect()
 }
 
 #[test]
@@ -176,4 +97,21 @@ fn a_command_that_cannot_start_is_reported_after_the_handshake() {
     assert_eq!(events[1]["reason"], "start_failed");
     assert!(events[1]["message"].as_str().is_some_and(|m| !m.is_empty()));
     assert_eq!(events.len(), 2);
+}
+
+/// 结构不合法的控制帧终止命令，exit 的 message 带上 serde 指出的原因（Python 侧协议缺陷的唯一线索）。
+#[test]
+fn a_malformed_control_frame_names_the_bad_field() {
+    let mut worker = Worker::start(exec("echo ready; exec sleep 30"));
+    assert_eq!(worker.next_event()["type"], "handshake");
+    assert_eq!(output(&[worker.next_event()]), "ready\n");
+    worker.send(json!({"type": "resize", "rows": "tall", "cols": 80}));
+    let events = worker.events();
+    let exit = events.last().unwrap();
+    assert_eq!(exit["reason"], "failed");
+    let message = exit["message"].as_str().unwrap();
+    assert!(
+        message.contains("invalid control frame payload") && message.contains("invalid type"),
+        "{message}"
+    );
 }

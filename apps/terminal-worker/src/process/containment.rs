@@ -27,9 +27,18 @@ use std::io;
 #[cfg(unix)]
 use std::time::{Duration, Instant};
 
-/// 宽限期：HUP 之后反复发 TERM，到点仍在的发 KILL；全部退出即提前结束，不白等。
+/// 宽限期分两段，每种信号只发一次：HUP 后等 `TERM_AFTER`，仍在的发 TERM，到 `GRACE` 仍在的强杀；
+/// 全部退出即提前结束，不白等。不能在宽限期里反复发 TERM：收尾本身（trap 里跑的命令）也是组员，
+/// 会被下一轮打断，宽限就名存实亡。
 #[cfg(unix)]
 const GRACE: Duration = Duration::from_secs(1);
+#[cfg(unix)]
+const TERM_AFTER: Duration = Duration::from_millis(500);
+/// 强杀（KILL + 复查）最多花的时间；到点仍有成员即如实报告清理失败。机器忙时复查要多跑几轮，不能太紧；
+/// 但 `GRACE + KILL_WITHIN` 必须小于后端关闭 worker 前等它自行退出的 3 秒（`worker_client.py`），否则清理
+/// 做到一半 worker 就被杀，残留成了孤儿。
+#[cfg(unix)]
+const KILL_WITHIN: Duration = Duration::from_secs(1);
 #[cfg(unix)]
 const POLL: Duration = Duration::from_millis(20);
 
@@ -52,9 +61,6 @@ pub struct Containment {
     job: Option<WindowsJob>,
 }
 
-#[cfg(not(any(unix, windows)))]
-pub struct Containment;
-
 impl Containment {
     /// 会话模式：以刚启动的 shell 为会话首进程（portable-pty 在启动前 `setsid`）。
     pub fn for_session(child: &dyn portable_pty::Child) -> anyhow::Result<Self> {
@@ -75,12 +81,6 @@ impl Containment {
                 job: Some(WindowsJob::assign(handle)?),
             })
         }
-
-        #[cfg(not(any(unix, windows)))]
-        {
-            let _ = child;
-            Ok(Self)
-        }
     }
 
     /// 执行模式：以刚启动的命令为进程组组长（启动时 `process_group(0)`）。
@@ -97,12 +97,6 @@ impl Containment {
                 job: Some(WindowsJob::assign(child.as_raw_handle())?),
             })
         }
-
-        #[cfg(not(any(unix, windows)))]
-        {
-            let _ = child;
-            Ok(Self)
-        }
     }
 
     #[cfg(unix)]
@@ -113,33 +107,32 @@ impl Containment {
         Ok(Self { leader, membership })
     }
 
-    /// 结束全部成员（首进程还活着时也包括它），不回收首进程。命令或会话的每条结束路径都走这里：
-    /// 正常结束时清理它留下的进程，取消、超时与关闭时连首进程一起结束。
+    /// 结束全部成员（首进程还活着时也包括它），不回收首进程；返回时成员已全部结束，做不到（强杀后仍有
+    /// 残留、或枚举不了进程而无从确认）就报错。命令或会话的每条结束路径都走这里：正常结束时清理它留下的进程，取消、超时与关闭时连首进程
+    /// 一起结束。
     pub fn terminate(&mut self) -> anyhow::Result<()> {
         #[cfg(unix)]
         {
-            let mut failures = 0;
-            let deadline = Instant::now() + GRACE;
+            let started = Instant::now();
             // 交互 shell 忽略 SIGTERM、只认 SIGHUP（终端挂断，shell 会转发给作业）：先发 HUP 才能让
-            // shell 立即退出。
-            let mut signal = libc::SIGHUP;
+            // shell 立即退出；TERM 留给忽略 HUP 的进程（nohup 起的）。同时发会让只处理 HUP 的
+            // shell 被 TERM 的默认动作直接结束、来不及收尾。
+            let stages = [(Duration::ZERO, libc::SIGHUP), (TERM_AFTER, libc::SIGTERM)];
+            let mut next = 0;
             loop {
-                let members = self.live_members();
+                let members = self.live_members()?;
                 if members.is_empty() {
-                    break;
+                    return Ok(());
                 }
-                let last_round = Instant::now() >= deadline;
-                failures += signal_all(&members, if last_round { libc::SIGKILL } else { signal });
-                if last_round {
-                    break;
+                if started.elapsed() >= GRACE {
+                    return self.kill_all();
                 }
-                signal = libc::SIGTERM;
+                if next < stages.len() && started.elapsed() >= stages[next].0 {
+                    signal_each(&members, stages[next].1);
+                    next += 1;
+                }
                 std::thread::sleep(POLL);
             }
-            if failures > 0 {
-                anyhow::bail!("failed to signal {failures} contained processes")
-            }
-            Ok(())
         }
 
         #[cfg(windows)]
@@ -149,21 +142,49 @@ impl Containment {
                 None => Ok(()),
             }
         }
+    }
 
-        #[cfg(not(any(unix, windows)))]
-        {
-            Ok(())
+    /// 宽限到点仍在的成员：KILL 并复查到空。
+    ///
+    /// 枚举与发信号之间新 fork 的进程会漏网，所以不能「枚举一遍、KILL 一遍」就算完，要复查到一个不剩。
+    /// 按进程组发：一次覆盖组里此刻的全部进程，包括刚 fork 出来、还没被枚举到的；进程组不跨会话，不会
+    /// 波及会话外的进程。macOS 的 killpg 不是原子的（组员正在退出时还会报 EPERM），所以不看它的返回值，
+    /// 成败只看复查。
+    #[cfg(unix)]
+    fn kill_all(&self) -> anyhow::Result<()> {
+        let deadline = Instant::now() + KILL_WITHIN;
+        loop {
+            let members = self.live_members()?;
+            if members.is_empty() {
+                return Ok(());
+            }
+            if Instant::now() >= deadline {
+                anyhow::bail!("{} contained processes survived SIGKILL", members.len());
+            }
+            signal_groups(&members, libc::SIGKILL);
+            std::thread::sleep(POLL);
         }
     }
 
     /// 仍活着的成员（不含僵尸）。首进程未回收，号码不会被复用（见模块说明）。
     #[cfg(unix)]
-    fn live_members(&self) -> Vec<ProcessIdentity> {
-        all_pids()
+    fn live_members(&self) -> anyhow::Result<Vec<ProcessIdentity>> {
+        self.members_of(all_pids())
+    }
+
+    /// 枚举失败如实报错：当成「没有成员」会让清理当场报成功，残留的进程就成了没人知道的孤儿。
+    /// 单个进程读不到身份（枚举之后刚退出）不算失败，跳过即可。
+    #[cfg(unix)]
+    fn members_of(
+        &self,
+        pids: io::Result<Vec<libc::pid_t>>,
+    ) -> anyhow::Result<Vec<ProcessIdentity>> {
+        let pids = pids.map_err(|error| anyhow::anyhow!("cannot enumerate processes: {error}"))?;
+        Ok(pids
             .into_iter()
             .filter_map(|pid| read_process_identity(pid).ok().flatten())
             .filter(|identity| !identity.zombie && self.contains(identity))
-            .collect()
+            .collect())
     }
 
     #[cfg(unix)]
@@ -184,19 +205,27 @@ struct ProcessIdentity {
     zombie: bool,
 }
 
+/// 宽限期的信号逐个发：此时只是请它们自己收尾，不必追新 fork 的进程（到点由 `kill_all` 兜住）。
+/// 发送失败（进程刚退出、无权限）不计：成败只看最后复查。
 #[cfg(unix)]
-fn signal_all(members: &[ProcessIdentity], signal: libc::c_int) -> usize {
-    members
-        .iter()
-        .filter(|identity| {
-            let sent = unsafe { libc::kill(identity.pid, signal) } == 0;
-            !sent && io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
-        })
-        .count()
+fn signal_each(members: &[ProcessIdentity], signal: libc::c_int) {
+    for member in members {
+        unsafe { libc::kill(member.pid, signal) };
+    }
+}
+
+#[cfg(unix)]
+fn signal_groups(members: &[ProcessIdentity], signal: libc::c_int) {
+    let mut groups: Vec<libc::pid_t> = members.iter().map(|member| member.group).collect();
+    groups.sort_unstable();
+    groups.dedup();
+    for group in groups {
+        unsafe { libc::killpg(group, signal) };
+    }
 }
 
 #[cfg(target_os = "macos")]
-fn all_pids() -> Vec<libc::pid_t> {
+fn all_pids() -> io::Result<Vec<libc::pid_t>> {
     // 两次调用之间可能新增进程：按返回的个数留足余量，装满了就加倍重取。
     let mut capacity = 1024;
     loop {
@@ -208,12 +237,12 @@ fn all_pids() -> Vec<libc::pid_t> {
             )
         };
         if count <= 0 {
-            return Vec::new();
+            return Err(io::Error::last_os_error());
         }
         let count = count as usize;
         if count < pids.len() {
             pids.truncate(count);
-            return pids.into_iter().filter(|pid| *pid > 0).collect();
+            return Ok(pids.into_iter().filter(|pid| *pid > 0).collect());
         }
         capacity *= 2;
     }
@@ -247,14 +276,10 @@ fn read_process_identity(pid: libc::pid_t) -> io::Result<Option<ProcessIdentity>
 }
 
 #[cfg(target_os = "linux")]
-fn all_pids() -> Vec<libc::pid_t> {
-    std::fs::read_dir("/proc")
-        .map(|entries| {
-            entries
-                .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok())
-                .collect()
-        })
-        .unwrap_or_default()
+fn all_pids() -> io::Result<Vec<libc::pid_t>> {
+    Ok(std::fs::read_dir("/proc")?
+        .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok())
+        .collect())
 }
 
 #[cfg(target_os = "linux")]
@@ -276,27 +301,6 @@ fn read_process_identity(pid: libc::pid_t) -> io::Result<Option<ProcessIdentity>
         group: fields[2].parse().map_err(|_| invalid())?,
         session: fields[3].parse().map_err(|_| invalid())?,
         zombie: fields[0] == "Z",
-    }))
-}
-
-// 其他 Unix 没有枚举进程的接口：清理不到成员，首进程由各运行时回收前的 `kill` 结束。
-#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
-fn all_pids() -> Vec<libc::pid_t> {
-    Vec::new()
-}
-
-#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
-fn read_process_identity(pid: libc::pid_t) -> io::Result<Option<ProcessIdentity>> {
-    let group = unsafe { libc::getpgid(pid) };
-    let session = unsafe { libc::getsid(pid) };
-    if group <= 0 || session <= 0 {
-        return Ok(None);
-    }
-    Ok(Some(ProcessIdentity {
-        pid,
-        group,
-        session,
-        zombie: false,
     }))
 }
 
@@ -366,7 +370,7 @@ impl Drop for WindowsJob {
 
 #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
 mod tests {
-    use super::Containment;
+    use super::{Containment, GRACE, POLL};
     use portable_pty::{native_pty_system, CommandBuilder, PtySize};
     use std::io::Read;
     use std::process::Command;
@@ -427,7 +431,7 @@ mod tests {
             .collect();
         // 只观察不回收：清理期间 shell 以僵尸身份占着会话号，回收在清理之后。
         let pid = child.process_id().expect("shell pid");
-        crate::exit_watch::wait_exit(pid).expect("shell exits by itself");
+        crate::process::exit_watch::wait_exit(pid).expect("shell exits by itself");
         std::thread::sleep(Duration::from_millis(200));
         assert!(
             pids.iter().all(|pid| alive(*pid)),
@@ -443,5 +447,112 @@ mod tests {
         assert!(alive(outsider.id() as libc::pid_t), "outsider must survive");
         let _ = outsider.kill();
         let _ = outsider.wait();
+    }
+
+    /// 在新进程组里跑一段 sh，等它装好 trap（打印 ready）再交给归属清理。
+    fn spawn_group(script: &str) -> (std::process::Child, Containment) {
+        use std::os::unix::process::CommandExt;
+        let mut child = Command::new("/bin/sh")
+            .args(["-c", script])
+            .stdout(std::process::Stdio::piped())
+            .process_group(0)
+            .spawn()
+            .expect("spawn");
+        let mut ready = [0u8; 6];
+        child
+            .stdout
+            .as_mut()
+            .unwrap()
+            .read_exact(&mut ready)
+            .expect("ready");
+        let containment = Containment::for_process_group(&child).expect("containment");
+        (child, containment)
+    }
+
+    fn marker(name: &str) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!("cosir-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        path
+    }
+
+    /// 宽限期里收尾要跑子进程（这里是 sleep 0.2）：只发一次的信号不会把收尾本身打断。
+    /// 只处理 HUP 的命令在 HUP 段收尾，忽略 HUP、处理 TERM 的命令在 TERM 段收尾。
+    #[test]
+    fn each_stage_leaves_room_for_cleanup() {
+        for (name, traps) in [
+            ("hup", "trap 'sleep 0.2; echo done > {m}; exit 0' HUP"),
+            (
+                "term",
+                "trap '' HUP; trap 'sleep 0.2; echo done > {m}; exit 0' TERM",
+            ),
+        ] {
+            let path = marker(name);
+            let traps = traps.replace("{m}", &path.display().to_string());
+            let (mut child, mut containment) = spawn_group(&format!(
+                "{traps}; echo ready; while :; do sleep 0.05; done"
+            ));
+            containment.terminate().expect("terminate");
+            child.wait().expect("reap");
+            assert_eq!(
+                std::fs::read_to_string(&path).ok().as_deref(),
+                Some("done\n"),
+                "{name} cleanup was cut short"
+            );
+            let _ = std::fs::remove_file(path);
+        }
+    }
+
+    /// 枚举不了进程时清理报错，不能当成「没有成员」报成功。
+    #[test]
+    fn enumeration_failure_is_not_success() {
+        let (mut child, containment) = spawn_group("echo ready; exit 0");
+        child.wait().expect("reap");
+        let error = containment
+            .members_of(Err(std::io::Error::from_raw_os_error(libc::EPERM)))
+            .expect_err("enumeration failure must surface");
+        assert!(
+            error.to_string().contains("cannot enumerate processes"),
+            "{error}"
+        );
+    }
+
+    /// 两种信号都忽略的进程在宽限期满时被 KILL；没有存活成员时立即返回。
+    #[test]
+    fn stubborn_members_are_killed_when_the_grace_runs_out() {
+        let (mut child, mut containment) =
+            spawn_group("trap '' HUP TERM; echo ready; while :; do sleep 0.05; done");
+        let started = Instant::now();
+        containment.terminate().expect("terminate");
+        let elapsed = started.elapsed();
+        child.wait().expect("reap");
+        assert!(
+            elapsed >= GRACE && elapsed < GRACE + Duration::from_millis(500),
+            "{elapsed:?}"
+        );
+
+        let started = Instant::now();
+        containment.terminate().expect("terminate again");
+        assert!(started.elapsed() < POLL * 5, "an empty group must not wait");
+    }
+
+    /// 忽略信号、不停 fork 的命令：枚举与发 KILL 之间新生的进程不能漏网，返回成功时组里一个都不剩。
+    /// 另有一只「跳号」进程（fork 后父进程立刻退出，PID 一直在变）。
+    /// 竞争是概率性的，跑几轮。每个进程都有寿命上限：清理失败时漏网的进程几秒后自己退出，不留在机器上。
+    #[test]
+    fn forking_members_cannot_outrun_the_kill() {
+        let hopper = "python3 -c 'import os, time\nend = time.time() + 5\nwhile time.time() < end:\n    if os.fork(): os._exit(0)' &";
+        for round in 0..5 {
+            let (mut child, mut containment) = spawn_group(&format!(
+                "trap '' HUP TERM; {hopper} echo ready; i=0; while [ $i -lt 3000 ]; do sleep 3 & i=$((i+1)); done"
+            ));
+            containment.terminate().expect("terminate");
+            child.wait().expect("reap");
+            let survivors = containment.live_members().expect("enumerate");
+            assert!(
+                survivors.is_empty(),
+                "round {round}: {} survived",
+                survivors.len()
+            );
+        }
     }
 }

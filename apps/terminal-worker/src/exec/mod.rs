@@ -1,47 +1,24 @@
 //! 执行模式：跑一条一次性命令。管道、无 stdin、无 PTY；命令结束时清理它留下的进程，读完输出、
 //! 上报 `exit` 后 worker 退出。
 //!
-//! 结束顺序：命令退出（只观察、不回收，见 `exit_watch`）→ 按进程组清理残留（`containment`）→
-//! 回收命令 → 输出管道读到 EOF（残留被结束后 EOF 立即到来；有进程脱离进程组还握着管道时，等到
-//! 排空时限为止）→ 上报 `exit` → 退出。后端要求停止（取消、超时，或后端已不在）时先清理整组、连
-//! 命令本身一起结束，再走同一个顺序。停止请求与命令退出谁先到由 `LifecycleArbiter` 裁决，写进
-//! `exit.reason`。
+//! 结束顺序由共用主循环（`worker::drive`）决定，本模式只提供：命令退出只观察、不回收（`exit_watch`），
+//! 清理按进程组（`containment`），清理之后才回收（POSIX 上回收之后 PID 可能被复用，清理就会认错进程）。
+//! 有进程脱离进程组还握着管道时，输出等到排空时限为止。
 
 use std::io::{self, Read};
 use std::process::{Child, Stdio};
-use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Sender};
 use std::thread;
-use std::time::{Duration, Instant};
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 
-use crate::containment::Containment;
-use crate::exit_watch::ChildExit;
-use crate::io::SharedFrameWriter;
-use crate::lifecycle::LifecycleArbiter;
+use crate::process::containment::Containment;
+use crate::process::exit_watch::ChildExit;
+use crate::protocol::frame_writer::SharedFrameWriter;
 use crate::protocol::{ControlFrame, ExitReason, WorkerEvent, MAX_OUTPUT_CHUNK_BYTES};
-use crate::worker::{spawn_control_reader, ControlEvent, HEARTBEAT_TIMEOUT};
-
-enum InternalEvent {
-    Control(ControlFrame),
-    BackendEof,
-    ControlFailed,
-    OutputEof,
-    BackendOutputFailed,
-    ChildExited(ChildExit),
-    ChildWaitFailed,
-}
-
-impl From<ControlEvent> for InternalEvent {
-    fn from(event: ControlEvent) -> Self {
-        match event {
-            ControlEvent::Frame(frame) => Self::Control(frame),
-            ControlEvent::BackendEof => Self::BackendEof,
-            ControlEvent::Failed => Self::ControlFailed,
-        }
-    }
-}
+use crate::worker::drive::{drive, DriveEvent, FrameOutcome, Mode};
+use crate::worker::spawn_control_reader;
 
 pub fn run(
     instance_id: String,
@@ -77,7 +54,14 @@ pub fn run(
     spawn_control_reader(events_tx.clone());
     spawn_output_reader(reader, output.clone(), events_tx.clone());
     let reaper = spawn_child_watcher(child, events_tx);
-    drive(containment, reaper, &output, &events_rx);
+    drive(
+        ExecMode {
+            containment,
+            reaper,
+        },
+        &output,
+        &events_rx,
+    );
     Ok(())
 }
 
@@ -138,157 +122,58 @@ fn spawn(
     }
 }
 
-/// 命令一侧的收尾。清理整组只做一次（命令退出与停止请求都会触发）；POSIX 上命令只被观察、没被
-/// 回收，回收（`reap`）必须同时满足「已清理」与「已观察到退出」（见 `containment` 模块说明）。
-/// 停止请求只清理不回收：观察线程正阻塞在 `waitid` 上，抢先回收会让它拿不到退出状态。
-struct Teardown {
+/// 执行模式在主循环里的钩子。停止请求只清理不回收：观察线程正阻塞在 `waitid` 上，抢先回收会让它
+/// 拿不到退出状态；回收等主循环观察到退出、清理之后（`reap`）。
+struct ExecMode {
     containment: Containment,
+    /// POSIX 上由这里回收；Windows 由观察线程按句柄等待并回收（`None`）。
     reaper: Option<Child>,
-    done: bool,
 }
 
-impl Teardown {
-    fn run(&mut self, output: &SharedFrameWriter) {
-        if std::mem::replace(&mut self.done, true) {
-            return;
-        }
-        if self.containment.terminate().is_err() {
-            let _ = output.send(&WorkerEvent::Error {
-                code: "cleanup_failed",
-                message: None,
-            });
-        }
+impl Mode for ExecMode {
+    const CHILD: &'static str = "command";
+
+    fn on_frame(&mut self, frame: ControlFrame, output: &SharedFrameWriter) -> FrameOutcome {
+        let (code, message) = match frame {
+            ControlFrame::Write { .. } => ("input_rejected", "exec mode has no stdin"),
+            // 主循环只把写入与调整尺寸交给模式。
+            _ => ("resize_rejected", "exec mode has no terminal"),
+        };
+        let _ = output.send(&WorkerEvent::Error {
+            code,
+            message: Some(message.into()),
+        });
+        FrameOutcome::Handled
     }
 
-    /// 已观察到命令退出时调用：先清理（若还没清理），再回收。
-    fn reap(&mut self, output: &SharedFrameWriter) {
-        self.run(output);
+    fn terminate(&mut self) -> anyhow::Result<Option<ChildExit>> {
+        self.containment.terminate().map(|()| None)
+    }
+
+    fn reap(&mut self) {
         if let Some(mut child) = self.reaper.take() {
             let _ = child.wait();
         }
-    }
-
-    /// 停止请求：结局由仲裁器记下（命令已先退出时不改写），随后清理。
-    fn stop(
-        &mut self,
-        lifecycle: &mut LifecycleArbiter,
-        output: &SharedFrameWriter,
-        reason: ExitReason,
-        message: Option<&str>,
-    ) {
-        lifecycle.request_stop(reason, message.map(str::to_owned));
-        self.run(output);
-    }
-}
-
-fn drive(
-    containment: Containment,
-    reaper: Option<Child>,
-    output: &SharedFrameWriter,
-    events: &mpsc::Receiver<InternalEvent>,
-) {
-    let mut lifecycle = LifecycleArbiter::running();
-    let mut teardown = Teardown {
-        containment,
-        reaper,
-        done: false,
-    };
-    let mut last_heartbeat = Instant::now();
-    loop {
-        if last_heartbeat.elapsed() >= HEARTBEAT_TIMEOUT {
-            teardown.stop(&mut lifecycle, output, ExitReason::HeartbeatTimeout, None);
-            last_heartbeat = Instant::now();
-        }
-        match events.recv_timeout(Duration::from_millis(100)) {
-            Ok(InternalEvent::Control(frame)) => match frame {
-                ControlFrame::Heartbeat => last_heartbeat = Instant::now(),
-                ControlFrame::Shutdown => {
-                    teardown.stop(&mut lifecycle, output, ExitReason::Stopped, None)
-                }
-                ControlFrame::Write { .. } => {
-                    let _ = output.send(&WorkerEvent::Error {
-                        code: "input_rejected",
-                        message: Some("exec mode has no stdin".into()),
-                    });
-                }
-                ControlFrame::Resize { .. } => {
-                    let _ = output.send(&WorkerEvent::Error {
-                        code: "resize_rejected",
-                        message: Some("exec mode has no terminal".into()),
-                    });
-                }
-                ControlFrame::StartSession { .. } | ControlFrame::StartExec { .. } => {
-                    let _ = output.send(&WorkerEvent::Error {
-                        code: "already_started",
-                        message: None,
-                    });
-                }
-            },
-            Ok(InternalEvent::BackendEof) => {
-                teardown.stop(&mut lifecycle, output, ExitReason::Stopped, None)
-            }
-            Ok(InternalEvent::ControlFailed) => teardown.stop(
-                &mut lifecycle,
-                output,
-                ExitReason::Failed,
-                Some("invalid control frame"),
-            ),
-            Ok(InternalEvent::BackendOutputFailed) => {
-                // stdout 已断开，`exit` 发不出去：清理后直接退出（未回收的命令随 worker 退出交给 init）。
-                teardown.run(output);
-                return;
-            }
-            Ok(InternalEvent::OutputEof) => lifecycle.observe_output_eof(),
-            Ok(InternalEvent::ChildExited(status)) => {
-                lifecycle.observe_child_exit(status);
-                // 命令正常结束也清理：它用 `&` / `nohup` 留下的进程还握着输出管道。
-                teardown.reap(output);
-            }
-            Ok(InternalEvent::ChildWaitFailed) => {
-                teardown.stop(
-                    &mut lifecycle,
-                    output,
-                    ExitReason::Failed,
-                    Some("waiting for the command failed"),
-                );
-                publish_exit(&mut lifecycle, output);
-                return;
-            }
-            Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => {
-                teardown.run(output);
-                return;
-            }
-        }
-        if lifecycle.exit_ready() {
-            publish_exit(&mut lifecycle, output);
-            return;
-        }
-    }
-}
-
-fn publish_exit(lifecycle: &mut LifecycleArbiter, output: &SharedFrameWriter) {
-    if let Some((reason, status, message)) = lifecycle.publish_exit() {
-        let _ = output.send(&WorkerEvent::Exit {
-            reason,
-            exit_code: status.and_then(|status| status.code),
-            signal: status.and_then(|status| status.signal),
-            message,
-        });
     }
 }
 
 fn spawn_output_reader(
     mut reader: io::PipeReader,
     output: SharedFrameWriter,
-    sender: Sender<InternalEvent>,
+    sender: Sender<DriveEvent>,
 ) {
     thread::spawn(move || {
         let mut buffer = vec![0_u8; MAX_OUTPUT_CHUNK_BYTES];
         loop {
             match reader.read(&mut buffer) {
-                Ok(0) | Err(_) => {
-                    let _ = sender.send(InternalEvent::OutputEof);
+                Ok(0) => {
+                    let _ = sender.send(DriveEvent::OutputEof);
+                    return;
+                }
+                // 管道读错不改变命令的结局（结局只看命令退出），仍按输出结束处理；原因写 stderr 供排查。
+                Err(error) => {
+                    eprintln!("terminal command output read failed: {error}");
+                    let _ = sender.send(DriveEvent::OutputEof);
                     return;
                 }
                 Ok(size) => {
@@ -298,7 +183,7 @@ fn spawn_output_reader(
                         })
                         .is_err()
                     {
-                        let _ = sender.send(InternalEvent::BackendOutputFailed);
+                        let _ = sender.send(DriveEvent::BackendOutputFailed);
                         return;
                     }
                 }
@@ -309,12 +194,12 @@ fn spawn_output_reader(
 
 /// POSIX：观察线程只等退出、不回收，`Child` 交回 drive 在清理之后回收（返回 `Some`）。
 #[cfg(unix)]
-fn spawn_child_watcher(child: Child, sender: Sender<InternalEvent>) -> Option<Child> {
+fn spawn_child_watcher(child: Child, sender: Sender<DriveEvent>) -> Option<Child> {
     let pid = child.id();
     thread::spawn(move || {
-        let event = match crate::exit_watch::wait_exit(pid) {
-            Ok(status) => InternalEvent::ChildExited(status),
-            Err(_) => InternalEvent::ChildWaitFailed,
+        let event = match crate::process::exit_watch::wait_exit(pid) {
+            Ok(status) => DriveEvent::ChildExited(status),
+            Err(error) => DriveEvent::ChildWaitFailed(error.to_string()),
         };
         let _ = sender.send(event);
     });
@@ -323,11 +208,11 @@ fn spawn_child_watcher(child: Child, sender: Sender<InternalEvent>) -> Option<Ch
 
 /// Windows：按句柄等待并回收，没有 PID 复用问题，drive 不再持有 `Child`（返回 `None`）。
 #[cfg(not(unix))]
-fn spawn_child_watcher(mut child: Child, sender: Sender<InternalEvent>) -> Option<Child> {
+fn spawn_child_watcher(mut child: Child, sender: Sender<DriveEvent>) -> Option<Child> {
     thread::spawn(move || {
         let event = match child.wait() {
-            Ok(status) => InternalEvent::ChildExited(status.into()),
-            Err(_) => InternalEvent::ChildWaitFailed,
+            Ok(status) => DriveEvent::ChildExited(status.into()),
+            Err(error) => DriveEvent::ChildWaitFailed(error.to_string()),
         };
         let _ = sender.send(event);
     });
@@ -340,7 +225,7 @@ mod tests {
         serde_json::from_value(serde_json::json!({"full_access":true,"network":true,"writable_roots":[],"writable_exceptions":[],"denied_read":[],"readable_exceptions":[],"readonly_roots":[]})).unwrap()
     }
     use super::spawn;
-    use crate::exit_watch::{wait_exit, ChildExit};
+    use crate::process::exit_watch::{wait_exit, ChildExit};
     use std::io::Read;
     use std::time::{Duration, Instant};
 

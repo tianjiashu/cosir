@@ -1,13 +1,20 @@
+//! worker 与后端之间的帧协议：控制帧、事件帧与长度前缀编码（写出见 `frame_writer`）。
+
+pub mod frame_writer;
+
 use std::io::{self, Read};
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 
-pub const MAX_FRAME_BYTES: usize = 4 * 1024 * 1024;
+/// 单帧上限，Python 侧 `Constant.Terminal.MAX_FRAME_BYTES` 同值（跨语言守卫在后端测试）。按最大的屏幕帧推出：
+/// 500×1000 格，每格 4 字节字符加 `MAX_MARKS_PER_CELL` 个 4 字节组合符号，约 10 MB，留出余量。
+pub const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
+/// 以下三项与 Python 侧 `Constant.Terminal` 的同名常量同值，同一条跨语言守卫核对。
 pub const MAX_OUTPUT_CHUNK_BYTES: usize = 16 * 1024;
-pub const MAX_INPUT_BYTES: usize = 64 * 1024;
-
+/// Agent 填入（prefill）正文的字节上限，不含粘贴包裹。
+pub const MAX_AGENT_INPUT_BYTES: usize = 64 * 1024;
 /// 单次 raw 输入（人工按键 / 粘贴）解码后的字节上限。
 pub const MAX_RAW_INPUT_BYTES: usize = 64 * 1024;
 
@@ -54,46 +61,80 @@ pub enum TerminalInput {
     Raw { data_base64: String },
 }
 
-/// 把输入编码为写入 PTY 的字节；`Err` 表示内容被拒，调用方回 `input_rejected` 后继续运行。
-/// `bracketed_paste` 是读线程已解析到的终端模式位，只决定填入文本是否被包裹。
-pub fn encode_input(input: TerminalInput, bracketed_paste: bool) -> anyhow::Result<Vec<u8>> {
+/// 输入被拒的原因：只影响这一次输入，会话照常运行，由 Python 侧决定如何回报。
+#[derive(Debug, PartialEq, Eq)]
+pub enum InputRejection {
+    /// 内容不合法（空串、控制字符、超长、base64 错误）：`input_rejected`。
+    Invalid(String),
+    /// shell 此刻没开粘贴模式，填入无法以粘贴送达：`prefill_rejected`。
+    PrefillNeedsPaste,
+}
+
+impl InputRejection {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Invalid(_) => "input_rejected",
+            Self::PrefillNeedsPaste => "prefill_rejected",
+        }
+    }
+
+    pub fn message(&self) -> String {
+        match self {
+            Self::Invalid(message) => message.clone(),
+            Self::PrefillNeedsPaste => "bracketed paste is off".into(),
+        }
+    }
+}
+
+/// 把输入编码为写入 PTY 的字节。
+/// `bracketed_paste` 是读线程已解析到的终端模式位（DECSET 2004）。
+pub fn encode_input(
+    input: TerminalInput,
+    bracketed_paste: bool,
+) -> Result<Vec<u8>, InputRejection> {
+    let invalid = |message: &str| Err(InputRejection::Invalid(message.into()));
     match input {
         TerminalInput::Prefill { text } => {
-            // worker 是独立进程输入边界：拒绝空串与控制字符，既不能回车、也不能发 ESC，保证填入
-            // 只会停在提示符上。长度上限只算文本本身，包裹的 12 字节不计入。
+            // worker 是独立进程输入边界：拒绝空串与控制字符，既不能回车、也不能发 ESC，结束序列不可能
+            // 出现在正文里。长度上限只算文本本身，包裹的 12 字节不计入。
             if text.is_empty() {
-                anyhow::bail!("prefill must not be empty");
+                return invalid("prefill must not be empty");
             }
             if text.chars().any(char::is_control) {
-                anyhow::bail!("text contains control characters");
+                return invalid("text contains control characters");
             }
-            if text.len() > MAX_INPUT_BYTES {
-                anyhow::bail!("input exceeds 64 KiB");
+            if text.len() > MAX_AGENT_INPUT_BYTES {
+                return Err(InputRejection::Invalid(format!(
+                    "prefill exceeds {MAX_AGENT_INPUT_BYTES} bytes"
+                )));
             }
-            let text = text.into_bytes();
-            if bracketed_paste {
-                // 粘贴模式下 shell 把整段当一次粘贴处理，不触发用户自定义的按键绑定。
-                let mut bytes = Vec::with_capacity(text.len() + 12);
-                bytes.extend_from_slice(b"\x1b[200~");
-                bytes.extend_from_slice(&text);
-                bytes.extend_from_slice(b"\x1b[201~");
-                Ok(bytes)
-            } else {
-                // 不包裹也安全：文本里没有控制字符（连 ESC 都没有，结束序列不可能出现），
-                // 写入后只会停在提示符上，不会执行。
-                Ok(text)
+            // 填入只以粘贴送达：粘贴模式下 shell 把整段当一次粘贴插入，不触发任何按键绑定。不包裹就是
+            // 一串按键，用户若把可打印字符绑成执行（如 vi 模式、bindkey 'qq' accept-line），命令会在
+            // 没人按回车时运行。粘贴模式没开（shell 不支持、被关掉、行编辑器尚未就绪或刚收下一行）就拒绝。
+            if !bracketed_paste {
+                return Err(InputRejection::PrefillNeedsPaste);
             }
+            let mut bytes = Vec::with_capacity(text.len() + 12);
+            bytes.extend_from_slice(b"\x1b[200~");
+            bytes.extend_from_slice(text.as_bytes());
+            bytes.extend_from_slice(b"\x1b[201~");
+            Ok(bytes)
         }
         TerminalInput::Raw { data_base64 } => {
             // 先按编码长度粗判，避免为超大载荷分配解码缓冲。
+            let too_large = || {
+                Err(InputRejection::Invalid(format!(
+                    "raw input must be 1..={MAX_RAW_INPUT_BYTES} bytes"
+                )))
+            };
             if data_base64.len() > MAX_RAW_INPUT_BYTES.div_ceil(3) * 4 {
-                anyhow::bail!("raw input exceeds 64 KiB");
+                return too_large();
             }
-            let bytes = BASE64
-                .decode(data_base64.as_bytes())
-                .map_err(|error| anyhow::anyhow!("raw input is not valid base64: {error}"))?;
+            let bytes = BASE64.decode(data_base64.as_bytes()).map_err(|error| {
+                InputRejection::Invalid(format!("raw input is not valid base64: {error}"))
+            })?;
             if bytes.is_empty() || bytes.len() > MAX_RAW_INPUT_BYTES {
-                anyhow::bail!("raw input must be 1..=64 KiB");
+                return too_large();
             }
             Ok(bytes)
         }
@@ -135,9 +176,12 @@ pub enum WorkerEvent {
         #[serde(flatten, skip_serializing_if = "Option::is_none")]
         pty: Option<PtyHandshake>,
     },
+    /// 自上一帧以来滚出屏幕的行（按序，可能分成几帧），总在随后的 `screen` 之前。
+    History {
+        lines: Vec<String>,
+    },
     Screen {
-        screen: crate::terminal_screen::ScreenSnapshot,
-        history: Vec<String>,
+        screen: crate::session::terminal_screen::ScreenSnapshot,
     },
     Output {
         data_base64: String,
@@ -145,7 +189,7 @@ pub enum WorkerEvent {
     Shell {
         event: serde_json::Value,
     },
-    /// 非致命拒绝或诊断，从不代表终态（终态只有 `exit`）：`input_rejected`、`input_backpressure`、
+    /// 非致命拒绝或诊断，从不代表终态（终态只有 `exit`）：`input_rejected`、`prefill_rejected`、`input_backpressure`、
     /// `resize_rejected`、`already_started`、`query_response_failed`、`cleanup_failed`。
     /// `message` 只供日志排查，不承载契约语义。
     Error {
@@ -180,8 +224,10 @@ pub fn read_control_frame<R: Read>(reader: &mut R) -> anyhow::Result<Option<Cont
     }
     let mut payload = vec![0_u8; size];
     reader.read_exact(&mut payload)?;
+    // 带上 serde 的原因（哪个字段、哪种类型不对）：帧结构不合法是 Python 侧的协议缺陷，exit 的
+    // message 是排查它的唯一线索。
     let frame = serde_json::from_slice(&payload)
-        .map_err(|_| anyhow::anyhow!("invalid control frame payload"))?;
+        .map_err(|error| anyhow::anyhow!("invalid control frame payload: {error}"))?;
     Ok(Some(frame))
 }
 
@@ -339,6 +385,36 @@ mod tests {
 }
 
 #[cfg(test)]
+mod frame_bound_tests {
+    use super::*;
+    use crate::session::geometry::{MAX_COLS, MAX_ROWS};
+    use crate::session::terminal_screen::{
+        ScreenCursor, ScreenRow, ScreenSnapshot, MAX_MARKS_PER_CELL,
+    };
+
+    /// 屏幕帧的上界由构造保证，不靠失败路径兜底：最大尺寸、每格最宽的 4 字节字符加满组合符号，也装得进一帧。
+    #[test]
+    fn the_largest_possible_screen_fits_in_a_frame() {
+        let mut cell = String::from('\u{1D400}');
+        cell.extend(std::iter::repeat_n('\u{1D167}', MAX_MARKS_PER_CELL));
+        let row = ScreenRow {
+            text: cell.repeat(MAX_COLS as usize),
+            wrapped: true,
+        };
+        let screen = ScreenSnapshot {
+            rows: MAX_ROWS,
+            columns: MAX_COLS,
+            lines: vec![row; MAX_ROWS as usize],
+            cursor: ScreenCursor { row: 0, column: 0 },
+            alternate: false,
+            bracketed_paste: false,
+        };
+        let frame = encode_event(&WorkerEvent::Screen { screen }).expect("fits");
+        assert!(frame.len() <= MAX_FRAME_BYTES, "{}", frame.len());
+    }
+}
+
+#[cfg(test)]
 mod input_tests {
     use super::*;
 
@@ -347,26 +423,32 @@ mod input_tests {
     }
 
     #[test]
-    fn prefill_encodes_printable_characters_with_or_without_paste_wrapping() {
+    fn prefill_is_only_ever_sent_as_a_paste() {
         let input: TerminalInput =
             serde_json::from_str(r#"{"type":"prefill","text":":wq"}"#).unwrap();
         assert!(matches!(input, TerminalInput::Prefill { .. }));
-        assert_eq!(encode_input(input, false).unwrap(), b":wq");
+        assert_eq!(
+            encode_input(input, false),
+            Err(InputRejection::PrefillNeedsPaste)
+        );
         assert_eq!(
             encode_input(prefill(":wq"), true).unwrap(),
             b"\x1b[200~:wq\x1b[201~"
         );
-        assert!(encode_input(prefill(""), false).is_err());
+        assert_eq!(
+            encode_input(prefill(""), true).map_err(|rejection| rejection.code()),
+            Err("input_rejected")
+        );
         for text in ["a\nb", "a\r", "\t", "\u{1b}", "\u{85}", "q\u{3}"] {
             assert!(encode_input(prefill(text), true).is_err(), "{text:?}");
         }
         assert_eq!(
-            encode_input(prefill(&"a".repeat(MAX_INPUT_BYTES)), true)
+            encode_input(prefill(&"a".repeat(MAX_AGENT_INPUT_BYTES)), true)
                 .unwrap()
                 .len(),
-            MAX_INPUT_BYTES + 12
+            MAX_AGENT_INPUT_BYTES + 12
         );
-        assert!(encode_input(prefill(&"a".repeat(MAX_INPUT_BYTES + 1)), false).is_err());
+        assert!(encode_input(prefill(&"a".repeat(MAX_AGENT_INPUT_BYTES + 1)), true).is_err());
     }
 
     #[test]

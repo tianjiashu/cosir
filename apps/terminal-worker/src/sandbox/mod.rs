@@ -1,5 +1,6 @@
 //! 仅包装 Agent 命令；交互会话不经过这里。策略事实由后端提供，平台层只负责落实。
 
+mod grants;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
@@ -48,6 +49,7 @@ pub fn probe() -> anyhow::Result<()> {
         denied_read: Vec::new(),
         readable_exceptions: Vec::new(),
         readonly_roots: Vec::new(),
+        grants: Default::default(),
     };
     let result = command("/bin/sh", &["-c".into(), "exit 0".into()], &policy)?.status()?;
     anyhow::ensure!(
