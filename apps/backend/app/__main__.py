@@ -14,9 +14,12 @@
 """
 
 import os
+import sys
 import traceback
 
 import uvicorn
+from uvicorn.main import STARTUP_FAILURE
+from uvicorn.supervisors import ChangeReload
 
 from app.bootstate import (
     boot_state_file_from_env,
@@ -26,9 +29,29 @@ from app.config.constant import Constant
 from app.config.logging.configuration import configure_logging
 from app.config.settings import Settings
 from app.parent_watch import install_parent_watch_from_env
+from app.server_stopping import StopAnnouncingServer
 from app.service.depends import initialize_service_dependencies
 from app.tools.shell.login_environment import apply_login_shell_environment
 from app.utils.path import system_cosir as paths
+
+
+def _serve(config: uvicorn.Config) -> None:
+    """照 ``uvicorn.run`` 的分派运行服务，只把 ``Server`` 换成 ``StopAnnouncingServer``。
+
+    开发期热重载由 ``ChangeReload`` 在子进程里运行同一个服务实例；启动失败（如端口被占）以 uvicorn 的
+    ``STARTUP_FAILURE`` 退出，桌面宿主据非零退出码判定失败。
+    """
+
+    server = StopAnnouncingServer(config)
+    try:
+        if config.should_reload:
+            ChangeReload(config, target=server.run, sockets=[config.bind_socket()]).run()
+        else:
+            server.run()
+    except KeyboardInterrupt:
+        pass
+    if not server.started and not config.should_reload:
+        sys.exit(STARTUP_FAILURE)
 
 
 def main() -> None:
@@ -80,20 +103,22 @@ def main() -> None:
         log_level = os.environ.get("CODING_AGENT_LOG_LEVEL", "info").lower()
         install_parent_watch_from_env()
 
-        uvicorn.run(
-            "app.app:app",
-            host="127.0.0.1",
-            port=port,
-            reload=reload_enabled,
-            log_level=log_level,
-            log_config=None,
-            access_log=False,
-            ws_ping_interval=30,
-            ws_ping_timeout=90,
-            # 前端常驻的长连接（Session 订阅、执行状态流）不会自己结束；不设上限时优雅关闭会一直等它们，
-            # 宿主宽限期一到只能强杀，lifespan 的收尾从不执行。到时限后 uvicorn 取消剩余连接再进入
-            # lifespan 关闭；宿主的宽限期（``STOP_GRACE_MS``）须大于这里加上收尾耗时。
-            timeout_graceful_shutdown=2,
+        _serve(
+            uvicorn.Config(
+                "app.app:app",
+                host="127.0.0.1",
+                port=port,
+                reload=reload_enabled,
+                log_level=log_level,
+                log_config=None,
+                access_log=False,
+                ws_ping_interval=30,
+                ws_ping_timeout=90,
+                # 长连接在关闭第一步就收到通告、自己结束（``app.server_stopping``）；这个上限只兜底其他还在
+                # 处理的请求。到时限后 uvicorn 取消剩余任务再进入 lifespan 关闭；宿主的宽限期
+                # （``STOP_GRACE_MS``）须大于这里加上收尾耗时。
+                timeout_graceful_shutdown=2,
+            )
         )
     except Exception as exc:
         if boot_state_file is not None:

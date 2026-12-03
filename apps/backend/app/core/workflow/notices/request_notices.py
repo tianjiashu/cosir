@@ -22,6 +22,7 @@ from app.core.workflow.user_decision.decision_expiry import expire_on_user_input
 from app.models.message_context.message_metadata.user_message_metadata import (
     TerminalPermissionBaseline,
 )
+from app.models.terminal_permissions import sandbox_has_private_loopback
 from app.models.terminal_sandbox_grants import TerminalSandboxGrants
 from app.service import depends as service_depends
 from app.service.configuration.mcp.configuration import MCPConfigurationError, visible_servers
@@ -143,7 +144,14 @@ def _terminal_permissions() -> NoticeBody | None:
         + (
             "Commands run with the current OS user permissions without a terminal sandbox. "
             if mode == "full_access"
-            else "Commands run in an OS sandbox with IP networking off. For anything beyond it, set escalation "
+            else "Commands run in an OS sandbox with IP networking off"
+            + (
+                ", except a private loopback: servers a command starts are reachable on 127.0.0.1, services "
+                "already running on the user's machine are not"
+                if sandbox_has_private_loopback()
+                else ""
+            )
+            + ". For anything beyond it, set escalation "
             "on execute_terminal and say why in intent; the user must approve this exact command. "
             + _granted(grants)
         )

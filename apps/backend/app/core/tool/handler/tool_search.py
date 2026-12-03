@@ -13,10 +13,19 @@ metadata（外部工具存定义快照、内置工具存名字），那就是「
 
 不重复加载：命中的工具已加载且定义没变时，不再给定义、不再记加载，只提醒模型它已加载、直接调用；外部工具的
 定义变了（目录通知让模型重新加载）照常给新版本。
+
+只交付完整定义：正文自己守这次调用的预算（``output_budget_chars``，同批调用均分），不交给通用截断——那会从中间
+切开定义，模型拿着半截 schema 却被当成已加载，只能凭名字猜参数。按命中顺序整条装入，放不下的跳过、继续试后面的
+（大定义不挡小定义），被跳过的只点名、不算加载：模型要用时再单独检索（单独一次调用拿到整条上限）。单条定义连
+整条上限（``MAX_OUTPUT_CHARS``）都放不下是工具本身不合理，直接拒绝并说明、不引导重试；内置工具由测试保证不会如此，
+只有外部工具（MCP 服务给的 schema）可能碰到。内置与外部同一条规则：facts 只记交付了的，Anthropic 协议按 facts
+追加 MCP 定义也就只追加交付了的。
 """
 
 import json
+import logging
 
+from app.config.constant import Constant
 from app.config.logging.logger import log
 from app.core.tool.handler.deferred.catalog_search import search_catalog, unknown_selected
 from app.core.tool.handler.deferred.deferred_catalog import DeferredCatalog, DeferredEntry
@@ -40,6 +49,16 @@ _LOADED_NOTE = (
     "These tools are now loaded. Their definitions stay in this result instead of your tool list; call them "
     "directly by name with arguments matching the schemas above, exactly like your other tools."
 )
+# 放不下的不催着补齐：模型选的工具未必都用得上，要用时再取；单独一次调用拿到整条上限，所以点明「单独」。
+_NO_ROOM = (
+    "Not loaded (no room in this result): {names}. Load them with tool_search when you need them, "
+    "in a call of its own."
+)
+# 单独检索也放不下：正常工具的定义远小于这个上限，到这个量级是工具本身不合理（多半是外部服务的 schema 失控），
+# 直接拒绝、不引导重试；日志记下每条多大，供用户排查是哪个服务。
+_TOO_LARGE = "Not loadable: the definition is over {limit} characters, too large for a sensible tool: {names}."
+# 结果正文里几段之间的分隔，装填时按它算长度。
+_BLOCK_SEPARATOR = "\n\n"
 
 
 class ToolSearchTool(HandlerBase):
@@ -95,23 +114,86 @@ class ToolSearchTool(HandlerBase):
                     "data": {"tool_call_id": execution_context.tool_call_id, "tools": loaded},
                 },
             )
-        blocks = [self._render_functions(fresh)] if fresh else []
+        notes = []
         if loaded:
-            blocks.append(_ALREADY_LOADED + "\n".join(loaded))
+            notes.append(_ALREADY_LOADED + "\n".join(loaded))
         if unknown_note:
-            blocks.append(unknown_note)
-        external = tuple(entry.external for entry in fresh if entry.external is not None)
-        builtin = tuple(entry.name for entry in fresh if entry.external is None)
+            notes.append(unknown_note)
+        delivered, no_room, too_large = self._fit(
+            fresh, notes, execution_context.output_budget_chars
+        )
+        if no_room or too_large:
+            log.log(
+                logging.WARNING if too_large else logging.INFO,
+                "tool_search_definitions_withheld",
+                extra={
+                    "msg": "延迟工具定义放不下这次结果，未交付",
+                    "data": {
+                        "tool_call_id": execution_context.tool_call_id,
+                        "budget_chars": execution_context.output_budget_chars,
+                        "no_room": [entry.name for entry in no_room],
+                        "too_large": {
+                            entry.name: len(self._render_functions([entry])) for entry in too_large
+                        },
+                    },
+                },
+            )
+        blocks = [self._render_functions(delivered)] if delivered else []
+        blocks.extend(notes)
+        blocks.extend(self._withheld_notes(no_room, too_large))
+        external = tuple(entry.external for entry in delivered if entry.external is not None)
+        builtin = tuple(entry.name for entry in delivered if entry.external is None)
         return tool_success(
             self.name,
-            "\n\n".join(blocks),
+            _BLOCK_SEPARATOR.join(blocks),
             tool_call_id=execution_context.tool_call_id,
             facts=ToolResultFacts(
                 loaded_external_tools=external or None, loaded_builtin_tools=builtin or None
             )
-            if fresh
+            if delivered
             else None,
         )
+
+    @classmethod
+    def _fit(
+        cls, fresh: list[DeferredEntry], notes: list[str], budget: int
+    ) -> tuple[list[DeferredEntry], list[DeferredEntry], list[DeferredEntry]]:
+        """按命中顺序整条装入预算，返回（交付、这次放不下、永远放不下）。
+
+        说明放不下的那几行要等装完才知道内容，先按「全部都没交付」给它们留足长度（名字短，多留的可以忽略），
+        这样装下的定义加上之后写出的说明一定不超预算，不必回头再裁。
+        """
+        too_large: list[DeferredEntry] = []
+        candidates: list[DeferredEntry] = []
+        for entry in fresh:
+            alone = len(cls._render_functions([entry]))
+            (too_large if alone > Constant.Tools.MAX_OUTPUT_CHARS else candidates).append(entry)
+        reserved = sum(
+            len(block) + len(_BLOCK_SEPARATOR)
+            for block in (*notes, *cls._withheld_notes(candidates, too_large))
+        )
+        delivered: list[DeferredEntry] = []
+        no_room: list[DeferredEntry] = []
+        for entry in candidates:
+            if len(cls._render_functions([*delivered, entry])) + reserved <= budget:
+                delivered.append(entry)
+            else:
+                no_room.append(entry)
+        return delivered, no_room, too_large
+
+    @staticmethod
+    def _withheld_notes(no_room: list[DeferredEntry], too_large: list[DeferredEntry]) -> list[str]:
+        notes = []
+        if no_room:
+            notes.append(_NO_ROOM.format(names=", ".join(entry.name for entry in no_room)))
+        if too_large:
+            notes.append(
+                _TOO_LARGE.format(
+                    limit=Constant.Tools.MAX_OUTPUT_CHARS,
+                    names=", ".join(entry.name for entry in too_large),
+                )
+            )
+        return notes
 
     @staticmethod
     def _already_loaded(entry: DeferredEntry, request_tools: RequestTools) -> bool:

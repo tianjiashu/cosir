@@ -45,6 +45,25 @@ def test_configure_logging_writes_fixed_jsonl_record(tmp_path: Path) -> None:
     assert record["data"] == {"session_id": "session-1"}
 
 
+def test_third_party_records_keep_their_text(tmp_path: Path) -> None:
+    """uvicorn 写进同一文件的记录没有事件名与说明：msg 取它的原文，否则落盘后看不出写了什么。"""
+
+    configure_logging(tmp_path)
+    try:
+        uvicorn_log = logging.getLogger("uvicorn.error")
+        uvicorn_log.error("Cancel %s running task(s), timeout graceful shutdown exceeded", 2)
+        uvicorn_log.error("Bad %d format", "not-a-number")
+    finally:
+        shutdown_logging()
+
+    log_file = tmp_path / f"backend-{date.today().isoformat()}.log"
+    records = [json.loads(line) for line in log_file.read_text(encoding="utf-8").splitlines()]
+    messages = [item["msg"] for item in records if item["logger"] == "uvicorn.error"]
+    assert "Cancel 2 running task(s), timeout graceful shutdown exceeded" in messages
+    # 参数与模板对不上时不丢记录，退回模板原文。
+    assert "Bad %d format" in messages
+
+
 def test_shutdown_logging_does_not_close_unmanaged_handlers(tmp_path: Path) -> None:
     """测试或调用方临时 handler 不应被日志配置生命周期误关闭。"""
 

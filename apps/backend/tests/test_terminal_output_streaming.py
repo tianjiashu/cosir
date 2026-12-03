@@ -45,6 +45,7 @@ from app.models.session.session_extra import SessionExtra
 from app.tools.display.terminal_display import build_terminal_display_data
 from app.tools.terminal_runtime.command.command_output import CommandOutput
 from app.tools.terminal_runtime.command.execution_result import ExecutionResult
+from app.tools.terminal_runtime.permissions.sandbox_capability import SandboxCapability
 from app.tools.tool_handler.terminal import execute_terminal as execute_terminal_module
 from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
 from app.tools.tool_handler.terminal.live_output_channel import LiveOutputChannel
@@ -202,6 +203,13 @@ def test_execute_terminal_normalizes_model_output_and_keeps_raw_display(
             return ExecutionResult(end="exited", exit_code=0)
 
     monkeypatch.setattr(execute_terminal_module, "LocalExecutionBackend", Backend)
+    # 本例只看输出怎么交给模型与卡片，不看沙箱：宿主沙箱不可用时（如 CI 的 Ubuntu 跑机限制非特权 user namespace）
+    # 命令在启动前就被拒，用例会测到别的事。
+    monkeypatch.setattr(
+        execute_terminal_module,
+        "worker_sandbox",
+        SimpleNamespace(settle=lambda: SandboxCapability(status="supported")),
+    )
     observation = ExecuteTerminalTool().execute(
         command="echo output",
         execution_context=ToolExecutionContext(

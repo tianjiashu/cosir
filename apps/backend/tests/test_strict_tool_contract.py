@@ -129,6 +129,11 @@ def test_registered_tool_prompts_are_english_and_documented():
                 # 判别字段（union 的 type）：取值由 const / 单值 enum 自身表达，不另写描述。
                 if _is_discriminator(field_schema):
                     continue
+                # 只有 ``$ref`` 的字段（类型是另一个参数模型）：OpenAI SDK 遇到带兄弟键的 ``$ref`` 会把定义整份
+                # 内联，写了描述就多一份副本、``$defs`` 里那份反而没人引用。含义由字段名与被引用定义承担，
+                # 那份定义的字段在它自己的层级里照样受检。
+                if field_schema.keys() == {"$ref"}:
+                    continue
                 text = field_schema.get("description")
                 if not isinstance(text, str) or not text.strip():
                     problems.append(f"{tool.name}.{field_name}: 字段缺少描述")
@@ -141,6 +146,52 @@ def test_registered_tool_prompts_are_english_and_documented():
                 problems.append(f"{tool.name}: 同层字段描述重复 {sorted(duplicated)}")
 
     assert not problems, "\n".join(problems)
+
+
+def _referenced_definitions(schema: dict) -> set[str]:
+    """从参数根出发能经 ``$ref`` 走到的 ``$defs`` 名（被引用的定义里再引用的也算）。"""
+
+    definitions = schema.get("$defs", {})
+    found: set[str] = set()
+    pending = [{key: value for key, value in schema.items() if key != "$defs"}]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, dict):
+            ref = node.get("$ref")
+            if isinstance(ref, str):
+                name = ref.removeprefix("#/$defs/")
+                if name not in found:
+                    found.add(name)
+                    pending.append(definitions.get(name, {}))
+            pending.extend(node.values())
+        elif isinstance(node, list):
+            pending.extend(node)
+    return found
+
+
+@pytest.mark.usefixtures("backend_env")
+def test_registered_tool_schemas_reference_nested_models_instead_of_inlining_them():
+    """嵌套模型只以 ``$ref`` 出现一次，不被 SDK 整份内联。
+
+    OpenAI SDK 遇到带兄弟键的 ``$ref`` 会把定义整份抄进字段：类型直接是模型（或 Enum 类）的字段一旦写了字段
+    描述就会这样，schema 照样合法，只是体积翻倍、``$defs`` 里留下没人引用的原定义（``browser_act`` 的 drag
+    端点曾因此多出约 1.6k 字符）。参数模型生成的嵌套对象本应都是 ``$ref``，所以字段位置上出现带
+    ``properties`` 的对象、或 ``$defs`` 里有没人引用的定义，就是被内联了。
+    """
+
+    fix = "模型类型的字段不写字段描述（含义交给字段名与被引用定义），或改成 `| None`"
+    problems: list[str] = []
+    for tool in get_tool_registry().get_all_definitions():
+        parameters = tool.to_model_tool_definition()["parameters"]
+        unreferenced = set(parameters.get("$defs", {})) - _referenced_definitions(parameters)
+        if unreferenced:
+            problems.append(f"{tool.name}: $defs 里没人引用 {sorted(unreferenced)}")
+        for group in _iter_property_groups(parameters):
+            for field_name, field_schema in group.items():
+                if "properties" in field_schema:
+                    problems.append(f"{tool.name}.{field_name}: 嵌套模型被内联")
+
+    assert not problems, "\n".join(problems) + f"\n修法：{fix}"
 
 
 @pytest.mark.usefixtures("backend_env")

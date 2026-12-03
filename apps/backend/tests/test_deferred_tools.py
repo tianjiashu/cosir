@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from app.config.constant import Constant
 from app.core.context.context_entry import ContextEntry
 from app.core.context.prompt_sources.source import ItemDiff, SourceContext
 from app.core.context.prompt_sources.sources.deferred_tools import DeferredToolsSource
@@ -189,6 +190,49 @@ def test_tool_search_reports_unreadable_catalog(source, tmp_path) -> None:
     )
     assert observation.status == "error"
     assert "catalog is unavailable" in observation.content
+
+
+def _functions(content: str) -> list[dict[str, Any]]:
+    """结果里交付的定义；每一行都必须是完整的 JSON（不会有半截 schema）。"""
+    return [
+        json.loads(line.removeprefix("<function>").removesuffix("</function>"))
+        for line in content.splitlines()
+        if line.startswith("<function>")
+    ]
+
+
+def test_tool_search_delivers_whole_definitions_within_its_budget(source, tmp_path) -> None:
+    big = _tool("mcp__docs__big", "x" * 3000)
+    small = _tool("mcp__docs__small", "Small")
+    tiny = _tool("mcp__docs__tiny", "Tiny")
+    source.catalog_value = (big, small, tiny)
+    budget = 2000
+    observation = ToolSearchTool().execute(
+        query="select:mcp__docs__big,mcp__docs__small,mcp__docs__tiny",
+        max_results=5,
+        execution_context=replace(_context(tmp_path), output_budget_chars=budget),
+    )
+    # 放不下的大定义跳过，排在它后面的小定义照样装入；只有交付了的算加载。
+    assert observation.status == "success" and len(observation.content) <= budget
+    assert [f["name"] for f in _functions(observation.content)] == [small.name, tiny.name]
+    assert observation.facts == ToolResultFacts(loaded_external_tools=(small, tiny))
+    assert f"Not loaded (no room in this result): {big.name}." in observation.content
+
+
+def test_a_definition_over_the_result_limit_is_refused_without_a_retry_hint(
+    source, tmp_path
+) -> None:
+    huge = _tool("mcp__docs__huge", "x" * Constant.Tools.MAX_OUTPUT_CHARS)
+    source.catalog_value = (huge, SLACK_SEND)
+    observation = ToolSearchTool().execute(
+        query=f"select:{huge.name},{SLACK_SEND.name}",
+        max_results=5,
+        execution_context=_context(tmp_path),
+    )
+    assert [f["name"] for f in _functions(observation.content)] == [SLACK_SEND.name]
+    assert observation.facts == ToolResultFacts(loaded_external_tools=(SLACK_SEND,))
+    assert f"too large for a sensible tool: {huge.name}." in observation.content
+    assert "Not loaded (no room" not in observation.content
 
 
 # —— 加载事实与请求工具集 ——

@@ -508,8 +508,5 @@ def test_run_cancel_right_after_detach_keeps_the_command_running(
     command.release.set()
     command.join()
     # 结论由登记表的投递线程回投：命令线程结束不代表已经投递，等登记表交付完。
-    deadline = time.monotonic() + 2
-    while command_results.has_work(1):
-        assert time.monotonic() < deadline, "not delivered"
-        time.sleep(0.01)
+    _wait_delivered()
     assert len(delivered) == 1

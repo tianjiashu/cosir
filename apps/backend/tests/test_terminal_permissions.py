@@ -374,6 +374,30 @@ def test_terminal_notice_follows_the_effective_mode_and_is_not_repeated(monkeypa
         assert changed is not None and "full_access" in changed.content
 
 
+@pytest.mark.parametrize("private_loopback", [True, False])
+def test_terminal_notice_tells_whether_the_sandbox_has_a_private_loopback(monkeypatch, private_loopback):
+    """Linux 的默认沙箱能用自己的回环：不说，模型会为了跑起本地服务的测试去申请提权。"""
+    from app.core.workflow.execution_state.execution_scope import execution_scope
+    from app.core.workflow.notices import request_notices as module
+    from app.models.session.session_extra import SessionExtra
+    from app.service import depends
+
+    monkeypatch.setattr(
+        depends,
+        "get_session_service",
+        lambda: SimpleNamespace(effective_terminal_mode=lambda _id: "request_approval"),
+    )
+    monkeypatch.setattr(module, "sandbox_has_private_loopback", lambda: private_loopback)
+    rc = SimpleNamespace(
+        session=SimpleNamespace(id=3, extra=SessionExtra()),
+        workspace=SimpleNamespace(root_path="/workspace"),
+    )
+    with execution_scope(rc, SimpleNamespace(latest_notice=lambda _kind: None)):
+        notice = module._terminal_permissions()
+    assert notice is not None
+    assert ("private loopback" in notice.content) is private_loopback
+
+
 @pytest.mark.parametrize(
     ("outcomes", "statuses", "probes"),
     [

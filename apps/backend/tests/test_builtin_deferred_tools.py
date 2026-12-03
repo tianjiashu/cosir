@@ -182,6 +182,18 @@ def test_child_agents_can_load_browser_and_mcp_tools() -> None:
     assert TOOL_START_SESSION not in set(surface.deferred)
 
 
+@pytest.mark.usefixtures("backend_env")
+def test_every_builtin_deferred_definition_loads_in_a_search_of_its_own(external, tmp_path) -> None:
+    """单独检索拿到整条结果上限；内置工具的定义必须放得下，否则它永远加载不了（只有失控的外部 schema 才该被拒）。"""
+    registry = get_tool_registry()
+    for name in main_agent_tool_surface().deferred:
+        schema = registry.get_tool_definition(name).to_model_tool_definition()
+        observation = ToolSearchTool().execute(
+            query=f"select:{name}", max_results=5, execution_context=_context(tmp_path, schema)
+        )
+        assert observation.facts == ToolResultFacts(loaded_builtin_tools=(name,)), name
+
+
 # —— 请求工具集与准入 ——
 
 

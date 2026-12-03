@@ -11,7 +11,7 @@
   E. 只读工具读 ``.cosir`` 必须成功。
   F. 终端 cwd 豁免。
   G. ``tool_output_budget`` artifact 落盘位置与回读。
-  H. 系统级 ``.cosir``：``paths.reset`` 推导、幂等创建、同名文件失败降级 + 日志事件名。
+  H. 系统级 ``.cosir``：幂等创建、同名文件失败降级 + 日志事件名（``paths.reset`` 的推导见 ``test_cosir_paths``）。
   I. ``.coding-agent`` 彻底退场复核。
 """
 
@@ -22,7 +22,6 @@ import inspect
 import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -525,39 +524,6 @@ def test_full_output_write_failure_degrades(tmp_path: Path, monkeypatch: pytest.
 
 
 # --- H. 系统级 `.cosir` --------------------------------------------------------
-
-
-def test_paths_reset_derives_data_dir_from_env(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """CODING_AGENT_DATA_DIR 存在时 DATA_DIR == 该目录，系统 `.cosir` = DATA_DIR/".cosir"。"""
-
-    data_dir = tmp_path / "data"
-    monkeypatch.setenv("CODING_AGENT_DATA_DIR", str(data_dir))
-    try:
-        paths.reset()
-        assert data_dir == paths.DATA_DIR
-        assert system_cosir_dir() == data_dir / COSIR_DIR_NAME
-    finally:
-        monkeypatch.delenv("CODING_AGENT_DATA_DIR", raising=False)
-        paths.reset()
-
-
-def test_paths_reset_without_data_dir_uses_platform_default(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """未设置 CODING_AGENT_DATA_DIR 时，受支持平台用用户主目录；其他平台必须失败。"""
-
-    monkeypatch.delenv("CODING_AGENT_DATA_DIR", raising=False)
-    if sys.platform in {"darwin", "win32"}:
-        paths.reset()
-        assert paths.Path.home() == paths.DATA_DIR
-        assert system_cosir_dir() == paths.Path.home() / COSIR_DIR_NAME
-    else:
-        with pytest.raises(RuntimeError):
-            paths.reset()
-        monkeypatch.undo()
-        paths.reset()
 
 
 def test_system_cosir_dir_reads_data_dir(tmp_path: Path) -> None:
