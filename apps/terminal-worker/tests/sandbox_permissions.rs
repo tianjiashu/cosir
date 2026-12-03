@@ -42,8 +42,13 @@ impl Fixture {
     }
     /// 输出里出现 `stop_when` 时请 worker 停止命令（同后端的取消）。
     fn run_until(&self, script: &str, policy: Value, stop_when: Option<&str>) -> (String, Value) {
+        // 临时目录变量同生产（`execute_terminal` 把它们指向会话临时目录）：不设就继承宿主的，
+        // 用例结果随跑测试的机器变（Linux 上回落到只读的 /tmp）。
         let mut child = Command::new(env!("CARGO_BIN_EXE_terminal-worker"))
             .args(["--stdio", "--instance-id", "native-sandbox-test"])
+            .env("TMPDIR", &self.scratch)
+            .env("TMP", &self.scratch)
+            .env("TEMP", &self.scratch)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -471,7 +476,7 @@ fn macos_localhost_grant_keeps_external_network_closed() {
     );
 }
 
-/// 默认档里日常脚本写法要能跑：写进程自己的输出、进程替换、系统临时文件、自己新开的 pty。
+/// 默认档里日常脚本写法要能跑：写进程自己的输出、进程替换、临时文件（`TMPDIR` 即会话临时目录）、自己新开的 pty。
 /// 它们不越出「工作区 + 本命令自己的东西」，被拒时模型只会去申请更宽的提权。
 #[test]
 fn everyday_idioms_run_in_the_default_sandbox() {
