@@ -204,6 +204,34 @@ except OSError:
     assert!(!output.contains("unix-allowed"), "{output}");
 }
 
+/// IPv6 一侧同理：沙箱内 `::1` 能起服务、能连到，宿主 `::1` 上的端口连不到。宿主内核没开 IPv6 时（如启动参数
+/// `ipv6.disable=1`）没有可比的对象，跳过并在输出里说明；CI 的 Linux 跑机带 IPv6，会真正跑到。
+#[cfg(target_os = "linux")]
+#[test]
+fn default_sandbox_private_loopback_covers_ipv6() {
+    let Ok(host) = std::net::TcpListener::bind("[::1]:0") else {
+        eprintln!("skipped: this host has no IPv6 loopback");
+        return;
+    };
+    let host_port = host.local_addr().unwrap().port();
+    let f = Fixture::new();
+    let script = format!(
+        "python3 -c '
+import socket
+s = socket.socket(socket.AF_INET6); s.bind((\"::1\", 0)); s.listen()
+socket.create_connection(s.getsockname()[:2], 2); print(\"private-v6-ok\")
+try:
+    socket.create_connection((\"::1\", {host_port}), 2); print(\"reached-host\")
+except OSError:
+    pass
+'"
+    );
+    let (output, exit) = f.run(&script, f.policy(false, false, false));
+    assert_eq!(exit["exit_code"], 0, "{output} {exit}");
+    assert!(output.contains("private-v6-ok"), "{output}");
+    assert!(!output.contains("reached-host"), "{output}");
+}
+
 #[test]
 fn ordinary_grants_inside_control_roots_do_not_become_write_exceptions() {
     let f = Fixture::new();
