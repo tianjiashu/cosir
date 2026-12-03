@@ -402,8 +402,6 @@ def _validate_tool_call_part(part: object) -> None:
         require_mapping(tool_part["displayData"], "snapshot tool displayData", nullable=True)
     if "startedAt" in tool_part and tool_part["startedAt"] is not None:
         require_non_empty_str(tool_part["startedAt"], "snapshot tool startedAt")
-    if "terminalOutputSeq" in tool_part:
-        require_int(tool_part["terminalOutputSeq"], "snapshot tool terminalOutputSeq", minimum=0)
     if "background" in tool_part:
         validate_background_work(tool_part["background"])
     if "deliverables" in tool_part:

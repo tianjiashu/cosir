@@ -23,6 +23,7 @@ from app.assistant_transport.state.conversation_state_snapshot import Conversati
 from app.config.logging.logger import log
 from app.core.events import RunInitializedEvent, RunResultUpdatedEvent, RunStatusChangedEvent
 from app.core.workflow.execution_state.run_usage_stats import RunUsageStats
+from app.models.run.run_record import RunRecord
 from app.models.run.run_status import (
     RESUMABLE_RUN_STATUSES,
     TERMINAL_RUN_STATUSES,
@@ -72,10 +73,9 @@ def _outcome_path(message_index: int) -> SnapshotPath:
 
 
 def _duration_ms(started_at: str, event: RunStatusChangedEvent) -> int:
-    """Run 创建到终态的毫秒数：两端都来自 Run 记录的必填时间戳。"""
+    """终态迁移的 ``changed_at`` 与 Run 记下的 ``ended_at`` 是同一个值，所以与冷重建逐毫秒一致。"""
 
-    elapsed = event.changed_at - from_text(started_at)
-    return max(0, int(elapsed.total_seconds() * 1000))
+    return RunRecord.elapsed_ms(from_text(started_at), event.changed_at)
 
 
 def plan_run_initialized(

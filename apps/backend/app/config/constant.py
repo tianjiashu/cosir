@@ -30,7 +30,7 @@ class Constant:
     """
 
     class Terminal:
-        """终端会话、Worker 子进程与预览流的共享常量。
+        """终端会话、Worker 子进程与交互通道（terminal-v2）的共享常量。
 
         这些上限与标识由终端服务层与 Worker 进程两侧共同遵守：服务侧据此限流、回收与协议握手，
         Worker 子进程据此约束帧 / 队列尺寸并通过环境变量声明自身身份。改动任一项都会同时影响
@@ -43,29 +43,23 @@ class Constant:
         MAX_ENDED_SESSIONS_PER_SESSION: int = 10
         # 全进程已结束会话的总保留上限；每个终态会话仍持有行缓冲与预览缓冲，需整体有界。
         MAX_TERMINAL_HISTORY_SESSIONS: int = 64
-        # 单会话原始 PTY 输出（预览重放窗口）的字节上限，超出后最旧输出帧被丢弃。
+        # 单会话原始 PTY 输出（交互通道重连时的回放窗口）的字节上限，超出后最旧输出帧被丢弃。
         MAX_RING_BUFFER_BYTES: int = 1024 * 1024
         # 逻辑行缓冲上限：行数与字符数先到先淘汰最旧已封口行，行号不复用。
         MAX_BUFFER_LINES: int = 10_000
         MAX_BUFFER_CHARS: int = 2 * 1024 * 1024
-        # 预览队列最大帧数（防止预览消费者堆积）。
+        # 交互通道每个订阅的队列最大帧数（防止慢客户端堆积）。
         MAX_STREAM_QUEUE_FRAMES: int = 256
-        # 预览队列最大字节数。
+        # 交互通道每个订阅的队列最大字节数。
         MAX_STREAM_QUEUE_BYTES: int = 1024 * 1024
-        # Agent 单次写入终端输入的最大字节数。
-        MAX_AGENT_INPUT_BYTES: int = 64 * 1024
-        # 用户单帧原始输入的最大字节数（WS input 帧解码后）。
-        MAX_RAW_INPUT_BYTES: int = 64 * 1024
-        # Worker 单次回传输出块的最大字节数（超出分块）。
-        MAX_WORKER_OUTPUT_CHUNK_BYTES: int = 16 * 1024
         # --- Agent 观察与等待 ---
         # 按行读取的默认尾部行数与单次 limit 上限。
         READ_DEFAULT_TAIL: int = 40
         READ_MAX_LIMIT: int = 400
         # 观察文本中单行的最大字符数，超出部分以省略标记代替。
         OBSERVATION_LINE_MAX_CHARS: int = 2000
-        # 卡片里命令输出保留的最近字符数；完整输出在日志文件里。每次重新订阅，首帧都要带上全部卡片，
-        # 窗口越大重连越慢。
+        # 卡片里命令输出保留的最近字符数；全文超出模型预算时另写在会话临时目录。每次重新订阅，首帧都要
+        # 带上全部卡片，窗口越大重连越慢。
         DISPLAY_OUTPUT_WINDOW_CHARS: int = 256 * 1024
         # terminal_read 条件等待的缺省值：输出静默 500ms，总超时 3s。
         WAIT_DEFAULT_QUIET_MS: int = 500
@@ -88,15 +82,32 @@ class Constant:
         # 用户最后一次按键后多久内视为「正在打字」：terminal_list / read 据此提示 user typing。
         USER_TYPING_IDLE_SECONDS: float = 3.0
         # --- Worker 子进程协议与约束 ---
-        # 单帧最大字节数：与 worker 的 ``protocol::MAX_FRAME_BYTES`` 同值（由最大屏幕帧推出，
-        # ``tests/test_terminal_frame_limit_contract.py`` 守着两边一致）。
+        # 以下各项与 worker 两侧同值，任一侧改动另一侧都要跟着改；
+        # ``tests/test_terminal_worker_protocol_contract.py`` 逐项核对两边一致。
+        # 单帧最大字节数（``protocol::MAX_FRAME_BYTES``，由最大屏幕帧推出）。
         MAX_FRAME_BYTES: int = 16 * 1024 * 1024
+        # Worker 单次回传输出块的最大字节数（``protocol::MAX_OUTPUT_CHUNK_BYTES``，超出分块）。
+        MAX_WORKER_OUTPUT_CHUNK_BYTES: int = 16 * 1024
+        # Agent 单次填入正文的最大字节数（``protocol::MAX_AGENT_INPUT_BYTES``）。
+        MAX_AGENT_INPUT_BYTES: int = 64 * 1024
+        # 用户单帧原始输入的最大字节数（WS input 帧解码后，``protocol::MAX_RAW_INPUT_BYTES``）。
+        MAX_RAW_INPUT_BYTES: int = 64 * 1024
+        # 终端尺寸范围（``geometry.rs``）：交互通道的 resize 帧在这里夹住，worker 再校验一次。
+        MIN_ROWS: int = 2
+        MAX_ROWS: int = 500
+        MIN_COLS: int = 10
+        MAX_COLS: int = 1000
+        # 心跳发送间隔：worker 超过 ``worker::HEARTBEAT_TIMEOUT`` 收不到就自行停止，间隔至少要容得下三次。
+        WORKER_HEARTBEAT_SECONDS: float = 5.0
         # Worker 输入队列最大帧数。
         MAX_INPUT_QUEUE_FRAMES: int = 64
         # Worker 输入队列最大字节数（需容纳一帧 base64 编码的最大原始输入）。
         MAX_INPUT_QUEUE_BYTES: int = 512 * 1024
         # 宿主拉起后端时注入的环境变量键：值是 Terminal Worker 可执行文件路径，后端据此启动 worker。
         WORKER_ENV: str = "CODING_AGENT_TERMINAL_WORKER"
+        # ``--probe-sandbox`` 表示「系统确定拒绝沙箱」的退出码（worker ``sandbox::PROBE_REFUSED_EXIT``）；0 是支持，
+        # 其余都只表示这次没探出结论。
+        SANDBOX_PROBE_REFUSED_EXIT: int = 3
 
         # --- 交互通道（WebSocket terminal-v2） ---
         # 客户端控制帧最大字节数（需容纳 base64 编码的最大原始输入）。
@@ -337,6 +348,9 @@ class Constant:
         WORKDIR_SAFE_RE: re.Pattern[str] = re.compile(r"^[A-Za-z0-9/\\:_\-.~ +=@,]+$")
         # 工具结果进入模型通道的 content 字符上限（超出由 ``ToolOutputBudget`` 截断）。
         MAX_OUTPUT_CHARS: int = 20_000
+        # 超出 ``MAX_OUTPUT_CHARS`` 时落盘的全文，每个文件至多这么多字节（``FullOutputFile``）：后台命令挂一小时
+        # 可能产出 GB 级输出；最后的输出模型从结果尾部与运行中读取拿得到，文件保留开头这一段。
+        FULL_OUTPUT_MAX_BYTES: int = 64 * 1024 * 1024
         # 列表型结果（search_content 输出行、find_files 文件）单次最多返回几条：约等于 ``MAX_OUTPUT_CHARS``
         # 能容下的行数，也是卡片列表的条数上限；更多结果靠 ``offset`` 翻页，不靠前端截断。
         LIST_RESULT_LIMIT_MAX: int = 200

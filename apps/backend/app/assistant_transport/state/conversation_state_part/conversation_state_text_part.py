@@ -16,5 +16,6 @@ class ConversationStateTextPart(TypedDict):
     type: Literal["text"]
     text: str
     sourceSequence: NotRequired[int]
+    # 只在是最终回复时出现、值恒为 ``True``：实时投影在 Run 完成时置上，冷重建同样只给最终回复写。
     finalReply: NotRequired[bool]
     status: NotRequired[TextPartStatus]

@@ -424,15 +424,16 @@ class ConversationStateService:
             )
 
     def subscribe_with_snapshot(
-        self, session_id: int
+        self, session_id: int, loop: asyncio.AbstractEventLoop
     ) -> tuple[Subscriber, Callable[[], None], TransportFrame]:
-        """在锁内原子地挂上订阅者并准备首个 full 帧。
+        """在锁内原子地挂上订阅者并准备首个 full 帧；``loop`` 是订阅者收帧的事件循环。
+
+        首帧可能要懒重建（读库），调用方在工作线程里调用，所以事件循环由调用方交进来。
 
         异常:
             KeyError: Session 不存在或在本进程内已被删除（订阅随即撤下）。
         """
 
-        loop = asyncio.get_running_loop()
         subscriber = Subscriber(loop)
         with self._lock:
             self._subscribers.setdefault(session_id, set()).add(subscriber)

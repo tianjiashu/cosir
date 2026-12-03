@@ -63,7 +63,9 @@ class SessionSseStream:
             },
         )
         try:
-            subscriber, unsubscribe, first_frame = self._states.subscribe_with_snapshot(session_id)
+            subscriber, unsubscribe, first_frame = await asyncio.to_thread(
+                self._states.subscribe_with_snapshot, session_id, asyncio.get_running_loop()
+            )
             yield first_frame
             # 首帧之后同样可能紧跟静默，从首帧起就需要一次边界。
             sent_since_idle = True

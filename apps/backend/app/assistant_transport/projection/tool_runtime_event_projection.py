@@ -73,16 +73,12 @@ def _plan_terminal_output(
     part: ConversationStateToolCallPart,
     base: tuple[str | int, ...],
 ) -> Sequence[ConversationStateMutation]:
-    """往初始展示数据上追加输出块；``seq`` 挡住重复帧。
+    """往初始展示数据上追加输出块（按到达顺序，见 ``ToolCallRuntimeUpdateEvent``）。
 
     初始展示由启动更新建立、必然先到（见 ``LiveOutputChannel.start``）；缺失只可能是它发布失败，
     此时丢弃输出并留痕，最终工具结果仍会带完整展示数据到达。卡片输出只保留最近一段，规则与终态展示
     数据同源（``trim_output_window``）；终态展示数据到达后整体覆盖实时预览。
     """
-
-    previous_seq = part.get("terminalOutputSeq")
-    if isinstance(previous_seq, int) and previous_seq >= event.seq:
-        return []
 
     display_data = part.get("displayData")
     if display_data is None or display_data.get("kind") != "terminal-result":
@@ -94,7 +90,6 @@ def _plan_terminal_output(
                     "session_id": event.session_id,
                     "run_id": event.run_id,
                     "tool_call_id": event.tool_call_id,
-                    "seq": event.seq,
                 },
             },
         )
@@ -118,5 +113,4 @@ def _plan_terminal_output(
                     "set", (*base, "displayData", "output_omitted_lines"), omitted
                 )
             )
-    mutations.append(ConversationStateMutation("set", (*base, "terminalOutputSeq"), event.seq))
     return mutations

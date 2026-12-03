@@ -146,7 +146,8 @@ class AssistantTransportService:
                 session_id, tool_call_id, request, agent_id, delivery
             ),
         )
-        service_depends.get_session_proposal_service().publish_outcome(record)
+        # 发布即交出投影事件（读写快照与库），进线程。
+        await asyncio.to_thread(service_depends.get_session_proposal_service().publish_outcome, record)
 
     def _claim_here(
         self,
@@ -293,7 +294,7 @@ class AssistantTransportService:
                 return record
 
             record = await self._deliver_in_gate(space, queue=False, write=write_applied)
-        proposals.publish(record)
+        await asyncio.to_thread(proposals.publish, record)
 
     async def dismiss_configuration(self, session_id: int, tool_call_id: str) -> None:
         """不要一张配置提议卡（规则在 ``ConfigurationProposalService.dismiss``）；与应用同一个闸门。"""
