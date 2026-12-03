@@ -171,6 +171,39 @@ fn network_grant_preserves_filesystem_restrictions() {
     assert!(!f.outside.join("file").exists());
 }
 
+/// Linux 默认档有私有回环：命令自己起的服务能连到；宿主回环上的端口与外网都连不到
+/// （网络命名空间隔开，宿主端口那一半也由 `network_grant_preserves_filesystem_restrictions` 守着）。
+/// 带路径的 Unix socket 仍被拒。
+#[cfg(target_os = "linux")]
+#[test]
+fn default_sandbox_has_only_a_private_loopback() {
+    let f = Fixture::new();
+    let host = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let host_port = host.local_addr().unwrap().port();
+    let script = format!(
+        "python3 -c '
+import socket
+s = socket.socket(); s.bind((\"127.0.0.1\", 0)); s.listen()
+socket.create_connection(s.getsockname(), 2); print(\"private-ok\")
+for target in [(\"127.0.0.1\", {host_port}), (\"1.1.1.1\", 80)]:
+    try:
+        socket.create_connection(target, 2); print(\"reached\", target)
+    except OSError:
+        pass
+try:
+    socket.socket(socket.AF_UNIX)
+    print(\"unix-allowed\")
+except OSError:
+    pass
+'"
+    );
+    let (output, exit) = f.run(&script, f.policy(false, false, false));
+    assert_eq!(exit["exit_code"], 0, "{output} {exit}");
+    assert!(output.contains("private-ok"), "{output}");
+    assert!(!output.contains("reached"), "{output}");
+    assert!(!output.contains("unix-allowed"), "{output}");
+}
+
 #[test]
 fn ordinary_grants_inside_control_roots_do_not_become_write_exceptions() {
     let f = Fixture::new();
