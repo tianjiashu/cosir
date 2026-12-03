@@ -122,7 +122,7 @@ def _record_write_failure(path: Path, exc: OSError) -> None:
             handle.write(message + "\n")
     except OSError:
         pass
-    print(message, file=sys.stderr)
+    print(message, file=sys.stderr)  # noqa: T201 —— 日志系统尚未就绪，stderr 由宿主落盘
 
 
 def boot_state_file_from_env() -> Path | None:

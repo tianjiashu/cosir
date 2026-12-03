@@ -42,8 +42,10 @@ class _StreamingModel:
             await self.child_gate.wait()
         if child and not tools_done:
             call = _call("child-run", "execute_terminal", {"intent": "build", "command": "build"})
+            # 正文要超过流式刷新的字数阈值（``DEFAULT_TEXT_FLUSH_MIN_CHARS``）：先刷出一段建 part、余下的才是
+            # 追加帧。太短时全部正文可能攒到收口才一次刷出，就只有建 part、没有追加，断言取决于时序。
             frames = stream_frames(
-                [*_chunks("child is building now"), {"tool_calls": [call]}],
+                [*_chunks("child is building the project now and will report back shortly"), {"tool_calls": [call]}],
                 finish_reason="tool_calls",
             )
         elif child:
@@ -76,7 +78,7 @@ async def _record(
     session_id: int, violations: list[str], frames: list[int], appends: dict[int, int]
 ) -> None:
     states = depends.get_conversation_state_service()
-    subscriber, unsubscribe, first = states.subscribe_with_snapshot(session_id)
+    subscriber, unsubscribe, first = states.subscribe_with_snapshot(session_id, asyncio.get_running_loop())
     mirror = copy.deepcopy(first.state)
     try:
         while True:

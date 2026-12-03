@@ -119,7 +119,7 @@ def test_run_record_round_trips_usage_and_error() -> None:
         session_id=7,
         status="failed",
         created_at=_timestamp(),
-        updated_at=_timestamp(),
+        updated_at=_timestamp(), ended_at=_timestamp(),
         usage=usage,
         error=error,
     )

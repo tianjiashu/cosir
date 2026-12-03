@@ -186,7 +186,7 @@ async def test_structured_output_updates_completed_run_result(loop, monkeypatch,
 
     成功后必须立即结束：回归点是成功写入后又落到失败写入，把 end_reason 覆盖成失败。
     """
-    from app.core.workflow.node_helper.common import _runtime_context
+    from app.core.workflow.execution_state.execution_scope import _runtime_context
 
     loop.ops.agent.structured_output = SimpleNamespace(
         name="result", json_schema={"type": "object", "required": ["ok"]}

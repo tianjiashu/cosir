@@ -31,9 +31,8 @@ from app.storage.crud.run_crud import RunCrud
 from app.storage.crud.session_context_crud import SessionContextCrud
 from app.storage.crud.session_crud import SessionCrud
 from app.storage.crud.workspace_crud import WorkspaceCrud
-from app.tools.tool_handler.terminal.command_job import CommandConclusion
-from app.tools.tool_handler.terminal.command_results import CommandResultRegistry, command_results
-from tests.command_job_fakes import FakeCommandJob
+from app.tools.tool_handler.terminal.command_results import command_results
+from tests.command_job_fakes import DONE, FakeCommandJob, patch_enqueue
 
 
 def _user(text: str) -> UserMessageMetadata:
@@ -194,7 +193,7 @@ def test_withdraw_gathers_every_side_effect_of_the_turn(history, side_effects) -
     # 这一回合的后台作业被撤销，更早回合的照常进行。
     assert side_effects.revoked == ["call-late"]
     assert (
-        command_results.complete(history.session_id, "call-late", CommandConclusion({"ok": True}))
+        command_results.complete(history.session_id, "call-late", DONE)
         is False
     )
     # 队列：这一回合调用的结论与决定被删；更早调用的结论、排队的通知与输入保留；移出的 Session 级
@@ -245,10 +244,10 @@ def test_withdraw_waits_for_a_conclusion_already_leaving_the_registry(monkeypatc
         assert release.wait(5)
         return True
 
-    monkeypatch.setattr(CommandResultRegistry, "_enqueue_result", staticmethod(slow_delivery))
+    patch_enqueue(monkeypatch, slow_delivery)
     delivering = threading.Thread(
         target=command_results.complete,
-        args=(session_id, call_id, CommandConclusion({"ok": True})),
+        args=(session_id, call_id, DONE),
     )
     delivering.start()
     assert writing.wait(5)
@@ -365,7 +364,7 @@ def test_notices_about_withdrawn_calls_are_dropped_not_redelivered(history, side
             history.session_id,
             SessionMessage.of(
                 NoticeBody(
-                    content=f"Your question (tool_call_id={call_id}) was not answered",
+                    content="Your question was not answered",
                     notice_kind="decision_expired",
                     tool_call_ids=[call_id],
                 )

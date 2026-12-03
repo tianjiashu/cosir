@@ -141,7 +141,7 @@ async def test_websocket_accepts_user_input_after_agent_prefill(monkeypatch, tmp
     service, workers = make_service(monkeypatch, worker_type=ReadyWorker)
     terminal_session_id = start(service, tmp_path)
     workers[0].screen(["$ "], cursor=(0, 2))
-    workers[0].shell("shell_prompt", cwd="/w")
+    workers[0].prompt(cwd="/w")
     ws = FakeWebSocket()
     ws.push({"type": "attach", "after_seq": None})
     task = asyncio.create_task(terminal_session_stream(ws, 1, terminal_session_id, service))

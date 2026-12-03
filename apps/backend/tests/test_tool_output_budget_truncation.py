@@ -20,6 +20,7 @@ import pytest
 
 from app.core.tool.execute.tool_output_budget import ToolOutputBudget, fit_head_tail
 from app.core.tool.schemas import ToolExecutionContext, ToolObservation
+from app.utils.path.system_cosir import session_scratch_dir
 from tests.tool_output_support import truncated_artifact_path
 
 
@@ -96,7 +97,9 @@ def test_marker_reports_omitted_volume_and_artifact_path(tmp_path: Path) -> None
     result = budget.apply(_obs(content), _ctx(root))
 
     artifact_path = truncated_artifact_path(result.content)
-    assert isinstance(artifact_path, str) and artifact_path.startswith(".cosir/tool-artifacts/")
+    # 全文归产生它的会话：写进会话临时目录，不进工作区。
+    assert Path(artifact_path).parent == session_scratch_dir(1) / "tool-outputs"
+    assert not (root / ".cosir").exists()
     assert result.content is not None
     assert f"full output: {artifact_path}" in result.content
     assert f"of {len(content)} characters" in result.content
@@ -105,7 +108,7 @@ def test_marker_reports_omitted_volume_and_artifact_path(tmp_path: Path) -> None
     assert "[output truncated:" in (result.content or "")
     assert f"of {len(content)} characters" in (result.content or "")
     # 落盘内容仍是完整原文。
-    assert (root / artifact_path).read_text(encoding="utf-8") == content
+    assert Path(artifact_path).read_text(encoding="utf-8") == content
 
 
 def test_marker_is_never_sliced_when_budget_fits(tmp_path: Path) -> None:
@@ -131,7 +134,8 @@ def test_retained_body_lines_are_never_cut_in_half(tmp_path: Path) -> None:
 
     root = tmp_path / "ws"
     root.mkdir()
-    budget = ToolOutputBudget(max_chars=300)
+    # 预算要给头尾各留下至少一整行：标记里是全文文件的绝对路径（会话临时目录），本身就占一两百字符。
+    budget = ToolOutputBudget(max_chars=600)
     content = "".join(f"row-{i:04d}\n" for i in range(1000))
 
     result = budget.apply(_obs(content), _ctx(root))
@@ -172,7 +176,7 @@ def test_tiny_budget_still_writes_full_artifact(tmp_path: Path) -> None:
     assert result.content is not None
     assert len(result.content) <= 5
     # 标记本身放不进 5 个字符，路径随之看不到；全文仍然落盘。
-    written = list((root / ".cosir" / "tool-artifacts").iterdir())
+    written = list((session_scratch_dir(1) / "tool-outputs").iterdir())
     assert [path.read_text(encoding="utf-8") for path in written] == [content]
 
 
@@ -187,9 +191,9 @@ def test_fit_head_tail_matches_the_original_truncation(tmp_path: Path) -> None:
         content,
         total_chars=len(content),
         total_lines=content.count("\n"),
-        artifact_path="artifact.txt",
+        location="full output: artifact.txt",
         max_chars=budget._max_chars,
-    ) == budget._truncate_content(content, "artifact.txt")
+    ) == budget._truncate_content(content, "full output: artifact.txt")
 
 
 def test_fit_head_tail_takes_prefix_from_head_and_suffix_from_tail() -> None:
@@ -204,7 +208,7 @@ def test_fit_head_tail_takes_prefix_from_head_and_suffix_from_tail() -> None:
         tail,
         total_chars=len(content),
         total_lines=len(lines),
-        artifact_path="artifact.txt",
+        location="full output: artifact.txt",
         max_chars=3000,
     )
 

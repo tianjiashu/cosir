@@ -140,6 +140,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SimpleNames
             error=None,
             created_at=record.created_at,
             updated_at=record.updated_at,
+            ended_at=record.ended_at,
         )
 
     store = SimpleNamespace(
@@ -800,9 +801,9 @@ def test_cold_reload_normalizes_earlier_batches_without_rewriting_facts(env):
 
 def test_stream_cancelled_preview_stays_display_only_after_reload(env, monkeypatch):
     """流式取消产生的展示占位不是执行结果，不得提升为模型上下文的孤儿 tool。"""
-    import app.core.workflow.node_helper.model_stream_state_machine as machine_module
+    import app.core.workflow.nodes.model_stream_state_machine as machine_module
     from app.core.events import ToolCallStatusChangedEvent
-    from app.core.workflow.node_helper import ModelStreamStateMachine
+    from app.core.workflow.nodes.model_stream_state_machine import ModelStreamStateMachine
     from tests.model_fixtures import model_response
 
     run = env.seed_run("running")

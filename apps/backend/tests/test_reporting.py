@@ -703,7 +703,7 @@ async def test_new_work_after_a_recall_is_reported(derived):
         SessionMessage.of(
             AgentMessageBody(
                 text=f"{ASSIGNMENT} again",
-                source=MessageSource(session_id=derived.parent.id, name="parent"),
+                source=MessageSource(session_id=derived.parent.id, name="parent", from_deriver=True),
                 launch=RunLaunch(model_config_id=derived.model_config.id),
             )
         ),

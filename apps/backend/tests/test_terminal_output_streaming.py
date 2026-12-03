@@ -49,6 +49,7 @@ from app.tools.terminal_runtime.command.execution_result import ExecutionResult
 from app.tools.tool_handler.terminal import execute_terminal as execute_terminal_module
 from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
 from app.tools.tool_handler.terminal.live_output_channel import LiveOutputChannel
+from app.utils.path.system_cosir import session_scratch_dir
 from tests.runtime_context_stub import admitting, run_batch, runtime_stub
 from tests.tool_output_support import truncated_artifact_path
 from tests.transport_fixtures import consumed
@@ -57,16 +58,12 @@ from tests.transport_fixtures import consumed
 _RUN_CREATED_AT = datetime(2026, 1, 1, tzinfo=UTC)
 
 
-def _terminal_output_update(
-    seq: int,
-    text: str,
-) -> ToolCallRuntimeUpdateEvent:
+def _terminal_output_update(text: str) -> ToolCallRuntimeUpdateEvent:
     """Construct one typed terminal-output payload carried by the runtime-update event."""
     return ToolCallRuntimeUpdateEvent(
         session_id=7,
         run_id=9,
         tool_call_id="call-1",
-        seq=seq,
         data=TerminalOutputDeltaData(
             kind="terminal_output_delta",
             text=text,
@@ -80,7 +77,6 @@ def _terminal_started_update() -> ToolCallRuntimeUpdateEvent:
         session_id=7,
         run_id=9,
         tool_call_id="call-1",
-        seq=0,
         data=TerminalCommandStartedData(
             kind="terminal_command_started",
             display_data={"kind": "terminal-result", "command": "make", "workdir": "/w"},
@@ -91,7 +87,7 @@ def _terminal_started_update() -> ToolCallRuntimeUpdateEvent:
 def test_command_output_streams_each_chunk_as_it_arrives(tmp_path: Path) -> None:
     emitted: list[str] = []
     output = CommandOutput(
-        workspace_root=tmp_path,
+        session_id=1,
         model_budget_chars=Constant.Tools.MAX_OUTPUT_CHARS,
         on_text=emitted.append,
     )
@@ -110,7 +106,7 @@ def test_command_output_display_keeps_raw_text_without_character_budget(tmp_path
     expected = "x" * 200_001
     emitted: list[str] = []
     output = CommandOutput(
-        workspace_root=tmp_path,
+        session_id=1,
         model_budget_chars=Constant.Tools.MAX_OUTPUT_CHARS,
         on_text=emitted.append,
     )
@@ -127,7 +123,7 @@ def test_finished_command_output_freezes_snapshot_and_closes_live_sink(tmp_path:
 
     emitted: list[str] = []
     output = CommandOutput(
-        workspace_root=tmp_path,
+        session_id=1,
         model_budget_chars=Constant.Tools.MAX_OUTPUT_CHARS,
         on_text=emitted.append,
     )
@@ -145,7 +141,7 @@ def test_command_output_preserves_ansi_and_sensitive_text_in_stream_and_display(
 ) -> None:
     emitted: list[str] = []
     output = CommandOutput(
-        workspace_root=tmp_path,
+        session_id=1,
         model_budget_chars=Constant.Tools.MAX_OUTPUT_CHARS,
         on_text=emitted.append,
     )
@@ -181,7 +177,7 @@ def test_terminal_display_preserves_raw_command_and_output() -> None:
         exit_code=0,
         signal=None,
         omitted_lines=0,
-        log_path="",
+        full_output_path="",
     )
 
     assert display_data["output"] == raw_output
@@ -224,13 +220,13 @@ def test_execute_terminal_normalizes_model_output_and_keeps_raw_display(
     assert observation.display_data is not None
     assert observation.display_data["output"] == raw_output
     assert "output_omitted_lines" not in observation.display_data
-    assert "output_log_path" not in observation.display_data
+    assert "full_output_path" not in observation.display_data
 
 
 def test_terminal_output_budget_preserves_raw_content_and_artifact(
     tmp_path: Path,
 ) -> None:
-    raw_output = "token=visible-secret\n" + ("x" * 300)
+    raw_output = "token=visible-secret\n" + ("x" * 1000)
     context = ToolExecutionContext(
         step_id="step-1", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=1
     )
@@ -240,14 +236,15 @@ def test_terminal_output_budget_preserves_raw_content_and_artifact(
         content=raw_output,
     )
 
-    result = ToolOutputBudget(max_chars=200).apply(observation, context)
+    # 预算要留出正文：标记里是全文文件的绝对路径（会话临时目录），本身就占一两百字符。
+    result = ToolOutputBudget(max_chars=600).apply(observation, context)
 
     assert "token=visible-secret" in (result.content or "")
     artifact_path = truncated_artifact_path(result.content)
     assert isinstance(artifact_path, str) and artifact_path
-    # artifact 落盘位置必须统一在 workspace 的 `.cosir/tool-artifacts` 下。
-    assert artifact_path.startswith(".cosir/tool-artifacts/")
-    assert (tmp_path / artifact_path).read_text(encoding="utf-8") == raw_output
+    # 全文归产生它的会话：落在会话临时目录，不进工作区。
+    assert Path(artifact_path).parent == session_scratch_dir(1) / "tool-outputs"
+    assert Path(artifact_path).read_text(encoding="utf-8") == raw_output
 
 
 def test_runtime_update_event_uses_a_strict_payload_discriminator() -> None:
@@ -256,7 +253,6 @@ def test_runtime_update_event_uses_a_strict_payload_discriminator() -> None:
             "session_id": 7,
             "run_id": 9,
             "tool_call_id": "call-1",
-            "seq": 0,
             "data": {
                 "kind": "terminal_output_delta",
                 "text": "output",
@@ -272,7 +268,6 @@ def test_runtime_update_event_uses_a_strict_payload_discriminator() -> None:
                 "session_id": 7,
                 "run_id": 9,
                 "tool_call_id": "call-1",
-                "seq": 0,
                 "data": {"kind": "unknown", "text": "output"},
             }
         )
@@ -315,7 +310,6 @@ async def test_output_channel_batches_thread_output_and_flushes_in_sequence() ->
         event.data.text for event in events if isinstance(event.data, TerminalOutputDeltaData)
     )
     assert streamed == expected
-    assert [event.seq for event in events] == list(range(len(events)))
     assert all(
         len(event.data.text) <= 4096
         for event in events
@@ -409,7 +403,7 @@ async def test_terminal_output_channel_is_built_from_worker_thread(tmp_path: Pat
     assert isinstance(channel, LiveOutputChannel)
 
 
-def test_runtime_update_appends_terminal_output_and_rejects_stale_sequences() -> None:
+def test_runtime_update_appends_terminal_output_in_arrival_order() -> None:
     state = empty_snapshot()
     projector = ConversationEventProjector(_MemorySnapshotOwner(state))
     projector.process(RunInitializedEvent(created_at=_RUN_CREATED_AT, session_id=7, run_id=9))
@@ -441,9 +435,8 @@ def test_runtime_update_appends_terminal_output_and_rejects_stale_sequences() ->
     )
 
     projector.process(_terminal_started_update())
-    projector.process(_terminal_output_update(1, "new"))
-    projector.process(_terminal_output_update(0, "stale"))
-    projector.process(_terminal_output_update(2, "tail"))
+    projector.process(_terminal_output_update("new"))
+    projector.process(_terminal_output_update("tail"))
 
     part = state["messages"][1]["parts"][0]
     assert part["displayData"] == {
@@ -452,7 +445,6 @@ def test_runtime_update_appends_terminal_output_and_rejects_stale_sequences() ->
         "workdir": "/w",
         "output": "newtail",
     }
-    assert part["terminalOutputSeq"] == 2
 
 
 def test_runtime_update_trims_terminal_output_window(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -485,8 +477,8 @@ def test_runtime_update_trims_terminal_output_window(monkeypatch: pytest.MonkeyP
     )
 
     projector.process(_terminal_started_update())
-    projector.process(_terminal_output_update(1, "a\n" * 20))
-    projector.process(_terminal_output_update(2, "b\n" * 20))
+    projector.process(_terminal_output_update("a\n" * 20))
+    projector.process(_terminal_output_update("b\n" * 20))
 
     part = state["messages"][1]["parts"][0]
     assert part["displayData"]["output"] == "b\n" * 9
@@ -521,7 +513,7 @@ def test_background_placeholder_keeps_streaming_after_its_run_suspends() -> None
         )
     )
     projector.process(_terminal_started_update())
-    projector.process(_terminal_output_update(0, "before "))
+    projector.process(_terminal_output_update("before "))
     # 用户把前台等待转到后台：占位 pending + background，展示数据不带输出，已流出的输出保留。
     projector.process(
         ToolCallStatusChangedEvent(
@@ -547,7 +539,7 @@ def test_background_placeholder_keeps_streaming_after_its_run_suspends() -> None
             status="suspended",
         )
     )
-    projector.process(_terminal_output_update(1, "after"))
+    projector.process(_terminal_output_update("after"))
 
     part = state["messages"][1]["parts"][0]
     assert part["displayData"]["output"] == "before after"
@@ -571,7 +563,7 @@ def test_background_placeholder_keeps_streaming_after_its_run_suspends() -> None
             ),
         )
     )
-    projector.process(_terminal_output_update(2, " late"))
+    projector.process(_terminal_output_update(" late"))
     part = state["messages"][1]["parts"][0]
     assert part["status"] == "completed" and "background" in part
     assert part["displayData"]["output"] == "before after"
@@ -596,7 +588,7 @@ def test_runtime_update_skips_a_pending_part_that_is_not_a_background_placeholde
             session_id=7, run_id=9, turn=1, tool_call_id="call-1", tool_name="execute_terminal"
         )
     )
-    projector.process(_terminal_output_update(0, "early"))
+    projector.process(_terminal_output_update("early"))
 
     part = state["messages"][1]["parts"][0]
     assert part.get("displayData") in (None, {}) or "output" not in part["displayData"]
@@ -635,8 +627,8 @@ def test_final_terminal_status_uses_authoritative_output_including_unstreamed_ta
 
     projector.process(_terminal_started_update())
     streamed_output = "full live output " * 2_000
-    for seq, start in enumerate(range(0, len(streamed_output), 4096)):
-        projector.process(_terminal_output_update(seq, streamed_output[start : start + 4096]))
+    for start in range(0, len(streamed_output), 4096):
+        projector.process(_terminal_output_update(streamed_output[start : start + 4096]))
     projector.process(
         ToolCallStatusChangedEvent(
             session_id=7,
@@ -716,8 +708,8 @@ def _streamed_terminal_projector() -> (
     )
     projector.process(_terminal_started_update())
     streamed_output = "streamed line\n" * 600
-    for seq, start in enumerate(range(0, len(streamed_output), 4096)):
-        projector.process(_terminal_output_update(seq, streamed_output[start : start + 4096]))
+    for start in range(0, len(streamed_output), 4096):
+        projector.process(_terminal_output_update(streamed_output[start : start + 4096]))
     return state, projector, streamed_output
 
 
@@ -872,7 +864,7 @@ def test_started_update_makes_a_card_without_any_output() -> None:
     part = state["messages"][1]["parts"][0]
     assert part["displayData"] == {"kind": "terminal-result", "command": "make", "workdir": "/w"}
 
-    projector.process(_terminal_output_update(0, "out"))
+    projector.process(_terminal_output_update("out"))
     projector.process(_terminal_started_update())
     assert state["messages"][1]["parts"][0]["displayData"]["output"] == "out"
 
@@ -906,11 +898,10 @@ def test_output_without_a_started_display_is_dropped() -> None:
     """初始展示只会因发布失败而缺失：输出块不再顺手建展示，丢弃并留痕。"""
     state, projector = _running_terminal_projector()
 
-    projector.process(_terminal_output_update(0, "orphan"))
+    projector.process(_terminal_output_update("orphan"))
 
     part = state["messages"][1]["parts"][0]
     assert part.get("displayData") is None
-    assert "terminalOutputSeq" not in part
 
 
 def test_duplicate_running_event_keeps_the_original_start_time() -> None:

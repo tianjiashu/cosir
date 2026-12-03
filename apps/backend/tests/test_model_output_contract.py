@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-import app.core.workflow.node_helper.model_stream_state_machine as streaming_module
+import app.core.workflow.nodes.model_stream_state_machine as streaming_module
 from app.core.llm_provider.base.invalid_model_response import InvalidModelResponse
 from app.core.llm_provider.base.model_response import ModelResponse
 from app.core.llm_provider.base.model_stream_frame import ModelStreamFrame
@@ -495,7 +495,7 @@ def test_arguments_survive_model_stream_failure_or_cancellation(
 ):
     """真实 model_node finally 在中断时发布原参数（展示用解码），不把草稿变成有效执行输入。"""
     from app.core.events import ToolCallArgumentsEvent
-    from app.core.workflow.node_helper.common import RunStopped
+    from app.core.workflow.nodes.node_outcome import RunStopped
 
     response = model_response(
         tool_calls=[

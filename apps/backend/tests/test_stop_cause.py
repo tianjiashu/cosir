@@ -19,7 +19,8 @@ from app.core.workflow.cancel.tool_call_cancellation_registry import (
     call_stop_cause,
     tool_call_cancellation_registry,
 )
-from app.tools.tool_handler.terminal.command_job import CommandConclusion, CommandJob
+from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
+from app.tools.tool_handler.terminal.command_job import CommandJob
 
 
 def test_user_stop_says_who_and_not_to_redo() -> None:
@@ -76,18 +77,18 @@ def test_cancelled_conclusion_carries_the_first_stop_cause() -> None:
 
     def work() -> CommandConclusion:
         assert woken.wait(2)
-        return CommandConclusion({"end_reason": "cancelled", "output": "[cancelled]\n"})
+        return CommandConclusion("cancelled", "[cancelled]\n")
 
     job = CommandJob.start_in_thread(work, wake=woken.set, name="stop-cause-test")
-    job.cancel(StopCause.USER_STOPPED_CALL)
-    job.cancel(StopCause.AGENT_STOPPED)
+    job.stop(StopCause.USER_STOPPED_CALL)
+    job.stop(StopCause.AGENT_STOPPED)
     conclusion = job.wait(2)
     assert conclusion is not None
-    assert conclusion.stop_note == StopCause.USER_STOPPED_CALL.describe(StopPhase.PARTIAL)
-    assert conclusion.result["stopped"] == conclusion.stop_note
+    assert conclusion.stop_cause is StopCause.USER_STOPPED_CALL
+    assert StopCause.USER_STOPPED_CALL.describe(StopPhase.PARTIAL) in conclusion.to_observation().content
 
 
 def test_conclusions_that_were_not_stopped_stay_as_they_are() -> None:
-    finished = CommandConclusion({"end_reason": "exited", "output": "ok"})
-    assert finished.stopped_by(StopCause.USER_STOPPED_CALL) is finished
-    assert finished.stop_note is None
+    finished = CommandConclusion("exited", "[exit_code=0]\nok")
+    assert finished.stopped(StopCause.USER_STOPPED_CALL) is finished
+    assert finished.to_observation().content == finished.content

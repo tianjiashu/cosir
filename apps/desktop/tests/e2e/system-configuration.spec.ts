@@ -179,6 +179,54 @@ test("系统配置中心从 configuration 路由打开并支持配置编辑", as
   await expect(page.getByRole("button", { name: "保存变量" })).toBeDisabled();
 });
 
+test("环境变量改了又改回原值不算改动：离开不提示、保存只提交真正变了的字段", async ({ page }) => {
+  const field = (overrides: Record<string, unknown>) => ({
+    type: "string", component: "input", default: null, disk_value: null, configured: true, masked: false, source: "file",
+    process_override: false, options: [], placeholder: null, clearable: true, secret: false, ...overrides,
+  });
+  const saved: unknown[] = [];
+  const groups = [{
+    id: "web",
+    label: "网页工具",
+    description: "配置网页搜索与网页抓取。",
+    fields: [
+      field({ name: "FIRECRAWL_API_KEY", component: "password", label: "API Key", secret: true, value: null, masked: true }),
+      field({ name: "FIRECRAWL_BASE_URL", label: "服务地址", value: "https://api.firecrawl.dev" }),
+    ],
+  }];
+  await page.route(`${API_ORIGIN}/configuration/environment`, (route) => {
+    if (route.request().method() === "PUT") saved.push(route.request().postDataJSON());
+    return route.fulfill({ json: { groups } });
+  });
+  await page.goto("/configuration/environment");
+
+  const save = page.getByRole("button", { name: /保存变量/ });
+  const baseUrl = page.getByLabel("服务地址", { exact: true });
+  const apiKey = page.getByLabel("API Key", { exact: true });
+  await baseUrl.fill("https://example.com");
+  await expect(save).toHaveText("保存变量（1）");
+  await baseUrl.fill("https://api.firecrawl.dev");
+  // 密钥的基准是空串：输入后再删空等于没改。
+  await apiKey.fill("typed");
+  await apiKey.fill("");
+  await expect(save).toBeDisabled();
+  await expect(save).toHaveText("保存变量");
+
+  await page.getByRole("navigation", { name: "系统配置分类" }).getByRole("link", { name: "子 Agent" }).click();
+  await expect(page).toHaveURL(/\/configuration\/agents$/);
+  await expect(page.getByText("放弃未保存的修改？")).toHaveCount(0);
+
+  await page.goto("/configuration/environment");
+  await page.getByLabel("服务地址", { exact: true }).fill("https://example.com");
+  await page.getByRole("button", { name: "清除 API Key" }).click();
+  await save.click();
+  await expect(page.getByText("环境变量已保存", { exact: true })).toBeVisible();
+  expect(saved).toEqual([{ changes: {
+    FIRECRAWL_BASE_URL: { operation: "replace", value: "https://example.com" },
+    FIRECRAWL_API_KEY: { operation: "clear" },
+  } }]);
+});
+
 test("配置页各分类都不横向溢出：吸顶条铺满留白、贴边内容不冒出横向滚动条", async ({ page }) => {
   // 环境变量页带吸顶的保存条（-mx-2 铺满内容区留白），是最容易撑出横向滚动的一页。
   await page.route(`${API_ORIGIN}/configuration/environment`, (route) => route.fulfill({

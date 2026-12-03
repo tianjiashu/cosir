@@ -142,11 +142,11 @@ async def test_background_results_reopen_the_session_after_its_run_answered(back
         if last in {"restart", "queued_restart"}:
             if last == "queued_restart":
                 # 结果已落队列，但调度器没来得及处理就退出。
-                from app.tools.tool_handler.terminal.command_job import CommandConclusion
+                from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
 
                 await actor.abort()
                 assert command_results.complete(
-                    session.id, "bg-B", CommandConclusion({"output": "already queued"})
+                    session.id, "bg-B", CommandConclusion("exited", "[exit_code=0]\nalready queued")
                 )
 
             await asyncio.to_thread(command_results.close)

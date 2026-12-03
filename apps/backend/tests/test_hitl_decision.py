@@ -17,6 +17,7 @@ from app.core.tool.execute.tool_terminal_projection import terminal_event
 from app.core.tool.results.tool_awaiting_decision import tool_awaiting_decision
 from app.core.tool.results.tool_success import tool_success
 from app.core.tool.schemas import ToolCall, ToolDefinition
+from app.core.workflow.execution_state.execution_scope import execution_scope
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.react_route import ReactRoute
 from app.core.workflow.execution_state.run_mailbox import RunMailbox
@@ -28,7 +29,6 @@ from app.core.workflow.message_queue.session_message import (
     SessionMessage,
     UserInputBody,
 )
-from app.core.workflow.node_helper.common import execution_scope
 from app.core.workflow.nodes import prepare_input_node, tools_node
 from app.core.workflow.user_decision import decision_expiry
 from app.models.message_context.conversation_input import MessageSource
@@ -496,7 +496,7 @@ async def test_new_user_message_expires_the_pending_question_and_tells_the_model
     [event] = expiry_events
     assert (event.tool_call_id, event.status) == ("call-hitl", "cancelled")
     notice, written = context.added
-    assert "tool_call_id=call-hitl" in notice["message"]["content"]
+    assert "Your question was not answered" in notice["message"]["content"]
     assert "the user sent a new message instead" in notice["message"]["content"]
     assert "换个做法" in str(written["message"]["content"])
 

@@ -109,6 +109,21 @@ test("草稿的测试结论只对应测过的那份内容：改了任何一处�
   await expect(success).toBeVisible();
 });
 
+test("JSON 编辑只调整格式不算改动：关闭弹窗不提示放弃", async ({ page }) => {
+  await page.route(`${API_ORIGIN}/workspaces/7/configuration/mcp-servers`, (route) => route.fulfill({ json: listing }));
+  await page.goto("/workspaces/7/configuration/mcp");
+
+  await page.getByRole("button", { name: "filesystem", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "JSON", exact: true }).click();
+  const json = dialog.getByRole("textbox", { name: "MCP JSON 配置" });
+  const formatted = await json.inputValue();
+  await json.fill(JSON.stringify(JSON.parse(formatted)));
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("放弃未保存的修改？")).toHaveCount(0);
+});
+
 test("MCP 编辑框保存期间只读：回执关闭弹窗时不会吞掉等待期间的输入", async ({ page }) => {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));

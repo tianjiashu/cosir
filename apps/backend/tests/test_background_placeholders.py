@@ -15,15 +15,15 @@ from app.core.tool.placeholder_settlement import INTERRUPTED_HINT, cancel_placeh
 from app.core.tool.schemas import RunInBackground, ToolObservation
 from app.core.workflow.execution_state.tool_batch import ToolBatch
 from app.core.workflow.message_queue.session_message import BackgroundResultBody
-from app.core.workflow.node_helper import tool_observation_projection as projection_module
+from app.core.workflow.nodes import tool_observation_projection as projection_module
 from app.models.message_context.message_metadata.tool_message_metadata import (
     BackgroundWork,
     ToolMessageMetadata,
 )
 from app.models.message_context.session_context import SessionContextRecord
 from app.service import depends
-from app.tools.tool_handler.terminal.command_job import CommandConclusion
-from tests.command_job_fakes import FakeCommandJob
+from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
+from tests.command_job_fakes import DONE, FakeCommandJob
 
 _WORK = BackgroundWork(run_id=1, label="make", started_at="2026-01-01T00:00:00+00:00")
 _ENDED_AT = "2026-01-01T00:01:00+00:00"
@@ -259,7 +259,7 @@ def test_result_arriving_while_user_stopping_is_still_delivered(stored) -> None:
     try:
         assert (
             command_results.complete(
-                stored.session_id, "call-bg", CommandConclusion({"exit_code": 0})
+                stored.session_id, "call-bg", DONE
             )
             is True
         )
@@ -359,7 +359,7 @@ def test_result_arriving_while_idle_settles_the_card_at_once(stored) -> None:
     )
     try:
         assert command_results.complete(
-            stored.session_id, "call-bg", CommandConclusion({"exit_code": 0}, display_data=display)
+            stored.session_id, "call-bg", CommandConclusion("exited", "[exit_code=0]", display_data=display)
         )
     finally:
         command_results.drop_session(stored.session_id)
@@ -382,7 +382,7 @@ def test_result_arriving_during_an_active_run_is_settled_when_merged(stored) -> 
         "call-bg", session_id=stored.session_id, run_id=None, label="terminal:make", job=FakeCommandJob()
     )
     try:
-        assert command_results.complete(stored.session_id, "call-bg", CommandConclusion({"exit_code": 0}))
+        assert command_results.complete(stored.session_id, "call-bg", DONE)
     finally:
         command_results.drop_session(stored.session_id)
 

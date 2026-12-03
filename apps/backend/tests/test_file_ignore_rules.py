@@ -18,8 +18,9 @@ from time import monotonic
 from app.tools.tool_handler.file.search.file_walker import iter_files
 from app.tools.tool_handler.file.search.gitignore_rules import (
     GitignoreMatcher,
-    build_gitwildmatch_spec,
+    GitWildmatchRules,
     load_gitignore_rules,
+    valid_rule_lines,
 )
 from app.tools.tool_handler.file.search.ignore_matcher import IgnoredPaths
 from app.tools.tool_handler.file.search.ignore_rules import (
@@ -141,7 +142,7 @@ def test_walker_skips_configured_directory_subtree(tmp_path: Path) -> None:
 
     kept = _touch(tmp_path / "src" / "main.py")
     _touch(tmp_path / "skipme" / "inner" / "nested.py")
-    rules = GitignoreMatcher(workspace_root=None, spec=build_gitwildmatch_spec(["skipme"]))
+    rules = GitignoreMatcher(workspace_root=None, rules=GitWildmatchRules.from_lines(["skipme"]))
 
     assert list(iter_files(tmp_path, rules=rules)) == [kept]
 
@@ -151,7 +152,7 @@ def test_walker_skips_relative_path_rules(tmp_path: Path) -> None:
 
     _touch(tmp_path / "a" / "b" / "ignored.py")
     kept = _touch(tmp_path / "a" / "c" / "kept.py")
-    rules = GitignoreMatcher(workspace_root=tmp_path, spec=build_gitwildmatch_spec(["a/b/"]))
+    rules = GitignoreMatcher(workspace_root=tmp_path, rules=GitWildmatchRules.from_lines(["a/b/"]))
 
     assert list(iter_files(tmp_path, rules=rules)) == [kept]
 
@@ -288,3 +289,60 @@ def test_load_search_ignore_rules_falls_back_to_fileignore_alone(tmp_path: Path)
     # ``generated``（无斜杠）按 gitignore 语义忽略任意层级名为 generated 的目录及其子树。
     assert matcher.match_dir(tmp_path / "generated") is True
     assert matcher.match_file(tmp_path / "generated" / "x.py") is True
+
+
+def test_linear_rules_match_exactly_what_pathspec_matches() -> None:
+    """匹配改走 RE2 之后语义不变：以 pathspec 自己的匹配为准，覆盖取反、目录、锚定、``**``、字符类与转义。"""
+    import pathspec
+
+    lines = valid_rule_lines(
+        """
+        *.log
+        !keep.log
+        /build/
+        **/tmp/**
+        doc/**/*.md
+        a/**/b
+        [abc]*.txt
+        \\#notcomment
+        foo?bar
+        *.py[cod]
+        !/src/
+        node_modules/
+        **/foo
+        foo/**
+        \\!bang
+        a\\ b
+        [!x]y
+        dist
+        !dist/keep
+        """
+    )
+    paths = [
+        *(
+            "keep.log x.log sub/x.log build/ build/out.o src/build/ a/x/y/b a/b doc/q/r.md doc/r.md "
+            "#notcomment foo1bar m.pyc !bang zy xy deep/tmp/z tmp/z foo q/foo foo/z node_modules/ "
+            "x/node_modules/ dist/ dist/keep dist/other src/ a.txt d.txt"
+        ).split(),
+        "a b",
+    ]
+    ours = GitWildmatchRules.from_lines(lines)
+    oracle = pathspec.PathSpec.from_lines("gitwildmatch", lines)
+
+    assert [ours.ignores(p) for p in paths] == [oracle.match_file(p) for p in paths]
+
+
+def test_non_utf8_file_names_match_like_pathspec(tmp_path: Path) -> None:
+    """Linux 上非 UTF-8 的文件名经 surrogateescape 解码后带代理字符：RE2 只收合法 UTF-8，不能因此报错。"""
+    import os
+
+    import pathspec
+
+    lines = ["*.log", "bad?.txt", "b*d", "!keep*"]
+    matcher = GitignoreMatcher(workspace_root=tmp_path, rules=GitWildmatchRules.from_lines(lines))
+    oracle = pathspec.PathSpec.from_lines("gitwildmatch", lines)
+    names = [os.fsdecode(raw) for raw in (b"bad\xff.log", b"bad\xff.txt", b"b\xfe\xffd", b"keep\xff.log")]
+
+    assert [matcher.match_file(tmp_path / name) for name in names] == [
+        oracle.match_file(name) for name in names
+    ]

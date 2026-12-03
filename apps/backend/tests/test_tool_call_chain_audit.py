@@ -333,6 +333,7 @@ def test_t4_rebuild_snapshot_materializes_all_tool_results(
         extra=SessionExtra(),
         created_at=datetime(2026, 1, 1, tzinfo=UTC),
         updated_at=datetime(2026, 1, 1, tzinfo=UTC),
+        ended_at=datetime(2026, 1, 1, tzinfo=UTC),
         terminal_permission_mode="request_approval",
     )
     session = SimpleNamespace(

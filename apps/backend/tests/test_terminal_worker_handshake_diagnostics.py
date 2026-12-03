@@ -27,7 +27,7 @@ from app.tools.terminal_runtime.errors import (
     TerminalWorkerUnavailableError,
 )
 from app.tools.terminal_runtime.worker_client import ProcessTerminalWorker, ShellSpec
-from app.tools.tool_handler.terminal.tool_observation import with_terminal_errors
+from app.tools.tool_handler.terminal.terminal_tool_result import with_terminal_errors
 
 _FAKE_WORKER_PID = 4242
 

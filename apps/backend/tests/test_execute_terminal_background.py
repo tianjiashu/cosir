@@ -20,10 +20,13 @@ from app.tools.file_system.facts.file_version import FileVersion
 from app.tools.file_system.write_attribution import write_attribution
 from app.tools.terminal_runtime.command.command_output import CommandOutput as _CommandOutput
 from app.tools.terminal_runtime.command.local_backend import LocalExecutionBackend
-from app.tools.terminal_runtime.permissions.policy import TerminalExecutionPolicy
+from app.tools.terminal_runtime.permissions.execution_policy import TerminalExecutionPolicy
 from app.tools.tool_handler.file.write_file import WriteFileTool
-from app.tools.tool_handler.terminal.command_results import CommandResultRegistry, command_results
+from app.tools.tool_handler.terminal.command_results import command_results
 from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
+from app.utils.path.system_cosir import session_scratch_dir
+from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
+from tests.command_job_fakes import patch_enqueue
 from tests.file_knowledge_support import with_read_files
 from tests.live_cold_support import registered
 from tests.terminal_test_support import requires_terminal_worker
@@ -37,20 +40,13 @@ _SESSION_ID = 31
 
 
 @pytest.fixture
-def delivered(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str | None, str, dict[str, Any]]]:
-    calls: list[tuple[str | None, str, dict[str, Any]]] = []
+def delivered(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str | None, str, CommandConclusion]]:
+    calls: list[tuple[str | None, str, CommandConclusion]] = []
 
-    def deliver(session_id, tool_call_id, conclusion) -> bool:
-        calls.append(
-            (
-                tool_call_id,
-                "execute_terminal",
-                {**conclusion.result, "card": conclusion.display_data},
-            )
-        )
-        return True
+    def deliver(session_id, tool_call_id, conclusion) -> None:
+        calls.append((tool_call_id, "execute_terminal", conclusion))
 
-    monkeypatch.setattr(CommandResultRegistry, "_enqueue_result", staticmethod(deliver))
+    patch_enqueue(monkeypatch, deliver)
     yield calls
     command_results.drop_session(_SESSION_ID)
 
@@ -103,10 +99,11 @@ def test_background_command_returns_a_placeholder_then_delivers(tmp_path, delive
     _wait_for(lambda: len(delivered) == 1)
     tool_call_id, tool_name, payload = delivered[0]
     assert (tool_call_id, tool_name) == ("call-bg", "execute_terminal")
-    assert payload["end_reason"] == "exited" and payload["exit_code"] == 0
-    assert "done" in str(payload["output"])
+    assert payload.end == "exited" and payload.content.startswith("[exit_code=0]")
+    assert "done" in payload.content
     # 占位卡片的终态展示随结论走：完整输出与退出码，不经模型的输出预算。
-    card = payload["card"]
+    card = payload.display_data
+    assert card is not None
     assert card["kind"] == "terminal-result" and card["exit_code"] == 0
     assert card["command"] == "sleep 0.2; echo done" and "done" in card["output"]
 
@@ -145,7 +142,7 @@ def test_detached_foreground_command_keeps_running_without_suspending(tmp_path, 
     assert observation.background and not observation.suspend
     assert "<background_result>" in observation.content
     _wait_for(lambda: len(delivered) == 1)
-    assert "late" in str(delivered[0][2]["output"])
+    assert "late" in delivered[0][2].content
 
 
 def test_cancelling_a_background_command_kills_its_process_tree(tmp_path, delivered) -> None:
@@ -165,21 +162,22 @@ def test_cancelling_a_background_command_kills_its_process_tree(tmp_path, delive
 
 
 def test_background_payload_fits_the_tools_own_budget(tmp_path, delivered, monkeypatch) -> None:
-    """后台结论通道没有执行器的通用预算：正文由工具裁一次，标记指向命令自己的完整日志。"""
+    """后台结论通道没有执行器的通用预算：正文由工具裁一次，标记指向命令自己的全文文件。"""
     from app.config.constant import Constant
 
-    monkeypatch.setattr(Constant.Tools, "MAX_OUTPUT_CHARS", 1000)
+    # 预算要留出头尾整行：标记里是全文文件的绝对路径（测试的临时目录很长，约两百字符）。
+    monkeypatch.setattr(Constant.Tools, "MAX_OUTPUT_CHARS", 1500)
     ExecuteTerminalTool().execute(
         command="seq 1 2000",
         background=True,
         execution_context=_context(tmp_path, "call-big"),
     )
     _wait_for(lambda: len(delivered) == 1)
-    output = str(delivered[0][2]["output"])
-    [log] = list((tmp_path / ".cosir" / "tool-artifacts").iterdir())
-    assert len(output) <= 1000 and "2000" in output
+    output = delivered[0][2].content
+    [log] = list((session_scratch_dir(_SESSION_ID) / "tool-outputs").iterdir())
+    assert len(output) <= 1500 and "2000" in output
     assert output.count("[output truncated:") == 1
-    assert log.relative_to(tmp_path).as_posix() in output
+    assert str(log) in output
 
 
 def test_local_backend_kills_the_command_when_stopped(tmp_path) -> None:
@@ -187,7 +185,7 @@ def test_local_backend_kills_the_command_when_stopped(tmp_path) -> None:
     backend = LocalExecutionBackend()
     threading.Timer(0.2, backend.stop).start()
     started = time.monotonic()
-    output = _CommandOutput(workspace_root=tmp_path, model_budget_chars=20_000)
+    output = _CommandOutput(session_id=1, model_budget_chars=20_000)
     result = backend.execute(
         f"sleep 2; touch {marker}",
         str(tmp_path),

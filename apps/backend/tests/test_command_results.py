@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -18,16 +17,17 @@ import pytest
 from app.core.tool.handler.wait_messages import WaitMessagesTool
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
-from app.core.workflow.cancel.stop_cause import StopCause
+from app.core.tool.placeholder_settlement import RUN_STOPPED_HINT, USER_CANCELLED_HINT
+from app.core.workflow.cancel.stop_cause import StopCause, StopPhase
 from app.core.workflow.message_queue.session_message import BackgroundResultBody
 from app.service import depends
-from app.tools.tool_handler.terminal import command_results as background_module
-from app.tools.tool_handler.terminal.command_job import CommandConclusion
+from app.tools.tool_handler.terminal.background_result_delivery import BackgroundResultDelivery
+from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
 from app.tools.tool_handler.terminal.command_results import (
     CommandResultRegistry,
     command_results,
 )
-from tests.command_job_fakes import CANCELLED, FakeCommandJob
+from tests.command_job_fakes import CANCELLED, DONE, FakeCommandJob, patch_enqueue
 from tests.live_cold_support import registered
 
 
@@ -41,30 +41,25 @@ def _clean_entries():
 # ── 登记表 ───────────────────────────────────────────────────────────────
 
 
-def _patch_enqueue(monkeypatch: pytest.MonkeyPatch, name: str, fake: Any) -> None:
-    monkeypatch.setattr(CommandResultRegistry, name, staticmethod(fake))
-
-
 @pytest.fixture
 def delivered(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, str]]:
     """结论与单停回执都记成 ``(session_id, tool_call_id)``，回执另记在 ``receipts``。"""
     calls: list[tuple[int, str]] = []
 
-    def enqueue(session_id: int, tool_call_id: str, conclusion: CommandConclusion, **_kw: Any) -> bool:
+    def enqueue(session_id: int, tool_call_id: str, conclusion: CommandConclusion) -> None:
         calls.append((session_id, tool_call_id))
-        return True
 
-    _patch_enqueue(monkeypatch, "_enqueue_result", enqueue)
+    patch_enqueue(monkeypatch, enqueue)
     return calls
 
 
 def _register(
-    registry: CommandResultRegistry, tool_call_id: str, session_id: int, label: str, on_cancel=None,
+    registry: CommandResultRegistry, tool_call_id: str, session_id: int, label: str, on_stop=None,
     *, job: FakeCommandJob | None = None,
 ) -> str:
     registry.register(
         tool_call_id, session_id=session_id, run_id=1, label=label,
-        job=job or FakeCommandJob(on_cancel),
+        job=job or FakeCommandJob(on_stop),
     )
     return tool_call_id
 
@@ -73,8 +68,8 @@ def test_complete_is_pop_once_and_carries_the_call(delivered) -> None:
     registry = CommandResultRegistry()
     _register(registry, "call-a", 1, "terminal:a")
     assert registry.pending(1) == ["terminal:a"]
-    assert registry.complete(1, "call-a", CommandConclusion({})) is True
-    assert registry.complete(1, "call-a", CommandConclusion({})) is False
+    assert registry.complete(1, "call-a", DONE) is True
+    assert registry.complete(1, "call-a", DONE) is False
     assert registry.pending(1) == []
     assert delivered == [(1, "call-a")]
 
@@ -88,7 +83,7 @@ def test_has_work_covers_the_whole_session_and_results_still_being_written(monke
         assert release.wait(5)
         return True
 
-    _patch_enqueue(monkeypatch, "_enqueue_result", slow_deliver)
+    patch_enqueue(monkeypatch, slow_deliver)
     registry = CommandResultRegistry()
     for call_id, run_id in (("call-old", 1), ("call-new", 2)):
         registry.register(
@@ -99,7 +94,7 @@ def test_has_work_covers_the_whole_session_and_results_still_being_written(monke
 
     registry.withdraw_calls(1, ["call-new"])
     worker = threading.Thread(
-        target=registry.complete, args=(1, "call-old", CommandConclusion({}))
+        target=registry.complete, args=(1, "call-old", DONE)
     )
     worker.start()
     assert entered.wait(5)
@@ -125,14 +120,14 @@ def test_close_cancels_everything_and_blocks_later_delivery(delivered) -> None:
     _register(registry, "call-b", 2, "b", lambda: cancelled.append("b"))
     registry.close()
     assert sorted(cancelled) == ["a", "b"]
-    assert registry.complete(1, first, CommandConclusion({})) is False
+    assert registry.complete(1, first, DONE) is False
     late = _register(registry, "call-late", 1, "late")
     assert registry.pending(1) == []
-    assert registry.complete(1, late, CommandConclusion({})) is False
+    assert registry.complete(1, late, DONE) is False
     assert delivered == []
     registry.open()
     reopened = _register(registry, "call-c", 1, "c")
-    assert registry.complete(1, reopened, CommandConclusion({})) is True
+    assert registry.complete(1, reopened, DONE) is True
 
 
 @pytest.mark.parametrize("user_cancel", [False, True], ids=["complete", "single_cancel"])
@@ -152,9 +147,7 @@ def test_close_waits_for_in_flight_delivery(
             raise RuntimeError("receipt write failed")
         return True
 
-    _patch_enqueue(
-        monkeypatch, "_enqueue_result", slow_deliver,
-    )
+    patch_enqueue(monkeypatch, slow_deliver)
     registry = CommandResultRegistry()
     cancelled: list[str] = []
     _register(registry, "call-a", 1, "a", lambda: cancelled.append("a"))
@@ -162,7 +155,7 @@ def test_close_waits_for_in_flight_delivery(
     def deliver() -> bool:
         if user_cancel:
             return registry.request_cancel(1, "call-a", StopCause.USER_STOPPED_CALL)
-        return registry.complete(1, "call-a", CommandConclusion({}))
+        return registry.complete(1, "call-a", DONE)
 
     def close() -> bool:
         closing_started.set()
@@ -174,7 +167,7 @@ def test_close_waits_for_in_flight_delivery(
         try:
             assert entered.wait(2)
             assert not registered(registry, 1, "call-a")
-            assert not registry.complete(1, "call-a", CommandConclusion({}))
+            assert not registry.complete(1, "call-a", DONE)
             assert not registry.request_cancel(1, "call-a", StopCause.USER_STOPPED_CALL)
             closer = executor.submit(close)
             assert closing_started.wait(2)
@@ -183,11 +176,9 @@ def test_close_waits_for_in_flight_delivery(
         finally:
             release.set()
         assert closer.result(timeout=2)
-        if delivery_fails:
-            with pytest.raises(RuntimeError, match="receipt write failed"):
-                deliverer.result(timeout=2)
-        else:
-            assert deliverer.result(timeout=2)
+        # 单停的回执在投递线程上写，request_cancel 本身不碰写库；complete 写不进去时改投「结论丢失」，
+        # 替身同样写不进去就返回 False，异常不抛给交出结论的一方。
+        assert deliverer.result(timeout=2) is (user_cancel or not delivery_fails)
     assert cancelled == (["a"] if user_cancel else [])
 
 
@@ -204,9 +195,9 @@ def test_drop_session_runs_every_callback_even_when_one_fails(delivered) -> None
     kept = _register(registry, "call-c", 2, "c", lambda: called.append("c"))
     registry.drop_session(1)
     assert sorted(called) == ["b", "boom"]
-    assert registry.complete(1, first, CommandConclusion({})) is False
-    assert registry.complete(1, second, CommandConclusion({})) is False
-    assert registry.complete(2, kept, CommandConclusion({})) is True
+    assert registry.complete(1, first, DONE) is False
+    assert registry.complete(1, second, DONE) is False
+    assert registry.complete(2, kept, DONE) is True
 
 
 # ── 结论投递 ─────────────────────────────────────────────────────────────
@@ -235,21 +226,40 @@ def enqueued(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, Any]]:
     return calls
 
 
-def test_deliver_enqueues_background_result(enqueued: list[tuple[int, Any]], monkeypatch) -> None:
-    monkeypatch.setattr(background_module, "_now", lambda: "2026-01-01T00:01:00+00:00")
-    CommandResultRegistry._enqueue_result(
-        5, "call-5", CommandConclusion({"end_reason": "condition_met"}),
-    )
+def test_deliver_enqueues_background_result(enqueued: list[tuple[int, Any]]) -> None:
+    conclusion = CommandConclusion("exited", "[exit_code=0]\nok\n", display_data={"kind": "terminal-result"})
+    assert BackgroundResultDelivery(5, "call-5").deliver(conclusion)
     [(session_id, message)] = enqueued
     assert session_id == 5
     assert isinstance(message.body, BackgroundResultBody)
-    # 模型读到的是真实工具名，不是看板用的工作种类。
+    # 模型读到的是真实工具名，不是看板用的工作种类；正文与前台观察是同一段文字。
     assert message.body.tool_name == "execute_terminal"
     assert message.body.tool_call_id == "call-5"
-    assert message.body.ended_at == "2026-01-01T00:01:00+00:00"
+    assert message.body.ended_at
+    assert message.body.tool_result == conclusion.to_observation().content == "[exit_code=0]\nok\n"
+    assert (message.body.placeholder_status, message.body.placeholder_error) == ("completed", None)
+    assert message.body.placeholder_display_data == {"kind": "terminal-result"}
+    assert message.body.wake_scope() == "new_or_active"
     rendered, _ = message.body.render()
     assert 'tool_call_id="call-5"' in rendered["content"]
-    assert json.loads(message.body.tool_result) == {"end_reason": "condition_met"}
+
+
+@pytest.mark.parametrize(
+    ("cause", "hint"),
+    [
+        (StopCause.USER_STOPPED_CALL, USER_CANCELLED_HINT),
+        (StopCause.USER_MESSAGE, USER_CANCELLED_HINT),
+        (StopCause.AGENT_STOPPED, RUN_STOPPED_HINT),
+    ],
+)
+def test_a_stopped_result_says_who_stopped_it_on_the_card_and_to_the_model(cause, hint) -> None:
+    """单停的回执：卡片提示按停止原因写，模型读到的与前台被停下时同一段（停止说明 + 正文），唤醒范围 ``owed``。"""
+    conclusion = CANCELLED.stopped(cause)
+    body = conclusion.to_background_result("call-s")
+    assert (body.placeholder_status, body.placeholder_error) == ("cancelled", hint)
+    assert body.wake_scope() == "owed"
+    assert body.tool_result == conclusion.to_observation().content
+    assert cause.describe(StopPhase.PARTIAL) in body.tool_result and body.tool_result.endswith(CANCELLED.content)
 
 
 def test_complete_while_stopping_leaves_entry_for_drop(delivered) -> None:
@@ -259,7 +269,7 @@ def test_complete_while_stopping_leaves_entry_for_drop(delivered) -> None:
     _register(registry, "call-a", 6, "a", lambda: cancelled.append("a"))
     cancellation_registry.request_cancel(6, "user")
     try:
-        assert registry.complete(1, "call-a", CommandConclusion({})) is False
+        assert registry.complete(1, "call-a", DONE) is False
         assert registry.pending(6) == ["a"]
         [dropped] = registry.recall_session(6)
     finally:
@@ -274,12 +284,12 @@ def test_deliver_to_deleted_session_returns_false(enqueued: list[tuple[int, Any]
     """「Session 已删除」只在 ``complete`` 收敛：入队与单停回执取当前 Run 抛的 KeyError 都记录后返回 False。"""
     registry = CommandResultRegistry()
     _register(registry, "call-x", 404, "x")
-    assert not registry.complete(404, "call-x", CommandConclusion({}))
+    assert not registry.complete(404, "call-x", DONE)
 
     def missing(session_id: int, *_args: Any) -> None:
         raise KeyError(session_id)
 
-    _patch_enqueue(monkeypatch, "_enqueue_result", missing)
+    patch_enqueue(monkeypatch, missing)
     _register(registry, "call-y", 404, "y")
     assert not registry.complete(404, "call-y", CANCELLED)
     assert not registry.has_work(404)
@@ -356,7 +366,7 @@ def test_foreground_entries_only_surface_as_detachable_calls(delivered) -> None:
     registry.detach(1, "call-f")
     assert registry.foreground_calls(1) == []
     assert list(registry.live_background(1)) == ["call-f", "call-b"]
-    registry.complete(1, "call-f", CommandConclusion({}))
+    registry.complete(1, "call-f", DONE)
     assert list(registry.live_background(1)) == ["call-b"]
 
 
@@ -377,14 +387,14 @@ def test_detach_wins_over_a_later_foreground_settle(delivered) -> None:
     assert detached.is_set()
     # 等待线程随后结束：转后台已先到，结论由登记表在转后台时接过的订阅回投。
     assert registry.settle_foreground(1, "call-f") == "detached"
-    job.finish(CommandConclusion({}))
+    job.finish(DONE)
     assert delivered == [(1, "call-f")]
 
 
 def test_detach_after_the_conclusion_arrived_delivers_it_immediately(delivered) -> None:
     registry = CommandResultRegistry()
     job = FakeCommandJob()
-    job.finish(CommandConclusion({}))
+    job.finish(DONE)
     _register_foreground(registry, "call-f", [], job)
     assert registry.detach(1, "call-f") == "detached"
     assert delivered == [(1, "call-f")]
@@ -404,10 +414,10 @@ def test_detach_only_applies_to_live_foreground_entries(delivered) -> None:
 def test_user_stop_keeps_the_entry_until_the_job_concludes(delivered) -> None:
     """单停只停作业：条目留到作业带着取消结论收尾，回执随后投递；重复停止被拒。"""
     registry = CommandResultRegistry()
-    job = FakeCommandJob(finish_on_cancel=False)
+    job = FakeCommandJob(finish_on_stop=False)
     _register(registry, "call-b", 1, "b", job=job)
     assert registry.request_cancel(1, "call-b", StopCause.USER_STOPPED_CALL)
-    assert job.cancels == 1
+    assert job.stops == 1
     assert list(registry.live_background(1)) == ["call-b"]
     assert not registry.request_cancel(1, "call-b", StopCause.USER_STOPPED_CALL)
     job.finish(CANCELLED)
@@ -419,7 +429,7 @@ def test_live_background_excludes_finished_work(delivered) -> None:
     registry = CommandResultRegistry()
     for index in range(3):
         _register(registry, f"call-{index}", 1, f"l{index}")
-        registry.complete(1, f"call-{index}", CommandConclusion({}))
+        registry.complete(1, f"call-{index}", DONE)
     _register(registry, "call-live", 1, "live")
     assert list(registry.live_background(1)) == ["call-live"]
 
@@ -469,14 +479,14 @@ def test_single_stop_before_registration_is_taken_over_by_the_entry():
     )
 
     registry = CommandResultRegistry()
-    job = FakeCommandJob(finish_on_cancel=False)
+    job = FakeCommandJob(finish_on_stop=False)
     try:
         # 没开始的调用不受理：没有人会消费这个信号。
         assert not registry.request_cancel(3, "early", StopCause.USER_STOPPED_CALL)
         tool_call_cancellation_registry.begin(3, "early")
         assert registry.request_cancel(3, "early", StopCause.USER_STOPPED_CALL)
         registry.register("early", session_id=3, run_id=5, label="build", job=job)
-        assert job.cancels == 1
+        assert job.stops == 1
         assert not registry.request_cancel(3, "early", StopCause.USER_STOPPED_CALL)
     finally:
         tool_call_cancellation_registry.clear(3, "early")
@@ -488,20 +498,20 @@ def test_single_stop_before_registration_is_taken_over_by_the_entry():
 
 def test_run_cancel_after_detach_leaves_the_backgrounded_command_running(delivered) -> None:
     registry = CommandResultRegistry()
-    job = FakeCommandJob(finish_on_cancel=False)
+    job = FakeCommandJob(finish_on_stop=False)
     _register_foreground(registry, "call-f", [], job)
     assert registry.detach(1, "call-f") == "detached"
     assert registry.cancel_foreground(1, "call-f", StopCause.USER_STOPPED_SESSION) == "detached"
-    assert job.cancels == 0 and list(registry.live_background(1)) == ["call-f"]
+    assert job.stops == 0 and list(registry.live_background(1)) == ["call-f"]
 
 
 def test_run_cancel_before_detach_stops_the_wait_and_refuses_detach(delivered) -> None:
     registry = CommandResultRegistry()
-    job = FakeCommandJob(finish_on_cancel=False)
+    job = FakeCommandJob(finish_on_stop=False)
     _register_foreground(registry, "call-f", [], job)
     assert registry.cancel_foreground(1, "call-f", StopCause.USER_STOPPED_SESSION) == "stopping"
     assert registry.cancel_foreground(1, "call-f", StopCause.USER_STOPPED_SESSION) == "stopping"
-    assert job.cancels == 1
+    assert job.stops == 1
     assert registry.detach(1, "call-f") == "not_foreground"
     assert registry.settle_foreground(1, "call-f") == "settled"
     assert registry.cancel_foreground(1, "call-f", StopCause.USER_STOPPED_SESSION) == "gone"
@@ -509,19 +519,19 @@ def test_run_cancel_before_detach_stops_the_wait_and_refuses_detach(delivered) -
 
 def test_registration_is_refused_while_the_session_is_recalled(delivered) -> None:
     registry = CommandResultRegistry()
-    job = FakeCommandJob(finish_on_cancel=False)
+    job = FakeCommandJob(finish_on_stop=False)
     cancellation_registry.request_cancel(8, "parent")
     try:
         assert registry.register("call-r", session_id=8, run_id=1, label="r", job=job) is None
     finally:
         cancellation_registry.consume(8)
-    assert job.cancels == 1 and not registry.has_work(8)
+    assert job.stops == 1 and not registry.has_work(8)
 
 
 def test_drop_session_does_not_wait_for_the_job(delivered) -> None:
     """删除只撤销、不等作业收尾；收回要等它带着卡片终态收尾。"""
     registry = CommandResultRegistry()
-    job = FakeCommandJob(finish_on_cancel=False)
+    job = FakeCommandJob(finish_on_stop=False)
     _register(registry, "call-d", 1, "d", job=job)
     registry.drop_session(1)
-    assert job.cancels == 1 and not registry.has_work(1)
+    assert job.stops == 1 and not registry.has_work(1)

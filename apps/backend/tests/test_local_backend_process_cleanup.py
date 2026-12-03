@@ -16,7 +16,7 @@ import pytest
 
 from app.tools.terminal_runtime.command.command_output import CommandOutput as _CommandOutput
 from app.tools.terminal_runtime.command.local_backend import LocalExecutionBackend
-from app.tools.terminal_runtime.permissions.policy import TerminalExecutionPolicy
+from app.tools.terminal_runtime.permissions.execution_policy import TerminalExecutionPolicy
 from tests.terminal_test_support import requires_terminal_worker, run_local_command
 
 pytestmark = [
@@ -62,19 +62,30 @@ def test_processes_left_behind_are_cleaned_without_holding_the_call(tmp_path: Pa
     _assert_gone(pids, "process left behind by the command")
 
 
-def test_timeout_stops_the_command_gently_first(tmp_path: Path) -> None:
-    """超时先发 HUP / TERM：命令有机会收尾（这里写下标记），宽限之后才 KILL。"""
+@pytest.mark.parametrize(
+    "traps",
+    [
+        "trap 'sleep 0.2; echo done > {marker}; exit 0' HUP",
+        "trap '' HUP; trap 'sleep 0.2; echo done > {marker}; exit 0' TERM",
+    ],
+    ids=["hup", "term"],
+)
+def test_timeout_stops_the_command_gently_first(tmp_path: Path, traps: str) -> None:
+    """超时先 HUP、再 TERM，各留半秒收尾，宽限满 1 秒才 KILL。
 
-    marker = tmp_path / "hup"
+    收尾里跑一个 0.2 秒的子进程：信号若在宽限期里反复发，收尾本身会被打断（曾经偶发失败的根因）。
+    """
+
+    marker = tmp_path / "done"
     result, output = run_local_command(
-        f"trap 'echo got-hup > {marker}; exit 0' HUP; echo ready; while :; do sleep 0.05; done",
+        f"{traps.format(marker=marker)}; echo ready; while :; do sleep 0.05; done",
         tmp_path,
         0.5,
     )
 
     assert result.end == "timed_out" and result.exit_code is None
     assert "ready" in output.display
-    assert marker.read_text().strip() == "got-hup"
+    assert marker.read_text().strip() == "done"
 
 
 def test_a_command_killed_by_a_signal_reports_the_signal(tmp_path: Path) -> None:
@@ -96,7 +107,7 @@ def test_stop_before_the_command_starts_never_starts_it(tmp_path: Path) -> None:
     backend = LocalExecutionBackend()
     backend.stop()
 
-    output = _CommandOutput(workspace_root=tmp_path, model_budget_chars=20_000)
+    output = _CommandOutput(session_id=1, model_budget_chars=20_000)
     result = backend.execute(
         f"touch {marker}",
         str(tmp_path),
@@ -115,7 +126,7 @@ def test_a_stop_after_the_command_exited_keeps_its_exit(tmp_path: Path) -> None:
     backend = LocalExecutionBackend()
     threading.Timer(0.3, backend.stop).start()
 
-    output = _CommandOutput(workspace_root=tmp_path, model_budget_chars=20_000)
+    output = _CommandOutput(session_id=1, model_budget_chars=20_000)
     result = backend.execute(
         "(trap '' HUP TERM; exec sleep 5) & echo done",
         str(tmp_path),
@@ -148,9 +159,9 @@ def test_command_is_cleaned_up_when_the_backend_process_group_is_killed(tmp_path
 import time
 from pathlib import Path
 from app.tools.terminal_runtime.command.local_backend import LocalExecutionBackend
-from app.tools.terminal_runtime.permissions.policy import TerminalExecutionPolicy
+from app.tools.terminal_runtime.permissions.execution_policy import TerminalExecutionPolicy
 from app.tools.terminal_runtime.command.command_output import CommandOutput
-output = CommandOutput(workspace_root=Path({str(tmp_path)!r}), model_budget_chars=20_000)
+output = CommandOutput(session_id=1, model_budget_chars=20_000)
 LocalExecutionBackend().execute(
     "trap '' HUP TERM; sleep 60 & echo $! > {job_file}; wait", {str(tmp_path)!r}, 120, output,
     policy=TerminalExecutionPolicy(full_access=True, network=True)

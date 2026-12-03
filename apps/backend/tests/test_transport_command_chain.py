@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import threading
+import time
 from types import SimpleNamespace
 from typing import Any
 
@@ -27,6 +28,7 @@ from app.core.events.event_sink import set_event_sink
 from app.core.orchestration import session_recall as recall_module
 from app.core.session_actor import SessionActor
 from app.core.tool import placeholder_settlement as placeholder_module
+from app.tools.tool_handler.terminal import background_result_delivery as delivery_module
 from app.core.tool.placeholder_settlement import USER_CANCELLED_HINT
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
 from app.core.workflow.cancel.tool_call_cancellation_registry import tool_call_cancellation_registry
@@ -463,6 +465,15 @@ def _register_background_work(tool_call_id: str, mode: str, calls: list[str]) ->
     return detached
 
 
+def _wait_delivered() -> None:
+    from app.tools.tool_handler.terminal.command_results import command_results
+
+    deadline = time.monotonic() + 2
+    while command_results.has_work(_SESSION_ID):
+        assert time.monotonic() < deadline, "not delivered"
+        time.sleep(0.01)
+
+
 async def test_cancel_background_work_while_idle_settles_now_and_tells_the_next_drive(
     chain, monkeypatch
 ) -> None:
@@ -470,7 +481,7 @@ async def test_cancel_background_work_while_idle_settles_now_and_tells_the_next_
     ``test_background_placeholders``）；回执留在队列里随下一次推进并入，但不凭它开新 Run。"""
     settled: list[tuple[int, list[str]]] = []
     monkeypatch.setattr(
-        placeholder_module,
+        delivery_module,
         "settle_queued_results",
         # 结算时回执已在队列里：先入队再结算，结算失败也不丢回执。
         lambda session_id: settled.append(
@@ -481,6 +492,8 @@ async def test_cancel_background_work_while_idle_settles_now_and_tells_the_next_
     _register_background_work("call-bg", "background", calls)
 
     chain.service.cancel_tool_call(_SESSION_ID, "call-bg")
+    # 回执由登记表的投递线程写入：等它交付完。
+    await asyncio.to_thread(_wait_delivered)
 
     assert calls == ["cancel"]
     assert settled == [(_SESSION_ID, ["background_result"])]

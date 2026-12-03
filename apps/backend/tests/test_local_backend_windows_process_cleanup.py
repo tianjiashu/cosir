@@ -86,7 +86,7 @@ from pathlib import Path
 from typing import Any
 from app.tools.terminal_runtime.command.local_backend import LocalExecutionBackend
 from app.tools.terminal_runtime.command.command_output import CommandOutput
-output = CommandOutput(workspace_root=Path({str(tmp_path)!r}), model_budget_chars=20_000)
+output = CommandOutput(session_id=1, model_budget_chars=20_000)
 LocalExecutionBackend().execute({command!r}, {str(tmp_path)!r}, 120, output, shell="powershell")
 time.sleep(60)
 """

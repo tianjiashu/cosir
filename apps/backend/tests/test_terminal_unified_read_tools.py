@@ -11,11 +11,13 @@ import pytest
 
 from app.core.tool.schemas import ToolExecutionContext
 from app.tools.terminal_runtime.command.running_command_registry import running_commands
-from app.tools.tool_handler.terminal.command_results import CommandResultRegistry, command_results
+from app.tools.tool_handler.terminal.command_results import command_results
 from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
 from app.tools.tool_handler.terminal.terminal_list import TerminalListTool
 from app.tools.tool_handler.terminal.terminal_read import TerminalReadTool
 from app.tools.tool_handler.terminal.terminal_stop import TerminalStopTool
+from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
+from tests.command_job_fakes import patch_enqueue
 from tests.terminal_test_support import requires_terminal_worker
 
 pytestmark = [
@@ -27,22 +29,14 @@ _SESSION_ID = 41
 
 
 @pytest.fixture
-def delivered(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str | None, str, dict[str, Any]]]:
-    calls: list[tuple[str | None, str, dict[str, Any]]] = []
+def delivered(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str | None, str, CommandConclusion]]:
+    calls: list[tuple[str | None, str, CommandConclusion]] = []
 
-    def deliver(session_id, tool_call_id, conclusion) -> bool:
-        # 单停的回执与正常结论走同一个入口，取消的多带一项 ``cancel_hint``。
-        cancel = {} if conclusion.cancel_hint is None else {"cancel_hint": conclusion.cancel_hint}
-        calls.append(
-            (
-                tool_call_id,
-                "execute_terminal",
-                {**conclusion.result, **cancel, "card": conclusion.display_data},
-            )
-        )
-        return True
+    def deliver(session_id, tool_call_id, conclusion) -> None:
+        # 单停的回执与正常结论走同一个入口。
+        calls.append((tool_call_id, "execute_terminal", conclusion))
 
-    monkeypatch.setattr(CommandResultRegistry, "_enqueue_result", staticmethod(deliver))
+    patch_enqueue(monkeypatch, deliver)
     yield calls
     # 收尾：撤销这个 Session 全部后台条目，并等作业线程把登记表条目清掉。
     command_results.drop_session(_SESSION_ID)
@@ -99,7 +93,7 @@ def test_background_command_can_be_read_listed_and_stopped(tmp_path, delivered) 
     )
     assert stopped.status == "success", stopped.content
     _wait_for(lambda: len(delivered) == 1)
-    assert delivered[0][2]["end_reason"] == "cancelled"
+    assert delivered[0][2].end == "cancelled"
 
     # 结束即从登记表移除：再读只剩「这个 Session 里没有这个终端」。
     after = TerminalReadTool().execute(
@@ -167,7 +161,7 @@ def test_read_wakes_when_the_command_ends_by_itself(tmp_path, delivered) -> None
     assert "exited" in (result.content or "") and "exit 3" in (result.content or "")
     assert (result.display_data or {})["wait_result"]["end_reason"] == "command_ended"
     _wait_for(lambda: len(delivered) == 1)
-    assert delivered[0][2]["exit_code"] == 3
+    assert delivered[0][2].content.startswith("[exit_code=3]")
 
 
 def test_a_shell_gone_after_startup_is_a_start_failure(tmp_path, delivered, monkeypatch) -> None:

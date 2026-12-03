@@ -31,8 +31,8 @@ def _service(root: Path) -> AttachmentService:
 async def test_upload_uses_sha256_as_asset_id_and_deduplicates_bytes(tmp_path: Path) -> None:
     service = _service(tmp_path)
 
-    first = await service.upload(7, _image_upload())
-    second = await service.upload(7, _image_upload("renamed.png"))
+    first = service.upload(7, _image_upload())
+    second = service.upload(7, _image_upload("renamed.png"))
 
     expected = hashlib.sha256(
         next(iter((tmp_path / ".cosir" / "Attachment").glob("*.png"))).read_bytes()
@@ -50,7 +50,7 @@ async def test_upload_resizes_image_before_publishing_final_attachment(tmp_path:
     Image.new("RGB", (10_000, 5_000), (20, 40, 60)).save(stream, format="JPEG")
     stream.seek(0)
 
-    uploaded = await service.upload(
+    uploaded = service.upload(
         7,
         UploadFile(file=stream, filename="large.jpg", headers=None),
     )
@@ -71,7 +71,7 @@ async def test_upload_rejects_gif_and_webp_inputs(tmp_path: Path) -> None:
         upload = UploadFile(file=stream, filename=f"image{suffix}", headers=None)
 
         with pytest.raises(ImageNormalizationError) as error:
-            await service.upload(7, upload)
+            service.upload(7, upload)
 
         assert error.value.code == "ATTACHMENT_TYPE_UNSUPPORTED"
 
@@ -82,7 +82,7 @@ async def test_upload_rejects_non_image_bytes(tmp_path: Path) -> None:
     upload = UploadFile(file=stream, filename="notes.txt", headers=None)
 
     try:
-        await service.upload(7, upload)
+        service.upload(7, upload)
     except Exception as error:
         assert getattr(error, "code", None) == "ATTACHMENT_IMAGE_INVALID"
     else:

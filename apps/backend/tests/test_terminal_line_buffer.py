@@ -23,6 +23,7 @@ def screen(rows: list[Any], cursor: tuple[int, int] = (0, 0), alternate: bool = 
         "lines": lines,
         "cursor": {"row": cursor[0], "column": cursor[1]},
         "alternate": alternate,
+        "bracketed_paste": False,
     }
 
 
@@ -32,25 +33,28 @@ def texts(buffer: TerminalLineBuffer) -> list[tuple[int, str]]:
 
 def test_history_seals_logical_lines_with_monotonic_numbers() -> None:
     buffer = TerminalLineBuffer()
-    buffer.apply(screen(["$ "], (0, 2)), ["one\n", "two-wrapped-", "part\n", "three\n"])
+    buffer.append_history(["one\n", "two-wrapped-", "part\n", "three\n"])
+    buffer.apply(screen(["$ "], (0, 2)))
     assert texts(buffer) == [(1, "one"), (2, "two-wrapped-part"), (3, "three"), (4, "$ ")]
     assert buffer.live_from_line == 4
     assert buffer.cursor_line == 4
-    buffer.apply(screen(["$ ls"], (0, 4)), ["four\n"])
+    buffer.append_history(["four\n"])
+    buffer.apply(screen(["$ ls"], (0, 4)))
     assert buffer.get(3, 4) == [(3, "three"), (4, "four")]
     assert buffer.live_from_line == 5
 
 
 def test_unsealed_history_continues_into_screen_top() -> None:
     buffer = TerminalLineBuffer()
-    buffer.apply(screen([("bbbbbbbbbb", True), "cc", "$ "], (2, 2)), ["aaaaaaaaaa"])
+    buffer.append_history(["aaaaaaaaaa"])
+    buffer.apply(screen([("bbbbbbbbbb", True), "cc", "$ "], (2, 2)))
     assert texts(buffer) == [(1, "aaaaaaaaaabbbbbbbbbbcc"), (2, "$ ")]
     assert buffer.cursor_line == 2
 
 
 def test_live_region_merges_wraps_trims_blank_bottom_and_maps_cursor_column() -> None:
     buffer = TerminalLineBuffer()
-    buffer.apply(screen([("0123456789", True), "ab", "", "", ""], (1, 2)), [])
+    buffer.apply(screen([("0123456789", True), "ab", "", "", ""], (1, 2)))
     assert texts(buffer) == [(1, "0123456789ab")]
     assert buffer.cursor_line == 1
     assert buffer.cursor_column == 12
@@ -58,10 +62,11 @@ def test_live_region_merges_wraps_trims_blank_bottom_and_maps_cursor_column() ->
 
 def test_clear_keeps_numbers_continuous() -> None:
     buffer = TerminalLineBuffer()
-    buffer.apply(screen(["a", "b", "$ clear"], (2, 7)), [])
+    buffer.apply(screen(["a", "b", "$ clear"], (2, 7)))
     assert buffer.last_line == 3
     # clear 把可见内容推进历史（alacritty clear_viewport），屏幕只剩提示符。
-    buffer.apply(screen(["$ "], (0, 2)), ["a\n", "b\n", "$ clear\n"])
+    buffer.append_history(["a\n", "b\n", "$ clear\n"])
+    buffer.apply(screen(["$ "], (0, 2)))
     assert texts(buffer) == [(1, "a"), (2, "b"), (3, "$ clear"), (4, "$ ")]
 
 
@@ -70,33 +75,36 @@ def test_eviction_by_lines_and_chars_advances_first_available_line(
 ) -> None:
     monkeypatch.setattr(Constant.Terminal, "MAX_BUFFER_LINES", 3)
     buffer = TerminalLineBuffer()
-    buffer.apply(screen(["$ "]), [f"l{i}\n" for i in range(1, 6)])
+    buffer.append_history([f"l{i}\n" for i in range(1, 6)])
+    buffer.apply(screen(["$ "]))
     assert buffer.first_available_line == 3
     assert [n for n, _ in texts(buffer)] == [3, 4, 5, 6]
     monkeypatch.setattr(Constant.Terminal, "MAX_BUFFER_LINES", 10_000)
     monkeypatch.setattr(Constant.Terminal, "MAX_BUFFER_CHARS", 10)
     chars = TerminalLineBuffer()
-    chars.apply(screen(["$ "]), ["aaaaaa\n", "bbbbbb\n"])
+    chars.append_history(["aaaaaa\n", "bbbbbb\n"])
+    chars.apply(screen(["$ "]))
     assert chars.first_available_line == 2
     assert chars.get(1, 1) == []
 
 
 def test_alternate_screen_is_a_separate_view_and_freezes_line_numbers() -> None:
     buffer = TerminalLineBuffer()
-    buffer.apply(screen(["$ echo a", "a", "$ less f"], (2, 8)), ["old\n"])
+    buffer.append_history(["old\n"])
+    buffer.apply(screen(["$ echo a", "a", "$ less f"], (2, 8)))
     before = texts(buffer)
     assert before == [(1, "old"), (2, "$ echo a"), (3, "a"), (4, "$ less f")]
     # 进入全屏程序并重绘两次：逻辑行与光标行保持进入前的样子，屏幕行另走一套编号。
-    buffer.apply(screen([("row1", True), "row2", ":"], (2, 1), alternate=True), [])
+    buffer.apply(screen([("row1", True), "row2", ":"], (2, 1), alternate=True))
     assert buffer.alternate
     assert texts(buffer) == before and buffer.cursor_line == 4
     assert buffer.screen_lines() == [(1, "row1"), (2, "row2"), (3, ":")]
     assert buffer.screen_cursor_row == 3
-    buffer.apply(screen(["row4", "row5", ":"], (2, 1), alternate=True), [])
+    buffer.apply(screen(["row4", "row5", ":"], (2, 1), alternate=True))
     assert texts(buffer) == before
     assert buffer.screen_lines() == [(1, "row4"), (2, "row5"), (3, ":")]
     # 退出后主屏重建，行号接着进入前的编号走，屏幕视图清空。
-    buffer.apply(screen(["$ echo a", "a", "$ less f", "$ "], (3, 2)), [])
+    buffer.apply(screen(["$ echo a", "a", "$ less f", "$ "], (3, 2)))
     assert not buffer.alternate and buffer.screen_lines() == []
     assert texts(buffer)[-1] == (5, "$ ")
 

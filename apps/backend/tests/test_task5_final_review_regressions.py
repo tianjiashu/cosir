@@ -41,7 +41,7 @@ def _run(run_id: int, session_id: int = 7) -> RunRecord:
         session_id=session_id,
         status="completed",
         created_at=_timestamp(run_id),
-        updated_at=_timestamp(run_id),
+        updated_at=_timestamp(run_id), ended_at=_timestamp(run_id),
         end_reason="done",
         final_output=f"output-{run_id}",
     )
@@ -91,7 +91,7 @@ def _context_row(
 @pytest.mark.event_sink_failure_expected
 def test_workflow_event_dispatcher_swallows_projector_failure() -> None:
     from app.core.events.event_sink import event_sink, set_event_sink
-    from app.core.workflow.node_helper.common import emit, execution_scope
+    from app.core.workflow.execution_state.execution_scope import emit, execution_scope
 
     def failing_sink(_event: object) -> None:
         raise RuntimeError("projector unavailable")

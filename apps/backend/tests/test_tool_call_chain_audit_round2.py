@@ -163,7 +163,6 @@ def _seed_tool_part(tool_call_id: str = "call-1") -> tuple[ConversationStateSnap
             session_id=_SESSION_ID,
             run_id=_RUN_ID,
             tool_call_id=tool_call_id,
-            seq=0,
             data=TerminalCommandStartedData(
                 kind="terminal_command_started",
                 display_data={"kind": "terminal-result", "command": "make", "workdir": "/w"},
@@ -175,7 +174,6 @@ def _seed_tool_part(tool_call_id: str = "call-1") -> tuple[ConversationStateSnap
             session_id=_SESSION_ID,
             run_id=_RUN_ID,
             tool_call_id=tool_call_id,
-            seq=0,
             data=TerminalOutputDeltaData(kind="terminal_output_delta", text="streamed"),
         )
     )

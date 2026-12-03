@@ -11,7 +11,7 @@ import pytest
 from mcp import types
 from PIL import Image
 
-import app.core.workflow.node_helper.tool_observation_projection as projection
+import app.core.workflow.nodes.tool_observation_projection as projection
 import app.tools.mcp.result_images as result_images
 from app.core.tool.results.tool_success import tool_success
 from app.core.tool.schemas import ToolExecutionContext

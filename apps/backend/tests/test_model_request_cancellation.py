@@ -16,9 +16,9 @@ from app.core.workflow.cancel.run_cancellation_registry import (
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.react_route import ReactRoute
 from app.core.workflow.execution_state.run_usage_stats import RunUsageStats
-from app.core.workflow.node_helper import model_stream_state_machine as streaming_module
-from app.core.workflow.node_helper.common import RunStopped
 from app.core.workflow.nodes import model_node, structured_output_node
+from app.core.workflow.nodes import model_stream_state_machine as streaming_module
+from app.core.workflow.nodes.node_outcome import RunStopped
 from app.models.run.run_status import RunTransition
 from tests.model_fixtures import OPENAI_ORIGIN
 from tests.runtime_context_stub import run_state_stub, runtime_stub

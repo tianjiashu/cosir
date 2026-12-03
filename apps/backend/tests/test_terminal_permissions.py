@@ -19,8 +19,8 @@ from app.models.session.session_kind import SessionType
 from app.models.terminal_sandbox_grants import TerminalSandboxGrants
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
 from app.tools.terminal_runtime.command.execution_result import ExecutionResult
-from app.tools.terminal_runtime.permissions import policy as policy_module
-from app.tools.terminal_runtime.permissions.policy import TerminalExecutionPolicy
+from app.tools.terminal_runtime.permissions import execution_policy as policy_module
+from app.tools.terminal_runtime.permissions.execution_policy import TerminalExecutionPolicy
 from app.tools.tool_handler.terminal import execute_terminal as module
 from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
 
@@ -277,6 +277,35 @@ def test_effective_mode_is_the_strictest_along_ownership_and_applies_at_once(iso
     assert service.derivation_root_id(child.id) == parent.id
 
 
+@pytest.mark.parametrize(
+    ("capability", "default", "approval_allowed"),
+    [
+        ({"supported": False, "settled": True}, "full_access", False),
+        ({"supported": False, "settled": False}, "request_approval", True),
+        ({"supported": True, "settled": True}, "request_approval", True),
+    ],
+)
+def test_default_mode_and_switching_share_the_known_unsupported_rule(
+    isolated_storage, tmp_path, monkeypatch, capability, default, approval_allowed
+):
+    """新会话的默认权限与切换校验读同一条规则：只有本机确定不支持沙箱时才落在完全访问、拒绝请求批准。"""
+    from app.service import depends
+    from app.service.session import session_service as service_module
+    from app.storage.crud.workspace_crud import WorkspaceCrud
+    from app.tools.terminal_runtime.permissions.sandbox_capability import SandboxCapability
+
+    monkeypatch.setattr(service_module, "worker_sandbox", lambda: SandboxCapability(**capability))
+    workspace = WorkspaceCrud().create("test", str(tmp_path))
+    service = depends.get_session_service()
+    session = service.create_session(workspace.id, "s")
+    assert session.terminal_permission_mode == default
+    if approval_allowed:
+        service.set_terminal_permission_mode(session.id, "request_approval")
+    else:
+        with pytest.raises(SessionCommandConflictError):
+            service.set_terminal_permission_mode(session.id, "request_approval")
+
+
 def test_session_send_refuses_a_broader_session_outside_its_tree(isolated_storage, tmp_path):
     """低权限会话不能借另一棵树里权限更宽的会话之手执行；同一棵树里（派生方与子 Agent）不受限。"""
     from app.core.tool.session_management.session_send import SessionSendTool
@@ -312,7 +341,7 @@ def test_session_send_refuses_a_broader_session_outside_its_tree(isolated_storag
 
 
 def test_terminal_notice_follows_the_effective_mode_and_is_not_repeated(monkeypatch):
-    from app.core.workflow.node_helper.common import execution_scope
+    from app.core.workflow.execution_state.execution_scope import execution_scope
     from app.core.workflow.notices import request_notices as module
     from app.models.message_context.message_metadata.user_message_metadata import NoticeEntry
     from app.models.session.session_extra import SessionExtra
@@ -346,7 +375,7 @@ def test_inconclusive_sandbox_probes_are_retried(monkeypatch):
     """拉起失败或超时不缓存：一次冷启动超时不能让整个进程的请求批准模式都不可用。"""
     import subprocess
 
-    from app.tools.terminal_runtime.permissions import policy as policy_module
+    from app.tools.terminal_runtime.permissions import sandbox_capability
 
     calls: list[str] = []
 
@@ -356,9 +385,33 @@ def test_inconclusive_sandbox_probes_are_retried(monkeypatch):
             raise subprocess.TimeoutExpired("worker", 15)
         return SimpleNamespace(returncode=0, stderr=b"")
 
-    monkeypatch.setattr(policy_module, "_probed", {})
-    monkeypatch.setattr(policy_module.subprocess, "run", flaky)
-    assert policy_module.probe_sandbox("/fake/worker").supported is False
-    assert policy_module.probe_sandbox("/fake/worker").supported is True
-    assert policy_module.probe_sandbox("/fake/worker").supported is True
+    monkeypatch.setattr(sandbox_capability, "_probed", {})
+    monkeypatch.setattr(sandbox_capability.subprocess, "run", flaky)
+    assert sandbox_capability.probe_sandbox("/fake/worker").supported is False
+    assert sandbox_capability.probe_sandbox("/fake/worker").supported is True
+    assert sandbox_capability.probe_sandbox("/fake/worker").supported is True
     assert calls == ["probe", "probe"]
+
+
+@pytest.mark.parametrize("refusal", ["broken_grants", "no_sandbox"])
+def test_admission_refusals_start_nothing_and_say_why(terminal, monkeypatch, refusal):
+    """准入不成立时当场返回工具错误（状态提示「终端权限」），命令不启动、也不出审批卡。"""
+    *_, context, calls = terminal
+    if refusal == "broken_grants":
+        def broken():
+            raise ValueError("terminal sandbox grants file is invalid")
+
+        monkeypatch.setattr(module, "grants_for_command", broken)
+        expected = "grants file is invalid"
+    else:
+        monkeypatch.setattr(
+            module, "worker_sandbox", lambda: SimpleNamespace(supported=False, reason="seatbelt missing")
+        )
+        expected = "seatbelt missing"
+    result = ExecuteTerminalTool().execute(
+        command="echo hi", escalation="in_sandbox", execution_context=context
+    )
+    assert result.status == "error"
+    assert expected in result.content
+    assert result.display_data["status_hint"] == "终端权限"
+    assert calls == [] and terminal_approvals.views(1) == []

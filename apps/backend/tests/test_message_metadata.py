@@ -216,7 +216,6 @@ def test_final_tool_metadata_uses_authoritative_terminal_output():
         "toolCallId": "call-1",
         "status": "running",
         "displayData": {"kind": "terminal-result", "output": "full output"},
-        "terminalOutputSeq": 3,
     }
     state = _running_state(part)
     event = ToolCallStatusChangedEvent(

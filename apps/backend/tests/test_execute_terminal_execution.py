@@ -15,9 +15,11 @@ from app.core.workflow.cancel.stop_cause import StopCause
 from app.tools.terminal_runtime.command.execution_result import ExecutionResult
 from app.tools.tool_handler.terminal import execute_terminal as terminal_module
 from app.tools.tool_handler.terminal.command_job import CommandJob
-from app.tools.tool_handler.terminal.command_results import CommandResultRegistry, command_results
+from app.tools.tool_handler.terminal.command_results import command_results
 from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
 from app.utils.path.system_cosir import session_scratch_dir
+from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
+from tests.command_job_fakes import patch_enqueue
 from tests.live_cold_support import registered
 
 
@@ -90,10 +92,9 @@ def delivered(monkeypatch):
     calls = []
 
     def deliver(session_id, tool_call_id, conclusion):
-        calls.append((tool_call_id, conclusion.result))
-        return True
+        calls.append((tool_call_id, conclusion))
 
-    monkeypatch.setattr(CommandResultRegistry, "_enqueue_result", staticmethod(deliver))
+    patch_enqueue(monkeypatch, deliver)
     return calls
 
 
@@ -111,6 +112,14 @@ def _execute(tmp_path: Path, *, background=False, call_id="call-1", tool=None):
             tool_call_id=call_id,
         ),
     )
+
+
+def _wait_delivered() -> None:
+    """后台结论由登记表的投递线程回投：等这个 Session 没有未交付的工作。"""
+    deadline = time.monotonic() + 2
+    while command_results.has_work(1):
+        assert time.monotonic() < deadline, "not delivered"
+        time.sleep(0.01)
 
 
 def _wait_registered(call_id="call-1") -> None:
@@ -197,8 +206,9 @@ def test_background_returns_placeholder_and_delivers_later(tmp_path, command, de
     assert command_results.live_background(1) == {"call-1": observation.background}
     command.release.set()
     command.join()
+    _wait_delivered()
     assert len(delivered) == 1
-    assert delivered[0][0] == "call-1" and delivered[0][1]["end_reason"] == "exited"
+    assert delivered[0][0] == "call-1" and delivered[0][1].end == "exited"
 
 
 @pytest.mark.parametrize("background", [False, True])
@@ -219,9 +229,10 @@ def test_fast_command_starts_after_registration_and_delivers(
     command.release.set()
     observation = _execute(tmp_path, background=background)
     command.join()
+    _wait_delivered()
     assert bool(observation.background) is background
     if background:
-        assert len(delivered) == 1 and delivered[0][1]["end_reason"] == "exited"
+        assert len(delivered) == 1 and delivered[0][1].end == "exited"
     else:
         assert observation.status == "success" and delivered == []
 
@@ -236,6 +247,7 @@ def test_detach_keeps_running_and_delivers_once(tmp_path, command, pool, deliver
     assert not command.stopped.is_set() and delivered == []
     command.release.set()
     command.join()
+    _wait_delivered()
     assert len(delivered) == 1 and delivered[0][0] == "call-1"
 
 
@@ -269,6 +281,7 @@ def test_detach_before_waiter_returns_keeps_placeholder(
     finally:
         release.set()
     observation = result.result(timeout=2)
+    _wait_delivered()
     assert observation.background is not None and "the user moved" in observation.content
     assert len(delivered) == (0 if withdraw else 1)
 
@@ -279,9 +292,10 @@ def test_execution_exception_finishes_the_call(tmp_path, command, delivered, bac
     command.release.set()
     observation = _execute(tmp_path, background=background)
     command.join()
+    _wait_delivered()
     if background:
         assert observation.background is not None
-        assert delivered[0][1]["end_reason"] == "worker_failed"
+        assert delivered[0][1].end == "worker_failed"
     else:
         assert observation.status == "error" and "[outcome_unknown]" in observation.content
         assert delivered == []
@@ -334,6 +348,11 @@ def test_same_tool_instance_keeps_overlapping_calls_independent(
         _wait_registered("call-2")
         command.release.set()
         command.join()
+        # call-1 的结论由投递线程回投；call-2 还在登记表里，不能按「没有未交付工作」等。
+        deadline = time.monotonic() + 2
+        while not delivered:
+            assert time.monotonic() < deadline, "call-1 not delivered"
+            time.sleep(0.01)
         assert not result.done() and registered(command_results, 1, "call-2")
         assert len(delivered) == 1 and delivered[0][0] == "call-1"
         second.release.set()
@@ -378,8 +397,8 @@ def _lines_totalling(chars: int) -> str:
 @pytest.mark.parametrize(
     "output_chars",
     [
-        ExecuteTerminalTool.model_output_budget() - 40,  # 刚好不溢出
-        ExecuteTerminalTool.model_output_budget() + 40,  # 刚好溢出
+        CommandConclusion.output_budget() - 40,  # 刚好不溢出
+        CommandConclusion.output_budget() + 40,  # 刚好溢出
         200_000,  # 远超预算
     ],
 )
@@ -388,7 +407,7 @@ def test_model_text_fits_the_channel_once_whatever_the_ending(
     tmp_path, monkeypatch, delivered, result, output_chars, background
 ):
     """目的：执行器的通用预算对本工具恒为空操作。潜在缺陷：结局提示在裁剪之后才追加，正文越过上限，
-    通用预算再截一次、切掉中段指向完整日志的标记，并另写一份截断后的 artifact。"""
+    通用预算再截一次、切掉中段指向全文文件的标记，并另写一份截断后的 artifact。"""
     from app.config.constant import Constant
     from app.core.tool.execute.tool_output_budget import ToolOutputBudget
 
@@ -414,7 +433,7 @@ def test_model_text_fits_the_channel_once_whatever_the_ending(
             while not delivered:
                 assert time.monotonic() < deadline, "not delivered"
                 time.sleep(0.01)
-            content = str(delivered[0][1]["output"])
+            content = delivered[0][1].to_background_result("call-1").tool_result
         else:
             content = observation.content or ""
             assert ToolOutputBudget().apply(observation, context) is observation
@@ -423,17 +442,19 @@ def test_model_text_fits_the_channel_once_whatever_the_ending(
 
     assert len(content) <= Constant.Tools.MAX_OUTPUT_CHARS
     assert content.startswith(result.end_marker())
-    artifacts = tmp_path / ".cosir" / "tool-artifacts"
-    overflowed = output_chars > ExecuteTerminalTool.model_output_budget()
+    artifacts = session_scratch_dir(1) / "tool-outputs"
+    overflowed = output_chars > CommandConclusion.output_budget()
     if overflowed:
-        [log] = list(artifacts.iterdir())  # 只有命令自己的完整日志，没有兜底写的副本
+        [log] = list(artifacts.iterdir())  # 只有命令自己的全文文件，没有兜底写的副本
         assert log.read_text(encoding="utf-8") == text
         assert content.count("[output truncated:") == 1
-        assert log.relative_to(tmp_path).as_posix() in content
+        assert str(log) in content
     else:
         assert not artifacts.exists()
         assert text in content
-    hint = terminal_module._END_HINTS.get(result.end)
+    from app.tools.tool_handler.terminal import command_conclusion
+
+    hint = command_conclusion._END_HINTS.get(result.end)
     if hint is not None:
         assert content.endswith(hint)
 
@@ -485,4 +506,9 @@ def test_run_cancel_right_after_detach_keeps_the_command_running(
     assert not command.stopped.is_set()
     command.release.set()
     command.join()
+    # 结论由登记表的投递线程回投：命令线程结束不代表已经投递，等登记表交付完。
+    deadline = time.monotonic() + 2
+    while command_results.has_work(1):
+        assert time.monotonic() < deadline, "not delivered"
+        time.sleep(0.01)
     assert len(delivered) == 1

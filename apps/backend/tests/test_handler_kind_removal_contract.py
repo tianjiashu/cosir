@@ -749,7 +749,7 @@ def test_emit_swallows_projector_failure() -> None:
     """事件消费失败由 sink 端口记录后吞掉，不得把异常带回工作流节点。"""
     from app.core.events import AssistantPartClosedEvent
     from app.core.events.event_sink import event_sink, set_event_sink
-    from app.core.workflow.node_helper.common import emit, execution_scope
+    from app.core.workflow.execution_state.execution_scope import emit, execution_scope
 
     def failing_sink(_event: object) -> None:
         raise RuntimeError("projector exploded")

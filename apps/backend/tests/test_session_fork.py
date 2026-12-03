@@ -895,7 +895,7 @@ def _expired_notice(call_id="ask"):
     from app.core.workflow.message_queue.message_bodies.notice import NoticeBody
 
     return NoticeBody(
-        content=f"Your question (tool_call_id={call_id}) was not answered",
+        content="Your question was not answered",
         notice_kind="decision_expired",
         tool_call_ids=[call_id],
     )

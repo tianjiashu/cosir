@@ -16,12 +16,23 @@ test("终端沙箱放行：列表按行编辑，只提交改过的字段", async
       patches.push(body);
       grants = { ...grants, ...body };
     }
-    await route.fulfill({ json: { grants, enforceable: true } });
+    await route.fulfill({ json: grants });
   });
 
   await page.goto("/configuration/terminal-sandbox");
   await expect(page.getByRole("heading", { name: "终端沙箱" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "系统配置分类" }).getByRole("link", { name: "终端沙箱" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Unix socket" })).toHaveValue("${SSH_AUTH_SOCK}");
+
+  // 风险只在放行生效时出现：开关关着、没填 docker.sock 时不提醒。
+  await expect(page.getByText(/交出隔离|不鉴权|整台机器/)).toHaveCount(0);
+  await page.getByRole("switch", { name: "Apple Events 与打开 App" }).click();
+  await expect(page.getByText(/等于交出隔离/)).toBeVisible();
+  await page.getByRole("switch", { name: "Apple Events 与打开 App" }).click();
+  await page.getByRole("textbox", { name: "Unix socket" }).fill("${SSH_AUTH_SOCK}\n/var/run/docker.sock");
+  await expect(page.getByText("docker 的 socket 等于整台机器的权限。")).toBeVisible();
+  await page.getByRole("textbox", { name: "Unix socket" }).fill("${SSH_AUTH_SOCK}");
+  await expect(page.getByText(/整台机器/)).toHaveCount(0);
 
   const save = page.getByRole("button", { name: "保存放行" });
   await expect(save).toBeDisabled();
@@ -35,10 +46,15 @@ test("终端沙箱放行：列表按行编辑，只提交改过的字段", async
   await expect(page.getByRole("switch", { name: "本机网络（localhost）" })).toHaveAttribute("aria-checked", "true");
 });
 
-test("终端沙箱放行：本机落实不了时提示保存后不生效", async ({ page }) => {
-  await page.route(GRANTS_URL, (route) => route.fulfill({
-    json: { grants: { mach_services: [], unix_sockets: [], localhost: false, apple_events: false }, enforceable: false },
+test("终端沙箱放行：本机沙箱不能按目标放行时（Linux、Windows）不显示这一项，直接打开只给说明", async ({ page }) => {
+  await page.route(`${API_ORIGIN}/terminal/sandbox`, (route) => route.fulfill({
+    json: { supported: true, reason: "", settled: true, grants_supported: false },
   }));
+  await page.goto("/configuration/appearance");
+  await expect(page.getByRole("link", { name: "外观" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "终端沙箱" })).toHaveCount(0);
+
   await page.goto("/configuration/terminal-sandbox");
-  await expect(page.getByText(/目前只支持 macOS/)).toBeVisible();
+  await expect(page.getByText("这台电脑上没有可配置的终端沙箱放行。")).toBeVisible();
+  await expect(page.getByRole("button", { name: "保存放行" })).toHaveCount(0);
 });

@@ -33,8 +33,7 @@ from app.models.run.run_status import RunTransition
 from app.models.session.session_command_errors import SessionCommandConflictError
 from app.models.session.session_extra import SessionExtra
 from app.models.session.session_kind import SessionType
-from app.tools.tool_handler.terminal.command_job import CommandConclusion
-from tests.command_job_fakes import FakeCommandJob
+from tests.command_job_fakes import DONE, FakeCommandJob
 
 _SESSION_ID = 7
 
@@ -680,12 +679,12 @@ async def test_recalling_a_suspended_run_drops_background_entries(harness) -> No
         # 被撤销的后台条目随即把占位行推到 cancelled。
         assert harness.settled == [(_SESSION_ID, ["call-t1"])]
         assert command_results.pending(_SESSION_ID) == []
-        assert command_results.complete(_SESSION_ID, "call-t1", CommandConclusion({})) is False
+        assert command_results.complete(_SESSION_ID, "call-t1", DONE) is False
         # 其他 Session 的等待不受影响。
         assert set(command_results.live_background(_SESSION_ID + 1)) == {"call-x"}
     finally:
         command_results.drop_session(_SESSION_ID + 1)
-        assert command_results.complete(_SESSION_ID, "call-x", CommandConclusion({})) is False
+        assert command_results.complete(_SESSION_ID, "call-x", DONE) is False
 
 
 async def test_user_stop_keeps_background_work_in_every_phase(harness) -> None:
@@ -730,7 +729,7 @@ async def test_recalling_a_running_run_drops_work_after_the_signal(harness) -> N
     dropped: list[int] = []
     signalled_at_drop: list[bool] = []
 
-    def on_cancel() -> None:
+    def on_stop() -> None:
         signalled_at_drop.append(execution_module.cancellation_registry.is_cancelled(_SESSION_ID))
         dropped.append(run.id)
 
@@ -739,7 +738,7 @@ async def test_recalling_a_running_run_drops_work_after_the_signal(harness) -> N
         session_id=_SESSION_ID,
         run_id=run.id,
         label="terminal:t2",
-        job=FakeCommandJob(on_cancel),
+        job=FakeCommandJob(on_stop),
     )
     await harness.actor._cancel("parent")
     assert dropped == [run.id]
@@ -748,7 +747,7 @@ async def test_recalling_a_running_run_drops_work_after_the_signal(harness) -> N
     assert command_results.register(
         "call-late", session_id=_SESSION_ID, run_id=run.id, label="late", job=late,
     ) is None
-    assert late.cancels == 1
+    assert late.stops == 1
     assert not command_results.has_work(_SESSION_ID)
     # 收回时先结算已写入的行；同一批的占位行要等驱动写完，驱动释放后再结算一次。
     assert harness.settled == [(_SESSION_ID, ["call-t2"])]
@@ -829,8 +828,9 @@ async def test_stopping_a_run_suspended_on_a_question_expires_it_and_tells_the_m
     assert harness.expired == [(_SESSION_ID, "已停止")]
     [(session_id, notice)] = notices
     assert session_id == _SESSION_ID and notice.kind == "notice"
-    assert "tool_call_id=call-ask" in notice.body.content
-    assert "stopped you instead of answering" in notice.body.content
+    assert notice.body.tool_call_ids == ["call-ask"]
+    # 停止原因由下一次驱动的「用户停了你」交代，这里不重复；调用 id 只在 metadata。
+    assert notice.body.content.startswith("Your question was not answered; do not wait for it")
     # 通知不开新 Run：恢复或下一条消息到来时才并入。
     assert notice.wakes(None) is False
 

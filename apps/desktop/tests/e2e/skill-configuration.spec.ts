@@ -18,21 +18,23 @@ function skill(name: string, extra: Record<string, unknown> = {}) {
     manual_only: false,
     has_scripts: false,
     standing: "effective",
+    shadowed_by: null,
     ...extra,
   };
 }
 
 // 工作区页的视图只有本工作区这一层（系统级在系统配置里看），按优先级从高到低：专属、共享。
-// 「Agent 可用」仍按 Agent 实际看到的算（含系统级）。
+// 「Agent 可用」仍按 Agent 实际看到的算（含系统级与不展示的内置）。
 const catalog = {
   agent_skills: 5,
   agent_tokens: 1234,
+  builtin_skills: 1,
   groups: [
     { scope: "workspace", kind: "cosir", location: ".cosir/skills", skipped: [], skills: [skill("review", { has_scripts: true })] },
     {
       scope: "workspace", kind: "shared", location: ".agents/skills",
       skipped: [{ directory: "broken", reason: "Skill description 不能为空" }],
-      skills: [skill("lark-base"), skill("lark-mail"), skill("review", { standing: "shadowed" })],
+      skills: [skill("lark-base"), skill("lark-mail"), skill("review", { standing: "shadowed", shadowed_by: "cosir" }), skill("cosir-guide", { standing: "shadowed", shadowed_by: "builtin" })],
     },
   ],
 };
@@ -54,7 +56,7 @@ test("工作区 Skills 页按身份分卡：摘要、覆盖关系、导入落点
   await page.goto(`/workspaces/7/configuration/skills`);
 
   // 摘要直接给出 Agent 能用几个、目录多大。
-  await expect(page.getByText("这个工作区里 Agent 可用 5 个（含系统级）")).toBeVisible();
+  await expect(page.getByText("这个工作区里 Agent 可用 5 个（含系统级与内置 1 个）")).toBeVisible();
   await expect(page.getByText("1,234")).toBeVisible();
 
   // 只有本工作区两节，按身份称呼；没有系统级的分组、也没有只读标记。
@@ -72,6 +74,11 @@ test("工作区 Skills 页按身份分卡：摘要、覆盖关系、导入落点
   await expect(page.getByText("被「cosir 专属」的同名 Skill 覆盖，点击查看生效的那份")).toBeVisible();
   await expect(page.getByRole("switch", { name: "停用 Skill review" })).toHaveCount(1);
   await expect(page.getByText("1 个无法加载")).toHaveCount(1);
+  // 与 cosir 内置同名的不会生效：内置没有详情页，所以不给链接、只说明。
+  await expect(page.getByRole("link", { name: "不会生效" })).toHaveCount(0);
+  await page.getByText("不会生效").hover();
+  await expect(page.getByText("与 cosir 内置 Skill 同名，Agent 用的是内置的那份；要用这一份请改名")).toBeVisible();
+  await expect(page.getByRole("switch", { name: /cosir-guide/ })).toHaveCount(0);
 
   // 导入菜单只列来源；落点与「谁能看到」由 cosir 专属分组标题交代，菜单不重复。
   await page.getByRole("button", { name: "导入" }).click();

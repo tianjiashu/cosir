@@ -2,6 +2,7 @@
 
 import asyncio
 import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -49,6 +50,13 @@ def approval(origin, display=None, run_id=100, call="old-call"):
         escalation="in_sandbox",
         origin_title="测试会话",
     )
+
+
+def _wait_until(predicate, timeout: float = 2.0) -> None:
+    deadline = time.monotonic() + timeout
+    while not predicate():
+        assert time.monotonic() < deadline, "condition not met in time"
+        time.sleep(0.01)
 
 
 @pytest.fixture
@@ -129,6 +137,8 @@ async def test_plain_send_posts_input_before_releasing_old_approval(harness):
     await h.service.send(h.id, h.request)
     assert old.decision == "cancelled" and old.ready.is_set()
     assert old.cancel_cause == StopCause.USER_MESSAGE
+    # 监听方在登记表的通知线程上回调：等它跑到。看到的仍是变化之后的事实（输入已进 mailbox）。
+    await asyncio.to_thread(_wait_until, lambda: seen)
     assert seen == [True]
     assert [m.delivery for m in h.queue.pending_nowait(h.id)] == ["immediate"]
     assert h.space.actor._execution._run.id == h.run.id

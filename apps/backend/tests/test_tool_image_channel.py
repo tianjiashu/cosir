@@ -16,7 +16,7 @@ from PIL import Image
 from pydantic import BaseModel, ConfigDict
 
 import app.core.context.vision_input as vision_input
-import app.core.workflow.node_helper.tool_observation_projection as projection
+import app.core.workflow.nodes.tool_observation_projection as projection
 from app.core.tool.execute.tool_access_gate import ToolAccessGate
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.results.tool_success import tool_success
