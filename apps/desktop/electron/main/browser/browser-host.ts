@@ -85,7 +85,8 @@ type TabEntry = { tab: BrowserTab; ready: Promise<void>; controller: AbortContro
  * 「Agent 正在这个标签上执行」的唯一计数点（标签摘要的 `agentBusy`）。
  *
  * 摆放：同一时刻至多一个视图挂在主窗口上（浏览器面板只渲染激活标签）。挂上新视图时摘下旧的；摘下的视图
- * 恢复视口大小、停回停靠窗口继续在后台工作——标签视图从创建到关闭始终挂在某个窗口上（`TabParkingWindow`）。挂哪个、挂到哪由这里决定（`place` / `detach` 是唯一入口），渲染进程只上报「我想把
+ * 恢复视口大小、停回停靠窗口继续在后台工作——标签视图从创建到关闭始终挂在某个窗口上（`TabParkingWindow`）。
+ * 挂哪个、挂到哪由这里决定（`place` / `detach` 是唯一入口），渲染进程只上报「我想把
  * 哪个标签放在哪里」；占位矩形交给标签的设备模拟，视图在其中怎么等比摆放归它（`TabEmulation.viewBounds`）。
  * 上报属于渲染进程当时那份文档，文档被换掉时由这里自行作废（`followRenderer`），不靠渲染进程撤销。
  */

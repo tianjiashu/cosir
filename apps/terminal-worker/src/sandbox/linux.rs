@@ -33,6 +33,7 @@ pub fn command(
     // 不放行 /tmp：它是本机所有用户和程序共用的目录。临时文件走会话临时目录（后端把 TMPDIR/TMP/TEMP
     // 指向它，GNU mktemp、Python tempfile 都认）；macOS 要另放行用户临时目录，是因为那里的 mktemp
     // 不认 TMPDIR。硬编码 /tmp 的程序在默认档写不了，需要提权。
+
     // 网络边界只在这里：不联网就进新网络命名空间，只剩私有回环（seccomp 不再重复禁网，见 linux_seccomp）。
     if !policy.network {
         command.arg("--unshare-net");
