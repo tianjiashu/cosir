@@ -378,7 +378,7 @@ describe("waitForLoad", () => {
         stop: vi.fn(() => { throw new Error("Object has been destroyed"); }),
       });
       const owner = new AbortController();
-      const loading = waitForLoad(contents as never, { signal: owner.signal, paused: new AbortController().signal, timeoutMs: 30_000, log: {} });
+      const loading = waitForLoad(contents as never, { signal: owner.signal, interrupted: new AbortController().signal, timeoutMs: 30_000, log: {} });
       owner.abort();
       await expect(loading).rejects.toMatchObject({ code: "CANCELLED" });
       expect(contents.stop).not.toHaveBeenCalled();

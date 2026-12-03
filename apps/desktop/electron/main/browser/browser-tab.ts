@@ -137,10 +137,12 @@ export type TabOptions = {
  * `Network`，404 照报、重定向报最终的码）。
  *
  * 几条由实测确定的约束（设计稿 §8、§17）：
- * - 视图可以不挂在任何窗口上：CDP 截图、无障碍树与输入照常工作（`capturePage` 不行）；鼠标事件要开焦点模拟。
+ * - 视图始终挂在某个窗口上，没摆上面板时停在宿主的隐藏停靠窗口（`TabParkingWindow`）：Windows / Linux 上脱离窗口的
+ *   视图没有合成器，截图、滚轮与跨进程 iframe 里的输入都不返回。停靠窗口不可聚焦，鼠标事件要开焦点模拟。
  * - CDP 合成的鼠标与文字输入不触发 `before-input-event`，合成按键可能触发：动作执行期间的输入事件归
  *   Agent，其余才记为用户输入（`USER_ACTIVE`）。
- * - 视图不挂在窗口上时 CDP 的滚轮事件永远不返回：滚动用页面内的 `scrollBy`。
+ * - 滚动用页面内的 `scrollBy`：当初视图会脱离窗口、CDP 滚轮不返回才这样做；视图常驻窗口后滚轮已能返回（实测），
+ *   改回真实滚轮会改变 Agent 看到的滚动行为，另行评估。
  * - webContents 销毁后再读 `view.webContents` 会抛错：构造时把它取下来自己持有（`contents`）。
  */
 export class BrowserTab {
@@ -242,6 +244,9 @@ export class BrowserTab {
     contents.on("did-stop-loading", changed);
     contents.on("render-process-gone", (_event, details) => {
       logDesktopEvent("WARNING", "browser", "browser_tab_crashed", { tab_id: tabId, session_id: sessionId, reason: details.reason });
+      // 在途命令由 CDP 闸门以 PAGE_CRASHED 结束（它自己订阅这个事件）；这里让正在进行的修改操作当场收尾。两者先后
+      // 无关：操作已落定时，调用失败后的收尾（`finish`）什么也不做。
+      this.operation?.rendererGone();
       this.dismissDialog("the page's process ended");
       changed();
     });
@@ -285,7 +290,7 @@ export class BrowserTab {
     if (this.adopted) {
       // Electron 自己开始加载收养的 webContents：等第一次加载结束；页面加载中弹窗时，等它被答完（面板提示条
       // 或 Agent 都能答）再附加调试器——停着的页面上 CDP 命令回不来。迟迟不结束也不无限等。
-      await untilStopped(contents, NAVIGATION_TIMEOUT_MS, AbortSignal.any([this.session.pausedSignal, signal]));
+      await untilStopped(contents, NAVIGATION_TIMEOUT_MS, AbortSignal.any([this.session.interruptedSignal, signal]));
       signal.throwIfAborted();
       await abortable(this.dialogs.settled(), signal);
     } else {
@@ -335,7 +340,7 @@ export class BrowserTab {
     signal.throwIfAborted();
     const loaded = waitForLoad(contents, {
       signal,
-      paused: this.session.pausedSignal,
+      interrupted: this.session.interruptedSignal,
       timeoutMs: NAVIGATION_TIMEOUT_MS,
       log: { tab_id: this.tabId, session_id: this.sessionId },
     });
@@ -395,7 +400,6 @@ export class BrowserTab {
   }
 
   private async read(): Promise<{ content: SnapshotDocument | null; document: number; dialog: BrowserDialog | null }> {
-    this.assertAlive();
     if (this.dialogs.current) return { content: null, document: this.document, dialog: this.dialogs.current };
     const generation = this.document;
     const content = await readSnapshot(this.session, this.frames, (error) => {
@@ -441,7 +445,6 @@ export class BrowserTab {
 
   /** USER_ACTIVE 仅为近期键盘活动提示，不是锁。 */
   async act(actions: readonly PageAction[], signal: AbortSignal): Promise<ActResult> {
-    this.assertAlive();
     if (Date.now() - this.lastUserInputAt < USER_ACTIVE_WINDOW_MS) throw browserError("USER_ACTIVE", "the user recently used this page");
     return this.modify(signal, async (operation) => {
       const ready = this.emulation.prepareInput(operation.signal);
@@ -468,7 +471,6 @@ export class BrowserTab {
    */
   async evaluate(expression: string, ref: string | undefined, operation: BrowserOperation): Promise<EvaluateOutcome> {
     const signal = operation.signal;
-    this.assertAlive();
     const paused = this.events.pausedBy();
     if (paused) throw paused;
     const consoleFrom = this.log.nextSeq;
@@ -523,9 +525,12 @@ export class BrowserTab {
     );
   }
 
-  /** 页面下一次停住（弹窗）时中止的信号：等初始化的调用方据它提前返回（回答弹窗不需要调试器）。 */
-  get pausedSignal(): AbortSignal {
-    return this.session.pausedSignal;
+  /**
+   * 页面下一次答不了（停在弹窗上，或渲染进程没了）时中止的信号：等初始化的调用方据它提前返回（回答弹窗不需要调试器；
+   * 崩溃时随后的操作由 CDP 闸门报 `PAGE_CRASHED`）。
+   */
+  get interruptedSignal(): AbortSignal {
+    return this.session.interruptedSignal;
   }
 
   /** 页面停住了（本标签或同进程别的标签弹窗）：让在途的 CDP 命令与加载等待立即以 `reason` 结束。 */
@@ -542,14 +547,12 @@ export class BrowserTab {
 
   /** 截图前先收起高亮框：它会进 CDP 截图（实测），Agent 与冻结帧都不该截到它。 */
   async screenshot(format: "jpeg" | "png", options: CaptureOptions = {}): Promise<Capture> {
-    this.assertAlive();
     await this.highlighter.clear();
     return captureScreenshot(this.session.send.bind(this.session), format, options);
   }
 
   /** 只截一个元素（先滚入视野再量，与动作取落点同一套几何）；元素已不在、没有尺寸时报 `REF_STALE` / `NOT_INTERACTABLE`。 */
   async elementScreenshot(ref: string, operation: BrowserOperation): Promise<Capture> {
-    this.assertAlive();
     const session = operation;
     const area = await box(session, await element(session, ref));
     await this.highlighter.clear();
@@ -617,11 +620,6 @@ export class BrowserTab {
     const bounds = this.view.getBounds();
     this.view.setBounds({ ...bounds, height: bounds.height + 1 });
     this.view.setBounds(bounds);
-  }
-
-  /** 直接问 webContents：崩溃事件是异步到达的，崩溃后到事件之间发出的 CDP 命令会一直挂到超时。 */
-  private assertAlive(): void {
-    if (this.contents.isCrashed()) throw browserError("PAGE_CRASHED", "the page crashed");
   }
 
   /** CDP 事件只在这里订阅：选文件框、绕过 preload 的原生弹窗、网络请求的生命周期、跨进程子框架的附加与分离。 */
@@ -695,7 +693,7 @@ export class BrowserTab {
    */
   async settle(operation: BrowserOperation, timeoutMs = ACTION_SETTLE_LIMIT_MS): Promise<void> {
     const contents = this.contents;
-    const until = AbortSignal.any([operation.signal, this.session.pausedSignal]);
+    const until = AbortSignal.any([operation.signal, this.session.interruptedSignal]);
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
     if (this.events.pausedBy() || until.aborted) return;
     if (contents.isLoading()) await untilStopped(contents, ACTION_SETTLE_TIMEOUT_MS, until);

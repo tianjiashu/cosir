@@ -15,7 +15,7 @@
               }
             ],
             "default": null,
-            "description": "Element ref such as e12 from a snapshot of the current page; its center is used. Leave null when using x and y.",
+            "description": "Element ref (its center is used); null when using x and y.",
             "title": "Ref"
           },
           "x": {
@@ -29,7 +29,7 @@
               }
             ],
             "default": null,
-            "description": "Viewport x in CSS pixels, the same as the pixels of a viewport screenshot. Use x and y instead of ref for spots without a ref, e.g. on a canvas or map; take them from a screenshot of the page as it is now, since positions move when the page changes.",
+            "description": "Viewport x in CSS pixels, same as viewport screenshot pixels.",
             "title": "X"
           },
           "y": {
@@ -43,7 +43,7 @@
               }
             ],
             "default": null,
-            "description": "Viewport y in CSS pixels; see x.",
+            "description": "Viewport y; see x.",
             "title": "Y"
           }
         },
@@ -70,7 +70,7 @@
           },
           "click_count": {
             "default": 1,
-            "description": "2 for a double click (select a word, open an item), 3 for a triple click (select a whole paragraph or line).",
+            "description": "2 double-clicks (select a word, open an item), 3 triple-clicks (select a line or paragraph); not together with repeat.",
             "enum": [
               1,
               2,
@@ -100,7 +100,7 @@
               }
             ],
             "default": null,
-            "description": "Keys held during the click, e.g. Shift to extend a selection or ControlOrMeta to add to it. ControlOrMeta is Cmd on macOS and Ctrl elsewhere.",
+            "description": "Keys held during the click, e.g. Shift to extend a selection, ControlOrMeta to add to it.",
             "title": "Modifiers"
           },
           "ref": {
@@ -114,12 +114,12 @@
               }
             ],
             "default": null,
-            "description": "Element ref such as e12 from a snapshot of the current page; its center is used. Leave null when using x and y.",
+            "description": "Element ref (its center is used); null when using x and y.",
             "title": "Ref"
           },
           "repeat": {
             "default": 1,
-            "description": "Click this many times in a row with no pause between, e.g. to test a double submit or a debounce. A failure says how many were done.",
+            "description": "Click this many times in a row with no pause, e.g. to test a double submit or a debounce; a failure says how many were done.",
             "maximum": 20,
             "minimum": 1,
             "title": "Repeat",
@@ -141,7 +141,7 @@
               }
             ],
             "default": null,
-            "description": "Viewport x in CSS pixels, the same as the pixels of a viewport screenshot. Use x and y instead of ref for spots without a ref, e.g. on a canvas or map; take them from a screenshot of the page as it is now, since positions move when the page changes.",
+            "description": "Viewport x in CSS pixels, same as viewport screenshot pixels.",
             "title": "X"
           },
           "y": {
@@ -155,7 +155,7 @@
               }
             ],
             "default": null,
-            "description": "Viewport y in CSS pixels; see x.",
+            "description": "Viewport y; see x.",
             "title": "Y"
           }
         },
@@ -176,7 +176,7 @@
         "additionalProperties": false,
         "properties": {
           "accept": {
-            "description": "true to accept (OK), false to dismiss (Cancel) the open page dialog.",
+            "description": "true accepts (OK), false dismisses (Cancel).",
             "title": "Accept",
             "type": "boolean"
           },
@@ -191,7 +191,7 @@
               }
             ],
             "default": null,
-            "description": "Dialog id from a browser result; only that dialog is answered. Leave null only for a dialog opened by an earlier action in this same call (e.g. click Delete, then dialog accept); otherwise the action fails with DIALOG_MISMATCH.",
+            "description": "Dialog id from a browser result; only that dialog is answered. Null only for a dialog opened by an earlier action in this call (click Delete, then accept); otherwise it fails with DIALOG_MISMATCH.",
             "title": "Id"
           },
           "text": {
@@ -205,7 +205,7 @@
               }
             ],
             "default": null,
-            "description": "Answer for a prompt dialog when accepting; null keeps the default answer. Ignored for other dialogs.",
+            "description": "Answer to a prompt dialog when accepting; null keeps its default.",
             "title": "Text"
           },
           "type": {
@@ -227,12 +227,10 @@
         "additionalProperties": false,
         "properties": {
           "end": {
-            "$ref": "#/$defs/BrowserPoint",
-            "description": "Where to release it."
+            "$ref": "#/$defs/BrowserPoint"
           },
           "start": {
-            "$ref": "#/$defs/BrowserPoint",
-            "description": "Where to press the mouse button."
+            "$ref": "#/$defs/BrowserPoint"
           },
           "type": {
             "const": "drag",
@@ -262,7 +260,7 @@
               }
             ],
             "default": null,
-            "description": "Element to move the mouse over, e.g. to open a menu that shows on hover. Leave null when using x and y.",
+            "description": "Element to hover, e.g. to open a hover menu; null when using x and y.",
             "title": "Ref"
           },
           "type": {
@@ -281,7 +279,7 @@
               }
             ],
             "default": null,
-            "description": "Viewport x in CSS pixels, the same as the pixels of a viewport screenshot. Use x and y instead of ref for spots without a ref, e.g. on a canvas or map; take them from a screenshot of the page as it is now, since positions move when the page changes.",
+            "description": "Viewport x in CSS pixels, same as viewport screenshot pixels.",
             "title": "X"
           },
           "y": {
@@ -295,7 +293,7 @@
               }
             ],
             "default": null,
-            "description": "Viewport y in CSS pixels; see x.",
+            "description": "Viewport y; see x.",
             "title": "Y"
           }
         },
@@ -337,7 +335,7 @@
                 "type": "string"
               }
             ],
-            "description": "A named key, or a single lowercase letter or digit for shortcuts.",
+            "description": "A named key, or one lowercase letter or digit (add Shift for uppercase).",
             "title": "Key"
           },
           "modifiers": {
@@ -361,7 +359,7 @@
               }
             ],
             "default": null,
-            "description": "Keys held down while pressing, for shortcuts the page handles (e.g. ControlOrMeta with Enter to send). ControlOrMeta is Cmd on macOS and Ctrl elsewhere. Editing shortcuts such as select-all or undo are not supported; edit text with type.",
+            "description": "Keys held while pressing, for shortcuts the page handles, e.g. ControlOrMeta with Enter to send. Editing shortcuts (select-all, undo) do not work; edit text with type.",
             "title": "Modifiers"
           },
           "ref": {
@@ -375,12 +373,12 @@
               }
             ],
             "default": null,
-            "description": "Focus this element before pressing; null presses on the focused element.",
+            "description": "Focus this element first; null presses on the focused element.",
             "title": "Ref"
           },
           "repeat": {
             "default": 1,
-            "description": "Press it this many times in a row with no pause between, e.g. to test a double submit or a debounce. A failure says how many were done.",
+            "description": "Press it this many times in a row with no pause, e.g. to test a double submit or a debounce; a failure says how many were done.",
             "maximum": 20,
             "minimum": 1,
             "title": "Repeat",
@@ -421,7 +419,7 @@
               }
             ],
             "default": null,
-            "description": "Scroll by about one screenful; left and right scroll sideways (wide tables, boards). Without ref this scrolls the page; with ref it scrolls the scrollable area containing that element (lists, chat logs, panels). Fails with SCROLL_END when it cannot move further.",
+            "description": "About one screenful; left and right scroll sideways (wide tables, boards). Fails with SCROLL_END when it cannot move further.",
             "title": "Direction"
           },
           "ref": {
@@ -435,7 +433,7 @@
               }
             ],
             "default": null,
-            "description": "With a direction: the element whose scrollable area to scroll. With a null direction: bring this element into view, e.g. before a screenshot.",
+            "description": "With a direction: scroll the area containing this element (list, chat log, panel) instead of the page. Without: bring it into view, e.g. before a screenshot.",
             "title": "Ref"
           },
           "type": {
@@ -456,7 +454,7 @@
         "additionalProperties": false,
         "properties": {
           "ref": {
-            "description": "Element ref such as e12 from a snapshot of the current page.",
+            "description": "Element ref, e.g. e12.",
             "pattern": "^e\\d+$",
             "title": "Ref",
             "type": "string"
@@ -467,7 +465,7 @@
             "type": "string"
           },
           "values": {
-            "description": "Option values or visible labels to select. Native select lists only; for a custom dropdown, click the field and then the option.",
+            "description": "Option values or visible labels. Native select lists only; for a custom dropdown, click the field, then the option.",
             "items": {
               "type": "string"
             },
@@ -496,12 +494,12 @@
           },
           "key_by_key": {
             "default": false,
-            "description": "Type one key at a time with key events instead of inserting the text at once, for fields that react to each keystroke (autocomplete, masked or code inputs). Slower; text up to 500 characters.",
+            "description": "Send a key event per character instead of inserting the text at once, for fields that react to each keystroke (autocomplete, masked or code inputs). Slower; at most 500 characters.",
             "title": "Key By Key",
             "type": "boolean"
           },
           "ref": {
-            "description": "Element ref such as e12 from a snapshot of the current page.",
+            "description": "Element ref, e.g. e12.",
             "pattern": "^e\\d+$",
             "title": "Ref",
             "type": "string"
@@ -513,7 +511,7 @@
             "type": "boolean"
           },
           "text": {
-            "description": "Text to type into the field.",
+            "description": "Text to type.",
             "maxLength": 10000,
             "title": "Text",
             "type": "string"
@@ -539,7 +537,7 @@
         "additionalProperties": false,
         "properties": {
           "paths": {
-            "description": "Files to upload: paths relative to the workspace root, or absolute paths.",
+            "description": "Files to upload, relative to the workspace root or absolute.",
             "items": {
               "type": "string"
             },
@@ -559,7 +557,7 @@
               }
             ],
             "default": null,
-            "description": "The file input (input type=file) to fill. Leave null to answer the file chooser the page opened after your action, e.g. click an Upload button first in the same call.",
+            "description": "The file input (input type=file). Null answers the file chooser your earlier action opened, e.g. click an Upload button first in this call.",
             "title": "Ref"
           },
           "type": {
@@ -591,7 +589,7 @@
               }
             ],
             "default": null,
-            "description": "With text or text_gone: the maximum wait (null means 5). Otherwise: the length of a plain pause.",
+            "description": "With text or text_gone: the maximum wait (null means 5). Alone: a plain pause.",
             "title": "Seconds"
           },
           "text": {
@@ -605,7 +603,7 @@
               }
             ],
             "default": null,
-            "description": "Wait until this text appears on the page.",
+            "description": "Wait until this text appears.",
             "title": "Text"
           },
           "text_gone": {
@@ -619,7 +617,7 @@
               }
             ],
             "default": null,
-            "description": "Wait until this text is gone from the page, e.g. a loading message.",
+            "description": "Wait until this text is gone, e.g. a loading message; not with text.",
             "title": "Text Gone"
           },
           "type": {
@@ -641,7 +639,7 @@
     "additionalProperties": false,
     "properties": {
       "actions": {
-        "description": "Actions to run in order; stops at the first failure.",
+        "description": "Actions to run in order.",
         "items": {
           "anyOf": [
             {
@@ -707,7 +705,7 @@
     "additionalProperties": false,
     "properties": {
       "expression": {
-        "description": "JavaScript expression evaluated in the page; its value comes back as JSON. Use an IIFE such as (() => { ... })() for statements; a returned Promise is awaited. With ref, the element is available as el, e.g. el.value.",
+        "description": "A single expression, not statements: wrap statements in an IIFE, e.g. (async () => { ... })(); a returned Promise is awaited. Return plain data (e.g. el.textContent, not el): DOM nodes and functions come back only as a short description, and a value over 8,000 characters is cut off.",
         "maxLength": 20000,
         "minLength": 1,
         "title": "Expression",
@@ -724,7 +722,7 @@
           }
         ],
         "default": null,
-        "description": "Element ref such as e12 from a snapshot: the expression runs with that element as el, inside the frame it belongs to, which also reaches elements in cross-origin iframes. Null to run in the page's main frame.",
+        "description": "Element ref from a snapshot, e.g. e12: the expression sees it as el and runs in its frame, the way to reach content inside iframes (cross-origin too). Null runs in the top frame.",
         "title": "Ref"
       },
       "tab": {
@@ -764,12 +762,12 @@
           }
         ],
         "default": null,
-        "description": "network only: read the response body of the request with this sequence number (the #N of a listed request) instead of listing. Leave since, level and pattern null and failed_only false.",
+        "description": "network only: the #N of a listed request, to read its response body instead of listing; since and pattern must be null and failed_only false.",
         "title": "Body"
       },
       "failed_only": {
         "default": false,
-        "description": "network only: only requests that failed or got a status of 400 or more.",
+        "description": "network only: only requests that failed (canceled included) or got a status of 400 or more.",
         "title": "Failed Only",
         "type": "boolean"
       },
@@ -803,7 +801,7 @@
       },
       "limit": {
         "default": 50,
-        "description": "Maximum number of entries; ignored when reading a body.",
+        "description": "Maximum entries to return; ignored when reading a body.",
         "maximum": 200,
         "minimum": 1,
         "title": "Limit",
@@ -821,7 +819,7 @@
           }
         ],
         "default": null,
-        "description": "Only entries whose text or URL contains this, ignoring case.",
+        "description": "Case-insensitive substring of the console message text or the request URL.",
         "title": "Pattern"
       },
       "since": {
@@ -835,7 +833,7 @@
           }
         ],
         "default": null,
-        "description": "Read entries whose sequence number is at or after this value, oldest first; pass the next value of a previous browser_logs result to continue after its entries. Entries that were still in flight then can settle later: read without since (or from an earlier number) to see their final state. Null returns the newest entries of the current page.",
+        "description": "Sequence number to read from, across navigations: e.g. a previous result's next for only newer entries, or 0 for all still kept. Null: the newest entries of the current page (since the tab last loaded a document).",
         "title": "Since"
       },
       "tab": {
@@ -880,7 +878,7 @@
           },
           "mobile": {
             "default": false,
-            "description": "Emulate a phone: mobile meta viewport and touch input.",
+            "description": "Emulate a phone: mobile meta viewport and touch input. The user agent stays desktop.",
             "title": "Mobile",
             "type": "boolean"
           },
@@ -918,7 +916,7 @@
           }
         ],
         "default": null,
-        "description": "History action on the tab instead of opening a URL. Leave null when using url.",
+        "description": "Go back, forward or reload instead of opening url; null when using url.",
         "title": "Action"
       },
       "color_scheme": {
@@ -936,12 +934,12 @@
           }
         ],
         "default": null,
-        "description": "Emulate the page's prefers-color-scheme before loading; auto follows the app's appearance. It stays until changed again; null keeps the current one.",
+        "description": "Emulate prefers-color-scheme before loading; auto follows the app's appearance (the default). It stays on this tab until changed; null keeps the current one.",
         "title": "Color Scheme"
       },
       "new_tab": {
         "default": false,
-        "description": "Open the URL in a new tab of this session; tab is ignored when true.",
+        "description": "Open url in a new tab; tab is ignored.",
         "title": "New Tab",
         "type": "boolean"
       },
@@ -970,7 +968,7 @@
           }
         ],
         "default": null,
-        "description": "http(s) URL, absolute local file path or file:// URL to open. Leave null when using action.",
+        "description": "http(s) URL, file:// URL or absolute local path (~/ works). Without a scheme, https is assumed (http for localhost and LAN hosts, e.g. localhost:5173). null when using action.",
         "title": "Url"
       },
       "viewport": {
@@ -987,7 +985,7 @@
           }
         ],
         "default": null,
-        "description": "Fix the tab's viewport before loading, e.g. 390x844 mobile to check a phone layout; it stays until changed again. auto goes back to the default: the viewport follows the size of the user's browser panel; set it back to auto once you are done checking. null keeps the current one.",
+        "description": "Fix the tab's viewport before loading, e.g. 390x844 mobile to check a phone layout. It stays on this tab until changed: set auto when done to follow the browser panel again (the default). null keeps the current one.",
         "title": "Viewport"
       }
     },
@@ -1009,25 +1007,25 @@
         "description": "视口里的一块（CSS 像素，与视口截图的像素、动作坐标同一坐标系）；是否落在视口内由宿主按几何判断。",
         "properties": {
           "height": {
-            "description": "Height in CSS pixels.",
+            "description": "Height in viewport pixels.",
             "exclusiveMinimum": 0,
             "title": "Height",
             "type": "number"
           },
           "width": {
-            "description": "Width in CSS pixels.",
+            "description": "Width in viewport pixels.",
             "exclusiveMinimum": 0,
             "title": "Width",
             "type": "number"
           },
           "x": {
-            "description": "Left edge in viewport CSS pixels.",
+            "description": "Left edge in viewport pixels.",
             "minimum": 0,
             "title": "X",
             "type": "number"
           },
           "y": {
-            "description": "Top edge in viewport CSS pixels.",
+            "description": "Top edge in viewport pixels.",
             "minimum": 0,
             "title": "Y",
             "type": "number"
@@ -1047,7 +1045,7 @@
     "properties": {
       "full_page": {
         "default": false,
-        "description": "Capture the whole page (height capped) instead of the viewport.",
+        "description": "The whole page from its top; a very tall page is cut off, and the result says where.",
         "title": "Full Page",
         "type": "boolean"
       },
@@ -1062,7 +1060,7 @@
           }
         ],
         "default": null,
-        "description": "Capture only this element (with a small margin; small ones are enlarged), e.g. an icon, an image, a button or a captcha. Null for the viewport, the whole page or a region.",
+        "description": "Only this element, e.g. an icon or an image; scrolls it into view first, adds a small margin and enlarges small ones.",
         "title": "Ref"
       },
       "region": {
@@ -1075,7 +1073,7 @@
           }
         ],
         "default": null,
-        "description": "Capture only this part of the viewport, e.g. a chart drawn on a canvas or part of a large table; take its coordinates from a viewport screenshot. It must lie inside the viewport (scroll first); small regions are enlarged. Null otherwise."
+        "description": "Only this part of the viewport, e.g. a chart drawn on a canvas; it must lie fully inside the viewport (scroll first). Small regions are enlarged."
       },
       "tab": {
         "anyOf": [
@@ -1116,12 +1114,12 @@
           }
         ],
         "default": null,
-        "description": "Only lines containing this text (ignoring case), with the containers around them, e.g. a button label or a product name. Null for no filter.",
+        "description": "Keep only lines containing this text, ignoring case, e.g. a button label; the whole line is matched, so a role such as checkbox works too. Combines with scope. Null for no filter.",
         "title": "Find"
       },
       "format": {
         "default": "outline",
-        "description": "outline for the page structure with refs to act on; text to read the page's content (articles, docs, search results) as plain text with headings and list items, at a fraction of the size but without refs or link urls.",
+        "description": "outline: one line per element (role, name, states, link url) with refs to act on; [cursor=pointer] marks elements that only look clickable. text: just the readable content (headings, lists, tables, image alt text) for articles, docs or search results, a fraction of the size, without refs, link urls, buttons or form fields.",
         "enum": [
           "outline",
           "text"
@@ -1140,12 +1138,12 @@
           }
         ],
         "default": null,
-        "description": "Line to start from when a long snapshot was cut off; the cut-off note gives the number. Pass null to read from the top.",
+        "description": "Line to continue from after a long result was cut off; the cut-off note gives it. Keep format, scope and find unchanged. Null to start at the top.",
         "title": "From Line"
       },
       "scope": {
         "default": "page",
-        "description": "viewport to read only what is on screen now (with the containers around it), e.g. after scrolling; page for the whole page.",
+        "description": "viewport: only what is on screen now, e.g. after scrolling; page: the whole page.",
         "enum": [
           "page",
           "viewport"
@@ -1182,7 +1180,7 @@
     "additionalProperties": false,
     "properties": {
       "action": {
-        "description": "list this session's tabs, select one as the current tab, or close one you no longer need.",
+        "description": "list the tabs, select makes tab the current tab, close closes it.",
         "enum": [
           "list",
           "select",
@@ -1202,7 +1200,7 @@
           }
         ],
         "default": null,
-        "description": "Tab id for select or close; null for list.",
+        "description": "Tab id, required for select and close; null for list.",
         "title": "Tab"
       }
     },

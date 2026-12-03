@@ -23,7 +23,8 @@ export type CaptureOptions = { quality?: number; fullPage?: boolean; element?: B
 export type Capture = { image: string; fullPageCut: { pageHeight: number; shownHeight: number } | null };
 
 /**
- * 截图，返回 data URL 与整页截断的事实（模型据此知道下面还有内容、要滚动去看，而不是页面到此为止）。用 CDP 而不是 `capturePage`：视图摘离窗口时后者不可用（§8）。截区（`clip`）是文档坐标：
+ * 截图，返回 data URL 与整页截断的事实（模型据此知道下面还有内容、要滚动去看，而不是页面到此为止）。用 CDP 而不是 `capturePage`：没摆上面板的标签停在从不显示的停靠窗口里，
+ * 截图要与窗口是否显示无关（隐藏窗口里截图靠 `configureBrowserEngine` 开的 Chromium 特性）。截区（`clip`）是文档坐标：
  * 视口与元素的位置都要加上滚动。
  *
  * 按 CSS 像素出图（`clip.scale = 1 / 设备像素比`）：可视视口多大就是多大的图，不随屏幕倍率翻倍——模型按

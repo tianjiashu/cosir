@@ -2,7 +2,7 @@
 //! 上报 `exit` 后 worker 退出。
 //!
 //! 结束顺序由共用主循环（`worker::drive`）决定，本模式只提供：命令退出只观察、不回收（`exit_watch`），
-//! 清理按进程组（`containment`），清理之后才回收（POSIX 上回收之后 PID 可能被复用，清理就会认错进程）。
+//! 清理按沙箱层声明的归属（`containment`），清理之后才回收（POSIX 上回收之后 PID 可能被复用，清理就会认错进程）。
 //! 有进程脱离进程组还握着管道时，输出等到排空时限为止。
 
 use std::io::{self, Read};
@@ -65,7 +65,7 @@ pub fn run(
     Ok(())
 }
 
-/// 启动命令并建立进程组归属。
+/// 启动命令并按沙箱层声明的边界建立进程归属。
 fn spawn(
     program: &str,
     args: &[String],
@@ -73,8 +73,10 @@ fn spawn(
     cwd: &str,
     policy: &crate::sandbox::ExecutionPolicy,
 ) -> anyhow::Result<(Child, Containment, io::PipeReader)> {
-    let mut command =
-        crate::sandbox::command(program, if policy.full_access { &[] } else { args }, policy)?;
+    let crate::sandbox::SandboxCommand {
+        mut command,
+        boundary,
+    } = crate::sandbox::command(program, if policy.full_access { &[] } else { args }, policy)?;
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -112,7 +114,7 @@ fn spawn(
     let mut child = command.spawn()?;
     // `Command` 还握着管道写端的副本：不放掉，命令结束后读端永远等不到 EOF。
     drop(command);
-    match Containment::for_process_group(&child) {
+    match Containment::for_exec(&child, boundary) {
         Ok(containment) => Ok((child, containment, reader)),
         Err(error) => {
             let _ = child.kill();
@@ -321,7 +323,8 @@ mod tests {
         let status = wait_exit(child.id()).expect("wait");
         std::thread::sleep(Duration::from_millis(50));
         let mut containment =
-            super::Containment::for_process_group(&child).expect("contain a zombie leader");
+            super::Containment::for_exec(&child, crate::process::containment::ExecBoundary::ProcessGroup)
+                .expect("contain a zombie leader");
         containment.terminate().expect("cleanup");
         child.wait().expect("reap");
         assert_eq!(status.code, Some(0));

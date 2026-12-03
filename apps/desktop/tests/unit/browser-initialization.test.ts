@@ -10,6 +10,14 @@ vi.mock("electron", () => ({
   WebContentsView: class { webContents = contents; setBounds() {} },
 }));
 vi.mock("@/electron/main/browser/browser-partition", () => ({ browserPageWebPreferences: () => ({}) }));
+const parked = vi.hoisted(() => new Set<unknown>());
+vi.mock("@/electron/main/browser/tab-parking-window", () => ({
+  TabParkingWindow: class {
+    park(view: unknown) { parked.add(view); }
+    release(view: unknown) { parked.delete(view); }
+    close() { parked.clear(); }
+  },
+}));
 vi.mock("@/electron/main/desktop-log", () => ({ logDesktopEvent: vi.fn(), appendHostLogLine: vi.fn() }));
 import { BrowserHost } from "@/electron/main/browser/browser-host";
 

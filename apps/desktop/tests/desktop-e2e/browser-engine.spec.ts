@@ -7,6 +7,7 @@ import { _electron as electron, expect, test, type ElectronApplication } from "@
 import type { BrowserHost } from "@/electron/main/browser/browser-host";
 import type { PageAction } from "@/electron/main/browser/params";
 import type { BrowserNavigation } from "@/electron/shared/host-contract";
+import { PRODUCTION_CHROMIUM_ENV } from "./desktop-app";
 
 /** 与 `global-setup.mjs` 的打包位置一致。 */
 const browserHarnessBundle = path.resolve(__dirname, "..", "..", "..", "..", "target", "electron-browser-harness", "main.cjs");
@@ -217,7 +218,7 @@ test.beforeAll(async () => {
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   app = await electron.launch({
     args: [browserHarnessBundle],
-    env: { ...process.env, CODING_AGENT_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "cosir-browser-e2e-")) } as Record<string, string>,
+    env: { ...process.env, ...PRODUCTION_CHROMIUM_ENV, CODING_AGENT_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "cosir-browser-e2e-")) } as Record<string, string>,
   });
   await expect.poll(() => app.evaluate(() => Boolean((globalThis as { browserHarness?: unknown }).browserHarness))).toBe(true);
 });
@@ -448,6 +449,25 @@ test("recovers from a renderer crash by navigating again", async () => {
   expect(await navigate(1, { url: `${origin}/second` })).toMatchObject({ ok: true, value: { title: "Second" } });
 });
 
+// 目的：Agent 的操作进行中渲染进程崩溃，这次调用立即报 PAGE_CRASHED，随后的导航能恢复标签；潜在缺陷：崩溃页面的原始
+// 命令一直不返回，操作永远收不了尾，标签此后的修改一律 OPERATION_UNKNOWN，只能关掉。
+test("recovers by navigating after the page crashes during an agent operation", async () => {
+  const roomyNavigate = (url: string) => call("navigate", { sessionId: 35, target: { url }, context: context(roomy) });
+  const tabId = pageOf(await roomyNavigate(`${origin}/form`)).tabId;
+  const running = link("browser.evaluate", 35, { expression: "new Promise((resolve) => setTimeout(resolve, 30000))" });
+  await app.evaluate(async (_electron, tabId) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const { host } = (globalThis as unknown as { browserHarness: { host: { tabs: Map<string, { tab: { view: Electron.WebContentsView } }> } } }).browserHarness;
+    host.tabs.get(tabId)!.tab.view.webContents.forcefullyCrashRenderer();
+  }, tabId);
+  expect(await running).toMatchObject({ ok: false, code: "PAGE_CRASHED" });
+  expect(await roomyNavigate(`${origin}/second`)).toMatchObject({ ok: true, value: { title: "Second" } });
+  // 标签上限按全部 Session 计：用完即回收，不占后面用例的名额。
+  await app.evaluate(() => {
+    (globalThis as unknown as { browserHarness: { host: { dropSessions(ids: number[]): void } } }).browserHarness.host.dropSessions([35]);
+  });
+});
+
 // 目的：标签归属是硬边界、上限生效、删除后回收；潜在缺陷：子 Agent 操作父 Agent 的页面或标签无限增长。
 test("keeps tabs per session, enforces limits and drops a session's tabs", async () => {
   const sessionOneTab = pageOf(await navigate(1, { url: `${origin}/second` })).tabId;
@@ -532,18 +552,21 @@ test("drops the placement when the window's document is replaced", async () => {
     };
     const { host, window } = (globalThis as unknown as { browserHarness: Harness }).browserHarness;
     const view = host.tabs.get(tabId)!.tab.view;
-    host.place(tabId, { x: 10, y: 20, width: 300, height: 200 });
+    // 占位与视口同大：不起「面板尺寸停稳」计时（200ms），慢机上加载第二页超过它时视口会先跟上面板，断言就不再只看摘下。
+    host.place(tabId, { x: 10, y: 20, width: 1280, height: 800 });
     const placed = window.contentView.children.includes(view);
+    const placedBounds = view.getBounds();
     await window.webContents.loadURL(`${origin}/second`);
     const afterReload = window.contentView.children.includes(view);
     const viewport = view.getBounds();
     await window.webContents.loadURL("about:blank");
-    return { placed, afterReload, viewport };
+    return { placed, placedBounds, afterReload, viewport };
   }, { tabId, origin });
 
   expect(result.placed).toBe(true);
+  expect(result.placedBounds).toEqual({ x: 10, y: 20, width: 1280, height: 800 });
   expect(result.afterReload).toBe(false);
-  // 摘下即恢复原视口，后台继续按 1280×800 工作。
+  // 摘下即离开面板坐标，后台继续按 1280×800 工作。
   expect(result.viewport).toEqual({ x: 0, y: 0, width: 1280, height: 800 });
 });
 
@@ -752,6 +775,28 @@ test("refuses to act while the user is typing in the page", async () => {
   await new Promise((resolve) => setTimeout(resolve, 200));
   const refused = await call("act", { sessionId: 22, actions: [{ type: "press", key: "Tab", modifiers: [], repeat: 1 }] });
   expect(refused).toMatchObject({ ok: false, code: "USER_ACTIVE" });
+});
+
+// 目的：没摆上面板的标签挂在宿主的隐藏停靠窗口上、照常截图；潜在缺陷：视图摘离窗口后在 Windows / Linux 上没有合成器，
+// 截图一直等不到一帧（PAGE_UNRESPONSIVE），或停靠窗口被显示出来、混进主窗口。
+test("parks background tabs on a hidden window of their own and still screenshots them", async () => {
+  const tabId = pageOf(await call("navigate", { sessionId: 24, target: { url: `${origin}/form` }, context: context(roomy) })).tabId;
+  const parking = await app.evaluate(({ BrowserWindow }, tabId) => {
+    type Harness = { host: { tabs: Map<string, { tab: { view: Electron.WebContentsView } }> }; window: Electron.BrowserWindow };
+    const { host, window } = (globalThis as unknown as { browserHarness: Harness }).browserHarness;
+    const view = host.tabs.get(tabId)!.tab.view;
+    const holders = BrowserWindow.getAllWindows().filter((candidate) => candidate.contentView.children.includes(view));
+    return {
+      holders: holders.length,
+      onMain: holders.includes(window),
+      visible: holders.some((holder) => holder.isVisible()),
+      focusable: holders.some((holder) => holder.isFocusable()),
+    };
+  }, tabId);
+  expect(parking).toEqual({ holders: 1, onMain: false, visible: false, focusable: false });
+  const shot = await call("screenshot", { sessionId: 24, fullPage: false });
+  expect(shot.ok, JSON.stringify(shot)).toBe(true);
+  expect((shot as unknown as { value: { image: string } }).value.image).toMatch(/^data:image\/jpeg;base64,.{100,}/);
 });
 
 test("screenshots in CSS pixels and manages the session's tabs", async () => {

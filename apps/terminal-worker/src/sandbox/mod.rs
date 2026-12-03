@@ -9,28 +9,47 @@ mod linux_seccomp;
 mod macos;
 mod policy;
 
+use crate::process::containment::ExecBoundary;
 pub use policy::ExecutionPolicy;
 use std::process::Command;
+
+/// 要拉起的进程，以及命令的进程会落在哪里：怎么包装命令的一方才知道后者，由它一并声明，
+/// 进程归属（`containment`）据此认成员。
+pub struct SandboxCommand {
+    pub command: Command,
+    pub boundary: ExecBoundary,
+}
 
 /// 包装前保持 argv 边界，不把命令再拼成一层 shell 文本。
 pub fn command(
     program: &str,
     args: &[String],
     policy: &ExecutionPolicy,
-) -> anyhow::Result<Command> {
+) -> anyhow::Result<SandboxCommand> {
     if policy.full_access {
         let mut command = Command::new(program);
         command.args(args);
-        return Ok(command);
+        return Ok(SandboxCommand {
+            command,
+            boundary: ExecBoundary::ProcessGroup,
+        });
     }
     policy.validate()?;
+    // macOS 的 sandbox-exec 原地 exec 成命令，拉起的就是命令本身。
     #[cfg(target_os = "macos")]
     {
-        macos::command(program, args, policy)
+        Ok(SandboxCommand {
+            command: macos::command(program, args, policy)?,
+            boundary: ExecBoundary::ProcessGroup,
+        })
     }
+    // bwrap 留下外壳与命名空间 init 两层，命令在新 PID namespace 里。
     #[cfg(target_os = "linux")]
     {
-        linux::command(program, args, policy)
+        Ok(SandboxCommand {
+            command: linux::command(program, args, policy)?,
+            boundary: ExecBoundary::PidNamespace,
+        })
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
@@ -88,7 +107,7 @@ pub fn probe() -> ProbeVerdict {
         grants: Default::default(),
     };
     let mut command = match command("/bin/sh", &["-c".into(), "exit 0".into()], &policy) {
-        Ok(command) => command,
+        Ok(sandboxed) => sandboxed.command,
         Err(error) => return ProbeVerdict::Refused(format!("{error:#}")),
     };
     match command.status() {

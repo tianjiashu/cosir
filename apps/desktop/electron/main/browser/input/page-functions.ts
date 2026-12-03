@@ -81,7 +81,8 @@ const SELECT_OPTIONS = `function (values) {
 /**
  * 有方向时滚动一屏左右（上下滚纵轴，左右滚横轴）：带 ref 滚动包含该元素的可滚动区域（虚拟列表只渲染可见部分，只有滚它才有后面的
  * 内容），不带 ref 滚动整页；滚不动报 `SCROLL_END`，让无限滚动的批次停下而不是空转。只有 ref 时把元素滚入
- * 视野（截图前定位用；点击与输入会自己滚）。不用 CDP 滚轮：视图不挂在窗口上时它永远不返回（实测）。
+ * 视野（截图前定位用；点击与输入会自己滚）。不用 CDP 滚轮：当初视图会脱离窗口、滚轮永远不返回（实测）；视图常驻窗口
+ * （`TabParkingWindow`）后滚轮已能返回，改回会改变 Agent 看到的滚动行为，另行评估。
  */
 export async function scroll(session: BrowserOperation, direction: ScrollDirection | undefined, ref: string | undefined): Promise<void> {
   if (direction === undefined) {

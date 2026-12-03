@@ -43,6 +43,27 @@ describe("BrowserOperation actual command lifetime", () => {
     expect(tab.operation).toBeNull();
   });
 
+  // 潜在缺陷：崩溃页面的原始命令要到下一次导航才失败，照常等它们，操作永远收不了尾，标签此后的修改（包括恢复用的导航）
+  // 一律 OPERATION_UNKNOWN。
+  it("settles at once when the renderer is gone, without waiting for or releasing what it held", async () => {
+    vi.useFakeTimers();
+    const calls: string[] = [];
+    const tab = fixture(async (_method, params) => { calls.push(String(params.type)); return new Promise(() => undefined); });
+    Object.assign(tab, { settleNotes: { begin: vi.fn() } });
+    const operation = new BrowserOperation(tab, new AbortController().signal);
+    tab.operation = operation;
+    void operation.inputUnit("Input.dispatchKeyEvent", { type: "keyDown", key: "a" }, { type: "keyUp", key: "a" }).catch(() => undefined);
+    await tick();
+
+    operation.rendererGone();
+    expect(tab.operation).toBeNull();
+    const closing = operation.finish();
+    await vi.advanceTimersByTimeAsync(1000); await closing;
+    expect(operation.state).not.toBe("unknown");
+    expect(calls).toEqual(["keyDown"]);
+    await expect(tab.modify(new AbortController().signal, async () => "next")).resolves.toBe("next");
+  });
+
   it("does not release a pressed key into a different document", async () => {
     const calls: string[] = [];
     const tab = fixture(async (_method, params) => { calls.push(String(params.type)); return {}; });

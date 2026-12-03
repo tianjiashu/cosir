@@ -21,8 +21,8 @@ export function browserPartitionSession(): Session {
  * `overrideBrowserWindowOptions`）共用这一份，否则开出的页面会少了弹窗接管。
  * - `preload` + `nodeIntegrationInSubFrames`：网页 preload 接管 JS 弹窗，每个框架都运行
  *   （`electron/preload/browser-page.ts`）。
- * - `disableDialogs`：preload 之外仍可能走到 Electron 默认弹窗（如 `beforeunload`），默认处理在标签不挂在窗口上时
- *   会卡住主进程，所以保持关闭。
+ * - `disableDialogs`：preload 之外仍可能走到 Electron 默认弹窗（如 `beforeunload`）。标签多数时候停在从不显示的
+ *   停靠窗口里（`TabParkingWindow`），没人能作答（视图曾脱离窗口时实测会卡住主进程），所以保持关闭。
  * - `defaultEncoding`：没声明编码的页面按 UTF-8 解码；否则 Chromium 按系统语言猜，中文页会成乱码。
  */
 export function browserPageWebPreferences(): WebPreferences {
@@ -61,10 +61,17 @@ export function configureBrowserSession(events: BrowserSessionEvents): void {
 }
 
 /**
- * 在任何 WebContents 创建前设置唯一默认 UA；popup 的首个请求也从这里取。去掉 `Electron/x`：带它的 UA 会被不少网站
- * 当成异常客户端（拒绝登录、降级页面）。
+ * 内置浏览器的进程级设置，须在 app 就绪、任何 WebContents 创建之前调用一次（宿主入口与测试入口共用）。
+ *
+ * - 唯一默认 UA，popup 的首个请求也从这里取。去掉 `Electron/x`：带它的 UA 会被不少网站当成异常客户端（拒绝登录、
+ *   降级页面）。
+ * - `CDPScreenshotNewSurface`：不开时，窗口不显示（停靠窗口、隐藏到托盘的主窗口）里的网页不出帧，
+ *   `Page.captureScreenshot` 一直等不到一帧，以 `PAGE_UNRESPONSIVE` 超时（Windows / Linux 实测）。开了以后截图另起
+ *   一块绘制面、与窗口是否显示无关。这是 Chromium 的启用开关；宿主没有其他 `enable-features`，后加的同名开关会
+ *   覆盖它，要加时合并在这里。
  */
-export function configureBrowserUserAgent(): void {
+export function configureBrowserEngine(): void {
   app.userAgentFallback = app.userAgentFallback.replace(/ Electron\/\S+/, "");
+  app.commandLine.appendSwitch("enable-features", "CDPScreenshotNewSurface");
 }
 
