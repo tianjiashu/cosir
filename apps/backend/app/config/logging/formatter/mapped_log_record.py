@@ -163,11 +163,13 @@ class MappedLogRecord:
 
     @staticmethod
     def _extract_msg(record: logging.LogRecord, event: str) -> str:
-        """提取中文可读消息，回退到稳定事件名。
+        """提取可读消息：本项目日志取约定的说明，第三方日志取原文。
 
         ``msg`` 是规范约定的 extra 键，由 ``install_msg_relocation`` 在 makeRecord
         阶段重定位到 ``display_message``（避免覆盖事件模板 ``record.msg``）；旧调用方
-        也可能直接传 ``display_message``。两者皆缺时回退到稳定 event 名。
+        也可能直接传 ``display_message``。没有说明的记录取 ``record.getMessage()``：第三方库
+        （写进同一文件的 ``uvicorn.error``）只有这份原文，事件名又提不出来（``log_event``），不取就
+        什么都看不出；本项目不带说明的日志原文就是事件名，结果不变。第三方传错格式参数时退回模板原文。
 
         参数:
             record: Python logging 记录。
@@ -185,8 +187,11 @@ class MappedLogRecord:
 
         msg = str(getattr(record, "display_message", "") or "")
         if not msg:
-            msg = event
-        return MappedLogRecord._truncate_text(msg)
+            try:
+                msg = record.getMessage()
+            except (TypeError, ValueError):
+                msg = str(record.msg)
+        return MappedLogRecord._truncate_text(msg or event)
 
     @staticmethod
     def _extract_data(record: logging.LogRecord) -> dict[str, Any]:
