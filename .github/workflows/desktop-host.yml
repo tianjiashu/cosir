@@ -164,6 +164,7 @@ jobs:
       # bash：pytest 不展开通配符，Windows 默认的 pwsh 也不展开。Linux 不在后端的默认数据根平台里，直跑后端须显式
       # 注入数据根；其余平台一样注入，免得写进跑机用户的主目录。
       - name: Pytest (desktop host scope)
+        if: runner.os != 'Linux'
         working-directory: apps/backend
         shell: bash
         env:
@@ -178,6 +179,16 @@ jobs:
             tests/test_execute_terminal_*.py \
             tests/test_local_backend_*.py \
             tests/test_tool_terminal_*.py
+
+      # Linux 跑全量：开发机是 macOS，平台相关的时序与路径假设（数让出等线程、按宿主平台推导期望）只有在这里
+      # 才暴露，只跑上面的子集时它们从没被 CI 看见过。
+      - name: Pytest (full suite)
+        if: runner.os == 'Linux'
+        working-directory: apps/backend
+        shell: bash
+        env:
+          CODING_AGENT_DATA_DIR: ${{ runner.temp }}/cosir-data
+        run: uv run pytest -q -rs
 
   desktop:
     name: desktop (${{ matrix.os }})
