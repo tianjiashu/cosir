@@ -18,7 +18,7 @@ class SkillInfoResponse(BaseModel):
     description: str
     enabled: bool
     scope: Literal["system", "workspace"]
-    kind: Literal["cosir", "shared"]
+    kind: Literal["builtin", "cosir", "shared"]
     overrides: bool
     warnings: list[str]
     manual_only: bool

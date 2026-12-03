@@ -33,7 +33,10 @@ from app.tools.terminal_runtime.errors import (
     TerminalSessionOwnershipError,
     TerminalWorkerUnavailableError,
 )
-from app.tools.terminal_runtime.permissions.policy import SandboxCapability, worker_sandbox
+from app.tools.terminal_runtime.permissions.sandbox_capability import (
+    SandboxCapability,
+    worker_sandbox,
+)
 from app.tools.terminal_runtime.session.shell_resolver import available_session_shells
 
 _service = TerminalWorkbenchService()
@@ -118,5 +121,5 @@ async def close_terminal_session(session_id: int, terminal_session_id: str) -> d
 
 @app.get("/terminal/sandbox", response_model=SandboxCapability)
 async def terminal_sandbox_capability() -> SandboxCapability:
-    """在最小沙箱里跑一条无副作用命令探测 OS 隔离能力，不执行用户命令。"""
-    return await asyncio.to_thread(worker_sandbox)
+    """本机沙箱能力；探测还在跑就等它出结论，所以不会返回「探测中」，前端不用轮询。"""
+    return await asyncio.to_thread(worker_sandbox.settle)

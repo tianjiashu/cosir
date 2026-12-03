@@ -172,7 +172,9 @@ async def _handle_client_frame(
                 await send({**identity, "type": "input_rejected", "reason": "session_ended"})
         elif kind == "resize":
             _require_keys(frame, {"rows", "cols"})
-            rows, cols = _bounded_int(frame["rows"], 2, 500), _bounded_int(frame["cols"], 10, 1000)
+            terminal = Constant.Terminal
+            rows = _bounded_int(frame["rows"], terminal.MIN_ROWS, terminal.MAX_ROWS)
+            cols = _bounded_int(frame["cols"], terminal.MIN_COLS, terminal.MAX_COLS)
             await asyncio.to_thread(runtime.resize, rows, cols)
         else:
             raise ValueError(f"unsupported terminal control frame: {kind!r}")

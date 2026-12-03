@@ -35,7 +35,7 @@ from app.service.session.session_service import SessionService
 
 
 @app.get("/sessions/{session_id}/observation", response_model=SessionObservationResponse)
-async def observe_session(
+def observe_session(
     session_id: int,
     turn: int | None = Query(default=None, gt=0),
     context_service: SessionContextService = Depends(
@@ -52,7 +52,7 @@ async def observe_session(
 
 
 @app.get("/sessions/{session_id}")
-async def get_session(
+def get_session(
     session_id: int,
     session_service: SessionService = Depends(get_session_service),
 ) -> SessionResponse:
@@ -120,7 +120,7 @@ async def start_proposed_session(
 
 
 @app.post("/sessions/{session_id}/read")
-async def mark_session_read(
+def mark_session_read(
     session_id: int,
     session_service: SessionService = Depends(get_session_service),
 ) -> dict[str, object]:

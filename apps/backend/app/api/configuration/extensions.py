@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from app.api.configuration.errors import raise_configuration_error
+from app.api.configuration.errors import ConfigurationErrorMapping
 from app.api.schemas.request.MCPServerEnabledUpdateRequest import MCPServerEnabledUpdateRequest
 from app.api.schemas.request.SkillsEnabledUpdateRequest import SkillsEnabledUpdateRequest
 from app.api.schemas.request.SkillsImportRequest import SkillsImportRequest
@@ -60,14 +60,14 @@ _WORKSPACE = "/workspaces/{workspace_id}/configuration"
 
 
 @app.get("/configuration/mcp-servers", response_model=MCPServersResponse)
-async def get_system_mcp_servers() -> MCPServersResponse:
+def get_system_mcp_servers() -> MCPServersResponse:
     """读取系统级 MCP 服务配置。"""
 
     return _list_mcp_servers(None)
 
 
 @app.get(f"{_WORKSPACE}/mcp-servers", response_model=MCPServersResponse)
-async def get_workspace_mcp_servers(workspace_id: int) -> MCPServersResponse:
+def get_workspace_mcp_servers(workspace_id: int) -> MCPServersResponse:
     """读取工作区看得到的 MCP 服务（含继承的系统级服务）。"""
 
     return _list_mcp_servers(workspace_id)
@@ -78,14 +78,14 @@ async def get_workspace_mcp_servers(workspace_id: int) -> MCPServersResponse:
 
 
 @app.post("/configuration/mcp-servers", response_model=MCPServersResponse)
-async def create_system_mcp_server(payload: MCPServerConfig) -> MCPServersResponse:
+def create_system_mcp_server(payload: MCPServerConfig) -> MCPServersResponse:
     """新增一个系统级 MCP 服务。"""
 
     return _write_mcp_servers(None, lambda service: service.create(payload))
 
 
 @app.post(f"{_WORKSPACE}/mcp-servers", response_model=MCPServersResponse)
-async def create_workspace_mcp_server(
+def create_workspace_mcp_server(
     workspace_id: int, payload: MCPServerConfig
 ) -> MCPServersResponse:
     """新增一个工作区自己的 MCP 服务。"""
@@ -94,14 +94,14 @@ async def create_workspace_mcp_server(
 
 
 @app.put("/configuration/mcp-servers/{name}", response_model=MCPServersResponse)
-async def replace_system_mcp_server(name: str, payload: MCPServerConfig) -> MCPServersResponse:
+def replace_system_mcp_server(name: str, payload: MCPServerConfig) -> MCPServersResponse:
     """替换一个系统级 MCP 服务的定义（``payload.name`` 不同即改名）。"""
 
     return _write_mcp_servers(None, lambda service: service.replace(name, payload))
 
 
 @app.put(f"{_WORKSPACE}/mcp-servers/{{name}}", response_model=MCPServersResponse)
-async def replace_workspace_mcp_server(
+def replace_workspace_mcp_server(
     workspace_id: int, name: str, payload: MCPServerConfig
 ) -> MCPServersResponse:
     """替换一个工作区 MCP 服务的定义（``payload.name`` 不同即改名）。"""
@@ -110,7 +110,7 @@ async def replace_workspace_mcp_server(
 
 
 @app.patch("/configuration/mcp-servers/{name}", response_model=MCPServersResponse)
-async def set_system_mcp_server_enabled(
+def set_system_mcp_server_enabled(
     name: str, payload: MCPServerEnabledUpdateRequest
 ) -> MCPServersResponse:
     """启用或停用一个系统级 MCP 服务。"""
@@ -119,7 +119,7 @@ async def set_system_mcp_server_enabled(
 
 
 @app.patch(f"{_WORKSPACE}/mcp-servers/{{name}}", response_model=MCPServersResponse)
-async def set_workspace_mcp_server_enabled(
+def set_workspace_mcp_server_enabled(
     workspace_id: int, name: str, payload: MCPServerEnabledUpdateRequest
 ) -> MCPServersResponse:
     """启用或停用一个工作区 MCP 服务。"""
@@ -128,14 +128,14 @@ async def set_workspace_mcp_server_enabled(
 
 
 @app.delete("/configuration/mcp-servers/{name}", response_model=MCPServersResponse)
-async def delete_system_mcp_server(name: str) -> MCPServersResponse:
+def delete_system_mcp_server(name: str) -> MCPServersResponse:
     """删除一个系统级 MCP 服务；已经不在时照常返回列表。"""
 
     return _write_mcp_servers(None, lambda service: service.delete(name))
 
 
 @app.delete(f"{_WORKSPACE}/mcp-servers/{{name}}", response_model=MCPServersResponse)
-async def delete_workspace_mcp_server(workspace_id: int, name: str) -> MCPServersResponse:
+def delete_workspace_mcp_server(workspace_id: int, name: str) -> MCPServersResponse:
     """删除一个工作区 MCP 服务；已经不在时照常返回列表。"""
 
     return _write_mcp_servers(workspace_id, lambda service: service.delete(name))
@@ -177,20 +177,16 @@ async def authorize_workspace_mcp_server(
 async def wait_mcp_authorization(flow_id: str) -> MCPServerTestResponse:
     """等一次登录授权结束（用户在浏览器里完成、取消或超时）；授权按 id 全局唯一，不分作用域。"""
 
-    try:
+    with ConfigurationErrorMapping():
         return _test_response(await MCPConfigurationService.wait_authorization(flow_id))
-    except Exception as exc:
-        raise_configuration_error(exc)
 
 
 @app.delete("/configuration/mcp-authorizations/{flow_id}")
-async def cancel_mcp_authorization(flow_id: str) -> dict:
+def cancel_mcp_authorization(flow_id: str) -> dict:
     """放弃一次登录授权：后端结束等待并关掉回调监听。"""
 
-    try:
+    with ConfigurationErrorMapping():
         MCPConfigurationService.cancel_authorization(flow_id)
-    except Exception as exc:
-        raise_configuration_error(exc)
     return {}
 
 
@@ -199,37 +195,29 @@ def _mcp_service(workspace_id: int | None) -> MCPConfigurationService:
 
 
 def _list_mcp_servers(workspace_id: int | None) -> MCPServersResponse:
-    try:
+    with ConfigurationErrorMapping():
         return MCPServersResponse.from_entries(_mcp_service(workspace_id).visible())
-    except Exception as exc:
-        raise_configuration_error(exc)
 
 
 def _write_mcp_servers(
     workspace_id: int | None,
     write: Callable[[MCPConfigurationService], list[MCPServerEntry]],
 ) -> MCPServersResponse:
-    try:
+    with ConfigurationErrorMapping():
         return MCPServersResponse.from_entries(write(_mcp_service(workspace_id)))
-    except Exception as exc:
-        raise_configuration_error(exc)
 
 
 async def _test_mcp_server(workspace_id: int | None, payload: MCPServerConfig) -> MCPServerTestResponse:
-    try:
+    with ConfigurationErrorMapping():
         service = _mcp_service(workspace_id)
-    except Exception as exc:
-        raise_configuration_error(exc)
     return _test_response(await service.test(payload))
 
 
 async def _authorize_mcp_server(
     workspace_id: int | None, payload: MCPServerConfig
 ) -> MCPServerAuthorizeResponse:
-    try:
+    with ConfigurationErrorMapping():
         service = _mcp_service(workspace_id)
-    except Exception as exc:
-        raise_configuration_error(exc)
     result = await service.authorize(payload)
     if isinstance(result, PendingAuthorization):
         return MCPAuthorizationPendingResponse(
@@ -255,42 +243,42 @@ def _test_response(result: MCPServerTestResult) -> MCPServerTestResponse:
 
 
 @app.get("/configuration/skills", response_model=list[SkillInfoResponse])
-async def list_system_skills() -> list[SkillInfoResponse]:
+def list_system_skills() -> list[SkillInfoResponse]:
     """列出系统级生效的 Skill（输入框选择器用）。"""
 
     return _list_skills(None)
 
 
 @app.get(f"{_WORKSPACE}/skills", response_model=list[SkillInfoResponse])
-async def list_workspace_skills(workspace_id: int) -> list[SkillInfoResponse]:
+def list_workspace_skills(workspace_id: int) -> list[SkillInfoResponse]:
     """列出工作区看得到的生效 Skill（系统级与工作区合并，同名时工作区覆盖）。"""
 
     return _list_skills(workspace_id)
 
 
 @app.get("/configuration/skill-catalog", response_model=SkillCatalogViewResponse)
-async def get_system_skill_catalog() -> SkillCatalogViewResponse:
+def get_system_skill_catalog() -> SkillCatalogViewResponse:
     """系统级配置页的目录：Skill、处境与 Agent 目录体量。"""
 
     return _skill_catalog(None)
 
 
 @app.get(f"{_WORKSPACE}/skill-catalog", response_model=SkillCatalogViewResponse)
-async def get_workspace_skill_catalog(workspace_id: int) -> SkillCatalogViewResponse:
+def get_workspace_skill_catalog(workspace_id: int) -> SkillCatalogViewResponse:
     """工作区配置页的分组目录：本工作区在前，继承来的系统级在后（只读）。"""
 
     return _skill_catalog(workspace_id)
 
 
 @app.put("/configuration/skills/enabled")
-async def update_system_skills_enabled(payload: SkillsEnabledUpdateRequest) -> dict[str, object]:
+def update_system_skills_enabled(payload: SkillsEnabledUpdateRequest) -> dict[str, object]:
     """一次启用或停用若干个系统级 Skill。"""
 
     return _set_skills_enabled(None, payload)
 
 
 @app.put(f"{_WORKSPACE}/skills/enabled")
-async def update_workspace_skills_enabled(
+def update_workspace_skills_enabled(
     workspace_id: int, payload: SkillsEnabledUpdateRequest
 ) -> dict[str, object]:
     """一次启用或停用工作区自己的若干个 Skill；含继承来的系统级 Skill 时整体拒绝（400）。"""
@@ -299,28 +287,28 @@ async def update_workspace_skills_enabled(
 
 
 @app.get("/configuration/skills/{name}", response_model=SkillDetailResponse)
-async def get_system_skill(name: str) -> SkillDetailResponse:
+def get_system_skill(name: str) -> SkillDetailResponse:
     """读取系统级 Skill 的只读详情，不受启用状态限制。"""
 
     return _read_skill(None, name)
 
 
 @app.get(f"{_WORKSPACE}/skills/{{name}}", response_model=SkillDetailResponse)
-async def get_workspace_skill(workspace_id: int, name: str) -> SkillDetailResponse:
+def get_workspace_skill(workspace_id: int, name: str) -> SkillDetailResponse:
     """读取工作区看得到的一个 Skill 的只读详情。"""
 
     return _read_skill(workspace_id, name)
 
 
 @app.get("/configuration/skills/{name}/file", response_model=SkillFileContentResponse)
-async def get_system_skill_file(name: str, path: str) -> SkillFileContentResponse:
+def get_system_skill_file(name: str, path: str) -> SkillFileContentResponse:
     """读取系统级 Skill 目录内一个文本文件的只读预览。"""
 
     return _preview_skill_file(None, name, path)
 
 
 @app.get(f"{_WORKSPACE}/skills/{{name}}/file", response_model=SkillFileContentResponse)
-async def get_workspace_skill_file(
+def get_workspace_skill_file(
     workspace_id: int, name: str, path: str
 ) -> SkillFileContentResponse:
     """读取工作区看得到的一个 Skill 目录内文本文件的只读预览。"""
@@ -347,21 +335,17 @@ def _skill_service(workspace_id: int | None) -> SkillConfigurationService:
 
 
 def _list_skills(workspace_id: int | None) -> list[SkillInfoResponse]:
-    try:
+    with ConfigurationErrorMapping():
         return [_skill_response(skill) for skill in _skill_service(workspace_id).list()]
-    except Exception as exc:
-        raise_configuration_error(exc)
 
 
 def _skill_catalog(workspace_id: int | None) -> SkillCatalogViewResponse:
-    try:
+    with ConfigurationErrorMapping():
         return _skill_catalog_response(_skill_service(workspace_id).view())
-    except Exception as exc:
-        raise_configuration_error(exc)
 
 
 def _read_skill(workspace_id: int | None, name: str) -> SkillDetailResponse:
-    try:
+    with ConfigurationErrorMapping():
         detail = _skill_service(workspace_id).read(name)
         return SkillDetailResponse(
             **_skill_response(detail.info).model_dump(),
@@ -375,38 +359,30 @@ def _read_skill(workspace_id: int | None, name: str) -> SkillDetailResponse:
             ],
             files_truncated=detail.files_truncated,
         )
-    except Exception as exc:
-        raise_configuration_error(exc)
 
 
 def _preview_skill_file(workspace_id: int | None, name: str, path: str) -> SkillFileContentResponse:
-    try:
+    with ConfigurationErrorMapping():
         content = _skill_service(workspace_id).preview_file(name, path)
         return SkillFileContentResponse(path=path, content=content)
-    except Exception as exc:
-        raise_configuration_error(exc)
 
 
 def _set_skills_enabled(
     workspace_id: int | None, payload: SkillsEnabledUpdateRequest
 ) -> dict[str, object]:
-    try:
+    with ConfigurationErrorMapping():
         _skill_service(workspace_id).set_enabled(payload.names, payload.enabled)
         return {}
-    except Exception as exc:
-        raise_configuration_error(exc)
 
 
 def _import_skill(workspace_id: int | None, payload: SkillsImportRequest) -> SkillInfoResponse:
-    try:
+    with ConfigurationErrorMapping():
         importer = SkillImporter(workspace_root=_scope_root(workspace_id))
         if payload.source_type == "directory":
             skill = importer.import_directory(payload.source_path, payload.resolution)
         else:
             skill = importer.import_archive(payload.source_path, payload.resolution)
         return _skill_response(skill)
-    except Exception as exc:
-        raise_configuration_error(exc)
 
 
 def _skill_response(skill: SkillInfo) -> SkillInfoResponse:
@@ -429,6 +405,7 @@ def _skill_catalog_response(view: SkillCatalogView) -> SkillCatalogViewResponse:
     return SkillCatalogViewResponse(
         agent_skills=view.agent_skills,
         agent_tokens=view.agent_tokens,
+        builtin_skills=view.builtin_skills,
         groups=[_skill_group_response(group) for group in view.groups],
     )
 
@@ -447,7 +424,11 @@ def _skill_group_response(group: SkillGroup) -> SkillGroupResponse:
 
 
 def _skill_entry_response(entry: SkillEntry) -> SkillEntryResponse:
-    return SkillEntryResponse(**_skill_response(entry.info).model_dump(), standing=entry.standing)
+    return SkillEntryResponse(
+        **_skill_response(entry.info).model_dump(),
+        standing=entry.standing,
+        shadowed_by=entry.shadowed_by,
+    )
 
 
 def _scope_root(workspace_id: int | None) -> Path | None:

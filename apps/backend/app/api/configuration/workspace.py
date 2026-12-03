@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.api.configuration.errors import raise_configuration_error
+from app.api.configuration.errors import ConfigurationErrorMapping
 from app.api.schemas.request.AgentConfigurationRequest import AgentConfigurationRequest
 from app.api.schemas.request.AgentConfigurationUpdateRequest import (
     AgentConfigurationUpdateRequest,
@@ -41,135 +41,119 @@ def _agent_service(workspace_id: int) -> AgentConfigurationService:
     "/workspaces/{workspace_id}/configuration/agents",
     response_model=list[AgentConfigurationResponse],
 )
-async def list_workspace_configuration_agents(
+def list_workspace_configuration_agents(
     workspace_id: int,
 ) -> list[AgentConfigurationResponse]:
     """列出 workspace 本地子 Agent。"""
 
-    try:
+    with ConfigurationErrorMapping():
         return [
             AgentConfigurationResponse.from_entry(item)
             for item in _agent_service(workspace_id).list_entries()
         ]
-    except Exception as exc:
-        raise_configuration_error(exc)
 
 
 @app.post(
     "/workspaces/{workspace_id}/configuration/agents",
     response_model=AgentConfigurationResponse,
 )
-async def create_workspace_configuration_agent(
+def create_workspace_configuration_agent(
     workspace_id: int,
     payload: AgentConfigurationRequest,
 ) -> AgentConfigurationResponse:
     """创建 workspace 本地子 Agent。"""
 
-    try:
+    with ConfigurationErrorMapping():
         saved = _agent_service(workspace_id).create(payload.to_configuration())
         return AgentConfigurationResponse.from_entry(saved)
-    except Exception as exc:
-        raise_configuration_error(exc)
 
 
 @app.put(
     "/workspaces/{workspace_id}/configuration/agents/{agent_id}",
     response_model=AgentConfigurationResponse,
 )
-async def update_workspace_configuration_agent(
+def update_workspace_configuration_agent(
     workspace_id: int,
     agent_id: str,
     payload: AgentConfigurationUpdateRequest,
 ) -> AgentConfigurationResponse:
     """更新 workspace 本地子 Agent。"""
 
-    try:
+    with ConfigurationErrorMapping():
         saved = _agent_service(workspace_id).update(
             agent_id, payload.to_configuration(), base_revision=payload.base_revision
         )
         return AgentConfigurationResponse.from_entry(saved)
-    except Exception as exc:
-        raise_configuration_error(exc)
 
 
 @app.delete("/workspaces/{workspace_id}/configuration/agents/{agent_id}")
-async def delete_workspace_configuration_agent(workspace_id: int, agent_id: str) -> dict[str, Any]:
+def delete_workspace_configuration_agent(workspace_id: int, agent_id: str) -> dict[str, Any]:
     """删除 workspace 本地子 Agent。"""
 
-    try:
+    with ConfigurationErrorMapping():
         _agent_service(workspace_id).delete(agent_id)
         return {"workspace_id": workspace_id, "agent_id": agent_id, "deleted": True}
-    except Exception as exc:
-        raise_configuration_error(exc)
 
 
 @app.get(
     "/workspaces/{workspace_id}/configuration/instructions",
     response_model=WorkspaceInstructionResponse,
 )
-async def get_workspace_instruction_configuration(
+def get_workspace_instruction_configuration(
     workspace_id: int,
 ) -> WorkspaceInstructionResponse:
     """读取 workspace 当前有效的 AGENTS.md。"""
 
-    try:
+    with ConfigurationErrorMapping():
         root = resolve_workspace_root(workspace_id)
         document = WorkspaceInstructionConfigurationService(root).read()
         return WorkspaceInstructionResponse.from_document(document)
-    except Exception as exc:
-        raise_configuration_error(exc)
 
 
 @app.put(
     "/workspaces/{workspace_id}/configuration/instructions",
     response_model=WorkspaceInstructionResponse,
 )
-async def update_workspace_instruction_configuration(
+def update_workspace_instruction_configuration(
     workspace_id: int,
     payload: ConfigurationDocumentUpdateRequest,
 ) -> WorkspaceInstructionResponse:
     """保存 workspace AGENTS.md，并通知当前进程中匹配的 workspace。"""
 
-    try:
+    with ConfigurationErrorMapping():
         root = resolve_workspace_root(workspace_id)
         document = WorkspaceInstructionConfigurationService(root).update(
             payload.content, base_revision=payload.base_revision
         )
         return WorkspaceInstructionResponse.from_document(document)
-    except Exception as exc:
-        raise_configuration_error(exc)
 
 
 @app.get(
     "/workspaces/{workspace_id}/configuration/fileignore",
     response_model=WorkspaceFileIgnoreResponse,
 )
-async def get_workspace_fileignore_configuration(workspace_id: int) -> WorkspaceFileIgnoreResponse:
+def get_workspace_fileignore_configuration(workspace_id: int) -> WorkspaceFileIgnoreResponse:
     """读取 workspace .fileignore。"""
 
-    try:
+    with ConfigurationErrorMapping():
         root = resolve_workspace_root(workspace_id)
         document = WorkspaceFileIgnoreConfigurationService(root).read()
         return WorkspaceFileIgnoreResponse.from_document(document)
-    except Exception as exc:
-        raise_configuration_error(exc)
 
 
 @app.put(
     "/workspaces/{workspace_id}/configuration/fileignore",
     response_model=WorkspaceFileIgnoreResponse,
 )
-async def update_workspace_fileignore_configuration(
+def update_workspace_fileignore_configuration(
     workspace_id: int,
     payload: ConfigurationDocumentUpdateRequest,
 ) -> WorkspaceFileIgnoreResponse:
     """校验并保存 workspace .fileignore。"""
 
-    try:
+    with ConfigurationErrorMapping():
         root = resolve_workspace_root(workspace_id)
         document = WorkspaceFileIgnoreConfigurationService(root).update(
             payload.content, base_revision=payload.base_revision
         )
         return WorkspaceFileIgnoreResponse.from_document(document)
-    except Exception as exc:
-        raise_configuration_error(exc)

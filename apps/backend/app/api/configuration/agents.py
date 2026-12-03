@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.api.configuration.errors import raise_configuration_error
+from app.api.configuration.errors import ConfigurationErrorMapping
 from app.api.schemas.request.AgentConfigurationRequest import AgentConfigurationRequest
 from app.api.schemas.request.AgentConfigurationUpdateRequest import (
     AgentConfigurationUpdateRequest,
@@ -26,46 +26,38 @@ from app.service.configuration.agents.configuration_service import (
 
 
 @app.get("/configuration/agents", response_model=list[AgentConfigurationResponse])
-async def list_configuration_agents() -> list[AgentConfigurationResponse]:
-    try:
+def list_configuration_agents() -> list[AgentConfigurationResponse]:
+    with ConfigurationErrorMapping():
         return [
             AgentConfigurationResponse.from_entry(item)
             for item in AgentConfigurationService().list_entries()
         ]
-    except Exception as exc:
-        raise_configuration_error(exc)
 
 
 @app.post("/configuration/agents", response_model=AgentConfigurationResponse)
-async def create_configuration_agent(
+def create_configuration_agent(
     payload: AgentConfigurationRequest,
 ) -> AgentConfigurationResponse:
-    try:
+    with ConfigurationErrorMapping():
         return AgentConfigurationResponse.from_entry(
             AgentConfigurationService().create(payload.to_configuration())
         )
-    except Exception as exc:
-        raise_configuration_error(exc)
 
 
 @app.put("/configuration/agents/{agent_id}", response_model=AgentConfigurationResponse)
-async def update_configuration_agent(
+def update_configuration_agent(
     agent_id: str, payload: AgentConfigurationUpdateRequest
 ) -> AgentConfigurationResponse:
-    try:
+    with ConfigurationErrorMapping():
         return AgentConfigurationResponse.from_entry(
             AgentConfigurationService().update(
                 agent_id, payload.to_configuration(), base_revision=payload.base_revision
             )
         )
-    except Exception as exc:
-        raise_configuration_error(exc)
 
 
 @app.delete("/configuration/agents/{agent_id}")
-async def delete_configuration_agent(agent_id: str) -> dict[str, Any]:
-    try:
+def delete_configuration_agent(agent_id: str) -> dict[str, Any]:
+    with ConfigurationErrorMapping():
         AgentConfigurationService().delete(agent_id)
         return {"agent_id": agent_id, "deleted": True}
-    except Exception as exc:
-        raise_configuration_error(exc)
