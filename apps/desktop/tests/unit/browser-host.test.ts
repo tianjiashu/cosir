@@ -47,7 +47,7 @@ class FakeTab {
   readonly contents = { isDestroyed: () => false };
   dialog: { id: number; type: "confirm"; message: string; defaultText: string } | null = null;
   processId = 1;
-  readonly pausedSignal = new AbortController().signal;
+  readonly interruptedSignal = new AbortController().signal;
   interruptCdp = vi.fn();
   readonly log = {
     note: vi.fn(),

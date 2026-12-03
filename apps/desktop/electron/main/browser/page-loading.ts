@@ -15,13 +15,13 @@ export const ERR_ABORTED = -3;
  *   留在原地，既不发完成也不发失败（实测），只有加载状态结束。
  *
  * 被新导航顶掉（重定向、加载中脚本改 `location`）时加载状态一直持续，不会中途结束。同文档跳转（改锚点、
- * `pushState`）不一定经过加载状态，没有跨文档导航开始时当场结束；新页面加载中脚本改地址栏不算结束。页面停住
- * （`paused`，JS 弹窗）也算结束：弹窗挡住了加载（实测：等满时限超时），停着的页面由结果里的弹窗说明，不判断
- * 有没有打开。撤销可能来自标签关闭，这时 webContents 已销毁、不能再 `stop()`（会在监听器里抛出未捕获的异常）：
+ * `pushState`）不一定经过加载状态，没有跨文档导航开始时当场结束；新页面加载中脚本改地址栏不算结束。页面答不了
+ * （`interrupted`：JS 弹窗挡住了加载（实测：等满时限超时），或渲染进程没了）也算结束：停着的页面由结果里的弹窗说明，
+ * 崩溃由随后的 CDP 命令报 `PAGE_CRASHED`，不判断有没有打开。撤销可能来自标签关闭，这时 webContents 已销毁、不能再 `stop()`（会在监听器里抛出未捕获的异常）：
  * 先收尾，活着才停止加载。
  */
-export function waitForLoad(contents: WebContents, options: { signal: AbortSignal; paused: AbortSignal; timeoutMs: number; log: Record<string, unknown> }): Promise<boolean> {
-  const { signal, paused, timeoutMs } = options;
+export function waitForLoad(contents: WebContents, options: { signal: AbortSignal; interrupted: AbortSignal; timeoutMs: number; log: Record<string, unknown> }): Promise<boolean> {
+  const { signal, interrupted, timeoutMs } = options;
   let crossDocument = false;
   let committed = false;
   return new Promise((resolve, reject) => {
@@ -33,7 +33,7 @@ export function waitForLoad(contents: WebContents, options: { signal: AbortSigna
       contents.off("did-fail-load", onFail);
       contents.off("did-stop-loading", onStop);
       signal.removeEventListener("abort", onAbort);
-      paused.removeEventListener("abort", onPaused);
+      interrupted.removeEventListener("abort", onInterrupted);
       if (outcome instanceof Error) reject(outcome);
       else resolve(outcome);
     };
@@ -55,7 +55,7 @@ export function waitForLoad(contents: WebContents, options: { signal: AbortSigna
       if (!committed) logDesktopEvent("INFO", "browser", "browser_navigation_not_opened", options.log);
       settle(committed);
     };
-    const onPaused = () => settle(true);
+    const onInterrupted = () => settle(true);
     const stop = () => {
       if (!contents.isDestroyed()) contents.stop();
     };
@@ -73,7 +73,7 @@ export function waitForLoad(contents: WebContents, options: { signal: AbortSigna
     contents.on("did-fail-load", onFail);
     contents.on("did-stop-loading", onStop);
     signal.addEventListener("abort", onAbort, { once: true });
-    paused.addEventListener("abort", onPaused, { once: true });
+    interrupted.addEventListener("abort", onInterrupted, { once: true });
   });
 }
 

@@ -662,17 +662,17 @@ export class BrowserHost implements BrowserSessionEvents {
   }
 
   /**
-   * 就绪，或页面停住（弹窗）时提前返回：收养的标签加载中弹窗时初始化在等作答，读弹窗与回答它都不需要调试器；
-   * 被别的标签的弹窗停住时，随后的 CDP 会以 `DIALOG_OPEN` 指明是哪个标签。
+   * 就绪，或页面答不了（停在弹窗上、渲染进程没了）时提前返回：收养的标签加载中弹窗时初始化在等作答，读弹窗与回答它都不需要
+   * 调试器；被别的标签的弹窗停住时，随后的 CDP 会以 `DIALOG_OPEN` 指明是哪个标签，渲染进程没了时以 `PAGE_CRASHED`。
    */
   private async usableTab(entry: TabEntry, signal: AbortSignal): Promise<BrowserTab> {
     const { tab } = entry;
     if (!tab.dialog) {
-      const paused = tab.pausedSignal;
+      const interrupted = tab.interruptedSignal;
       try {
-        await abortable(entry.ready, AbortSignal.any([signal, paused]));
+        await abortable(entry.ready, AbortSignal.any([signal, interrupted]));
       } catch (error) {
-        if (!paused.aborted || signal.aborted) throw error;
+        if (!interrupted.aborted || signal.aborted) throw error;
       }
     }
     return tab;
