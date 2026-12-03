@@ -755,6 +755,28 @@ test("refuses to act while the user is typing in the page", async () => {
   expect(refused).toMatchObject({ ok: false, code: "USER_ACTIVE" });
 });
 
+// 目的：没摆上面板的标签挂在宿主的隐藏停靠窗口上、照常截图；潜在缺陷：视图摘离窗口后在 Windows / Linux 上没有合成器，
+// 截图一直等不到一帧（PAGE_UNRESPONSIVE），或停靠窗口被显示出来、混进主窗口。
+test("parks background tabs on a hidden window of their own and still screenshots them", async () => {
+  const tabId = pageOf(await call("navigate", { sessionId: 24, target: { url: `${origin}/form` }, context: context(roomy) })).tabId;
+  const parking = await app.evaluate(({ BrowserWindow }, tabId) => {
+    type Harness = { host: { tabs: Map<string, { tab: { view: Electron.WebContentsView } }> }; window: Electron.BrowserWindow };
+    const { host, window } = (globalThis as unknown as { browserHarness: Harness }).browserHarness;
+    const view = host.tabs.get(tabId)!.tab.view;
+    const holders = BrowserWindow.getAllWindows().filter((candidate) => candidate.contentView.children.includes(view));
+    return {
+      holders: holders.length,
+      onMain: holders.includes(window),
+      visible: holders.some((holder) => holder.isVisible()),
+      focusable: holders.some((holder) => holder.isFocusable()),
+    };
+  }, tabId);
+  expect(parking).toEqual({ holders: 1, onMain: false, visible: false, focusable: false });
+  const shot = await call("screenshot", { sessionId: 24, fullPage: false });
+  expect(shot.ok, JSON.stringify(shot)).toBe(true);
+  expect((shot as unknown as { value: { image: string } }).value.image).toMatch(/^data:image\/jpeg;base64,.{100,}/);
+});
+
 test("screenshots in CSS pixels and manages the session's tabs", async () => {
   await call("navigate", { sessionId: 23, target: { url: `${origin}/form` }, context: context(roomy) });
   const second = pageOf(await call("navigate", { sessionId: 23, newTab: true, target: { url: `${origin}/second` }, context: context(roomy) }));

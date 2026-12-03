@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { app, BrowserWindow } from "electron";
+import { app } from "electron";
 
 import { HOST_CHANNEL } from "../shared/host-contract";
 import { applyDockIcon } from "./app-icon";
@@ -64,9 +64,8 @@ function bootstrap(): void {
     host: { platform: process.platform, pid: process.pid, version: app.getVersion() },
     methods: hostMethods,
   });
-  const broadcast = (channel: string, payload: unknown) => {
-    for (const window of BrowserWindow.getAllWindows()) window.webContents.send(channel, payload);
-  };
+  // 只发主窗口：宿主还有不是界面的窗口（内置浏览器的停靠窗口，`TabParkingWindow`）。
+  const broadcast = (channel: string, payload: unknown) => getMainWindow()?.webContents.send(channel, payload);
   browser.onChange((state) => broadcast(HOST_CHANNEL.browserStateChanged, state));
   supervisor.onChange((snapshot) => {
     broadcast(HOST_CHANNEL.backendChanged, snapshot);

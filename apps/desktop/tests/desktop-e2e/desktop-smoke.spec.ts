@@ -53,9 +53,10 @@ test("closing the main window only hides it; the backend keeps running", async (
     await waitForAppShell(page);
     const baseUrl = await backendBaseUrl(page);
 
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+    const mainWindow = await app.browserWindow(page);
+    await mainWindow.evaluate((window) => window.close());
 
-    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((item) => item.isVisible()))).toEqual([false]);
+    await expect.poll(() => mainWindow.evaluate((window) => !window.isDestroyed() && !window.isVisible())).toBe(true);
     expect((await desktopFetch(`${baseUrl}/health`)).status).toBe(200);
   } finally {
     await app.close();

@@ -32,8 +32,7 @@ test("leaves room for the system window buttons and captures them in light and d
       await waitForAppShell(page, 60_000);
       await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(theme === "dark");
       await expect.poll(() => app.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors)).toBe(theme === "dark");
-      const bounds = await app.evaluate(({ BrowserWindow }) => {
-        const window = BrowserWindow.getAllWindows()[0];
+      const bounds = await (await app.browserWindow(page)).evaluate((window) => {
         window.show();
         window.focus();
         return window.getBounds();
