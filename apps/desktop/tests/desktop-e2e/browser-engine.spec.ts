@@ -7,6 +7,7 @@ import { _electron as electron, expect, test, type ElectronApplication } from "@
 import type { BrowserHost } from "@/electron/main/browser/browser-host";
 import type { PageAction } from "@/electron/main/browser/params";
 import type { BrowserNavigation } from "@/electron/shared/host-contract";
+import { PRODUCTION_CHROMIUM_ENV } from "./desktop-app";
 
 /** 与 `global-setup.mjs` 的打包位置一致。 */
 const browserHarnessBundle = path.resolve(__dirname, "..", "..", "..", "..", "target", "electron-browser-harness", "main.cjs");
@@ -217,7 +218,7 @@ test.beforeAll(async () => {
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   app = await electron.launch({
     args: [browserHarnessBundle],
-    env: { ...process.env, CODING_AGENT_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "cosir-browser-e2e-")) } as Record<string, string>,
+    env: { ...process.env, ...PRODUCTION_CHROMIUM_ENV, CODING_AGENT_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "cosir-browser-e2e-")) } as Record<string, string>,
   });
   await expect.poll(() => app.evaluate(() => Boolean((globalThis as { browserHarness?: unknown }).browserHarness))).toBe(true);
 });

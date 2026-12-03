@@ -9,7 +9,7 @@ import { handleAppProtocol, registerAppScheme } from "./app-protocol";
 import { RendererRequestPolicy } from "./renderer-request-policy";
 import { BackendSupervisor } from "./backend/supervisor";
 import { BrowserHost } from "./browser/browser-host";
-import { configureBrowserSession, configureBrowserUserAgent } from "./browser/browser-partition";
+import { configureBrowserSession, configureBrowserEngine } from "./browser/browser-partition";
 import { BrowserNetLogCapture } from "./browser/diagnostics/netlog-capture";
 import { registerBrowserMethods } from "./browser/browser-methods";
 import { logDesktopEvent } from "./desktop-log";
@@ -49,7 +49,7 @@ if (!app.requestSingleInstanceLock()) {
 
 function bootstrap(): void {
   registerAppScheme();
-  configureBrowserUserAgent();
+  configureBrowserEngine();
   // 宿主工具链路的认证 token：同一个值注入后端、由链路客户端在首帧出示。
   const hostToken = randomBytes(32).toString("hex");
   const supervisor = new BackendSupervisor(hostToken);

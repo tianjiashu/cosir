@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { BrowserHost } from "../../../electron/main/browser/browser-host";
 import type { BrowserTab } from "../../../electron/main/browser/browser-tab";
-import { configureBrowserSession, configureBrowserUserAgent } from "../../../electron/main/browser/browser-partition";
+import { configureBrowserSession, configureBrowserEngine } from "../../../electron/main/browser/browser-partition";
 import { BrowserNetLogCapture } from "../../../electron/main/browser/diagnostics/netlog-capture";
 import { rendererSession } from "../../../electron/main/window";
 
@@ -13,7 +13,7 @@ import { rendererSession } from "../../../electron/main/window";
 const root = process.env.CODING_AGENT_DATA_DIR!;
 app.setName("Cosir");
 app.setPath("userData", path.join(root, "user-data"));
-configureBrowserUserAgent();
+configureBrowserEngine();
 app.on("window-all-closed", () => undefined);
 const watchdog = setTimeout(() => app.exit(2), 90_000);
 const passed: string[] = [];
