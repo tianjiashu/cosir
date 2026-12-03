@@ -22,10 +22,10 @@ from app.tools.terminal_runtime.command.command_output import CommandOutput as _
 from app.tools.terminal_runtime.command.local_backend import LocalExecutionBackend
 from app.tools.terminal_runtime.permissions.execution_policy import TerminalExecutionPolicy
 from app.tools.tool_handler.file.write_file import WriteFileTool
+from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
 from app.tools.tool_handler.terminal.command_results import command_results
 from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
 from app.utils.path.system_cosir import session_scratch_dir
-from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
 from tests.command_job_fakes import patch_enqueue
 from tests.file_knowledge_support import with_read_files
 from tests.live_cold_support import registered
@@ -161,21 +161,23 @@ def test_cancelling_a_background_command_kills_its_process_tree(tmp_path, delive
     assert delivered == []
 
 
-def test_background_payload_fits_the_tools_own_budget(tmp_path, delivered, monkeypatch) -> None:
+def test_background_payload_fits_the_tools_own_budget(tmp_path, delivered) -> None:
     """后台结论通道没有执行器的通用预算：正文由工具裁一次，标记指向命令自己的全文文件。"""
+    from dataclasses import replace
+
     from app.config.constant import Constant
 
-    # 预算要留出头尾整行：标记里是全文文件的绝对路径（测试的临时目录很长，约两百字符）。
-    monkeypatch.setattr(Constant.Tools, "MAX_OUTPUT_CHARS", 1500)
+    # 同批调用多时的最小份额：结论回投时仍按命令启动时的这一份裁。
+    budget = Constant.Tools.MIN_OUTPUT_CHARS
     ExecuteTerminalTool().execute(
         command="seq 1 2000",
         background=True,
-        execution_context=_context(tmp_path, "call-big"),
+        execution_context=replace(_context(tmp_path, "call-big"), output_budget_chars=budget),
     )
     _wait_for(lambda: len(delivered) == 1)
     output = delivered[0][2].content
     [log] = list((session_scratch_dir(_SESSION_ID) / "tool-outputs").iterdir())
-    assert len(output) <= 1500 and "2000" in output
+    assert len(output) <= budget and "2000" in output
     assert output.count("[output truncated:") == 1
     assert str(log) in output
 

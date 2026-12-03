@@ -13,7 +13,7 @@ from app.core.tool.tool_base import HandlerBase
 from app.core.workflow.cancel.tool_call_cancellation_registry import call_stop_cause
 from app.tools.terminal_runtime.observation.wait import TerminalWait
 from app.tools.tool_handler.terminal.session_terminals import find_terminal
-from app.tools.tool_handler.terminal.tool_observation import (
+from app.tools.tool_handler.terminal.terminal_tool_result import (
     observation_result,
     with_terminal_errors,
 )
@@ -64,6 +64,7 @@ class TerminalReadTool(HandlerBase):
                     execution_context.session_id, execution_context.tool_call_id
                 )
                 is not None,
+                budget_chars=execution_context.output_budget_chars,
             )
             return observation_result(self.name, result)
 

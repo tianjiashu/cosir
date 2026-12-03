@@ -11,7 +11,7 @@ from app.config.logging.logger import log
 CancelReason = Literal["user", "parent", "yielded"]
 """取消原因：用户停止（打断当前驱动）、上游（父 Agent）停止（另外收回 Session 交出去的工作，见
 ``SessionActor.cancel``）、让位（子 Agent 的批准显示在别的会话页上，那个页面来了用户输入，见
-``terminal_approval.yielding``；只停这次驱动，不是用户停止它）。落库成不同的结束原因
+``PendingTerminalApproval.supersede``；只停这次驱动，不是用户停止它）。落库成不同的结束原因
 （:func:`cancel_end_reason`），只有用户停止会在下一次驱动推导出「用户已停止」通知。"""
 
 _END_REASONS: dict[CancelReason, str] = {

@@ -27,6 +27,7 @@ from app.tools.tool_handler.file.search.errors import (
     SearchTimedOut,
 )
 from app.tools.tool_handler.file.search.filename_engine import find_files
+from app.tools.tool_handler.file.search.ignore_matcher import IgnoredPaths
 from app.tools.tool_handler.file.search.scope import SearchScope
 from app.tools.tool_models.find_files_args import FindFilesArgs
 
@@ -105,7 +106,7 @@ class FindFilesTool(HandlerBase):
                 f"Use offset={offset + limit} to see more, or narrow the pattern or path.]"
             )
         if not content:
-            content = "No files found."
+            content = "No files found." + IgnoredPaths.note(page.ignored_paths)
         return tool_success(
             tool_name=self.name,
             content=content,

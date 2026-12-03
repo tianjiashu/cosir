@@ -43,7 +43,7 @@ from app.core.llm_provider.model_factory import warm_up_chat_models
 from app.core.tool.background_commands import set_background_commands
 from app.core.tool.external_tools import set_external_tools
 from app.core.tool.file_change_notices import set_file_change_notices
-from app.core.tool.terminal_approval.registry import terminal_approvals
+from app.core.tool.terminal_approval.terminal_approval_registry import terminal_approvals
 from app.service.configuration import file_store
 from app.service.depends import (
     close_service_dependencies,

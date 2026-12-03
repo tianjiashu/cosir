@@ -127,7 +127,7 @@ class _HostConnection:
             await self.websocket.close(
                 code=CLOSE_REPLACED, reason="replaced by a newer host connection"
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 —— 尽力而为：连接已被顶替，关闭失败只记 info
             log.info(
                 "host_link_close_failed",
                 extra={
@@ -145,7 +145,7 @@ class _HostConnection:
 
         try:
             await self.notify(method, params)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 —— 尽力而为：连接已断时通知无处可达
             log.info(
                 "host_cancel_notify_failed",
                 extra={"msg": "宿主取消通知未送达", "data": {"error_type": type(exc).__name__}},

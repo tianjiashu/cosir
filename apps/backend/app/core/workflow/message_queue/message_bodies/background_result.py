@@ -9,7 +9,12 @@ from app.core.workflow.message_queue.message_bodies.base import (
     SessionMessageKind,
     WakeScope,
 )
-from app.core.workflow.message_queue.message_bodies.rendering import escape_tag, render_time
+from app.core.workflow.message_queue.message_bodies.rendering import (
+    MESSAGE_TAGS,
+    escape_tags,
+    render_time,
+    tag,
+)
 from app.models.message_context.message_metadata.tool_message_metadata import (
     BackgroundWork,
     ToolMessageMetadata,
@@ -41,6 +46,7 @@ class BackgroundResultBody(EnqueuedMessageBody):
     tool_call_id: str
     tool_name: str
     tool_result: str
+
     def answered_calls(self) -> frozenset[str]:
         return frozenset({self.tool_call_id})
 
@@ -65,10 +71,10 @@ class BackgroundResultBody(EnqueuedMessageBody):
         return "owed" if self.placeholder_status == "cancelled" else "new_or_active"
 
     def render(self) -> tuple[ChatCompletionUserMessageParam, UserMessageMetadata]:
-        content = (
-            f'<{self.TAG} time="{render_time()}" tool_call_id="{self.tool_call_id}" '
-            f'tool_name="{self.tool_name}">\n'
-            f"{escape_tag(self.tool_result, self.TAG)}\n</{self.TAG}>"
+        content = tag(
+            self.TAG,
+            escape_tags(self.tool_result, MESSAGE_TAGS),
+            {"time": render_time(), "tool_call_id": self.tool_call_id, "tool_name": self.tool_name},
         )
         return (
             ChatCompletionUserMessageParam(role="user", content=content),

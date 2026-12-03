@@ -11,6 +11,7 @@ from mcp.server.fastmcp import FastMCP
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import PlainTextResponse
 
+from app.config.constant import Constant
 from app.core.tool.handler.tool_search import ToolSearchTool
 from app.core.tool.schemas import ToolExecutionContext
 from app.models.external_tool import ExternalToolDefinition
@@ -145,7 +146,7 @@ def test_skill_document_for_model_names_its_directory_and_resources_load(tmp_pat
     (directory / "reference.md").write_text("资源正文", encoding="utf-8")
     catalog = SkillCatalog.visible_from(workspace)
 
-    text = catalog.load_enabled("example").for_model()
+    text = catalog.load_enabled("example").for_model(Constant.Tools.MAX_OUTPUT_CHARS)
 
     assert str(directory.resolve()) in text
     assert text.endswith("运行 scripts/run.py\n")

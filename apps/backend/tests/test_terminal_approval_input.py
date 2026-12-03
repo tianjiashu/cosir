@@ -11,8 +11,8 @@ import pytest
 from app.assistant_transport.request import SendMessageRequest
 from app.assistant_transport.service import assistant_transport_service as transport_module
 from app.assistant_transport.service.assistant_transport_service import AssistantTransportService
-from app.core.tool.terminal_approval import yielding
-from app.core.tool.terminal_approval.registry import terminal_approvals
+from app.core.tool.terminal_approval.pending_terminal_approval import PendingTerminalApproval
+from app.core.tool.terminal_approval.terminal_approval_registry import terminal_approvals
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
 from app.core.workflow.cancel.stop_cause import StopCause
 from app.core.workflow.message_queue.session_message import RunLaunch, SessionMessage, UserInputBody
@@ -231,7 +231,7 @@ async def test_late_approval_registration_cannot_block_new_input(harness):
     async with h.space.async_operation():
         await h.space.actor.accept_immediate_input()
     result = await asyncio.to_thread(  # noqa: S604 - 登记测试描述，不运行 shell
-        yielding.admit,
+        PendingTerminalApproval.admit,
         origin_session_id=h.id,
         run_id=100,
         tool_call_id="late",
@@ -325,7 +325,7 @@ async def test_late_child_registration_yields_to_the_parent_input(harness):
     async with h.space.async_operation():
         await h.space.actor.accept_immediate_input()
     result = await asyncio.to_thread(  # noqa: S604 - 登记测试描述，不运行 shell
-        yielding.admit,
+        PendingTerminalApproval.admit,
         origin_session_id=child.id,
         run_id=200,
         tool_call_id="late-child",
@@ -343,7 +343,9 @@ async def test_late_child_registration_yields_to_the_parent_input(harness):
 
 async def test_stopping_the_parent_page_leaves_child_approvals_to_the_user(harness):
     """用户停止只打断本会话：自己发起的批准撤销（原因「已停止」），子 Agent 显示在这里的留着。"""
-    from app.core.tool.terminal_approval.registry import terminal_approvals as registry
+    from app.core.tool.terminal_approval.terminal_approval_registry import (
+        terminal_approvals as registry,
+    )
 
     h = harness
     own = approval(h.id, call="own-call")

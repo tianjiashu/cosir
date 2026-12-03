@@ -6,7 +6,7 @@
 上层拿到的都是同一个结构。
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 
 from pydantic import Field
@@ -75,7 +75,7 @@ class ToolObservation:
         content: 模型可见正文。成功时为工具输出（可为空，由 workflow 发 ``success``）；
             失败与取消时为构造工厂组织好的说明文本。
         tool_call_id: 对应的模型工具调用 id（透传自 :class:`ToolCall`），缺失时为空。
-        display_data: 面向客户端的结构化机读字典，仅供前端渲染。
+        display_data: 面向客户端的结构化机读字典，仅供前端渲染；没有时为 ``None``。
         waiting: 这次调用之后还要等什么，``None`` 即普通结果。三种情形互斥，用一个判别联合表达，
             「等决定」同时又是后台占位这类组合在类型上写不出来：
 
@@ -101,7 +101,9 @@ class ToolObservation:
     status: Literal["success", "error", "cancelled"]
     content: str | None = None
     tool_call_id: str = ""
-    display_data: dict[str, Any] | None = field(default_factory=dict)
+    # 「没有展示数据」只有 ``None`` 一种写法：持久化的结果行与实时终态事件都原样带它，``{}`` 会让冷重建与
+    # 实时投影（把空值当「不变」）分叉。
+    display_data: dict[str, Any] | None = None
     waiting: Waiting | None = None
     images: tuple[str, ...] = ()
     # 交给运行时的结构化结果（交付记录、加载的外部工具等）：原样持久化为结果行 metadata 的 ``facts``。

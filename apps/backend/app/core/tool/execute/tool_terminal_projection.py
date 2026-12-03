@@ -135,7 +135,7 @@ def normalize_display_data(
         normalized: dict[str, object] | None = (
             copy.deepcopy(dict(value)) if isinstance(value, Mapping) else None
         )
-    except Exception:
+    except Exception:  # noqa: BLE001 —— 展示旁路：归一失败只丢展示字段，下方记 warning
         normalized = None
     if normalized is None:
         log.warning(

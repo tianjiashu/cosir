@@ -12,7 +12,12 @@ from app.core.workflow.message_queue.message_bodies.base import (
     SessionMessageKind,
     WakeScope,
 )
-from app.core.workflow.message_queue.message_bodies.rendering import escape_tag, render_time
+from app.core.workflow.message_queue.message_bodies.rendering import (
+    MESSAGE_TAGS,
+    escape_tags,
+    render_time,
+    tag,
+)
 from app.core.workflow.message_queue.message_bodies.run_launch import RunLaunch
 from app.models.message_context.conversation_input import AgentReport, MessageSource
 from app.models.message_context.message_metadata.user_message_metadata import (
@@ -113,7 +118,9 @@ class AgentMessageBody(EnqueuedMessageBody):
         if report.ending == "final":
             return cls.FAILED_FINAL_FOLLOW_UP if report.status == "failed" else cls.FINAL_FOLLOW_UP
         # 名字是落定那一刻的快照（命令意图、会话标题，来自 Agent），只作说明；可能为空，见 ``AgentReport``。
-        names = ", ".join(name.replace("\n", " ") for name in report.still_running)
+        names = escape_tags(
+            ", ".join(name.replace("\n", " ") for name in report.still_running), MESSAGE_TAGS
+        )
         running = f" ({names})" if names else ""
         if report.ending == "interim":
             return cls.INTERIM_FOLLOW_UP.format(running=running)
@@ -121,21 +128,18 @@ class AgentMessageBody(EnqueuedMessageBody):
         return cls.PAUSED_FOLLOW_UP.format(reason=reason, running=running, check=check)
 
     def render(self) -> tuple[ChatCompletionUserMessageParam, UserMessageMetadata]:
-        sender = self.source.name.replace('"', "'")
         report = self.source.report
-        attributes = (
-            ""
-            if report is None
-            else (
-                f' report="{report.ending}"'
-                f' status="{report.status}"'
-            )
-        )
-        relation = ' relation="parent"' if self.assignment else ""
-        content = (
-            f'<{self.TAG} time="{render_time()}" source_session_id="{self.source.session_id}" '
-            f'from="{sender}"{relation}{attributes}>\n{escape_tag(self.text, self.TAG)}\n</{self.TAG}>'
-        )
+        attributes: dict[str, object] = {
+            "time": render_time(),
+            "source_session_id": self.source.session_id,
+            "from": self.source.name,
+        }
+        if self.assignment:
+            attributes["relation"] = "parent"
+        if report is not None:
+            attributes |= {"report": report.ending, "status": report.status}
+        # 正文是另一个 Agent（模型）写的：防全部消息层标签，伪造不出系统通知或用户输入。
+        content = tag(self.TAG, escape_tags(self.text, MESSAGE_TAGS), attributes)
         if report is not None:
             content += f"\n{self.REPORT_TRUST} {self._follow_up(report)}"
         return (

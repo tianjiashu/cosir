@@ -147,7 +147,7 @@ async def test_websocket_accepts_user_input_after_agent_prefill(monkeypatch, tmp
     task = asyncio.create_task(terminal_session_stream(ws, 1, terminal_session_id, service))
     await _settle(lambda: "attached" in ws.types())
     service.require(terminal_session_id, 1).prefill(
-        "echo hi", run_id=1, tool_call_id="call-prefill"
+        "echo hi", run_id=1, tool_call_id="call-prefill", budget_chars=20_000
     )
     await _settle(lambda: "input_mark" in ws.types())
     assert workers[0].writes == [{"type": "prefill", "text": "echo hi"}]

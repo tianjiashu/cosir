@@ -1,6 +1,6 @@
 """``read_file`` 的文本读取：按页读出带行号的文本。
 
-分页由这里按字符预算完成，预算低于模型通道上限 ``Constant.Tools.MAX_OUTPUT_CHARS``：通用的
+分页由这里按字符预算完成，预算低于这次调用的正文上限（``ToolExecutionContext.output_budget_chars``）：通用的
 ``ToolOutputBudget`` 超限时保留头尾、挖掉中段，对文件内容来说会让模型丢失中间几十行且不知道丢了
 什么；这里则在整行边界停下并给出下一段的 offset。每页都带 ``lines a-b of N`` 页头与
 ``[end of file]`` / 续读 offset 页尾，模型不必再去 ``wc -l``。
@@ -11,7 +11,6 @@
 from pathlib import Path
 from typing import ClassVar
 
-from app.config.constant import Constant
 from app.core.tool.results.tool_error import os_error_message
 from app.tools.tool_models.text_read_result import TextReadResult
 
@@ -45,10 +44,9 @@ class TextPageReader:
     }
 
     max_limit = 2_000
-    # 页头与页尾占用的字符预留；正文行预算 = 模型通道上限 - 预留，保证整条结果不会再被
+    # 页头与页尾占用的字符预留；正文行预算 = 这次调用的正文上限 - 预留，保证整条结果不会再被
     # ``ToolOutputBudget`` 中段截断。
     page_frame_reserve = 200
-    max_content_chars = Constant.Tools.MAX_OUTPUT_CHARS - page_frame_reserve
     max_line_chars = 2_000
     binary_sample_bytes = 4_096
     utf8_bom = "\ufeff"
@@ -76,18 +74,24 @@ class TextPageReader:
         normalized_limit = max(1, min(int(limit), self.max_limit))
         return normalized_offset, normalized_limit
 
-    def read_page(self, path: Path, offset: int, limit: int) -> TextReadResult:
+    @classmethod
+    def content_chars(cls, budget_chars: int) -> int:
+        """正文上限为 ``budget_chars`` 时一页行文本能占的字符数（扣掉页头页尾）。"""
+        return budget_chars - cls.page_frame_reserve
+
+    def read_page(self, path: Path, offset: int, limit: int, *, budget_chars: int) -> TextReadResult:
         """按页读取文本文件，并返回带行号的内容。
 
         参数:
             path: 已经过安全解析、确认存在的普通文件路径。
             offset: 从第几行开始读取，1 表示第一行。
             limit: 最多读取多少行。
+            budget_chars: 这次调用的正文上限（``ToolExecutionContext.output_budget_chars``）。
 
         返回:
             ``TextReadResult``。成功时 ``content`` 为带页头页尾的行号文本（格式见
             ``_page_content``）；失败（超过 5MB 体积上限、二进制或编码错误）时 ``error`` 非空。
-            本页在 ``limit`` 行或字符预算（``max_content_chars``）
+            本页在 ``limit`` 行或字符预算（:meth:`content_chars`）
             先到者处停下，只有后者记为 ``truncated``。
 
         异常:
@@ -97,6 +101,7 @@ class TextPageReader:
             只读文件系统，不写入任何文件。
         """
 
+        max_content_chars = self.content_chars(budget_chars)
         file_size = self._safe_file_size(path)
         if file_size > self.max_file_bytes:
             return TextReadResult(
@@ -146,7 +151,7 @@ class TextPageReader:
 
                     rendered = self._render_line(line_number, line)
                     addition = len(rendered) + (1 if selected else 0)
-                    if current_chars + addition > self.max_content_chars:
+                    if current_chars + addition > max_content_chars:
                         next_offset = line_number
                         truncated = True
                         continue

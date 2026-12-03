@@ -4,8 +4,8 @@
 调用方持有的 ``CommandOutput``，不在这里决定怎样给模型与卡片看。不做危险命令判定、不做权限校验、
 不组装 ``ToolObservation``（由 ``ExecuteTerminalTool`` 负责）。命令进程由 worker 启动与清理：stdin
 置空、stdout / stderr 合并、以新进程组（Windows 为 Job）启动；命令结束时它留下的进程一并被结束
-（自行 ``setsid`` 脱离进程组的守护进程除外，留给沙箱），超时与取消先 HUP、TERM，宽限 1 秒再
-KILL。后端被强杀时 worker 读到 stdin EOF 自行清理，命令不会成为孤儿。
+（自行 ``setsid`` 脱离进程组的守护进程除外，留给沙箱），超时与取消先 HUP，0.5 秒后仍在的发 TERM，
+满 1 秒发 KILL，每种信号只发一次。后端被强杀时 worker 读到 stdin EOF 自行清理，命令不会成为孤儿。
 
 ``shell="auto"`` 在 POSIX 上是 ``sh``、在 Windows 上是 ``cmd``（见 :func:`shell_display_name`）；cmd
 把命令原文交给 ``<COMSPEC> /c``，其余 shell 把命令作为单个参数传入。可执行文件一律经
@@ -23,7 +23,7 @@ from app.tools.shell.host_shells import find_shell
 from app.tools.terminal_runtime.command.command_output import CommandOutput
 from app.tools.terminal_runtime.command.execution_result import ExecutionResult
 from app.tools.terminal_runtime.errors import TerminalWorkerUnavailableError
-from app.tools.terminal_runtime.permissions.policy import TerminalExecutionPolicy
+from app.tools.terminal_runtime.permissions.execution_policy import TerminalExecutionPolicy
 from app.tools.terminal_runtime.worker_client import ProcessTerminalWorker
 from app.utils.host_platform import is_windows
 
@@ -33,7 +33,7 @@ _SHUTDOWN_WAIT_SECONDS = 10.0
 
 _WORKER_LOST = "the terminal worker stopped unexpectedly"
 
-StopCause = Literal["timed_out", "cancelled"]
+BackendStop = Literal["timed_out", "cancelled"]
 
 
 @dataclass(frozen=True)
@@ -75,7 +75,7 @@ class LocalExecutionBackend:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._stop_cause: StopCause | None = None
+        self._stop_cause: BackendStop | None = None
         self._worker: ProcessTerminalWorker | None = None
         # 「该收尾了」：命令结束或任何停止请求都置位它（见 ``execute`` 的等待）。
         self._wake = threading.Event()
@@ -84,7 +84,7 @@ class LocalExecutionBackend:
         """要求停止这条命令；不等待，结果仍由 ``execute`` 返回。"""
         self._request_stop("cancelled")
 
-    def _request_stop(self, cause: StopCause) -> None:
+    def _request_stop(self, cause: BackendStop) -> None:
         """记下停止原因（只有第一次生效），worker 已启动时立即要求它停止。"""
         with self._lock:
             if self._stop_cause is not None:
@@ -114,8 +114,8 @@ class LocalExecutionBackend:
             timeout: 命令级超时秒数；``None`` 不限时（只有停止请求或命令自己结束）。
             output: 调用方创建并持有的输出收集点；本方法只在 worker 读线程里喂入，不封存它（谁创建谁
                 ``finish``，封存与「输出 → 实时通道 → 运行中命令」的收尾顺序都在调用方一处）。
-            shell: shell 名称；``auto`` 使用宿主默认 shell，显式值直接启动对应 shell，避免嵌套
-                shell 的二次解析。
+            shell: shell 名称；``auto`` 在 POSIX 是 ``sh``、Windows 是 ``cmd``（见
+                :func:`shell_display_name`），显式值直接启动对应 shell，避免嵌套 shell 的二次解析。
             extra_env: 叠加在用户命令环境之上、只给这条命令的变量（如 ``COSIR_SCRATCH_DIR``）。
 
         返回:
@@ -167,7 +167,7 @@ class LocalExecutionBackend:
 
 def _result(
     exit: Mapping[str, object] | None,
-    cause: StopCause | None,
+    cause: BackendStop | None,
     command: str,
 ) -> ExecutionResult:
     """把 worker 的 ``exit`` 与本端的停止原因归一成结果；``exit`` 为空表示 worker 没报结局。"""
@@ -227,7 +227,10 @@ def _observe(event: Mapping[str, object], output: CommandOutput, outcome: _Outco
         # 非致命诊断（清理失败等），结局照常由 ``exit`` 报回；这里只留排查线索。
         log.warning(
             "terminal_exec_worker_error",
-            extra={"msg": "Terminal Worker 执行模式报错", "data": {"code": event.get("code")}},
+            extra={
+                "msg": "Terminal Worker 执行模式报错",
+                "data": {"code": event.get("code"), "message": event.get("message")},
+            },
         )
 
 

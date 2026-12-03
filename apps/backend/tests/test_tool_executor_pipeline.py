@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from app.config.constant import Constant
 from app.core.tool.execute import tool_executor as tool_executor_module
 from app.core.tool.execute.tool_executor import ToolExecutor
 from app.core.tool.execute.tool_output_budget import ToolOutputBudget
@@ -26,6 +27,7 @@ from app.core.tool.schemas.request_tools import RequestTools
 from app.core.tool.tool_registry import ToolRegistry
 from app.tools.tool_handler.file.read_file import ReadFileTool
 from app.tools.tool_handler.file.write_file import WriteFileTool
+from tests.tool_output_support import BudgetAt
 
 
 def _make_context(tmp_path: Path) -> ToolExecutionContext:
@@ -106,7 +108,7 @@ def test_output_budget_normalizes_nullable_observation_content() -> None:
         content=None,
     )
 
-    result = ToolOutputBudget().apply(observation, execution_context=None)
+    result = BudgetAt(Constant.Tools.MAX_OUTPUT_CHARS).apply(observation, None)
 
     assert result.content == ""
 
@@ -120,7 +122,7 @@ def test_output_budget_preserves_content_verbatim() -> None:
         content="api_key=raw-secret",
     )
 
-    result = ToolOutputBudget().apply(observation, execution_context=None)
+    result = BudgetAt(Constant.Tools.MAX_OUTPUT_CHARS).apply(observation, None)
 
     assert result.content == "api_key=raw-secret"
 
@@ -136,7 +138,7 @@ def test_observation_budget_keeps_display_data_complete() -> None:
         display_data={"kind": "file-changes", "changes": [{"patch": patch}]},
     )
 
-    result = ToolOutputBudget().apply(observation, execution_context=None)
+    result = BudgetAt(Constant.Tools.MAX_OUTPUT_CHARS).apply(observation, None)
 
     assert result.display_data == observation.display_data
 

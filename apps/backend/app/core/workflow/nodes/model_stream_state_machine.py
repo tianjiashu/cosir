@@ -22,7 +22,7 @@ from app.core.events import (
 )
 from app.core.events.model_activity_event import ModelActivityPhase
 from app.core.tool.validation.raw_arguments import display_arguments
-from app.core.workflow.node_helper.common import _message_context, emit
+from app.core.workflow.execution_state.execution_scope import _message_context, emit
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
 
 

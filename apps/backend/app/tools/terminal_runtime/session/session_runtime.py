@@ -9,7 +9,7 @@ service 拥有会话集合、Session 归属与容量；本对象不访问 regist
 - 等待都在 ``self._condition`` 上进行：worker 事件 ``notify_all`` 唤醒，
   ``WAIT_CANCEL_CHECK_SECONDS`` 时间片只用于复查 Run 取消信号；
 - Agent 只能把一行命令填进空提示符（不执行、不等输出），准入只读 shell 集成给出的事实：集成 ready、
-  停在提示符、且这个提示符出现后还没有任何输入。用户输入从不被拒，也从不经过准入；
+  停在提示符、行编辑器开着粘贴模式、且这个提示符出现后还没有任何输入。用户输入从不被拒，也从不经过准入；
 - worker 握手（最多数秒）不在会话锁内进行：启动期间快照投影、订阅与 WS 输入都要拿会话锁，
   其中 snapshot 刷新持有全局投影锁，长持会话锁会拖住所有 Session 的投影。
   握手与 worker 关闭由独立的启动互斥 ``_start_lock`` 串行化。``starting`` 期间用户按键与尺寸照常
@@ -263,10 +263,15 @@ class TerminalSessionRuntime(ObservedTerminal):
         kind = event.get("type")
         if kind == "output":
             return self._output(event)
-        if kind == "screen":
+        if kind == "history":
             with self._condition:
                 if self._status in _ACTIVE:
-                    if self._observation.update_screen(event["screen"], event["history"]):
+                    self._observation.append_history(event["lines"])
+                    self._condition.notify_all()
+        elif kind == "screen":
+            with self._condition:
+                if self._status in _ACTIVE:
+                    if self._observation.update_screen(event["screen"]):
                         buffer = self._observation.buffer
                         self._stream.publish("geometry", rows=buffer.rows, columns=buffer.columns)
                     self._condition.notify_all()
@@ -308,6 +313,20 @@ class TerminalSessionRuntime(ObservedTerminal):
                 )
                 with self._condition:
                     self._stream.publish("input_rejected", reason="backpressure")
+            elif code == "prefill_rejected":
+                # 准入时粘贴模式开着、worker 写入时已关：用户恰好在两者之间按了回车，shell 收下了那一行。
+                # 填入没有写进 PTY，撤掉「Agent 填过」的记账，界面不残留「待回车」；Agent 从下次观察看到。
+                with self._condition:
+                    dropped = self._observation.drop_agent_prefill()
+                log.warning(
+                    "terminal_agent_prefill_dropped",
+                    extra={
+                        "msg": "worker 写入时粘贴模式已关，Agent 的填入没有写进终端",
+                        "data": {"terminal_session_id": self.terminal_session_id, "reset": dropped},
+                    },
+                )
+                if dropped:
+                    self.notify_changed()
             else:
                 log.warning(
                     "terminal_session_worker_error",
@@ -331,10 +350,11 @@ class TerminalSessionRuntime(ObservedTerminal):
         if kind is None:
             return
         log.info(
-            "terminal_shell_" + kind,
+            "terminal_shell_event",
             extra={
                 "msg": "终端 shell 集成事件",
                 "data": {
+                    "kind": kind,
                     "session_id": self.session_id,
                     "terminal_session_id": self.terminal_session_id,
                     "command_number": self._observation.command_counter,
@@ -357,13 +377,14 @@ class TerminalSessionRuntime(ObservedTerminal):
     # ------------------------------------------------------------------ Agent 填入
 
     def prefill(
-        self, command: str, *, run_id: int | None, tool_call_id: str
+        self, command: str, *, run_id: int | None, tool_call_id: str, budget_chars: int
     ) -> TerminalObservationResult:
         """把一行命令填进空提示符，立即返回尾部观察；不执行、也不等输出。
 
-        回车只能由用户按：填入后命令仍在提示符上，用户核对后自己决定是否运行。命令里的回车、控制
-        字符与空串在参数模型和 worker 两侧都被拒绝，所以文本不会触发执行，也不会提前结束括号粘贴
-        包裹。这里不发等待：用户何时回车、是否运行，由之后的:meth:`read` 观察。
+        回车只能由用户按：填入后命令仍在提示符上，用户核对后自己决定是否运行。填入只以括号粘贴送达
+        （准入要求粘贴模式已开，worker 写入时再守一次），shell 把它当一次粘贴插入、不触发按键绑定；
+        回车、控制字符与空串在参数模型和 worker 两侧都被拒绝，也就不会提前结束粘贴包裹。这里不发等待：
+        用户何时回车、是否运行，由之后的:meth:`read` 观察。
 
         异常:
             TerminalSessionStateError: 会话尚在握手或已结束。
@@ -376,7 +397,7 @@ class TerminalSessionRuntime(ObservedTerminal):
             # 与入队之间、和填入的命令拼在一起。入队非阻塞、不与读线程交互，可在锁内进行。
             self._admit_prefill()
             self._worker.write({"type": "prefill", "text": command})
-            self._observation.note_input("agent")
+            self._observation.note_agent_prefill()
             self._stream.publish("input_mark", by="agent")
             self._last_read = None
             log.info(
@@ -394,7 +415,11 @@ class TerminalSessionRuntime(ObservedTerminal):
             )
             last = self._observation.buffer.last_line
             result = self._build_result(
-                last - Constant.Terminal.READ_DEFAULT_TAIL + 1, last, "tail", prefilled=preview
+                last - Constant.Terminal.READ_DEFAULT_TAIL + 1,
+                last,
+                "tail",
+                budget_chars=budget_chars,
+                prefilled=preview,
             )
         # 「待回车」进了会话条目：锁外交给 service 重投影，界面据此展开终端面板。
         self.notify_changed()
@@ -416,6 +441,26 @@ class TerminalSessionRuntime(ObservedTerminal):
             return self._status == "running" and self._prompt_refusal() is None
 
     @property
+    def settling_to_prompt(self) -> bool:
+        """命令刚结束、提示符正在画：此刻还不能填，但马上就能（等法见 :meth:`wait_for_prompt`）。
+
+        有集成、会话在运行、没有命令在执行，且要么还没收到提示符标记（``phase`` 为 unknown），要么到了
+        提示符、这一行没人写过，只差行编辑器开启粘贴模式（zsh 的标记早于提示符展开与 ZLE 就绪）。用户正在
+        这一行打字的终端不算。``terminal_write`` 据此先等它，不为几百毫秒的间隔多开一个终端。
+        """
+        with self._condition:
+            observation = self._observation
+            if self._status != "running" or observation.integration_status != "ready":
+                return False
+            if observation.phase == "unknown":
+                return True
+            return (
+                observation.phase == "editing"
+                and observation.prompt_input is None
+                and not observation.buffer.bracketed_paste
+            )
+
+    @property
     def prefill_pending(self) -> bool:
         """Agent 填入的命令还停在提示符上、用户还没碰过（任意按键即接手）。"""
         with self._condition:
@@ -424,28 +469,39 @@ class TerminalSessionRuntime(ObservedTerminal):
     def wait_for_prompt(
         self, timeout: float, is_cancelled: Callable[[], bool]
     ) -> Literal["settled", "timeout", "cancelled"]:
-        """等新开的 shell 走到第一个提示符，或确知走不到（集成不可用、会话结束）；不填入。
+        """等新开的 shell 走到能填入的提示符，或确知走不到（集成不可用、会话结束）；不填入。
 
-        刚握手完的 shell 还在跑启动脚本，集成尚未 ready、也不在提示符，立刻填入必被拒。``settled`` 只说
-        「不用再等」，能不能填仍由 :meth:`prefill` 的准入判定、给出准确原因。在会话锁上等，shell 事件
-        ``notify_all`` 唤醒，时间片只为复查取消（同 ``ObservedTerminal._wait``）。
+        刚握手完的 shell 还在跑启动脚本，集成尚未 ready、也不在提示符，立刻填入必被拒。到了提示符还要等
+        行编辑器开启粘贴模式：zsh 的提示符标记在 precmd 里，早于提示符展开与 ZLE 就绪；最多再等
+        ``PREFILL_PASTE_GRACE_SECONDS``，等不到说明这个 shell 不开粘贴模式。``settled`` 只说「不用再等」，
+        能不能填仍由 :meth:`prefill` 的准入判定、给出准确原因。在会话锁上等，shell 与屏幕事件
+        ``notify_all`` 唤醒，时间片只为复查取消与宽限到期（同 ``ObservedTerminal._wait``）。
         """
-        deadline = time.monotonic() + timeout
+        now = time.monotonic()
+        deadline = now + timeout
+        paste_deadline: float | None = None
         with self._condition:
             while True:
                 if is_cancelled():
                     return "cancelled"
                 observation = self._observation
-                if (
-                    self._status not in _ACTIVE
-                    or observation.integration_status in ("unavailable", "off")
-                    or (self._status == "running" and observation.phase == "editing")
+                now = time.monotonic()
+                if self._status not in _ACTIVE or observation.integration_status in (
+                    "unavailable",
+                    "off",
                 ):
                     return "settled"
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
+                if self._status == "running" and observation.phase == "editing":
+                    if observation.buffer.bracketed_paste:
+                        return "settled"
+                    if paste_deadline is None:
+                        paste_deadline = now + Constant.Terminal.PREFILL_PASTE_GRACE_SECONDS
+                    if now >= paste_deadline:
+                        return "settled"
+                if now >= deadline:
                     return "timeout"
-                self._condition.wait(min(remaining, Constant.Terminal.WAIT_CANCEL_CHECK_SECONDS))
+                wake_at = deadline if paste_deadline is None else min(deadline, paste_deadline)
+                self._condition.wait(min(wake_at - now, Constant.Terminal.WAIT_CANCEL_CHECK_SECONDS))
 
     def _admit_prefill(self) -> None:
         """持锁调用：判定这次填入能否落到提示符，不能时抛错；用户输入从不经过这里。
@@ -460,10 +516,12 @@ class TerminalSessionRuntime(ObservedTerminal):
             raise TerminalPrefillRejectedError(reason)
 
     def _prompt_refusal(self) -> str | None:
-        """持锁调用：提示符不接受填入的原因，接受时为 None。三个条件都是 shell 集成与观察给出的既有事实：
+        """持锁调用：提示符不接受填入的原因，接受时为 None。四个条件都是 shell 集成与观察给出的既有事实：
 
         - 没有 shell 集成就看不到提示符，无法确认行里是否为空；
         - 有命令在执行（或尚未回到提示符）时，填入会落进正在运行的程序；
+        - 行编辑器没开粘贴模式时，填入只能以按键送达，用户若把可打印字符绑成执行，命令会在没人按回车
+          时运行（新开的 zsh 在提示符标记之后、ZLE 就绪之前也是这样）；
         - 这个提示符出现后已经有输入（用户敲了半行，或同一提示符上已经填过一次）时再填会拼进已有
           内容。最后一条也覆盖了旧的幂等缓存：同一个提示符至多填一次。
         """
@@ -472,6 +530,11 @@ class TerminalSessionRuntime(ObservedTerminal):
         # 有命令在执行时 phase 必为 executing，这一条同时覆盖「命令在跑」与「尚未回到提示符」。
         if self._observation.phase != "editing":
             return "a command is running in this terminal (or it is not at its prompt)"
+        if not self._observation.buffer.bracketed_paste:
+            return (
+                "this shell has bracketed paste off, so a filled command could run through the "
+                "user's key bindings"
+            )
         if self._observation.prompt_input == "user":
             return "the user is typing at this prompt"
         if self._observation.prompt_input is not None:
@@ -498,7 +561,7 @@ class TerminalSessionRuntime(ObservedTerminal):
             except TerminalWorkerUnavailableError:
                 return "session_ended"
             self._user_marks.record(self._observation.buffer)
-            self._observation.note_input("user")
+            self._observation.note_user_input(data)
             self._user_last_input = time.monotonic()
             self._last_input_by = "user"
         # 用户接手了 Agent 填入的那一行：「待回车」只在这一下翻转，之后的按键不再重投影。

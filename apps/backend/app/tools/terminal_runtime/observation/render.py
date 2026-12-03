@@ -1,7 +1,7 @@
-"""把一次观察渲染为 Agent 可读的文本：一两行元信息 + ``行号│文本``，以及后台结论载荷。
+"""把一次观察渲染为 Agent 可读的文本：一两行元信息 + ``行号│文本``，以及 terminal_list 的状态摘要。
 
-格式与 ``read_file`` 一致（行号 + 文本），不用逐行 JSON。预算按字符数计，沿用
-``Tools.MAX_OUTPUT_CHARS`` 并预留 handler 包装余量；超预算时：
+格式与 ``read_file`` 一致（行号 + 文本），不用逐行 JSON。预算按字符数计，取调用方交来的这次调用的正文
+上限（``ToolExecutionContext.output_budget_chars``）并预留 handler 包装余量；超预算时：
 
 - ``tail``（默认读取尾部）：从前端裁掉旧行；
 - ``head``（按 start_line 读取）：从后端截断，并提示下次的 start_line。
@@ -16,19 +16,21 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
 from app.config.constant import Constant
 from app.tools.terminal_runtime.observation.terminal_observation import TerminalObservation
+from app.utils.linear_regex import LinearRegex
 
 Line = tuple[int, str]
 KeepMode = Literal["tail", "head"]
 
 _SEPARATOR = "│"
 # 填入后告诉 Agent 命令没有执行：回车只能由用户按。
+# 渲染之外 handler 还会在前面加一两句（如新开终端的说明）：从正文上限里先留出来。
+_HANDLER_WRAP_RESERVE = 1024
 _PREFILL_NOTE = "filled into the prompt; it runs only if the user presses Enter"
 
 
@@ -40,10 +42,6 @@ class RenderedLines:
     first: int | None
     last: int | None
     truncated_after: int | None
-
-
-def budget_chars() -> int:
-    return Constant.Tools.MAX_OUTPUT_CHARS - 1024
 
 
 def clip(text: str) -> str:
@@ -88,7 +86,7 @@ def render_lines(
 class LineSearch:
     """read 的搜索请求：``first..last`` 内只保留命中 ``pattern`` 的行，最多 ``max_matches`` 条。"""
 
-    pattern: re.Pattern[str]
+    pattern: LinearRegex
     max_matches: int
 
 
@@ -105,7 +103,6 @@ class TerminalObservationResult:
     wait_result: dict[str, object] | None = None
     # Agent 填入提示符的那一行命令（只有 write 有）；展示数据投影为 ``input_summary``。
     prefilled: str | None = None
-    visible_rows: tuple[Line, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -135,6 +132,7 @@ def render_observation(
     last: int,
     mode: KeepMode,
     *,
+    budget_chars: int,
     logical: bool = False,
     search: LineSearch | None = None,
     wait_result: dict[str, object] | None = None,
@@ -148,7 +146,8 @@ def render_observation(
     """
     buffer = observation.buffer
     header = _header_lines(facts, observation, wait_result, prefilled)
-    budget = budget_chars() - sum(len(line) + 1 for line in header) - 200
+    # 200 留给区间说明行。
+    budget = budget_chars - _HANDLER_WRAP_RESERVE - sum(len(line) + 1 for line in header) - 200
     screen = buffer.alternate and not logical
     if screen:
         rendered = render_lines(buffer.screen_lines(), "tail", budget, prefix="s")
@@ -181,9 +180,6 @@ def render_observation(
         screen=screen,
         wait_result=wait_result,
         prefilled=prefilled,
-        visible_rows=tuple((int(number), value) for row in rendered.body
-                           for number, _, value in (row.partition(_SEPARATOR),))
-        if facts.kind == "command" and not screen else (),
     )
 
 

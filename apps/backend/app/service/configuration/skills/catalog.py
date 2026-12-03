@@ -25,7 +25,6 @@ from pathlib import Path
 
 import yaml
 
-from app.config.constant import Constant
 from app.config.logging.logger import log
 from app.core.permission.protected_paths import ProtectedPaths
 from app.service.configuration.extension_scope import ExtensionScope
@@ -40,9 +39,8 @@ SKILL_FILE_NAME = "SKILL.md"
 # Agent Skills 标准约定可执行脚本放在 ``scripts/``；「含脚本」只认它，其他位置的可执行文件不算。
 _SCRIPTS_DIR_NAME = "scripts"
 _MAX_RESOURCE_BYTES = 1_000_000
-# 交给模型的 Skill 正文预算：与工具结果进入模型通道的上限同一个数，并预留目录说明与截断提示，
-# 这样 ``skill`` 工具加载与用户在输入框选中同一个 Skill，模型拿到的内容一致。
-_MODEL_BODY_CHARS = Constant.Tools.MAX_OUTPUT_CHARS - 1024
+# 交给模型的 Skill 正文从这次调用的正文上限里先留出目录说明与截断提示，正文不会再被通用预算挖掉中段。
+_MODEL_BODY_RESERVE = 1024
 
 
 @dataclass(frozen=True)
@@ -98,16 +96,17 @@ class SkillDocument:
     info: SkillInfo
     body: str
 
-    def for_model(self) -> str:
+    def for_model(self, budget_chars: int) -> str:
         """给模型的正文：先说明 Skill 目录（正文里的相对路径以它为基准），
-        超出预算时截断并指明原文位置。
+        超出这次调用的正文上限（``budget_chars``）时截断并指明原文位置。
         """
 
         directory = self.info.directory.resolve()
         body = self.body
-        if len(body) > _MODEL_BODY_CHARS:
+        body_chars = budget_chars - _MODEL_BODY_RESERVE
+        if len(body) > body_chars:
             body = (
-                f"{body[:_MODEL_BODY_CHARS]}\n\n[Truncated. The full instructions are in "
+                f"{body[:body_chars]}\n\n[Truncated. The full instructions are in "
                 f"{directory / SKILL_FILE_NAME}; read the rest from that file.]"
             )
         return (

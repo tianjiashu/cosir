@@ -4,8 +4,9 @@ from typing import Any
 
 from app.config.constant import Constant
 from app.config.logging.logger import log
+from app.core.workflow.execution_state.execution_scope import _runtime_context
 from app.core.workflow.execution_state.react_route import ReactRoute
-from app.core.workflow.node_helper.common import _runtime_context, route_state
+from app.core.workflow.nodes.node_outcome import route_state
 from app.models.run.run_status import RunTransition
 from app.service import depends as service_depends
 
@@ -14,8 +15,8 @@ from app.service import depends as service_depends
 # 输出，让父 Agent / 用户能感知「因步数耗尽而停止」，而不是静默失败。
 
 
-async def _finalize_max_steps(step_count: int, step_limit: int) -> dict[str, Any]:
-    """不再发模型请求；Run 事实写入失败终态后仅返回结束路由。"""
+def _finalize_max_steps(step_count: int, step_limit: int) -> dict[str, Any]:
+    """不再发模型请求；Run 事实写入失败终态后仅返回结束路由。同步写库，prepare_input 放进线程调用。"""
 
     rc = _runtime_context()
     step_id = f"step-{step_count}"

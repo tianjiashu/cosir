@@ -11,7 +11,6 @@ running 由这里在真正调用 handler 之前经 workflow ``emit`` 发出，�
 """
 
 import json
-import traceback
 from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
@@ -30,7 +29,7 @@ from app.core.tool.tool_registry import ToolRegistry
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
 from app.core.workflow.cancel.stop_cause import StopCause, StopPhase
 from app.core.workflow.cancel.tool_call_cancellation_registry import tool_call_cancellation_registry
-from app.core.workflow.node_helper import emit
+from app.core.workflow.execution_state.execution_scope import emit
 from app.models.enums.error_kind import ErrorKind
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
 
@@ -118,14 +117,13 @@ class ToolExecutor:
         try:
             result = invoke()
         except Exception as exc:
-            log.error(
+            log.exception(
                 "tool_handler_failed",
                 extra={
                     "msg": "工具 handler 执行抛异常",
                     "data": {
                         "error_kind": ErrorKind.RUNTIME_FAILED.value,
                         "tool_name": tool_name,
-                        "traceback": traceback.format_exc(),
                     },
                 },
             )

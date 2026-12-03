@@ -10,22 +10,20 @@ thread 工具：命令要能在本次调用返回后继续跑，作业必须由�
 被杀的工具子进程；超时由执行后端落实，撤销（取消调用、Run 停止）经作业的唤醒回调立即停下命令。
 
 平台 shell 契约（可下发哪些 shell、命令该用什么语法）的唯一事实源是参数模型
-（``tool_models/execute_terminal_args.py``）：本模块的本机探测直接以该契约为候选清单，经
+（``tool_models/terminal/execute_terminal_args.py``）：本模块的本机探测直接以该契约为候选清单，经
 ``app.tools.shell.host_shells`` 定位，把实测可用的 shell 收窄进模型可见 schema，不另立一份
 shell 清单。
 """
 
+import logging
 import platform
 import threading
-from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Literal, cast
 
 from app.config.constant import Constant
 from app.config.logging.logger import log
-from app.core.tool.execute.tool_output_budget import clip_head_tail
-from app.core.tool.placeholder_settlement import USER_CANCELLED_HINT
 from app.core.tool.results.tool_cancelled import tool_cancelled
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.results.tool_success import tool_success
@@ -38,11 +36,7 @@ from app.core.tool.schemas import (
 )
 from app.core.tool.schemas.model_tool_schema import strict_parameters_schema
 from app.core.tool.schemas.tool_grouping import TOOL_GROUP_TERMINAL
-from app.core.tool.terminal_approval import yielding as terminal_approval_yielding
-from app.core.tool.terminal_approval.registry import (
-    PendingTerminalApproval,
-    terminal_approvals,
-)
+from app.core.tool.terminal_approval.pending_terminal_approval import PendingTerminalApproval
 from app.core.tool.tool_base import HandlerBase
 from app.core.workflow.cancel.run_cancellation_registry import CancelReason, cancellation_registry
 from app.core.workflow.cancel.stop_cause import StopCause, StopPhase
@@ -50,13 +44,13 @@ from app.core.workflow.cancel.tool_call_cancellation_registry import call_stop_c
 from app.models.message_context.message_metadata.tool_message_metadata import (
     BackgroundWork,
 )
+from app.models.terminal_permissions import TerminalEscalation
+from app.service.configuration.terminal_sandbox_grants import grants_for_command
 from app.tools.display.terminal_display import (
     build_terminal_display_data,
     build_terminal_started_display_data,
 )
-from app.tools.file_system.facts.file_version import FileVersion
 from app.tools.file_system.knowledge import FileKnowledge
-from app.tools.file_system.write_attribution import write_attribution
 from app.tools.shell.host_shells import available_shells
 from app.tools.terminal_runtime.command.command_output import CommandOutput, CommandOutputSummary
 from app.tools.terminal_runtime.command.execution_result import ExecutionResult
@@ -65,8 +59,10 @@ from app.tools.terminal_runtime.command.local_backend import (
     shell_display_name,
 )
 from app.tools.terminal_runtime.command.running_command_registry import running_commands
-from app.tools.terminal_runtime.permissions.policy import TerminalExecutionPolicy, worker_sandbox
-from app.tools.tool_handler.terminal.command_job import CommandConclusion, CommandJob
+from app.tools.terminal_runtime.permissions.execution_policy import TerminalExecutionPolicy
+from app.tools.terminal_runtime.permissions.sandbox_capability import worker_sandbox
+from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
+from app.tools.tool_handler.terminal.command_job import CommandJob
 from app.tools.tool_handler.terminal.command_results import command_results
 from app.tools.tool_handler.terminal.live_output_channel import LiveOutputChannel
 from app.tools.tool_models.call_intent import MAX_INTENT_LENGTH
@@ -141,33 +137,9 @@ _DESCRIPTION = (
     "- Commit or push only when the user asks. If on the default branch, branch first."
 )
 
-# 结局之后给模型的下一步提示：前台观察与后台结论共用，是模型正文的一部分（计入帧）。
-_END_HINTS: dict[str, str] = {
-    "timed_out": (
-        f"Use a larger timeout (up to {MAX_COMMAND_TIMEOUT_S:g}s) "
-        "or split the command into smaller steps."
-    ),
-    # worker 失联前命令可能已经执行。
-    "worker_failed": (
-        "The command may have run (fully or partly); check its effects before running it again."
-    ),
-}
-
-# 模型正文 = 帧（结局标记、失败原因、结局提示）+ 命令输出。``MAX_OUTPUT_CHARS`` 是整条正文的上限，
-# 命令输出的预算要先扣掉帧：帧在命令结束时才知道，落盘阈值在命令开始时就要定，所以按上界预留——
-# 标记约 20 字、提示约 130 字，失败原因是内部生成的短文案。帧不超过预留时正文恒在上限内，执行器的
-# 通用预算对本工具是空操作，不会把标记里的日志路径截掉（写法同 ``read_file`` 的 ``page_frame_reserve``）。
-_RESULT_FRAME_RESERVE = 512
-
-# 命令改动了本会话读过的文件时，结局标记后附一行提醒（终端对文件系统不透明，只核对读过的文件，
-# 见 :meth:`ExecuteTerminalTool._read_files_changed`）。同样在命令开始时就从输出预算里预留。
-_CHANGED_READS_NOTE_BUDGET = 800
-_CHANGED_READS_LISTED = 8
-
 # 前台等待定期检查 Run 取消与转后台信号；命令结论到达时立即唤醒。
 _CANCEL_CHECK_SECONDS = 0.25
 _PlaceholderReason = Literal["background", "detached"]
-
 
 
 class ExecuteTerminalTool(HandlerBase):
@@ -252,12 +224,8 @@ class ExecuteTerminalTool(HandlerBase):
         """
 
         schema = strict_parameters_schema(self.args_model)
-        properties = schema.get("properties")
-        if not isinstance(properties, dict):
-            # 参数模型必然有 properties；走到这里说明 pydantic 投影结构异常，原样返回即可，
-            # 平台契约仍由 args_model 校验兜住。
-            return schema
-        shell_schema = properties.get("shell")
+        # 参数模型导出的 schema 一定有 properties（``strict_parameters_schema`` 的契约）。
+        shell_schema = cast(dict[str, object], schema["properties"]).get("shell")
         if not isinstance(shell_schema, dict):
             # 平台参数模型必须声明 shell 字段：缺失意味着契约被改坏，模型会拿到未经本机收敛的
             # 描述，必须留下排查线索而不是静默降级。
@@ -310,7 +278,7 @@ class ExecuteTerminalTool(HandlerBase):
         timeout: float | None = None,
         workdir: str | None = None,
         background: bool | None = None,
-        escalate_sandbox: bool | None = None,
+        escalation: TerminalEscalation | None = None,
         *,
         execution_context: ToolExecutionContext,
     ) -> ToolObservation:
@@ -330,16 +298,16 @@ class ExecuteTerminalTool(HandlerBase):
             workdir: 工作目录；缺省 ``execution_context.writable_root``（未收窄的 Session 即工作区根）；
                 相对路径相对工作区根解析，目录必须存在且满足本条命令的可读范围。
             background: ``True`` 立即转后台；``None`` 与 False 均在前台等待。
-            escalate_sandbox: 本条命令升级沙箱（网络与工作区外写入，控制目录仍受保护），请求批准模式下由用户决定。
+            escalation: 本条命令的提权档位（``in_sandbox`` 沙箱内加网络与工作区外写入，``no_sandbox`` 不进沙箱），
+                请求批准模式下由用户逐条决定；完全访问模式本来就不进沙箱，忽略它。
             execution_context: 本次执行的运行时边界（会话、Run、根路径和冻结权限模式）；
                 Rust 对命令及其子进程执行 OS 隔离，后台观察沿用同一有效策略。
 
         返回:
-            ``ToolObservation``，状态按结局（``CommandEnd``）一处映射，见 ``_result_observation``：
-            命令自己结束（含非零退出、被信号结束）为 ``success``，超时、启动失败、worker 失联与工作
-            目录不合法为 ``error``，被取消为 ``cancelled``。结局标记经 ``_render_content`` 并入
-            ``content`` 供模型消费。转到后台时返回标 ``background`` 的占位（不挂起 Agent），结论稍后
-            以 ``background_result`` 回投。
+            ``ToolObservation``：拿到结论时状态与正文按结局一处映射（``CommandConclusion.to_observation``），
+            准入不成立（shell、工作目录、终端权限）为 ``error``、批准被拒为 ``error``、没启动就被停为
+            ``cancelled``。转到后台时返回标 ``background`` 的占位（不挂起 Agent），结论稍后以
+            ``background_result`` 回投，正文与前台同一段。
 
         异常:
             不主动向上抛出；均转换为结构化 ``ToolObservation``。
@@ -372,42 +340,52 @@ class ExecuteTerminalTool(HandlerBase):
         if err:
             return self._workdir_error_observation(err)
 
+        mode = execution_context.terminal_permission_mode
         try:
-            escalated = bool(escalate_sandbox)
+            # 放行配置是现读的系统级文件，写坏了（或路径解析失败）就这条命令不启动、如实告知。
             policy = TerminalExecutionPolicy.for_command(
-                mode=execution_context.terminal_permission_mode,
+                mode=mode,
                 workspace=execution_context.workspace_root,
                 writable_root=execution_context.writable_root,
                 scratch=execution_context.scratch_dir,
-                escalated=escalated,
+                escalation=escalation,
+                grants=grants_for_command(),
             )
-            if not policy.can_read(cwd):
-                raise ValueError("工作目录位于终端禁读区域")
-            if not policy.full_access:
-                capability = worker_sandbox()
-                if not capability.supported:
-                    raise ValueError(f"请求批准模式的沙箱不可用：{capability.reason}")
-                if escalated:
-                    approval = self._await_permission(
-                        execution_context, command, shell, str(cwd), intent
-                    )
-                    if approval.decision == "cancelled":
-                        # 批准没等到决定：按撤销原因说明（新输入取代与用户停止要的下一步不一样）。
-                        return tool_cancelled(
-                            self.name,
-                            reason=cast(StopCause, approval.cancel_cause).describe(StopPhase.NOT_STARTED),
-                        )
-                    if approval.decision == "reject":
-                        return tool_error(
-                            self.name,
-                            "The user rejected escalating the sandbox for this command. "
-                            "The command was not started; do not bypass this decision.",
-                        )
-            stopped = call_stop_cause(execution_context.session_id, execution_context.tool_call_id)
-            if stopped is not None:
-                return tool_cancelled(self.name, reason=stopped.describe(StopPhase.NOT_STARTED))
         except (ValueError, OSError) as exc:
             return tool_error(self.name, str(exc), status_hint="终端权限")
+        if not policy.can_read(cwd):
+            return tool_error(self.name, "工作目录位于终端禁读区域", status_hint="终端权限")
+        if not policy.full_access:
+            capability = worker_sandbox.settle()
+            if capability.status != "supported":
+                return tool_error(self.name, capability.unavailable_note(), status_hint="终端权限")
+        # 批准看会话模式与档位，不看策略：不进沙箱的策略同样是 full_access，却正是最需要批准的那一档。
+        if mode == "request_approval" and escalation is not None:
+            approval = PendingTerminalApproval.admit(
+                origin_session_id=execution_context.session_id,
+                run_id=execution_context.run_id,
+                tool_call_id=execution_context.tool_call_id,
+                command=command,
+                shell=shell_display_name(shell),
+                cwd=str(cwd),
+                intent=intent,
+                escalation=escalation,
+            ).await_decision()
+            if approval.decision == "cancelled":
+                # 批准没等到决定：按撤销原因说明（新输入取代与用户停止要的下一步不一样）。
+                return tool_cancelled(
+                    self.name,
+                    reason=cast(StopCause, approval.cancel_cause).describe(StopPhase.NOT_STARTED),
+                )
+            if approval.decision == "reject":
+                return tool_error(
+                    self.name,
+                    f"The user rejected the {escalation} escalation for this command. "
+                    "The command was not started; do not bypass this decision.",
+                )
+        stopped = call_stop_cause(execution_context.session_id, execution_context.tool_call_id)
+        if stopped is not None:
+            return tool_cancelled(self.name, reason=stopped.describe(StopPhase.NOT_STARTED))
         log.info(
             "terminal_policy_resolved",
             extra={
@@ -417,9 +395,12 @@ class ExecuteTerminalTool(HandlerBase):
                     "run_id": execution_context.run_id,
                     "tool_call_id": execution_context.tool_call_id,
                     "mode": execution_context.terminal_permission_mode,
+                    "escalation": escalation,
+                    "full_access": policy.full_access,
                     "network": policy.network,
                     "writable_roots": policy.writable_roots,
                     "writable_exceptions": policy.writable_exceptions,
+                    "grants": policy.grants.model_dump(),
                 },
             },
         )
@@ -438,34 +419,6 @@ class ExecuteTerminalTool(HandlerBase):
             execution_context=execution_context,
             policy=policy,
         )
-
-    def _await_permission(
-        self,
-        context: ToolExecutionContext,
-        command: str,
-        shell: str,
-        cwd: str,
-        intent: str,
-    ) -> PendingTerminalApproval:
-        """在原调用内等到决定（或让位、被撤销）并返回收尾后的请求；不重发命令。"""
-        request = terminal_approval_yielding.admit(
-            origin_session_id=context.session_id,
-            run_id=context.run_id,
-            tool_call_id=context.tool_call_id,
-            command=command,
-            shell=shell_display_name(shell),
-            cwd=cwd,
-            intent=intent,
-        )
-        try:
-            while not request.ready.wait(0.1):
-                stopped = call_stop_cause(context.session_id, context.tool_call_id)
-                if stopped is not None:
-                    terminal_approvals.cancel(request, stopped)
-            return request
-        finally:
-            # 正常决定后这里是空操作；异常退出时不留下无人等待的批准卡。
-            terminal_approvals.discard(request)
 
     def _execute_command(
         self,
@@ -503,8 +456,10 @@ class ExecuteTerminalTool(HandlerBase):
             )
             # 命令输出的唯一收集点：卡片要原始文本，模型与读取要整理后的行；全文只在超过预算时落盘。
             output = CommandOutput(
-                workspace_root=Path(execution_context.workspace_root),
-                model_budget_chars=self.model_output_budget(),
+                session_id=execution_context.session_id,
+                model_budget_chars=CommandConclusion.output_budget(
+                    execution_context.output_budget_chars
+                ),
                 on_text=channel.emit if channel is not None else None,
                 on_lines=running.feed,
             )
@@ -541,7 +496,7 @@ class ExecuteTerminalTool(HandlerBase):
             except Exception:
                 log.exception(
                     "terminal_command_execution_failed",
-                    extra={"data": {"tool_call_id": tool_call_id}},
+                    extra={"msg": "终端命令执行异常", "data": {"tool_call_id": tool_call_id}},
                 )
                 result = ExecutionResult(
                     end="worker_failed", failure="the command did not report its outcome"
@@ -552,10 +507,9 @@ class ExecuteTerminalTool(HandlerBase):
                     channel.finish()
                 running_commands.finish(execution_context.session_id, tool_call_id, result)
             summary = output.summary()
-            # 输出日志写盘失败不影响结果（模型正文只是少了日志路径），但要能排查：此时升为 warning。
-            assert result is not None
-            log_finished = log.warning if summary.log_error else log.info
-            log_finished(
+            # 全文写盘失败不影响结果（模型正文只是少了全文位置），但要能排查：此时升为 warning。
+            log.log(
+                logging.WARNING if summary.full_output_error else logging.INFO,
                 "terminal_command_finished",
                 extra={
                     "msg": "终端命令执行完成",
@@ -569,15 +523,20 @@ class ExecuteTerminalTool(HandlerBase):
                         "output_chars": summary.model_total_chars,
                         "output_lines": summary.model_total_lines,
                         "output_overflowed": summary.overflowed,
-                        "output_log_path": summary.log_path,
-                        "output_log_error": summary.log_error,
+                        "full_output_path": summary.full_output_path,
+                        "full_output_error": summary.full_output_error,
                         "display_omitted_lines": summary.display_omitted_lines,
                     },
                 },
             )
-            output_text = self._bounded_output(summary)
-            changed = self._read_files_changed(execution_context, reads_at_start)
-            return self._conclusion(command, cwd, result, summary, output_text, changed)
+            changed = FileKnowledge.changed_by_command(execution_context.session_id, reads_at_start)
+            return CommandConclusion.of_execution(
+                result,
+                summary,
+                changed,
+                self._display_data(command, cwd, result, summary),
+                budget_chars=execution_context.output_budget_chars,
+            )
 
         # 撤销经唤醒回调直接停下命令（``backend.stop``），结论仍由 ``work`` 带着已收集输出返回。
         try:
@@ -610,7 +569,7 @@ class ExecuteTerminalTool(HandlerBase):
             admitted.set()
         if registered is None:
             # 拒收（Session 正被收回或后端关闭）：作业已停下，按它的取消结论返回，不留后台占位。
-            return self._result_observation(cast(CommandConclusion, job.wait(None)))
+            return cast(CommandConclusion, job.wait(None)).to_observation()
         if detached is None:
             return self._placeholder_observation(
                 command, cwd, timeout_s, "background", registered, tool_call_id
@@ -644,7 +603,7 @@ class ExecuteTerminalTool(HandlerBase):
             return self._placeholder_observation(
                 command, cwd, timeout_s, "detached", registered, tool_call_id
             )
-        return self._result_observation(conclusion)
+        return conclusion.to_observation()
 
     @staticmethod
     def _background_label(intent: str, command: str) -> str:
@@ -656,63 +615,6 @@ class ExecuteTerminalTool(HandlerBase):
             return intent.strip()
         first_line = next((line.strip() for line in command.splitlines() if line.strip()), "")
         return first_line[:MAX_INTENT_LENGTH]
-
-    def _result_observation(self, conclusion: CommandConclusion) -> ToolObservation:
-        """前台拿到结论时的观察：观察状态只按结局映射，这是结局到状态的唯一一处。
-
-        正文与卡片展示都取自结论（:meth:`_conclusion` 在作业线程里拼好），前台与后台回投是同一份。
-        """
-        payload = conclusion.result
-        end = payload["end_reason"]
-        if end == "failed":
-            return tool_error(self.name, f"Command execution failed: {payload['error']}")
-        content = cast(str, payload["output"])
-        if end == "cancelled":
-            # 命令只经 ``CommandJob.cancel`` 停下，取消结论一定带着停止原因。
-            observation = tool_cancelled(self.name, reason=f"{conclusion.stop_note}\n{content}")
-        elif end == "timed_out":
-            observation = tool_error(self.name, content, status_hint="命令超时")
-        elif end == "start_failed":
-            observation = tool_error(self.name, content, status_hint="启动失败")
-        elif end == "worker_failed":
-            observation = tool_error(self.name, content, status_hint="结果未知")
-        else:
-            observation = tool_success(self.name, content)
-        # 状态说明执行结局，展示数据保留执行器实际收集的输出；不从模型正文还原。
-        observation.display_data = {
-            **(conclusion.display_data or {}),
-            **(observation.display_data or {}),
-        }
-        return observation
-
-    def _conclusion(
-        self,
-        command: str,
-        cwd: Path,
-        result: ExecutionResult,
-        summary: CommandOutputSummary,
-        output_text: str,
-        changed: list[tuple[str, FileVersion | None]],
-    ) -> CommandConclusion:
-        """命令的结论，作业线程里拼一次：前台据它组装观察，转到后台后经登记表原样回投。
-
-        给模型的正文是 :meth:`_render_content`（已在预算内，后台结论通道没有执行器的通用预算，也不需要）；
-        给卡片的终态展示是原始输出的最近一段（完整输出在日志文件里）。撤销的命令仍携带已收集输出，
-        上游收回时只结算原占位，不回投模型消息。
-        """
-        payload: dict[str, object] = {
-            "end_reason": result.end,
-            "output": self._render_content(result, output_text, changed),
-        }
-        if result.exit_code is not None:
-            payload["exit_code"] = result.exit_code
-        if result.signal is not None:
-            payload["signal"] = result.signal
-        return CommandConclusion(
-            payload,
-            cancel_hint=USER_CANCELLED_HINT if result.end == "cancelled" else None,
-            display_data=self._display_data(command, cwd, result, summary),
-        )
 
     @staticmethod
     def _display_data(
@@ -726,7 +628,7 @@ class ExecuteTerminalTool(HandlerBase):
             exit_code=result.exit_code,
             signal=result.signal,
             omitted_lines=summary.display_omitted_lines,
-            log_path=summary.log_path,
+            full_output_path=summary.full_output_path,
         )
 
     def _placeholder_observation(
@@ -787,11 +689,12 @@ class ExecuteTerminalTool(HandlerBase):
         return replace(definition, parameters_schema=self._build_parameters_schema())
 
     def _resolve_workdir(self, workdir: str, execution_root: str | Path) -> tuple[Path, str]:
-        """解析工作目录并限制在执行根内。
+        """解析工作目录：相对路径以工作区根为起点。不限制在根内——能否在那里执行由随后的终端策略
+        （``can_read``）判定。
 
         参数:
             workdir: 用户指定的工作目录（没填时调用方直接用可写根，不进这里）。
-            execution_root: 当前工具调用允许使用的工作目录根。
+            execution_root: 相对路径的起点（工作区根）。
 
         返回:
             ``(resolved_path, error)``：成功时 ``error=""``；失败时 ``resolved_path``
@@ -812,108 +715,15 @@ class ExecuteTerminalTool(HandlerBase):
             return Path(), f"workdir not found: {resolved}"
         return resolved, ""
 
-    @staticmethod
-    def model_output_budget() -> int:
-        """命令输出在模型正文里能占的字符数：整条正文上限扣掉帧预留（见 ``_RESULT_FRAME_RESERVE``）。
-
-        ``CommandOutput`` 按它决定何时落盘、头尾各留多少，:meth:`_render_content` 按它裁剪，两处同一个数。
-        """
-        return (
-            Constant.Tools.MAX_OUTPUT_CHARS
-            - _RESULT_FRAME_RESERVE
-            - ExecuteTerminalTool._changed_reads_note_budget()
-        )
-
-    @staticmethod
-    def _changed_reads_note_budget() -> int:
-        # 正文上限调小时（测试、受限模型）按比例缩，不让预留吃掉命令输出。
-        return min(_CHANGED_READS_NOTE_BUDGET, Constant.Tools.MAX_OUTPUT_CHARS // 5)
-
-    @staticmethod
-    def _read_files_changed(
-        context: ToolExecutionContext, reads_at_start: dict[str, FileVersion | None]
-    ) -> list[tuple[str, FileVersion | None]]:
-        """命令结束时核对本会话读过的文件（不扫描工作区，每个读过的路径 stat 一次）：命令运行期间变了的
-        当场告诉模型，并以「命令期间观察到」登记写入者，别的会话的读后变更通知据此写明修改者。
-
-        比对起点是命令启动那一刻的磁盘版本（``reads_at_start``），不是最近读到的版本：否则启动前用户或别的
-        进程的改动也会被说成「这条命令改的」并登记成本会话写的，之后的读后通知就跳过它、不再说出真正的修改者。
-        命令期间别的进程的写入仍会算进来，所以登记为 ``by_command``（措辞是「很可能」）。终端不因此建立已读
-        资格：模型要改这些文件仍得重新 ``read_file``。
-        """
-        changed = FileKnowledge.changed_since(reads_at_start)
-        if changed:
-            write_attribution.record_command(context.session_id, changed)
-        return changed
-
-    @staticmethod
-    def _changed_reads_note(changed: Sequence[tuple[str, FileVersion | None]]) -> str:
-        paths = [repr(path) for path, _ in changed[:_CHANGED_READS_LISTED]]
-        more = len(changed) - len(paths)
-        listed = ", ".join(paths) + (f", and {more} more" if more else "")
-        note = (
-            f"This command changed or removed files you read earlier: {listed}. "
-            "Read them again with read_file before editing them."
-        )
-        return note[: ExecuteTerminalTool._changed_reads_note_budget()]
-
-    @staticmethod
-    def _render_content(
-        result: ExecutionResult,
-        output: str,
-        changed: Sequence[tuple[str, FileVersion | None]] = (),
-    ) -> str:
-        """拼出给模型的完整正文：结局标记、失败原因、整理后的命令输出、结局提示，前后台共用这一份。
-
-        ``content`` 是模型唯一可消费文本通道（``data`` 会在序列化前被清除，仅供前端），所以结局
-        必须并入 ``content``，否则模型无法区分「命令成功但无输出」与「命令失败但无 stderr」。标记与
-        结局一一对应，由 :meth:`ExecutionResult.end_marker` 唯一提供；没启动或结局未知时紧跟一行
-        原因，超时与结局未知时末尾再跟一行下一步提示（``_END_HINTS``）。前台的观察状态与后台载荷的
-        ``end_reason`` 也表达结局，三者同源于 ``result.end``。
-
-        正文在这里一次拼完、之后不再追加：命令输出按 :meth:`model_output_budget` 收集与裁剪，帧在预留
-        之内，整条正文因此不超过 ``MAX_OUTPUT_CHARS``。溢出时用 ``CommandOutput`` 已落盘的头尾拼出
-        「头 + 标记 + 尾」，标记指向完整日志；若在这之后再追加文字，执行器的通用预算会截第二次，正好切掉
-        中段的这个标记。
-        """
-        lines = [result.end_marker()]
-        if changed:
-            lines.append(ExecuteTerminalTool._changed_reads_note(changed))
-        if result.failure:
-            lines.append(result.failure)
-        content = "\n".join(lines)
-        if output:
-            content = f"{content}\n{output}"
-        hint = _END_HINTS.get(result.end)
-        if hint is not None:
-            # 整理后的输出逐行带换行结尾，提示直接接在后面；没有输出时另起一行。
-            content = f"{content}{hint}" if content.endswith("\n") else f"{content}\n{hint}"
-        return content
-
-    @staticmethod
-    def _bounded_output(summary: CommandOutputSummary) -> str:
-        """按预算拼出模型可见输出。"""
-        if not summary.overflowed:
-            return summary.model_head
-        clipped = clip_head_tail(
-            summary.model_head,
-            summary.model_tail,
-            total_chars=summary.model_total_chars,
-            total_lines=summary.model_total_lines,
-            artifact_path=summary.log_path,
-            max_chars=ExecuteTerminalTool.model_output_budget(),
-        )
-        return clipped.text
-
     def _workdir_error_observation(self, err: str) -> ToolObservation:
         """把 workdir 解析错误转成面向模型的错误观测。
 
         参数:
-            err: ``_resolve_workdir`` 给出的人读错误（非法字符 / 越界 / 目录不存在）。
+            err: ``_resolve_workdir`` 给出的人读错误（非法字符 / 目录不存在）。
 
         返回:
-            ``status="error"`` 的 ``ToolObservation``：三类原因都能通过换一个合法的 workspace
-            内目录修正，故建议改用安全目录。
+            ``status="error"`` 的 ``ToolObservation``：两类原因（非法字符、目录不存在）都能通过换一个
+            合法且存在的目录修正。
 
         异常:
             无。
@@ -923,7 +733,7 @@ class ExecuteTerminalTool(HandlerBase):
         """
         return tool_error(
             self.name,
-            f"{err}. " "Provide a safe, existing directory inside the workspace root.",
+            f"{err}. Provide a safe, existing directory.",
         )
 
 

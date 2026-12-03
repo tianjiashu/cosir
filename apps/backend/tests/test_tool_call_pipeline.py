@@ -88,7 +88,7 @@ def test_streaming_preview_includes_denied_registered_tool(monkeypatch) -> None:
 def test_tools_node_passes_raw_arguments_and_records_observations(monkeypatch) -> None:
     received = []
 
-    def run_call(_rc, call, _step_id, _loop, _admitted, _visible, _batch):
+    def run_call(_rc, call, _step_id, _loop, _admitted, _visible, _batch, _budget):
         received.append(call)
         return ToolObservation(
             tool_name="read_file", status="success", tool_call_id="call-1", content="ok"
@@ -124,7 +124,7 @@ def test_tools_node_hands_banned_registered_call_to_batch(monkeypatch) -> None:
     """tools 节点把注册调用交给执行器，由门禁拒绝本轮禁用工具。"""
     received = []
 
-    def run_call(_rc, call, _step_id, _loop, _admitted, _visible, _batch):
+    def run_call(_rc, call, _step_id, _loop, _admitted, _visible, _batch, _budget):
         received.append(call)
         return ToolObservation(
             tool_name=call.tool_name, status="success", tool_call_id=call.call_id
@@ -262,7 +262,7 @@ def test_tools_node_projects_only_terminal_when_executor_never_starts(monkeypatc
 def test_any_suspending_call_marks_the_whole_batch(monkeypatch) -> None:
     """挂起由工具声明：同批其它调用照常执行与闭合，任一观察带 suspend 即整批挂起。"""
 
-    def run_call(_rc, call, _step_id, _loop, _admitted, _visible, _batch):
+    def run_call(_rc, call, _step_id, _loop, _admitted, _visible, _batch, _budget):
         waiting = AwaitMessages() if call.call_id == "call-2" else None
         return ToolObservation(
             tool_name="read_file", status="success", tool_call_id=call.call_id, waiting=waiting
@@ -464,7 +464,7 @@ def test_malformed_json_reaches_executor_unparsed(monkeypatch) -> None:
     """tools 节点不解析参数：残缺 JSON 原样交给执行器，由准入门禁形成错误观察。"""
     called = []
 
-    def run_call(_rc, call, _step_id, _loop, _admitted, _visible, _batch):
+    def run_call(_rc, call, _step_id, _loop, _admitted, _visible, _batch, _budget):
         called.append(call)
         return ToolObservation(
             tool_name=call.tool_name, status="success", tool_call_id=call.call_id

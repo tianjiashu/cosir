@@ -37,8 +37,8 @@ _OPEN_ITEMS_CLEARED = (
     "Open items notice: none of the items listed earlier are open anymore; do not wait for them."
 )
 _USER_STOPPED = "The user stopped your previous turn before it finished."
-# 用户停止只打断驱动，后台工作照常；委派子会话例外：停止连同它交出去的工作一起收回（``StopPolicy``）。
-_WORK_KEEPS_RUNNING = "Background work you started keeps running and its results will still arrive."
+# 委派子会话的停止连同它交出去的工作一起收回（``StopPolicy``）。收回后工作已撤销、事后查不出有过哪些，
+# 只能笼统说一句；照常运行的工作不在这里说，由紧随其后的未了结清单按类型列出。
 _WORK_RECALLED = (
     "Background work and sessions you started were stopped too; their results will not arrive."
 )
@@ -59,16 +59,17 @@ def _previous_run_ended(rc: RuntimeContext) -> NoticeBody | None:
     """上一个 Run 被用户停下或失败、且那一回合模型仍看得到时，告诉它这一回合没做完、为什么。
 
     事实源是 ``preceding_run`` 的状态与结束原因：新 Run 看上一个 Run，恢复看本 Run 迁回 running 前的记录
-    （两者 id 相同即恢复，补一句「用户让你接着做」）。用户停止时后台工作还在不在，读停止规则
-    （``StopPolicy.recalls_work``），不写死。不说的：上游停止（上游会自己交代）、让位（被取代的那次调用
-    结果里已说明）、重启（有自己的重启通知）、被撤回的回合（模型看不到它，提起只会让它困惑）。
+    （两者 id 相同即恢复，补一句「用户让你接着做」）。用户停止时后台工作被收回才说（读停止规则
+    ``StopPolicy.recalls_work``，不写死）；照常运行的由 :func:`_open_items` 按类型列出。
+    不说的：上游停止（上游会自己交代）、让位（被取代的那次调用结果里已说明）、重启（有自己的重启
+    通知）、被撤回的回合（模型看不到它，提起只会让它困惑）。
     """
     preceding = rc.preceding_run
     if preceding is None or preceding.end_reason in _EXPLAINED_ELSEWHERE:
         return None
-    if preceding.end_reason == Constant.Run.RUN_END_REASON_USER_CANCELLED:
-        work = _WORK_RECALLED if StopPolicy(rc.session).recalls_work("user") else _WORK_KEEPS_RUNNING
-        content = f"{_USER_STOPPED} {work}"
+    if _after_user_stop(rc):
+        recalled = StopPolicy(rc.session).recalls_work("user")
+        content = f"{_USER_STOPPED} {_WORK_RECALLED}" if recalled else _USER_STOPPED
     elif preceding.status == RunStatus.FAILED.value:
         content = f"Your previous run {describe_run_end(preceding.end_reason)}."
     else:
@@ -78,6 +79,15 @@ def _previous_run_ended(rc: RuntimeContext) -> NoticeBody | None:
     if preceding.id == rc.run.id:
         content = f"{content} {_RESUMED}"
     return NoticeBody(content=content, notice_kind="previous_run_ended")
+
+
+def _after_user_stop(rc: RuntimeContext) -> bool:
+    """这次驱动接在用户停止之后（新 Run 看上一个 Run，恢复看本 Run 停下时的记录）。"""
+    preceding = rc.preceding_run
+    return (
+        preceding is not None
+        and preceding.end_reason == Constant.Run.RUN_END_REASON_USER_CANCELLED
+    )
 
 
 _EXPLAINED_ELSEWHERE = frozenset(
@@ -123,9 +133,10 @@ def _open_items(rc: RuntimeContext, context: RuntimeMessageContextManager) -> No
     只有标签可比：同名的再来一次不会重新提醒，可接受。
 
     基准与准入通知同一做法：上下文里最近一条本类通知出自本 Run 且清单相同就不说；出自更早的 Run
-    或清单变了就说，防止模型在长对话里遗忘。清单变空时说一次、之后不再说：多数事项了结时各有自己的
-    消息，但分叉复制来的历史里列着的事项在分支里根本不存在、永远等不到那条消息，不撤回旧清单，模型
-    会一直以为它们还开着。
+    或清单变了就说，防止模型在长对话里遗忘。接在用户停止之后也照说：停止通知不再笼统地说「后台工作
+    还在跑」，同一 Run 里恢复时只有这份清单告诉模型停止没带走哪些。
+    清单变空时说一次、之后不再说：多数事项了结时各有自己的消息，但分叉复制来的历史里列着的事项
+    在分支里根本不存在、永远等不到那条消息，不撤回旧清单，模型会一直以为它们还开着。
     """
     session_id = rc.session.id
     effects = IncomingDecisionEffects.of(rc.mailbox.ordered())
@@ -147,7 +158,12 @@ def _open_items(rc: RuntimeContext, context: RuntimeMessageContextManager) -> No
         if latest is None or not latest[1].open_items:
             return None
         return NoticeBody(content=_OPEN_ITEMS_CLEARED, notice_kind="open_items", open_items=[])
-    if latest is not None and latest[0] == rc.run.id and latest[1].open_items == items:
+    if (
+        latest is not None
+        and latest[0] == rc.run.id
+        and latest[1].open_items == items
+        and not _after_user_stop(rc)
+    ):
         return None
     lines = [_OPEN_ITEMS_PREFIX]
     if awaiting:

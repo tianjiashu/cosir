@@ -346,8 +346,13 @@ class Constant:
 
         # workdir 字符白名单：挡住命令注入式 workdir（含 ``;|&$()`` 等注入字符直接拒绝）。
         WORKDIR_SAFE_RE: re.Pattern[str] = re.compile(r"^[A-Za-z0-9/\\:_\-.~ +=@,]+$")
-        # 工具结果进入模型通道的 content 字符上限（超出由 ``ToolOutputBudget`` 截断）。
+        # 一个调用的结果进入模型通道的 content 字符上限（超出由 ``ToolOutputBudget`` 截断）。
         MAX_OUTPUT_CHARS: int = 20_000
+        # 同一条模型响应里一批调用的结果合计上限：执行前按调用数均分给每个调用（``ToolOutputBudget.per_call``），
+        # 一批不超过 4 个调用时各自仍是 ``MAX_OUTPUT_CHARS``。
+        MAX_BATCH_OUTPUT_CHARS: int = 80_000
+        # 均分后每个调用的下限：调用很多时总量可以超出批上限，但每条结果仍放得下页头、结局标记与一段正文。
+        MIN_OUTPUT_CHARS: int = 4_000
         # 超出 ``MAX_OUTPUT_CHARS`` 时落盘的全文，每个文件至多这么多字节（``FullOutputFile``）：后台命令挂一小时
         # 可能产出 GB 级输出；最后的输出模型从结果尾部与运行中读取拿得到，文件保留开头这一段。
         FULL_OUTPUT_MAX_BYTES: int = 64 * 1024 * 1024

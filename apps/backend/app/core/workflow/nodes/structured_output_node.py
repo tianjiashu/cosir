@@ -11,9 +11,10 @@ from openai.types.chat import ChatCompletionAssistantMessageParam, ChatCompletio
 
 from app.config.constant import Constant
 from app.config.logging.logger import log
+from app.core.workflow.execution_state.execution_scope import _message_context, _runtime_context
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.react_route import ReactRoute
-from app.core.workflow.node_helper.common import _message_context, _runtime_context, route_state
+from app.core.workflow.nodes.node_outcome import route_state
 from app.service import depends as service_depends
 from app.utils.message_content import content_to_text
 
@@ -145,13 +146,13 @@ async def _structured_output_node(state: ReactExecutionState) -> dict:
                     ),
                 )
             )
-            response = await runtime.model.complete_json(
-                context_messages, tools=runtime.request_tools(_message_context())
-            )
+            tools = await asyncio.to_thread(runtime.request_tools, _message_context())
+            response = await runtime.model.complete_json(context_messages, tools=tools)
             runtime.usage_stats.add(response.usage)
             final_output, retry_feedback = _validate_response(response.message, spec.json_schema)
             if final_output is not None:
-                service_depends.get_run_ledger().update_completed_result(
+                await asyncio.to_thread(
+                    service_depends.get_run_ledger().update_completed_result,
                     run_id,
                     final_output=final_output,
                     usage_stats=runtime.usage_stats,
@@ -183,7 +184,8 @@ async def _structured_output_node(state: ReactExecutionState) -> dict:
                 },
             },
         )
-    service_depends.get_run_ledger().update_completed_result(
+    await asyncio.to_thread(
+        service_depends.get_run_ledger().update_completed_result,
         run_id,
         end_reason=Constant.Workflow.STRUCTURED_OUTPUT_FAILURE_REASON,
         usage_stats=runtime.usage_stats,

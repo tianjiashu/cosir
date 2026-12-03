@@ -53,7 +53,7 @@ def settle_placeholders(
     exclude: frozenset[tuple[int, str]] = frozenset(),
     displays: dict[str, dict[str, object] | None] | None = None,
 ) -> dict[int, frozenset[str]]:
-    """把还在等结果的占位（``pending`` 的后台占位、``running`` 的 HITL 占位）推到 ``status``，返回
+    """把还在等结果的占位（``pending`` 的后台占位与 HITL 等待占位）推到 ``status``，返回
     **被改写的占位按 Session 分组的调用 id**。已到终态的不动，之后并入时的结算因此是空操作。
 
     ``session_id`` 为 ``None`` 时跨全部 Session（重启）；``tool_call_ids`` 为 ``None`` 时不按调用过滤；

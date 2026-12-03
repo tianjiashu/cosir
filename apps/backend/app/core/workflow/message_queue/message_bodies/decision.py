@@ -9,7 +9,7 @@ from app.core.workflow.message_queue.message_bodies.base import (
     SessionMessageKind,
     WakeScope,
 )
-from app.core.workflow.message_queue.message_bodies.rendering import escape_tag, render_time
+from app.core.workflow.message_queue.message_bodies.rendering import escape_tags, render_time, tag
 from app.models.message_context.message_metadata.user_message_metadata import UserMessageMetadata
 
 
@@ -45,15 +45,15 @@ class DecisionBody(EnqueuedMessageBody):
 
     def render(self) -> tuple[ChatCompletionUserMessageParam, UserMessageMetadata]:
         if self.reply is not None:
-            inner = escape_tag(self.reply, self.TAG)
+            inner = escape_tags(self.reply, (self.TAG,))
         else:
             inner = f"decision: {self.decision}"
             if self.feedback:
-                inner += f"\nfeedback: {escape_tag(self.feedback, self.TAG)}"
-        content = (
-            f'<{self.TAG} time="{render_time()}" tool_call_id="{self.tool_call_id}" '
-            f'tool_name="{self.tool_name}">'
-            f"\n{inner}\n</{self.TAG}>"
+                inner += f"\nfeedback: {escape_tags(self.feedback, (self.TAG,))}"
+        content = tag(
+            self.TAG,
+            inner,
+            {"time": render_time(), "tool_call_id": self.tool_call_id, "tool_name": self.tool_name},
         )
         return (
             ChatCompletionUserMessageParam(role="user", content=content),

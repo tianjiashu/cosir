@@ -25,7 +25,7 @@ def _command(command: str = "npm run dev") -> RunningCommand:
 
 
 def _read(command: RunningCommand, **kwargs: object):
-    return command.read(is_cancelled=never, **kwargs)  # type: ignore[arg-type]
+    return command.read(is_cancelled=never, budget_chars=Constant.Tools.MAX_OUTPUT_CHARS, **kwargs)  # type: ignore[arg-type]
 
 
 def test_read_renders_a_command_terminal_with_numbered_lines() -> None:

@@ -30,8 +30,8 @@ _EVENT_TEXT_LIMIT = 4096
 class LiveOutputChannel:
     """把读取线程产生的文本合并后，按序投递到事件循环。
 
-    ``emit`` 由读取线程调用、``finish`` 由工具线程调用，缓冲与发布在事件循环上进行；
-    ``finish`` 由作业在命令结束时调用（通道随命令而不是随工具调用结束，转到后台后照常推送），只关闭
+    ``emit`` 由读取线程调用，缓冲与发布在事件循环上进行；
+    ``finish`` 由作业线程在命令结束时调用（通道随命令而不是随工具调用结束，转到后台后照常推送），只关闭
     通道并排空已接收文本、**不阻塞**，之后到达的 ``emit`` 静默丢弃。不等待发布的理由：命令结束后
     part 随结论离开活动状态，投影会丢弃迟到帧，等待对前端没有可见收益，而事件循环已停止（未 close）
     时排队的回调永不执行，等待会把作业线程永久挂死。``emit`` 不抛异常，
@@ -53,7 +53,6 @@ class LiveOutputChannel:
         self._draining = False
         self._timer: asyncio.TimerHandle | None = None
         self._closed = False
-        self._seq = 0
 
     @classmethod
     def open(cls, execution_context: ToolExecutionContext) -> LiveOutputChannel | None:
@@ -77,7 +76,7 @@ class LiveOutputChannel:
         data = TerminalCommandStartedData(
             kind="terminal_command_started", display_data=display_data
         )
-        self._wake_loop(lambda: self._publish(data, seq=0))
+        self._wake_loop(lambda: self._publish(data))
 
     def emit(self, text: str) -> None:
         """接收读取线程的原始文本片段；通道关闭后静默丢弃。"""
@@ -154,10 +153,7 @@ class LiveOutputChannel:
             timer.cancel()
 
         for text in _iter_chunks(pending):
-            self._publish(
-                TerminalOutputDeltaData(kind="terminal_output_delta", text=text), seq=self._seq
-            )
-            self._seq += 1
+            self._publish(TerminalOutputDeltaData(kind="terminal_output_delta", text=text))
 
         should_reschedule = False
         with self._lock:
@@ -168,14 +164,13 @@ class LiveOutputChannel:
         if should_reschedule:
             self._wake_loop(self._schedule_drain)
 
-    def _publish(self, data: ToolCallRuntimeUpdateData, *, seq: int) -> None:
+    def _publish(self, data: ToolCallRuntimeUpdateData) -> None:
         """在事件循环上交给 sink；失败由 sink 端口记录，最终工具结果仍会带权威展示数据到达。"""
         self._sink(
             ToolCallRuntimeUpdateEvent(
                 session_id=self._context.session_id,
                 run_id=self._context.run_id,
                 tool_call_id=self._context.tool_call_id,
-                seq=seq,
                 data=data,
             )
         )

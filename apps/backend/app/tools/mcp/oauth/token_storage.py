@@ -7,10 +7,14 @@
 不交互（连接测试、Agent 调用）且还没有注册过客户端时，交给 SDK 一个占位客户端：SDK 有了客户端信息就跳过
 动态注册，直接走到「打开浏览器」那一步被拒（``provider._refuse_interaction``）。注册只在用户真要登录时才有
 意义；否则批量测试、保存后自动测试每跑一次，都会在服务方白白注册一个新客户端。
+
+SDK 在事件循环上调用这些 async 方法（主循环上的交互授权、连接池自己的循环），读写本机记录是同步文件 IO，
+一律放进线程。
 """
 
 from __future__ import annotations
 
+import asyncio
 import time
 
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
@@ -39,19 +43,20 @@ class ServerTokenStorage:
         self._configured_client = configured_client
         self._redirect_uri = redirect_uri
 
-    def stored_expiry(self) -> float | None:
-        record = self._record()
+    async def stored_expiry(self) -> float | None:
+        record = await asyncio.to_thread(self._record)
         return record.expires_at if record is not None else None
 
     async def get_tokens(self) -> OAuthToken | None:
-        record = self._record()
+        record = await asyncio.to_thread(self._record)
         if record is None or record.tokens is None:
             return None
         return OAuthToken.model_validate(record.tokens)
 
     async def set_tokens(self, tokens: OAuthToken) -> None:
         expires_at = time.time() + tokens.expires_in if tokens.expires_in is not None else None
-        MCPMachineState.update_oauth(
+        await asyncio.to_thread(
+            MCPMachineState.update_oauth,
             self._server,
             self._server_url,
             tokens=tokens.model_dump(mode="json"),
@@ -69,7 +74,7 @@ class ServerTokenStorage:
     async def get_client_info(self) -> OAuthClientInformationFull | None:
         if self._configured_client is not None:
             return self._configured_client
-        record = self._record()
+        record = await asyncio.to_thread(self._record)
         if record is None or record.client_info is None:
             return _UNREGISTERED_CLIENT if self._redirect_uri is None else None
         client = OAuthClientInformationFull.model_validate(record.client_info)
@@ -81,12 +86,17 @@ class ServerTokenStorage:
     async def set_client_info(self, client_info: OAuthClientInformationFull) -> None:
         if self._configured_client is not None:
             return
-        MCPMachineState.update_oauth(
-            self._server, self._server_url, client_info=client_info.model_dump(mode="json")
+        await asyncio.to_thread(
+            MCPMachineState.update_oauth,
+            self._server,
+            self._server_url,
+            client_info=client_info.model_dump(mode="json"),
         )
 
-    def mark_needs_authorization(self) -> None:
-        MCPMachineState.update_oauth(self._server, self._server_url, needs_authorization=True)
+    async def mark_needs_authorization(self) -> None:
+        await asyncio.to_thread(
+            MCPMachineState.update_oauth, self._server, self._server_url, needs_authorization=True
+        )
 
     def _record(self) -> OAuthRecord | None:
         return MCPMachineState.read().oauth(self._server, self._server_url)

@@ -209,7 +209,7 @@ terminal_stop: Stop your command still running from execute_terminal (by its ter
 
 参数说明改动之后，宿主校验用的 `electron/main/browser/contract/tool-args.schema.json` 已用 `scripts/export_browser_tool_schema.py` 重新导出。
 
-**能力差距**（2026-11-15 实施，方案见 [browser-capability-gaps-plan.md](docs/plan/browser-capability-gaps-plan.md)）：
+**能力差距**（2026-11-15 实施）：
 
 - 已补：
   - 读网络响应体：`browser_logs` 的 `body`，列表行标出响应体状态；

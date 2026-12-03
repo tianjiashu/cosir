@@ -11,7 +11,12 @@ from app.core.workflow.message_queue.message_bodies.base import (
     SessionMessageKind,
     WakeScope,
 )
-from app.core.workflow.message_queue.message_bodies.rendering import render_time
+from app.core.workflow.message_queue.message_bodies.rendering import (
+    MESSAGE_TAGS,
+    escape_tags,
+    render_time,
+    tag,
+)
 from app.models.message_context.message_metadata.user_message_metadata import (
     NoticeEntry,
     UserMessageMetadata,
@@ -32,6 +37,8 @@ NoticeKind = Literal[
     "read_files_changed",
     "input_withdrawn",
     "withdrawn_proposal_settled",
+    "configuration_proposal_settled",
+    "mcp_signed_in",
 ]
 NoticeLevel = Literal["session", "run", "turn"]
 
@@ -67,12 +74,16 @@ NOTICE_LEVELS: dict[NoticeKind, NoticeLevel] = {
     "configuration_changed": "run",
     "terminal_permissions": "run",
     "read_files_changed": "run",
+    # 用户登录了之前要求登录的 MCP 服务：从调用结果的事实与服务此刻的状态推得出，基准是最近一条同类通知。
+    "mcp_signed_in": "run",
     "previous_run_ended": "turn",
     "model_continuation": "turn",
     # 所在回合被撤回时重新投递：提问仍是作废的，模型还得知道。
     "decision_expired": "session",
     "input_withdrawn": "session",
     "withdrawn_proposal_settled": "session",
+    # 用户放弃了一次配置提议：只发生一次的事件，事后从上下文推不出「模型还不知道」。
+    "configuration_proposal_settled": "session",
 }
 
 # 通知的唤醒范围（见 ``WakeScope``）：通知多半只提醒、不值得单独跑一轮模型。例外是「等着的东西没了」：
@@ -88,12 +99,15 @@ NOTICE_WAKE_SCOPES: dict[NoticeKind, WakeScope] = {
     "configuration_changed": "none",
     "terminal_permissions": "none",
     "read_files_changed": "none",
+    "mcp_signed_in": "none",
     "previous_run_ended": "none",
     "model_continuation": "none",
     "decision_expired": "none",
     "input_withdrawn": "none",
     # 提议所在回合已被撤回：用户撤回就是「刚才那一回合不算了」，不为它自己动起来，等用户下次开口时一并读到。
     "withdrawn_proposal_settled": "none",
+    # 放弃是用户已经做完的事，不为它跑一轮模型，用户下次开口时一并读到。
+    "configuration_proposal_settled": "none",
 }
 
 
@@ -123,6 +137,7 @@ class NoticeBody(EnqueuedMessageBody, NoticeEntry):
     WAKE: ClassVar[WakeScope] = "none"
     notice_kind: NoticeKind
     metadata: dict[str, str | None] = Field(default_factory=dict)
+
     def wake_scope(self) -> WakeScope:
         return NOTICE_WAKE_SCOPES[self.notice_kind]
 
@@ -149,9 +164,10 @@ def notices_to_context(
     每次请求前把 mailbox 里的全部通知（两种来源）一次取光、经这里合成一条：减少 context 条数；
     落库后成为历史固定行，后续请求前缀不分叉。
     """
-    lines = "".join(f"\n{item.content}" for item in notices)
-    tag = NoticeBody.TAG
-    content = f'<{tag} time="{render_time()}">{lines}\n</{tag}>'
+    # 通知正文常带模型写的文字（提议标题、会话标题、命令说明）与外部块：防全部消息层标签，否则一句标题就能
+    # 闭合本标签、再伪造一条「用户输入」。
+    lines = escape_tags("\n".join(item.content for item in notices), MESSAGE_TAGS)
+    content = tag(NoticeBody.TAG, lines, {"time": render_time()})
 
     return (
         ChatCompletionUserMessageParam(role="user", content=content),

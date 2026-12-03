@@ -26,7 +26,7 @@ from app.core.workflow.message_queue.message_bodies.base import (
 )
 from app.core.workflow.message_queue.message_bodies.decision import DecisionBody
 from app.core.workflow.message_queue.message_bodies.notice import NoticeBody, notices_to_context
-from app.core.workflow.message_queue.message_bodies.rendering import escape_tag, render_time
+from app.core.workflow.message_queue.message_bodies.rendering import render_time
 from app.core.workflow.message_queue.message_bodies.run_launch import RunLaunch
 from app.core.workflow.message_queue.message_bodies.tool_image import ToolImageBody
 from app.core.workflow.message_queue.message_bodies.user_input import UserInputBody
@@ -47,15 +47,12 @@ __all__ = [
     "ToolImageBody",
     "UserInputBody",
     "WakeScope",
-    "escape_tag",
     "notices_to_context",
     "render_time",
 ]
 
 # 入队消息的联合类型；``ToolImageBody`` 不在其中（节点直接写 context）。
-MessageBody = (
-    UserInputBody | AgentMessageBody | NoticeBody | DecisionBody | BackgroundResultBody
-)
+MessageBody = UserInputBody | AgentMessageBody | NoticeBody | DecisionBody | BackgroundResultBody
 
 # 能交接新 Run 的输入：携带发起配置，一个 Run 只消费一条（见 ``PendingMessages.next_input``）。
 LaunchInputBody = UserInputBody | AgentMessageBody

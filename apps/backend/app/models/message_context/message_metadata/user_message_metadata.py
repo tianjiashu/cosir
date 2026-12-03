@@ -2,6 +2,7 @@
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
+from app.models.configuration_proposal import ConfigurationApplied
 from app.models.message_context.conversation_input import MessageSource
 from app.models.message_context.message_metadata.base.message_kinds import (
     CALL_RESULT_KINDS,
@@ -12,14 +13,17 @@ from app.models.message_context.message_metadata.base.message_metadata_base impo
 from app.models.message_context.message_metadata.system_message_metadata import PromptSourceBaseline
 from app.models.session.session_proposal import SessionProposal
 from app.models.terminal_permissions import TerminalPermissionMode
+from app.models.terminal_sandbox_grants import TerminalSandboxGrants
 
 
 class TerminalPermissionBaseline(BaseModel):
-    """终端权限通知告知时的有效权限与可写根：任一变化就再告知一次。"""
+    """终端权限通知告知时的有效权限、可写根与生效的用户放行：任一变化就再告知一次。"""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
     mode: TerminalPermissionMode
     writable_root: str
+    # 完全访问模式不进沙箱，放行无意义，恒为空，免得改放行配置时对它重发。
+    grants: TerminalSandboxGrants = TerminalSandboxGrants()
 
 
 class NoticeEntry(BaseModel):
@@ -47,6 +51,9 @@ class NoticeEntry(BaseModel):
     stale_reads: list[dict[str, JsonValue]] | None = None
     # 终端权限通知：告知时的有效权限与可写根（见 ``notices.request_notices``）。
     terminal_permission: TerminalPermissionBaseline | None = None
+    # MCP 登录通知：告知时各服务（``MCPSignInTarget.key``）已有几次「需要登录」的失败；之后又失败、用户又登录时
+    # 次数变多，才再说一次（见 ``notices.request_notices``）。
+    mcp_sign_ins: dict[str, int] | None = None
 
 
 class UserInputPresentation(BaseModel):
@@ -72,6 +79,9 @@ class UserInputPresentation(BaseModel):
     # 按提议开出的会话收到的任务说明（只在那条 Agent 消息上）：界面画成任务卡（标题、任务、折叠的背景），模型读的
     # 仍是 ``text``（``SessionProposal.brief()`` 拼好的那一段）。随行持久化，撤回、分叉继承与冷重建都跟着这一行走。
     task: SessionProposal | None = None
+    # 应用配置提议时发出的那条用户输入（``ConfigurationProposalService``）：界面画成一行「你应用了配置」，模型读的仍是
+    # ``text``（逐项结局）。
+    configuration_applied: ConfigurationApplied | None = None
 
 
 class UserMessageMetadata(MessageMetadata):

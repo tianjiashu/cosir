@@ -4,7 +4,7 @@
 源码阅读，不能当作投递渠道。会话归属取自执行上下文，模型不能指定别的 Session。
 
 一个工具一个模块：``execute_terminal`` 的平台差异见 :mod:`.execute_terminal_args`，
-会话类工具各占 ``terminal_{list,read,write,stop}_args``。
+终端读写类工具（交互会话与运行中命令）各占 ``terminal_{list,read,write,stop}_args``。
 """
 
 from app.tools.tool_models.terminal.execute_terminal_args import (

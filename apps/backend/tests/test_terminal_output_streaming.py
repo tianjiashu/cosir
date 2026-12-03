@@ -34,7 +34,6 @@ from app.core.events import (
     ToolCallRuntimeUpdateEvent,
     ToolCallStatusChangedEvent,
 )
-from app.core.tool.execute.tool_output_budget import ToolOutputBudget
 from app.core.tool.execute.tool_terminal_projection import terminal_event
 from app.core.tool.schemas import ToolCall, ToolExecutionContext, ToolObservation
 from app.models.message_context.message_metadata.tool_message_metadata import (
@@ -51,7 +50,7 @@ from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
 from app.tools.tool_handler.terminal.live_output_channel import LiveOutputChannel
 from app.utils.path.system_cosir import session_scratch_dir
 from tests.runtime_context_stub import admitting, run_batch, runtime_stub
-from tests.tool_output_support import truncated_artifact_path
+from tests.tool_output_support import BudgetAt, truncated_artifact_path
 from tests.transport_fixtures import consumed
 
 # RunInitializedEvent 的 created_at 由领域侧从 Run 记录填入；测试给固定值。
@@ -237,7 +236,7 @@ def test_terminal_output_budget_preserves_raw_content_and_artifact(
     )
 
     # 预算要留出正文：标记里是全文文件的绝对路径（会话临时目录），本身就占一两百字符。
-    result = ToolOutputBudget(max_chars=600).apply(observation, context)
+    result = BudgetAt(600).apply(observation, context)
 
     assert "token=visible-secret" in (result.content or "")
     artifact_path = truncated_artifact_path(result.content)

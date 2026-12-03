@@ -26,6 +26,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.tool.validation.omittable_argument import OmittableStr
+from app.models.terminal_permissions import TerminalEscalation
 from app.tools.shell.host_shells import PosixShell, WindowsShell
 from app.tools.tool_models.call_intent import intent_field
 from app.utils.host_platform import is_windows
@@ -51,19 +52,23 @@ _BACKGROUND_DESCRIPTION = (
     "Use wait_messages only for background work that will finish on its own."
 )
 
-# 沙箱升级只对这一条命令有效：一次给足网络与工作区外写入，模型不必猜命令会写哪些目录（缓存、全局
-# 安装）；控制目录与系统数据的保护不随升级解除。只在请求批准模式下需要用户批准。
-_ESCALATE_DESCRIPTION = (
-    "true runs this command with IP network (including localhost and listening ports) and write "
-    "access outside its writable root. In request-approval mode the user must approve this exact "
-    "command first. Cosir data and control directories stay protected; this never disables the sandbox."
+# 两档提权都只对这一条命令有效、都要用户批准。沙箱内一次给足网络与工作区外写入，模型不必猜命令会写
+# 哪些目录（缓存、全局安装）；碰不到的本机程序（其他 App、Unix socket、钥匙串、系统进程）才要出沙箱。
+# 用户长期放行的目标不必提权，当前有哪些由终端权限通知列出。
+_ESCALATION_DESCRIPTION = (
+    "Null runs in the sandbox. 'in_sandbox' adds IP network (including localhost and listening "
+    "ports) and writes outside the writable root; Cosir data and control directories stay protected. "
+    "'no_sandbox' runs this command with no sandbox at all: use it only when the command must talk to "
+    "something the sandbox blocks even then (other apps, GUI tools such as open/osascript, Unix "
+    "sockets such as ssh-agent or docker, the keychain, processes outside the sandbox) and that is "
+    "not already granted. In request-approval mode the user must approve this exact command first."
 )
 
 # 命令一眼看不懂、申请升级都是终端独有的，所以意图的这两句补充只写在这里；审批卡也显示意图。
 _INTENT_GUIDANCE = (
     "When the command is hard to read at a glance (pipes, unusual flags, an inline script), say "
-    "what the whole command achieves, not just its first step. When escalating the sandbox, also say "
-    "why it needs network or writes outside the writable root: the user approves from this."
+    "what the whole command achieves, not just its first step. When escalating, also say what the "
+    "command needs beyond the sandbox: the user approves from this."
 )
 
 # 只写语义与取值范围；「长会话调大并转后台」是选用决策，在工具描述里说一次。
@@ -80,7 +85,7 @@ class WindowsExecuteTerminalArgs(BaseModel):
 
     model_config = ConfigDict(strict=True, extra="forbid")
 
-    escalate_sandbox: bool | None = Field(default=None, description=_ESCALATE_DESCRIPTION)
+    escalation: TerminalEscalation | None = Field(default=None, description=_ESCALATION_DESCRIPTION)
     intent: str = intent_field(_INTENT_GUIDANCE)
     shell: WindowsExecuteTerminalShell = Field(
         default="auto",
@@ -114,7 +119,7 @@ class MacExecuteTerminalArgs(BaseModel):
 
     model_config = ConfigDict(strict=True, extra="forbid")
 
-    escalate_sandbox: bool | None = Field(default=None, description=_ESCALATE_DESCRIPTION)
+    escalation: TerminalEscalation | None = Field(default=None, description=_ESCALATION_DESCRIPTION)
     intent: str = intent_field(_INTENT_GUIDANCE)
     shell: MacExecuteTerminalShell = Field(
         default="auto",

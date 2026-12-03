@@ -17,6 +17,7 @@ from app.tools.file_system.facts.file_facts import FileFacts
 from app.tools.file_system.facts.file_mutation import FileMutation
 from app.tools.file_system.facts.file_read import FileRead
 from app.tools.file_system.facts.file_version import FileVersion
+from app.tools.file_system.write_attribution import write_attribution
 
 
 class FileKnowledge:
@@ -102,16 +103,27 @@ class FileKnowledge:
     def on_disk(self) -> dict[str, FileVersion | None]:
         """每个读过的路径此刻在磁盘上的版本，按路径排序；删除或移走为 ``None``。会读盘（每个路径 stat 一次）。
 
-        终端命令启动前记下它作为基线（:meth:`changed_since`）：命令只该为它运行期间发生的变化负责。
+        终端命令启动前记下它作为基线（:meth:`changed_by_command`）：命令只该为它运行期间发生的变化负责。
         """
         return {path: FileVersion.of(Path(path)) for path in sorted(self._latest)}
 
     @staticmethod
-    def changed_since(baseline: dict[str, FileVersion | None]) -> list[tuple[str, FileVersion | None]]:
-        """基线里的路径此刻与基线不同的，按路径排序；会读盘。"""
+    def changed_by_command(
+        session_id: int, baseline: dict[str, FileVersion | None]
+    ) -> list[tuple[str, FileVersion | None]]:
+        """终端命令结束时核对它运行期间变了的读过的文件（按路径排序；删除或移走为 ``None``），并以「命令期间
+        观察到」登记写入者，别的会话的读后变更通知据此写明修改者。会读盘（每个路径 stat 一次，不扫描工作区）。
+
+        比对起点是命令启动那一刻的磁盘版本（:meth:`on_disk`），不是最近读到的版本：否则启动前用户或别的
+        进程的改动也会被说成「这条命令改的」并登记成本会话写的，之后的读后通知就跳过它、不再说出真正的修改者。
+        命令期间别的进程的写入仍会算进来，所以登记为 ``by_command``（措辞是「很可能」）。终端不因此建立已读
+        资格：模型要改这些文件仍得重新 ``read_file``。
+        """
         changed = []
         for path, before in baseline.items():
             current = FileVersion.of(Path(path))
             if current != before:
                 changed.append((path, current))
+        if changed:
+            write_attribution.record_command(session_id, changed)
         return changed

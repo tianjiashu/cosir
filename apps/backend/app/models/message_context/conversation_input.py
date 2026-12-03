@@ -4,7 +4,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-
 ReportEnding = Literal["interim", "final", "paused"]
 """一份汇报之后还会怎样（``AgentReport.ending``）：
 

@@ -19,6 +19,11 @@ from typing import cast
 from app.config.logging.logger import log
 from app.core.events import InputConsumedEvent
 from app.core.workflow.branch import session_title
+from app.core.workflow.execution_state.execution_scope import (
+    _message_context,
+    _runtime_context,
+    emit,
+)
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.react_route import ReactRoute
 from app.core.workflow.execution_state.tool_batch import ToolBatch
@@ -30,15 +35,9 @@ from app.core.workflow.message_queue.session_message import (
     UserInputBody,
     notices_to_context,
 )
-from app.core.workflow.node_helper.common import (
-    RunStopped,
-    _message_context,
-    _runtime_context,
-    emit,
-    route_state,
-)
-from app.core.workflow.node_helper.finalize_max_steps import _finalize_max_steps
-from app.core.workflow.node_helper.tool_observation_projection import (
+from app.core.workflow.nodes.finalize_max_steps import _finalize_max_steps
+from app.core.workflow.nodes.node_outcome import RunStopped, route_state
+from app.core.workflow.nodes.tool_observation_projection import (
     settle_background_placeholder,
 )
 from app.core.workflow.notices.request_notices import request_notices
@@ -64,11 +63,12 @@ async def _prepare_input_node(state: ReactExecutionState) -> dict[str, object]:
     rc = _runtime_context()
     step_count = state.step_count + 1
     step_id = f"step-{step_count}"
+    # 落定要写库并交出事件，进线程；取消落定以 RunStopped 结束驱动，异常随 to_thread 原样抛回。
     if rc.is_cancelled():
-        _cancel_before_request(step_id, rc.run.id)
+        await asyncio.to_thread(_cancel_before_request, step_id, rc.run.id)
     if state.wait_for_input:
         if not rc.mailbox.has_wakeable(rc.run.id):
-            _suspend(step_id, rc.run.id)
+            await asyncio.to_thread(_suspend, step_id, rc.run.id)
             return {"batch": ToolBatch(), "wait_for_input": False, "next_node": ReactRoute.END}
         log.info(
             "prepare_input_suspend_skipped",
@@ -79,7 +79,7 @@ async def _prepare_input_node(state: ReactExecutionState) -> dict[str, object]:
         )
     # 超配额时不再发起推理，落定 max_steps_reached 失败终态。
     if step_count > state.step_limit:
-        return await _finalize_max_steps(step_count, state.step_limit)
+        return await asyncio.to_thread(_finalize_max_steps, step_count, state.step_limit)
 
     for notice in await asyncio.to_thread(request_notices, step_id):
         rc.mailbox.notify(notice)

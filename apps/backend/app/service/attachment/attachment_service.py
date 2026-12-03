@@ -189,11 +189,12 @@ class AttachmentService:
                 files.append(self._inside(dirs.attachment_root, path))
         return files
 
-    async def upload(self, workspace_id: int, file: UploadFile) -> AttachmentDescriptor:
+    def upload(self, workspace_id: int, file: UploadFile) -> AttachmentDescriptor:
         """校验、规范化并幂等保存一张 workspace 级 JPEG/PNG 图片。
 
         上传不要求 Session 或 Run 已存在，也不建立任何消息引用。原始流先写成附件目录里的临时文件，
-        再交给与 :meth:`save_image` 共用的发布内核（:meth:`_publish`）。
+        再交给与 :meth:`save_image` 共用的发布内核（:meth:`_publish`）。整个过程是同步的文件 IO 与图片
+        规范化（吃 CPU），读的是上传文件底层的同步文件对象，由同步路由放进线程池调用。
 
         参数:
             workspace_id: 附件归属的工作区标识。
@@ -223,7 +224,7 @@ class AttachmentService:
         try:
             with source_tmp.open("xb") as output:
                 source_created = True
-                while chunk := await file.read(1024 * 1024):
+                while chunk := file.file.read(1024 * 1024):
                     total += len(chunk)
                     if total > Constant.Attachment.MAX_UPLOAD_BYTES:
                         raise ImageNormalizationError("ATTACHMENT_FILE_TOO_LARGE", "附件文件过大")
@@ -239,7 +240,7 @@ class AttachmentService:
         finally:
             if source_created:
                 source_tmp.unlink(missing_ok=True)
-            await file.close()
+            file.file.close()
 
     def save_image(self, workspace_id: int, data: bytes, name: str) -> SavedImage:
         """工具在内存里产出的图片（如浏览器截图）按与上传完全相同的规则规范化并幂等发布。

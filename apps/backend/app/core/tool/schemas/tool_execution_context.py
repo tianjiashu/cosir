@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from app.config.constant import Constant
 from app.core.permission.writable_root import absolute as absolute_writable_root
 from app.models.message_context.message_metadata.tool_message_metadata import ToolResultFacts
 from app.models.terminal_permissions import TerminalPermissionMode
@@ -55,6 +56,10 @@ class ToolExecutionContext:
     # 文件系统据此折叠已读证据（``app/tools/file_system/knowledge``）。
     visible_facts: tuple[ToolResultFacts, ...] = ()
     batch_facts: tuple[ToolResultFacts, ...] = ()
+    # 这次调用的结果在模型正文里最多占多少字符：同批调用均分批上限（``ToolOutputBudget.per_call``）。通用预算按它
+    # 截断，自己控制篇幅的工具（读文件分页、终端输出头尾、终端读取、Skill 正文）也按它，不读全局常量；缺省是
+    # 单独一个调用时的上限（构造时现读，测试改常量随之生效）。
+    output_budget_chars: int = field(default_factory=lambda: Constant.Tools.MAX_OUTPUT_CHARS)
     # 读会话此刻的有效终端权限（``SessionService.effective_terminal_mode``）：用户随时可切，所以不在构造时取，
     # 由真正启动命令的那一刻读（:attr:`terminal_permission_mode`），其余工具从不触发这次读取。
     read_terminal_mode: Callable[[], TerminalPermissionMode] = _default_terminal_mode

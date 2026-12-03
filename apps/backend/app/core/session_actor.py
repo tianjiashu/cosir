@@ -50,8 +50,8 @@ from app.core.orchestration.session_recall import SessionRecall
 from app.core.orchestration.stop_policy import StopPolicy
 from app.core.session_execution import SessionExecution
 from app.core.tool.placeholder_settlement import RUN_STOPPED_HINT, settle_queued_results
-from app.core.tool.terminal_approval import yielding as terminal_approval_yielding
-from app.core.tool.terminal_approval.registry import terminal_approvals
+from app.core.tool.terminal_approval.pending_terminal_approval import PendingTerminalApproval
+from app.core.tool.terminal_approval.terminal_approval_registry import terminal_approvals
 from app.core.workflow.auto_run_budget import AutoRunBudget
 from app.core.workflow.cancel.run_cancellation_registry import (
     CancelReason,
@@ -393,7 +393,7 @@ class SessionActor:
         if self.driving and not self._execution.stopping:
             await self._deliver(immediate)
         elif any(m.kind == "user_input" for m in immediate):
-            terminal_approval_yielding.supersede(self.session_id)
+            PendingTerminalApproval.supersede(self.session_id)
 
     async def _deliver(self, messages: list[SessionMessage]) -> None:
         """首次投递用户输入后撤销旧审批；HTTP 接管和常驻 loop 共用此真实投递边界，调用方持 Session 闸门。
@@ -407,7 +407,7 @@ class SessionActor:
                 user_ids.append(cast(int, message.id))
         if not user_ids:
             return
-        if terminal_approval_yielding.supersede(self.session_id):
+        if PendingTerminalApproval.supersede(self.session_id):
             await asyncio.to_thread(self._queue.mark_interrupted_work, self.session_id, user_ids)
         log.info(
             "user_input_delivered",
@@ -728,7 +728,7 @@ class SessionActor:
         """
         self._execution.start(run, initial, preceding_run)
         if any(m.kind == "user_input" for m in initial):
-            terminal_approval_yielding.supersede(self.session_id)
+            PendingTerminalApproval.supersede(self.session_id)
 
 
     async def _after_drive(self, run: RunRecord, reason: CancelReason | None) -> None:

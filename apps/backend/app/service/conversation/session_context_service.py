@@ -89,7 +89,7 @@ class SessionContextService:
         exclude: frozenset[tuple[int, str]] = frozenset(),
         displays: dict[str, dict[str, object] | None] | None = None,
     ) -> list[SessionContextRecord]:
-        """把还在等结果的占位行（``pending`` 的后台占位、``running`` 的 HITL 占位）推到终态，返回
+        """把还在等结果的占位行（``pending`` 的后台占位与 HITL 等待占位）推到终态，返回
         实际改写的行（新 metadata）。
 
         Run 之外的结算（撤销、重启）走这里；Run 内的结论并入由 workflow 经 context manager 结算。

@@ -27,6 +27,8 @@ class ContentSearchPage:
     match_count: int
     scanned_files: int
     skipped_files: int
+    # 被 .gitignore / .fileignore 挡掉的路径数（见 ``IgnoredPaths``）。
+    ignored_paths: int = 0
 
 
 @dataclass(frozen=True)
@@ -43,3 +45,4 @@ class FileSearchPage:
 
     matches: tuple[FileSearchMatch, ...]
     total_files: int
+    ignored_paths: int = 0

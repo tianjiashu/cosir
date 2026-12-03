@@ -1,7 +1,8 @@
 """执行当前模型批次的工具调用；结果写入归 observe 节点，挂起判定归 prepare_input。
 
 调用按顺序逐个执行，不做执行层并发：一次回复带多个调用省下的是模型往返，与执行层是否并发无关；
-能并发的调用大多是毫秒级的本地读取，或已在工具内部并发（``web_fetch`` 的多个 URL）。每个调用经
+能并发的调用大多是毫秒级的本地读取，或已在工具内部并发（``web_fetch`` 的多个 URL）。同批调用均分结果篇幅
+（``ToolOutputBudget.per_call``），一批结果合起来不会一次塞满上下文。每个调用经
 ``asyncio.to_thread`` 在工作线程执行（复制 contextvars，继承 Run 的日志上下文）：同步阻塞的 handler
 若占住事件循环，HTTP、SSE 与「停止」请求都会无响应。
 
@@ -17,15 +18,20 @@ from typing import Any
 
 from app.config.configuration import get_tool_executor, get_tool_registry
 from app.config.logging.logger import log
+from app.core.tool.execute.tool_output_budget import ToolOutputBudget
 from app.core.tool.execute.tool_terminal_projection import terminal_event
 from app.core.tool.results.tool_cancelled import tool_cancelled
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.schemas import ToolCall, ToolExecutionContext, ToolObservation
 from app.core.tool.schemas.request_tools import RequestTools
+from app.core.workflow.execution_state.execution_scope import (
+    _message_context,
+    _runtime_context,
+    emit,
+)
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.react_route import ReactRoute
 from app.core.workflow.execution_state.runtime_context import RuntimeContext
-from app.core.workflow.node_helper.common import _message_context, _runtime_context, emit
 from app.models.enums.error_kind import ErrorKind
 from app.models.message_context.message_metadata.tool_message_metadata import ToolResultFacts
 from app.service import depends as service_depends
@@ -76,7 +82,9 @@ async def _tools_node(state: ReactExecutionState) -> dict[str, Any]:
     )
     hitl_names = sorted({call.tool_name for call in calls if _requires_user_decision(call)})
     if hitl_names and len(calls) > 1:
-        observations = _reject_mixed_decision_batch(rc, calls, step_id, hitl_names)
+        observations = await asyncio.to_thread(
+            _reject_mixed_decision_batch, rc, calls, step_id, hitl_names
+        )
     else:
         loop = asyncio.get_running_loop()
         # 准入与发出这次请求时的工具集同源；整批共用一份，批内调用的结果不改变本批准入。
@@ -84,6 +92,8 @@ async def _tools_node(state: ReactExecutionState) -> dict[str, Any]:
         request_tools = rc.request_tools(context)
         visible = context.visible_tool_facts()
         batch_facts: list[ToolResultFacts] = []
+        # 份额按整批调用数定（含之后可能让位的）：执行前就要定，各工具在自己的那一次截断里裁到它。
+        output_budget_chars = ToolOutputBudget.per_call(len(calls))
         observations = []
         # 一旦让位，本批剩下的调用都不再执行；让位前每个调用开始前都要按事实重新判定一次。
         yielded = False
@@ -96,7 +106,8 @@ async def _tools_node(state: ReactExecutionState) -> dict[str, Any]:
                     reason="A new user message superseded this model's tool batch. "
                     "This call was not started; follow the new input before taking further actions.",
                 )
-                _emit_terminal(rc, observation, step_id)
+                # 交出终态事件会投影（读写库），进线程。
+                await asyncio.to_thread(_emit_terminal, rc, observation, step_id)
                 observations.append(observation)
                 continue
             observation = await asyncio.to_thread(
@@ -108,6 +119,7 @@ async def _tools_node(state: ReactExecutionState) -> dict[str, Any]:
                 request_tools,
                 visible,
                 tuple(batch_facts),
+                output_budget_chars,
             )
             observations.append(observation)
             if observation.facts is not None:
@@ -176,6 +188,7 @@ def _execute_call(
     request_tools: RequestTools,
     visible_facts: tuple[ToolResultFacts, ...],
     batch_facts: tuple[ToolResultFacts, ...],
+    output_budget_chars: int,
 ) -> ToolObservation:
     """执行单个调用并发终态；未知工具名也交给执行器，由准入门禁产出稳定观察。
 
@@ -195,6 +208,7 @@ def _execute_call(
         request_tools=request_tools,
         visible_facts=visible_facts,
         batch_facts=batch_facts,
+        output_budget_chars=output_budget_chars,
         # 启动命令时现读：用户随时切换终端权限，降权立即对下一条命令生效。
         read_terminal_mode=lambda: service_depends.get_session_service().effective_terminal_mode(
             rc.session.id
@@ -204,7 +218,7 @@ def _execute_call(
         observation = get_tool_executor().execute(
             call, execution_context=execution_context, request_tools=request_tools
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 —— 边界：_internal_error 记录并收口为 error 观察
         observation = _internal_error(execution_context, call, exc)
     _emit_terminal(rc, observation, step_id)
     return observation

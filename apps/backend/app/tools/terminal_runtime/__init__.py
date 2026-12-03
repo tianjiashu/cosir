@@ -8,6 +8,8 @@
   整理 → ``command_output``）、结局（``execution_result``）与运行期间可读的 ``running_command``；
 - ``observation/``：会话与命令共用的读取模型（纯内存）——``line_buffer`` → ``terminal_observation``
   → ``wait`` / ``render``，读取底座 ``observed_terminal``；
+- ``permissions/``：``execute_terminal`` 一条命令的沙箱策略（交给 worker 的执行模式）与本机沙箱能力探测
+  （``policy``）；
 - 根：两种模式共用的 Terminal Worker 进程边界 ``worker_client`` 与领域错误 ``errors``。
 
 包导入不装配会话服务，避免契约模块引入工具与运行时循环。

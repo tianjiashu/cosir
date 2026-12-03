@@ -31,8 +31,12 @@ from typing import Literal, cast
 from app.config.logging.logger import log
 from app.core.events import ToolCallStatusChangedEvent
 from app.core.tool.placeholder_settlement import publish_settled
+from app.core.workflow.execution_state.execution_scope import (
+    _message_context,
+    _runtime_context,
+    emit,
+)
 from app.core.workflow.message_queue.session_message import NoticeBody
-from app.core.workflow.node_helper.common import _message_context, _runtime_context, emit
 from app.core.workflow.user_decision.incoming_decision_effects import IncomingDecisionEffects
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
 from app.service import depends as service_depends
@@ -43,33 +47,36 @@ UNANSWERED_HINT = "未作答"
 
 ExpiryCause = Literal["user_message", "run_stopped", "run_recalled", "run_ended"]
 
-_EXPIRY_REASONS: dict[ExpiryCause, str] = {
+# 一种作废原因一句完整的话。``run_stopped`` 不说原因：下一次驱动开头另有「用户停了你」的通知
+# （``drive_notices``），再说一遍只是重复。调用 id 不进正文：同一时刻至多一次提问在等（重复提问作废
+# 旧的），模型按最近的提问就认得；撤回按 metadata 的 ``tool_call_ids`` 过滤，不读正文。
+_EXPIRY_NOTICES: dict[ExpiryCause, str] = {
     "user_message": (
-        "the user sent a new message instead. Treat that message as their response; do not re-ask."
+        "Your question was not answered: the user sent a new message instead. Treat that message "
+        "as their response; do not re-ask."
     ),
     "run_stopped": (
-        "the user stopped you instead of answering. Do not wait for an answer; re-ask only if the "
-        "decision is still needed."
+        "Your question was not answered; do not wait for it, re-ask only if the decision is still "
+        "needed."
     ),
-    "run_recalled": "your deriver withdrew this work. Do not wait for an answer.",
+    "run_recalled": (
+        "Your question was not answered: your deriver withdrew this work. Do not wait for an answer."
+    ),
     "run_ended": (
-        "your run ended before the user answered. Do not wait for an answer; re-ask only if the "
-        "decision is still needed."
+        "Your question was not answered: your run ended before the user answered. Do not wait for "
+        "an answer; re-ask only if the decision is still needed."
     ),
 }
 
 
 def expired_notice(tool_call_id: str, cause: ExpiryCause) -> NoticeBody:
-    """告诉模型它的一次提问没等到回答、为什么：等待占位说过「结果另行送达」，不说它会一直等。
+    """告诉模型它的一次提问没等到回答：等待占位说过「结果另行送达」，不说它会一直等。
 
     Run 内作废时经 ``mailbox.notify`` 与这批通知一起写入；Run 落定后作废时经外部队列投一次，随
     下一次驱动并入（不为它开新 Run）。
     """
     return NoticeBody(
-        content=(
-            f"Your question (tool_call_id={tool_call_id}) was not answered: "
-            f"{_EXPIRY_REASONS[cause]}"
-        ),
+        content=_EXPIRY_NOTICES[cause],
         notice_kind="decision_expired",
         tool_call_ids=[tool_call_id],
     )

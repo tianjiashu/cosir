@@ -6,14 +6,12 @@
 
 from app.core.tool.handler.ask_user import build_ask_user_definition
 from app.core.tool.handler.offer_next_step import build_offer_next_step_definition
+from app.core.tool.handler.search_mcp_registry import build_search_mcp_registry_definition
 from app.core.tool.handler.tool_search import build_tool_search_definition
 from app.core.tool.handler.wait_messages import build_wait_messages_definition
 from app.core.tool.handler.web_fetch import build_web_fetch_definition
 from app.core.tool.handler.web_search import build_web_search_definition
 from app.core.tool.multi_agent.delegate_task import build_delegate_task_definition
-from app.core.tool.multi_agent.propose_agent_configuration import (
-    build_propose_agent_configuration_definition,
-)
 from app.core.tool.session_management.session_list import build_session_list_definition
 from app.core.tool.session_management.session_read import build_session_read_definition
 from app.core.tool.session_management.session_send import (
@@ -23,6 +21,12 @@ from app.core.tool.session_management.session_stop import build_session_stop_def
 from app.core.tool.session_management.start_session import build_start_session_definition
 from app.core.tool.tool_registry import ToolRegistry
 from app.tools.tool_handler.browser import build_browser_definitions
+from app.tools.tool_handler.configuration.propose_configuration import (
+    build_propose_configuration_definition,
+)
+from app.tools.tool_handler.configuration.read_configuration import (
+    build_read_configuration_definition,
+)
 from app.tools.tool_handler.file.apply_patch_tool import build_apply_patch_definition
 from app.tools.tool_handler.file.edit_file import build_edit_file_definition
 from app.tools.tool_handler.file.find_files import build_find_files_definition
@@ -63,7 +67,9 @@ def build_tool_registry() -> ToolRegistry:
     registry.register(build_session_read_definition())
     registry.register(build_session_stop_definition())
     registry.register(build_wait_messages_definition())
-    registry.register(build_propose_agent_configuration_definition())
+    registry.register(build_read_configuration_definition())
+    registry.register(build_propose_configuration_definition())
+    registry.register(build_search_mcp_registry_definition())
     registry.register(build_ask_user_definition())
     registry.register(build_present_deliverables_definition())
     registry.register(build_offer_next_step_definition())

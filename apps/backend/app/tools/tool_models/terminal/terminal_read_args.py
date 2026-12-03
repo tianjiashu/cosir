@@ -1,11 +1,9 @@
 """terminal_read 工具的参数契约。"""
 
-import re
-
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.config.constant import Constant
-from app.core.tool.validation.omittable_argument import OmittableStr
+from app.core.tool.validation.regex_argument import RE2_REGEX, OmittableRegex
 from app.tools.terminal_runtime.observation.wait import TerminalWait
 
 _TERMINAL_ID_DESCRIPTION = (
@@ -39,13 +37,14 @@ class TerminalReadArgs(BaseModel):
             f"Last N lines when start_line is null (default {Constant.Terminal.READ_DEFAULT_TAIL})."
         ),
     )
-    pattern: OmittableStr = Field(
+    pattern: OmittableRegex = Field(
         default=None,
         min_length=1,
         max_length=512,
         description=(
-            "Python regex: return only matching lines, searching forward from start_line "
-            "(default: the oldest kept line) to the end; limit caps the matches. Use it to find "
+            f"{RE2_REGEX}: return only matching lines, searching "
+            "forward from start_line (default: the oldest kept line) to the end; limit caps the "
+            "matches. Use it to find "
             "errors in long output instead of paging. Not combined with tail."
         ),
     )
@@ -60,8 +59,4 @@ class TerminalReadArgs(BaseModel):
             return self
         if self.tail is not None:
             raise ValueError("pattern searches forward from start_line; do not combine with tail")
-        try:
-            re.compile(self.pattern)
-        except re.error as exc:
-            raise ValueError(f"invalid pattern: {exc}") from exc
         return self

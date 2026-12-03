@@ -15,10 +15,6 @@ class SearchPathUnreadable(SearchError):
     """搜索路径存在但不可读取。"""
 
 
-class InvalidSearchPattern(SearchError):
-    """内容正则表达式无效。"""
-
-
 class SearchTimedOut(SearchError):
     """搜索超过 handler 的线程内协作式时间预算。"""
 

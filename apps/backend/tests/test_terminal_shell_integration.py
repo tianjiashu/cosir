@@ -24,6 +24,7 @@ from terminal_test_support import (
     wait_until,
 )
 
+from app.config.constant import Constant
 from app.core.tool.schemas import ToolExecutionContext
 from app.service import depends
 from app.tools.terminal_runtime.errors import TerminalPrefillRejectedError
@@ -86,10 +87,12 @@ class _Terminal:
         user_enter(self.runtime, text)
 
     def prefill(self, command: str) -> Any:
-        return self.runtime.prefill(command, run_id=1, tool_call_id="call-prefill")
+        return self.runtime.prefill(
+            command, run_id=1, tool_call_id="call-prefill", budget_chars=Constant.Tools.MAX_OUTPUT_CHARS
+        )
 
     def read(self, **kwargs: Any) -> Any:
-        return self.runtime.read(is_cancelled=lambda: False, **kwargs)
+        return self.runtime.read(is_cancelled=lambda: False, budget_chars=Constant.Tools.MAX_OUTPUT_CHARS, **kwargs)
 
     def run_user(self, text: str, timeout: float = 10.0) -> Any:
         """用户敲一行并回车，等这条命令结束，返回尾部观察。"""
@@ -204,10 +207,20 @@ def test_fresh_terminal_can_be_filled_once_it_reaches_its_first_prompt(
         # 到了提示符、宽限期内粘贴模式也没开：不白等满总时限，准入给出原因。
         assert not fresh.accepts_prefill
         with pytest.raises(TerminalPrefillRejectedError, match="bracketed paste off"):
-            fresh.prefill("echo FRESH-FILLED", run_id=1, tool_call_id="call-fresh")
+            fresh.prefill(
+                "echo FRESH-FILLED",
+                run_id=1,
+                tool_call_id="call-fresh",
+                budget_chars=Constant.Tools.MAX_OUTPUT_CHARS,
+            )
         return
     assert fresh.accepts_prefill
-    fresh.prefill("echo FRESH-FILLED", run_id=1, tool_call_id="call-fresh")
+    fresh.prefill(
+        "echo FRESH-FILLED",
+        run_id=1,
+        tool_call_id="call-fresh",
+        budget_chars=Constant.Tools.MAX_OUTPUT_CHARS,
+    )
     entry = next(
         e for e in session_entries(terminal.service, 1)
         if e["terminalSessionId"] == fresh.terminal_session_id
@@ -217,6 +230,7 @@ def test_fresh_terminal_can_be_filled_once_it_reaches_its_first_prompt(
     executed = fresh.read(
         wait=TerminalWait(until="match", pattern="^FRESH-FILLED$", timeout_ms=5000),
         is_cancelled=lambda: False,
+        budget_chars=Constant.Tools.MAX_OUTPUT_CHARS,
     )
     assert executed.wait_result["end_reason"] == "matched", executed.text
     assert fresh.prefill_pending is False

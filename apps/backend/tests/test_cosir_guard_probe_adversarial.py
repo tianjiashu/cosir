@@ -28,7 +28,7 @@ from pathlib import Path
 import pytest
 
 from app.core.tool.execute import full_output_file as full_output_file_module
-from app.core.tool.execute.tool_output_budget import ToolOutputBudget
+from app.core.tool.execute.full_output_file import FullOutputFile
 from app.core.tool.schemas import ToolExecutionContext, ToolObservation
 from app.tools.file_system.path_resolver import PathResolver
 from app.tools.tool_handler.file.apply_patch_tool import ApplyPatchTool
@@ -41,7 +41,7 @@ from app.utils.path import system_cosir as paths
 from app.utils.path.file_identity import RootDirectory
 from app.utils.path.system_cosir import COSIR_DIR_NAME, session_scratch_dir, system_cosir_dir
 from app.utils.path.workspace_cosir import is_in_workspace_cosir
-from tests.tool_output_support import truncated_artifact_path
+from tests.tool_output_support import BudgetAt, truncated_artifact_path
 
 
 def _ctx(root: Path) -> ToolExecutionContext:
@@ -468,7 +468,7 @@ def test_artifact_not_written_to_coding_agent(tmp_path: Path) -> None:
 
     root = tmp_path / "ws"
     root.mkdir()
-    budget = ToolOutputBudget(max_chars=300)
+    budget = BudgetAt(300)
     obs = ToolObservation(tool_name="t", status="success", content="x" * 500)
     budget.apply(obs, _ctx(root))
     assert not (root / ".coding-agent").exists()
@@ -500,7 +500,7 @@ def test_full_output_lands_in_the_session_scratch_whatever_the_workspace_looks_l
         (root / ".cosir").symlink_to(outside, target_is_directory=True)
     content = "z" * 500
 
-    result = ToolOutputBudget(max_chars=300).apply(
+    result = BudgetAt(300).apply(
         ToolObservation(tool_name="t", status="success", content=content), _ctx(root)
     )
 
@@ -518,10 +518,10 @@ def test_full_output_write_failure_degrades(tmp_path: Path, monkeypatch: pytest.
         raise OSError("disk full")
 
     monkeypatch.setattr(full_output_file_module, "open", failing_open, raising=False)
-    result = ToolOutputBudget(max_chars=300).apply(
+    result = BudgetAt(300).apply(
         ToolObservation(tool_name="t", status="success", content="x" * 500), _ctx(tmp_path)
     )
-    assert "full output unavailable" in (result.content or "")
+    assert FullOutputFile.UNAVAILABLE in (result.content or "")
 
 
 # --- H. 系统级 `.cosir` --------------------------------------------------------

@@ -24,7 +24,7 @@ from app.utils.host_platform import is_windows
 # 可按名称请求的 shell（两个平台的并集）。
 _KNOWN_SHELLS = frozenset(get_args(WindowsShell)) | frozenset(get_args(PosixShell))
 # 有集成脚本的 shell：命令边界、退出码与 cwd 可用；其余 shell 降级（只能 output_quiet / match）。
-# 须与 worker 侧 ``terminal-worker/src/shell_integration/mod.rs`` 认的清单一致。
+# 与 worker 侧 ``shell_integration/mod.rs`` 的 ``INTEGRATED_SHELLS`` 同一份集合（跨语言守卫在协议契约测试）。
 INTEGRATED_SHELLS = frozenset({"zsh", "bash", "powershell", "pwsh"})
 _LABELS = {"powershell": "Windows PowerShell", "pwsh": "PowerShell 7", "cmd": "Command Prompt"}
 

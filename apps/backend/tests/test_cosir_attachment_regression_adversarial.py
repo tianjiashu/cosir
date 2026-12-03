@@ -31,7 +31,6 @@ import pytest
 from PIL import Image
 from starlette.datastructures import UploadFile
 
-from app.core.tool.execute.tool_output_budget import ToolOutputBudget
 from app.core.tool.schemas import ToolExecutionContext, ToolObservation
 from app.service.attachment.attachment_service import AttachmentService
 from app.service.attachment.image_normalizer import ImageNormalizationError
@@ -41,7 +40,7 @@ from app.tools.tool_handler.file.find_files import FindFilesTool
 from app.tools.tool_handler.file.read_file import ReadFileTool
 from app.tools.tool_handler.file.search_content import SearchContentTool
 from app.tools.tool_handler.file.write_file import WriteFileTool
-from tests.tool_output_support import truncated_artifact_path
+from tests.tool_output_support import BudgetAt, truncated_artifact_path
 
 _ASSET = "a" * 64
 
@@ -428,7 +427,7 @@ def test_artifact_path_text_matches_os_separator_handling(tmp_path: Path) -> Non
 
     root = tmp_path / "ws"
     root.mkdir()
-    budget = ToolOutputBudget(max_chars=300)
+    budget = BudgetAt(300)
     obs = ToolObservation(tool_name="t", status="success", content="x" * 500)
     result = budget.apply(obs, _ctx(root))
     artifact_path = truncated_artifact_path(result.content)

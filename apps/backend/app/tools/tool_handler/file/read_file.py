@@ -7,6 +7,7 @@
 
 from pathlib import Path
 
+from app.config.constant import Constant
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.results.tool_success import tool_success
 from app.core.tool.schemas import (
@@ -45,7 +46,8 @@ class ReadFileTool(HandlerBase):
     description = (
         "Read one local file: a text file or an image (JPEG or PNG). The file's content decides "
         "which it is, not its name. Text comes back as numbered lines ('LINE_NUM| CONTENT'): one "
-        f"call returns at most `limit` lines and about {TextPageReader.max_content_chars // 1000}K "
+        "call returns at most `limit` lines and about "
+        f"{TextPageReader.content_chars(Constant.Tools.MAX_OUTPUT_CHARS) // 1000}K "
         "characters, whichever comes first; the first line reports `lines a-b of N` (N is the "
         "file's total line count) and the last line is `[end of file]` or the offset to continue "
         "from, so there is no need to count lines or page by other means. An image is returned to "
@@ -95,13 +97,21 @@ class ReadFileTool(HandlerBase):
         version = FileVersion.of(resolved)
         if ImageFileReader.is_image(resolved):
             return self._read_image(path, resolved, version, execution_context)
-        return self._read_text(path, resolved, version, offset, limit)
+        return self._read_text(
+            path, resolved, version, offset, limit, execution_context.output_budget_chars
+        )
 
     def _read_text(
-        self, path: str, resolved: Path, version: FileVersion | None, offset: int, limit: int
+        self,
+        path: str,
+        resolved: Path,
+        version: FileVersion | None,
+        offset: int,
+        limit: int,
+        budget_chars: int,
     ) -> ToolObservation:
         reader = TextPageReader()
-        result = reader.read_page(resolved, offset, limit)
+        result = reader.read_page(resolved, offset, limit, budget_chars=budget_chars)
         if result.error:
             return tool_error(self.name, result.error, status_hint="无法读取")
         reads = ()

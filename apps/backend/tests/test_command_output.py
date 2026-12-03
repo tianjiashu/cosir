@@ -9,6 +9,7 @@ import pytest
 
 from app.config.constant import Constant
 from app.core.tool.execute import full_output_file as full_output_file_module
+from app.core.tool.execute.full_output_file import FullOutputFile
 from app.tools.terminal_runtime.command.command_output import CommandOutput
 from app.tools.terminal_runtime.command.execution_result import ExecutionResult
 from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
@@ -20,7 +21,9 @@ SESSION_ID = 7
 def _output(tmp_path: Path, budget: int | None = None, **hooks: Any) -> CommandOutput:
     return CommandOutput(
         session_id=SESSION_ID,
-        model_budget_chars=CommandConclusion.output_budget() if budget is None else budget,
+        model_budget_chars=(
+            CommandConclusion.output_budget(Constant.Tools.MAX_OUTPUT_CHARS) if budget is None else budget
+        ),
         **hooks,
     )
 
@@ -72,7 +75,7 @@ def test_output_just_over_the_budget_keeps_its_ending_for_the_model(tmp_path: Pa
         "exit summary: see the failures listed above",
     ]
     lines: list[str] = []
-    budget = CommandConclusion.output_budget()
+    budget = CommandConclusion.output_budget(Constant.Tools.MAX_OUTPUT_CHARS)
     while len("".join(f"{line}\n" for line in [*lines, *ending])) <= budget:
         lines.append(f"test_case_{len(lines):05d} PASSED")
     raw = "".join(f"{line}\n" for line in [*lines, *ending])
@@ -86,7 +89,11 @@ def test_output_just_over_the_budget_keeps_its_ending_for_the_model(tmp_path: Pa
     assert raw.endswith(summary.model_tail)
     assert len(summary.model_tail) > budget // 2
     content = CommandConclusion.of_execution(
-        ExecutionResult(end="exited", exit_code=1), summary, (), {}
+        ExecutionResult(end="exited", exit_code=1),
+        summary,
+        (),
+        {},
+        budget_chars=Constant.Tools.MAX_OUTPUT_CHARS,
     ).to_observation().content
     assert "=== 3 failed, 897 passed ===" in content
     assert len(content) <= Constant.Tools.MAX_OUTPUT_CHARS
@@ -162,7 +169,7 @@ def test_log_write_failure_does_not_break_collection(
     assert summary.overflowed is True
     assert summary.full_output_path == ""
     assert "disk full" in summary.full_output_error
-    assert summary.full_output_location == "full output unavailable"
+    assert summary.full_output_location == FullOutputFile.UNAVAILABLE
     assert summary.model_head == raw[:50]
     assert raw.endswith(summary.model_tail)
 

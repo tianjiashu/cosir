@@ -10,17 +10,18 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.config.constant import Constant
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
 from app.core.workflow.cancel.stop_cause import StopCause
 from app.tools.terminal_runtime.command.execution_result import ExecutionResult
 from app.tools.terminal_runtime.permissions.sandbox_capability import SandboxCapability
 from app.tools.tool_handler.terminal import execute_terminal as terminal_module
+from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
 from app.tools.tool_handler.terminal.command_job import CommandJob
 from app.tools.tool_handler.terminal.command_results import command_results
 from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
 from app.utils.path.system_cosir import session_scratch_dir
-from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
 from tests.command_job_fakes import patch_enqueue
 from tests.live_cold_support import registered
 
@@ -398,8 +399,8 @@ def _lines_totalling(chars: int) -> str:
 @pytest.mark.parametrize(
     "output_chars",
     [
-        CommandConclusion.output_budget() - 40,  # 刚好不溢出
-        CommandConclusion.output_budget() + 40,  # 刚好溢出
+        CommandConclusion.output_budget(Constant.Tools.MAX_OUTPUT_CHARS) - 40,  # 刚好不溢出
+        CommandConclusion.output_budget(Constant.Tools.MAX_OUTPUT_CHARS) + 40,  # 刚好溢出
         200_000,  # 远超预算
     ],
 )
@@ -409,7 +410,6 @@ def test_model_text_fits_the_channel_once_whatever_the_ending(
 ):
     """目的：执行器的通用预算对本工具恒为空操作。潜在缺陷：结局提示在裁剪之后才追加，正文越过上限，
     通用预算再截一次、切掉中段指向全文文件的标记，并另写一份截断后的 artifact。"""
-    from app.config.constant import Constant
     from app.core.tool.execute.tool_output_budget import ToolOutputBudget
 
     text = _lines_totalling(output_chars)
@@ -444,7 +444,7 @@ def test_model_text_fits_the_channel_once_whatever_the_ending(
     assert len(content) <= Constant.Tools.MAX_OUTPUT_CHARS
     assert content.startswith(result.end_marker())
     artifacts = session_scratch_dir(1) / "tool-outputs"
-    overflowed = output_chars > CommandConclusion.output_budget()
+    overflowed = output_chars > CommandConclusion.output_budget(Constant.Tools.MAX_OUTPUT_CHARS)
     if overflowed:
         [log] = list(artifacts.iterdir())  # 只有命令自己的全文文件，没有兜底写的副本
         assert log.read_text(encoding="utf-8") == text

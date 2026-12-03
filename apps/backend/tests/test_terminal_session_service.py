@@ -53,12 +53,14 @@ def _drop_entries() -> Any:
 
 def prefill(service: Any, terminal_session_id: str, command: str, *, session_id: int = 1) -> Any:
     return service.require(terminal_session_id, session_id).prefill(
-        command, run_id=1, tool_call_id=_call_id()
+        command, run_id=1, tool_call_id=_call_id(), budget_chars=Constant.Tools.MAX_OUTPUT_CHARS
     )
 
 
 def read(service: Any, terminal_session_id: str, **kwargs: Any) -> Any:
-    return service.require(terminal_session_id, 1).read(is_cancelled=never, **kwargs)
+    return service.require(terminal_session_id, 1).read(
+        is_cancelled=never, budget_chars=Constant.Tools.MAX_OUTPUT_CHARS, **kwargs
+    )
 
 
 def _call_id() -> str:
@@ -289,6 +291,7 @@ def test_cancel_and_session_end_wake_waits(monkeypatch, tmp_path: Path) -> None:
     flag = {"cancel": False}
     thread, box = run_in_thread(lambda: service.require(terminal_session_id, 1).read(
         is_cancelled=lambda: flag["cancel"],
+        budget_chars=Constant.Tools.MAX_OUTPUT_CHARS,
         wait=TerminalWait(until="elapsed", timeout_ms=20000)))
     time.sleep(0.05)
     flag["cancel"] = True

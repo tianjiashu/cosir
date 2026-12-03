@@ -6,9 +6,11 @@
 
 from pydantic import BaseModel, ConfigDict, JsonValue
 
+from app.models.configuration_proposal import ConfigurationProposal, ConfigurationProposalOutcome
 from app.models.deliverable_file import Deliverable
 from app.models.enums.tool_call_status import ToolCallEventStatus
 from app.models.external_tool import ExternalToolDefinition
+from app.models.mcp_sign_in_target import MCPSignInTarget
 from app.models.message_context.message_metadata.base.message_metadata_base import MessageMetadata
 from app.models.session.session_proposal import SessionProposal, SessionProposalOutcome
 
@@ -59,7 +61,10 @@ class ToolResultFacts(BaseModel):
       （``runtime_message_context_manager``、``core/tool/external_tools``）；
     - ``file_facts``：文件读写证据，不透明，只有 ``app/tools/file_system`` 解读（core 经执行上下文原样交还）；
     - ``content_truncated``：通用输出预算截断了模型正文，文件系统据此不认这次结果里的读取证据；
-    - ``session_proposal``：用户点提议卡时开出会话所读的内容（``SessionProposalService``）。
+    - ``session_proposal``：用户点提议卡时开出会话所读的内容（``SessionProposalService``）；
+    - ``configuration_proposal``：用户应用配置提议时读的内容（``ConfigurationProposalService``）；
+    - ``mcp_sign_in``：需要登录卡与登录后的通知（``assistant_transport/projection/tool_result``、
+      ``notices.request_notices``）。
 
     实例构造后不可变（``frozen`` + ``extra="forbid"``）：事实只能在结果行产生时决定，读取方不得
     原地修改；需要改写时用 ``model_copy(update=...)`` 生成新副本。
@@ -79,6 +84,10 @@ class ToolResultFacts(BaseModel):
     content_truncated: bool = False
     # 提议开出的会话（只有 ``start_session``）：用户点开始时的唯一来源，见 ``app.models.session.session_proposal``。
     session_proposal: SessionProposal | None = None
+    # 配置提议（只有 ``propose_configuration``）：应用时的唯一来源，见 ``app.models.configuration_proposal``。
+    configuration_proposal: ConfigurationProposal | None = None
+    # MCP 工具调用因需要用户登录而失败（只有 ``mcp__*`` 工具）：要登录的服务，见 ``app.models.mcp_sign_in_target``。
+    mcp_sign_in: MCPSignInTarget | None = None
 
 
 class ToolMessageMetadata(MessageMetadata):
@@ -97,6 +106,9 @@ class ToolMessageMetadata(MessageMetadata):
     # ``start_session`` 提议行的用户结局（见 ``SessionProposalOutcome``）：事后才发生，所以不进只在结果行产生时
     # 决定的 ``facts``，与 ``background`` 一样由事后的更新写入（``SessionProposalService``）。
     proposal_outcome: SessionProposalOutcome | None = None
+    # ``propose_configuration`` 提议行的用户结局：同样事后写入（``ConfigurationProposalService``），且会前进
+    # （待登录 → 已应用），所以新值整份取代旧值。
+    configuration_outcome: ConfigurationProposalOutcome | None = None
 
     @property
     def awaiting_decision(self) -> bool:
@@ -104,7 +116,8 @@ class ToolMessageMetadata(MessageMetadata):
         return self.status == "pending" and self.background is None
 
     def merged_onto(self, previous: "ToolMessageMetadata") -> "ToolMessageMetadata":
-        """结果行 metadata 的更新规则，全仓只此一处：状态与错误取新值，展示数据、后台记录、结果事实与提议结局「有才写」
+        """结果行 metadata 的更新规则，全仓只此一处：状态与错误取新值，展示数据、后台记录、结果事实与两种提议结局
+        「有才写」
         ——新值为空时沿用旧值。
 
         更新方（决定重放、后台结论并入、Run 外的占位结算）常常只知道新的状态，不知道也不该覆盖卡片的
@@ -117,4 +130,5 @@ class ToolMessageMetadata(MessageMetadata):
             background=self.background or previous.background,
             facts=self.facts or previous.facts,
             proposal_outcome=self.proposal_outcome or previous.proposal_outcome,
+            configuration_outcome=self.configuration_outcome or previous.configuration_outcome,
         )

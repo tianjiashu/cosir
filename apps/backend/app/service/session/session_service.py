@@ -35,8 +35,8 @@ from app.session_runtime.session_runtime_space_registry import session_runtime_s
 from app.session_runtime.workspace_operation_registry import workspace_operations
 from app.storage.store_engines import main_db_factory
 from app.storage.write_transaction import begin_immediate
-from app.tools.terminal_runtime.permissions.policy import (
-    default_terminal_permission_mode,
+from app.tools.terminal_runtime.permissions.sandbox_capability import (
+    SandboxCapability,
     worker_sandbox,
 )
 
@@ -95,7 +95,7 @@ class SessionService:
             db: 传入时加入调用方事务。
             derivation_depth: 派生深度（见 ``core.orchestration.derivation.Derivation.child_depth``）。
             terminal_permission_mode: 会话的终端权限；``None`` 取本机默认（见
-                ``default_terminal_permission_mode``）。委派子 Agent 由派生方传入它当时的有效权限。
+                ``_default_terminal_permission_mode``）。委派子 Agent 由派生方传入它当时的有效权限。
         """
 
         frozen = tool_surface or SessionToolSurface()
@@ -108,7 +108,7 @@ class SessionService:
             tool_surface=frozen,
             db=db,
             derivation_depth=derivation_depth,
-            terminal_permission_mode=terminal_permission_mode or default_terminal_permission_mode(),
+            terminal_permission_mode=terminal_permission_mode or self._default_terminal_permission_mode(),
         )
         log.info(
             "session_tool_schemas_frozen",
@@ -671,6 +671,21 @@ class SessionService:
         modes = {each.terminal_permission_mode for each in (session, *self._session.list_deriver_chain(session))}
         return "request_approval" if "request_approval" in modes else "full_access"
 
+    @staticmethod
+    def _sandbox_known_unsupported() -> SandboxCapability | None:
+        """本机确定不支持沙箱时返回那份结论，否则（支持、还没探出、这次没结论）为 ``None``。
+
+        新会话默认权限与切换拒绝共用这一条：不支持沙箱时落在请求批准等于每条终端命令都失败；没有确定结论时
+        不降级。只看现状、不等探测，HTTP 路径里不跑子进程。
+        """
+        known = worker_sandbox.peek()
+        return known if known is not None and known.status == "unsupported" else None
+
+    @classmethod
+    def _default_terminal_permission_mode(cls) -> TerminalPermissionMode:
+        """新会话的终端权限：本机确定不支持沙箱时为完全访问权限，否则请求批准。"""
+        return "full_access" if cls._sandbox_known_unsupported() else "request_approval"
+
     def set_terminal_permission_mode(self, session_id: int, mode: TerminalPermissionMode) -> None:
         """用户切换会话的终端权限：随时可切，下一条命令生效；快照随即投影新值。
 
@@ -679,10 +694,10 @@ class SessionService:
             SessionCommandConflictError: ``TERMINAL_SANDBOX_UNAVAILABLE``（本机确定不支持沙箱时不能选请求批准，
                 否则之后每条终端命令都会失败）。
         """
-        capability = worker_sandbox()
-        if mode == "request_approval" and capability.settled and not capability.supported:
+        unsupported = self._sandbox_known_unsupported()
+        if mode == "request_approval" and unsupported is not None:
             raise SessionCommandConflictError(
-                "TERMINAL_SANDBOX_UNAVAILABLE", f"本机不支持终端沙箱：{capability.reason}"
+                "TERMINAL_SANDBOX_UNAVAILABLE", f"本机不支持终端沙箱：{unsupported.reason}"
             )
         self._session.set_terminal_permission_mode(session_id, mode)
         self._state.refresh_terminal_permission(session_id, mode)
@@ -769,7 +784,9 @@ class SessionService:
         # 临时目录同样发后即忘：后台线程删除，残留由启动对账补回收（见 ``session_scratch``）。
         remove_session_scratch(session_ids)
         for session_id in session_ids:
-            from app.core.tool.terminal_approval.registry import terminal_approvals
+            from app.core.tool.terminal_approval.terminal_approval_registry import (
+                terminal_approvals,
+            )
             from app.core.workflow.cancel.stop_cause import StopCause
 
             terminal_approvals.cancel_originated(session_id, StopCause.SESSION_DELETED)

@@ -26,7 +26,7 @@ from app.assistant_transport.request import (
 from app.assistant_transport.state.snapshot_window import HistoryPage
 from app.assistant_transport.stream.session_sse_stream import SessionSseStream
 from app.config.logging.logger import log
-from app.core.tool.terminal_approval.registry import terminal_approvals
+from app.core.tool.terminal_approval.terminal_approval_registry import terminal_approvals
 from app.core.workflow.cancel.stop_cause import StopCause
 from app.core.workflow.cancel.tool_call_cancellation_registry import tool_call_cancellation_registry
 from app.core.workflow.message_queue.session_message import (

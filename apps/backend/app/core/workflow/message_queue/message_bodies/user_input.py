@@ -16,8 +16,9 @@ from app.core.workflow.message_queue.message_bodies.base import (
     WakeScope,
 )
 from app.core.workflow.message_queue.message_bodies.rendering import (
-    escape_tag,
+    escape_tags,
     render_time,
+    tag,
     user_message_with_images,
 )
 from app.core.workflow.message_queue.message_bodies.run_launch import RunLaunch
@@ -74,10 +75,11 @@ class UserInputBody(EnqueuedMessageBody):
         img_paths = "".join(f"\n- {path}" for path in self.presentation.image_paths)
         if img_paths:
             img_paths = "\nimage_paths:" + img_paths
-        return (
-            f'<{self.TAG} time="{render_time()}" hint="Follow the output_layer rules.">'
-            f"{escape_tag(self._model_text(), self.TAG)}{img_paths}"
-            f"</{self.TAG}>"
+        return tag(
+            self.TAG,
+            escape_tags(self._model_text(), (self.TAG,)) + img_paths,
+            {"time": render_time(), "hint": "Follow the output_layer rules."},
+            block=False,
         )
 
     def _model_text(self) -> str:
@@ -93,6 +95,10 @@ class UserInputBody(EnqueuedMessageBody):
     @classmethod
     def _quote_block(cls, quote: QuoteCapsule) -> str:
         source = quote.source()
-        attribute = f' source="{source.replace(chr(34), "&quot;")}"' if source else ""
         note = f"{quote.note}\n" if quote.note else ""
-        return f"\n<{cls.QUOTE_TAG}{attribute}>\n{escape_tag(quote.text, cls.QUOTE_TAG)}\n</{cls.QUOTE_TAG}>\n{note}"
+        block = tag(
+            cls.QUOTE_TAG,
+            escape_tags(quote.text, (cls.QUOTE_TAG,)),
+            {"source": source} if source else None,
+        )
+        return f"\n{block}\n{note}"

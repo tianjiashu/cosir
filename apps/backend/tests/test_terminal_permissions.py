@@ -12,7 +12,7 @@ import pytest
 
 from app.core.session_actor import SessionActor
 from app.core.tool.schemas import ToolExecutionContext
-from app.core.tool.terminal_approval.registry import terminal_approvals
+from app.core.tool.terminal_approval.terminal_approval_registry import terminal_approvals
 from app.core.workflow.cancel.stop_cause import StopCause
 from app.core.workflow.execution_state.run_mailbox import RunMailbox
 from app.models.session.session_command_errors import SessionCommandConflictError
@@ -228,7 +228,7 @@ def test_sandboxed_policy_carries_the_user_grants_and_unsandboxed_ones_do_not(te
 
 
 def test_cancel_racing_with_approval_reports_the_actual_winner(monkeypatch, tmp_path):
-    from app.core.tool.terminal_approval.registry import TerminalApprovalRegistry
+    from app.core.tool.terminal_approval.terminal_approval_registry import TerminalApprovalRegistry
 
     registry = TerminalApprovalRegistry()
     request = registry.request(  # noqa: S604 - 登记权限请求，不调用 shell

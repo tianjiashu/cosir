@@ -34,7 +34,9 @@ TOOL_SESSION_LIST: Final[str] = "session_list"
 TOOL_SESSION_READ: Final[str] = "session_read"
 TOOL_SESSION_STOP: Final[str] = "session_stop"
 TOOL_WAIT_MESSAGES: Final[str] = "wait_messages"
-TOOL_PROPOSE_AGENT_CONFIGURATION: Final[str] = "propose_agent_configuration"
+TOOL_READ_CONFIGURATION: Final[str] = "read_configuration"
+TOOL_PROPOSE_CONFIGURATION: Final[str] = "propose_configuration"
+TOOL_SEARCH_MCP_REGISTRY: Final[str] = "search_mcp_registry"
 TOOL_ASK_USER: Final[str] = "ask_user"
 TOOL_PRESENT_DELIVERABLES: Final[str] = "present_deliverables"
 TOOL_OFFER_NEXT_STEP: Final[str] = "offer_next_step"
@@ -69,7 +71,9 @@ ToolName: TypeAlias = Literal[
     "session_read",
     "session_stop",
     "wait_messages",
-    "propose_agent_configuration",
+    "read_configuration",
+    "propose_configuration",
+    "search_mcp_registry",
     "ask_user",
     "present_deliverables",
     "offer_next_step",
@@ -105,7 +109,9 @@ ALL_TOOL_NAMES: Final[tuple[str, ...]] = (
     TOOL_SESSION_READ,
     TOOL_SESSION_STOP,
     TOOL_WAIT_MESSAGES,
-    TOOL_PROPOSE_AGENT_CONFIGURATION,
+    TOOL_READ_CONFIGURATION,
+    TOOL_PROPOSE_CONFIGURATION,
+    TOOL_SEARCH_MCP_REGISTRY,
     TOOL_ASK_USER,
     TOOL_PRESENT_DELIVERABLES,
     TOOL_OFFER_NEXT_STEP,

@@ -24,6 +24,7 @@ from app.assistant_transport.state.conversation_state_snapshot import (
     validate_snapshot,
 )
 from app.assistant_transport.stream import TransportFrame
+from app.config.constant import Constant
 from app.core.events import (
     RunInitializedEvent,
     RunStatusChangedEvent,
@@ -188,6 +189,7 @@ def _project_cancelled_via_real_path(
         RequestTools(schemas=(), admitted=frozenset({"execute_terminal"})),
         (),
         (),
+        Constant.Tools.MAX_OUTPUT_CHARS,
     )
     assert len(captured) == 1
     return captured[0]

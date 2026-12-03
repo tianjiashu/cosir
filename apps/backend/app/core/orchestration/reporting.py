@@ -65,6 +65,7 @@ from app.models.run.run_record import RunRecord
 from app.models.run.run_status import RunStatus
 from app.models.session.session_record import SessionRecord
 from app.service import depends as service_depends
+from app.storage.lock_retry import retry_when_locked
 from app.storage.store_engines import main_db_factory
 from app.storage.write_transaction import begin_immediate
 
@@ -233,42 +234,36 @@ class DerivedReport:
         """投进发起方的外部队列；``settled`` 在收回截止之内时放弃。
 
         截止判定与入队在同一个 ``BEGIN IMMEDIATE`` 事务里：判定之后、入队之前提交的收回截止，会让迟到的
-        汇报漏过撤回（撤回删的只是它提交那一刻队列里已有的汇报）。
+        汇报漏过撤回（撤回删的只是它提交那一刻队列里已有的汇报）。落定点之外没人会重投这条汇报，而派生方
+        可能正挂在 ``wait_messages`` 上等它，所以主库被占用时退避重试（``retry_when_locked``）；仍写不进去
+        才抛给落定点记录，交给重启收尾。
         """
-        from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
-
+        data = {"deriver_id": self.deriver_id, "kind": self.message.kind, **self.log_data}
         try:
-            with begin_immediate(main_db_factory()) as db:
-                if self.settled is not None and self._recalled(self.settled, db):
-                    log.info(
-                        "derived_report_dropped_recalled",
-                        extra={
-                            "msg": "派生方已收回这个 Run，汇报放弃",
-                            "data": {
-                                "deriver_id": self.deriver_id,
-                                "kind": self.message.kind,
-                                **self.log_data,
-                            },
-                        },
-                    )
-                    return
-                session_runtime_spaces.enqueue(self.deriver_id, self.message, db=db)
+            delivered = retry_when_locked(self._write, what="derived_report", data=data)
         except KeyError:
             log.info(
                 "derived_report_dropped_deriver_missing",
-                extra={
-                    "msg": "发起方已删除，汇报放弃",
-                    "data": {"deriver_id": self.deriver_id, **self.log_data},
-                },
+                extra={"msg": "发起方已删除，汇报放弃", "data": data},
             )
             return
-        log.info(
-            "derived_report_delivered",
-            extra={
-                "msg": "已向发起方汇报",
-                "data": {"deriver_id": self.deriver_id, "kind": self.message.kind, **self.log_data},
-            },
-        )
+        if delivered:
+            log.info("derived_report_delivered", extra={"msg": "已向发起方汇报", "data": data})
+        else:
+            log.info(
+                "derived_report_dropped_recalled",
+                extra={"msg": "派生方已收回这个 Run，汇报放弃", "data": data},
+            )
+
+    def _write(self) -> bool:
+        """截止判定与入队的那一笔事务；被收回时不写、返回 False。"""
+        from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
+
+        with begin_immediate(main_db_factory()) as db:
+            if self.settled is not None and self._recalled(self.settled, db):
+                return False
+            session_runtime_spaces.enqueue(self.deriver_id, self.message, db=db)
+        return True
 
     @staticmethod
     def _recalled(run: RunRecord, db: DbSession) -> bool:

@@ -8,7 +8,6 @@
 
 from __future__ import annotations
 
-import re
 import threading
 import time
 from abc import ABC, abstractmethod
@@ -25,6 +24,7 @@ from app.tools.terminal_runtime.observation.render import (
 )
 from app.tools.terminal_runtime.observation.terminal_observation import TerminalObservation
 from app.tools.terminal_runtime.observation.wait import TerminalWait, WaitBaseline, WaitEvaluator
+from app.utils.linear_regex import LinearRegex
 
 RunCancellationCheck = Callable[[], bool]
 
@@ -48,8 +48,11 @@ class ObservedTerminal(ABC):
         pattern: str | None = None,
         wait: TerminalWait | None = None,
         is_cancelled: RunCancellationCheck,
+        budget_chars: int,
     ) -> TerminalObservationResult:
         """按行读取；带 wait 时先按条件等待再读。无变化且无等待的重复读取只给一行提示。
+
+        ``budget_chars`` 是这次调用的正文上限（``ToolExecutionContext.output_budget_chars``），渲染按它取行。
 
         ``pattern`` 把读取变成搜索：从 ``start_line``（缺省为最早保留行）扫到末行，只返回命中行，
         ``limit`` 限制命中数；搜索总是按逻辑行（全屏程序期间搜冻结的主屏）。正则已在参数边界校验。
@@ -81,7 +84,7 @@ class ObservedTerminal(ABC):
             if pattern is not None:
                 first = start_line or buffer.first_available_line
                 last, mode = buffer.last_line, "head"
-                search = LineSearch(re.compile(pattern), min(limit or max_limit, max_limit))
+                search = LineSearch(LinearRegex.compile(pattern), min(limit or max_limit, max_limit))
             elif start_line is not None:
                 count = min(limit or max_limit, max_limit)
                 first, last, mode = start_line, start_line + count - 1, "head"
@@ -126,7 +129,13 @@ class ObservedTerminal(ABC):
                 )
             self._last_read = signature if wait is None else None
             return self._build_result(
-                first, last, mode, wait_result=wait_result, logical=logical, search=search
+                first,
+                last,
+                mode,
+                budget_chars=budget_chars,
+                wait_result=wait_result,
+                logical=logical,
+                search=search,
             )
 
     # ------------------------------------------------------------------ 条件等待
@@ -170,6 +179,7 @@ class ObservedTerminal(ABC):
         last: int,
         mode: KeepMode,
         *,
+        budget_chars: int,
         wait_result: dict[str, object] | None = None,
         prefilled: str | None = None,
         logical: bool = False,
@@ -183,6 +193,7 @@ class ObservedTerminal(ABC):
             first,
             last,
             mode,
+            budget_chars=budget_chars,
             logical=logical,
             search=search,
             wait_result=wait_result,

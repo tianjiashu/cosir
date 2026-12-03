@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.config.constant import Constant
 from app.core.tool.validation.omittable_argument import OmittableStr
+from app.core.tool.validation.regex_argument import RE2_REGEX, RegexStr
 
 
 class SearchContentArgs(BaseModel):
@@ -11,7 +12,7 @@ class SearchContentArgs(BaseModel):
 
     model_config = ConfigDict(strict=True, extra="forbid")
 
-    pattern: str = Field(description="Regular expression to search in file contents.")
+    pattern: RegexStr = Field(description=f"{RE2_REGEX} to search in file contents.")
     path: str = Field(
         description=(
             "**File** or **directory** to search, relative to the workspace root. Use '.' for the "

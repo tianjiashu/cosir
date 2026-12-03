@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.core.workflow.message_queue.message_bodies.rendering import (
     render_time,
+    tag,
     user_message_with_images,
 )
 from app.models.message_context.message_metadata.user_message_metadata import UserMessageMetadata
@@ -30,9 +31,10 @@ class ToolImageBody(BaseModel):
     image_paths: list[str]
 
     def render(self) -> tuple[ChatCompletionUserMessageParam, UserMessageMetadata]:
-        label = (
-            f'<{self.TAG} time="{render_time()}" tool_call_id="{self.tool_call_id}" '
-            f'tool_name="{self.tool_name}" />'
+        label = tag(
+            self.TAG,
+            None,
+            {"time": render_time(), "tool_call_id": self.tool_call_id, "tool_name": self.tool_name},
         )
         return (
             user_message_with_images(label, self.image_paths),

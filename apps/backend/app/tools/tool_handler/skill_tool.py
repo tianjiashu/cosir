@@ -83,7 +83,9 @@ class SkillTool(HandlerBase):
                 )
             if resource_path is None:
                 document = catalog.load_enabled(skill_name)
-                info, content = document.info, document.for_model()
+                info, content = document.info, document.for_model(
+                    execution_context.output_budget_chars
+                )
             else:
                 info, content = catalog.load_resource(skill_name, resource_path)
         except SkillConfigurationError as exc:

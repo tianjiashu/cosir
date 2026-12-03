@@ -70,7 +70,7 @@ class ToolRegistry:
             if normalized.name in self._tool_definitions:
                 log.warning(
                     "tool_already_registered",
-                    extra={"data": {"name": normalized.name}},
+                    extra={"msg": "工具已注册，忽略重复注册", "data": {"name": normalized.name}},
                 )
                 return
             self._tool_definitions[normalized.name] = normalized

@@ -43,14 +43,12 @@ core 里有几处要问它（汇报是否为中间结果、``wait_messages``、�
 任何变化都经单线程通知执行器在锁外回调 ``set_listener`` 注入的监听方（lifespan 注入 snapshot 投影，
 core 不依赖 transport）。不在调用方线程同步回调：变化可能发生在 HTTP 命令或作业线程里，投影要读
 snapshot 工作副本，串到一条线程上既不阻塞调用方，也保证同一 Session 的通知按发生顺序到达。
-
-投递要取 Session 当前 Run、结算占位与写外部队列，这几处依赖都在函数内导入：service 与 transport 在模块
-顶层导入本表，顶层反向导入会成环。
+结论怎么写进外部队列、写不进时怎么改投归 ``BackgroundResultDelivery``；本表只裁决投不投、何时投。
+本表的日志事件以 ``command_result_`` 开头，投递的以 ``background_result_`` 开头。
 """
 
 from __future__ import annotations
 
-import json
 import threading
 from collections import Counter
 from collections.abc import Callable, Collection
@@ -60,13 +58,13 @@ from datetime import UTC, datetime
 from typing import Literal, cast
 
 from app.config.logging.logger import log
-from app.core.tool.schemas import TOOL_EXECUTE_TERMINAL
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
 from app.core.workflow.cancel.stop_cause import StopCause
 from app.core.workflow.cancel.tool_call_cancellation_registry import tool_call_cancellation_registry
-from app.core.workflow.message_queue.session_message import BackgroundResultBody, SessionMessage
 from app.models.message_context.message_metadata.tool_message_metadata import BackgroundWork
-from app.tools.tool_handler.terminal.command_job import CommandConclusion, CommandJob
+from app.tools.tool_handler.terminal.background_result_delivery import BackgroundResultDelivery
+from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
+from app.tools.tool_handler.terminal.command_job import CommandJob
 
 BackgroundMode = Literal["foreground", "background"]
 ForegroundOutcome = Literal["settled", "detached", "gone"]
@@ -98,6 +96,9 @@ class CommandResultRegistry:
         self._delivering: Counter[int] = Counter()
         self._listener: Callable[[int], None] | None = None
         self._notifier = ThreadPoolExecutor(max_workers=1, thread_name_prefix="background-notify")
+        # 结论回投要写库（可能退避重试），不能落在交出结论的线程上：作业线程之外，结论已到时订阅方
+        # （登记、转后台的 HTTP 请求）会当场收到回调，写库失败就成了它们的异常。
+        self._deliverer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="background-deliver")
 
     def open(self) -> None:
         """lifespan 启动时开放投递；同一进程内 lifespan 可能多次运行（测试），关闭状态不能残留。"""
@@ -159,16 +160,16 @@ class CommandResultRegistry:
                 pending = sum(entry.session_id == session_id for entry in self._entries.values())
         if rejected is not None:
             log.info(
-                "background_result_rejected",
+                "command_result_rejected",
                 extra={
                     "msg": "后端正在关闭或 Session 正被收回，后台结果不登记",
                     "data": {**data, "reason": rejected},
                 },
             )
-            job.cancel(rejected)
+            job.stop(rejected)
             return None
         log.info(
-            "background_result_registered",
+            "command_result_registered",
             extra={
                 "msg": "登记后台结果",
                 "data": {**data, "label": work.label, "pending": pending},
@@ -186,7 +187,7 @@ class CommandResultRegistry:
 
     def request_cancel(self, session_id: int, tool_call_id: str, cause: StopCause) -> bool:
         """单停：停下作业，条目留到作业带着取消结论收尾；用户点卡片停止、立即发送与 Agent 的
-        ``terminal_stop`` 共用，``cause`` 说明是谁停的（记到取消结论上，见 ``CommandJob.cancel``）。
+        ``terminal_stop`` 共用，``cause`` 说明是谁停的（记到取消结论上，见 ``CommandJob.stop``）。
 
         没有登记条目时，只有本 Session 当前执行中的那次调用能停：打工具信号，由工具轮询（终端命令
         登记作业时接过它）；没开始、已结束或不存在的调用返回 False，不受理一个无人消费的信号。
@@ -202,9 +203,9 @@ class CommandResultRegistry:
             if entry.stop_requested:
                 return False
             entry.stop_requested = True
-        entry.job.cancel(cause)
+        entry.job.stop(cause)
         log.info(
-            "background_result_stop_requested",
+            "command_result_stop_requested",
             extra={
                 "msg": "已请求停止，等待作业交付结论",
                 "data": {"session_id": session_id, "tool_call_id": tool_call_id, "cause": cause},
@@ -213,13 +214,14 @@ class CommandResultRegistry:
         return True
 
     def complete(self, session_id: int, tool_call_id: str, conclusion: CommandConclusion) -> bool:
-        """结束一条登记并把结论投递给它的 Session；已撤销、已完成或已关闭时不投递，返回 False。
+        """结束一条登记并把结论投递给它的 Session；已撤销、已完成、已关闭或投递失败时返回 False。不抛异常。
 
         出队与「在途计数」在同一把锁内：``close`` 要么先于出队（不投递），要么等这次投递落定。不看取消
         信号：用户停止不结束后台工作，结论入队后由 loop 在执行落定后照常推进；删除中入队的结论随删除级联
         清掉，删除没提交时留给新 actor 照常处理。收回在打信号后立即撤销，结论恰落在两步之间时仍会入队并
         开出新 Run：窗口只有一次撤销调用，接受。
-        会同步写 SQLite，调用方不得在 PTY 读线程等热路径上调用。
+        怎么写、写不进时怎么改投见 ``BackgroundResultDelivery``；会同步写 SQLite，调用方不得在 PTY 读线程
+        等热路径上调用。
         """
 
         with self._lock:
@@ -229,21 +231,10 @@ class CommandResultRegistry:
             del self._entries[session_id, tool_call_id]
             self._delivering[session_id] += 1
         try:
-            self._enqueue_result(session_id, tool_call_id, conclusion)
-        except KeyError:
-            # 「Session 已删除」只在这里收敛：取当前 Run 与入队都按 KeyError 报告 Session 不存在。
-            log.info(
-                "background_result_dropped_session_missing",
-                extra={
-                    "msg": "Session 已删除，丢弃后台结论",
-                    "data": {"session_id": session_id, "tool_call_id": tool_call_id},
-                },
-            )
-            return False
+            return BackgroundResultDelivery(session_id, tool_call_id).deliver(conclusion)
         finally:
             self._finish_delivery(session_id)
             self._notify(session_id)
-        return True
 
     def _finish_delivery(self, session_id: int) -> None:
         with self._lock:
@@ -285,7 +276,7 @@ class CommandResultRegistry:
             entry.mode = "background"
             cast(threading.Event, entry.detached).set()
         log.info(
-            "background_result_detached",
+            "command_result_detached",
             extra={
                 "msg": "前台等待转到后台",
                 "data": {"session_id": session_id, "tool_call_id": tool_call_id},
@@ -312,7 +303,7 @@ class CommandResultRegistry:
             first = not entry.stop_requested
             entry.stop_requested = True
         if first:
-            entry.job.cancel(cause)
+            entry.job.stop(cause)
         return "stopping"
 
     def withdraw_calls(self, session_id: int, tool_call_ids: Collection[str]) -> None:
@@ -338,7 +329,11 @@ class CommandResultRegistry:
             self._notify(session_id)
 
     def pending(self, session_id: int) -> list[str]:
-        """返回 Session 仍在后台执行的工作标签（含更早 Run 登记的），供 ``wait_messages`` 判定与提示。"""
+        """返回 Session 仍在后台执行的工作标签（含更早 Run 登记的），供 ``wait_messages`` 判定与提示。
+
+        文件工具也据它说明「谁可能改了文件」：条目活到结论投递完，覆盖命令退出后、写入者登记之前的那段
+        （``running_commands`` 在进程退出时就移除，那段里会漏掉这条命令）。
+        """
 
         with self._lock:
             return [
@@ -433,15 +428,17 @@ class CommandResultRegistry:
         return dropped
 
     def _deliver_on_done(self, session_id: int, tool_call_id: str, job: CommandJob) -> None:
-        """订阅后台条目的结论并回投；须在锁外调用（结论已到时立即回调 :meth:`complete`）。"""
+        """订阅后台条目的结论，交给投递线程回投；须在锁外调用。"""
 
         def deliver(conclusion: CommandConclusion) -> None:
-            self.complete(session_id, tool_call_id, conclusion)
+            # 条目留在表里直到投递线程出队，这段时间 ``has_work`` / ``pending`` 照旧为真。
+            self._deliverer.submit(self.complete, session_id, tool_call_id, conclusion)
 
         job.on_done(deliver)
 
     def _notify(self, session_id: int) -> None:
-        """锁外把变化交给通知线程；监听方异常记录后丢弃，看板是诊断旁路、不影响结论投递。"""
+        """锁外把变化交给通知线程；监听方异常记录后丢弃：看板是 snapshot 投影，下一次变化或重建即收敛，
+        不值得为它打断结论投递。"""
 
         listener = self._listener
         if listener is None:
@@ -452,7 +449,7 @@ class CommandResultRegistry:
                 listener(session_id)
             except Exception:
                 log.exception(
-                    "background_result_listener_failed",
+                    "command_result_listener_failed",
                     extra={"msg": "后台结果变化通知失败", "data": {"session_id": session_id}},
                 )
 
@@ -465,50 +462,19 @@ class CommandResultRegistry:
         for tool_call_id, entry in dropped:
             data = {"session_id": entry.session_id, "tool_call_id": tool_call_id}
             try:
-                entry.job.cancel(cause)
+                entry.job.stop(cause)
             except Exception:
                 log.exception(
-                    "background_result_cancel_failed",
+                    "command_result_cancel_failed",
                     extra={"msg": "撤销后台结果时停止作业失败", "data": data},
                 )
             log.info(
-                "background_result_dropped",
+                "command_result_dropped",
                 extra={
                     "msg": "撤销后台结果",
                     "data": {**data, "cause": cause},
                 },
             )
-
-    @staticmethod
-    def _enqueue_result(
-        session_id: int,
-        tool_call_id: str,
-        conclusion: CommandConclusion,
-    ) -> None:
-        """把结论作为 ``background_result`` 写进 Session 的外部队列（单停的回执要不要开 Run 由消息体的唤醒范围
-        决定，见 ``BackgroundResultBody``），再按「没有活动 Run 就按结论结算卡片」收尾
-        （规则与另两个调用时刻见 ``placeholder_settlement.settle_queued_results``）。
-
-        先入队再结算：结算失败时结论仍在队列里，卡片随之后的并入结算，不会连结论一起丢。会同步写 SQLite。
-        Session 已删除时入队抛 ``KeyError``（由 :meth:`complete` 收敛）。卡片终态展示随消息持久化：结论可能早于
-        占位行写入就到（这时改不到行，并入时再写），进程内暂存又扛不住重启，所以只能跟着消息走。
-        """
-        from app.core.tool.placeholder_settlement import settle_queued_results
-        from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
-
-        data = {"session_id": session_id, "tool_call_id": tool_call_id}
-        body = BackgroundResultBody(
-            tool_call_id=tool_call_id,
-            tool_name=TOOL_EXECUTE_TERMINAL,
-            tool_result=json.dumps(conclusion.result, ensure_ascii=False),
-            placeholder_display_data=conclusion.display_data,
-            placeholder_status="cancelled" if conclusion.cancel_hint else "completed",
-            placeholder_error=conclusion.cancel_hint,
-            ended_at=_now(),
-        )
-        session_runtime_spaces.enqueue(session_id, SessionMessage.of(body))
-        log.info("background_result_delivered", extra={"msg": "投递后台结论", "data": data})
-        settle_queued_results(session_id)
 
 
 def _now() -> str:

@@ -12,12 +12,16 @@ from app.core.tool.execute.tool_terminal_projection import (
     terminal_event,
 )
 from app.core.tool.schemas import ToolObservation
+from app.core.workflow.execution_state.execution_scope import (
+    _message_context,
+    _runtime_context,
+    emit,
+)
 from app.core.workflow.execution_state.tool_batch import ToolBatch
 from app.core.workflow.message_queue.session_message import (
     BackgroundResultBody,
     ToolImageBody,
 )
-from app.core.workflow.node_helper.common import _message_context, _runtime_context, emit
 from app.core.workflow.user_decision.decision_expiry import (
     expire_decisions,
 )

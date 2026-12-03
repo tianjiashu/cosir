@@ -65,13 +65,13 @@ class RunDriver:
 
         # 临时目录在驱动开始前建好：终端第一条命令就可能 cd 进去，写类文件工具也只认已存在的目录。建不出来
         # 只记日志、不让 Run 失败（见 ``session_scratch``）。
-        ensure_session_scratch(run.session_id)
+        await asyncio.to_thread(ensure_session_scratch, run.session_id)
         try:
-            rc = RuntimeContext.for_run(run, preceding_run)
+            rc = await asyncio.to_thread(RuntimeContext.for_run, run, preceding_run)
             await self._workflow.run(rc)
 
-        except Exception as exc:
-            if self._settle_failure(run, exc):
+        except Exception as exc:  # noqa: BLE001 —— Run 失败的唯一异常边界，_settle_failure 记录并落定
+            if await asyncio.to_thread(self._settle_failure, run, exc):
                 await asyncio.to_thread(self._close_tool_calls, run)
         finally:
             # 兜底回收「点名了已结束的工具调用」这类不会再被消费的工具级信号。
@@ -140,7 +140,7 @@ class RunDriver:
         try:
             repaired = context.close_unclosed_tool_calls_for_run(run.session_id, run.id)
         except ContextProtocolError as error:
-            log.error(
+            log.exception(
                 "run_failure_context_protocol_invalid",
                 extra={
                     "msg": "上下文配对依据不完整，未闭合调用留待重建收敛",

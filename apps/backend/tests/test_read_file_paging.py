@@ -15,7 +15,9 @@ from app.tools.tool_handler.file.reader.read_file_text import TextPageReader
 
 
 def _ctx(root: Path) -> SimpleNamespace:
-    return SimpleNamespace(workspace_root=root, session_id=1)
+    return SimpleNamespace(
+        workspace_root=root, session_id=1, output_budget_chars=Constant.Tools.MAX_OUTPUT_CHARS
+    )
 
 
 def _write_lines(root: Path, name: str, count: int, width: int = 6) -> Path:
@@ -87,8 +89,8 @@ def test_empty_file_and_offset_past_end_state_the_fact(tmp_path: Path) -> None:
 def test_description_states_the_real_budget_and_paging_facts() -> None:
     description = ReadFileTool().description
 
-    assert f"about {TextPageReader.max_content_chars // 1000}K characters" in description
+    assert f"about {TextPageReader.content_chars(Constant.Tools.MAX_OUTPUT_CHARS) // 1000}K characters" in description
     assert "100K" not in description
     assert "`lines a-b of N`" in description
     assert "`[end of file]`" in description
-    assert TextPageReader.max_content_chars < Constant.Tools.MAX_OUTPUT_CHARS
+    assert TextPageReader.content_chars(Constant.Tools.MAX_OUTPUT_CHARS) < Constant.Tools.MAX_OUTPUT_CHARS

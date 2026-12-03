@@ -1,6 +1,6 @@
-"""待批准请求这份事实：登记、决定、按原因取消，以及给 snapshot 与状态推送的只读视图。
+"""待批准请求这份事实的登记与决定：登记、决定、按原因取消，以及给 snapshot 与状态推送的只读视图。
 
-不解析会话树、不停驱动：那是让位规则（``yielding``）的事，这里只管请求本身。
+不解析会话树、不停驱动：那是 ``PendingTerminalApproval.admit`` / ``supersede`` 的事，这里只管请求本身。
 """
 
 from __future__ import annotations
@@ -8,60 +8,32 @@ from __future__ import annotations
 import secrets
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
-from threading import Event, RLock
+from concurrent.futures import ThreadPoolExecutor
+from threading import RLock
 from typing import Literal
 
 from app.config.logging.logger import log
+from app.core.tool.terminal_approval.pending_terminal_approval import PendingTerminalApproval
 from app.core.workflow.cancel.stop_cause import StopCause
 from app.models.session.session_command_errors import SessionCommandConflictError
-
-
-@dataclass
-class PendingTerminalApproval:
-    request_id: str
-    origin_session_id: int
-    display_session_id: int
-    run_id: int
-    tool_call_id: str
-    command: str
-    shell: str
-    cwd: str
-    intent: str
-    # 发起会话的名字：子 Agent 的批准显示在父会话页上，卡片写它的名字而不是 id。
-    origin_title: str
-    ready: Event = field(default_factory=Event)
-    decision: Literal["approve", "reject", "cancelled"] | None = None
-    # 批准没等到决定的原因：原调用按它告诉模型谁撤的、接下来怎么做（``StopCause.describe``）。
-    cancel_cause: StopCause | None = None
-
-    def yielded(self, cause: StopCause) -> PendingTerminalApproval:
-        """没登记就让位了：以「已取消」收尾，原调用照常按取消原因说明，不进视图。"""
-        self.decision = "cancelled"
-        self.cancel_cause = cause
-        self.ready.set()
-        return self
-
-    def view(self) -> dict[str, object]:
-        return {
-            "id": self.request_id,
-            "originSessionId": self.origin_session_id,
-            "toolCallId": self.tool_call_id,
-            "command": self.command,
-            "shell": self.shell,
-            "cwd": self.cwd,
-            "intent": self.intent,
-            "originTitle": self.origin_title,
-        }
+from app.models.terminal_permissions import TerminalEscalation
 
 
 class TerminalApprovalRegistry:
-    """登记先于通知，锁外发布；snapshot 读取不反向持有 registry 锁。"""
+    """登记先于通知，锁外发布；snapshot 读取不反向持有 registry 锁。
+
+    变化经单线程通知执行器回调监听方（同 ``command_results``）：监听方要重投影快照、推送状态（读库），而变化
+    可能发生在事件循环上（新输入取代批准、用户停止），在调用方线程同步回调就把读库带上了事件循环。单线程
+    保证通知按发生顺序到达。
+    """
 
     def __init__(self) -> None:
         self._lock = RLock()
         self._pending: dict[str, PendingTerminalApproval] = {}
         self._listener: Callable[[int], None] | None = None
+        self._notifier = ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="terminal-approval-notify"
+        )
 
     def set_listener(self, listener: Callable[[int], None] | None) -> None:
         self._listener = listener
@@ -77,20 +49,22 @@ class TerminalApprovalRegistry:
         shell: str,
         cwd: str,
         intent: str,
+        escalation: TerminalEscalation,
         origin_title: str,
     ) -> PendingTerminalApproval:
-        """登记一次批准；调用方已持显示会话闸门并做完让位判定（``yielding.admit``）。"""
+        """登记一次批准；调用方已持显示会话闸门并做完让位判定（``PendingTerminalApproval.admit``）。"""
         request = PendingTerminalApproval(
-            secrets.token_hex(16),
-            origin_session_id,
-            display_session_id,
-            run_id,
-            tool_call_id,
-            command,
-            shell,
-            cwd,
-            intent,
-            origin_title,
+            request_id=secrets.token_hex(16),
+            origin_session_id=origin_session_id,
+            display_session_id=display_session_id,
+            run_id=run_id,
+            tool_call_id=tool_call_id,
+            command=command,
+            shell=shell,
+            cwd=cwd,
+            intent=intent,
+            escalation=escalation,
+            origin_title=origin_title,
         )
         with self._lock:
             self._pending[request.request_id] = request
@@ -188,19 +162,26 @@ class TerminalApprovalRegistry:
                 },
             },
         )
-        if self._listener is not None:
+        listener = self._listener
+        if listener is None:
+            return
+
+        def notify() -> None:
             try:
-                self._listener(request.display_session_id)
+                listener(request.display_session_id)
             except Exception:
                 log.exception(
                     "terminal_approval_projection_failed",
                     extra={
+                        "msg": "终端批准变化投影失败",
                         "data": {
                             "session_id": request.display_session_id,
                             "request_id": request.request_id,
-                        }
+                        },
                     },
                 )
+
+        self._notifier.submit(notify)
 
 
 terminal_approvals = TerminalApprovalRegistry()

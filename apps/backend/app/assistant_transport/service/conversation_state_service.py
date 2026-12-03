@@ -50,7 +50,7 @@ from app.config.configuration import get_tool_registry
 from app.config.logging.logger import log
 from app.core.events import RunStatusChangedEvent, ToolCallStatusChangedEvent, WorkflowEvent
 from app.core.orchestration.outstanding_work import OutstandingWork
-from app.core.tool.terminal_approval.registry import terminal_approvals
+from app.core.tool.terminal_approval.terminal_approval_registry import terminal_approvals
 from app.core.workflow.message_queue.session_message import AgentMessageBody, UserInputBody
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
 from app.models.run.run_status import RunStatus

@@ -55,8 +55,9 @@ class ShellSpec:
 class ProcessTerminalWorker:
     """基于长度前缀 JSON 控制帧的 Terminal Worker client。
 
-    Worker 进程必须先返回 ``handshake``，之后发送 ``output``、``screen``、``shell``、``error``、
-    ``exit`` 事件；shell/PTY 资源由 worker 管理。``exit`` 是唯一的终态事件（``reason`` 说明结局），
+    Worker 进程必须先返回 ``handshake``，之后发送 ``output``、``history``、``screen``、``shell``、
+    ``error``、``exit`` 事件（执行模式只有 ``output``、``error``、``exit``）；shell/PTY 与命令进程由
+    worker 管理。``exit`` 是唯一的终态事件（``reason`` 说明结局），
     ``error`` 从不代表终态；worker 没发 ``exit`` 就断开时，本对象补发 ``disconnected``。
 
     本对象是进程信任边界：输出帧的 base64 在读线程里解码并校验一次（非空、不超过
@@ -121,8 +122,9 @@ class ProcessTerminalWorker:
     ) -> None:
         """以会话模式启动 worker（PTY 交互会话）并等待握手。
 
-        ``cwd`` 由调用方保证已通过路径安全解析；``on_event`` 接收 ``output`` / ``screen`` /
-        ``shell`` / ``error`` / ``exit`` 事件。异常与副作用见 :meth:`_launch`。
+        ``cwd`` 由调用方保证已通过路径安全解析；``on_event`` 接收 ``output`` / ``history`` /
+        ``screen`` / ``shell`` / ``error`` / ``exit`` 事件，worker 没发 ``exit`` 就断开时另收到
+        ``disconnected``。异常与副作用见 :meth:`_launch`。
         """
 
         self._launch(
@@ -322,7 +324,8 @@ class ProcessTerminalWorker:
             self._input_queue_bytes += len(payload)
 
     def close(self) -> None:
-        """请求 worker 关闭 shell，超时后终止 worker 进程。"""
+        """发 ``shutdown`` 请 worker 结束会话或命令（worker 自行清理进程组 / 会话后退出），3 秒内没退出
+        再 terminate、kill。丢弃还没写出的输入帧；可重复调用。"""
 
         process = self._process
         if process is None:
@@ -397,7 +400,7 @@ class ProcessTerminalWorker:
         stdout: IO[bytes],
         on_event: WorkerEventCallback,
     ) -> None:
-        """后台读取 worker 事件并转发给 session service。
+        """后台读取 worker 事件并转发给 ``on_event``（交互会话或一条执行模式命令）。
 
         结局只以 worker 自己发出的 ``exit`` 为准（worker 的每条退出路径都恰好发一次）。读线程在未被
         ``close`` 时结束，说明 worker 异常断开、协议违约（含输出帧不合法，见 :meth:`_decode_output`）
@@ -569,7 +572,7 @@ class ProcessTerminalWorker:
     def _heartbeat_loop(self) -> None:
         """按协议向 worker 发送 heartbeat。"""
 
-        while not self._stop_event.wait(timeout=5):
+        while not self._stop_event.wait(timeout=Constant.Terminal.WORKER_HEARTBEAT_SECONDS):
             try:
                 self._send({"type": "heartbeat"})
             except TerminalWorkerUnavailableError:

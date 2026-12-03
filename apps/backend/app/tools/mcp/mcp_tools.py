@@ -36,6 +36,8 @@ from app.core.tool.results.tool_error import tool_error
 from app.core.tool.results.tool_success import tool_success
 from app.core.tool.schemas import ToolExecutionContext, ToolObservation
 from app.models.external_tool import ExternalInstructions, ExternalToolDefinition
+from app.models.mcp_sign_in_target import MCPSignInTarget
+from app.models.message_context.message_metadata.tool_message_metadata import ToolResultFacts
 from app.service import depends as service_depends
 from app.service.configuration.extension_scope import ExtensionScope
 from app.service.configuration.mcp.configuration import (
@@ -185,10 +187,18 @@ class MCPExternalTools:
                 f"{exc}. The server no longer has this tool; search for its tools again with tool_search.",
                 status_hint="工具不存在",
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 —— 边界：MCPFailure 归类为工具错误
             failure = MCPFailure.from_exception(exc, server)
             self._log_call_failure(server, tool_name, execution_context, failure.kind, error=failure.detail)
-            return tool_error(model_name, failure.for_model(), status_hint=failure.status_hint())
+            # 需要登录时记下是哪个服务：回复下方的需要登录卡与登录后的通知都读它（``MCPSignInTarget``）。
+            sign_in = (
+                ToolResultFacts(mcp_sign_in=MCPSignInTarget(scope=server.scope.kind, server=server.name))
+                if failure.needs_sign_in
+                else None
+            )
+            return tool_error(
+                model_name, failure.for_model(), status_hint=failure.status_hint(), facts=sign_in
+            )
 
         if result.is_error:
             self._log_call_failure(server, tool_name, execution_context, "server_reported_error")

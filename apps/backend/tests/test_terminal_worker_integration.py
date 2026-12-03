@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from app.config.constant import Constant
 from app.tools.terminal_runtime.worker_client import ProcessTerminalWorker, ShellSpec
 from tests.terminal_test_support import requires_terminal_worker
 
@@ -482,7 +483,9 @@ async def test_session_shell_state_survives_run_completion_and_cancellation(
             else 'printf "STATE:%s\\n" "$COSIR_TERMINAL_STATE"'
         )
         run_as_user(command)
-        result = terminal.require(terminal_session_id, 1).read(is_cancelled=lambda: False)
+        result = terminal.require(terminal_session_id, 1).read(
+            is_cancelled=lambda: False, budget_chars=Constant.Tools.MAX_OUTPUT_CHARS
+        )
         assert "STATE:kept" in result.text
     finally:
         cancellation_registry.consume(1)

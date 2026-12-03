@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from app.api.session_feed_api import session_feed_stream
-from app.core.tool.terminal_approval.registry import TerminalApprovalRegistry
+from app.core.tool.terminal_approval.terminal_approval_registry import TerminalApprovalRegistry
 from app.core.workflow.cancel.stop_cause import StopCause
 from app.models.session.session_kind import SessionType
 from app.models.session.session_status import SessionStatus

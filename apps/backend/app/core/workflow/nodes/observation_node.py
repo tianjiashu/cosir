@@ -1,12 +1,13 @@
 """工具观察结算节点：写 canonical tool 消息并投影终态、写入工具产出的图片。
 
-挂起与清空批次归 prepare_input。
+挂起与清空批次归 prepare_input。整个节点是同步 IO（写库、交出事件），没有要等的东西，所以是同步函数，由
+workflow 放进线程。
 """
 
 from app.config.logging.logger import log
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.react_route import ReactRoute
-from app.core.workflow.node_helper.tool_observation_projection import (
+from app.core.workflow.nodes.tool_observation_projection import (
     settle_observations,
     withhold_excess_images,
     withhold_unviewable_images,
@@ -14,7 +15,7 @@ from app.core.workflow.node_helper.tool_observation_projection import (
 )
 
 
-async def _observe_node(state: ReactExecutionState) -> dict[str, object]:
+def _observe_node(state: ReactExecutionState) -> dict[str, object]:
     """结算本批观察后流转到 prepare_input。
 
     工具结果先持久化再发终态；未创建卡片的调用只闭合模型协议。挂起意图交给 prepare_input；

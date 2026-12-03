@@ -19,7 +19,7 @@ from app.tools.terminal_runtime.command.running_command import RunningCommand
 from app.tools.terminal_runtime.errors import TerminalSessionStateError
 from app.tools.tool_handler.terminal.command_results import command_results
 from app.tools.tool_handler.terminal.session_terminals import find_terminal
-from app.tools.tool_handler.terminal.tool_observation import with_terminal_errors
+from app.tools.tool_handler.terminal.terminal_tool_result import with_terminal_errors
 from app.tools.tool_models import TerminalStopArgs
 
 

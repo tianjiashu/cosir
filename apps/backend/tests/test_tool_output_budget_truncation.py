@@ -21,7 +21,7 @@ import pytest
 from app.core.tool.execute.tool_output_budget import ToolOutputBudget, fit_head_tail
 from app.core.tool.schemas import ToolExecutionContext, ToolObservation
 from app.utils.path.system_cosir import session_scratch_dir
-from tests.tool_output_support import truncated_artifact_path
+from tests.tool_output_support import BudgetAt, truncated_artifact_path
 
 
 def _ctx(root: Path) -> ToolExecutionContext:
@@ -39,7 +39,7 @@ def _obs(content: str | None) -> ToolObservation:
 def test_content_within_budget_is_returned_unchanged() -> None:
     """未超限时返回原对象，不加标记、不做复制。"""
 
-    budget = ToolOutputBudget(max_chars=100)
+    budget = BudgetAt(100)
     obs = _obs("短内容")
 
     assert budget.apply(obs, None) is obs
@@ -48,7 +48,7 @@ def test_content_within_budget_is_returned_unchanged() -> None:
 def test_content_exactly_at_budget_is_unchanged() -> None:
     """长度恰好等于预算属「未超限」，不应触发截断。"""
 
-    budget = ToolOutputBudget(max_chars=10)
+    budget = BudgetAt(10)
     obs = _obs("0123456789")
 
     result = budget.apply(obs, None)
@@ -59,7 +59,7 @@ def test_content_exactly_at_budget_is_unchanged() -> None:
 def test_none_content_is_normalized_to_empty_string() -> None:
     """``content=None`` 归一为空串后仍在预算内，直接返回。"""
 
-    budget = ToolOutputBudget(max_chars=10)
+    budget = BudgetAt(10)
     obs = ToolObservation(tool_name="t", status="success", content=None)
 
     result = budget.apply(obs, None)
@@ -72,7 +72,7 @@ def test_head_and_tail_both_survive_truncation(tmp_path: Path) -> None:
 
     root = tmp_path / "ws"
     root.mkdir()
-    budget = ToolOutputBudget(max_chars=400)
+    budget = BudgetAt(400)
     head_marker = "HEAD_CONTEXT: building\n"
     tail_marker = "TAIL_ERROR: 1 assertion failed\n"
     content = head_marker + ("filler line\n" * 500) + tail_marker
@@ -91,7 +91,7 @@ def test_marker_reports_omitted_volume_and_artifact_path(tmp_path: Path) -> None
 
     root = tmp_path / "ws"
     root.mkdir()
-    budget = ToolOutputBudget(max_chars=1000)
+    budget = BudgetAt(1000)
     content = "".join(f"line-{i:05d}\n" for i in range(2000))
 
     result = budget.apply(_obs(content), _ctx(root))
@@ -119,7 +119,7 @@ def test_marker_is_never_sliced_when_budget_fits(tmp_path: Path) -> None:
     content = "".join(f"row-{i:04d}\n" for i in range(400))
 
     for max_chars in (300, 1000, 3000):
-        result = ToolOutputBudget(max_chars=max_chars).apply(_obs(content), _ctx(root))
+        result = BudgetAt(max_chars).apply(_obs(content), _ctx(root))
 
         artifact_path = truncated_artifact_path(result.content)
         assert isinstance(artifact_path, str) and artifact_path
@@ -135,7 +135,7 @@ def test_retained_body_lines_are_never_cut_in_half(tmp_path: Path) -> None:
     root = tmp_path / "ws"
     root.mkdir()
     # 预算要给头尾各留下至少一整行：标记里是全文文件的绝对路径（会话临时目录），本身就占一两百字符。
-    budget = ToolOutputBudget(max_chars=600)
+    budget = BudgetAt(600)
     content = "".join(f"row-{i:04d}\n" for i in range(1000))
 
     result = budget.apply(_obs(content), _ctx(root))
@@ -158,7 +158,7 @@ def test_visible_content_never_exceeds_budget(tmp_path: Path, max_chars: int) ->
     root.mkdir()
     content = "".join(f"line-{i:04d}\n" for i in range(500))
 
-    result = ToolOutputBudget(max_chars=max_chars).apply(_obs(content), _ctx(root))
+    result = BudgetAt(max_chars).apply(_obs(content), _ctx(root))
 
     assert result.content is not None
     assert len(result.content) <= max_chars
@@ -171,7 +171,7 @@ def test_tiny_budget_still_writes_full_artifact(tmp_path: Path) -> None:
     root.mkdir()
     content = "z" * 500
 
-    result = ToolOutputBudget(max_chars=5).apply(_obs(content), _ctx(root))
+    result = BudgetAt(5).apply(_obs(content), _ctx(root))
 
     assert result.content is not None
     assert len(result.content) <= 5
@@ -184,16 +184,14 @@ def test_tiny_budget_still_writes_full_artifact(tmp_path: Path) -> None:
 def test_fit_head_tail_matches_the_original_truncation(tmp_path: Path) -> None:
     """同一段文本作为头尾传入时，结果与原截断逐字相同（算法只有一份）。"""
     content = "".join(f"line-{i:04d}\n" for i in range(500))
-    budget = ToolOutputBudget(max_chars=5000)
-
     assert fit_head_tail(
         content,
         content,
         total_chars=len(content),
         total_lines=content.count("\n"),
         location="full output: artifact.txt",
-        max_chars=budget._max_chars,
-    ) == budget._truncate_content(content, "full output: artifact.txt")
+        max_chars=5000,
+    ) == ToolOutputBudget._truncate_content(content, "full output: artifact.txt", 5000)
 
 
 def test_fit_head_tail_takes_prefix_from_head_and_suffix_from_tail() -> None:

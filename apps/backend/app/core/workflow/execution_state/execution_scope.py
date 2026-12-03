@@ -1,14 +1,17 @@
-"""一次驱动的进程内依赖作用域；数据事实保存在 Run 和 context，作用域不参与恢复。"""
+"""一次驱动的进程内依赖作用域：这次驱动的运行上下文与消息上下文从哪取、执行事件往哪交。
+
+数据事实保存在 Run 和 context，作用域不参与恢复。作用域存在 contextvars 里，``asyncio.to_thread`` 会把它带进
+工作线程，所以节点的同步段与工具线程都能取到。
+"""
 
 from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from app.core.events import WorkflowEventEnvelope
-from app.core.workflow.execution_state.react_route import ReactRoute
 
 if TYPE_CHECKING:
     from app.core.context.runtime_message_context_manager import RuntimeMessageContextManager
@@ -39,16 +42,9 @@ def _message_context() -> RuntimeMessageContextManager:
 
 
 def emit(event: WorkflowEventEnvelope) -> None:
-    """把执行事件交给装配方注入的 sink；同步投影，线程安全由 Session snapshot 锁保证。
+    """把执行事件交给装配方注入的 sink；同步投影（读写快照与库），线程安全由 snapshot 锁保证，所以不在事件
+    循环线程上调用（``tests/event_loop_io_guard.py`` 守着）。
 
     消费失败不传回节点，由 sink 端口统一兜住（见 ``core.events.event_sink``）。
     """
     _runtime.get().event_sink(event)
-
-
-def route_state(step_count: int, next_node: ReactRoute) -> dict[str, Any]:
-    return {"step_count": step_count, "next_node": next_node}
-
-
-class RunStopped(Exception):
-    """协作取消的退出信号；节点负责取消收口，workflow 结束驱动，不作为执行失败。"""

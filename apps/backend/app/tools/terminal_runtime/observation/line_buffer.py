@@ -50,6 +50,8 @@ class TerminalLineBuffer:
         self._pending = ""
         self._cursor_row = 0
         self.alternate = False
+        # 粘贴模式（DECSET 2004）：行编辑器读一行时开、收下这一行时关；Agent 填入只在它开着时准入。
+        self.bracketed_paste = False
         self.rows = 0
         self.columns = 0
         self._live = LiveRegion((), 0, 0)
@@ -86,13 +88,17 @@ class TerminalLineBuffer:
         """备用屏幕视图：``(屏幕行号, 文本)``（``apply`` 时已裁掉光标以下的空白行）；主屏时为空。"""
         return list(enumerate(self._screen, start=1))
 
-    def apply(self, screen: dict[str, Any], history: list[str]) -> None:
-        """应用一次 worker ``screen`` 事件：先封口滚出行，再按主屏 / 备用屏幕更新对应视图。"""
-        for chunk in history:
+    def append_history(self, lines: list[str]) -> None:
+        """应用一次 worker ``history`` 事件：封口滚出屏幕的行（总在随后的 ``screen`` 之前到达）。"""
+        for chunk in lines:
             self._append_history(chunk)
+
+    def apply(self, screen: dict[str, Any]) -> None:
+        """应用一次 worker ``screen`` 事件：按主屏 / 备用屏幕更新对应视图。"""
         cursor = screen["cursor"]
         self._cursor_row = cursor["row"]
         self.alternate = bool(screen["alternate"])
+        self.bracketed_paste = bool(screen["bracketed_paste"])
         self.rows = screen["rows"]
         self.columns = screen["columns"]
         if self.alternate:

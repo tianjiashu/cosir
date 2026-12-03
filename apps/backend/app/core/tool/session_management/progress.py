@@ -369,8 +369,8 @@ class SessionProgress:
 
     @staticmethod
     def _elapsed(run: RunRecord, now: datetime) -> str:
-        """活动 Run 说已运行多久，落定的说用了多久（到最后一次状态更新）。"""
-        end = now if run.status in ACTIVE_RUN_STATUSES else run.updated_at
+        """活动 Run 说已运行多久，落定的说用了多久（到终态时刻）。"""
+        end = run.ended_at or now
         seconds = max(int((end - run.created_at).total_seconds()), 0)
         minutes, seconds = divmod(seconds, 60)
         hours, minutes = divmod(minutes, 60)

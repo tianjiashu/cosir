@@ -18,14 +18,14 @@ def build_terminal_display_data(
     exit_code: int | None,
     signal: int | None,
     omitted_lines: int,
-    log_path: str,
+    full_output_path: str,
 ) -> dict[str, Any]:
     """构造完整的终端展示数据。
 
     命令和输出均按调用方提供的原文展示；输出保留 ANSI 控制序列，是原始输出的最近一段（窗口规则见
-    ``core/tool/terminal_output_window.py``），完整输出在 ``output_log_path``。``end`` 是执行结局
+    ``core/tool/terminal_output_window.py``），完整输出在 ``full_output_path``。``end`` 是执行结局
     （``CommandEnd``），``exit_code`` / ``signal`` 只在命令自己结束时出现。本函数不执行命令、不截断
-    输出，也不负责工具状态判断；省略行数与日志路径只在该有值时出现。
+    输出，也不负责工具状态判断；省略行数与全文路径只在该有值时出现。
     """
 
     data: dict[str, Any] = {
@@ -41,8 +41,8 @@ def build_terminal_display_data(
         data["signal"] = signal
     if omitted_lines > 0:
         data["output_omitted_lines"] = omitted_lines
-    if log_path:
-        data["output_log_path"] = log_path
+    if full_output_path:
+        data["full_output_path"] = full_output_path
     return data
 
 
