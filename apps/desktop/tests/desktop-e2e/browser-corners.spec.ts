@@ -37,11 +37,12 @@ test("浏览器原生画面退入圆角，铺满还原与冻结帧保持同一�
       await expect(panel.getByRole("tab", { name: "圆角本机页面" })).toBeVisible();
       // 模态弹层会把背后的面板标记为 aria-hidden，槽位仍在 DOM 中承担冻结画面。
       const slot = page.locator("[data-browser-slot]");
-      const nativeViews = () => app.evaluate(({ BrowserWindow, WebContentsView }) => {
-        const window = BrowserWindow.getAllWindows()[0];
+      // 认这个页面所在的主窗口，不按窗口顺序：宿主另有不显示的停靠窗口（`TabParkingWindow`）。
+      const mainWindow = await app.browserWindow(page);
+      const nativeViews = () => app.evaluate(({ WebContentsView }, window: Electron.BrowserWindow) => {
         return window.contentView.children.flatMap(view => view instanceof WebContentsView && view.webContents !== window.webContents
           ? [{ id: view.webContents.id, url: view.webContents.getURL(), bounds: view.getBounds() }] : []);
-      });
+      }, mainWindow);
       const checkPlacement = async () => {
         await page.mouse.move(0, 0);
         await expect(page.getByRole("tooltip")).toBeHidden();
@@ -51,7 +52,7 @@ test("浏览器原生画面退入圆角，铺满还原与冻结帧保持同一�
         const slotBox = (await slot.boundingBox())!;
         const border = await panel.evaluate(element => parseFloat(getComputedStyle(element).borderBottomWidth));
         expect(panelBox.y + panelBox.height - border - slotBox.y - slotBox.height).toBeCloseTo(14, 1);
-        const zoom = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
+        const zoom = await mainWindow.evaluate((window) => window.webContents.getZoomFactor());
         const bounds = Object.fromEntries(Object.entries(slotBox).map(([key, value]) => [key, Math.round(value * zoom)]));
         await expect.poll(async () => (await nativeViews()).map(view => ({ url: view.url, bounds: view.bounds }))).toEqual([{ url, bounds }]);
         return panelBox.width;

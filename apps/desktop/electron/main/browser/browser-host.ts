@@ -27,6 +27,7 @@ import type { Outline } from "./snapshot/outline";
 import { changesView, pageTextView, snapshotView, type SnapshotView } from "./snapshot/views";
 import { isPageUrl } from "./page-url";
 import type { Capture } from "./page-capture";
+import { TabParkingWindow } from "./tab-parking-window";
 
 /** 页面类结果（页面、动作、日志、执行 JS、截图）共用的页头：标签、地址、加载、主文档状态码与生效的模拟。线上形状见 `wire.ts`。 */
 export type PageHead = { tabId: string; url: string; title: string; loading: boolean; status: number | null; emulation: Emulation };
@@ -84,7 +85,8 @@ type TabEntry = { tab: BrowserTab; ready: Promise<void>; controller: AbortContro
  * 「Agent 正在这个标签上执行」的唯一计数点（标签摘要的 `agentBusy`）。
  *
  * 摆放：同一时刻至多一个视图挂在主窗口上（浏览器面板只渲染激活标签）。挂上新视图时摘下旧的；摘下的视图
- * 恢复视口大小继续在后台工作。挂哪个、挂到哪由这里决定（`place` / `detach` 是唯一入口），渲染进程只上报「我想把
+ * 恢复视口大小、停回停靠窗口继续在后台工作——标签视图从创建到关闭始终挂在某个窗口上（`TabParkingWindow`）。
+ * 挂哪个、挂到哪由这里决定（`place` / `detach` 是唯一入口），渲染进程只上报「我想把
  * 哪个标签放在哪里」；占位矩形交给标签的设备模拟，视图在其中怎么等比摆放归它（`TabEmulation.viewBounds`）。
  * 上报属于渲染进程当时那份文档，文档被换掉时由这里自行作废（`followRenderer`），不靠渲染进程撤销。
  */
@@ -99,6 +101,7 @@ export class BrowserHost implements BrowserSessionEvents {
   private closed = false;
   private readonly listeners = new Set<(state: BrowserState) => void>();
   private attached: BrowserTab | null = null;
+  private readonly parking = new TabParkingWindow();
   /** 已绑定文档生命周期的主窗口页面（`followRenderer`），同一个只绑一次。 */
   private followed: WebContents | null = null;
   /**
@@ -245,6 +248,7 @@ export class BrowserHost implements BrowserSessionEvents {
     this.closed = true;
     for (const tabId of this.tabs.keys()) this.close(tabId);
     this.downloads.cancelAll();
+    this.parking.close();
   }
 
   // ---------------------------------------------------------------------------
@@ -295,6 +299,7 @@ export class BrowserHost implements BrowserSessionEvents {
     this.followRenderer(window.webContents);
     if (this.attached !== tab) {
       this.detach();
+      this.parking.release(tab.view);
       window.contentView.addChildView(tab.view);
       this.attached = tab;
     }
@@ -527,6 +532,7 @@ export class BrowserHost implements BrowserSessionEvents {
       controller.signal.throwIfAborted();
       return tab.initialize(controller.signal);
     }) };
+    this.parking.park(tab.view);
     this.tabs.set(tabId, entry);
     if (activate || !this.current.has(options.sessionId)) this.current.set(options.sessionId, tabId);
     this.publish();
@@ -657,17 +663,17 @@ export class BrowserHost implements BrowserSessionEvents {
   }
 
   /**
-   * 就绪，或页面停住（弹窗）时提前返回：收养的标签加载中弹窗时初始化在等作答，读弹窗与回答它都不需要调试器；
-   * 被别的标签的弹窗停住时，随后的 CDP 会以 `DIALOG_OPEN` 指明是哪个标签。
+   * 就绪，或页面答不了（停在弹窗上、渲染进程没了）时提前返回：收养的标签加载中弹窗时初始化在等作答，读弹窗与回答它都不需要
+   * 调试器；被别的标签的弹窗停住时，随后的 CDP 会以 `DIALOG_OPEN` 指明是哪个标签，渲染进程没了时以 `PAGE_CRASHED`。
    */
   private async usableTab(entry: TabEntry, signal: AbortSignal): Promise<BrowserTab> {
     const { tab } = entry;
     if (!tab.dialog) {
-      const paused = tab.pausedSignal;
+      const interrupted = tab.interruptedSignal;
       try {
-        await abortable(entry.ready, AbortSignal.any([signal, paused]));
+        await abortable(entry.ready, AbortSignal.any([signal, interrupted]));
       } catch (error) {
-        if (!paused.aborted || signal.aborted) throw error;
+        if (!interrupted.aborted || signal.aborted) throw error;
       }
     }
     return tab;
@@ -678,14 +684,15 @@ export class BrowserHost implements BrowserSessionEvents {
     if (!tab) return;
     this.attached = null;
     this.window()?.contentView.removeChildView(tab.view);
+    this.parking.park(tab.view);
     tab.hide();
   }
 
   /**
    * 摆放随上报它的文档作废：新文档提交（`did-navigate`；前端路由是页内导航，走 `did-navigate-in-page`，不在此列）
    * 或渲染进程退出时摘下，新文档需要时再上报。不用 `did-start-navigation`：被拦下的站外导航也会开始，
-   * 那时旧文档还在、面板还开着。窗口销毁时视图随窗口消失，只清登记并恢复视口；否则重建的窗口里同一个标签
-   * 会因「已挂上」被跳过。
+   * 那时旧文档还在、面板还开着。窗口销毁时视图随窗口离开，清登记、恢复视口并停回停靠窗口；否则重建的窗口里
+   * 同一个标签会因「已挂上」被跳过。
    */
   private followRenderer(contents: WebContents): void {
     if (this.followed === contents) return;
@@ -702,7 +709,9 @@ export class BrowserHost implements BrowserSessionEvents {
       if (this.followed === contents) this.followed = null;
       const tab = this.attached;
       this.attached = null;
-      tab?.hide();
+      if (!tab) return;
+      tab.hide();
+      if (!tab.contents.isDestroyed()) this.parking.park(tab.view);
     });
   }
 
@@ -714,6 +723,8 @@ export class BrowserHost implements BrowserSessionEvents {
       // 只摘下、不恢复视口：标签马上关闭，再设设备模拟只会对正在断开的调试器发命令。
       this.attached = null;
       this.window()?.contentView.removeChildView(tab.view);
+    } else {
+      this.parking.release(tab.view);
     }
     this.tabs.delete(tabId);
     if (this.current.get(tab.sessionId) === tabId) {

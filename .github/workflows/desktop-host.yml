@@ -115,8 +115,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libcap-dev pkg-config
 
       # 进程归属（Windows Job Object / POSIX 进程组与会话）各平台各有实现，都要在自己的平台上跑。
+      # --no-fail-fast：cargo 默认在一个测试程序失败后就不再启动后面的，单元测试一红，沙箱集成测试
+      # （tests/sandbox_permissions.rs）就从没跑到过；全部跑完再汇报，失败才看得全。
       - name: Cargo test
-        run: cargo test --package cosir-terminal-worker
+        run: cargo test --package cosir-terminal-worker --no-fail-fast
 
   backend:
     name: backend (${{ matrix.os }})
@@ -164,6 +166,7 @@ jobs:
       # bash：pytest 不展开通配符，Windows 默认的 pwsh 也不展开。Linux 不在后端的默认数据根平台里，直跑后端须显式
       # 注入数据根；其余平台一样注入，免得写进跑机用户的主目录。
       - name: Pytest (desktop host scope)
+        if: runner.os != 'Linux'
         working-directory: apps/backend
         shell: bash
         env:
@@ -178,6 +181,16 @@ jobs:
             tests/test_execute_terminal_*.py \
             tests/test_local_backend_*.py \
             tests/test_tool_terminal_*.py
+
+      # Linux 跑全量：开发机是 macOS，平台相关的时序与路径假设（数让出等线程、按宿主平台推导期望）只有在这里
+      # 才暴露，只跑上面的子集时它们从没被 CI 看见过。
+      - name: Pytest (full suite)
+        if: runner.os == 'Linux'
+        working-directory: apps/backend
+        shell: bash
+        env:
+          CODING_AGENT_DATA_DIR: ${{ runner.temp }}/cosir-data
+        run: uv run pytest -q -rs
 
   desktop:
     name: desktop (${{ matrix.os }})
@@ -240,8 +253,9 @@ jobs:
         working-directory: apps/desktop
         run: npm run build && npx playwright test -c playwright.desktop.config.ts desktop-smoke window-frame terminal-permissions local-control-identity
 
-      # 内置浏览器引擎在 Windows 上仍有未查清的失败（未摆上面板的标签 Page.captureScreenshot 无响应、iframe 点击与
-      # body 滚动结果不同），不在本门禁的待办范围内：Windows 上照跑并保留产物、但不挡合并，查清后去掉 continue-on-error。
+      # 内置浏览器引擎在 Windows 上曾有失败：未摆上面板的标签截图无响应、iframe 点击不送达（视图脱离窗口没有合成器，
+      # 已改为常驻停靠窗口，Linux 实测通过），body 滚动结果不同尚未查清。Windows 上照跑并保留产物、但不挡合并，
+      # 这一步在 Windows 上转绿后去掉 continue-on-error。
       - name: Desktop E2E (browser engine)
         if: success() || failure()
         continue-on-error: ${{ runner.os == 'Windows' }}

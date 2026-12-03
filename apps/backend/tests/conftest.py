@@ -53,7 +53,7 @@ from tests.http_test_support import TEST_CAPABILITY
 from tests.terminal_test_support import terminal_worker_path
 
 # 事件循环 IO 守卫：记录 app 协程在循环线程上的 SQL / 文件 IO 与事件交出（见模块 docstring）。
-pytest_plugins = ["tests.event_loop_io_guard"]
+pytest_plugins = ["tests.event_loop_io_guard", "tests.event_loop_quiescence"]
 
 # 会被 ``configure_logging`` 改写 ``propagate`` / ``level`` 的后端 logger。
 _BACKEND_LOGGERS = ("coding_agent.backend", "uvicorn.error")

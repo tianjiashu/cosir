@@ -203,6 +203,11 @@ def test_execute_terminal_normalizes_model_output_and_keeps_raw_display(
             return ExecutionResult(end="exited", exit_code=0)
 
     monkeypatch.setattr(execute_terminal_module, "LocalExecutionBackend", Backend)
+    # 本例只看输出怎么交给模型与卡片，不看沙箱：宿主沙箱不可用时（如 CI 的 Ubuntu 跑机限制非特权 user namespace）
+    # 命令在启动前就被拒，用例会测到别的事。
+    monkeypatch.setattr(
+        execute_terminal_module, "worker_sandbox", lambda: SimpleNamespace(supported=True)
+    )
     observation = ExecuteTerminalTool().execute(
         command="echo output",
         execution_context=ToolExecutionContext(

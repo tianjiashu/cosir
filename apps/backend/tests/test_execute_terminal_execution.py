@@ -503,4 +503,5 @@ def test_run_cancel_right_after_detach_keeps_the_command_running(
     assert not command.stopped.is_set()
     command.release.set()
     command.join()
+    _wait_delivered()
     assert len(delivered) == 1

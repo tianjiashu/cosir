@@ -1,7 +1,7 @@
 import { app, BrowserWindow } from "electron";
 
 import { BrowserHost } from "../../../electron/main/browser/browser-host";
-import { configureBrowserSession, configureBrowserUserAgent } from "../../../electron/main/browser/browser-partition";
+import { configureBrowserSession, configureBrowserEngine } from "../../../electron/main/browser/browser-partition";
 import { registerBrowserMethods } from "../../../electron/main/browser/browser-methods";
 import { HostMethodRegistry } from "../../../electron/main/host-link/method-registry";
 
@@ -10,7 +10,7 @@ import { HostMethodRegistry } from "../../../electron/main/host-link/method-regi
  * 方法注册表（`invoke`：按导出的 schema 校验蛇形参数、按 `wire.ts` 出线上形状）调用，不经后端与 WebSocket。
  * 由 `global-setup.mjs` 打包，生产代码不含任何测试钩子。
  */
-configureBrowserUserAgent();
+configureBrowserEngine();
 app.on("window-all-closed", () => undefined);
 
 void app.whenReady().then(() => {

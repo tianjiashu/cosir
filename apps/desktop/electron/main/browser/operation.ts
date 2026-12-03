@@ -44,6 +44,8 @@ export class BrowserOperation {
   private effectDepth = 0;
   effectStarted = false;
   private done: Promise<void> | null = null;
+  /** 渲染进程没了、已当场落定（`rendererGone`）：之后的收尾什么也不做。 */
+  private gone = false;
   /**
    * 这一步开始时标签日志的下一个序号：落定只等它之后发出的数据请求（`BrowserTab.settle`）。每一步（`beginStep`）刷新，
    * 动作序列里每个动作只等自己带来的请求；导航只有一步，就是操作开始时。
@@ -155,7 +157,24 @@ export class BrowserOperation {
     if (this.tab.operation === this) this.change("unknown");
   }
 
+  /**
+   * 渲染进程没了：进程里按住的输入、没完成的命令都随之消失，不会再有迟到的效果——而这些原始命令要到下一次导航才以
+   * 「Target crashed」失败（实测），照常等它们，操作永远收不了尾，此后的修改（包括唯一的恢复办法导航）一律被拒。
+   * 所以当场落定、交出槽位，不记成 `unknown`：没有需要隔离的输入状态了。这次调用由 CDP 闸门以 `PAGE_CRASHED`
+   * 结束，动作有没有生效对 Agent 仍是未知，不重放。由标签在 `render-process-gone` 时调用。
+   */
+  rendererGone(): void {
+    if (this.gone) return;
+    this.gone = true;
+    this.pending.clear();
+    this.held = null;
+    this.unsafe = false;
+    this.record("browser_operation_renderer_gone");
+    this.tab.operationSettled(this);
+  }
+
   private async drain(): Promise<void> {
+    if (this.gone) return;
     this.change("stopping");
     while (this.pending.size) await Promise.allSettled([...this.pending]);
     if (this.held) {
@@ -170,7 +189,7 @@ export class BrowserOperation {
 
   /** 弹窗答复这个实际事件触发一次收尾，不轮询或重放业务命令。 */
   resumeCleanup(): void {
-    if (this.tab.operation !== this || this.unsafe || !this.held) return;
+    if (this.gone || this.tab.operation !== this || this.unsafe || !this.held) return;
     if (this.done) { void this.done.then(() => this.resumeCleanup()); return; }
     if (this.state === "unknown") void this.finish();
   }

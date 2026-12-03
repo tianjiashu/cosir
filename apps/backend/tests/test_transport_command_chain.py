@@ -48,9 +48,12 @@ from app.models.session.session_extra import SessionExtra
 from app.models.session.session_kind import SessionType
 from app.session_runtime import session_runtime_space_registry as registry_module
 from tests.command_job_fakes import FakeCommandJob
+from tests.event_loop_quiescence import settle
 
 _SESSION_ID = 41
 _CHILD_SESSION_ID = 42
+
+pytestmark = pytest.mark.usefixtures("event_loop_quiescence")
 
 
 class _Queue:
@@ -192,8 +195,8 @@ def _user(text: str = "hi") -> UserInputBody:
 
 
 async def _settle() -> None:
-    for _ in range(30):
-        await asyncio.sleep(0)
+    # 推进路径上每次读库都是一跳 ``to_thread``：等事件循环真正静止，不数让出次数（见 event_loop_quiescence）。
+    await settle()
 
 
 async def _finish(run_id: int, status: str) -> None:

@@ -7,6 +7,14 @@ vi.mock("@/electron/main/browser/browser-tab", () => ({
   get BrowserTab() { return FakeTab; },
 }));
 vi.mock("@/electron/main/browser/browser-partition", () => ({ browserPageWebPreferences: () => ({}) }));
+const parked = vi.hoisted(() => new Set<unknown>());
+vi.mock("@/electron/main/browser/tab-parking-window", () => ({
+  TabParkingWindow: class {
+    park(view: unknown) { parked.add(view); }
+    release(view: unknown) { parked.delete(view); }
+    close() { parked.clear(); }
+  },
+}));
 import { deadlineMs, withinDeadline } from "@/electron/main/browser/deadlines";
 import { HostMethodError } from "@/electron/main/host-link/method-registry";
 import { BrowserHost } from "@/electron/main/browser/browser-host";
@@ -39,7 +47,7 @@ class FakeTab {
   readonly contents = { isDestroyed: () => false };
   dialog: { id: number; type: "confirm"; message: string; defaultText: string } | null = null;
   processId = 1;
-  readonly pausedSignal = new AbortController().signal;
+  readonly interruptedSignal = new AbortController().signal;
   interruptCdp = vi.fn();
   readonly log = {
     note: vi.fn(),
@@ -236,6 +244,28 @@ describe("BrowserHost 资源生命周期", () => {
     host.place("t1", rect);
     host.userClose("t1");
     expect(attached()).toEqual([false, false]);
+  });
+
+  // 潜在缺陷：某条路径把视图从主窗口摘下却没停回停靠窗口，Windows / Linux 上它就没有合成器，截图与滚轮一直不返回；
+  // 或关闭的标签还留在停靠窗口里。
+  it("标签视图不在面板上就停在停靠窗口，关闭后两边都不在", async () => {
+    const window = panelWindow();
+    const host = await openTwoTabs(window);
+    const isParked = () => FakeTab.instances.map((item) => parked.has(item.view));
+    expect(isParked()).toEqual([true, true]);
+
+    host.place("t1", rect);
+    expect(isParked()).toEqual([false, true]);
+    host.place("t2", rect);
+    expect(isParked()).toEqual([true, false]);
+    host.place("t2", null);
+    expect(isParked()).toEqual([true, true]);
+
+    host.place("t1", rect);
+    host.userClose("t1");
+    expect(window.contentView.removeChildView).toHaveBeenLastCalledWith(tab(0).view);
+    host.userClose("t2");
+    expect(isParked()).toEqual([false, false]);
   });
 
   // 整页刷新与渲染进程崩溃不执行面板卸载，摆放只能随上报它的文档作废（followRenderer）。

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from typing import TYPE_CHECKING, Any
 
 from app.assistant_transport.stream.subscriber import SubscriberClosed
@@ -120,7 +120,7 @@ class SessionSseStream:
                 },
             )
 
-    async def sse_records(self, session_id: int) -> AsyncIterator[str]:
+    async def sse_records(self, session_id: int) -> AsyncGenerator[str, None]:
         """将帧编码为紧凑的 ``data: ...`` SSE 记录，静默边界编码为注释行。
 
         full 帧的 state 已由 state service 裁成历史窗口（首帧、重新发布都只带最近一段消息），这里原样编码。

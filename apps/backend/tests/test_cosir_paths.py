@@ -93,13 +93,10 @@ def test_paths_reset_derives_data_dir_from_env(
 
     data_dir = tmp_path / "data"
     monkeypatch.setenv("CODING_AGENT_DATA_DIR", str(data_dir))
-    try:
-        paths.reset()
-        assert data_dir == paths.DATA_DIR
-        assert system_cosir_dir() == data_dir / COSIR_DIR_NAME
-    finally:
-        monkeypatch.delenv("CODING_AGENT_DATA_DIR", raising=False)
-        paths.reset()
+    # 环境与路径的复位归公共夹具 ``isolate_system_cosir_dir``：这里删掉变量再 reset，非桌面平台会直接报错。
+    paths.reset()
+    assert data_dir == paths.DATA_DIR
+    assert system_cosir_dir() == data_dir / COSIR_DIR_NAME
 
 
 @pytest.mark.parametrize("platform", ["darwin", "win32"])

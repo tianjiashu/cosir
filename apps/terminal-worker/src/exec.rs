@@ -1,9 +1,9 @@
 //! 执行模式：跑一条一次性命令。管道、无 stdin、无 PTY；命令结束时清理它留下的进程，读完输出、
 //! 上报 `exit` 后 worker 退出。
 //!
-//! 结束顺序：命令退出（只观察、不回收，见 `exit_watch`）→ 按进程组清理残留（`containment`）→
-//! 回收命令 → 输出管道读到 EOF（残留被结束后 EOF 立即到来；有进程脱离进程组还握着管道时，等到
-//! 排空时限为止）→ 上报 `exit` → 退出。后端要求停止（取消、超时，或后端已不在）时先清理整组、连
+//! 结束顺序：命令退出（只观察、不回收，见 `exit_watch`）→ 清理残留（`containment`）→
+//! 回收命令 → 输出管道读到 EOF（残留被结束后 EOF 立即到来；有进程脱离归属还握着管道时，等到
+//! 排空时限为止）→ 上报 `exit` → 退出。后端要求停止（取消、超时，或后端已不在）时先清理全部成员、连
 //! 命令本身一起结束，再走同一个顺序。停止请求与命令退出谁先到由 `LifecycleArbiter` 裁决，写进
 //! `exit.reason`。
 
@@ -81,7 +81,7 @@ pub fn run(
     Ok(())
 }
 
-/// 启动命令并建立进程组归属。
+/// 启动命令并按沙箱层声明的边界建立进程归属。
 fn spawn(
     program: &str,
     args: &[String],
@@ -89,8 +89,10 @@ fn spawn(
     cwd: &str,
     policy: &crate::sandbox::ExecutionPolicy,
 ) -> anyhow::Result<(Child, Containment, io::PipeReader)> {
-    let mut command =
-        crate::sandbox::command(program, if policy.full_access { &[] } else { args }, policy)?;
+    let crate::sandbox::SandboxCommand {
+        mut command,
+        boundary,
+    } = crate::sandbox::command(program, if policy.full_access { &[] } else { args }, policy)?;
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -128,7 +130,7 @@ fn spawn(
     let mut child = command.spawn()?;
     // `Command` 还握着管道写端的副本：不放掉，命令结束后读端永远等不到 EOF。
     drop(command);
-    match Containment::for_process_group(&child) {
+    match Containment::for_exec(&child, boundary) {
         Ok(containment) => Ok((child, containment, reader)),
         Err(error) => {
             let _ = child.kill();
@@ -138,7 +140,7 @@ fn spawn(
     }
 }
 
-/// 命令一侧的收尾。清理整组只做一次（命令退出与停止请求都会触发）；POSIX 上命令只被观察、没被
+/// 命令一侧的收尾。清理只做一次（命令退出与停止请求都会触发）；POSIX 上命令只被观察、没被
 /// 回收，回收（`reap`）必须同时满足「已清理」与「已观察到退出」（见 `containment` 模块说明）。
 /// 停止请求只清理不回收：观察线程正阻塞在 `waitid` 上，抢先回收会让它拿不到退出状态。
 struct Teardown {
@@ -436,7 +438,8 @@ mod tests {
         let status = wait_exit(child.id()).expect("wait");
         std::thread::sleep(Duration::from_millis(50));
         let mut containment =
-            super::Containment::for_process_group(&child).expect("contain a zombie leader");
+            super::Containment::for_exec(&child, crate::containment::ExecBoundary::ProcessGroup)
+                .expect("contain a zombie leader");
         containment.terminate().expect("cleanup");
         child.wait().expect("reap");
         assert_eq!(status.code, Some(0));

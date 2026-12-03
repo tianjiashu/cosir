@@ -9,6 +9,14 @@ const backendPython = path.join(repositoryRoot, "apps", "backend", process.platf
 const hiddenWindowsHook = path.join(__dirname, "hidden-windows.cjs");
 const capabilities = new Map<string, string>();
 
+/**
+ * 让 Playwright 拉起的 Electron 与用户运行的一致：Playwright 的启动器默认给 Chromium 追加
+ * `--enable-features=CDPScreenshotNewSurface`（`playwright-core/lib/server/electron/loader.js`），它让隐藏窗口里的
+ * 网页也能截图——宿主要不要开它是产品决定（见 `configureBrowserEngine`），测试环境不能替它开。这个环境变量
+ * 让启动器不加该特性；不影响 Playwright 对界面的截图。拉起 Electron 的用例一律带上。
+ */
+export const PRODUCTION_CHROMIUM_ENV = { PLAYWRIGHT_LEGACY_SCREENSHOT: "1" } as const;
+
 /** 测试驱动作为可信用户客户端；凭据从真实宿主出站请求捕获，只保留在测试内存。 */
 export function desktopFetch(input: string, init: RequestInit = {}): Promise<Response> {
   const token = capabilities.get(new URL(input).origin);
@@ -30,6 +38,7 @@ export async function launchDesktop({ visibleWindow = false }: { visibleWindow?:
     args: visibleWindow ? [desktopRoot] : ["-r", hiddenWindowsHook, desktopRoot],
     env: {
       ...process.env,
+      ...PRODUCTION_CHROMIUM_ENV,
       CODING_AGENT_DATA_DIR: home,
       HOME: home,
       USERPROFILE: home,

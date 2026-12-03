@@ -20,12 +20,13 @@ HTTP/1.1 每个主机只有 6 条连接）。每个 Session 的状态值是
 import asyncio
 import json
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 
 from fastapi import Depends
 from fastapi.responses import StreamingResponse
 
 from app.app import app
+from app.server_stopping import server_stopping
 from app.service.depends import get_session_feed
 from app.service.session.session_feed import CatalogChange, SessionFeed, SessionStatuses
 
@@ -65,7 +66,7 @@ async def session_feed_stream(
 
     subscription = feed.subscribe(asyncio.get_running_loop())
 
-    async def stream() -> AsyncIterator[bytes]:
+    async def stream() -> AsyncGenerator[bytes, None]:
         try:
             statuses = await asyncio.to_thread(feed.statuses)
             yield _line({"type": "full", "sessions": _sessions(statuses)})
@@ -88,6 +89,9 @@ async def session_feed_stream(
         finally:
             feed.unsubscribe(subscription)
 
+    # 长连接：后端关闭时随通告结束，不等关闭时限（见 app.server_stopping）。
     return StreamingResponse(
-        stream(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"}
+        server_stopping.until(stream()),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-store"},
     )

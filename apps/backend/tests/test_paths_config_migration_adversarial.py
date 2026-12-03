@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import importlib
 import os
-import sys
 from pathlib import Path
 
 import pytest
@@ -39,27 +38,31 @@ def _reset_paths() -> None:
     paths.reset()
 
 
-def _expected_default_data_dir() -> Path:
-    """返回当前平台未注入环境变量时的数据根预期（仅受支持平台有合法值）。"""
+@pytest.fixture
+def platform_default_data_dir(monkeypatch: pytest.MonkeyPatch) -> Path:
+    """未注入数据根时回落的平台默认（用户主目录）。
 
-    if sys.platform in {"darwin", "win32"}:
-        return Path.home()
-    raise AssertionError(
-        f"测试运行于不受支持的平台 {sys.platform}；" "未注入 CODING_AGENT_DATA_DIR 时不应解析数据根"
-    )
+    平台是注入的、不读宿主：回落只对 macOS / Windows 成立，其他平台未注入时必须报错（那条契约在
+    ``test_cosir_paths``），读宿主平台会让这组用例在 Linux 上整体失败。
+    """
+
+    monkeypatch.setattr(paths.sys, "platform", "darwin")
+    return Path.home()
 
 
 # ---------------------------------------------------------------------------
 # A. 默认推导契约
 # ---------------------------------------------------------------------------
-def test_default_constants_without_env(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_default_constants_without_env(
+    platform_default_data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # 目的：未设环境变量时四个常量按平台默认数据根和固定子路径推导。
     # 潜在缺陷：硬编码/相对路径/错拼文件名。
     monkeypatch.delenv("CODING_AGENT_DATA_DIR", raising=False)
     monkeypatch.delenv("CODING_AGENT_LOG_DIR", raising=False)
     try:
         paths.reset()
-        data_root = _expected_default_data_dir()
+        data_root = platform_default_data_dir
         assert data_root == paths.DATA_DIR
         assert paths.DATA_DIR.is_absolute()
         assert data_root / ".cosir" / "logs" == paths.LOG_DIR
@@ -105,7 +108,7 @@ def test_reset_log_dir_is_always_nested_under_system_cosir(
 
 
 def test_reset_restores_after_monkeypatch_cleanup(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    platform_default_data_dir: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     # 目的：monkeypatch 设置后 reset 生效，清理环境变量后再 reset 应回到平台默认根。
     # 潜在缺陷：reset 缓存旧值或不重算。
@@ -116,7 +119,7 @@ def test_reset_restores_after_monkeypatch_cleanup(
     monkeypatch.delenv("CODING_AGENT_DATA_DIR", raising=False)
     monkeypatch.delenv("CODING_AGENT_LOG_DIR", raising=False)
     paths.reset()
-    data_root = _expected_default_data_dir()
+    data_root = platform_default_data_dir
     assert data_root == paths.DATA_DIR
     assert data_root / ".cosir" / "logs" == paths.LOG_DIR
 
@@ -138,6 +141,7 @@ def test_reset_is_idempotent(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
 # ---------------------------------------------------------------------------
 # C. override(**kwargs)
 # ---------------------------------------------------------------------------
+@pytest.mark.usefixtures("platform_default_data_dir")
 def test_override_partial_keeps_others(monkeypatch: pytest.MonkeyPatch) -> None:
     # 目的：override 只改传入项，其余常量保持原值。潜在缺陷：整体重算导致被覆盖项丢失或误改。
     monkeypatch.delenv("CODING_AGENT_DATA_DIR", raising=False)
@@ -335,6 +339,7 @@ def test_init_storage_same_path_is_noop_reuse(tmp_path: Path) -> None:
 # G. 边界：空串 / 纯空白 DATA_DIR
 # ---------------------------------------------------------------------------
 def test_empty_data_dir_env_falls_back_to_platform_default(
+    platform_default_data_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # 目的：CODING_AGENT_DATA_DIR 为空串时应回落平台默认根（falsy 判定）。
@@ -343,7 +348,7 @@ def test_empty_data_dir_env_falls_back_to_platform_default(
     monkeypatch.delenv("CODING_AGENT_LOG_DIR", raising=False)
     try:
         paths.reset()
-        data_root = _expected_default_data_dir()
+        data_root = platform_default_data_dir
         assert data_root == paths.DATA_DIR
         assert paths.DATA_DIR.is_absolute()
         assert data_root / ".cosir" / "logs" == paths.LOG_DIR
@@ -352,6 +357,7 @@ def test_empty_data_dir_env_falls_back_to_platform_default(
 
 
 def test_whitespace_data_dir_env_falls_back_to_platform_default(
+    platform_default_data_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # 目的：纯空白（"   "）按「未设置」处理并回落平台默认根（env 取值先 strip）。
@@ -360,7 +366,7 @@ def test_whitespace_data_dir_env_falls_back_to_platform_default(
     monkeypatch.delenv("CODING_AGENT_LOG_DIR", raising=False)
     try:
         paths.reset()
-        data_root = _expected_default_data_dir()
+        data_root = platform_default_data_dir
         assert data_root == paths.DATA_DIR
         assert paths.DATA_DIR.is_absolute()
         assert data_root / ".cosir" / "logs" == paths.LOG_DIR
@@ -368,7 +374,9 @@ def test_whitespace_data_dir_env_falls_back_to_platform_default(
         _reset_paths()
 
 
-def test_reset_discards_prior_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_reset_discards_prior_override(
+    platform_default_data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # 目的：override 后 reset 应丢弃覆盖值，回到环境推导（避免覆盖跨用例泄漏）。
     # 潜在缺陷：override 值被固化。
     # 公共夹具给每个用例注入了临时数据根；这里要验证的是未注入时的平台默认推导。
@@ -377,7 +385,7 @@ def test_reset_discards_prior_override(tmp_path: Path, monkeypatch: pytest.Monke
     assert tmp_path / "temp_logs" == paths.LOG_DIR
     try:
         paths.reset()
-        data_root = _expected_default_data_dir()
+        data_root = platform_default_data_dir
         assert data_root == paths.DATA_DIR
         assert data_root / ".cosir" / "logs" == paths.LOG_DIR
     finally:
@@ -430,14 +438,14 @@ def test_relative_data_dir_env_is_not_made_absolute(
 # H. 测试灵敏度自证（运行时内存突变，不落盘、不改生产文件）
 # ---------------------------------------------------------------------------
 def test_sensitivity_to_data_dir_mutation_runtime(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    platform_default_data_dir: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     # 目的：模拟 DATA_DIR 被错误实现为常量时的可检出性——证明断言非弱断言。潜在缺陷：弱断言漏检。
     monkeypatch.delenv("CODING_AGENT_DATA_DIR", raising=False)
     monkeypatch.delenv("CODING_AGENT_LOG_DIR", raising=False)
     try:
         paths.reset()
-        expected = _expected_default_data_dir() / ".cosir" / "logs"
+        expected = platform_default_data_dir / ".cosir" / "logs"
         assert expected == paths.LOG_DIR
         # 注入错误的 LOG_DIR：正确断言必须失败（此处反向验证断言确实在比较）。
         paths.override(LOG_DIR=tmp_path / "wrong")
@@ -453,14 +461,6 @@ def _snapshot() -> tuple[Path, Path, Path]:
     """抓取四个固定路径常量的当前值，用于原子性与污染断言。"""
 
     return (paths.DATA_DIR, paths.LOG_DIR, paths.DATABASE_FILE)
-
-
-@pytest.fixture(autouse=True)
-def _restore_paths_after_each() -> None:
-    """每个用例收尾无条件复位固定路径，作为跨用例污染的第二道防线。"""
-
-    yield
-    paths.reset()
 
 
 def test_all_exports_cover_derivers_plus_helpers() -> None:
@@ -550,6 +550,7 @@ def test_override_empty_kwargs_is_noop() -> None:
     assert _snapshot() == before
 
 
+@pytest.mark.usefixtures("platform_default_data_dir")
 def test_reset_after_corrupted_globals_recovers(monkeypatch: pytest.MonkeyPatch) -> None:
     # 目的：模块常量被外部误写后 reset 仍能恢复。潜在缺陷：reset 依赖缓存而盖不掉脏值。
     monkeypatch.delenv("CODING_AGENT_DATA_DIR", raising=False)

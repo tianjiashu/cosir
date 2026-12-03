@@ -1,11 +1,16 @@
-//! 文件系统由 bwrap 执行；此处独立编译始终生效的进程/IPC 限制和本次 IP 网络权限。
+//! 文件系统与网络边界由 bwrap 执行；此处独立编译始终生效的进程/IPC 与 socket 地址族限制。
+//!
+//! 联不联网只由 bwrap 决定（不联网时 `--unshare-net`：命令在新网络命名空间里，只有私有的 `lo`），
+//! 这里不重复禁网：两档都只放行 IP socket，默认档里它们只够得着沙箱自己的回环（起服务、连本地端口），
+//! 出不了外网，也碰不到宿主回环上的服务。其他地址族一律拒绝——带路径的 AF_UNIX 能连宿主上的
+//! socket（如 docker.sock），seccomp 又不能按路径放行。
 use seccompiler::{
     BpfProgram, SeccompAction, SeccompCmpArgLen, SeccompCmpOp, SeccompCondition, SeccompFilter,
     SeccompRule, TargetArch,
 };
 use std::collections::BTreeMap;
 
-pub fn compile(network: bool) -> anyhow::Result<Vec<u8>> {
+pub fn compile() -> anyhow::Result<Vec<u8>> {
     let mut rules = BTreeMap::new();
     for nr in [
         libc::SYS_ptrace,
@@ -25,15 +30,13 @@ pub fn compile(network: bool) -> anyhow::Result<Vec<u8>> {
     }
     let condition =
         |index, op, value| SeccompCondition::new(index, SeccompCmpArgLen::Dword, op, value);
-    let socket_rules = if network {
+    rules.insert(
+        libc::SYS_socket,
         vec![SeccompRule::new(vec![
             condition(0, SeccompCmpOp::Ne, libc::AF_INET as u64)?,
             condition(0, SeccompCmpOp::Ne, libc::AF_INET6 as u64)?,
-        ])?]
-    } else {
-        Vec::new()
-    };
-    rules.insert(libc::SYS_socket, socket_rules);
+        ])?],
+    );
     // 匿名 stream pair 供子进程管理使用；不开放可重新连接宿主 socket 的 datagram pair。
     let mut pair_rules = vec![SeccompRule::new(vec![condition(
         0,
