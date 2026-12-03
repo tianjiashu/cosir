@@ -1,6 +1,8 @@
-"""模型供应层的入口：按已解析的模型构造聊天模型、把模型调用异常归到错误种类，并把回放状态的协议细节
-（观测用的推理文本、调用改名）按来源协议交给对应实现。"""
+"""模型供应层的入口：按已解析的模型构造聊天模型、启动后预热各协议的 SDK、把模型调用异常归到错误种类，
+并把回放状态的协议细节（观测用的推理文本、调用改名）按来源协议交给对应实现。"""
 
+import asyncio
+import time
 from collections.abc import Mapping
 from typing import Any, cast
 
@@ -28,6 +30,7 @@ __all__ = [
     "classify_model_failure",
     "reasoning_text",
     "rename_tool_call",
+    "warm_up_chat_models",
 ]
 
 # 接口协议 → 实现；加一种协议就在这里登记一项。
@@ -51,6 +54,39 @@ def build_chat_model(settings: ResolvedModel) -> ChatModel:
         },
     )
     return CHAT_MODELS[settings.protocol].build(settings)
+
+
+def warm_up_chat_models() -> None:
+    """逐个协议离线预热 SDK（见 ``ChatModel.warm_up``）；阻塞调用，只能在工作线程里跑，各用一个私有事件循环。
+
+    后端 ready 之后由 lifespan 放进后台线程：不推迟 ready，也不占事件循环（纯 Python 的导入与构建每隔
+    几毫秒就把 GIL 让回去）。预热还没做完时来了 Run，那次调用等同一模块的导入锁，与不预热时一样。
+    预热失败（罐装应答与升级后的 SDK 对不上）不影响任何功能，只是首次调用仍会停顿，所以记 warning、不抛。
+    """
+    for protocol, model_class in CHAT_MODELS.items():
+        started = time.perf_counter()
+        try:
+            asyncio.run(model_class.warm_up())
+        except Exception:  # noqa: BLE001 —— 预热只是优化，任何失败都只记录、不影响启动与其他协议
+            log.warning(
+                "llm_sdk_warm_up_failed",
+                exc_info=True,
+                extra={
+                    "msg": "模型 SDK 预热失败，首次调用会在事件循环上初始化",
+                    "data": {"protocol": protocol},
+                },
+            )
+            continue
+        log.info(
+            "llm_sdk_warmed_up",
+            extra={
+                "msg": "模型 SDK 已预热",
+                "data": {
+                    "protocol": protocol,
+                    "elapsed_ms": round((time.perf_counter() - started) * 1000),
+                },
+            },
+        )
 
 
 def classify_model_failure(exc: BaseException) -> ErrorKind | None:

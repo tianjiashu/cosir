@@ -15,6 +15,35 @@ from app.core.llm_provider.base.model_stream_frame import ModelStreamFrame
 from app.core.tool.schemas.request_tools import RequestTools
 from app.models.enums.error_kind import ErrorKind
 
+# 预热请求：覆盖规范消息的各种角色（含一次工具调用与结果）与一个工具，请求转换的各分支都走到。
+_WARM_UP_MESSAGES: list[ChatCompletionMessageParam] = [
+    {"role": "system", "content": "warm-up"},
+    {"role": "user", "content": "warm-up"},
+    {
+        "role": "assistant",
+        "content": None,
+        "tool_calls": [
+            {
+                "id": "call_warm_up",
+                "type": "function",
+                "function": {"name": "warm_up", "arguments": "{}"},
+            }
+        ],
+    },
+    {"role": "tool", "tool_call_id": "call_warm_up", "content": "{}"},
+    {"role": "user", "content": "warm-up"},
+]
+_WARM_UP_TOOLS = RequestTools(
+    schemas=(
+        {
+            "name": "warm_up",
+            "description": "warm-up",
+            "parameters": {"type": "object", "properties": {}, "required": []},
+        },
+    ),
+    admitted=frozenset({"warm_up"}),
+)
+
 
 class ChatModel(ABC):
     """一次驱动独占的模型连接：流式推理、支线的一次性 JSON 生成，以及这种协议自己的事实。
@@ -27,6 +56,28 @@ class ChatModel(ABC):
     @abstractmethod
     def build(cls, settings: ResolvedModel) -> Self:
         """按已解析的模型构造 client 与请求参数；只做本地构造，不发请求。"""
+
+    @classmethod
+    @abstractmethod
+    def for_warm_up(cls) -> Self:
+        """接在这种协议罐装应答上的实例（SDK 的 MockTransport），不联网、不读配置；只给 ``warm_up`` 用。"""
+
+    @classmethod
+    async def warm_up(cls) -> None:
+        """离线把流式与 JSON 生成各走一遍，提前做掉 SDK 首次使用时的一次性初始化。
+
+        为什么需要：SDK 把大部分初始化推迟到第一次请求（OpenAI 首次访问 ``client.chat`` 时导入整个
+        ``openai.resources``，约 250ms；Anthropic 的响应模型首次校验时才构建，约 60–90ms），落在事件循环上
+        就是进程内首个 Run 的一次停顿。只按 SDK 类型逐个构建预热不干净，所以走真实代码路径。
+        由 ``model_factory.warm_up_chat_models`` 在工作线程里调用；罐装应答对不上 SDK 时抛出，调用方记录。
+        """
+        model = cls.for_warm_up()
+        try:
+            async for _ in model.stream(_WARM_UP_MESSAGES, tools=_WARM_UP_TOOLS):
+                pass
+            await model.complete_json(_WARM_UP_MESSAGES, tools=_WARM_UP_TOOLS)
+        finally:
+            await model.close()
 
     @abstractmethod
     def stream(

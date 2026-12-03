@@ -93,9 +93,10 @@ async def probe_chat_model(
                         await stream.aclose()
                     finally:
                         await model.close()
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 —— 已记 warning 与堆栈；关闭失败不改结论
                     log.warning(
                         "model_probe_stream_close_failed",
+                        exc_info=True,
                         extra={
                             "msg": "探活流关闭失败",
                             "data": {
@@ -107,7 +108,7 @@ async def probe_chat_model(
                     )
     except TimeoutError:
         return _failure(started, model_settings, ErrorKind.MODEL_TIMEOUT, "probe timed out")
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 —— 边界：探活失败归类为结果
         return _failure(
             started,
             model_settings,

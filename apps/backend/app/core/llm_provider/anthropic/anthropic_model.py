@@ -15,17 +15,20 @@
 from __future__ import annotations
 
 import copy
+import logging
 import re
 from collections.abc import AsyncGenerator, Sequence
 from typing import Any, Self
 
 import anthropic
+import httpx2
 from anthropic import AsyncAnthropic
 from openai.types.chat import ChatCompletionMessageParam
 
 from app.config.constant import Constant
 from app.config.logging.logger import log
 from app.core.agents.resolved_model import ResolvedModel
+from app.core.llm_provider.anthropic import anthropic_warm_up
 from app.core.llm_provider.anthropic.anthropic_messages import (
     AnthropicRequest,
     assistant_message,
@@ -123,6 +126,22 @@ class AnthropicChatModel(ChatModel):
             cls._client(settings.base_url, settings.api_key, Constant.LLM.REQUEST_TIMEOUT_SECONDS),
             parameters,
             ReplayOrigin(protocol=settings.protocol, connection_id=settings.connection_id),
+        )
+
+    @classmethod
+    def for_warm_up(cls) -> Self:
+        client = AsyncAnthropic(
+            api_key="warm-up",
+            base_url="http://warm-up.invalid",
+            max_retries=0,
+            http_client=httpx2.AsyncClient(
+                transport=httpx2.MockTransport(anthropic_warm_up.respond)
+            ),
+        )
+        return cls(
+            client,
+            {"model": "warm-up", "max_tokens": _DEFAULT_MAX_TOKENS, "betas": _BETAS},
+            ReplayOrigin(protocol="anthropic", connection_id=""),
         )
 
     async def stream(
@@ -430,7 +449,8 @@ class _StreamedMessage:
             isinstance(item, dict) and item.get("reason") in _EXPECTED_DROPS
             for item in self.transformations
         )
-        (log.info if expected else log.error)(
+        log.log(
+            logging.INFO if expected else logging.ERROR,
             "anthropic_input_transformed",
             extra={
                 "msg": "换模型或账号后旧思考块被丢弃"
