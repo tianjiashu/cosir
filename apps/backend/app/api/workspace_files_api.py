@@ -3,7 +3,7 @@
 import asyncio
 import json
 import threading
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator
 from contextlib import contextmanager
 from typing import Annotated, TypeVar
 
@@ -22,6 +22,7 @@ from app.api.schemas.response.TextResponse import TextResponse
 from app.api.schemas.response.VisibilityChangeResponse import VisibilityChangeResponse
 from app.api.schemas.response.WorkspaceResourceResponse import WorkspaceResourceResponse
 from app.app import app
+from app.server_stopping import server_stopping
 from app.service.depends import get_workspace_files_service
 from app.service.workspace_files import FileConflictError, WatchedPaths, WorkspaceFilesService
 from app.service.workspace_files.content.image_preview import ImagePreview
@@ -216,13 +217,16 @@ async def watch(workspace_id: int, payload: WatchRequest, files: Files) -> Strea
             WatchedPaths.for_request, files, workspace_id, payload.paths
         )
 
-    async def stream() -> AsyncIterator[bytes]:
+    async def stream() -> AsyncGenerator[bytes, None]:
         yield line({"type": "ready"})
         async for _ in watched.changes():
             yield line({"type": "changed"})
 
+    # 长连接：后端关闭时随通告结束，不等关闭时限（见 app.server_stopping）。
     return StreamingResponse(
-        stream(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"}
+        server_stopping.until(stream()),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-store"},
     )
 
 

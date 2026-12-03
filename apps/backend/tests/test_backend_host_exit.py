@@ -18,6 +18,7 @@ import os
 import socket
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -151,6 +152,56 @@ def test_closing_stdin_shuts_the_backend_down_gracefully_with_its_processes(
         time.monotonic() - started < 15
     ), "graceful shutdown must not wait for the hard-exit fallback"
     assert survivors(list(tree), timeout=10) == [], f"processes left behind: {tree}"
+
+
+def _backend_log_records(backend: _Backend) -> list[dict[str, object]]:
+    logs = backend.bootstate.parents[1] / "logs"
+    return [
+        json.loads(line)
+        for path in sorted(logs.glob("backend-*.log"))
+        for line in path.read_text(encoding="utf-8").splitlines()
+    ]
+
+
+def test_shutdown_ends_long_lived_streams_instead_of_timing_them_out(backend: _Backend) -> None:
+    """目的：关闭时侧栏状态推送这类长连接随「服务正在停止」通告正常结束，不靠 uvicorn 的关闭时限取消。
+    潜在缺陷：长连接察觉不到关闭，每次关闭白等满时限、被取消并记两条 ERROR（关闭超时、ASGI 异常）。"""
+
+    opened = threading.Event()
+    outcome: dict[str, object] = {}
+
+    def subscribe() -> None:
+        try:
+            with (
+                httpx.Client(
+                    base_url=backend.base_url, timeout=30, headers=TRUSTED_HEADERS
+                ) as client,
+                client.stream("GET", "/session-feed/stream") as response,
+            ):
+                for line in response.iter_lines():
+                    if line:
+                        opened.set()
+            outcome["ended"] = "clean"
+        except httpx.HTTPError as error:
+            outcome["ended"] = repr(error)
+
+    reader = threading.Thread(target=subscribe, daemon=True)
+    reader.start()
+    assert opened.wait(15), backend.console_tail()
+    assert backend.process.stdin is not None
+    backend.process.stdin.close()
+    try:
+        backend.process.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        pytest.fail(f"backend did not exit after its stdin closed:\n{backend.console_tail()}")
+    reader.join(10)
+
+    assert outcome.get("ended") == "clean", outcome
+    records = _backend_log_records(backend)
+    events = {record["event"] for record in records}
+    assert "server_stopping_announced" in events
+    errors = [record["msg"] for record in records if record["level"] == "ERROR"]
+    assert errors == [], errors
 
 
 def test_killing_only_the_backend_still_cleans_up_the_terminal(

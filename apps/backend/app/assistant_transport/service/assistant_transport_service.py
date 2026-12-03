@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from typing import Literal, TypeVar, cast
 
 from app.assistant_transport.request import (
@@ -513,7 +513,7 @@ class AssistantTransportService:
 
     # ── 订阅与历史分页 ────────────────────────────────────────────────────────
 
-    def attach(self, session_id: int) -> AsyncIterator[str]:
+    def attach(self, session_id: int) -> AsyncGenerator[str, None]:
         """订阅 Session 的 SSE 记录：先推 full 帧（Session 还没有 Run 也推），之后持续推送，跟随最新 Run 的变化。
 
         异常:

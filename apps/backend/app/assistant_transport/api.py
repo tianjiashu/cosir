@@ -29,6 +29,7 @@ from app.assistant_transport.state.snapshot_window import HistoryPage
 from app.config.logging.logger import log
 from app.models.errors.input_errors import UserInputRejectedError
 from app.models.session.session_command_errors import SessionCommandConflictError
+from app.server_stopping import server_stopping
 from app.service.attachment.image_normalizer import ImageNormalizationError
 from app.service.depends import get_assistant_transport_service
 
@@ -267,8 +268,9 @@ async def assistant_transport_attach(
 
     with _session_addressed():
         records = await asyncio.to_thread(service.attach, session_id)
+    # 长连接：后端关闭时随通告结束，不等关闭时限（见 app.server_stopping）。
     return StreamingResponse(
-        records,
+        server_stopping.until(records),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
