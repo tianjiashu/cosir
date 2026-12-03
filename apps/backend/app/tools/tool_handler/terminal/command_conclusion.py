@@ -1,0 +1,200 @@
+"""一条终端命令的结论：结局、给模型的正文与卡片终态，及它们投影成前台观察与后台消息的唯一一处。
+
+结论在作业线程里拼一次（:meth:`CommandConclusion.of_execution`），之后只有两条去路：前台等待拿到它
+组装工具观察（:meth:`to_observation`），转到后台的经登记表回投为 ``background_result``
+（:meth:`to_background_result`）。两条路给模型的是同一段文字（前台观察的 ``content``），观察状态、占位终态、
+卡片短提示与唤醒范围都只从 ``end`` 与 ``stop_cause`` 推出，不从文案反推。
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
+from typing import cast
+
+from app.core.tool.execute.tool_output_budget import clip_head_tail
+from app.core.tool.placeholder_settlement import RUN_STOPPED_HINT, USER_CANCELLED_HINT
+from app.core.tool.results.tool_cancelled import tool_cancelled
+from app.core.tool.results.tool_error import tool_error
+from app.core.tool.results.tool_success import tool_success
+from app.core.tool.schemas import TOOL_EXECUTE_TERMINAL, ToolObservation
+from app.core.workflow.cancel.stop_cause import StopCause, StopPhase
+from app.core.workflow.message_queue.message_bodies.background_result import BackgroundResultBody
+from app.tools.file_system.facts.file_version import FileVersion
+from app.tools.terminal_runtime.command.command_output import CommandOutputSummary
+from app.tools.terminal_runtime.command.execution_result import CommandEnd, ExecutionResult
+from app.tools.tool_models.terminal.execute_terminal_args import MAX_COMMAND_TIMEOUT_S
+
+# 结局之后给模型的下一步提示，是正文的一部分（计入帧）。
+_END_HINTS: dict[str, str] = {
+    "timed_out": (
+        f"Use a larger timeout (up to {MAX_COMMAND_TIMEOUT_S:g}s) "
+        "or split the command into smaller steps."
+    ),
+    # worker 失联、作业异常或结论丢失：命令可能已经执行。
+    "worker_failed": (
+        "The command may have run (fully or partly); check its effects before running it again."
+    ),
+}
+
+# 正文 = 帧（结局标记、失败原因、结局提示）+ 命令输出。这次调用的正文上限（``output_budget_chars``）管整条
+# 正文，命令输出的预算要先扣掉帧：帧在命令结束时才知道，落盘阈值在命令开始时就要定，所以按上界预留——标记约 20 字、提示约
+# 130 字，失败原因是内部生成的短文案。帧不超过预留时正文恒在上限内，执行器的通用预算对本工具是空操作，
+# 不会把标记里的全文路径截掉（写法同 ``read_file`` 的 ``page_frame_reserve``）。停止说明在帧之外、只有
+# 取消的命令才有（一句），也落在这份余量里。
+_RESULT_FRAME_RESERVE = 512
+
+# 命令改动了本会话读过的文件时，结局标记后附一行提醒（终端对文件系统不透明，只核对读过的文件）。
+# 同样在命令开始时就从输出预算里预留；份额下限（``MIN_OUTPUT_CHARS``）远大于两份预留之和，固定预留即可。
+_CHANGED_READS_NOTE_BUDGET = 800
+_CHANGED_READS_LISTED = 8
+
+# Agent 自己用 ``terminal_stop`` 停的与用户停的，卡片说法不同；其余停止原因（收回、删除、关闭）不回投。
+_CARD_HINTS: dict[StopCause, str] = {StopCause.AGENT_STOPPED: RUN_STOPPED_HINT}
+
+
+@dataclass(frozen=True)
+class CommandConclusion:
+    """一条命令的结论。
+
+    ``content`` 是结局标记打头的正文（已在模型预算内）；``display_data`` 是卡片终态（原始输出的最近一段，
+    UI 契约，不进模型、不截断），没有时卡片沿用原展示数据；``stop_cause`` 只在 ``end == "cancelled"`` 时
+    由作业记上（:meth:`stopped`），说明谁停的。
+    """
+
+    end: CommandEnd
+    content: str
+    display_data: dict[str, object] | None = None
+    stop_cause: StopCause | None = None
+
+    @classmethod
+    def of_execution(
+        cls,
+        result: ExecutionResult,
+        summary: CommandOutputSummary,
+        changed: Sequence[tuple[str, FileVersion | None]],
+        display_data: dict[str, object],
+        *,
+        budget_chars: int,
+    ) -> CommandConclusion:
+        """拼出给模型的正文：结局标记、读过的文件被改的提醒、失败原因、整理后的命令输出、结局提示。
+
+        ``budget_chars`` 是这次调用的正文上限，须与命令开始时交给 ``CommandOutput`` 的那份同源
+        （:meth:`output_budget`）：落盘阈值与这里的裁剪是同一个数。
+
+        标记与结局一一对应（:meth:`ExecutionResult.end_marker`），模型据它区分「成功但无输出」与「失败但无
+        stderr」。正文在这里一次拼完、之后不再追加（停止说明只加在前面）：溢出时用 ``CommandOutput`` 已落盘
+        的头尾拼出「头 + 标记 + 尾」，标记指向全文文件；若在这之后再追加文字，执行器的通用预算会截第二次，
+        正好切掉中段的这个标记。
+        """
+        lines = [result.end_marker()]
+        if changed:
+            lines.append(cls._changed_reads_note(changed))
+        if result.failure:
+            lines.append(result.failure)
+        content = "\n".join(lines)
+        output = cls._bounded_output(summary, budget_chars)
+        if output:
+            content = f"{content}\n{output}"
+        hint = _END_HINTS.get(result.end)
+        if hint is not None:
+            # 整理后的输出逐行带换行结尾，提示直接接在后面；没有输出时另起一行。
+            content = f"{content}{hint}" if content.endswith("\n") else f"{content}\n{hint}"
+        return cls(result.end, content, display_data)
+
+    @classmethod
+    def lost(cls, reason: str) -> CommandConclusion:
+        """拿不到命令自己的结论（作业异常、结论写不进消息队列）：与 worker 失联同一种结局，命令可能已执行、
+        输出拿不回来；卡片沿用原展示数据。"""
+        marker = ExecutionResult("worker_failed").end_marker()
+        return cls("worker_failed", f"{marker}\n{reason}\n{_END_HINTS['worker_failed']}")
+
+    @classmethod
+    def output_budget(cls, budget_chars: int) -> int:
+        """正文上限为 ``budget_chars`` 时命令输出能占的字符数：扣掉帧预留与读后变化提醒的预留。
+
+        ``CommandOutput`` 按它决定何时落盘、头尾各留多少，:meth:`of_execution` 按它裁剪，两处同一个数。
+        """
+        return budget_chars - _RESULT_FRAME_RESERVE - _CHANGED_READS_NOTE_BUDGET
+
+    def stopped(self, cause: StopCause) -> CommandConclusion:
+        """结局是被停下时记上停止原因；其余结局（正常退出、超时、失败）原样返回。"""
+        if self.end != "cancelled":
+            return self
+        return replace(self, stop_cause=cause)
+
+    def _model_text(self) -> str:
+        """被停下时先说谁停的、停在哪，再接正文。"""
+        if self.stop_cause is None:
+            return self.content
+        return f"{self.stop_cause.describe(StopPhase.PARTIAL)}\n{self.content}"
+
+    def to_observation(self) -> ToolObservation:
+        """前台拿到结论时的观察：观察状态只按结局映射，这是结局到状态的唯一一处。
+
+        命令自己结束（含非零退出、被信号结束）为 ``success``，超时、启动失败与结果未知为 ``error``，被停下为
+        ``cancelled``。展示数据保留执行器实际收集的输出，不从模型正文还原。
+        """
+        name = TOOL_EXECUTE_TERMINAL
+        text = self._model_text()
+        if self.end == "cancelled":
+            observation = tool_cancelled(name, reason=text)
+        elif self.end == "timed_out":
+            observation = tool_error(name, text, status_hint="命令超时")
+        elif self.end == "start_failed":
+            observation = tool_error(name, text, status_hint="启动失败")
+        elif self.end == "worker_failed":
+            observation = tool_error(name, text, status_hint="结果未知")
+        else:
+            observation = tool_success(name, text)
+        observation.display_data = {**(self.display_data or {}), **(observation.display_data or {})}
+        return observation
+
+    def to_background_result(self, tool_call_id: str) -> BackgroundResultBody:
+        """转到后台的结论回投给模型的消息体：占位终态与卡片提示按结局与停止原因推出（被停下的结论只来自
+        单停，所以唤醒范围是 ``owed``，见 ``BackgroundResultBody.wake_scope``）。
+
+        卡片终态展示随消息持久化：结论可能早于占位行写入就到（这时改不到行，并入时再写），进程内暂存又扛不住
+        重启，所以只能跟着消息走。
+        """
+        cancelled = self.end == "cancelled"
+        return BackgroundResultBody(
+            tool_call_id=tool_call_id,
+            tool_name=TOOL_EXECUTE_TERMINAL,
+            # 与前台观察给模型的正文逐字相同：模型对同一条命令只认一种说法（工具结果构造器总会填 content）。
+            tool_result=cast(str, self.to_observation().content),
+            placeholder_display_data=self.display_data,
+            placeholder_status="cancelled" if cancelled else "completed",
+            placeholder_error=self._card_hint() if cancelled else None,
+            ended_at=datetime.now(UTC).isoformat(),
+        )
+
+    def _card_hint(self) -> str:
+        if self.stop_cause in _CARD_HINTS:
+            return _CARD_HINTS[self.stop_cause]
+        return USER_CANCELLED_HINT
+
+    @classmethod
+    def _bounded_output(cls, summary: CommandOutputSummary, budget_chars: int) -> str:
+        if not summary.overflowed:
+            return summary.model_head
+        return clip_head_tail(
+            summary.model_head,
+            summary.model_tail,
+            total_chars=summary.model_total_chars,
+            total_lines=summary.model_total_lines,
+            location=summary.full_output_location,
+            max_chars=cls.output_budget(budget_chars),
+        ).text
+
+    @staticmethod
+    def _changed_reads_note(changed: Sequence[tuple[str, FileVersion | None]]) -> str:
+        paths = [repr(path) for path, _ in changed[:_CHANGED_READS_LISTED]]
+        more = len(changed) - len(paths)
+        listed = ", ".join(paths) + (f", and {more} more" if more else "")
+        note = (
+            f"This command changed or removed files you read earlier: {listed}. "
+            "Read them again with read_file before editing them."
+        )
+        return note[:_CHANGED_READS_NOTE_BUDGET]
