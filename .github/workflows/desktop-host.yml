@@ -115,8 +115,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libcap-dev pkg-config
 
       # 进程归属（Windows Job Object / POSIX 进程组与会话）各平台各有实现，都要在自己的平台上跑。
+      # --no-fail-fast：cargo 默认在一个测试程序失败后就不再启动后面的，单元测试一红，沙箱集成测试
+      # （tests/sandbox_permissions.rs）就从没跑到过；全部跑完再汇报，失败才看得全。
       - name: Cargo test
-        run: cargo test --package cosir-terminal-worker
+        run: cargo test --package cosir-terminal-worker --no-fail-fast
 
   backend:
     name: backend (${{ matrix.os }})
