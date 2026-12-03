@@ -13,11 +13,11 @@ class BrowserTabsArgs(BaseModel):
 
     action: Literal["list", "select", "close"] = Field(
         description=(
-            "list this session's tabs, select one as the current tab, or close one you no longer need."
+            "list the tabs, select makes tab the current tab, close closes it."
         )
     )
     tab: OmittableStr = Field(
-        default=None, pattern=r"^t\d+$", description="Tab id for select or close; null for list."
+        default=None, pattern=r"^t\d+$", description="Tab id, required for select and close; null for list."
     )
 
     @model_validator(mode="after")

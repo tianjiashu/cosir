@@ -43,7 +43,7 @@ class BrowserTool(HandlerBase):
             description=self.description,
             handler=self.execute,
             args_model=self.args_model,
-            # 浏览器一族只在网页任务里用、定义合计最大（约占全部内置工具定义的四成），延迟加载；总是成组用，
-            # 模型一次 ``select:`` 就能取齐。
+            # 浏览器一族只在网页任务里用、定义合计最大，延迟加载。合计超过一条工具结果的上限，一次 ``select:``
+            # 全选时 ``tool_search`` 只交付放得下的整条定义，其余点名、要用时再取。
             deferred=True,
         )

@@ -11,35 +11,35 @@ class BrowserRegion(BaseModel):
 
     model_config = ConfigDict(strict=True, extra="forbid")
 
-    x: float = Field(ge=0, allow_inf_nan=False, description="Left edge in viewport CSS pixels.")
-    y: float = Field(ge=0, allow_inf_nan=False, description="Top edge in viewport CSS pixels.")
-    width: float = Field(gt=0, allow_inf_nan=False, description="Width in CSS pixels.")
-    height: float = Field(gt=0, allow_inf_nan=False, description="Height in CSS pixels.")
+    x: float = Field(ge=0, allow_inf_nan=False, description="Left edge in viewport pixels.")
+    y: float = Field(ge=0, allow_inf_nan=False, description="Top edge in viewport pixels.")
+    width: float = Field(gt=0, allow_inf_nan=False, description="Width in viewport pixels.")
+    height: float = Field(gt=0, allow_inf_nan=False, description="Height in viewport pixels.")
 
 
-# 截哪里：视口（默认）、整页、单个元素（看清图标、图片、按钮、验证码），或视口里的一块（元素内部的
-# 一部分：画布上画的图表、大表格的局部）。后两种图更小、省上下文。
+# 截哪里：视口（默认）、整页（从顶端起、高度封顶，宿主 ``page-capture.ts`` 的 ``FULL_PAGE_MAX_HEIGHT``）、
+# 单个元素（先滚入视野，宿主按修改操作处理），或视口里的一块（元素内部的一部分：画布上画的图表）。后两种图更小、
+# 省上下文。验证码不在例子里：系统提示词把它交给用户亲自处理。
 class BrowserScreenshotArgs(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
     full_page: bool = Field(
-        default=False, description="Capture the whole page (height capped) instead of the viewport."
+        default=False,
+        description="The whole page from its top; a very tall page is cut off, and the result says where.",
     )
     ref: OmittableStr = Field(
         default=None,
         pattern=REF_PATTERN,
         description=(
-            "Capture only this element (with a small margin; small ones are enlarged), e.g. an "
-            "icon, an image, a button or a captcha. Null for the viewport, the whole page or a "
-            "region."
+            "Only this element, e.g. an icon or an image; scrolls it into view first, adds a small "
+            "margin and enlarges small ones."
         ),
     )
     region: BrowserRegion | None = Field(
         default=None,
         description=(
-            "Capture only this part of the viewport, e.g. a chart drawn on a canvas or part of a "
-            "large table; take its coordinates from a viewport screenshot. It must lie "
-            "inside the viewport (scroll first); small regions are enlarged. Null otherwise."
+            "Only this part of the viewport, e.g. a chart drawn on a canvas; it must lie fully "
+            "inside the viewport (scroll first). Small regions are enlarged."
         ),
     )
     tab: OmittableStr = tab_field()

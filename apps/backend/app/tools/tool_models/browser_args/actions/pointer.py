@@ -33,16 +33,16 @@ class ClickAction(BaseModel):
     click_count: Literal[1, 2, 3] = Field(
         default=1,
         description=(
-            "2 for a double click (select a word, open an item), 3 for a triple click (select "
-            "a whole paragraph or line)."
+            "2 double-clicks (select a word, open an item), 3 triple-clicks (select a line or "
+            "paragraph); not together with repeat."
         ),
     )
     modifiers: MODIFIERS | None = Field(
         default=None,
         max_length=4,
         description=(
-            "Keys held during the click, e.g. Shift to extend a selection or ControlOrMeta to "
-            "add to it. ControlOrMeta is Cmd on macOS and Ctrl elsewhere."
+            "Keys held during the click, e.g. Shift to extend a selection, ControlOrMeta to add "
+            "to it."
         ),
     )
 
@@ -66,10 +66,7 @@ class HoverAction(BaseModel):
     ref: OmittableStr = Field(
         default=None,
         pattern=REF_PATTERN,
-        description=(
-            "Element to move the mouse over, e.g. to open a menu that shows on hover. Leave "
-            "null when using x and y."
-        ),
+        description="Element to hover, e.g. to open a hover menu; null when using x and y.",
     )
     x: float | None = X_FIELD
     y: float | None = Y_FIELD
@@ -95,9 +92,11 @@ class BrowserPoint(BaseModel):
 
 # 按住左键从 start 移到 end 再松开：拖放排序、滑块、在画布上画线。两端都要在视口里；ref 的那端
 # 会先滚入视野，可能把另一端滚走，所以离得远时先 scroll 好再用坐标。
+# start / end 不写字段描述：OpenAI SDK 导出时遇到带兄弟键（如 description）的 ``$ref`` 会把定义整份内联，
+# 两端各复制一份 BrowserPoint、``$defs`` 里那份反而没人引用；字段名已说清是按下与松开的位置。
 class DragAction(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
     type: Literal["drag"]
-    start: BrowserPoint = Field(description="Where to press the mouse button.")
-    end: BrowserPoint = Field(description="Where to release it.")
+    start: BrowserPoint
+    end: BrowserPoint

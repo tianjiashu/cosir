@@ -1,4 +1,4 @@
-"""browser_navigate：打开地址，或在当前标签里后退 / 前进 / 刷新。"""
+"""browser_navigate：打开地址，或在标签里后退 / 前进 / 刷新。"""
 
 from typing import Literal
 
@@ -17,11 +17,13 @@ class BrowserViewport(BaseModel):
     height: int = Field(ge=240, le=2160, description="Viewport height in CSS pixels.")
     mobile: bool = Field(
         default=False,
-        description="Emulate a phone: mobile meta viewport and touch input.",
+        description=(
+            "Emulate a phone: mobile meta viewport and touch input. The user agent stays desktop."
+        ),
     )
 
 
-# url 与 action 二选一：打开地址，或在当前标签里后退 / 前进 / 刷新。
+# url 与 action 二选一：打开地址，或在标签里后退 / 前进 / 刷新；new_tab 只配 url。
 class BrowserNavigateArgs(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
@@ -29,35 +31,33 @@ class BrowserNavigateArgs(BaseModel):
         default=None,
         max_length=4096,
         description=(
-            "http(s) URL, absolute local file path or file:// URL to open. Leave null when "
-            "using action."
+            "http(s) URL, file:// URL or absolute local path (~/ works). "
+            "Without a scheme, https is assumed (http for localhost and LAN hosts, e.g. "
+            "localhost:5173). null when using action."
         ),
     )
     action: Literal["back", "forward", "reload"] | None = Field(
         default=None,
-        description=(
-            "History action on the tab instead of opening a URL. Leave null when using url."
-        ),
+        description="Go back, forward or reload instead of opening url; null when using url.",
     )
     tab: OmittableStr = tab_field()
     new_tab: bool = Field(
         default=False,
-        description="Open the URL in a new tab of this session; tab is ignored when true.",
+        description="Open url in a new tab; tab is ignored.",
     )
     viewport: BrowserViewport | Literal["auto"] | None = Field(
         default=None,
         description=(
-            "Fix the tab's viewport before loading, e.g. 390x844 mobile to check a phone layout; "
-            "it stays until changed again. auto goes back to the default: the viewport follows "
-            "the size of the user's browser panel; set it back to auto once you are done checking. "
-            "null keeps the current one."
+            "Fix the tab's viewport before loading, e.g. 390x844 mobile to check a phone layout. "
+            "It stays on this tab until changed: set auto when done to follow the browser panel "
+            "again (the default). null keeps the current one."
         ),
     )
     color_scheme: Literal["light", "dark", "auto"] | None = Field(
         default=None,
         description=(
-            "Emulate the page's prefers-color-scheme before loading; auto follows the app's "
-            "appearance. It stays until changed again; null keeps the current one."
+            "Emulate prefers-color-scheme before loading; auto follows the app's appearance (the "
+            "default). It stays on this tab until changed; null keeps the current one."
         ),
     )
 

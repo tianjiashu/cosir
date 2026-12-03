@@ -1,4 +1,4 @@
-"""browser_snapshot：读页面的可访问性大纲。"""
+"""browser_snapshot：读页面的可访问性大纲或正文。"""
 
 from typing import Literal
 
@@ -17,32 +17,31 @@ class BrowserSnapshotArgs(BaseModel):
     format: Literal["outline", "text"] = Field(
         default="outline",
         description=(
-            "outline for the page structure with refs to act on; text to read the page's content "
-            "(articles, docs, search results) as plain text with headings and list items, at a "
-            "fraction of the size but without refs or link urls."
+            "outline: one line per element (role, name, states, link url) with refs to act on; "
+            "[cursor=pointer] marks elements that only look clickable. text: just the readable "
+            "content (headings, lists, tables, image alt text) for articles, docs or search "
+            "results, a fraction of the size, without refs, link urls, buttons or form fields."
         ),
     )
     scope: Literal["page", "viewport"] = Field(
         default="page",
-        description=(
-            "viewport to read only what is on screen now (with the containers around it), e.g. "
-            "after scrolling; page for the whole page."
-        ),
+        description="viewport: only what is on screen now, e.g. after scrolling; page: the whole page.",
     )
     find: OmittableStr = Field(
         default=None,
         min_length=1,
         max_length=200,
         description=(
-            "Only lines containing this text (ignoring case), with the containers around them, "
-            "e.g. a button label or a product name. Null for no filter."
+            "Keep only lines containing this text, ignoring case, e.g. a button label; the whole "
+            "line is matched, so a role such as checkbox works too. Combines with scope. Null for "
+            "no filter."
         ),
     )
     from_line: int | None = Field(
         default=None,
         ge=1,
         description=(
-            "Line to start from when a long snapshot was cut off; the cut-off note gives the "
-            "number. Pass null to read from the top."
+            "Line to continue from after a long result was cut off; the cut-off note gives it. Keep "
+            "format, scope and find unchanged. Null to start at the top."
         ),
     )

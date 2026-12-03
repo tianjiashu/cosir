@@ -13,6 +13,6 @@ class BrowserActArgs(BaseModel):
     actions: list[BrowserAction] = Field(
         min_length=1,
         max_length=10,
-        description="Actions to run in order; stops at the first failure.",
+        description="Actions to run in order.",
     )
     tab: OmittableStr = tab_field()

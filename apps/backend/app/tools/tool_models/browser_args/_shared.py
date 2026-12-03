@@ -15,27 +15,17 @@ TAB_DESCRIPTION = (
 # ref 按节点稳定（宿主 ``ref-registry.ts``），任何一次快照里的 ref 在元素还在页面上时都可用，
 # 导航后全部失效。
 REF_PATTERN = r"^e\d+$"
-REF_FIELD = Field(
-    pattern=REF_PATTERN,
-    description="Element ref such as e12 from a snapshot of the current page.",
-)
-POINT_REF_DESCRIPTION = (
-    "Element ref such as e12 from a snapshot of the current page; its center is used. Leave "
-    "null when using x and y."
-)
+# 「ref 从哪来、何时失效」「没有 ref 时用截图坐标」是 browser_act 全体动作的规则，只写在工具描述里一次；
+# 字段描述只说这个字段本身，否则同一段话随每个动作变体重复进 schema。
+REF_FIELD = Field(pattern=REF_PATTERN, description="Element ref, e.g. e12.")
+POINT_REF_DESCRIPTION = "Element ref (its center is used); null when using x and y."
 
 # 鼠标动作也可以给视口坐标，覆盖快照里没有的东西（画布、地图、滑块上的某一点）；
-# 坐标与视口截图的像素一致（截图按 CSS 像素出图）；页面一变坐标就过时，所以要求先重新截图。
+# 坐标与视口截图的像素一致（截图按 CSS 像素出图）；页面一变坐标就过时，所以要求先重新截图（写在工具描述里）。
 X_FIELD = Field(
-    default=None,
-    ge=0,
-    description=(
-        "Viewport x in CSS pixels, the same as the pixels of a viewport screenshot. Use x and y "
-        "instead of ref for spots without a ref, e.g. on a canvas or map; take them from a "
-        "screenshot of the page as it is now, since positions move when the page changes."
-    ),
+    default=None, ge=0, description="Viewport x in CSS pixels, same as viewport screenshot pixels."
 )
-Y_FIELD = Field(default=None, ge=0, description="Viewport y in CSS pixels; see x.")
+Y_FIELD = Field(default=None, ge=0, description="Viewport y; see x.")
 
 MODIFIERS = list[Literal["Alt", "Control", "Meta", "Shift", "ControlOrMeta"]]
 
@@ -52,8 +42,8 @@ def repeat_field(what: str) -> Any:
         ge=1,
         le=REPEAT_MAX,
         description=(
-            f"{what} this many times in a row with no pause between, e.g. to test a double "
-            "submit or a debounce. A failure says how many were done."
+            f"{what} this many times in a row with no pause, e.g. to test a double submit or a "
+            "debounce; a failure says how many were done."
         ),
     )
 

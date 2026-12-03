@@ -39,15 +39,15 @@ class TypeAction(BaseModel):
 
     type: Literal["type"]
     ref: str = REF_FIELD
-    text: str = Field(max_length=10_000, description="Text to type into the field.")
+    text: str = Field(max_length=10_000, description="Text to type.")
     clear: bool = Field(default=False, description="Clear the field first.")
     submit: bool = Field(default=False, description="Press Enter after typing.")
     key_by_key: bool = Field(
         default=False,
         description=(
-            "Type one key at a time with key events instead of inserting the text at once, for "
-            "fields that react to each keystroke (autocomplete, masked or code inputs). Slower; "
-            f"text up to {_KEY_BY_KEY_MAX_CHARS} characters."
+            "Send a key event per character instead of inserting the text at once, for fields "
+            "that react to each keystroke (autocomplete, masked or code inputs). Slower; at most "
+            f"{_KEY_BY_KEY_MAX_CHARS} characters."
         ),
     )
 
@@ -64,20 +64,19 @@ class PressAction(BaseModel):
 
     type: Literal["press"]
     key: _NAMED_KEY | _CHARACTER_KEY = Field(
-        description="A named key, or a single lowercase letter or digit for shortcuts."
+        description="A named key, or one lowercase letter or digit (add Shift for uppercase)."
     )
     modifiers: MODIFIERS | None = Field(
         default=None,
         max_length=4,
         description=(
-            "Keys held down while pressing, for shortcuts the page handles (e.g. ControlOrMeta "
-            "with Enter to send). ControlOrMeta is Cmd on macOS and Ctrl elsewhere. Editing "
-            "shortcuts such as select-all or undo are not supported; edit text with type."
+            "Keys held while pressing, for shortcuts the page handles, e.g. ControlOrMeta with "
+            "Enter to send. Editing shortcuts (select-all, undo) do not work; edit text with type."
         ),
     )
     ref: OmittableStr = Field(
         default=None,
         pattern=REF_PATTERN,
-        description="Focus this element before pressing; null presses on the focused element.",
+        description="Focus this element first; null presses on the focused element.",
     )
     repeat: int = repeat_field("Press it")

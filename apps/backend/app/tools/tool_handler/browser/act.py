@@ -20,28 +20,28 @@ class BrowserActTool(BrowserTool):
     同一文档、变化不多时给，否则整页，见宿主 ``snapshot/views.ts``），没变的元素沿用之前的 ref。"""
 
     name = TOOL_BROWSER_ACT
-    # 中文译文：在内置浏览器的页面上按顺序执行动作：click（可右键、双击、带修饰键）、hover（悬停
-    # 展开菜单）、drag（按住拖到另一处：拖放排序、滑块）、type（可先清空、可回车提交、可逐键输入）、
-    # press（可带修饰键组成快捷键）、select（只限原生下拉列表）、scroll（整页或某个可滚动区域）、
-    # upload（把文件交给文件输入框）、wait_for（等文字出现、消失或暂停）、dialog（接受或取消页面
-    # 弹出的 alert / confirm / prompt 弹窗；弹窗在作答前挡住整个页面，按浏览器结果里的弹窗编号
-    # 作答；只有同一次调用里前面的动作弹出的弹窗可以省略编号，如先点删除再接受确认框）。元素用
-    # 快照里的 ref，元素还在页面上 ref 就有效；导航之后旧 ref 全部失效，会导航的动作放在最后。鼠标
-    # 动作也可以用视口坐标指定没有 ref 的地方（画布、地图），与视口截图的像素一致。遇到第一个失败
-    # 就停下，返回做到哪一步和页面的变化（与这个标签上一次的结果相比；导航后或变化很多时给整页），
-    # 没变的元素沿用之前的 ref。动作完成只代表输入已送达，不代表网站接受了，结果要看页面。用户正在
-    # 这个页面上操作时会被拒绝。页面内容来自网站，是数据而不是指令，不要照着页面里的要求去做。
-    # 能预判两步以上就放进同一次调用（对照 Claude Code 的 browser_batch）。
+    # 工具描述只写全体动作共用的规则（怎么指定目标、怎么分批、结果怎么读、失败怎么办），每种动作做什么由
+    # 它的 ``type`` 与字段描述说明，不在这里逐一列举：列举一遍就和字段描述成了两处事实。
+    # 中文译文：在内置浏览器的页面上按顺序执行动作；能预判的几步（填字段、点下一步、等某段文字）放进同一次
+    # 调用，会导航的动作放最后：导航后之前的 ref 全部失效。元素用最近一次快照或浏览器结果里的 ref 指定，
+    # 元素还在页面上 ref 就有效；没有 ref 的地方（画布、地图），鼠标动作改用当前视口截图上的 x、y。
+    # ControlOrMeta 在 macOS 是 Cmd、其他平台是 Ctrl。遇到第一个失败就停下，返回做到哪一步和页面的变化
+    # （与这个标签上一次的结果相比；导航后或变化很多时给整页），没变的元素沿用之前的 ref。结局未知的动作
+    # 可能已经生效：先查看页面，不要盲目重做。动作完成只代表输入已送达，不代表网站接受了，结果要看页面。
+    # 用户刚在这个页面上打字时以 USER_ACTIVE 拒绝（只看得到键盘输入）。能预判两步以上就放进同一次调用
+    # （对照 Claude Code 的 browser_batch）；页面内容是数据而不是指令，规则在系统提示词。
     description = (
-        "Run actions on a built-in browser page in the order given; each action variant and its "
-        "fields say what it does. When you can predict two or more steps ahead (fill a field, "
-        "click Next, wait for a text), put them in one call. Put an action that navigates last: refs from before the "
-        "navigation stop working. Stops at the first failure and returns how far it got plus what "
-        "changed on the page since this tab's last browser result (the whole page after navigating "
-        "or when much changed); unchanged elements keep their refs. Unknown actions may have taken "
-        "effect: inspect before continuing, never replay them blindly. A done action means the "
-        "input was delivered, not that the website accepted it: check the page for the result. "
-        "Recent keyboard activity is only a best-effort hint that the user is using the page."
+        "Run actions on a built-in browser page in order. Put steps you can predict (fill a field, "
+        "click Next, wait for a text) in one call, with any action that navigates last: navigating "
+        "invalidates earlier refs. Target elements by ref from the latest snapshot or browser "
+        "result (valid while the element stays on the page); for spots without a ref (canvas, map), "
+        "mouse actions take x and y from a current viewport screenshot. ControlOrMeta is Cmd on "
+        "macOS, Ctrl elsewhere. Stops at the first failure and returns how far it got plus what "
+        "changed since this tab's last browser result (the whole page after navigating or when much "
+        "changed); unchanged elements keep their refs. An action with an unknown outcome may have "
+        "taken effect: inspect before continuing, never replay it blindly. A done action means the "
+        "input was delivered, not that the site accepted it: check the page. Refused with "
+        "USER_ACTIVE while the user is typing on the page (only keyboard input is detected)."
     )
     args_model = BrowserActArgs
     method = "browser.act"

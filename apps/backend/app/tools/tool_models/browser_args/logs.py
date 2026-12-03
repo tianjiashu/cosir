@@ -8,8 +8,8 @@ from app.core.tool.validation.omittable_argument import OmittableStr
 from app.tools.tool_models.browser_args._shared import tab_field
 
 
-# 页面日志：宿主按标签缓冲控制台消息与网络请求，条目带递增序号 seq；结果里的 next 是下次只读
-# 新条目用的 since。
+# 页面日志：宿主按标签缓冲控制台消息与网络请求（``tab-log.ts``），条目带递增序号 seq；结果里的 next
+# 是下次只读新条目用的 since。省略 since 只读当前页面，给了 since 跨导航读。
 class BrowserLogsArgs(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
@@ -20,11 +20,9 @@ class BrowserLogsArgs(BaseModel):
         default=None,
         ge=0,
         description=(
-            "Read entries whose sequence number is at or after this value, oldest first; pass the "
-            "next value of a previous browser_logs result to continue after its entries. Entries "
-            "that were still in flight then can settle later: read without since (or from an "
-            "earlier number) to see their final state. Null returns the newest entries of the "
-            "current page."
+            "Sequence number to read from, across navigations: e.g. a previous result's next for "
+            "only newer entries, or 0 for all still kept. Null: the newest entries of the current "
+            "page (since the tab last loaded a document)."
         ),
     )
     level: Literal["error", "warning", "info", "debug"] | None = Field(
@@ -34,27 +32,27 @@ class BrowserLogsArgs(BaseModel):
     )
     failed_only: bool = Field(
         default=False,
-        description="network only: only requests that failed or got a status of 400 or more.",
+        description="network only: only requests that failed (canceled included) or got a status "
+        "of 400 or more.",
     )
     pattern: OmittableStr = Field(
         default=None,
         min_length=1,
         max_length=200,
-        description="Only entries whose text or URL contains this, ignoring case.",
+        description="Case-insensitive substring of the console message text or the request URL.",
     )
     limit: int = Field(
         default=50,
         ge=1,
         le=200,
-        description="Maximum number of entries; ignored when reading a body.",
+        description="Maximum entries to return; ignored when reading a body.",
     )
     body: int | None = Field(
         default=None,
         ge=1,
         description=(
-            "network only: read the response body of the request with this sequence number "
-            "(the #N of a listed request) instead of listing. Leave since, level and pattern null "
-            "and failed_only false."
+            "network only: the #N of a listed request, to read its response body instead of "
+            "listing; since and pattern must be null and failed_only false."
         ),
     )
     tab: OmittableStr = tab_field()

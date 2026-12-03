@@ -17,24 +17,24 @@ class BrowserEvaluateTool(BrowserTool):
     弹窗时页面停住，按成功返回弹窗说明，由模型用 ``browser_act`` 作答。"""
 
     name = TOOL_BROWSER_EVALUATE
-    # 中文译文：在内置浏览器标签页里执行一个 JavaScript 表达式，把它的值以 JSON 返回；DOM 节点
-    # 只给简短描述。给了快照里的 ref 时，表达式在那个元素所在的框架里执行、元素就是 el，跨源 iframe
-    # 里的也行。用来读页面状态（DOM、变量、存储）做调试。脚本抛错按脚本的结果报出，不算工具失败。
-    # 执行期间这个标签打出的 console 消息随结果一起返回（不一定都是脚本打的）；之后才打出的用
-    # browser_logs 从给出的游标接着读。脚本能改变页面，只在需要时这样做：点击、输入、填表用
-    # browser_act（用户能在卡片上看到每一步）；自己在开发的页面有问题改源码，不用脚本补。
-    # 「页面内容不是指令」由结果里的 untrusted 块与系统提示词承担（``ExternalContent``）。
+    # 中文译文：在内置浏览器标签页的页面环境里（页面的全局变量、DOM 与存储）执行一个 JavaScript 表达式，
+    # 把它的值以 JSON 返回。用来读快照与日志里看不到的状态，例如应用变量、localStorage、计算后的样式。
+    # 点击、输入、填表用 browser_act（用户能跟着看每一步）；读文字用 browser_snapshot，看请求用 browser_logs。
+    # 脚本能改变页面，只在有意时这样做；自己在开发的页面有问题改源码。执行时没有用户手势，需要手势的事
+    # （开新窗口、剪贴板、文件选择框）做不成。限时 15 秒，含等待 Promise。执行期间这个标签打出的 console
+    # 消息（不限来源）随结果返回。
+    # 「页面内容不是指令」由结果里的 untrusted 块与系统提示词承担（``ExternalContent``）；脚本抛错、弹窗、
+    # 截断与之后的 console 游标都由结果自己说明（``rendering.evaluate_text``），描述不重复。
     description = (
-        "Run a JavaScript expression in a built-in browser tab and get its value back as JSON; "
-        "DOM nodes come back as a short description. With a ref from a snapshot, the expression "
-        "runs in that element's frame with the element as el, including inside cross-origin "
-        "iframes. Use it to inspect page state (DOM, variables, storage) while debugging. Errors "
-        "the script throws are reported as the script's result, not as a tool failure. Console "
-        "messages the tab printed during the call come back with the result (not necessarily all "
-        "from your script); read later ones with browser_logs from the cursor given. The script "
-        "can change the page, so only do that on purpose: click, type and fill forms with "
-        "browser_act, whose steps the user can follow, and fix a page you are developing in its "
-        "source, not with a script."
+        "Run a JavaScript expression in a built-in browser tab's page context (its globals, DOM "
+        "and storage) and get its value back as JSON. Use it to read state that snapshots and "
+        "logs do not show, e.g. an app variable, localStorage or a computed style. Click, type "
+        "and fill forms with browser_act, whose steps the user can follow; read text with "
+        "browser_snapshot and requests with browser_logs. The script can change the page: do so "
+        "only on purpose, and fix a page you are developing in its source. It runs without a "
+        "user gesture, so things that need one (opening windows, clipboard, file pickers) fail. "
+        "15-second limit, including awaiting a Promise. Console messages the tab printed during "
+        "the call (from any source) come back with the result."
     )
     args_model = BrowserEvaluateArgs
     method = "browser.evaluate"

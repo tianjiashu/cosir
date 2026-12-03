@@ -16,9 +16,10 @@ class BrowserEvaluateArgs(BaseModel):
         min_length=1,
         max_length=20_000,
         description=(
-            "JavaScript expression evaluated in the page; its value comes back as JSON. Use an "
-            "IIFE such as (() => { ... })() for statements; a returned Promise is awaited. With "
-            "ref, the element is available as el, e.g. el.value."
+            "A single expression, not statements: wrap statements in an IIFE, e.g. "
+            "(async () => { ... })(); a returned Promise is awaited. Return plain data (e.g. "
+            "el.textContent, not el): DOM nodes and functions come back only as a short "
+            "description, and a value over 8,000 characters is cut off."
         ),
     )
     # 在元素所在框架的主世界里求值：跨源、跨进程 iframe 里的元素也够得着（宿主 ``page-evaluate.ts``）。
@@ -26,9 +27,9 @@ class BrowserEvaluateArgs(BaseModel):
         default=None,
         pattern=REF_PATTERN,
         description=(
-            "Element ref such as e12 from a snapshot: the expression runs with that element as el, "
-            "inside the frame it belongs to, which also reaches elements in cross-origin iframes. "
-            "Null to run in the page's main frame."
+            "Element ref from a snapshot, e.g. e12: the expression sees it as el and runs in its "
+            "frame, the way to reach content inside iframes (cross-origin too). Null runs in the "
+            "top frame."
         ),
     )
     tab: OmittableStr = tab_field()
