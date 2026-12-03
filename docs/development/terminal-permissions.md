@@ -45,7 +45,9 @@ Rust 直接构造 Seatbelt profile，经系统 `/usr/bin/sandbox-exec` 执行；
 
 Worker 同目录自带非 setuid 的 `cosir-bwrap`；不依赖系统 PATH 中的 bwrap，不启动 Node 服务，不让 Worker 自重入。独立 user/PID/IPC namespace，禁止再次创建嵌套 user namespace（同时覆盖 raw clone/clone3 取回 namespace capabilities 的路径）；默认另有 network namespace。根文件系统只读，再绑定本条写域；保护路径祖先固定为挂载点，防止改名后重建旧控制程序路径。先恢复只读保护，再遮蔽系统数据，恢复 skills/scratch 子挂载；最后把被遮蔽数据根设回只读。`/proc`、`/dev` 的固定视图晚于广泛目录授权，批准 `/` 也不能恢复宿主 proc。
 
-seccomp 通过 FD 传给 bwrap，始终限制 ptrace、跨进程内存、mount、namespace 变更、io_uring 等旁路。网络授权只允许 AF_INET/AF_INET6，不开放宿主 Unix socket（seccomp 不能按路径放行，用户放行在 Linux 上不生效）；匿名 AF_UNIX stream pair 用于子进程管理，DGRAM/RAW pair 均拒绝。x86_64 的 x32 编号空间拒绝。bwrap 的 PID 1 负责收割子进程，退出时销毁 PID namespace。限制模式停止时以整 namespace 无残留收尾为准，不保证内部 shell 的 HUP/TERM trap 得到宽限执行；完全访问路径沿用原停止策略。
+seccomp 通过 FD 传给 bwrap，始终限制 ptrace、跨进程内存、mount、namespace 变更、io_uring 等旁路。网络授权只允许 AF_INET/AF_INET6，不开放宿主 Unix socket（seccomp 不能按路径放行，用户放行在 Linux 上不生效）；匿名 AF_UNIX stream pair 用于子进程管理，DGRAM/RAW pair 均拒绝。x86_64 的 x32 编号空间拒绝。bwrap 的 PID 1 负责收割子进程，退出时销毁 PID namespace。
+
+停止与完全访问路径同一套宽限（HUP → TERM → KILL）：Worker 拉起的是 bwrap 外壳，命令在它新建的 PID namespace 里，沙箱层把这一边界声明给进程归属（`sandbox::SandboxCommand`、`containment::ExecBoundary`），宽限信号按命名空间发给命令及其子孙、不发给外壳（外壳一死，`--die-with-parent` 会让整个命名空间被直接杀掉），宽限到点 KILL 命名空间的 init、复查到命名空间为空；命令在里面 `setsid` 也逃不出。两处差异来自 bwrap 自身：命令正常退出时外壳随即退出、命名空间被销毁，留下的后台进程没有宽限；被信号结束的命令由外壳报成退出码 `128+n`，后端看到的是 `exit_code` 而不是 `signal`。
 
 构建依赖 C 编译器、pkg-config 与 libcap 开发包（Ubuntu/Debian 为 `libcap-dev`）；运行要求宿主允许非特权 user namespace、对应 namespace/mount 操作和 seccomp。能力探测真实启动一次最小沙箱，失败则拒绝请求批准模式，绝不自动裸跑。容器限制、AppArmor 或禁用 user namespace 的机器可能不可用，需要调整宿主环境或由用户显式选择完全访问权限。
 

@@ -38,6 +38,10 @@ impl Fixture {
             "denied_read":[self.data], "readable_exceptions":[self.data.join("scratch")], "readonly_roots":[self.data]})
     }
     fn run(&self, script: &str, policy: Value) -> (String, Value) {
+        self.run_until(script, policy, None)
+    }
+    /// 输出里出现 `stop_when` 时请 worker 停止命令（同后端的取消）。
+    fn run_until(&self, script: &str, policy: Value, stop_when: Option<&str>) -> (String, Value) {
         let mut child = Command::new(env!("CARGO_BIN_EXE_terminal-worker"))
             .args(["--stdio", "--instance-id", "native-sandbox-test"])
             .stdin(Stdio::piped())
@@ -45,12 +49,18 @@ impl Fixture {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        let frame = serde_json::to_vec(&json!({"type":"start_exec", "program":"/bin/sh", "args":["-c",script], "raw_args":false, "cwd":self.workspace, "policy":policy})).unwrap();
         let mut input = child.stdin.take().unwrap();
-        input
-            .write_all(&(frame.len() as u32).to_be_bytes())
-            .unwrap();
-        input.write_all(&frame).unwrap();
+        let mut send = |frame: Value| {
+            let frame = serde_json::to_vec(&frame).unwrap();
+            input
+                .write_all(&(frame.len() as u32).to_be_bytes())
+                .unwrap();
+            input.write_all(&frame).unwrap();
+        };
+        send(
+            json!({"type":"start_exec", "program":"/bin/sh", "args":["-c",script], "raw_args":false, "cwd":self.workspace, "policy":policy}),
+        );
+        let mut stop_when = stop_when;
         let mut reader = child.stdout.take().unwrap();
         let mut output = String::new();
         let exit = loop {
@@ -68,6 +78,10 @@ impl Fixture {
                         .decode(event["data_base64"].as_str().unwrap())
                         .unwrap(),
                 ));
+                if stop_when.is_some_and(|marker| output.contains(marker)) {
+                    stop_when = None;
+                    send(json!({"type":"shutdown"}));
+                }
             }
             if event["type"] == "exit" {
                 break event;
@@ -475,6 +489,56 @@ fn everyday_idioms_run_in_the_default_sandbox() {
         let (output, exit) = f.run(script, f.policy(false, false, false));
         assert_eq!(exit["exit_code"], 0, "{script}: {output} {exit}");
     }
+}
+
+/// 停止沙箱命令时它自己的收尾有宽限：只处理 HUP 的在 HUP 段收尾，忽略 HUP、处理 TERM 的在 TERM 段收尾。
+/// Linux 上拉起的是 bwrap 外壳，信号要发进它的 PID namespace，发给外壳会让整个命名空间被直接杀掉。
+#[test]
+fn stopping_a_sandboxed_command_leaves_room_for_its_cleanup() {
+    let f = Fixture::new();
+    for (name, traps) in [
+        ("hup", "trap 'sleep 0.2; echo done > hup; exit 0' HUP"),
+        (
+            "term",
+            "trap '' HUP; trap 'sleep 0.2; echo done > term; exit 0' TERM",
+        ),
+    ] {
+        let script = format!("{traps}; echo ready; while :; do sleep 0.05; done");
+        let (output, exit) = f.run_until(&script, f.policy(false, false, false), Some("ready"));
+        assert_eq!(exit["reason"], "stopped", "{name}: {output} {exit}");
+        assert_eq!(
+            std::fs::read_to_string(f.workspace.join(name))
+                .ok()
+                .as_deref(),
+            Some("done\n"),
+            "{name} cleanup was cut short: {exit}"
+        );
+    }
+}
+
+/// 停止忽略 HUP/TERM 的沙箱命令时，宽限到点后连同它起的进程一个不剩；Linux 上另起会话（setsid）的
+/// 也逃不出 PID namespace。macOS 按进程组收尾、不承诺回收脱组进程，那一项只在 Linux 测。
+#[test]
+fn stopping_a_sandboxed_command_leaves_no_process_behind() {
+    let f = Fixture::new();
+    let tag = format!("cosir-stop-{}", std::process::id());
+    let stubborn = "import signal, time\nsignal.signal(signal.SIGHUP, signal.SIG_IGN)\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\ntime.sleep(60)";
+    let escapee = if cfg!(target_os = "linux") {
+        format!("python3 -c 'import os, time; os.setsid(); time.sleep(60)' {tag} &")
+    } else {
+        String::new()
+    };
+    let script = format!(
+        "trap '' HUP TERM; python3 -c '{stubborn}' {tag} & {escapee} sleep 0.3; echo ready; wait"
+    );
+    let (output, exit) = f.run_until(&script, f.policy(false, false, false), Some("ready"));
+    assert_eq!(exit["reason"], "stopped", "{output} {exit}");
+    let survivors = Command::new("pgrep").args(["-f", &tag]).output().unwrap();
+    assert!(
+        survivors.stdout.is_empty(),
+        "survivors: {}",
+        String::from_utf8_lossy(&survivors.stdout)
+    );
 }
 
 /// 经 /dev/fd 只能沿用已有 fd 的访问模式：只读打开的文件不能借它写入。

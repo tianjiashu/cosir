@@ -1,8 +1,13 @@
 //! 用户命令进程的归属与清理：worker 结束一条命令或一个会话时，按这里的规则找出它启动过的全部
 //! 进程并结束它们。两种模式各一条归属规则，清理顺序只有一份。
 //!
-//! - 执行模式：命令自己的**进程组**。命令以新进程组启动，非交互 shell 没有作业控制，`&`、`nohup`
-//!   起的进程都留在组里。
+//! - 执行模式：命令进程落在哪里由沙箱层声明（`ExecBoundary`，见 `sandbox::command`）。
+//!   - 命令就是拉起的子进程（不进沙箱、macOS `sandbox-exec` 原地 exec）：认它的**进程组**。命令以新
+//!     进程组启动，非交互 shell 没有作业控制，`&`、`nohup` 起的进程都留在组里。
+//!   - Linux 沙箱：拉起的是 bwrap 外壳，命令在它新建的 **PID namespace** 里（`--new-session` 让命令
+//!     另起会话，进程组、会话都认不到它）：认这个命名空间。宽限信号不能发给外壳——外壳一死，
+//!     `--die-with-parent` 让命名空间的 init 被 SIGKILL，内核随之杀光命名空间，命令的 trap 来不及
+//!     执行。init 自己会忽略祖先命名空间发来的 HUP/TERM，只有 KILL 能结束它，结束它即结束整个命名空间。
 //! - 会话模式：与 shell **同一个会话**。PTY 启动时 shell 经 `setsid` 成为会话首进程，作业控制分出
 //!   的后台组、`nohup` 都留在会话里。不用另外两种看似可行的判断：
 //!   - 从 shell 往下找子孙：shell 先退出时后台进程已被收养，一个都找不到。
@@ -15,7 +20,10 @@
 //! 首进程的组长 / 会话首进程身份由启动保证（`process_group(0)`、portable-pty 的 `setsid`，失败则
 //! 启动失败），不再复查。
 //!
-//! 主动脱组/守护化不在本模块范围内；Linux 受限命令由 bwrap PID namespace 收尾，macOS 不承诺回收主动脱组进程。Windows 两种模式都用 Job Object
+//! Linux 沙箱命令的两处差异来自 bwrap 自身、本模块管不到：命令（命名空间里的初始进程）一退出，外壳随即
+//! 退出、init 被 SIGKILL，留下的后台进程没有宽限；被信号结束时外壳把它报成退出码 `128+n`。
+//!
+//! 进程组归属下主动脱组/守护化不在本模块范围内，macOS 不承诺回收主动脱组进程。Windows 两种模式都用 Job Object
 //! （`KILL_ON_JOB_CLOSE`），挂入后的子孙都在作业里，结束作业即可；挂入发生在启动之后，其间的
 //! 短竞态接受。
 //!
@@ -42,11 +50,25 @@ const KILL_WITHIN: Duration = Duration::from_secs(1);
 #[cfg(unix)]
 const POLL: Duration = Duration::from_millis(20);
 
+/// 执行模式命令的进程落在哪里：沙箱层按它怎么启动命令声明，本模块按它认成员（见模块说明）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExecBoundary {
+    /// 拉起的子进程就是命令：认它的进程组。
+    ProcessGroup,
+    /// 拉起的是 bwrap 外壳，命令在它新建的 PID namespace 里：认这个命名空间。
+    #[cfg(target_os = "linux")]
+    PidNamespace,
+}
+
 #[cfg(unix)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 enum Membership {
     Session,
     ProcessGroup,
+    /// 命名空间在外壳 clone 出 init 之后才认得出来；认出之前按外壳的进程组算（此时命令还没启动，
+    /// 结束外壳就是结束命令），认出后缓存，不再变。
+    #[cfg(target_os = "linux")]
+    PidNamespace(Option<PidNamespace>),
 }
 
 #[cfg(unix)]
@@ -92,16 +114,22 @@ impl Containment {
         }
     }
 
-    /// 执行模式：以刚启动的命令为进程组组长（启动时 `process_group(0)`）。
-    pub fn for_process_group(child: &std::process::Child) -> anyhow::Result<Self> {
+    /// 执行模式：拉起的子进程是进程组组长（启动时 `process_group(0)`），按沙箱层声明的边界认成员。
+    pub fn for_exec(child: &std::process::Child, boundary: ExecBoundary) -> anyhow::Result<Self> {
         #[cfg(unix)]
         {
-            Self::from_leader(child.id(), Membership::ProcessGroup)
+            let membership = match boundary {
+                ExecBoundary::ProcessGroup => Membership::ProcessGroup,
+                #[cfg(target_os = "linux")]
+                ExecBoundary::PidNamespace => Membership::PidNamespace(None),
+            };
+            Self::from_leader(child.id(), membership)
         }
 
         #[cfg(windows)]
         {
             use std::os::windows::io::AsRawHandle;
+            let _ = boundary;
             Ok(Self {
                 job: Some(WindowsJob::assign(child.as_raw_handle())?),
             })
@@ -109,7 +137,7 @@ impl Containment {
 
         #[cfg(not(any(unix, windows)))]
         {
-            let _ = child;
+            let _ = (child, boundary);
             Ok(Self)
         }
     }
@@ -168,10 +196,10 @@ impl Containment {
     ///
     /// 枚举与发信号之间新 fork 的进程会漏网，所以不能「枚举一遍、KILL 一遍」就算完，要复查到一个不剩。
     /// 按进程组发：一次覆盖组里此刻的全部进程，包括刚 fork 出来、还没被枚举到的；进程组不跨会话，不会
-    /// 波及会话外的进程。macOS 的 killpg 不是原子的（组员正在退出时还会报 EPERM），所以不看它的返回值，
-    /// 成败只看复查。
+    /// 波及会话外的进程。命名空间归属下 init 也是成员，它所在的组被 KILL，整个命名空间随之结束。
+    /// macOS 的 killpg 不是原子的（组员正在退出时还会报 EPERM），所以不看它的返回值，成败只看复查。
     #[cfg(unix)]
-    fn kill_all(&self) -> anyhow::Result<()> {
+    fn kill_all(&mut self) -> anyhow::Result<()> {
         let deadline = Instant::now() + KILL_WITHIN;
         loop {
             let members = self.live_members();
@@ -188,7 +216,11 @@ impl Containment {
 
     /// 仍活着的成员（不含僵尸）。首进程未回收，号码不会被复用（见模块说明）。
     #[cfg(unix)]
-    fn live_members(&self) -> Vec<ProcessIdentity> {
+    fn live_members(&mut self) -> Vec<ProcessIdentity> {
+        #[cfg(target_os = "linux")]
+        if let Membership::PidNamespace(namespace @ None) = &mut self.membership {
+            *namespace = PidNamespace::created_by(self.leader);
+        }
         all_pids()
             .into_iter()
             .filter_map(|pid| read_process_identity(pid).ok().flatten())
@@ -198,9 +230,13 @@ impl Containment {
 
     #[cfg(unix)]
     fn contains(&self, identity: &ProcessIdentity) -> bool {
-        match self.membership {
+        match &self.membership {
             Membership::Session => identity.session == self.leader,
             Membership::ProcessGroup => identity.group == self.leader,
+            #[cfg(target_os = "linux")]
+            Membership::PidNamespace(Some(namespace)) => namespace.contains(identity.pid),
+            #[cfg(target_os = "linux")]
+            Membership::PidNamespace(None) => identity.group == self.leader,
         }
     }
 }
@@ -297,24 +333,85 @@ fn all_pids() -> Vec<libc::pid_t> {
 
 #[cfg(target_os = "linux")]
 fn read_process_identity(pid: libc::pid_t) -> io::Result<Option<ProcessIdentity>> {
-    let contents = match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
-        Ok(contents) => contents,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error),
+    let Some(stat) = ProcStat::read(pid)? else {
+        return Ok(None);
     };
-    // 进程名可能含空格与括号：以最后一个 `)` 为界，之后的字段才按空白切分。
-    let invalid = || io::Error::new(io::ErrorKind::InvalidData, "invalid /proc stat");
-    let closing = contents.rfind(')').ok_or_else(invalid)?;
-    let fields: Vec<&str> = contents[closing + 1..].split_whitespace().collect();
-    if fields.len() < 4 {
-        return Err(invalid());
-    }
     Ok(Some(ProcessIdentity {
         pid,
-        group: fields[2].parse().map_err(|_| invalid())?,
-        session: fields[3].parse().map_err(|_| invalid())?,
-        zombie: fields[0] == "Z",
+        group: stat.group,
+        session: stat.session,
+        zombie: stat.zombie,
     }))
+}
+
+/// `/proc/<pid>/stat` 里本模块用到的字段。号码是 worker 所在 PID namespace 里的号（`/proc` 按挂载它的
+/// 命名空间翻译），沙箱命名空间里的进程也能按这些号发信号。
+#[cfg(target_os = "linux")]
+struct ProcStat {
+    parent: libc::pid_t,
+    group: libc::pid_t,
+    session: libc::pid_t,
+    zombie: bool,
+}
+
+#[cfg(target_os = "linux")]
+impl ProcStat {
+    fn read(pid: libc::pid_t) -> io::Result<Option<Self>> {
+        let contents = match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+            Ok(contents) => contents,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        // 进程名可能含空格与括号：以最后一个 `)` 为界，之后的字段才按空白切分。
+        let invalid = || io::Error::new(io::ErrorKind::InvalidData, "invalid /proc stat");
+        let closing = contents.rfind(')').ok_or_else(invalid)?;
+        let fields: Vec<&str> = contents[closing + 1..].split_whitespace().collect();
+        if fields.len() < 4 {
+            return Err(invalid());
+        }
+        let number = |index: usize| fields[index].parse().map_err(|_| invalid());
+        Ok(Some(Self {
+            parent: number(1)?,
+            group: number(2)?,
+            session: number(3)?,
+            zombie: fields[0] == "Z",
+        }))
+    }
+}
+
+/// bwrap 外壳新建的 PID namespace，以 `/proc/<pid>/ns/pid` 的链接（内核里命名空间的身份）认。
+///
+/// 不按进程组或会话认：命令在命名空间里 `setsid` 另起会话，之后还能再脱离；命名空间是它出不去的边界。
+/// 读别的进程的命名空间链接需要对它有 ptrace 读权限：沙箱进程与 worker 同一用户，worker 又在它们的
+/// user namespace 之外（创建方一侧），读得到。
+#[cfg(target_os = "linux")]
+#[derive(Debug)]
+struct PidNamespace {
+    link: std::path::PathBuf,
+}
+
+#[cfg(target_os = "linux")]
+impl PidNamespace {
+    /// 外壳 `shell` 的子进程里落在别的 PID namespace 的那个是命名空间的 init（bwrap 只 clone 这一个）；
+    /// 还没 clone 出来时为 `None`。
+    fn created_by(shell: libc::pid_t) -> Option<Self> {
+        let own = std::fs::read_link("/proc/self/ns/pid").ok()?;
+        all_pids()
+            .into_iter()
+            .filter(|pid| matches!(ProcStat::read(*pid), Ok(Some(stat)) if stat.parent == shell))
+            .find_map(|pid| {
+                let link = Self::link_of(pid)?;
+                (link != own).then_some(Self { link })
+            })
+    }
+
+    fn contains(&self, pid: libc::pid_t) -> bool {
+        Self::link_of(pid).is_some_and(|link| link == self.link)
+    }
+
+    fn link_of(pid: libc::pid_t) -> Option<std::path::PathBuf> {
+        std::fs::read_link(format!("/proc/{pid}/ns/pid")).ok()
+    }
 }
 
 // 其他 Unix 没有枚举进程的接口：看不到成员，`terminate` 当场返回；它们不是发布平台，不为它们兜底。
@@ -404,7 +501,7 @@ impl Drop for WindowsJob {
 
 #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
 mod tests {
-    use super::{Containment, GRACE, POLL};
+    use super::{Containment, ExecBoundary, GRACE, TERM_AFTER};
     use portable_pty::{native_pty_system, CommandBuilder, PtySize};
     use std::io::Read;
     use std::process::Command;
@@ -499,7 +596,8 @@ mod tests {
             .unwrap()
             .read_exact(&mut ready)
             .expect("ready");
-        let containment = Containment::for_process_group(&child).expect("containment");
+        let containment =
+            Containment::for_exec(&child, ExecBoundary::ProcessGroup).expect("containment");
         (child, containment)
     }
 
@@ -552,7 +650,11 @@ mod tests {
 
         let started = Instant::now();
         containment.terminate().expect("terminate again");
-        assert!(started.elapsed() < POLL * 5, "an empty group must not wait");
+        // 语义上限：空组不进入宽限期，远不到第一次升级信号的时刻；不写死几轮轮询的墙钟值。
+        assert!(
+            started.elapsed() < TERM_AFTER,
+            "an empty group must not wait"
+        );
     }
 
     /// 忽略信号、不停 fork 的命令：枚举与发 KILL 之间新生的进程不能漏网，返回成功时组里一个都不剩。
