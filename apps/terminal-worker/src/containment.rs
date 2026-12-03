@@ -501,7 +501,7 @@ impl Drop for WindowsJob {
 
 #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
 mod tests {
-    use super::{Containment, ExecBoundary, GRACE, TERM_AFTER};
+    use super::{Containment, ExecBoundary, GRACE, KILL_WITHIN, TERM_AFTER};
     use portable_pty::{native_pty_system, CommandBuilder, PtySize};
     use std::io::Read;
     use std::process::Command;
@@ -643,8 +643,9 @@ mod tests {
         containment.terminate().expect("terminate");
         let elapsed = started.elapsed();
         child.wait().expect("reap");
+        // 下限是宽限本身；上限是契约给强杀的时间（`KILL_WITHIN`），机器忙时复查本就要多跑几轮。
         assert!(
-            elapsed >= GRACE && elapsed < GRACE + Duration::from_millis(500),
+            elapsed >= GRACE && elapsed < GRACE + KILL_WITHIN,
             "{elapsed:?}"
         );
 

@@ -35,8 +35,11 @@ from app.models.session.session_extra import SessionExtra
 from app.models.session.session_kind import SessionType
 from app.tools.tool_handler.terminal.command_job import CommandConclusion
 from tests.command_job_fakes import FakeCommandJob
+from tests.event_loop_quiescence import settle
 
 _SESSION_ID = 7
+
+pytestmark = pytest.mark.usefixtures("event_loop_quiescence")
 
 
 class _Queue:
@@ -239,9 +242,8 @@ def harness(monkeypatch):
 
 
 async def _settle() -> None:
-    # 推进路径上每次读库都是一跳 ``to_thread``：留足轮次，不按跳数精确计。
-    for _ in range(40):
-        await asyncio.sleep(0)
+    # 推进路径上每次读库都是一跳 ``to_thread``：等事件循环真正静止，不数让出次数（见 event_loop_quiescence）。
+    await settle()
 
 
 async def _finish(run_id: int, status: str = "completed") -> None:
