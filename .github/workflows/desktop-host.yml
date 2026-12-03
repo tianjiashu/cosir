@@ -251,8 +251,9 @@ jobs:
         working-directory: apps/desktop
         run: npm run build && npx playwright test -c playwright.desktop.config.ts desktop-smoke window-frame terminal-permissions local-control-identity
 
-      # 内置浏览器引擎在 Windows 上仍有未查清的失败（未摆上面板的标签 Page.captureScreenshot 无响应、iframe 点击与
-      # body 滚动结果不同），不在本门禁的待办范围内：Windows 上照跑并保留产物、但不挡合并，查清后去掉 continue-on-error。
+      # 内置浏览器引擎在 Windows 上曾有失败：未摆上面板的标签截图无响应、iframe 点击不送达（视图脱离窗口没有合成器，
+      # 已改为常驻停靠窗口，Linux 实测通过），body 滚动结果不同尚未查清。Windows 上照跑并保留产物、但不挡合并，
+      # 这一步在 Windows 上转绿后去掉 continue-on-error。
       - name: Desktop E2E (browser engine)
         if: success() || failure()
         continue-on-error: ${{ runner.os == 'Windows' }}

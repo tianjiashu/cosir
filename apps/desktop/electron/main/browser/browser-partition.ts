@@ -21,8 +21,8 @@ export function browserPartitionSession(): Session {
  * `overrideBrowserWindowOptions`）共用这一份，否则开出的页面会少了弹窗接管。
  * - `preload` + `nodeIntegrationInSubFrames`：网页 preload 接管 JS 弹窗，每个框架都运行
  *   （`electron/preload/browser-page.ts`）。
- * - `disableDialogs`：preload 之外仍可能走到 Electron 默认弹窗（如 `beforeunload`），默认处理在标签不挂在窗口上时
- *   会卡住主进程，所以保持关闭。
+ * - `disableDialogs`：preload 之外仍可能走到 Electron 默认弹窗（如 `beforeunload`）。标签多数时候停在从不显示的
+ *   停靠窗口里（`TabParkingWindow`），没人能作答（视图曾脱离窗口时实测会卡住主进程），所以保持关闭。
  * - `defaultEncoding`：没声明编码的页面按 UTF-8 解码；否则 Chromium 按系统语言猜，中文页会成乱码。
  */
 export function browserPageWebPreferences(): WebPreferences {

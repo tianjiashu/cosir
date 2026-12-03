@@ -137,10 +137,12 @@ export type TabOptions = {
  * `Network`，404 照报、重定向报最终的码）。
  *
  * 几条由实测确定的约束（设计稿 §8、§17）：
- * - 视图可以不挂在任何窗口上：CDP 截图、无障碍树与输入照常工作（`capturePage` 不行）；鼠标事件要开焦点模拟。
+ * - 视图始终挂在某个窗口上，没摆上面板时停在宿主的隐藏停靠窗口（`TabParkingWindow`）：Windows / Linux 上脱离窗口的
+ *   视图没有合成器，截图、滚轮与跨进程 iframe 里的输入都不返回。停靠窗口不可聚焦，鼠标事件要开焦点模拟。
  * - CDP 合成的鼠标与文字输入不触发 `before-input-event`，合成按键可能触发：动作执行期间的输入事件归
  *   Agent，其余才记为用户输入（`USER_ACTIVE`）。
- * - 视图不挂在窗口上时 CDP 的滚轮事件永远不返回：滚动用页面内的 `scrollBy`。
+ * - 滚动用页面内的 `scrollBy`：当初视图会脱离窗口、CDP 滚轮不返回才这样做；视图常驻窗口后滚轮已能返回（实测），
+ *   改回真实滚轮会改变 Agent 看到的滚动行为，另行评估。
  * - webContents 销毁后再读 `view.webContents` 会抛错：构造时把它取下来自己持有（`contents`）。
  */
 export class BrowserTab {
