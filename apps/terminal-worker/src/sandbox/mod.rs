@@ -8,8 +8,20 @@ mod linux_seccomp;
 #[cfg(target_os = "macos")]
 mod macos;
 mod policy;
+#[cfg(windows)]
+mod windows;
+
+// 每个平台文件给出同一组事实：怎么包装命令（`command`）、命令的进程落在哪里（`BOUNDARY`）、能否落实用户放行的
+// 本机通信目标（`GRANTS_ENFORCEABLE`）。这里只按平台选一份。
+#[cfg(target_os = "linux")]
+use linux as platform;
+#[cfg(target_os = "macos")]
+use macos as platform;
+#[cfg(windows)]
+use windows as platform;
 
 use crate::process::containment::ExecBoundary;
+use platform::GRANTS_ENFORCEABLE;
 pub use policy::ExecutionPolicy;
 use std::process::Command;
 
@@ -35,26 +47,10 @@ pub fn command(
         });
     }
     policy.validate()?;
-    // macOS 的 sandbox-exec 原地 exec 成命令，拉起的就是命令本身。
-    #[cfg(target_os = "macos")]
-    {
-        Ok(SandboxCommand {
-            command: macos::command(program, args, policy)?,
-            boundary: ExecBoundary::ProcessGroup,
-        })
-    }
-    // bwrap 留下外壳与命名空间 init 两层，命令在新 PID namespace 里。
-    #[cfg(target_os = "linux")]
-    {
-        Ok(SandboxCommand {
-            command: linux::command(program, args, policy)?,
-            boundary: ExecBoundary::PidNamespace,
-        })
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    {
-        anyhow::bail!("terminal sandbox is not supported on this platform")
-    }
+    Ok(SandboxCommand {
+        command: platform::command(program, args, policy)?,
+        boundary: platform::BOUNDARY,
+    })
 }
 
 /// `--probe-sandbox` 表示「系统确定拒绝沙箱」的退出码，与后端 `Constant.Terminal.SANDBOX_PROBE_REFUSED_EXIT`

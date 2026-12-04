@@ -69,7 +69,7 @@ pub fn run(
         pid: std::process::id(),
         mode: "session",
         pty: Some(PtyHandshake {
-            pty_kind: pty_kind(),
+            pty_kind: PtyRuntime::KIND,
             rows: geometry.rows,
             columns: geometry.cols,
         }),
@@ -254,7 +254,7 @@ fn spawn_pty_reader(
                     }
                 }
                 Err(error) => {
-                    let event = if pty_read_is_terminal_eof(&runtime, &error) {
+                    let event = if runtime.read_error_is_terminal_eof(&error) {
                         DriveEvent::OutputEof
                     } else {
                         DriveEvent::OutputReadFailed(format!("pty output read failed: {error}"))
@@ -336,23 +336,6 @@ fn publish_screen(
     Ok(())
 }
 
-fn pty_read_is_terminal_eof(runtime: &PtyRuntime, error: &std::io::Error) -> bool {
-    if runtime.exit_status().ok().flatten().is_some() {
-        return true;
-    }
-    #[cfg(unix)]
-    {
-        error.raw_os_error() == Some(libc::EIO)
-    }
-    #[cfg(windows)]
-    {
-        matches!(
-            error.raw_os_error(),
-            Some(code) if code == windows_sys::Win32::Foundation::ERROR_BROKEN_PIPE as i32
-        )
-    }
-}
-
 fn spawn_child_watcher(runtime: Arc<PtyRuntime>, sender: Sender<DriveEvent>) {
     thread::spawn(move || loop {
         match runtime.exit_status() {
@@ -367,14 +350,4 @@ fn spawn_child_watcher(runtime: Arc<PtyRuntime>, sender: Sender<DriveEvent>) {
             }
         }
     });
-}
-
-#[cfg(windows)]
-fn pty_kind() -> &'static str {
-    "conpty"
-}
-
-#[cfg(not(windows))]
-fn pty_kind() -> &'static str {
-    "unix_pty"
 }

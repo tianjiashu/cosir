@@ -3,6 +3,13 @@ use super::ExecutionPolicy;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// Seatbelt 规则写得出 Mach 服务、socket、回环与 Apple Events 的放行（见 `sandbox::GRANTS_ENFORCEABLE`）。
+pub(super) const GRANTS_ENFORCEABLE: bool = true;
+
+/// `sandbox-exec` 原地 exec 成命令，拉起的就是命令本身：按它的进程组认成员。
+pub(super) const BOUNDARY: crate::process::containment::ExecBoundary =
+    crate::process::containment::ExecBoundary::ProcessGroup;
+
 fn quoted(path: &Path) -> anyhow::Result<String> {
     let value = path
         .to_str()

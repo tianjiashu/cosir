@@ -3,7 +3,9 @@
 //!
 //! 结束顺序由共用主循环（`worker::drive`）决定，本模式只提供：命令退出只观察、不回收（`exit_watch`），
 //! 清理按沙箱层声明的归属（`containment`），清理之后才回收（POSIX 上回收之后 PID 可能被复用，清理就会认错进程）。
-//! 有进程脱离进程组还握着管道时，输出等到排空时限为止。
+//! 有进程脱离进程组还握着管道时，输出等到排空时限为止。启动参数与退出观察的平台差异在 `child_process`。
+
+mod child_process;
 
 use anyhow::Context;
 use std::io::{self, Read};
@@ -54,7 +56,7 @@ pub fn run(
     let (events_tx, events_rx) = mpsc::channel();
     spawn_control_reader(events_tx.clone());
     spawn_output_reader(reader, output.clone(), events_tx.clone());
-    let reaper = spawn_child_watcher(child, events_tx);
+    let reaper = child_process::watch_exit(child, events_tx);
     drive(
         ExecMode {
             containment,
@@ -78,32 +80,7 @@ fn spawn(
         mut command,
         boundary,
     } = crate::sandbox::command(program, if policy.full_access { &[] } else { args }, policy)?;
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        if raw_args {
-            for arg in args {
-                command.raw_arg(arg);
-            }
-        } else {
-            command.args(args);
-        }
-        command.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
-    }
-    #[cfg(not(windows))]
-    {
-        if raw_args {
-            anyhow::bail!("raw_args is only meaningful on Windows");
-        }
-        if policy.full_access {
-            command.args(args);
-        }
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
+    child_process::configure_launch(&mut command, args, raw_args, policy.full_access)?;
     // stdin 必须置空：继承下来的是 worker 的控制帧管道。stdout 与 stderr 接到同一根管道，保留
     // 两者交错的先后顺序。
     let (reader, writer) = io::pipe()?;
@@ -196,147 +173,4 @@ fn spawn_output_reader(
             }
         }
     });
-}
-
-/// POSIX：观察线程只等退出、不回收，`Child` 交回 drive 在清理之后回收（返回 `Some`）。
-#[cfg(unix)]
-fn spawn_child_watcher(child: Child, sender: Sender<DriveEvent>) -> Option<Child> {
-    let pid = child.id();
-    thread::spawn(move || {
-        let event = match crate::process::exit_watch::wait_exit(pid) {
-            Ok(status) => DriveEvent::ChildExited(status),
-            Err(error) => DriveEvent::ChildWaitFailed(error.to_string()),
-        };
-        let _ = sender.send(event);
-    });
-    Some(child)
-}
-
-/// Windows：按句柄等待并回收，没有 PID 复用问题，drive 不再持有 `Child`（返回 `None`）。
-#[cfg(not(unix))]
-fn spawn_child_watcher(mut child: Child, sender: Sender<DriveEvent>) -> Option<Child> {
-    thread::spawn(move || {
-        let event = match child.wait() {
-            Ok(status) => DriveEvent::ChildExited(status.into()),
-            Err(error) => DriveEvent::ChildWaitFailed(error.to_string()),
-        };
-        let _ = sender.send(event);
-    });
-    None
-}
-
-#[cfg(all(test, unix))]
-mod tests {
-    fn full_policy() -> crate::sandbox::ExecutionPolicy {
-        serde_json::from_value(serde_json::json!({"full_access":true,"network":true,"writable_roots":[],"writable_exceptions":[],"denied_read":[],"readable_exceptions":[],"readonly_roots":[]})).unwrap()
-    }
-    use super::spawn;
-    use crate::process::exit_watch::{wait_exit, ChildExit};
-    use std::io::Read;
-    use std::time::{Duration, Instant};
-
-    fn alive(pid: libc::pid_t) -> bool {
-        unsafe { libc::kill(pid, 0) == 0 }
-    }
-
-    /// 与 drive 同一顺序：观察退出 → 清理 → 回收。
-    fn run_to_end(script: &str) -> (String, ChildExit, std::time::Duration) {
-        let started = Instant::now();
-        let (mut child, mut containment, mut reader) = spawn(
-            "/bin/sh",
-            &["-c".into(), script.into()],
-            false,
-            "/",
-            &full_policy(),
-        )
-        .expect("spawn");
-        let status = wait_exit(child.id()).expect("wait");
-        containment.terminate().expect("cleanup");
-        child.wait().expect("reap");
-        let mut output = String::new();
-        reader.read_to_string(&mut output).expect("read");
-        (output, status, started.elapsed())
-    }
-
-    #[test]
-    fn merges_stdout_and_stderr_and_reports_the_exit_code() {
-        let (output, status, _) = run_to_end("echo out; echo err >&2; echo out2; exit 3");
-        assert_eq!(output, "out\nerr\nout2\n");
-        assert_eq!(
-            status,
-            ChildExit {
-                code: Some(3),
-                signal: None
-            }
-        );
-    }
-
-    #[test]
-    fn stdin_is_empty_instead_of_the_control_pipe() {
-        let (output, status, elapsed) = run_to_end("cat; echo done");
-        assert_eq!(output, "done\n");
-        assert_eq!(status.code, Some(0));
-        assert!(
-            elapsed < Duration::from_secs(2),
-            "cat waited for input: {elapsed:?}"
-        );
-    }
-
-    #[test]
-    fn processes_left_behind_are_cleaned_and_release_the_pipe() {
-        let (output, _, elapsed) =
-            run_to_end("sleep 30 & a=$!; nohup sleep 30 >/dev/null 2>&1 & b=$!; echo \"$a $b\"");
-        let pids: Vec<libc::pid_t> = output
-            .split_whitespace()
-            .map(|pid| pid.parse().expect("pid"))
-            .collect();
-        assert_eq!(pids.len(), 2);
-        // 第一个 sleep 握着输出管道：清理之后读端才能读到 EOF，所以能读完就说明已被结束。
-        assert!(
-            elapsed < Duration::from_secs(3),
-            "pipe held open: {elapsed:?}"
-        );
-        let deadline = Instant::now() + Duration::from_secs(3);
-        while pids.iter().any(|pid| alive(*pid)) && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert!(
-            !pids.iter().any(|pid| alive(*pid)),
-            "left-behind processes survived"
-        );
-    }
-
-    #[test]
-    fn a_signaled_command_reports_the_signal() {
-        let (_, status, _) = run_to_end("kill -TERM $$");
-        assert_eq!(
-            status,
-            ChildExit {
-                code: None,
-                signal: Some(libc::SIGTERM)
-            }
-        );
-    }
-
-    /// 极快结束的命令在建立进程归属时已是僵尸：归属不读首进程身份，照常建立并能清理。
-    #[test]
-    fn a_command_that_already_exited_still_gets_contained() {
-        let mut child = std::process::Command::new("/usr/bin/true")
-            .spawn()
-            .expect("spawn");
-        let status = wait_exit(child.id()).expect("wait");
-        std::thread::sleep(Duration::from_millis(50));
-        let mut containment =
-            super::Containment::for_exec(&child, crate::process::containment::ExecBoundary::ProcessGroup)
-                .expect("contain a zombie leader");
-        containment.terminate().expect("cleanup");
-        child.wait().expect("reap");
-        assert_eq!(status.code, Some(0));
-    }
-
-    #[test]
-    fn spawn_failure_is_an_error_not_a_panic() {
-        assert!(spawn("/no/such/program", &[], false, "/", &full_policy()).is_err());
-        assert!(spawn("/bin/sh", &[], true, "/", &full_policy()).is_err());
-    }
 }

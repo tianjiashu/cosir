@@ -16,7 +16,6 @@ pub struct ExecutionPolicy {
     pub denied_read: Vec<PathBuf>,
     pub readable_exceptions: Vec<PathBuf>,
     pub readonly_roots: Vec<PathBuf>,
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     #[serde(default)]
     pub grants: SandboxGrants,
 }
@@ -24,6 +23,7 @@ pub struct ExecutionPolicy {
 impl ExecutionPolicy {
     /// 一律只读的路径：后端给的控制目录、禁读目录（禁读的自然也不可写，不依赖后端把它重复放进
     /// 只读集合），以及 Worker 自己与随附的 `cosir-bwrap`——它们由 Worker 自己认定，后端不必知道位置。
+    #[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
     pub fn read_only_paths(&self) -> anyhow::Result<Vec<PathBuf>> {
         let mut paths: Vec<PathBuf> = self
             .readonly_roots

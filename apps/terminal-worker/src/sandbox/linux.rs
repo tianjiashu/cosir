@@ -5,6 +5,13 @@ use std::os::fd::AsRawFd;
 use std::os::unix::process::CommandExt;
 use std::process::Command;
 
+/// bubblewrap 的规则不表达 Mach 服务、socket 与 Apple Events 的放行。
+pub(super) const GRANTS_ENFORCEABLE: bool = false;
+
+/// bwrap 留下外壳与命名空间 init 两层，命令在新 PID namespace 里：按命名空间认成员。
+pub(super) const BOUNDARY: crate::process::containment::ExecBoundary =
+    crate::process::containment::ExecBoundary::PidNamespace;
+
 pub fn command(
     program: &str,
     args: &[String],

@@ -29,7 +29,7 @@ impl SandboxGrants {
 
     pub fn validate(&self) -> anyhow::Result<()> {
         anyhow::ensure!(
-            cfg!(target_os = "macos") || self.is_empty(),
+            super::GRANTS_ENFORCEABLE || self.is_empty(),
             "sandbox grants are only enforceable on macOS"
         );
         for path in &self.unix_sockets {
@@ -56,13 +56,13 @@ mod tests {
         assert!(grants.validate().is_err());
     }
 
-    #[cfg(not(target_os = "macos"))]
+    /// 平台落实不了放行时拒绝，不静默当作已放行；落实得了时照常接受。
     #[test]
     fn refuses_grants_it_cannot_enforce() {
         let grants = SandboxGrants {
             localhost: true,
             ..Default::default()
         };
-        assert!(grants.validate().is_err());
+        assert_eq!(grants.validate().is_ok(), super::super::GRANTS_ENFORCEABLE);
     }
 }
