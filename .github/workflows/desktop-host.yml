@@ -34,7 +34,9 @@ on:
       - "apps/backend/app/api/terminal_stream_api.py"
       - "apps/backend/app/service/terminal/**"
       - "apps/backend/app/tools/mcp/**"
+      - "apps/backend/app/core/permission/device_files.py"
       - "apps/backend/tests/test_parent_watch.py"
+      - "apps/backend/tests/test_device_files.py"
       - "apps/backend/tests/test_session_scratch.py"
       - "apps/backend/tests/test_terminal_*.py"
       - "apps/backend/tests/test_execute_terminal_*.py"
@@ -75,7 +77,9 @@ on:
       - "apps/backend/app/api/terminal_stream_api.py"
       - "apps/backend/app/service/terminal/**"
       - "apps/backend/app/tools/mcp/**"
+      - "apps/backend/app/core/permission/device_files.py"
       - "apps/backend/tests/test_parent_watch.py"
+      - "apps/backend/tests/test_device_files.py"
       - "apps/backend/tests/test_session_scratch.py"
       - "apps/backend/tests/test_terminal_*.py"
       - "apps/backend/tests/test_execute_terminal_*.py"
@@ -177,6 +181,7 @@ jobs:
             tests/test_backend_host_exit.py \
             tests/test_session_scratch.py \
             tests/test_mcp_connection_pool.py \
+            tests/test_device_files.py \
             tests/test_terminal_*.py \
             tests/test_execute_terminal_*.py \
             tests/test_local_backend_*.py \
