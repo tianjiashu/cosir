@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { sessionRemoval } from "@/lib/removal/removal-registry";
 
 // 服务端渲染读 zustand 的初始状态；卡片只经 useSessionDeliverables 读，这里改成直接读当前状态。
 vi.mock("@/lib/deliverables/deliverables-store", async (importOriginal) => {
@@ -25,7 +26,7 @@ describe("useDeliverablesStore", () => {
     expect(useDeliverablesStore.getState().sessions[7]).toBe(list);
     useDeliverablesStore.getState().sync(7, null);
     expect(useDeliverablesStore.getState().sessions[7]).toBeNull();
-    useDeliverablesStore.getState().forget([7]);
+    sessionRemoval.removed([7]);
     expect(useDeliverablesStore.getState().sessions).toEqual({});
   });
 });

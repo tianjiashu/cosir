@@ -146,7 +146,7 @@ def test_images_beyond_one_request_are_withheld_across_the_batch(
     monkeypatch.setattr(projection, "_message_context", lambda: SimpleNamespace(workspace_id=7))
     monkeypatch.setattr(
         projection.Constant.Attachment,
-        "REQUEST_TOTAL_MAX_BYTES",
+        "INPUT_TOTAL_MAX_BYTES",
         saved[0].descriptor.byte_size + saved[1].descriptor.byte_size,
     )
     first = tool_success("read_file", "image a", images=[saved[0].path])
@@ -160,6 +160,6 @@ def test_images_beyond_one_request_are_withheld_across_the_batch(
     assert second.images == (saved[1].path,)
     assert second.content.startswith("page\n[1 image(s) returned by this tool are not shown")
 
-    monkeypatch.setattr(projection.Constant.Attachment, "MAX_IMAGES_PER_REQUEST", 1)
+    monkeypatch.setattr(projection.Constant.Attachment, "MAX_IMAGES_PER_INPUT", 1)
     projection.withhold_excess_images(batch)
     assert first.images == (saved[0].path,) and second.images == ()

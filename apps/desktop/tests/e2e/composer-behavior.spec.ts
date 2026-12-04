@@ -133,7 +133,7 @@ test(`「+」菜单：插入 Skill 与常用提示词，管理打开提示词库
     overrides: false, warnings: [], manual_only: false, has_scripts: false,
   });
   await page.route(/\/configuration\/skills$/, (route) => route.fulfill({ json: [skill("release-notes", true), skill("disabled-skill", false)] }));
-  const { input } = await openComposer(page, { directory: "C:/demo/docs" });
+  const { input } = await openComposer(page, { directory: "/demo/docs" });
   const addButton = page.getByRole("button", { name: "添加", exact: true });
 
   // Skill 页只列已启用的，可搜索，选中后插入 Skill 胶囊并收起菜单。

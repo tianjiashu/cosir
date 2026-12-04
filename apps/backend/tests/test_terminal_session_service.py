@@ -757,7 +757,7 @@ def test_prefill_the_worker_could_not_write_is_withdrawn(monkeypatch, tmp_path: 
 
 
 def test_start_rejects_a_workspace_directory_that_is_gone(monkeypatch, tmp_path: Path) -> None:
-    """工作台与 terminal_write 两条新建路径共用这里的目录校验：不起 worker、给出明确错误。"""
+    """终端面板与 terminal_write 两条新建路径共用这里的目录校验：不起 worker、给出明确错误。"""
     service, workers = make_service(monkeypatch)
     with pytest.raises(TerminalError, match="invalid terminal cwd"):
         service.start(session_id=1, cwd=str(tmp_path / "moved-away"))

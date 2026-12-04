@@ -4,10 +4,10 @@ import { API_ORIGIN as origin } from "./e2e-env";
 
 test.beforeEach(async ({ request }) => {
   await request.post(`${origin}/__test__/reset`);
-  await request.post(`${origin}/__test__/seed-session`, { data: { sessionId: 42, title: "终端工作台" } });
+  await request.post(`${origin}/__test__/seed-session`, { data: { sessionId: 42, title: "终端面板" } });
 });
 
-const panel = (page: Page) => page.getByRole("region", { name: "终端工作台" });
+const panel = (page: Page) => page.getByRole("region", { name: "终端面板" });
 const screen = (page: Page, terminalSessionId: string) => page.locator(`[data-terminal-session="${terminalSessionId}"] .xterm-rows`);
 
 test("页头入口打开底部面板并自动新建终端，输入有回显", async ({ page }) => {

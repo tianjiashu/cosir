@@ -16,7 +16,7 @@ export async function frontendLogs(page: Page): Promise<FrontendLog[]> {
 
 /**
  * 当前页面加载以来已建立的长订阅条数，按「订阅已建立」日志（`assistant_transport_subscription_opened`）计；
- * 主对话与 Workbench 阅读页共用这条日志，按 `surface`（`conversation` / `workbench`）区分。
+ * 主对话与看板的子会话详情共用这条日志，按 `surface`（`conversation` / `background-tasks`）区分。
  *
  * 订阅一律这样数，不数 attach 网络请求或响应：开发模式 StrictMode 挂载时会多发一次随即被清理中止的
  * attach，它有时已拿到响应头；被替换的连接不记这条日志，只有真正建立的订阅才记。
@@ -24,7 +24,7 @@ export async function frontendLogs(page: Page): Promise<FrontendLog[]> {
  */
 export async function openedSubscriptionCount(
   page: Page,
-  { surface = "conversation", sessionId }: { surface?: "conversation" | "workbench"; sessionId?: number } = {},
+  { surface = "conversation", sessionId }: { surface?: "conversation" | "background-tasks"; sessionId?: number } = {},
 ): Promise<number> {
   return (await frontendLogs(page)).filter((entry) => (
     entry.event === "assistant_transport_subscription_opened"

@@ -94,9 +94,9 @@ test("I5/I7/I8 background settling disables stop and updates the rail reader", a
   const head = page.locator('[data-slot="activity-head"]'); await head.click();
   const row = page.locator('[data-slot="turn"] [data-tool-call-id="cmd"]');
   await expect(row).toContainText("后台运行中"); await expect(row).not.toContainText("准备执行");
-  // 时间线这一行进工作台看板并展开这一条。
+  // 时间线这一行进看板并展开这一条。
   await row.getByRole("button", { name: /^在后台任务中查看：/ }).click();
-  const board = page.getByRole("complementary", { name: "工作台" }).locator('[data-background-task="cmd"]');
+  const board = page.getByRole("complementary", { name: "右侧面板" }).locator('[data-background-task="cmd"]');
   await expect(board.locator("button[aria-expanded]")).toHaveAttribute("aria-expanded", "true");
   const readerButton = board.getByRole("button", { name: "查看输出" });
   await readerButton.click();

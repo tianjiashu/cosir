@@ -1,6 +1,7 @@
 import { createServer, type ServerResponse } from "node:http";
 import { test as base, expect, type Page } from "@playwright/test";
 import { API_ORIGIN as origin } from "./e2e-env";
+import { openedSubscriptionCount } from "./frontend-logs";
 
 const terminal = (status: string) => ["completed", "failed", "cancelled"].includes(status);
 /** Session 视角 snapshot：一轮回复 + 当前活动；终态时结局写在回复上。 */
@@ -38,7 +39,7 @@ type Fixture = {
 const test = base.extend<{ agent: Fixture }>({
   agent: async ({ page }, use) => {
     const fixture: Fixture = {
-      // 501、502 是会话 100 派生的子 Agent（在它的看板上）：子会话视图只给自己派生的子 Agent 停止键。
+      // 501、502 是会话 100 派生的子 Agent（在它的看板上）：子会话详情只给自己派生的子 Agent 停止键。
       states: new Map([[100, { ...snapshot(null), background: { tasks: [owned(501), owned(502)] as never[], foregroundWaits: [] } }], [501, snapshot(1, "running")], [502, snapshot(2, "completed")]]),
       attaches: new Map(), connections: new Map(), statusConnections: new Set(),
       dropStreams: false, refuseStatus: false,
@@ -106,34 +107,56 @@ const test = base.extend<{ agent: Fixture }>({
     await page.route(`${origin}/session-feed/stream`, route => route.continue({ url: `http://127.0.0.1:${address.port}/session-feed/stream` }));
     await page.route(`${origin}/sessions/*/assistant/attach`, route => route.continue({ url: route.request().url().replace(origin, `http://127.0.0.1:${address.port}`) }));
     await page.goto("/sessions/100");
-    await expect(page.getByRole("button", { name: "浏览工作区文件" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "打开右侧面板" })).toBeVisible();
     try { await use(fixture); }
     finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
   },
 });
-/** 在会话 100 的看板标签里进子会话视图（与看板行、「打开来源会话」同一个入口）。 */
+/** 在会话 100 的看板里进子会话详情（与看板行、「打开来源会话」同一条路：记下看板视图，再展开「后台任务」）。 */
 async function open(page: Page, id: number) {
   await page.evaluate(async sessionId => {
-    const path = "/lib/workbench/workbench-store.ts";
-    const { useWorkbenchStore } = await import(path);
-    useWorkbenchStore.getState().openBackgroundTasks(7, { ownerSessionId: 100, focus: { sessionId, title: `Agent${sessionId}` } });
+    const boardPath = "/lib/background-tasks/board-view-store.ts";
+    const dockPath = "/lib/dock/dock-store.ts";
+    const { useBoardViewStore } = await import(boardPath);
+    const { useDockStore } = await import(dockPath);
+    useBoardViewStore.getState().open(100, { focus: { sessionId, title: `Agent${sessionId}` } });
+    useDockStore.getState().show(100, "background-tasks");
   }, id);
 }
+const dock = (page: Page) => page.getByRole("complementary", { name: "右侧面板" });
 /** 头部的停止只在子会话自己的 Run 在跑（含挂起）时出现：用它观察状态推送有没有跟上。 */
-const stop = (page: Page) => page.getByLabel("工作台", { exact: true }).locator('[data-slot="board-child-header"]').getByRole("button", { name: "停止子 Agent" });
+const stop = (page: Page) => dock(page).locator('[data-slot="board-child-header"]').getByRole("button", { name: "停止子 Agent" });
 
-test("子会话视图跟随状态推送，收起再展开仍是最新，返回列表不取消 Run", async ({ page, agent }) => {
+test("子会话详情跟随状态推送，收起再展开仍是最新，返回列表不取消 Run", async ({ page, agent }) => {
   await open(page, 501);
   await expect(stop(page)).toBeVisible();
   agent.push(501, snapshot(1, "failed"));
   await expect(stop(page)).toHaveCount(0);
-  await page.getByRole("button", { name: "收起工作台", exact: true }).click();
+  await page.getByRole("button", { name: "收起右侧面板", exact: true }).click();
   agent.push(501, snapshot(3, "running"));
-  await page.getByRole("button", { name: /工作台，1 个标签，点击打开/ }).click();
+  await page.getByRole("button", { name: "打开右侧面板", exact: true }).click();
   await expect(stop(page)).toBeVisible();
   await page.getByRole("button", { name: "返回后台任务", exact: true }).click();
-  await expect(page.getByLabel("工作台", { exact: true }).locator('[data-slot="board-child-header"]')).toHaveCount(0);
+  await expect(dock(page).locator('[data-slot="board-child-header"]')).toHaveCount(0);
   expect(agent.states.get(501)?.activity?.status).toBe("running");
+});
+
+// 目的：切标签不重建（D6）；潜在缺陷：切到别的顶层标签再切回，子会话详情卸载重挂、重新订阅并丢掉滚动。
+test("切到别的标签再切回不重新订阅；返回列表再进入才是新的一次订阅", async ({ page, agent }) => {
+  await open(page, 501);
+  await expect(stop(page)).toBeVisible();
+  await expect.poll(() => agent.attaches.get(501)).toBe(1);
+  await dock(page).getByRole("button", { name: "添加内容" }).click();
+  await page.getByRole("menuitem", { name: "文件" }).click();
+  await expect(dock(page).getByRole("tab", { name: "文件" })).toHaveAttribute("aria-selected", "true");
+  await dock(page).getByRole("tab", { name: "后台任务" }).click();
+  await expect(stop(page)).toBeVisible();
+  expect(agent.attaches.get(501)).toBe(1);
+  await page.getByRole("button", { name: "返回后台任务", exact: true }).click();
+  await open(page, 501);
+  await expect(stop(page)).toBeVisible();
+  // 按前端「订阅已打开」计数：替身服务按「300ms 内关闭」扣掉 StrictMode 重放的那次，快速再进入时会被一并扣掉。
+  await expect.poll(() => openedSubscriptionCount(page, { surface: "background-tasks", sessionId: 501 })).toBe(2);
 });
 
 test("挂起继续订阅，SSE 状态变化刷新头部，后续新 Run 经同一订阅接续", async ({ page, agent }, testInfo) => {
@@ -180,17 +203,17 @@ test("状态推送断开时头部保留上次的状态，重连后恢复", async
 
 test("意外 EOF 与主对话同一套有限重连，首帧原地对齐，手动重试恢复完整预算", async ({ page, agent }) => {
   agent.dropStreams = true;
-  await open(page, 501);  // 主 Session 页同样常驻订阅并会因断流给出自己的提示；这里只看工作台阅读页。
-  const workbench = page.getByLabel("工作台", { exact: true });
-  const exhausted = workbench.getByText("本机后端连接多次中断，请重新同步恢复对话。", { exact: true });
-  await expect(workbench.getByText("阅读内容", { exact: true })).toBeVisible();
+  await open(page, 501);  // 主 Session 页同样常驻订阅并会因断流给出自己的提示；这里只看子会话详情。
+  const detail = dock(page);
+  const exhausted = detail.getByText("本机后端连接多次中断，请重新同步恢复对话。", { exact: true });
+  await expect(detail.getByText("阅读内容", { exact: true })).toBeVisible();
   await expect(exhausted).toBeVisible();
   // 首次订阅 + 5 次重连后停止；断流期间已显示的内容保留。
   expect(agent.attaches.get(501)).toBe(6);
-  await expect(workbench.getByText("阅读内容", { exact: true })).toBeVisible();
+  await expect(detail.getByText("阅读内容", { exact: true })).toBeVisible();
   await page.waitForTimeout(3_300);
   expect(agent.attaches.get(501)).toBe(6);
-  await workbench.getByRole("button", { name: "重新同步", exact: true }).click();
+  await detail.getByRole("button", { name: "重新同步", exact: true }).click();
   await expect.poll(() => agent.attaches.get(501)).toBe(12);
   await expect(exhausted).toBeVisible();
 });

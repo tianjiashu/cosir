@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { completedState, seedState } from "./transport-fixtures";
 import { API_ORIGIN as origin } from "./e2e-env";
+import { openDockFiles } from "./dock-fixtures";
 
 /**
  * 输入框框外的配置行：输入框里只有「+」、正文与发送；模型、终端权限、上下文在框外。终端权限是带说明的
@@ -117,8 +118,8 @@ test("窄对话区里配置按钮不折行，只有长模型名截断", async ({
     await route.fulfill({ json: data });
   });
   await page.goto(`/sessions/${SESSION_ID}`);
-  // 打开文件面板让对话区变窄（窗口不变），配置行按输入框所在容器的宽度让位。
-  await page.getByRole("button", { name: "浏览工作区文件" }).click();
+  // 打开右侧面板让对话区变窄（窗口不变），配置行按输入框所在容器的宽度让位。
+  await openDockFiles(page);
   await page.getByRole("button", { name: "终端权限：请求批准" }).click();
   await page.getByRole("option", { name: /完全访问权限/ }).click();
   const full = page.getByRole("button", { name: "终端权限：完全访问权限" });

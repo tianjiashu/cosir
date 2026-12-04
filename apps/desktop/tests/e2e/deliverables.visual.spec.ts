@@ -13,7 +13,7 @@ import { stubWorkspaceFiles, type StubFile } from "./workspace-files-stubs";
  * 二a 只有交付时的记录，不现读文件，所以用内存测试服务注入快照即可，不需要真实后端。
  */
 const SESSION_ID = 42;
-const ROOT = "C:/demo";
+const ROOT = "/demo";
 const LAUNCH = { modelConfigId: "demo/demo-model", reasoningEffort: null };
 
 const file = (workspacePath: string | null, absolutePath: string, size: number, caption: string | null = null): TransportDeliverable =>

@@ -7,7 +7,7 @@ import { completedState, readState, seedState } from "./transport-fixtures";
 
 /**
  * 配置提议（`propose_configuration`，展示数据 `configuration-proposal`）的界面流程：对话卡的待应用、填密钥后应用、差一步时跳过登录、
- * 工作台里的文档 diff、已应用后的一行卡，以及配置页「让 Cosir 帮我添加」的预填。结局只读后端事实（模拟后端按契约写回 part 的
+ * 停靠区审阅里的文档 diff、已应用后的一行卡，以及配置页「让 Cosir 帮我添加」的预填。结局只读后端事实（模拟后端按契约写回 part 的
  * `configurationOutcome` 与应用消息）。
  */
 const SESSION = 9;
@@ -78,7 +78,8 @@ test("待应用：密钥没填时主按钮禁用并说明；填好后应用，�
   await expect(applied).toContainText("已应用 · 接入 GitHub MCP");
   await expect(applied).toContainText("2 项");
   await expect(card(page).locator('[data-slot="awaiting-card"]')).toHaveCount(0);
-  await expect(page.locator('[data-slot="configuration-applied-row"]')).toContainText("你应用了配置：接入 GitHub MCP · 2 项");
+  // 结局只由卡片显示：交给模型的应用消息不投影（规则与回归在后端 test_configuration_proposal）。
+  await expect(page.getByText("你应用了配置")).toHaveCount(0);
 
   const telemetry = await (await request.get(`${origin}/__test__/telemetry`)).json();
   const sent = telemetry.requestBodies.find((body: { configurationCommand?: string }) => body.configurationCommand === "apply");
@@ -87,7 +88,7 @@ test("待应用：密钥没填时主按钮禁用并说明；填好后应用，�
   expect(JSON.stringify(await readState(request, SESSION))).not.toContain(TOKEN);
 });
 
-test("差一步：需要登录的条目就地展开「登录授权 / 跳过」，跳过后自动完成并发出应用消息", async ({ page, request }) => {
+test("差一步：需要登录的条目就地展开「登录授权 / 跳过」，跳过后自动完成，卡片收成已应用", async ({ page, request }) => {
   const display = proposal({
     title: "接入 Notion MCP",
     items: [{ id: "i1", type: "mcp_server", action: "add", scope: "system", target: "notion", payload: { config: { ...githubServer("https://mcp.notion.com/oauth"), name: "notion", headers: {} }, replaces: null }, preview: {}, secret_slots: [] }],
@@ -105,19 +106,20 @@ test("差一步：需要登录的条目就地展开「登录授权 / 跳过」�
 
   const applied = page.locator('[data-slot="configuration-proposal-applied"]');
   await expect(applied).toContainText("已应用 · 接入 Notion MCP");
-  await expect(page.locator('[data-slot="configuration-applied-row"]')).toContainText("接入 Notion MCP");
   await applied.getByRole("button", { name: "展开" }).click();
   await expect(applied).toContainText("已跳过");
   const telemetry = await (await request.get(`${origin}/__test__/telemetry`)).json();
   expect(telemetry.requestBodies.filter((body: { configurationCommand?: string }) => body.configurationCommand === "finish")).toHaveLength(1);
 });
 
-test("在工作台中审阅：文档条目显示按行 diff，取消勾选的条目不随应用提交，改过的内容随 payload 提交", async ({ page, request }) => {
+test("在面板中审阅：文档条目显示按行 diff，取消勾选的条目不随应用提交，改过的内容随 payload 提交", async ({ page, request }) => {
   await seedState(request, SESSION, proposalState(proposal()));
   await page.goto(`/sessions/${SESSION}`);
-  await card(page).getByRole("button", { name: "在工作台中审阅" }).click();
+  await card(page).getByRole("button", { name: "在面板中审阅" }).click();
 
-  const surface = page.getByRole("region", { name: "配置变更：接入 GitHub MCP" });
+  const dock = page.getByRole("complementary", { name: "右侧面板" });
+  await expect(dock.getByRole("tab", { name: "配置变更 · 接入 GitHub MCP" })).toHaveAttribute("aria-selected", "true");
+  const surface = dock.getByRole("region", { name: "配置变更 · 接入 GitHub MCP" });
   await expect(surface).toBeVisible();
   await expect(surface).toContainText("已选 2 / 2 项");
   await surface.getByRole("button", { name: /AGENTS\.md/ }).click();

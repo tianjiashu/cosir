@@ -229,15 +229,16 @@ async def test_applying_writes_items_and_secrets_and_tells_the_model(derived):
     # 按编号指代、不回显模型写的标题与目标名（应用消息以用户输入交给模型）。
     assert '<configuration_applied tool_call_id="call-propose-0">' in applied[-1]
     assert "- i1 (mcp_server): applied" in applied[-1] and "接入 GitHub MCP" not in applied[-1]
-    state = depends.get_conversation_state_service().get_state(derived.parent.id)
-    [message] = [m for m in state["messages"] if "configurationApplied" in m]
-    assert message["configurationApplied"] == {
-        "toolCallId": "call-propose-0",
-        "title": "接入 GitHub MCP",
-        "applied": 3,
-        "failed": 0,
-        "needsLogin": 0,
-    }
+    # 应用消息只给模型：结局由卡片显示，实时投影与冷重建都不画这条用户消息。
+    states = depends.get_conversation_state_service()
+    for shown in (states.get_state(derived.parent.id), states._rebuild(derived.parent.id)):
+        assert not any(
+            "configuration_applied" in part.get("text", "")
+            for m in shown["messages"]
+            if m["role"] == "user"
+            for part in m["parts"]
+        )
+    state = states.get_state(derived.parent.id)
     part = next(
         p
         for m in state["messages"]

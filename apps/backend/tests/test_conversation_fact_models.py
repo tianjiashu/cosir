@@ -158,7 +158,6 @@ def test_presentation_is_a_plain_binding() -> None:
         "image_paths": [f"attachments/{asset}.png"],
         "client_message_id": None,
         "task": None,
-        "configuration_applied": None,
     }
 
 

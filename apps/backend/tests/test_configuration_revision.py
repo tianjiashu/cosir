@@ -206,7 +206,7 @@ def test_agent_update_after_external_change_conflicts(client: TestClient, tmp_pa
     )
     assert listed["revision"] == revision
 
-    # 工作台草稿首存后接着改：用新建返回的版本更新。
+    # 编辑器草稿首存后接着改：用新建返回的版本更新。
     updated = client.put(
         "/configuration/agents/reviewer",
         json={**_agent(description="第二版"), "base_revision": revision},

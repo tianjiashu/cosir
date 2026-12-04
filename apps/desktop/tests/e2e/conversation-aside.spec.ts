@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 
 import { completedState, seedState } from "./transport-fixtures";
 import { API_ORIGIN as origin } from "./e2e-env";
+import { dockCollapse, dockMaximize, dockPanel, dockRestore, openDockFiles } from "./dock-fixtures";
 
 const SESSION_ID = 62;
 
@@ -46,8 +47,8 @@ test("宽窗口默认固定为一列；打开右侧面板后收起，点开才�
   await expect(card(page).getByRole("button", { name: "后台任务", exact: true })).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: testInfo.outputPath("rail-docked.png") });
 
-  await page.getByRole("button", { name: "浏览工作区文件" }).click();
-  await expect(page.getByRole("complementary", { name: "文件" })).toBeVisible();
+  await openDockFiles(page);
+  await expect(dockPanel(page)).toBeVisible();
   // 浮层会盖住对话，宽屏的常驻偏好不带过来。
   await expect(rail(page)).toHaveCount(0);
   await expect(railButton(page)).toHaveAttribute("aria-pressed", "false");
@@ -58,7 +59,7 @@ test("宽窗口默认固定为一列；打开右侧面板后收起，点开才�
   await expect(card(page).getByText("cd /work && make", { exact: true })).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: testInfo.outputPath("rail-floating.png") });
 
-  await page.getByRole("button", { name: "收起文件", exact: true }).click();
+  await dockCollapse(page).click();
   await expect(rail(page)).toHaveAttribute("data-conversation-aside", "docked");
 });
 
@@ -73,7 +74,7 @@ test("固定的侧栏在对话视口里：靠视口最右侧，底部终端延�
   expect(threadBox.x + threadBox.width - (railBox.x + railBox.width)).toBeLessThan(24);
 
   await page.getByRole("button", { name: /^终端，/ }).click();
-  const terminal = page.getByRole("region", { name: "终端工作台" });
+  const terminal = page.getByRole("region", { name: "终端面板" });
   await expect(terminal).toBeVisible();
   await expect(terminal).toHaveCSS("corner-shape", "superellipse(1.7)");
   const terminalBox = (await terminal.boundingBox())!;
@@ -110,12 +111,12 @@ test("开关与折叠是全局偏好，刷新后保留；折叠时摘要仍在",
 });
 
 // 侧栏开关跨 Session 保留，视口却随 Session 重建：新视口必须重新建立尺寸订阅。
-test("两栏打开时切换会话：卡片完整可见，仍能随文件栏切换摆放", async ({ page, request }) => {
+test("两栏打开时切换会话：卡片完整可见，仍能随右侧面板开合切换摆放", async ({ page, request }) => {
   const nextSessionId = SESSION_ID + 1;
   await request.post(`${origin}/__test__/seed-session`, { data: { sessionId: nextSessionId, title: "另一个会话" } });
   await seedEndedWork(request, nextSessionId);
   await page.reload();
-  await page.getByRole("button", { name: "浏览工作区文件" }).click();
+  await openDockFiles(page);
   await railButton(page).click();
   await page.getByText("另一个会话", { exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/sessions/${nextSessionId}$`));
@@ -123,24 +124,24 @@ test("两栏打开时切换会话：卡片完整可见，仍能随文件栏切�
   await expect(card(page).getByRole("button", { name: "后台任务", exact: true })).toBeInViewport({ ratio: 1 });
   await expect(card(page).getByText("1 已结束", { exact: true })).toBeInViewport({ ratio: 1 });
 
-  await page.getByRole("button", { name: "收起文件", exact: true }).click();
+  await dockCollapse(page).click();
   await expect(rail(page)).toHaveAttribute("data-conversation-aside", "docked");
   await expect(card(page).getByText("1 已结束", { exact: true })).toBeInViewport({ ratio: 1 });
 });
 
-test("刷新后展开的侧栏响应视口宽高，文件面板铺满再还原不丢失订阅", async ({ page }) => {
+test("刷新后展开的侧栏响应视口宽高，右侧面板铺满再还原不丢失订阅", async ({ page }) => {
   await page.reload();
   const label = card(page).getByText("cd /work && make", { exact: true });
   await expect(rail(page)).toHaveAttribute("data-conversation-aside", "docked");
   await expect(label).toBeInViewport({ ratio: 1 });
 
-  await page.getByRole("button", { name: "浏览工作区文件" }).click();
+  await openDockFiles(page);
   await railButton(page).click();
   await expect(rail(page)).toHaveAttribute("data-conversation-aside", "floating");
   await expect(label).toBeInViewport({ ratio: 1 });
-  await page.getByRole("button", { name: "铺满文件面板" }).click();
+  await dockMaximize(page).click();
   await expect(rail(page)).toBeHidden();
-  await page.getByRole("button", { name: "还原文件面板" }).click();
+  await dockRestore(page).click();
   await expect(label).toBeInViewport({ ratio: 1 });
   await expect(rail(page)).toHaveAttribute("data-conversation-aside", "floating");
 
@@ -148,7 +149,7 @@ test("刷新后展开的侧栏响应视口宽高，文件面板铺满再还原�
   await page.setViewportSize({ width: 1600, height: 700 });
   await expect.poll(() => rail(page).evaluate((element) => parseFloat(getComputedStyle(element).maxHeight))).toBeLessThan(previousMaxHeight);
   await expect(label).toBeInViewport({ ratio: 1 });
-  await page.getByRole("button", { name: "收起文件", exact: true }).click();
+  await dockCollapse(page).click();
   await expect(rail(page)).toHaveAttribute("data-conversation-aside", "docked");
 });
 
@@ -157,7 +158,7 @@ test("渲染错误恢复重建视口后侧栏恢复，尺寸更新不重绘整�
   await request.post(`${origin}/__test__/seed-session`, { data: { sessionId: nextSessionId, title: "恢复会话" } });
   await seedEndedWork(request, nextSessionId);
   await page.reload();
-  await page.getByRole("button", { name: "浏览工作区文件" }).click();
+  await openDockFiles(page);
   await railButton(page).click();
   // 只在测试浏览器中包装 memo 的渲染函数，触发真实 runtime 错误边界；不添加生产故障开关。
   await page.evaluate(async () => {
@@ -255,8 +256,8 @@ test("右侧面板把对话区压窄时，输入框底栏按自身宽度让位�
   await page.route(`${origin}/configuration/model-connections`, route => route.fulfill({ json: { path: "/models.json", connections: [] } }));
   await page.setViewportSize({ width: 1100, height: 900 });
   await page.reload();
-  await page.getByRole("button", { name: "浏览工作区文件" }).click();
-  await expect(page.getByRole("complementary", { name: "文件" })).toBeVisible();
+  await openDockFiles(page);
+  await expect(dockPanel(page)).toBeVisible();
   // 窗口仍宽于按窗口判断的断点，只有输入框自己变窄：底栏要按输入框宽度收窄。
   const empty = page.getByText("暂无可用模型", { exact: true });
   await expect(empty).toBeVisible();

@@ -1,5 +1,5 @@
-import { forgetCommands } from "@/lib/assistant/command-request-store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sessionRemoval } from "@/lib/removal/removal-registry";
 
 vi.mock("@/lib/logging/frontend-log", () => ({ frontendLog: vi.fn().mockResolvedValue(undefined) }));
 
@@ -35,7 +35,7 @@ function lastCall(): [string, RequestInit] {
 }
 
 // http client 按 runtime config 解析后端地址，它读 window；单测跑在 Node 环境，给一个空 window。
-beforeEach(() => { forgetCommands([7, 12]); vi.stubGlobal("window", {}); });
+beforeEach(() => { sessionRemoval.removed([7, 12]); vi.stubGlobal("window", {}); });
 afterEach(() => vi.unstubAllGlobals());
 
 describe("session commands", () => {

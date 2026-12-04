@@ -34,7 +34,7 @@ const commandEntry = (toolCallId: string) => ({ kind: "command", toolCallId, lab
 const childEntry = (toolCallId: string, sessionId: number) => ({ kind: "session", toolCallId, label: "审查代码", status: null, startedAt: null, endedAt: null, sessionId });
 
 import { CallRow } from "@/components/conversation/tools/call-row";
-import { WorkbenchProvider } from "@/lib/workbench/workbench-context";
+import { DockActionsProvider } from "@/lib/dock/dock-actions-context";
 import { callKey, useDisclosureStore } from "@/lib/assistant/turn/disclosure-store";
 import { createQueryClient } from "@/lib/query/query-client";
 import type { ToolArtifact } from "@/lib/assistant/tools/tool-artifact";
@@ -50,7 +50,7 @@ function artifact(overrides: Partial<ToolArtifact> = {}): ToolArtifact {
   };
 }
 
-type RenderProps = { interactive?: boolean; readonly?: boolean; inherited?: boolean; sessionCancelling?: boolean; toolName?: string; args?: Record<string, unknown> };
+type RenderProps = { interactive?: boolean; readonly?: boolean; inherited?: boolean; sessionCancelling?: boolean; awaitingApproval?: boolean; toolName?: string; args?: Record<string, unknown> };
 
 function render(overrides: Partial<ToolArtifact> = {}, { toolName = "read_file", args = {}, ...props }: RenderProps = {}): string {
   // 终端命令的展开体经 `useOpenLink` 接上链接打开，需要 Query 上下文（应用里由根组件提供）。
@@ -135,6 +135,14 @@ describe("CallRow 附加态", () => {
     expect(html).toContain("等你操作");
     expect(html).not.toContain("animate-spin");
     expect(html).toContain("等待你的操作");
+  });
+
+  // 目的：批准卡在对话底部，调用行要自己说在等你批准；潜在缺陷：标题一直扫光，看起来卡在执行中。
+  it("等终端批准时元信息标「待审批」、标题不扫光，与 HITL 的「等你操作」分开", () => {
+    const html = render({ backendStatus: "running" }, { toolName: "execute_terminal", args: { command: "rm -v a.png", intent: "删除临时截图" }, awaitingApproval: true });
+    expect(html).toContain("待审批");
+    expect(html).not.toContain("等你操作");
+    expect(html).not.toMatch(/data-slot="call-title"[^>]*shimmer/);
   });
 
   it("后台占位未结束时标题扫光，结束后停止", () => {
@@ -227,15 +235,15 @@ describe("CallRow kind 视图", () => {
     expect(html).not.toMatch(/运行中|待回答/);
   });
 
-  // 目的：工作台还没绑定工作区时不静默无效；潜在缺陷：按钮照常可点却什么都不发生。
-  it("看板入口只在工作台就绪时可点", () => {
+  // 目的：没有聚焦会话时不静默无效；潜在缺陷：按钮照常可点却什么都不发生。
+  it("看板入口只在有聚焦会话时可点", () => {
     onBoard(7, childEntry("call-1", 501));
     const row = (wrap: (node: React.ReactNode) => React.ReactNode) => renderToStaticMarkup(<QueryClientProvider client={createQueryClient()}>{wrap(
       <CallRow sessionId={7} toolCallId="call-1" toolName="delegate_task" args={{ message: "看看" }} artifact={artifact({ displayData: { kind: "delegation-result", title: "审查代码", child_session_id: 501 } })} />,
     )}</QueryClientProvider>);
     const button = (html: string) => html.match(/<button[^>]*data-slot="call-row"[^>]*>/)?.[0] ?? "";
     expect(button(row((node) => node))).toContain("disabled");
-    expect(button(row((node) => <WorkbenchProvider workspaceId={1} boardSessionId={7}>{node}</WorkbenchProvider>))).not.toContain("disabled");
+    expect(button(row((node) => <DockActionsProvider sessionId={7}>{node}</DockActionsProvider>))).not.toContain("disabled");
   });
 
   // 目的：子会话视图里的下级委派没有看板可去；潜在缺陷：孙会话只能等它汇报后才打得开、看不到它在跑。
@@ -261,7 +269,7 @@ describe("CallRow kind 视图", () => {
     onBoard(7, commandEntry("call-read"));
     const html = sessionRead({}, { interactive: false, readonly: true });
     expect(html).toContain("打开会话：前端部分");
-    expect(html.match(/<button[^>]*打开会话[^>]*>/)?.[0]).toContain("opacity-0");
+    expect(html.match(/<button[^>]*打开会话[^>]*>/)?.[0]).toContain("data-reveal");
     expect(html).toContain("aria-expanded");
     expect(html).not.toContain("在后台任务中查看");
   });
@@ -296,7 +304,7 @@ describe("CallRow kind 视图", () => {
     expect(html).not.toContain("停止会话");
   });
 
-  it("进度读取行不再有停止：停止只在看板与工作台", () => {
+  it("进度读取行不再有停止：停止只在看板", () => {
     sessionStatuses.set(41, "running");
     const html = renderToStaticMarkup(
       <MemoryRouter>

@@ -1,5 +1,14 @@
 import { Terminal } from "@xterm/xterm";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { HostPlatform } from "@/electron/shared/host-contract";
+
+// 根目录在文本里的写法与大小写口径按平台定（`LocalPath`）：用例显式声明平台，缺省 Linux。
+const host = vi.hoisted(() => ({ platform: "linux" as HostPlatform }));
+vi.mock("@/lib/platform", () => ({ get platform() { return host.platform; } }));
+afterEach(() => {
+  host.platform = "linux";
+});
 
 import { findWorkspacePathCandidates, workspacePathLinks } from "@/components/terminal/terminal-links";
 import type { LinkTarget } from "@/lib/links/resolve-link";
@@ -19,12 +28,14 @@ async function linksOn(lines: string[], root: string, cols = 80) {
 describe("终端里的工作区路径候选", () => {
   it("从根目录锚定，认出 POSIX 与 Windows 写法，并保留行列后缀", () => {
     expect(findWorkspacePathCandidates("see /repo/src/a.ts:12:3 now", "/repo").map((c) => c.text)).toEqual(["/repo/src/a.ts:12:3"]);
+    host.platform = "win32";
     expect(findWorkspacePathCandidates(String.raw`at C:\repo\src\a.ts:9`, String.raw`C:\repo`).map((c) => c.text)).toEqual([String.raw`C:\repo\src\a.ts:9`]);
     expect(findWorkspacePathCandidates("vite: c:/REPO/src/a.ts", String.raw`C:\repo`).map((c) => c.text)).toEqual(["c:/REPO/src/a.ts"]);
   });
 
   // 目的：Windows 用户名常带空格；潜在缺陷：按通用绝对路径形态找候选，在空格处截断后一个都认不出。
   it("根目录带空格时整条认出", () => {
+    host.platform = "win32";
     const root = String.raw`C:\Users\John Smith\repo`;
     expect(findWorkspacePathCandidates(String.raw`error C:\Users\John Smith\repo\src\a.ts:3`, root).map((c) => c.text))
       .toEqual([String.raw`C:\Users\John Smith\repo\src\a.ts:3`]);
@@ -48,6 +59,7 @@ describe("终端里的工作区路径候选", () => {
 describe("工作区路径链接", () => {
   // 目的：Windows 上工具输出常用正斜杠或小写盘符；潜在缺陷：识别层按根目录字面匹配，这些都点不开。
   it("Windows 路径按解析层的规则判断归属：大小写与分隔符不敏感", async () => {
+    host.platform = "win32";
     const { byLine, terminal } = await linksOn([String.raw`error C:\Repo\src\a.ts:9`, "warn c:/repo/src/b.ts", String.raw`D:\other\x.ts`], String.raw`C:\repo`);
     expect(byLine(1).map((link) => link.text)).toEqual([String.raw`C:\Repo\src\a.ts:9`]);
     expect(byLine(2).map((link) => link.text)).toEqual(["c:/repo/src/b.ts"]);
@@ -67,6 +79,20 @@ describe("工作区路径链接", () => {
       { kind: "workspace", path: "a%41.ts", directory: false },
     ]);
     terminal.dispose();
+  });
+
+  // 潜在缺陷：Linux 上把大小写不同的另一个目录当成工作区（识别与解析曾整条转小写比较）；macOS 默认不分大小写照常认。
+  it("大小写口径随平台：Linux 精确，macOS 不敏感", async () => {
+    expect(findWorkspacePathCandidates("see /home/me/Repo/a.ts", "/home/me/repo")).toEqual([]);
+    const linux = await linksOn(["/home/me/Repo/a.ts /home/me/repo/b.ts"], "/home/me/repo");
+    expect(linux.byLine(1).map((link) => link.text)).toEqual(["/home/me/repo/b.ts"]);
+    linux.terminal.dispose();
+    host.platform = "darwin";
+    const mac = await linksOn(["/Users/me/Repo/a.ts"], "/Users/me/repo");
+    const [link] = mac.byLine(1);
+    link.activate({} as MouseEvent, link.text);
+    expect(mac.opened).toEqual([{ kind: "workspace", path: "a.ts", directory: false }]);
+    mac.terminal.dispose();
   });
 
   it("工作区外与相对路径不识别", async () => {

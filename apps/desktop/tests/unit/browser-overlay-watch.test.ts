@@ -12,7 +12,7 @@ function element(box: Rect, children: OverlayElement[] = [], extra: Partial<Over
   return { tagName: "DIV", children, getBoundingClientRect: () => box, ...extra };
 }
 
-/** 浏览器占位区域：工作台在窗口右侧。 */
+/** 浏览器占位区域：停靠区在窗口右侧。 */
 const SLOT = rect(600, 100, 1000, 700);
 
 describe("overlay detection", () => {

@@ -9,6 +9,7 @@ import pytest
 from PIL import Image
 from starlette.datastructures import UploadFile
 
+from app.config.constant import Constant
 from app.service.attachment.attachment_service import AttachmentService
 from app.service.attachment.image_normalizer import ImageNormalizationError
 
@@ -56,8 +57,8 @@ async def test_upload_resizes_image_before_publishing_final_attachment(tmp_path:
     )
 
     assert uploaded.status == "ready"
-    assert uploaded.width == 8_192
-    assert uploaded.height == 4_096
+    assert uploaded.width == Constant.Attachment.MAX_IMAGE_SIDE_PX
+    assert uploaded.height == Constant.Attachment.MAX_IMAGE_SIDE_PX // 2
     assert (tmp_path / ".cosir" / "Attachment" / f"{uploaded.asset_id}.jpeg").is_file()
     assert not list((tmp_path / ".cosir" / "Attachment").glob(".*.part"))
 

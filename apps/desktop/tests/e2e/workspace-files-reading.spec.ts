@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { API_ORIGIN } from "./e2e-env";
 import { WorkspaceFilesBackend } from "./workspace-files-backend";
+import { openWorkspaceFiles } from "./workspace-files-dock";
 import { dragSelectElement } from "./text-selection-helpers";
 
 /**
@@ -26,8 +27,7 @@ async function openReadingFile(page: Page, name: string) {
   await page.goto("/");
   await page.getByRole("treeitem", { name: "demo", exact: true }).hover();
   await page.getByRole("button", { name: "在 demo 中新建会话" }).click();
-  await page.getByRole("button", { name: "浏览工作区文件" }).click();
-  const surface = page.getByTestId("workspace-files-surface");
+  const surface = await openWorkspaceFiles(page);
   await surface.getByRole("button", { name: "展开目录 reading", exact: true }).click();
   await surface.getByRole("treeitem", { name, exact: true }).click();
   return surface;

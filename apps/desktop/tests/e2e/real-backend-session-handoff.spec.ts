@@ -6,7 +6,7 @@ import { callTool, messageText, RealConversationBackend, type ModelScript, type 
  * 真实集成：Agent 把工作交出去的两条路，从页面一路走到真实后端（生产入口、actor、ReAct、SQLite）与脚本模型。
  * - `start_session`：Agent 只出提议卡，用户点「开始」才开出侧栏会话；它跑完把结论汇报回提议方；撤回提议所在的
  *   回合不收回它，但它跑完不再汇报，只留一条不唤醒的通知随提议方下次开口带上；重复点击是同一个。
- * - `delegate_task(context="fork")`：带着当前对话的只读子会话，工作台里只看到它自己的部分，结论回到发起方。
+ * - `delegate_task(context="fork")`：带着当前对话的只读子会话，看板里只看到它自己的部分，结论回到发起方。
  * 每一步截图存进测试输出目录，供人工检查渲染。
  */
 
@@ -201,7 +201,7 @@ test("用户要求另开会话：调用里当场开出，卡片一出现就是�
   expect(asker).toBeGreaterThan(0);
 });
 
-test("带上下文的委派：工作台里只看到它自己的部分，结论回到发起方", async ({ page }) => {
+test("带上下文的委派：看板里只看到它自己的部分，结论回到发起方", async ({ page }) => {
   const parent = await openNewSession(page);
   await send(page, "带上下文委派一个子会话去核对");
   await expect(page.getByText("已经交给一个带着当前对话的子会话去核对。")).toBeVisible({ timeout: 30_000 });
@@ -210,15 +210,15 @@ test("带上下文的委派：工作台里只看到它自己的部分，结论�
 
   // 委派卡同样随过程收起：展开发起委派的那个回合（第一个）。
   await page.getByRole("button", { name: /展开过程/ }).first().click();
-  // 子 Agent 在看板上：侧栏的「已结束」进工作台看板，点它进子会话视图。
+  // 子 Agent 在看板上：侧栏的「已结束」进看板，点它进子会话详情。
   await page.getByRole("region", { name: "后台任务" }).getByRole("button", { name: /已结束/ }).click();
-  await page.getByRole("complementary", { name: "工作台" }).locator('[data-kind="session"]').filter({ hasText: "核对助手" }).getByRole("button", { name: "核对助手" }).click();
-  // 三种分叉同一种展示：复制来的历史在切点分隔行之上，默认收起，发起方的原话不出现在工作台。
-  const workbench = page.getByRole("complementary", { name: "工作台" });
-  await expect(workbench.locator('[data-slot="fork-boundary"]')).toContainText("复制自");
+  await page.getByRole("complementary", { name: "右侧面板" }).locator('[data-kind="session"]').filter({ hasText: "核对助手" }).getByRole("button", { name: "核对助手" }).click();
+  // 三种分叉同一种展示：复制来的历史在切点分隔行之上，默认收起，发起方的原话不出现在子会话详情里。
+  const dock = page.getByRole("complementary", { name: "右侧面板" });
+  await expect(dock.locator('[data-slot="fork-boundary"]')).toContainText("复制自");
   await expect(page.getByText("核对完毕", { exact: false })).toBeVisible();
-  await expect(workbench.getByText("带上下文委派一个子会话去核对", { exact: true })).toHaveCount(0);
-  await shot(page, "08-delegate-with-context-workbench");
+  await expect(dock.getByText("带上下文委派一个子会话去核对", { exact: true })).toHaveCount(0);
+  await shot(page, "08-delegate-with-context-board");
   // 委派不进侧栏。
   expect((await backend.sessions()).map((s) => s.session_type)).not.toContain("delegated");
   expect(parent).toBeGreaterThan(0);

@@ -39,9 +39,24 @@ def test_normalize_resizes_image_by_longest_side(tmp_path: Path) -> None:
 
     assert result.target_format == "jpeg"
     assert result.width == Constant.Attachment.MAX_IMAGE_SIDE_PX
-    assert result.height == 4_096
+    assert result.height == Constant.Attachment.MAX_IMAGE_SIDE_PX // 2
+    # 缩小前的尺寸如实交回，产出方据此告知看图的人。
+    assert result.downscaled_from == (10_000, 5_000)
     with Image.open(target) as output:
-        assert output.size == (Constant.Attachment.MAX_IMAGE_SIDE_PX, 4_096)
+        assert output.size == (result.width, result.height)
+
+
+def test_normalize_scales_tall_image_proportionally_under_many_image_limit(tmp_path: Path) -> None:
+    """整页长截图（会话 4 的现场：1700×6186）同比例缩到最长边上限，且低于 Anthropic 多图请求的 3000。"""
+
+    source = tmp_path / "source.png"
+    target = tmp_path / ".normalized.part"
+    Image.new("RGB", (1_700, 6_186), (20, 40, 60)).save(source, format="PNG")
+
+    result = normalize_image(source, target)
+
+    assert (result.width, result.height) == (708, Constant.Attachment.MAX_IMAGE_SIDE_PX)
+    assert max(result.width, result.height) < 3_000
 
 
 def test_normalize_preserves_already_supported_png(tmp_path: Path) -> None:
@@ -53,6 +68,7 @@ def test_normalize_preserves_already_supported_png(tmp_path: Path) -> None:
 
     assert result.target_format == "png"
     assert target.read_bytes() == source.read_bytes()
+    assert result.downscaled_from is None
 
 
 def test_normalize_uses_unified_image_policy_as_format_source() -> None:

@@ -2,9 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { API_ORIGIN } from "./e2e-env";
 import { WorkspaceFilesBackend } from "./workspace-files-backend";
+import { dockPanel, openWorkspaceFiles } from "./workspace-files-dock";
 
 /**
- * 文件面板里图片的视觉基线：面板图片（适应、100%）与 Markdown 本地图片（在、不在），深浅两套。
+ * 文件浏览器里图片的视觉基线：面板图片（适应、100%）与 Markdown 本地图片（在、不在），深浅两套。
  * 图片资源改为版本化地址直连时用它证明界面不变；规则见 `playwright.visual.config.ts`。
  */
 const backend = new WorkspaceFilesBackend();
@@ -27,13 +28,12 @@ async function openFile(page: Page, theme: "light" | "dark", segments: string[])
   await page.getByRole("treeitem", { name: "demo", exact: true }).hover();
   await page.getByRole("button", { name: "在 demo 中新建会话" }).click();
   await expect(page).toHaveURL(/\/sessions\/\d+$/);
-  await page.getByRole("button", { name: "浏览工作区文件" }).click();
-  const surface = page.getByTestId("workspace-files-surface");
+  const surface = await openWorkspaceFiles(page);
   for (const directory of segments.slice(0, -1))
     await surface.getByRole("button", { name: `展开目录 ${directory}`, exact: true }).click();
   await surface.getByRole("treeitem", { name: segments.at(-1)!, exact: true }).click();
   // 测试 id 落在 `display: contents` 的容器上，没有盒子可截；截面板外框。
-  return { surface, panel: page.getByRole("complementary", { name: "文件", exact: true }) };
+  return { surface, panel: dockPanel(page) };
 }
 
 async function loaded(page: Page, name: string) {

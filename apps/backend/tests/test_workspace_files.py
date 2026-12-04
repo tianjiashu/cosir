@@ -40,7 +40,7 @@ def files(workspace_root, isolated_storage):
 
 
 def test_workspace_registered_with_case_variant_stays_readable(workspace_root, isolated_storage):
-    """工作区记录的写法与磁盘不一致（大小写变体）时，文件面板照常读写：范围校验按文件身份，不比字符串。
+    """工作区记录的写法与磁盘不一致（大小写变体）时，文件浏览器照常读写：范围校验按文件身份，不比字符串。
 
     曾经按句柄取到磁盘写法、再与登记写法做字符串比较，每个文件都 403。
     """
@@ -92,22 +92,39 @@ def test_internal_links_external_links_and_cycle(files, workspace_root):
     (workspace_root / "broken").symlink_to(workspace_root / "missing")
     entries = {e.name: e for e in files.directory(1, "", None, 20).entries}
     assert entries["alias"].kind == "directory"
-    assert entries["outside"].hint
+    # 指向工作区外的目录链接照常是目录（界面跟随链接），只有搜索不往里走。
+    assert entries["outside"].kind == "directory"
     assert entries["broken"].hint
     linked = files.directory(1, "alias", None, 20)
     assert next(e for e in linked.entries if e.name == "loop").kind == "unavailable"
     assert files.info(1, "alias/a.py").kind == "text"
-    with pytest.raises(PermissionError):
-        files.path(1, "outside")
+    assert files.path(1, "outside") == workspace_root / "outside"
     batches = list(files.search(1, "*.py", threading.Event()))
     assert {e.path for batch in batches for e in batch.entries} == {"real/a.py", "alias/a.py"}
     assert batches[-1].complete
     assert batches[-1].skipped == 4
     assert batches[-1].skipped_reasons == {
-        "链接目标位于工作区之外": 1,
-        "无法访问或链接已失效": 1,
+        "链接到工作区外的目录不搜索": 1,
+        "链接已失效": 1,
         "目录链接形成循环": 2,
     }
+
+
+def test_name_search_terminates_on_a_link_back_to_the_workspace(files, workspace_root):
+    """名称搜索没有已访问集合，祖先链是指回上级的目录链接不让遍历无穷展开的唯一手段。"""
+    real = workspace_root / "real"
+    real.mkdir()
+    (real / "a.py").write_text("x")
+    (real / "loop").symlink_to(workspace_root, target_is_directory=True)
+    result: list = []
+    worker = threading.Thread(
+        target=lambda: result.extend(files.search(1, "a.py", threading.Event())), daemon=True
+    )
+    worker.start()
+    worker.join(timeout=10)
+    assert not worker.is_alive()
+    assert [e.path for batch in result for e in batch.entries] == ["real/a.py"]
+    assert result[-1].skipped_reasons == {"目录链接形成循环": 1}
 
 
 @pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "utf-16-le", "utf-16-be", "gb18030"])
@@ -120,18 +137,18 @@ def test_segmented_read_preserves_multibyte_characters(files, workspace_root, en
     version = files.info(1, "large.txt").version
     parts, offset = [], 0
     while True:
-        page = read_text(path, offset, encoding, version, root=workspace_root)
+        page = read_text(path, offset, encoding, version)
         parts.append(page.text)
         if page.next_offset is None:
             break
         assert page.next_offset > offset
         offset = page.next_offset
     assert "".join(parts) == text
-    tail = read_text(path, 0, encoding, version, True, root=workspace_root)
+    tail = read_text(path, 0, encoding, version, True)
     assert text.endswith(tail.text)
     path.write_text("changed")
     with pytest.raises(FileConflictError):
-        read_text(path, 0, encoding, version, root=workspace_root)
+        read_text(path, 0, encoding, version)
 
 
 def test_full_text_search_offsets_cross_chunks(files, workspace_root):
@@ -142,7 +159,11 @@ def test_full_text_search_offsets_cross_chunks(files, workspace_root):
     matches = [
         match
         for batch in search_text(
-            path, "中文needle", "utf-8", info.version, threading.Event(), root=workspace_root
+            path,
+            "中文needle",
+            "utf-8",
+            info.version,
+            threading.Event(),
         )
         for match in batch["matches"]
     ]
@@ -218,27 +239,23 @@ def test_http_contract_and_resource_range(files, workspace_root):
         app.dependency_overrides.clear()
 
 
-def test_opened_handle_rejects_link_swapped_after_resolution(files, workspace_root, monkeypatch):
+def test_opened_handle_rejects_link_swapped_to_a_device(files, workspace_root, monkeypatch):
+    """检查之后、打开之前把链接换成设备，句柄处的判定拦住（打开前的判定挡不住这个窗口）。"""
     from app.service.workspace_files.content import file_handle
 
     (workspace_root / "inside.txt").write_text("inside")
-    outside = workspace_root.parent / f"{workspace_root.name}-outside.txt"
-    outside.write_text("outside")
     link = workspace_root / "alias.txt"
     link.symlink_to(workspace_root / "inside.txt")
     original_open = os.open
 
     def swap_then_open(path, flags):
         link.unlink()
-        link.symlink_to(outside)
+        link.symlink_to("/dev/null")
         return original_open(path, flags)
 
     monkeypatch.setattr(file_handle.os, "open", swap_then_open)
-    try:
-        with pytest.raises(PermissionError):
-            files.info(1, "alias.txt")
-    finally:
-        outside.unlink()
+    with pytest.raises(ValueError):
+        files.info(1, "alias.txt")
 
 
 def test_resource_range_images_and_changed_version(files, workspace_root, monkeypatch):
@@ -315,7 +332,13 @@ def test_search_pages_visit_every_result_with_bounded_windows(files, workspace_r
         cancelled = threading.Event()
         batches = list(
             text_search_pages(
-                search_text(path, "needle", "utf-8", info.version, cancelled, root=workspace_root),
+                search_text(
+                    path,
+                    "needle",
+                    "utf-8",
+                    info.version,
+                    cancelled,
+                ),
                 offset,
                 10,
                 cancelled,
@@ -337,39 +360,15 @@ def test_backward_read_from_eof_preserves_all_text(files, workspace_root, encodi
     path = workspace_root / "large.txt"
     path.write_bytes(text.encode(encoding))
     version = files.info(1, "large.txt").version
-    page = read_text(path, 0, encoding, version, True, root=workspace_root)
+    page = read_text(path, 0, encoding, version, True)
     parts = [page.text]
     while page.offset:
         before = page.offset
-        page = read_text(path, 0, encoding, version, root=workspace_root, before=before)
+        page = read_text(path, 0, encoding, version, before=before)
         assert page.offset < before
         assert page.next_offset == before
         parts.insert(0, page.text)
     assert "".join(parts) == text
-
-
-@pytest.mark.skipif(
-    os.name == "nt", reason="os.open 竞态注入仅对应 POSIX 目录 fd；Windows 用原生目录句柄"
-)
-def test_directory_handle_rejects_swapped_link(files, workspace_root, monkeypatch):
-    from app.service.workspace_files.directory import directory_entries as entries_module
-
-    target = workspace_root / "inside"
-    target.mkdir()
-    link = workspace_root / "alias"
-    link.symlink_to(target, target_is_directory=True)
-    original_open = os.open
-
-    def swap_then_open(path, flags):
-        if path == link:
-            link.unlink()
-            link.symlink_to(workspace_root.parent, target_is_directory=True)
-        return original_open(path, flags)
-
-    monkeypatch.setattr(entries_module.os, "open", swap_then_open)
-    with pytest.raises(PermissionError):
-        files.directory(1, "alias", None, 100)
-
 
 def test_directory_cancel_releases_scan(files, workspace_root):
     (workspace_root / "one").touch()
@@ -551,7 +550,7 @@ def test_watched_paths_report_entry_and_content_changes(files, workspace_root):
 
 
 def test_watched_paths_wait_for_missing_paths_and_skip_invalid_ones(files, workspace_root):
-    """订阅时还不在的路径出现即通知；越界与写法非法的路径跳过，不影响其余路径。"""
+    """订阅时还不在的路径出现即通知；写法非法的路径跳过，不影响其余路径；指向工作区外的链接照常盯着。"""
     outside = workspace_root.parent / "outside"
     outside.mkdir()
     (workspace_root / "escape").symlink_to(outside, target_is_directory=True)
@@ -561,6 +560,7 @@ def test_watched_paths_wait_for_missing_paths_and_skip_invalid_ones(files, works
         root,
         root / ".cosir" / "file-browser.json",
         root / "out" / "new.md",
+        root / "escape",
     }
     (workspace_root / "out").mkdir()
     (workspace_root / "out" / "new.md").write_text("new")
@@ -580,7 +580,9 @@ def test_watched_paths_follow_visibility_settings_and_root(files, workspace_root
 
 
 @pytest.mark.asyncio
-async def test_watched_paths_changes_yield_once_per_changed_period(files, workspace_root, monkeypatch):
+async def test_watched_paths_changes_yield_once_per_changed_period(
+    files, workspace_root, monkeypatch
+):
     """周期内的多次变化合并为一次产出。"""
     from app.service.workspace_files import file_watch
 
@@ -612,7 +614,7 @@ def test_watch_endpoint_rejects_missing_workspace(files):
 
 @pytest.mark.parametrize("rewrite", ["restore_mtime", "cp_p"])
 def test_watched_paths_notice_rewrites_that_keep_mtime(files, workspace_root, rewrite):
-    """保留 mtime 的同长改写（改写后恢复 mtime、``cp -p`` 覆盖已有文件）同样通知：比对的就是文件面板的
+    """保留 mtime 的同长改写（改写后恢复 mtime、``cp -p`` 覆盖已有文件）同样通知：比对的就是文件浏览器的
     版本 ``version_of``，ctime 由系统维护、改不回去。曾经只比 (inode, mtime, size)，这类写入不通知。"""
     import subprocess
 
@@ -629,5 +631,9 @@ def test_watched_paths_notice_rewrites_that_keep_mtime(files, workspace_root, re
         os.utime(source, ns=(before.st_atime_ns, before.st_mtime_ns))
         subprocess.run(["cp", "-p", str(source), str(target)], check=True)
     after = target.stat()
-    assert (after.st_ino, after.st_size, after.st_mtime_ns) == (before.st_ino, before.st_size, before.st_mtime_ns)
+    assert (after.st_ino, after.st_size, after.st_mtime_ns) == (
+        before.st_ino,
+        before.st_size,
+        before.st_mtime_ns,
+    )
     assert watched.poll() is True

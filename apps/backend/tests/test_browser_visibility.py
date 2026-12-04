@@ -54,9 +54,9 @@ def test_exact_subtree_filter_and_preview_survive(files, tmp_path, monkeypatch):
 
     scan = module.directory_entries
 
-    def guarded_scan(path, root):
+    def guarded_scan(path):
         assert path != tmp_path / "src/a", "被忽略目录不应继续扫描"
-        return scan(path, root)
+        return scan(path)
 
     monkeypatch.setattr(module, "directory_entries", guarded_scan)
     assert search_paths(files, "*.py") == {"src/abc/test.py"}

@@ -136,8 +136,11 @@ describe("wire samples", () => {
   });
 
   it("screenshots and tab lists", () => {
-    expect(screenshotWire({ ...head(200, defaultEmulation), image: "data:image/jpeg;base64,/9j/AAAA", fullPageCut: null })).toEqual(samples.screenshot);
-    expect(screenshotWire({ ...head(200, defaultEmulation), image: "data:image/jpeg;base64,/9j/AAAA", fullPageCut: { pageHeight: 9812, shownHeight: 4000 } })).toEqual(samples.screenshot_full_page_cut);
+    expect(screenshotWire({ ...head(200, defaultEmulation), image: "data:image/jpeg;base64,/9j/AAAA", fitScale: 1, fullPageCut: null })).toEqual(samples.screenshot);
+    expect(screenshotWire({ ...head(200, defaultEmulation), image: "data:image/jpeg;base64,/9j/AAAA", fitScale: 0.6439, fullPageCut: { pageHeight: 9812, shownHeight: 4000 } })).toEqual(samples.screenshot_full_page_cut);
+    // 跟随 3440 宽面板的视口截图：宿主缩到图片上限内出图，如实报出缩放。
+    const wide = { ...defaultEmulation, width: 3440, height: 1300 };
+    expect(screenshotWire({ ...head(200, wide), image: "data:image/jpeg;base64,/9j/AAAA", fitScale: 0.7487, fullPageCut: null })).toEqual(samples.screenshot_scaled);
     expect(tabsWire([
       { tabId: "t1", title: "Home", url: "http://127.0.0.1:5173/", current: false, createdBy: "user", operation: null },
       { tabId: "t3", title: "Sign in", url: "http://127.0.0.1:5173/login", current: true, createdBy: "agent", operation: null },

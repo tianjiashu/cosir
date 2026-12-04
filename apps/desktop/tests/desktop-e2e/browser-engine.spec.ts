@@ -494,7 +494,7 @@ test("presents a standard Chrome user agent", async () => {
   expect(title).not.toContain("Electron");
 });
 
-// 目的：工作台同一时刻只挂一个原生画面、摘下后回到后台视口；潜在缺陷：切标签后旧画面残留在窗口上盖住页面。
+// 目的：停靠区同一时刻只挂一个原生画面、摘下后回到后台视口；潜在缺陷：切标签后旧画面残留在窗口上盖住页面。
 test("places one tab at a time on the window and freezes a frame", async () => {
   const first = pageOf(await call("navigate", { sessionId: 6, target: { url: `${origin}/form` }, context: context(roomy) })).tabId;
   const second = pageOf(await call("navigate", { sessionId: 7, target: { url: `${origin}/second` }, context: context(roomy) })).tabId;

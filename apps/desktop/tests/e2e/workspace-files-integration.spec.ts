@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { installFakeDesktopHost } from "./fake-desktop-host";
 import { API_ORIGIN } from "./e2e-env";
 import { WorkspaceFilesBackend } from "./workspace-files-backend";
+import { collapseDock, openWorkspaceFiles } from "./workspace-files-dock";
 
 const backend = new WorkspaceFilesBackend();
 
@@ -23,8 +24,7 @@ test("真实后端：内部链接、原子替换实时更新、搜索和退出",
   // 行内「+」只在悬停时出现，先悬停工作区行。
   await page.getByRole("treeitem", { name: "demo", exact: true }).hover();
   await page.getByRole("button", { name: "在 demo 中新建会话" }).click();
-  await page.getByRole("button", { name: "浏览工作区文件" }).click();
-  const surface = page.getByTestId("workspace-files-surface");
+  const surface = await openWorkspaceFiles(page);
   await surface
     .getByRole("button", { name: "展开目录 alias", exact: true })
     .click();
@@ -54,8 +54,8 @@ test("真实后端：内部链接、原子替换实时更新、搜索和退出",
   await expect(
     surface.getByRole("button", { name: /main.py.*src\/main.py/ }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "收起文件", exact: true }).click();
-  await expect(surface).toHaveCount(0);
+  await collapseDock(page);
+  await expect(surface).toBeHidden();
 });
 
 test("真实后端：Markdown 相对图片更新、大文件从末尾反向阅读和监听释放", async ({
@@ -68,8 +68,7 @@ test("真实后端：Markdown 相对图片更新、大文件从末尾反向阅�
   // 行内「+」只在悬停时出现，先悬停工作区行。
   await page.getByRole("treeitem", { name: "demo", exact: true }).hover();
   await page.getByRole("button", { name: "在 demo 中新建会话" }).click();
-  await page.getByRole("button", { name: "浏览工作区文件" }).click();
-  const surface = page.getByTestId("workspace-files-surface");
+  const surface = await openWorkspaceFiles(page);
   await surface.getByText("README.md", { exact: true }).click();
   const asset = surface.getByRole("img", { name: "asset", exact: true });
   await expect(asset).toBeVisible();
@@ -95,7 +94,8 @@ test("真实后端：Markdown 相对图片更新、大文件从末尾反向阅�
   await surface.getByRole("button", { name: "上一段", exact: true }).click();
   await expect(segment).not.toHaveText(tail!);
   await expect(surface.locator(".cm-content")).toContainText("中文😀 line");
-  await page.getByRole("button", { name: "收起文件", exact: true }).click();
+  // 收起后「文件」仍挂着（回来不丢阅读状态），但看不见时不再登记监听。
+  await collapseDock(page);
   await expect
     .poll(
       async () =>
@@ -115,8 +115,7 @@ test("真实后端：大图显示原图尺寸并标出缩小预览，资源按�
   await page.goto("/");
   await page.getByRole("treeitem", { name: "demo", exact: true }).hover();
   await page.getByRole("button", { name: "在 demo 中新建会话" }).click();
-  await page.getByRole("button", { name: "浏览工作区文件" }).click();
-  const surface = page.getByTestId("workspace-files-surface");
+  const surface = await openWorkspaceFiles(page);
   await surface.getByRole("button", { name: "展开目录 media", exact: true }).click();
   await surface.getByRole("treeitem", { name: "huge.png", exact: true }).click();
   const image = surface.getByRole("img", { name: "huge.png", exact: true });
@@ -142,8 +141,7 @@ async function referenceWorkspace(
   await page.getByRole("button", { name: "在 demo 中新建会话" }).click();
   // 新会话页就是这个工作区未开始的会话。
   await expect(page).toHaveURL(/\/sessions\/\d+$/);
-  await page.getByRole("button", { name: "浏览工作区文件" }).click();
-  return page.getByTestId("workspace-files-surface");
+  return openWorkspaceFiles(page);
 }
 
 test("引用：文件指针打开当前文件，文件删除后提示，拒绝发送保留胶囊与撤销", async ({
@@ -168,9 +166,9 @@ test("引用：文件指针打开当前文件，文件删除后提示，拒绝�
   await capsule.getByRole("button").first().click();
   await expect(surface.locator(".cm-content")).toContainText("after update");
   await expect(surface.getByText("消息里的引用片段", { exact: false })).toHaveCount(0);
-  // 文件被删后点击引用：提示不存在，不留下坏标签。
+  // 文件被删后点击引用：提示不存在，不打开坏页面。
   await backend.api.post("/__test__/files/delete");
-  await surface.getByRole("button", { name: "关闭标签" }).click();
+  await surface.getByRole("button", { name: "关闭文件" }).click();
   await capsule.getByRole("button").first().click();
   await expect(page.getByText("工作区里没有 src/main.py")).toBeVisible();
   const sent: unknown[] = [];
@@ -228,9 +226,9 @@ test("引用：@ 搜索去重、设置页隐藏文件并恢复草稿", async ({
   await expect(input.locator("[data-workspace-reference]")).toHaveCount(1);
   await page.getByRole("button", { name: "系统配置", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "浏览工作区文件" }),
+    page.getByRole("button", { name: "打开右侧面板" }),
   ).toHaveCount(0);
-  await expect(page.getByTestId("workspace-files-surface")).toHaveCount(0);
+  await expect(page.getByTestId("workspace-files-surface")).toBeHidden();
   await page.goBack();
   await expect(input.locator("[data-workspace-reference]")).toHaveCount(1);
 });
@@ -426,7 +424,7 @@ test("引用：目录与文件通过右键添加；源码选区摘录并写批�
   // 目录引用以 `/` 结尾，文件是裸路径：都是同一种 `<ref>` 指针。
   await expect(capsules.filter({ hasText: "src/" })).toHaveCount(1);
   await expect(capsules.filter({ hasText: "README.md" })).toHaveCount(1);
-  // 树行菜单操作后文件已激活，窄文件面板需返回目录再选择下一个文件。
+  // 树行菜单操作后文件已激活，窄文件浏览器需返回目录再选择下一个文件。
   await surface.getByRole("button", { name: "切换目录面板", exact: true }).click();
   await surface
     .getByRole("button", { name: "展开目录 src", exact: true })
@@ -471,7 +469,7 @@ for (const theme of ["light", "dark"]) {
     await surface
       .getByRole("button", { name: "切换目录面板", exact: true })
       .click();
-    const src = surface.getByText("src", { exact: true });
+    const src = surface.getByTestId("workspace-file-tree").getByText("src", { exact: true });
     await src.click({ button: "right" });
     await expect(
       page.getByRole("menuitem", { name: "忽略此目录" }),
@@ -482,9 +480,10 @@ for (const theme of ["light", "dark"]) {
     });
     await page.getByRole("menuitem", { name: "忽略此目录" }).click();
     await expect(src).toHaveCount(0);
+    // 忽略目录不影响正在看的文件：右侧面板的「文件」标签仍是它。
     await expect(
-      surface.locator('[role="tab"]').filter({ hasText: "main.py" }),
-    ).toHaveCount(1);
+      page.getByRole("tablist", { name: "右侧面板标签" }).getByRole("tab"),
+    ).toHaveText(["main.py"]);
     await page.getByRole("button", { name: "撤销", exact: true }).click();
     await expect(src).toBeVisible();
     await src.click();
@@ -688,7 +687,7 @@ test("真实后端：文件地址与文件名查找分离，候选定位和字�
   await expect(surface).toContainText("LITERAL_PATH");
   await message.getByRole("link", { name: "gone", exact: true }).click();
   await expect(page.getByText("工作区里没有 docs/brand/gone.md", { exact: true })).toBeVisible();
-  await expect(surface.getByRole("tab", { name: "gone.md", exact: true })).toHaveCount(0);
+  await expect(surface.getByRole("button", { name: /^文件路径 .*gone\.md$/ })).toHaveCount(0);
   await page.emulateMedia({ colorScheme: "dark" });
   await message.locator('[data-slot="workspace-file-mention"]').hover();
   await page.screenshot({ path: testInfo.outputPath("file-links-dark.png"), animations: "disabled" });
@@ -705,19 +704,22 @@ test("真实后端：文件地址与文件名查找分离，候选定位和字�
   await message.getByRole("link", { name: "slow", exact: true }).click();
   await slowRequest;
   await expect.poll(() => typeof release).toBe("function");
-  await surface.getByRole("tab", { selected: true }).click();
+  // 慢文件还没确认时用户又点了别的文件：以后来的为准。
+  await message.getByRole("link", { name: "root", exact: true }).click();
+  await expect(surface).toContainText("ROOT_API");
   const slowResponse = page.waitForResponse((r) => r.url().includes("/files/info?") && new URL(r.url()).searchParams.get("path") === "slow.md");
   release();
   await slowResponse;
-  await expect(surface).toContainText("LITERAL_PATH");
-  await expect(surface.getByRole("tab", { name: "slow.md", exact: true })).toHaveCount(0);
+  await expect(surface).toContainText("ROOT_API");
+  await expect(surface.getByRole("button", { name: /^文件路径 .*slow\.md$/ })).toHaveCount(0);
   const nextRequest = page.waitForRequest((r) => r.url().includes("/files/info?") && new URL(r.url()).searchParams.get("path") === "slow-again.md");
   await message.getByRole("link", { name: "slow-again", exact: true }).click();
   await nextRequest;
-  await surface.getByRole("button", { name: "收起文件", exact: true }).click();
+  await collapseDock(page);
   const nextResponse = page.waitForResponse((r) => r.url().includes("/files/info?") && new URL(r.url()).searchParams.get("path") === "slow-again.md");
   release();
   await nextResponse;
-  await expect(surface).toHaveCount(0);
+  await expect(surface).toBeHidden();
+  await expect(surface.getByRole("button", { name: /^文件路径 .*slow-again\.md$/ })).toHaveCount(0);
 
 });

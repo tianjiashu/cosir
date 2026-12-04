@@ -6,6 +6,7 @@ import path from "node:path";
 
 import { installFakeDesktopHost } from "./fake-desktop-host";
 import { WorkspaceFilesBackend } from "./workspace-files-backend";
+import { dockPanel, openWorkspaceFiles } from "./workspace-files-dock";
 
 /**
  * 阶段三预览类型的视觉基线（设计 §11.3）：表格、Mermaid、音频、视频与「看不了的文件」，深浅两套。
@@ -34,11 +35,10 @@ async function openPreview(page: Page, theme: "light" | "dark", name: string) {
   await page.goto("/");
   await page.getByRole("treeitem", { name: "demo", exact: true }).hover();
   await page.getByRole("button", { name: "在 demo 中新建会话" }).click();
-  await page.getByRole("button", { name: "浏览工作区文件" }).click();
-  const surface = page.getByTestId("workspace-files-surface");
+  const surface = await openWorkspaceFiles(page);
   await surface.getByRole("button", { name: "展开目录 previews", exact: true }).click();
   await surface.getByRole("treeitem", { name, exact: true }).click();
-  return { surface, panel: page.getByRole("complementary", { name: "文件", exact: true }) };
+  return { surface, panel: dockPanel(page) };
 }
 
 for (const theme of ["light", "dark"] as const) {
@@ -49,7 +49,6 @@ for (const theme of ["light", "dark"] as const) {
 
     test("表格：吸顶表头、数字右对齐、行号", async ({ page }) => {
       const { surface, panel } = await openPreview(page, theme, "cities.csv");
-      await expect(panel).toHaveCSS("corner-shape", "superellipse(1.7)");
       await surface.getByRole("table", { name: "表格" }).getByRole("columnheader", { name: "人口" }).click();
       const table = surface.getByRole("table", { name: "表格" });
       await expect(table).toHaveCSS("corner-shape", "superellipse(1.5)");

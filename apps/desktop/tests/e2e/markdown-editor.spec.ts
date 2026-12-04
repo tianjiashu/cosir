@@ -130,7 +130,7 @@ test("查找下一处、替换与全部替换（一次撤销复原），编辑�
   await expect(find).toContainText("/3");
 });
 
-// 切到预览时停在源码视口顶部那一行所在的块（与文件面板同一条规则），不是退到最近的标题。
+// 切到预览时停在源码视口顶部那一行所在的块（与文件浏览器同一条规则），不是退到最近的标题。
 test("切到预览时停在源码视口所在的那一段", async ({ page }) => {
   const filler = (label: string) => Array.from({ length: 80 }, (_, index) => `${label} 第 ${index} 行`).join("\n\n");
   const editor = await openMainAgentPrompt(page, `# 开头\n\n${filler("前")}\n\n# 结尾章节\n\n${filler("后")}`);

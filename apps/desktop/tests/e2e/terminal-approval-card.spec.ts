@@ -49,7 +49,7 @@ test.beforeEach(async ({ page, request }) => {
   await page.addInitScript(() => window.localStorage.clear());
 });
 
-test("批准卡：意图作标题、命令原样、风险摘要在底栏，复制悬停才出现，允许后卡片消失", async ({ page, request }) => {
+test("批准卡：页头说要多给的权限、意图作标题、命令原样，复制悬停才出现，允许后卡片消失", async ({ page, request }) => {
   await seedState(request, SESSION_ID, state([OWN, CHILD]));
   await page.goto(`/sessions/${SESSION_ID}`);
   const cards = page.getByRole("region", { name: "终端执行批准" });
@@ -61,9 +61,9 @@ test("批准卡：意图作标题、命令原样、风险摘要在底栏，复�
   await expect(own.getByText("安装依赖并运行测试", { exact: true })).toBeVisible();
   await expect(own.getByRole("button", { name: /打开来源会话/ })).toHaveCount(0);
   await expect(own.locator("pre")).toHaveText(OWN.command);
-  await expect(own.getByText("升级运行：可联网、可写工作区外 · 仅此一次")).toBeVisible();
-  // 不进沙箱是另一档：底栏照实说「等同完全访问」，不能沿用沙箱内的说法。
-  await expect(cards.nth(1).getByText("不进沙箱运行：等同完全访问 · 仅此一次")).toBeVisible();
+  await expect(own.getByText("联网 · 写工作区外", { exact: true })).toBeVisible();
+  // 不进沙箱是另一档：照实说「完全访问」，不能沿用沙箱内的说法。
+  await expect(cards.nth(1).getByText("完全访问（不进沙箱）", { exact: true })).toBeVisible();
   // 完整说明只在提示里，不常驻占版面。
   await expect(own.getByText(/可写你有权限的任何位置/)).toHaveCount(0);
 
@@ -81,6 +81,7 @@ test("批准卡：意图作标题、命令原样、风险摘要在底栏，复�
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await own.screenshot({ path: `${OUTPUT_DIR}/terminal-approval-card-${scheme}.png`, animations: "disabled" });
+    await child.screenshot({ path: `${OUTPUT_DIR}/terminal-approval-card-no-sandbox-${scheme}.png`, animations: "disabled" });
   }
 
   await own.getByRole("button", { name: "允许一次" }).click();
@@ -113,4 +114,23 @@ test("决定请求一直不返回：超时后按结果未知结算，按钮恢�
   await page.clock.fastForward(16_000);
   await expect(card.getByRole("button", { name: "拒绝" })).toBeEnabled();
   await expect(card.getByRole("button", { name: "允许一次" })).toBeEnabled();
+});
+
+// 目的：批准卡在对话底部，命令所在的活动段与调用行要自己说在等批准；潜在缺陷：照常扫光计时，看起来卡在执行中。
+test("等批准的命令：活动段说「待审批：意图」、调用行标「待审批」，允许后回到执行中", async ({ page, request }) => {
+  const seeded = state([OWN]);
+  seeded.messages.push({ id: "assistant-turn-1", role: "assistant", turn: 1, inherited: false, clientMessageId: null, source: null, outcome: null,
+    parts: [{ type: "tool-call", toolCallId: OWN.toolCallId, toolName: "execute_terminal", presentation: "activity", status: "running", error: null, awaitingUser: false,
+      args: { command: OWN.command, intent: OWN.intent }, startedAt: new Date().toISOString() }] });
+  await seedState(request, SESSION_ID, seeded);
+  await page.goto(`/sessions/${SESSION_ID}`);
+  const live = page.getByText(`待审批：${OWN.intent}`, { exact: true });
+  await expect(live).toBeVisible();
+  await expect(live).not.toHaveClass(/shimmer/);
+  await live.click();
+  await expect(page.locator(`[data-tool-call-id="${OWN.toolCallId}"] [data-slot="call-problem"]`)).toHaveText("待审批");
+
+  await page.getByRole("region", { name: "终端执行批准" }).getByRole("button", { name: "允许一次" }).click();
+  await expect(live).toHaveCount(0);
+  await expect(page.locator(`[data-tool-call-id="${OWN.toolCallId}"] [data-slot="call-problem"]`)).toHaveCount(0);
 });

@@ -110,10 +110,19 @@ for (const theme of ["light", "dark"]) {
     expect((await box(newConversation.locator("svg"))).x).toBeCloseTo((await box(workspace.locator("svg").first())).x, 0);
     // 侧栏开关的 aria-expanded 表示侧栏展开，不是菜单展开：平时不带底色。
     await expect(page.getByRole("button", { name: "切换侧栏" })).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-    // 侧栏里的图标按钮悬停同样看得见。
+    // 侧栏里的图标按钮与标题栏一行的按钮同一个悬停强度（`--icon-button-hover`），比会话行深。
     const toggle = page.getByRole("button", { name: "切换侧栏" });
     await toggle.hover();
-    await expect.poll(() => toggle.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(hoverColor);
+    const iconHover = await page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.background = "var(--icon-button-hover)";
+      document.body.append(probe);
+      const color = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return color;
+    });
+    await expect.poll(() => toggle.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(iconHover);
+    expect(iconHover).not.toBe(hoverColor);
 
     await selected.hover();
     const menuButton = selected.getByRole("button", { name: `更多操作：${longTitle}`, exact: true });

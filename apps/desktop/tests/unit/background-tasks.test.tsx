@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sessionRemoval } from "@/lib/removal/removal-registry";
 
 vi.mock("@/lib/logging/frontend-log", () => ({ frontendLog: vi.fn().mockResolvedValue(undefined) }));
 // 服务端渲染读 store 的初始状态；组件只经 useBackgroundTasks / useForegroundWaits 读，这里换成可控的表。
@@ -17,6 +18,12 @@ vi.mock("@/lib/background-tasks/background-tasks-store", async (importOriginal) 
   useBackgroundTaskPart: (_sessionId: number, toolCallId: string) => board.parts.get(toolCallId) ?? null,
 }));
 
+// 服务端渲染时 zustand 只读初始状态：看板视图直接读 store 的当前值。
+vi.mock("@/lib/background-tasks/board-view-store", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/background-tasks/board-view-store")>();
+  return { ...actual, useBoardView: (sessionId: number) => actual.useBoardViewStore.getState().bySession[sessionId] ?? { focus: null, reveal: null } };
+});
+
 vi.mock("@/lib/assistant/turn/disclosure-store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/assistant/turn/disclosure-store")>(),
   useDisclosure: (_sessionId: number, key: string, defaultOpen: boolean) => [board.open.has(key) || defaultOpen, () => undefined],
@@ -32,10 +39,8 @@ import { backgroundToolCall } from "@/lib/assistant/session-commands";
 import { callKey, useDisclosureStore } from "@/lib/assistant/turn/disclosure-store";
 import { useBackgroundTasksStore } from "@/lib/background-tasks/background-tasks-store";
 import { sessionBoardStatus } from "@/lib/background-tasks/board-items";
-import { BackgroundTasksSurface } from "@/components/workbench/background-tasks/background-tasks-surface";
-import { useDockStore } from "@/lib/layout/dock-store";
-import { useWorkbenchStore } from "@/lib/workbench/workbench-store";
-import type { WorkbenchBackgroundTasksTab } from "@/lib/workbench/workbench-tab-types";
+import { BackgroundTasksBoard } from "@/components/background-tasks/background-tasks-board";
+import { useBoardViewStore } from "@/lib/background-tasks/board-view-store";
 import { createQueryClient } from "@/lib/query/query-client";
 
 import { transportState, indexedState } from "./transport-fixtures";
@@ -238,7 +243,7 @@ describe("后台任务卡", () => {
     expect(useBackgroundTasksStore.getState().sessions[1]).toBeNull();
     expect(useBackgroundTasksStore.getState().foregroundWaits[1]).toBeNull();
     expect(useBackgroundTasksStore.getState().parts[1]).toBeNull();
-    store.forget([1]);
+    sessionRemoval.removed([1]);
     expect(1 in useBackgroundTasksStore.getState().sessions).toBe(false);
     expect(1 in useBackgroundTasksStore.getState().foregroundWaits).toBe(false);
     expect(1 in useBackgroundTasksStore.getState().parts).toBe(false);
@@ -267,7 +272,7 @@ describe("后台任务卡", () => {
     expect(useBackgroundTasksStore.getState().parts[1]).toEqual({});
   });
 
-  // 目的：详情只在工作台标签里；潜在缺陷：侧栏卡又长出一份展开详情，两个阅读面各说各的。
+  // 目的：详情只在看板里；潜在缺陷：侧栏卡又长出一份展开详情，两个阅读面各说各的。
   it("侧栏卡只做摘要：行不展开、没有详情，已结束只是一行入口", () => {
     board.entries.set(1, [entry("a", { label: "terminal_command:make watch" }), entry("b", { status: "completed" })]);
     board.parts.set("a", terminalPart("a"));
@@ -281,30 +286,31 @@ describe("后台任务卡", () => {
   });
 });
 
-const BOARD_TAB: WorkbenchBackgroundTasksTab = { id: "background-tasks", kind: "background-tasks", title: "后台任务", focus: null, reveal: null };
-
-function renderBoard(tab: WorkbenchBackgroundTasksTab = BOARD_TAB, boardSessionId: number | null = 1) {
+function renderBoard(sessionId = 1) {
   // 终端命令的展开体经 `useOpenLink` 接上链接打开，需要 Query 上下文。
   return renderToStaticMarkup(
-    <QueryClientProvider client={createQueryClient()}><BackgroundTasksSurface workspaceId={7} tab={tab} boardSessionId={boardSessionId} /></QueryClientProvider>,
+    <QueryClientProvider client={createQueryClient()}><BackgroundTasksBoard sessionId={sessionId} workspaceId={7} /></QueryClientProvider>,
   );
 }
 
-describe("工作台「后台任务」标签", () => {
-  beforeEach(() => useWorkbenchStore.setState({ byWorkspace: {} }));
+describe("「后台任务」看板", () => {
+  beforeEach(() => useBoardViewStore.setState({ bySession: {} }));
 
   it("分「运行中」「已结束」两段，已结束的逐行列出；子 Agent 行可进入", () => {
-    board.statuses = {};
+    board.statuses = { 10: { executionStatus: "failed" } };
     board.entries.set(1, [
       entry("a"),
       { kind: "session", turn: 1, inherited: false, toolCallId: "call-child", label: "侧线审查员", status: null, startedAt: null, endedAt: null, sessionId: 9, outstanding: false, subtasks: [] },
       entry("done", { status: "completed", endedAt: "2026-10-28T08:00:42+00:00" }),
+      { kind: "session", turn: 1, inherited: false, toolCallId: "call-broken", label: "失败的子 Agent", status: null, startedAt: null, endedAt: null, sessionId: 10, outstanding: false, subtasks: [] },
     ]);
     const html = renderBoard();
     expect(html).toContain("运行中 2");
-    expect(html).toContain("已结束 1");
+    expect(html).toContain("已结束 2");
+    expect(html).toContain("· 1 失败");
     expect(html).toContain("terminal_command:done");
     expect(html).toContain('data-session-id="9"');
+    board.statuses = {};
   });
 
   it("运行中的命令也默认收起；展开直接是调用详情，不再套一条调用行，停止只在外壳上", () => {
@@ -363,34 +369,38 @@ describe("工作台「后台任务」标签", () => {
     board.statuses = {};
   });
 
-  // 目的：看板跟随聚焦会话；潜在缺陷：换到别的会话后仍停在上一个会话的子会话视图。
-  it("子会话视图只在属于此刻的看板时显示，否则回到列表", () => {
+  // 目的：看板视图按所属会话保留（D8）；潜在缺陷：换到别的会话时停在上一个会话的子会话详情，或换回来时丢了详情。
+  // 进详情时列表只隐藏、不卸载，返回时滚动与开合都在。
+  it("子会话详情按所属会话保留：别的会话显示自己的列表，换回来仍在详情、列表隐藏着", () => {
     board.entries.set(1, [entry("a")]);
     board.entries.set(2, [entry("b")]);
-    const focused = { ...BOARD_TAB, focus: { ownerSessionId: 1, sessionId: 9, title: "侧线审查员" } };
-    expect(renderBoard(focused, 2)).toContain("terminal_command:b");
-    expect(renderBoard(focused, 2)).not.toContain("侧线审查员");
-    expect(renderBoard(BOARD_TAB, null)).toContain("打开一个会话查看它的后台任务");
+    useBoardViewStore.getState().setFocus(1, { sessionId: 9, title: "侧线审查员" });
+    const other = renderBoard(2);
+    expect(other).toContain("terminal_command:b");
+    expect(other).not.toContain("侧线审查员");
+    const owner = renderBoard(1);
+    expect(owner).toContain('data-slot="board-child-header"');
+    expect(owner).toContain("侧线审查员");
+    // 列表压在详情下面只是看不见（不是 display:none，滚动位置才保得住）。
+    expect(owner).toMatch(/<div[^>]*class="[^"]*invisible[^"]*"[^>]*inert=""[^>]*data-slot="background-tasks-board"/);
   });
 
-  it("打开标签：给子会话进子会话视图，给调用 id 回到列表并定位，两者都绑在所属会话上", () => {
-    useDockStore.getState().show("browser");
-    const store = useWorkbenchStore.getState();
-    store.openBackgroundTasks(7, { ownerSessionId: 1, focus: { sessionId: 9, title: "侧线审查员" } });
-    const board = () => useWorkbenchStore.getState().byWorkspace[7].tabs[0] as WorkbenchBackgroundTasksTab;
-    expect(useDockStore.getState().panel).toBe("workbench");
-    expect(board()).toMatchObject({ focus: { ownerSessionId: 1, sessionId: 9 }, reveal: null });
+  it("打开看板：给子会话进子会话详情，给行键回到列表并定位，用完的定位清掉；正看着的子会话被删回到列表", () => {
+    const store = useBoardViewStore.getState();
+    const view = () => useBoardViewStore.getState().bySession[1];
+    store.open(1, { focus: { sessionId: 9, title: "侧线审查员" } });
+    expect(view()).toEqual({ focus: { sessionId: 9, title: "侧线审查员" }, reveal: null });
 
-    store.openBackgroundTasks(7, { ownerSessionId: 1, revealRowKey: "command:1:a" });
-    expect(useWorkbenchStore.getState().byWorkspace[7].tabs).toHaveLength(1);
-    expect(board()).toMatchObject({ focus: null, reveal: { ownerSessionId: 1, rowKey: "command:1:a" } });
-    store.consumeBoardReveal(7);
-    expect(board().reveal).toBeNull();
+    store.open(1, { revealRowKey: "command:1:a" });
+    expect(view()).toEqual({ focus: null, reveal: "command:1:a" });
+    store.consumeReveal(1);
+    expect(view().reveal).toBeNull();
 
-    // 正看着的子会话被删：回到列表。
-    store.setBoardFocus(7, { ownerSessionId: 1, sessionId: 9, title: "侧线审查员" });
-    store.forgetSessions([9]);
-    expect(board().focus).toBeNull();
+    store.setFocus(1, { sessionId: 9, title: "侧线审查员" });
+    sessionRemoval.removed([9]);
+    expect(view().focus).toBeNull();
+    sessionRemoval.removed([1]);
+    expect(view()).toBeUndefined();
   });
 });
 

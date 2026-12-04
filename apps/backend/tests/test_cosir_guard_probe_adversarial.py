@@ -638,7 +638,7 @@ def test_shutil_rmtree_guard_probe_does_not_exist(tmp_path: Path) -> None:
 # --- L. artifact 降级与只读解析异常路径 ----------------------------------------
 
 
-def test_resolve_read_scope_returns_error_on_resolve_failure(
+def test_resolve_for_read_returns_error_on_resolve_failure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """only-read 解析在 Path.resolve 抛 OSError 时必须归一化为错误字符串而非抛出。"""
@@ -654,7 +654,7 @@ def test_resolve_read_scope_returns_error_on_resolve_failure(
 
     monkeypatch.setattr(Path, "resolve", _boom)
     try:
-        resolved, error = resolver.resolve_read_scope("a.txt")
+        resolved, error = resolver.resolve_for_read("a.txt")
         assert resolved is None
         assert "cannot resolve path" in error
     finally:
@@ -765,22 +765,22 @@ def test_cosir_root_relative_vs_absolute_consistency(tmp_path: Path) -> None:
     assert _reserved(abs_path, str(root)) is True
 
 
-def test_resolve_read_scope_rejects_blank_and_nul(tmp_path: Path) -> None:
-    """resolve_read_scope 对空串/空白/NUL 输入必须拒绝（只读工具入口校验）。"""
+def test_resolve_for_read_rejects_blank_and_nul(tmp_path: Path) -> None:
+    """resolve_for_read 对空串/空白/NUL 输入必须拒绝（只读工具入口校验）。"""
 
     resolver = PathResolver(tmp_path)
     for bad in ("", "   ", "a\x00b"):
-        resolved, error = resolver.resolve_read_scope(bad)
+        resolved, error = resolver.resolve_for_read(bad)
         assert resolved is None
         assert error != ""
 
 
-def test_resolve_read_scope_allows_workspace_cosir_read(tmp_path: Path) -> None:
+def test_resolve_for_read_allows_workspace_cosir_read(tmp_path: Path) -> None:
     """只读解析不套用 `.cosir` 保护：`.cosir/x` 必须可解析（允许读）。"""
 
     root = tmp_path / "ws"
     (root / ".cosir").mkdir(parents=True)
-    resolved, error = PathResolver(root).resolve_read_scope(".cosir/x.txt")
+    resolved, error = PathResolver(root).resolve_for_read(".cosir/x.txt")
     assert resolved == root / ".cosir" / "x.txt"
     assert error == ""
 

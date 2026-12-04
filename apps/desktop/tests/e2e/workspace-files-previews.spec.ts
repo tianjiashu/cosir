@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { API_ORIGIN } from "./e2e-env";
 import { fakeBrowserCalls, installFakeDesktopHost } from "./fake-desktop-host";
 import { WorkspaceFilesBackend } from "./workspace-files-backend";
+import { collapseDock, openWorkspaceFiles, reopenDock } from "./workspace-files-dock";
 
 /**
  * 阶段三的预览类型（真实后端）：表格、Mermaid、音视频、TIFF、.ipynb 高亮，以及「显示不了」统一降级到
@@ -26,8 +27,7 @@ async function openPreview(page: Page, name: string) {
   await page.goto("/");
   await page.getByRole("treeitem", { name: "demo", exact: true }).hover();
   await page.getByRole("button", { name: "在 demo 中新建会话" }).click();
-  await page.getByRole("button", { name: "浏览工作区文件" }).click();
-  const surface = page.getByTestId("workspace-files-surface");
+  const surface = await openWorkspaceFiles(page);
   await surface.getByRole("button", { name: "展开目录 previews", exact: true }).click();
   await surface.getByRole("treeitem", { name, exact: true }).click();
   return surface;
@@ -142,9 +142,10 @@ test("降级后看过源码，面板收起再打开仍能切回预览，并重�
   await expect(binary).toContainText("PDF 内容已损坏", { timeout: 15_000 });
   await binary.getByRole("button", { name: "以文本方式查看" }).click();
   await expect(surface.locator(".cm-content")).toContainText("%PDF-1.7");
-  await page.getByRole("button", { name: "收起文件", exact: true }).click();
-  await page.getByRole("button", { name: "浏览工作区文件" }).click();
-  const reopened = page.getByTestId("workspace-files-surface");
+  await collapseDock(page);
+  await expect(surface).toBeHidden();
+  await reopenDock(page);
+  const reopened = surface;
   await expect(reopened.locator(".cm-content")).toContainText("%PDF-1.7");
   await reopened.getByRole("button", { name: "查看预览" }).click();
   await expect(reopened.locator('[data-slot="binary-preview"]')).toContainText("PDF 内容已损坏", { timeout: 15_000 });

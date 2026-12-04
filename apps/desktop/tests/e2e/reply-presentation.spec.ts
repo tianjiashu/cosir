@@ -13,7 +13,7 @@ import { stubWorkspaceFiles, type StubFile } from "./workspace-files-stubs";
 
 const SESSION_ID = 42;
 const LAUNCH = { modelConfigId: "demo/demo-model", reasoningEffort: null };
-const ROOT = "C:/demo";
+const ROOT = "/demo";
 
 const file = (workspacePath: string | null, absolutePath: string, caption: string | null = null, size = 1229) =>
   ({ type: "file", key: absolutePath, caption, workspacePath, absolutePath, kind: "text", size, width: null, height: null }) as const;
@@ -66,7 +66,7 @@ test.beforeEach(async ({ page, request }) => {
   await page.addInitScript(() => window.localStorage.clear());
 });
 
-/** 快照里的工作区内文件：卡片现读的信息与文件面板打开时用的同一份桩。 */
+/** 快照里的工作区内文件：卡片现读的信息与文件浏览器打开时用的同一份桩。 */
 const STUB_FILES = { "docs/report.md": { size: 1229, kind: "markdown" as const } };
 const DIRECTORIES = { "": ["dist", "docs"] };
 
@@ -93,35 +93,36 @@ test("交付物是一组胶囊：名称、大小一格与提示条；两个工�
   await expect(capsule(page, "本地预览").locator("button")).toHaveCount(1);
 });
 
-test("点胶囊到对的地方：文件进面板、目录进文件树、工作区外网页进内置浏览器、其余在文件夹中显示", async ({ page, request }) => {
+test("点胶囊到对的地方：文件进面板、目录进文件树、工作区外网页进内置浏览器、工作区外文件开本机文件标签", async ({ page, request }) => {
   await installFakeDesktopHost(page);
   await open(page, request, deliveredState());
   const files = page.getByTestId("workspace-files-surface");
 
   await capsule(page, "report.md").getByRole("button").first().click();
-  await expect(files.getByRole("tab", { name: /report\.md/ })).toBeVisible();
+  await expect(files.getByRole("button", { name: /^文件路径 .*report\.md$/ })).toBeVisible();
 
   await capsule(page, "dist").getByRole("button").first().click();
   await expect(files.getByRole("treeitem", { name: /dist/ })).toHaveAttribute("aria-expanded", "true");
 
-  await capsule(page, "chart.csv").getByRole("button").click();
-  await capsule(page, "page.html").getByRole("button").click();
+  // 工作区外的普通文件：右侧面板开一个以文件名为标题的本机文件标签。
+  await capsule(page, "chart.csv").getByRole("button").first().click();
+  await expect(page.getByRole("tablist", { name: "右侧面板标签" }).getByRole("tab", { name: "chart.csv" })).toHaveAttribute("aria-selected", "true");
+  await capsule(page, "page.html").getByRole("button").first().click();
   await capsule(page, "report.md").hover();
   await capsule(page, "report.md").getByRole("button", { name: "更多操作 report.md" }).click();
   await page.getByRole("menuitem", { name: "在文件夹中显示" }).click();
   await expect.poll(async () => (await fakeBrowserCalls(page)).filter((call) => call.method !== "answerDialog")).toEqual([
-    { method: "files.reveal", args: ["/tmp/outside/chart.csv"] },
     { method: "browser.open", args: [SESSION_ID, expect.anything()] },
     { method: "browser.navigate", args: ["fake-tab", { url: "file:///tmp/outside/page.html" }] },
     { method: "files.reveal", args: [`${ROOT}/docs/report.md`] },
   ]);
 });
 
-test("没有桌面宿主时没有次按钮，工作区外的非网页文件不可点", async ({ page, request }) => {
+test("没有桌面宿主时没有次按钮，工作区外的文件仍能在面板里打开", async ({ page, request }) => {
   await open(page, request, deliveredState());
   await expect(page.locator('[data-slot="deliverable-capsule"] button[aria-label^="更多操作"]')).toHaveCount(0);
-  await expect(capsule(page, "chart.csv").getByRole("button")).toBeDisabled();
-  await expect(capsule(page, "report.md").getByRole("button")).toBeEnabled();
+  await expect(capsule(page, "chart.csv").getByRole("button").first()).toBeEnabled();
+  await expect(capsule(page, "report.md").getByRole("button").first()).toBeEnabled();
 });
 
 test("点下一步建议的按钮就是替用户发出标签原文，发出后卡片不再可点", async ({ page, request }) => {
@@ -331,7 +332,7 @@ test("胶囊菜单：macOS 上有快速查看，选中即交给宿主", async ({
   ]);
 });
 
-test("侧栏「产出」卡列出整个会话的交付物：去重、最近在前、超过五条收进显示更多，点击进文件面板", async ({ page, request }) => {
+test("侧栏「产出」卡列出整个会话的交付物：去重、最近在前、超过五条收进显示更多，点击进文件浏览器", async ({ page, request }) => {
   const turn = (index: number, deliverables: TransportDeliverable[]) => {
     const part: TransportMessagePart = { ...(FILES as Extract<TransportMessagePart, { type: "tool-call" }>), toolCallId: `call-${index}`, args: { items: deliverables.map((item) => ({ target: item.key })) }, deliverables };
     return completedState(index, { id: `u-${index}`, parts: [{ type: "text", text: `第 ${index} 次`, status: "completed" }] }, [part, { type: "text", text: `交付 ${index}`, status: "completed", finalReply: true }]);
@@ -349,7 +350,7 @@ test("侧栏「产出」卡列出整个会话的交付物：去重、最近在�
   await card.getByRole("button", { name: "显示更多（2）" }).click();
   await expect(rows).toHaveCount(7);
   await rows.filter({ hasText: "report.md" }).click();
-  await expect(page.getByTestId("workspace-files-surface").getByRole("tab", { name: /report\.md/ })).toBeVisible();
+  await expect(page.getByTestId("workspace-files-surface").getByRole("button", { name: /^文件路径 .*report\.md$/ })).toBeVisible();
 });
 
 /** 一次交付：调用带这批的说明（展示数据 `note`），回合里还有一段过程。 */
@@ -411,4 +412,20 @@ test("运行中交付卡即时出现在调用的位置", async ({ page, request 
   await expect(page.locator('[data-slot="deliverables-note"]')).toHaveText("报告初稿。");
   // 末尾那行是运行中的当前状态（还在想），卡片在它和正文之上、调用的位置。
   expect(await slots(page)).toEqual(["process-part", "deliverables-part", "prose-part", "process-part"]);
+});
+
+// 潜在缺陷：点过的胶囊「更多」一直显示、大小信息一直被藏起来（按 focus-within 判，点过的按钮留着焦点）。
+test("胶囊：点过再移开「更多」隐藏、大小回来；悬停时互换", async ({ page, request }) => {
+  await installFakeDesktopHost(page);
+  await open(page, request, deliveredState());
+  const capsule = page.locator('[data-slot="deliverable-capsule"]').first();
+  const meta = capsule.locator("[data-reveal-conceal]");
+  const more = capsule.getByRole("button", { name: /^更多操作/ });
+  await capsule.getByRole("button").first().click();
+  await page.mouse.move(0, 0);
+  await expect.poll(() => more.evaluate((e) => getComputedStyle(e).opacity)).toBe("0");
+  await expect.poll(() => meta.evaluate((e) => getComputedStyle(e).visibility)).toBe("visible");
+  await capsule.hover();
+  await expect.poll(() => more.evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
+  await expect.poll(() => meta.evaluate((e) => getComputedStyle(e).visibility)).toBe("hidden");
 });

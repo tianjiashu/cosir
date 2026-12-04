@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { sessionRemoval, workspaceRemoval } from "@/lib/removal/removal-registry";
 
 import type { ModelCatalogModel } from "@/lib/model/catalog";
 import { normalizeModelSelections, resolveModelSelection, selectionFor, useModelSelectionStore } from "@/lib/model/model-selection-store";
@@ -37,10 +38,10 @@ describe("model selection store", () => {
   it("forgets deleted sessions and workspaces separately", () => {
     const store = useModelSelectionStore.getState();
     store.choose(scope, { modelConfigId: "c/session", reasoningEffort: null });
-    store.forgetSessions([5]);
+    sessionRemoval.removed([5]);
     expect(useModelSelectionStore.getState().sessions[5]).toBeUndefined();
     expect(useModelSelectionStore.getState().workspaces[9]).toBeDefined();
-    store.forgetWorkspace(9);
+    workspaceRemoval.removed([9]);
     expect(useModelSelectionStore.getState().workspaces[9]).toBeUndefined();
   });
 

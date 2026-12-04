@@ -481,3 +481,15 @@ test("输入框的模型选择器按连接分组", async ({ page }) => {
   await expect(list.getByRole("group", { name: "Demo" }).getByRole("option", { name: "demo-model" })).toBeVisible();
   await expect(list.getByRole("group", { name: "Packy" }).getByRole("option", { name: "qwen-a" })).toBeVisible();
 });
+
+// 潜在缺陷：删除确认取消后焦点回到「删除模型」，这一行的按钮一直显示。
+test("模型行：取消删除后移开鼠标，编辑与删除按钮隐藏", async ({ page }) => {
+  mockModelBackend(page, [demo], { discovered: ["demo-model", "other-model"] });
+  await page.goto("/configuration/models");
+  const card = page.getByRole("region", { name: "连接 Demo" });
+  const actions = card.getByRole("button", { name: "编辑模型 demo-model" }).locator("xpath=..");
+  await card.getByRole("button", { name: "删除模型 demo-model" }).click({ force: true });
+  await page.getByRole("button", { name: "取消" }).click();
+  await page.mouse.move(0, 0);
+  await expect.poll(() => actions.evaluate((e) => getComputedStyle(e).opacity)).toBe("0");
+});

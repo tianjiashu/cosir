@@ -332,7 +332,8 @@ async def test_a_dismissed_proposal_cannot_be_started_and_shows_its_outcome(deri
 
 
 async def test_doing_a_proposal_here_sends_one_user_message_and_closes_it(derived):
-    """在这里做：本会话收到一条「在这里做」的用户消息并开出新 Run；结局与消息同一事务，之后不能开始、不能再做一次。"""
+    """在这里做：本会话收到一条「在这里做」的用户消息并开出新 Run；结局与消息同一事务，之后不能开始、不能再做一次。
+    消息只给模型：去向由卡片显示，实时投影与冷重建都不画这条用户消息，撤回也不以它为目标。"""
     from app.assistant_transport.request import ProposalHereRequest
 
     await _proposed(derived, "fresh")
@@ -350,6 +351,17 @@ async def test_doing_a_proposal_here_sends_one_user_message_and_closes_it(derive
         if r.message["role"] == "user"
     ]
     assert sum("在这里做：「侧线」" in text for text in inputs) == 1
+    states = depends.get_conversation_state_service()
+    for state in (states.get_state(derived.parent.id), states._rebuild(derived.parent.id)):
+        shown = [
+            part.get("text", "")
+            for message in state["messages"]
+            if message["role"] == "user"
+            for part in message["parts"]
+        ]
+        assert not any("在这里做" in text for text in shown)
+    latest = depends.get_session_context_service().latest_user_input(derived.parent.id)
+    assert latest is None or "在这里做" not in str(latest.message.get("content"))
     with pytest.raises(SessionCommandConflictError):
         await AssistantTransportService().do_proposal_here(derived.parent.id, "call-propose", request)
     with pytest.raises(SessionCommandConflictError):

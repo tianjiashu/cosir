@@ -93,7 +93,7 @@ test("read_file 读文本、读图片、读不了的图片：模型拿到图，�
   await expect(rows.nth(0)).toContainText("读取文件");
   await expect(rows.nth(0).locator('[data-slot="call-target"]')).toContainText("b.py");
   await expect(rows.nth(1)).toContainText("1×1");
-  await expect(rows.nth(1).getByRole("button", { name: "在文件面板打开 shots/login.dat", exact: true })).toHaveCount(1);
+  await expect(rows.nth(1).getByRole("button", { name: "在文件浏览器打开 shots/login.dat", exact: true })).toHaveCount(1);
   await expect(rows.nth(2)).toContainText("格式不支持");
   await rows.nth(1).locator('[data-slot="call-row"]').click();
   await expect(rows.nth(1).locator('[data-slot="image-tile"]')).toHaveCount(1);

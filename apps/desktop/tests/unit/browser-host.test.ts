@@ -125,7 +125,7 @@ describe("BrowserHost 资源生命周期", () => {
     const opening = host.userOpen(1, limits);
     tab().finish();
     await opening;
-    const screenshot = vi.fn(async () => ({ image: "data:image/jpeg;base64,AAAA", fullPageCut: null }));
+    const screenshot = vi.fn(async () => ({ image: "data:image/jpeg;base64,AAAA", fitScale: 1, fullPageCut: null }));
     Object.assign(tab(), { screenshot });
     const region = { x: 10, y: 20, width: 300, height: 200 };
     await expect(host.screenshot({ sessionId: 1, context: limits, fullPage: false, region }, new AbortController().signal))
@@ -394,9 +394,10 @@ describe("BrowserHost 资源生命周期", () => {
   });
 
   // 目的：下载归 Session 不归标签；潜在缺陷：弹出页下载后自己关闭，下载随标签一起被取消，结果也没人收到。
-  it("keeps a download going after its tab closes itself and reports it on the session's current tab", async () => {
+  it("keeps a download going after its tab closes itself, reports it on the session's current tab and carries the display session", async () => {
     const host = new BrowserHost(() => null);
-    const first = host.userOpen(1, { ...context(5, 5), downloadDir: fs.mkdtempSync(path.join(os.tmpdir(), "cosir-host-dl-")) });
+    // 显示会话与所属 Session 不同（子 Agent 的标签）：下载要带上显示会话，下载条才会出现在父会话页上。
+    const first = host.userOpen(1, { ...context(5, 5), downloadDir: fs.mkdtempSync(path.join(os.tmpdir(), "cosir-host-dl-")), displaySessionId: 3 });
     tab().finish(); await first;
     const response = tab().events.onWindowOpen("https://example.com/export") as { createWindow: (options: unknown) => unknown };
     response.createWindow({ webContents: {} });
@@ -410,7 +411,7 @@ describe("BrowserHost 资源生命周期", () => {
     tab(1).events.onGone();
     expect(item.cancelled).toBe(false);
     item.emit("done", {}, "completed");
-    expect(host.state().downloads).toMatchObject([{ sessionId: 1, tabId: "t2", state: "completed" }]);
+    expect(host.state().downloads).toMatchObject([{ sessionId: 1, displaySessionId: 3, tabId: "t2", state: "completed" }]);
     expect(tab(0).log.note).toHaveBeenCalledWith(expect.stringContaining('the download "report.csv" finished'));
     host.dropSessions([1]);
     expect(host.state().downloads).toEqual([]);

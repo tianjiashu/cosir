@@ -1,5 +1,5 @@
 """Session 推送：状态只在有订阅者时读库、同一 Session 只留最新值，终端批准单独计在显示它的会话上；
-目录失效按工作区去重、只收侧栏 Session；流先发整表，再分别发状态变化与目录失效。"""
+目录失效按工作区去重、只收侧栏 Session；删除多批合并去重、压过状态；流先发整表，再分别发删除、状态变化与目录失效。"""
 
 from __future__ import annotations
 
@@ -212,3 +212,58 @@ async def test_stream_starts_with_the_full_table_then_sends_changes() -> None:
     assert third == {"type": "catalog", "workspaces": False, "workspaceIds": [3, 4]}
     await body.aclose()
     assert not feed._subscriptions
+
+
+# 目的：删除批次与状态分开攒、多批合并去重，已删的 Session 不再发状态；潜在缺陷：删除被状态的
+# 「只留最新值」覆盖丢掉，或已删会话仍出现在 changed 里让前端把它加回来。
+@pytest.mark.asyncio
+async def test_removed_sessions_merge_and_drop_their_pending_statuses() -> None:
+    feed, sessions = _feed(
+        {
+            1: SessionStatus("running", 0, 0, False),
+            2: SessionStatus("completed", 0, 0, True),
+            3: SessionStatus(None, 0, 0, False),
+        },
+        {4: _Session(7, SessionType.USER)},
+    )
+    subscription = feed.subscribe(asyncio.get_running_loop())
+
+    feed.publish_status(1)
+    feed.publish_status(2)
+    feed.publish_removed(frozenset({1, 5}))
+    feed.publish_removed(frozenset({5, 6}))
+    feed.publish_removed(frozenset())
+    feed.publish_status(1)  # 删除提交前读到、迟到投递的状态
+    feed.publish_status(3)
+    feed.publish_catalog(7, SessionType.USER)
+    await asyncio.sleep(0)
+
+    batch = subscription.take()
+    assert batch.removed == frozenset({1, 5, 6})
+    assert batch.statuses == {2: SessionStatus("completed", 0, 0, True), 3: SessionStatus(None, 0, 0, False)}
+    assert batch.catalog == CatalogChange(workspace_ids=frozenset({7}))
+    assert subscription.take().removed == frozenset()
+    feed.publish_status(1)  # 上一批已取走后才到的迟到状态，同样丢掉
+    await asyncio.sleep(0)
+    assert subscription.take().statuses == {}
+    feed.unsubscribe(subscription)
+
+
+@pytest.mark.asyncio
+async def test_stream_sends_removed_before_changes() -> None:
+    feed, sessions = _feed(
+        {1: SessionStatus("running", 0, 0, False), 2: SessionStatus("running", 0, 0, False)}
+    )
+    response = await session_feed_stream(feed)
+    body = response.body_iterator
+    assert json.loads(await anext(body))["type"] == "full"
+
+    feed.publish_status(2)
+    feed.publish_status(1)
+    feed.publish_removed(frozenset({3, 1}))
+    removed = json.loads(await anext(body))
+    changed = json.loads(await anext(body))
+    assert removed == {"type": "removed", "sessionIds": [1, 3]}
+    assert changed["type"] == "changed"
+    assert set(changed["sessions"]) == {"2"}
+    await body.aclose()

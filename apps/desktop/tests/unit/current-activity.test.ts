@@ -53,6 +53,14 @@ describe("segment activity", () => {
     expect(segmentActivity([detaching], new Set(["bg"]), null)).toBeNull();
     expect(segmentActivity([{ ...detaching, status: "pending", awaitingUser: true }], none, null)).toBeNull();
   });
+  // 目的：等批准的命令还没开始跑，这一行要替远在底部的批准卡说出来；潜在缺陷：照常扫光计时，看起来像卡在执行中。
+  it("a command awaiting terminal approval is not executing: the segment says so, without shimmer", () => {
+    const gated = toolCallPart("rm", "execute_terminal", { args: { intent: "删除临时截图" }, status: "running", startedAt: T0 });
+    const later = toolCallPart("ls", "execute_terminal", { args: { intent: "确认已删除" }, status: "pending" });
+    expect(segmentActivity([gated, later], none, { icon: null, label: "思考中", animated: true }, new Set(["rm"])))
+      .toEqual({ icon: "shield-alert", label: "待审批：删除临时截图", animated: false, since: T0 });
+    expect(segmentActivity([gated], none, null, new Set(["other"]))?.label).toBe("删除临时截图");
+  });
 });
 
 describe("one segment, one row, one clock", () => {
@@ -82,6 +90,14 @@ describe("one segment, one row, one clock", () => {
     expect(segments(prose)).toEqual([]);
     // 模型已进入输出阶段、首段正文还在路上：这一段继续说思考，不先消失。
     expect(segments(projectTurn([text("先想想。")], "running", null, thinking, responding)).map(s => s.live?.label)).toEqual(["思考中"]);
+  });
+
+  it("only the last reply's context carries approvals; the layout hands them to the call rows", () => {
+    const gated = toolCallPart("rm", "execute_terminal", { args: { intent: "删除临时截图" }, status: "running" });
+    const layout = projectTurn([gated], "running", null, null, idle, [], new Set(["rm"]));
+    expect(layout.approvals.has("rm")).toBe(true);
+    expect(segments(layout).map(s => s.live?.label)).toEqual(["待审批：删除临时截图"]);
+    expect(projectTurn([gated], "running", null, null, idle).approvals.size).toBe(0);
   });
 
   it("a running standalone tool and a call awaiting the user speak for themselves", () => {
@@ -121,9 +137,11 @@ describe("one segment, one row, one clock", () => {
 
   it("distinguishes pending queue, background execution, settling, waits and terminal states on call rows", () => {
     expect(projectCallStatus("pending").label).toBe("准备执行");
-    expect(projectCallStatus("pending", false, true).label).toBe("后台运行中");
-    expect(projectCallStatus("pending", false, true, "settling")).toEqual({ label: "后台结果收尾中", animated: false });
-    expect(projectCallStatus("pending", true, true).animated).toBe(false);
-    for (const status of ["failed", "cancelled", "completed"] as const) expect(projectCallStatus(status, false, true).animated).toBe(false);
+    expect(projectCallStatus("pending", null, true).label).toBe("后台运行中");
+    expect(projectCallStatus("pending", null, true, "settling")).toEqual({ label: "后台结果收尾中", animated: false });
+    expect(projectCallStatus("pending", "decision", true).animated).toBe(false);
+    expect(projectCallStatus("running", "approval")).toEqual({ label: "待审批", animated: false });
+    expect(projectCallStatus("completed", "approval").label).toBe("已完成");
+    for (const status of ["failed", "cancelled", "completed"] as const) expect(projectCallStatus(status, null, true).animated).toBe(false);
   });
 });

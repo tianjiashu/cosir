@@ -12,7 +12,7 @@ const workspaces = [
   {
     workspace_id: WORKSPACE_ID,
     name: "demo",
-    root_path: "C:/demo",
+    root_path: "/demo",
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
   },
@@ -57,6 +57,7 @@ function resetTestState() {
   testGeneration += 1;
   lastPublishedStatus.clear();
   unreadSessions.clear();
+  // 重置后没有任何 Session：空整表只清掉状态镜像，前端不据它释放界面状态（空清单无从判断），用例随后重载页面。
   for (const res of statusSubscribers) writeStatusFrame(res, { type: "full", sessions: {} });
   sessions.clear();
   states.clear();
@@ -534,6 +535,15 @@ function publishCatalog({ workspaces: workspacesChanged = false, workspaceIds = 
   for (const res of statusSubscribers) writeStatusFrame(res, frame);
 }
 
+/** 删除提交后点名实际删掉的 Session：前端按它释放这些会话的界面状态。 */
+function publishRemoved(sessionIds) {
+  for (const sessionId of sessionIds) {
+    lastPublishedStatus.delete(sessionId);
+    unreadSessions.delete(sessionId);
+  }
+  for (const res of statusSubscribers) writeStatusFrame(res, { type: "removed", sessionIds });
+}
+
 function wait(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
@@ -902,7 +912,9 @@ const server = createServer(async (req, res) => {
 
   if (req.method === "GET" && url.pathname === "/session-feed/stream") {
     res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" });
-    const statuses = Object.fromEntries([...states.keys()].map((sessionId) => [sessionId, sessionStatus(sessionId)]));
+    // 与后端一致：整表是全部现存 Session（含没有快照的、委派子会话与未开始的会话），前端据它对账释放已删除会话的状态。
+    const present = new Set([...sessions.keys(), ...states.keys()]);
+    const statuses = Object.fromEntries([...present].map((sessionId) => [sessionId, sessionStatus(sessionId)]));
     for (const [sessionId, status] of Object.entries(statuses)) lastPublishedStatus.set(Number(sessionId), JSON.stringify(status));
     writeStatusFrame(res, { type: "full", sessions: statuses });
     statusSubscribers.add(res);
@@ -966,6 +978,7 @@ const server = createServer(async (req, res) => {
     // Session 删除结束它的长订阅。
     for (const subscriber of subscribers.get(sessionId) ?? []) subscriber.end();
     subscribers.delete(sessionId);
+    publishRemoved([sessionId]);
     publishCatalog();
     jsonResponse(res, 200, { session_id: sessionId, deleted: true, deleted_session_ids: [sessionId] });
     return;
@@ -1330,7 +1343,7 @@ const server = createServer(async (req, res) => {
   const configurationRoute = url.pathname.match(/^\/sessions\/(\d+)\/configuration-proposals\/([^/]+)\/(apply|finish|dismiss)$/);
   if (req.method === "POST" && configurationRoute) {
     // 与后端 `ConfigurationProposalService` 的契约一致（设计稿附：接线契约）：只认这个会话里的提议；结局写在提议 part 的
-    // `configurationOutcome` 上，没有待登录条目时同一次提交发出应用消息（用户输入，带 `configurationApplied`）。
+    // `configurationOutcome` 上；没有待登录条目时同一次提交发出的应用消息只给模型、不投影，这里不画。
     // 模拟规则：地址里带 `oauth` 的 MCP 服务应用后要登录；`finish` 把仍待登录的条目记为跳过。密钥只记数量，不进快照。
     const sessionId = Number(configurationRoute[1]);
     const toolCallId = decodeURIComponent(configurationRoute[2]);
@@ -1367,20 +1380,6 @@ const server = createServer(async (req, res) => {
       ...message,
       parts: message.parts.map((part) => part === proposal ? { ...part, configurationOutcome: nextOutcome } : part),
     }));
-    if (nextOutcome.state === "applied") {
-      const turn = nextTurn++;
-      const count = (match) => nextOutcome.items.filter(match).length;
-      messages.push({
-        id: `user-applied-${turn}`, role: "user", turn, inherited: false, clientMessageId: null, outcome: null, source: null,
-        parts: [{ type: "text", text: `<configuration_applied proposal="${proposal.displayData.title}"></configuration_applied>`, status: "completed" }],
-        configurationApplied: {
-          toolCallId, title: proposal.displayData.title,
-          applied: count((item) => item.result === "applied" || item.result === "applied_edited"),
-          failed: count((item) => item.result === "failed" || item.verification === "failed"),
-          needsLogin: count((item) => item.verification === "needs_login"),
-        },
-      });
-    }
     commit(sessionId, { ...state, messages });
     jsonResponse(res, 200, {});
     return;
@@ -1388,7 +1387,7 @@ const server = createServer(async (req, res) => {
   const outcomeRoute = url.pathname.match(/^\/sessions\/(\d+)\/tool-calls\/([^/]+)\/(dismiss-proposal|do-here)$/);
   if (req.method === "POST" && outcomeRoute) {
     // 与后端 `SessionProposalService` 一致：只认还没开出、没有结局的提议（不要了可重复）；结局写在提议 part 上，
-    // 「在这里做」同时在本会话发出一条用户消息。
+    // 「在这里做」同时在本会话发出一条只给模型、不投影的用户消息（这里不画）。
     const sessionId = Number(outcomeRoute[1]);
     const toolCallId = decodeURIComponent(outcomeRoute[2]);
     const outcome = outcomeRoute[3] === "dismiss-proposal" ? "dismissed" : "done_here";
@@ -1407,11 +1406,6 @@ const server = createServer(async (req, res) => {
       ...message,
       parts: message.parts.map((part) => part === proposal ? { ...part, proposalOutcome: outcome } : part),
     }));
-    if (outcome === "done_here") {
-      const turn = nextTurn++;
-      messages.push({ id: `user-here-${turn}`, role: "user", turn, inherited: false, clientMessageId: null, outcome: null, source: null,
-        parts: [{ type: "text", text: `在这里做：「${proposal.displayData.title}」`, status: "completed" }] });
-    }
     commit(sessionId, { ...state, messages });
     jsonResponse(res, 200, {});
     return;

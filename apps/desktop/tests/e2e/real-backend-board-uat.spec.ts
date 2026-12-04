@@ -143,7 +143,7 @@ async function openSession(page: Page): Promise<number> {
   return id;
 }
 
-/** 会话侧栏的「后台任务」卡；工作台占了右侧时侧栏是收着的浮层，先点开。 */
+/** 会话侧栏的「后台任务」卡；右侧面板展开时侧栏是收着的浮层，先点开。 */
 async function card(page: Page): Promise<Locator> {
   const region = page.getByRole("region", { name: "后台任务" });
   // 有后台工作才有侧栏（页头入口随之出现）：先等入口出现，再看要不要点开。
@@ -153,9 +153,9 @@ async function card(page: Page): Promise<Locator> {
   return region;
 }
 
-const workbench = (page: Page) => page.getByRole("complementary", { name: "工作台" });
-const boardList = (page: Page) => workbench(page).locator('[data-slot="background-tasks-board"]');
-const childHeader = (page: Page) => workbench(page).locator('[data-slot="board-child-header"]');
+const dock = (page: Page) => page.getByRole("complementary", { name: "右侧面板" });
+const boardList = (page: Page) => dock(page).locator('[data-slot="background-tasks-board"]');
+const childHeader = (page: Page) => dock(page).locator('[data-slot="board-child-header"]');
 
 /** 展开收起的过程与工具组，截图与点击看得到调用行。 */
 async function expandAll(page: Page): Promise<void> {
@@ -182,7 +182,7 @@ async function waitingChain(page: Page, g: string): Promise<[number, number, num
 
 // ── A. 侧栏卡 ──
 
-test("A1/C2/B1 自己的后台命令：卡上一行带计时与停止、角标 1；时间线点它进工作台定位并展开", async ({ page }) => {
+test("A1/C2/B1 自己的后台命令：卡上一行带计时与停止、角标 1；时间线点它进看板定位并展开", async ({ page }) => {
   const g = "a1";
   const session = await openSession(page);
   await backend.say(session, `UAT-OWN:${g}`);
@@ -199,14 +199,14 @@ test("A1/C2/B1 自己的后台命令：卡上一行带计时与停止、角标 1
   const tabRow = boardList(page).locator('[data-kind="command"]');
   await expect(tabRow.locator("button[aria-expanded]")).toHaveAttribute("aria-expanded", "true");
   await expect(boardList(page)).toContainText(waitFor(g).slice(0, 12));
-  await shot(page, "C2-01-timeline-command-reveals", "C2 时间线的后台命令行进工作台", "工作台「后台任务」打开，这一条定位并展开，看得到命令与输出", "已定位并展开，详情显示命令");
+  await shot(page, "C2-01-timeline-command-reveals", "C2 时间线的后台命令行进看板", "右侧面板「后台任务」打开，这一条定位并展开，看得到命令与输出", "已定位并展开，详情显示命令");
   await shot(page, "B1-01-tab-sections", "B1 标签的两段结构", "「运行中 N」「已结束 N」两段，可折叠；命令可就地展开", "运行中 1，命令已展开");
   touch(g);
   await expect(tabRow).toHaveAttribute("data-status", "completed", { timeout: 30_000 });
   await shot(page, "B1-02-tab-ended", "B1 命令结束后", "落到「已结束」，显示总耗时", "已结束 1");
 });
 
-test("A2/A5 子 Agent 在跑、它的命令也在跑：卡上 2 行、角标 2；点子 Agent 行进子会话视图", async ({ page }) => {
+test("A2/A5 子 Agent 在跑、它的命令也在跑：卡上 2 行、角标 2；点子 Agent 行进子会话详情", async ({ page }) => {
   const g = "a2";
   const parent = await openSession(page);
   await backend.say(parent, `UAT-CHILD-HOLD:${g}`);
@@ -221,14 +221,14 @@ test("A2/A5 子 Agent 在跑、它的命令也在跑：卡上 2 行、角标 2�
   await box.locator(`[data-kind="session"][data-session-id="${runner}"]`).getByRole("button", { name: "跑命令子" }).click();
   await expect(childHeader(page)).toContainText("跑命令子");
   await expect(childHeader(page).getByRole("button", { name: "停止子 Agent" })).toBeVisible();
-  await shot(page, "A5-01-card-child-opens-view", "A5 点卡上的子 Agent 行", "工作台进它的子会话视图：头部「‹ 返回 · 名字 · 停止」", "进入子会话视图");
-  await shot(page, "B3-01-child-view-header", "B3 子会话视图", "头部只有返回、名字与停止，正文第一条是来自上级的任务说明", "头部：返回、跑命令子、停止");
+  await shot(page, "A5-01-card-child-opens-view", "A5 点卡上的子 Agent 行", "看板进它的子会话详情：返回行「‹ 名字」，右端停止", "进入子会话详情");
+  await shot(page, "B3-01-child-view-header", "B3 子会话详情", "头部只有返回、名字与停止，正文第一条是来自上级的任务说明", "头部：返回、跑命令子、停止");
   touch(g);
   hold(g).open();
   await settledWith(runner, 1);
 });
 
-test("A3/B2/D3 已答完、底下还在跑：卡上只列孙会话的命令；工作台嵌套子项；单停后整条链交最终汇报", async ({ page }) => {
+test("A3/B2/D3 已答完、底下还在跑：卡上只列孙会话的命令；看板嵌套子项；单停后整条链交最终汇报", async ({ page }) => {
   const [parent, lead, grand] = await waitingChain(page, "a3");
   const box = await card(page);
   const leaf = box.locator(`[data-kind="command"][data-session-id="${grand}"]`);
@@ -242,10 +242,10 @@ test("A3/B2/D3 已答完、底下还在跑：卡上只列孙会话的命令；�
   await expect(leadRow).toHaveAttribute("data-status", "running");
   await expect(leadRow.locator('[data-slot="board-subtasks"]')).toContainText("项运行中");
   await expect(leadRow.locator(":scope > div").first().getByRole("button", { name: "停止子 Agent" })).toHaveCount(0);
-  await shot(page, "B2-01-tab-nested-subtasks", "B2 工作台嵌套子项", "带队子留在运行中、行上无停止；下面「N 项运行中」：孙会话与它的命令，可停", "嵌套组显示孙会话与命令");
+  await shot(page, "B2-01-tab-nested-subtasks", "B2 看板嵌套子项", "带队子留在运行中、行上无停止；下面「N 项运行中」：孙会话与它的命令，可停", "嵌套组显示孙会话与命令");
 
   const cancelled = page.waitForResponse((r) => r.url().includes(`/sessions/${grand}/tool-calls/`) && r.url().endsWith("/cancel"));
-  // 工作台占了右侧，侧栏改成浮层、收着：重新点开再停。
+  // 右侧面板展开时侧栏改成浮层、收着：重新点开再停。
   await (await card(page)).locator(`[data-kind="command"][data-session-id="${grand}"]`).getByRole("button", { name: "停止" }).click();
   expect((await cancelled).ok()).toBe(true);
   await settledWith(grand, 2);
@@ -258,7 +258,7 @@ test("A3/B2/D3 已答完、底下还在跑：卡上只列孙会话的命令；�
   await shot(page, "D3-02-parent-final", "D3 父会话收到最终汇报", "父会话第二个 Run 读到最终汇报并收尾", "父会话已收尾");
 });
 
-test("A4 全部结束、其中一个失败：卡上「N 已结束 · 1 失败」，点它进工作台列表", async ({ page }) => {
+test("A4 全部结束、其中一个失败：卡上「N 已结束 · 1 失败」，点它进看板列表", async ({ page }) => {
   const parent = await openSession(page);
   await backend.say(parent, "UAT-FAIL:a4");
   const failer = await child(parent);
@@ -270,21 +270,21 @@ test("A4 全部结束、其中一个失败：卡上「N 已结束 · 1 失败」
   await box.getByRole("button", { name: /已结束/ }).click();
   await expect(boardList(page)).toContainText("已结束 1");
   await expect(boardList(page).locator(`[data-session-id="${failer}"]`)).toContainText("失败");
-  await shot(page, "A5-02-ended-opens-list", "A5 点「已结束」", "工作台打开列表，已结束一段里是失败的子 Agent", "列表打开，子 Agent 标「失败」");
+  await shot(page, "A5-02-ended-opens-list", "A5 点「已结束」", "看板打开列表，已结束一段里是失败的子 Agent", "列表打开，子 Agent 标「失败」");
 });
 
-// ── B. 工作台 ──
+// ── B. 看板 ──
 
-test("B4 子会话视图里打开孙会话：替换为孙会话视图，返回回到列表", async ({ page }) => {
+test("B4 子会话详情里打开孙会话：替换为孙会话详情，返回回到列表", async ({ page }) => {
   const [, lead, grand] = await waitingChain(page, "b4");
   await expandAll(page);
   await page.locator("main").getByRole("button", { name: /在后台任务中查看/ }).first().click();
   await expect(childHeader(page)).toContainText("带队子");
   await expandAll(page);
   // 「打开」悬停才显示（不是没有）：直接按名字点。
-  await workbench(page).getByRole("button", { name: "打开子 Agent：跑命令孙" }).first().click({ force: true });
+  await dock(page).getByRole("button", { name: "打开子 Agent：跑命令孙" }).first().click({ force: true });
   await expect(childHeader(page)).toContainText("跑命令孙");
-  await shot(page, "B4-01-open-grandchild", "B4 打开孙会话", "子会话视图替换为孙会话", "头部变为「跑命令孙」");
+  await shot(page, "B4-01-open-grandchild", "B4 打开孙会话", "子会话详情替换为孙会话", "头部变为「跑命令孙」");
   await childHeader(page).getByRole("button", { name: "返回后台任务" }).click();
   await expect(boardList(page)).toBeVisible();
   await shot(page, "B4-02-back-to-list", "B4 返回", "回到列表", "回到列表");
@@ -293,42 +293,49 @@ test("B4 子会话视图里打开孙会话：替换为孙会话视图，返回�
   void lead;
 });
 
-test("B5 工作台铺满与还原", async ({ page }) => {
+test("B5 右侧面板铺满与还原", async ({ page }) => {
   const session = await openSession(page);
   await backend.say(session, "UAT-OWN:b5");
   await (await card(page)).getByRole("button", { name: "等 b5" }).click();
-  await workbench(page).getByRole("button", { name: "铺满工作台" }).click();
+  await dock(page).getByRole("button", { name: "铺满右侧面板" }).click();
   await expect(page.locator("main")).toBeHidden();
-  await shot(page, "B5-01-maximized", "B5 铺满", "工作台占满对话区", "主区隐藏、工作台铺满");
-  await workbench(page).getByRole("button", { name: "还原工作台" }).click();
+  await shot(page, "B5-01-maximized", "B5 铺满", "右侧面板占满对话区", "主区隐藏、右侧面板铺满");
+  await dock(page).getByRole("button", { name: "显示会话" }).click();
   await expect(page.locator("main")).toBeVisible();
   await shot(page, "B5-02-restored", "B5 还原", "恢复原宽度，对话区可见", "已还原");
   touch("b5");
 });
 
-test("B6/B7 换会话看板跟着换、子会话视图退回列表；去配置页再回来看板不变", async ({ page }) => {
+test("B6/B7 换会话显示那个会话的标签组、切回原样；去配置页面板隐藏，回来原样", async ({ page }) => {
   const first = await openSession(page);
   await backend.say(first, "UAT-REVIEW:b6");
   const reviewer = await child(first);
   await (await card(page)).locator(`[data-session-id="${reviewer}"]`).getByRole("button", { name: "审查子" }).click();
   await expect(childHeader(page)).toContainText("审查子");
-  await shot(page, "B6-01-first-child-view", "B6 第一个会话的子会话视图", "看着审查子", "子会话视图");
+  await shot(page, "B6-01-first-child-view", "B6 第一个会话的子会话详情", "看着审查子", "子会话详情");
 
-  // 应用内换会话（整页重载会清掉工作台）：「新会话」转到工作区未开始的那个会话。
+  // 应用内换会话（整页重载会清掉面板状态）：「新会话」转到工作区未开始的那个会话。
   const second = await backend.unstartedSession();
   await page.getByRole("button", { name: "新会话", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/sessions/${second}$`));
+  await expect(dock(page).locator('[data-slot="dock-content-picker"]')).toBeVisible();
   await backend.say(second, "UAT-OWN:b6x");
-  await expect(workbench(page)).toBeVisible();
+  await (await card(page)).getByRole("button", { name: "等 b6x" }).click();
   await expect(boardList(page).locator('[data-kind="command"]')).toHaveCount(1, { timeout: 30_000 });
-  await shot(page, "B6-02-second-board", "B6 换到第二个会话", "看板换成第二个会话的；不停在上一个会话的子会话视图", "列表只有第二个会话的命令");
+  await shot(page, "B6-02-second-board", "B6 换到第二个会话", "面板显示第二个会话自己的标签组；看板是它的", "列表只有第二个会话的命令");
 
-  // 应用内导航（整页重载会丢掉保活的会话）。
+  // 浏览器后退是应用内导航：切回第一个会话，看板仍停在审查子的详情。
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/sessions/${first}$`));
+  await expect(childHeader(page)).toContainText("审查子");
+  await shot(page, "B6-03-back-to-first", "B6 切回第一个会话", "标签组与子会话详情都恢复", "仍在审查子的详情");
+
   await page.getByRole("button", { name: /系统配置/ }).first().click();
   await expect(page).toHaveURL(/configuration/);
-  await expect(workbench(page)).toBeVisible();
-  await expect(boardList(page).locator('[data-kind="command"]')).toHaveCount(1);
-  await shot(page, "B7-01-configuration-keeps-board", "B7 配置页", "看板仍是保活的那个会话的", "仍是第二个会话的看板");
+  await expect(dock(page)).toBeHidden();
+  await shot(page, "B7-01-configuration-hides-dock", "B7 配置页", "右侧面板隐藏", "面板隐藏");
+  await page.goBack();
+  await expect(childHeader(page)).toContainText("审查子");
   touch("b6x");
   hold("b6").open();
   await settledWith(reviewer, 1);
@@ -336,7 +343,7 @@ test("B6/B7 换会话看板跟着换、子会话视图退回列表；去配置�
 
 // ── C. 打开子 Agent 的入口 ──
 
-test("C1/C3/C4 时间线委派行、Agent 来信「打开来源会话」、session_read 卡片：都进子会话视图", async ({ page }) => {
+test("C1/C3/C4 时间线委派行、Agent 来信「打开来源会话」、session_read 卡片：都进子会话详情", async ({ page }) => {
   const parent = await openSession(page);
   await backend.say(parent, "UAT-REVIEW:c1");
   const reviewer = await child(parent);
@@ -344,7 +351,7 @@ test("C1/C3/C4 时间线委派行、Agent 来信「打开来源会话」、sessi
   await expandAll(page);
   await page.locator("main [data-tool-call-id]").filter({ hasText: "审查子" }).first().getByRole("button", { name: /在后台任务中查看/ }).click();
   await expect(childHeader(page)).toContainText("审查子");
-  await shot(page, "C1-01-timeline-delegation", "C1 时间线委派行", "直接进审查子的子会话视图", "进入子会话视图");
+  await shot(page, "C1-01-timeline-delegation", "C1 时间线委派行", "直接进审查子的子会话详情", "进入子会话详情");
   await childHeader(page).getByRole("button", { name: "返回后台任务" }).click();
 
   await backend.say(parent, "UAT-READ");
@@ -353,7 +360,7 @@ test("C1/C3/C4 时间线委派行、Agent 来信「打开来源会话」、sessi
   // session_read 的调用行：「打开」悬停才显示，按名字点。
   await page.locator("main").getByRole("button", { name: /^打开会话：/ }).last().click({ force: true });
   await expect(childHeader(page)).toContainText("审查子");
-  await shot(page, "C4-01-session-read-open", "C4 session_read 卡片的打开", "进子会话视图", "进入子会话视图");
+  await shot(page, "C4-01-session-read-open", "C4 session_read 卡片的打开", "进子会话详情", "进入子会话详情");
   await childHeader(page).getByRole("button", { name: "返回后台任务" }).click();
 
   hold("c1").open();
@@ -364,10 +371,10 @@ test("C1/C3/C4 时间线委派行、Agent 来信「打开来源会话」、sessi
   await toggle.click();
   await page.locator("main").getByRole("button", { name: "打开来源会话" }).last().click();
   await expect(childHeader(page)).toContainText("审查子");
-  await shot(page, "C3-01-agent-message-open-source", "C3 Agent 来信打开来源会话", "进子会话视图", "进入子会话视图");
+  await shot(page, "C3-01-agent-message-open-source", "C3 Agent 来信打开来源会话", "进子会话详情", "进入子会话详情");
 });
 
-test("C5 子 Agent 的终端审批卡：来源名进子会话视图", async ({ page }) => {
+test("C5 子 Agent 的终端审批卡：来源名进子会话详情", async ({ page }) => {
   const parent = await openSession(page);
   await backend.say(parent, "UAT-APPROVE:c5");
   const escalator = await child(parent);
@@ -376,7 +383,7 @@ test("C5 子 Agent 的终端审批卡：来源名进子会话视图", async ({ p
   await shot(page, "C5-01-approval-card", "C5 终端审批卡", "页面底部出现提权子的终端审批，页头带来源名", "审批卡出现");
   await origin.click();
   await expect(childHeader(page)).toContainText("提权子");
-  await shot(page, "C5-02-approval-open-source", "C5 来源名进子会话视图", "进提权子的子会话视图", "进入子会话视图");
+  await shot(page, "C5-02-approval-open-source", "C5 来源名进子会话详情", "进提权子的子会话详情", "进入子会话详情");
   await page.getByRole("button", { name: /拒绝/ }).first().click();
   await settledWith(escalator, 1);
 });
@@ -516,7 +523,7 @@ test("E4/E5 刷新后看板恢复；子会话已不存在时提示并可返回",
   hold("e4").open();
   await settledWith(reviewer, 1);
   await backend.api.delete(`/sessions/${parent}`);
-  await expect(workbench(page).getByText("子 Agent 会话已不存在")).toBeVisible({ timeout: 30_000 });
+  await expect(dock(page).getByText("子 Agent 会话已不存在")).toBeVisible({ timeout: 30_000 });
   await shot(page, "E4-01-child-missing", "E4 子会话已不存在", "显示「子 Agent 会话已不存在」与「返回后台任务」", "提示出现");
 });
 

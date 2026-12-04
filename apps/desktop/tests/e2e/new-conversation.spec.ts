@@ -59,7 +59,7 @@ test("新会话页打开终端：它就是会话页的终端；发出首条消�
   await page.getByLabel("消息输入").fill("先写一半");
 
   await page.getByRole("button", { name: /^终端，/ }).click();
-  await expect(page.getByRole("region", { name: "终端工作台" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "终端面板" })).toBeVisible();
   await expect(page.locator('[data-terminal-session="term-1"] .xterm-rows')).toContainText("term-1 $");
   await expect(page.getByRole("heading", { name: /想做什么/ })).toBeVisible();
   await expect(page.getByLabel("消息输入")).toHaveText("先写一半");
@@ -68,7 +68,7 @@ test("新会话页打开终端：它就是会话页的终端；发出首条消�
   await page.getByRole("button", { name: "发送", exact: true }).click();
   await expect(page.locator('[data-role="user"]').getByText("你好", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: /想做什么/ })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "终端工作台" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "终端面板" })).toBeVisible();
   await expect.poll(async () => (await request.get(`${API_ORIGIN}/workspaces/7/sessions`)).json()).toMatchObject([{ session_id: 42, unstarted: false, title: "你好" }]);
   await expect(page.getByRole("navigation", { name: "工作区会话列表" }).getByRole("treeitem").filter({ hasText: "你好" })).toBeVisible();
 });

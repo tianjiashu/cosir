@@ -23,6 +23,7 @@ from PIL import Image
 from pydantic import ValidationError
 
 import app.tools.tool_handler.browser.screenshot as screenshot_module
+from app.config.constant import Constant
 from app.config.settings import Settings
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.tool.schemas.model_tool_schema import strict_parameters_schema
@@ -870,18 +871,26 @@ def test_act_reports_where_it_stopped_and_returns_the_fresh_page(
     ]
 
 
+def _jpeg_data_url(width: int, height: int) -> str:
+    stream = BytesIO()
+    Image.new("RGB", (width, height), (10, 120, 200)).save(stream, format="JPEG")
+    return "data:image/jpeg;base64," + base64.b64encode(stream.getvalue()).decode()
+
+
+def _store_attachments_in(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
+    service = AttachmentService.__new__(AttachmentService)
+    service._workspaces = SimpleNamespace(
+        get_workspace=lambda _workspace_id: SimpleNamespace(root_path=str(root))
+    )
+    monkeypatch.setattr(screenshot_module, "AttachmentService", lambda: service)
+
+
 def test_screenshot_is_stored_as_attachment_and_handed_to_the_model(
     monkeypatch: pytest.MonkeyPatch, context: ToolExecutionContext, tmp_path: Path
 ) -> None:
-    stream = BytesIO()
-    Image.new("RGB", (16, 10), (10, 120, 200)).save(stream, format="JPEG")
-    image = "data:image/jpeg;base64," + base64.b64encode(stream.getvalue()).decode()
-    link = _install(monkeypatch, {**HEAD, "tab_id": "t2", "title": "", "image": image})
-    service = AttachmentService.__new__(AttachmentService)
-    service._workspaces = SimpleNamespace(
-        get_workspace=lambda _workspace_id: SimpleNamespace(root_path=str(tmp_path))
-    )
-    monkeypatch.setattr(screenshot_module, "AttachmentService", lambda: service)
+    shot = {**HEAD, "tab_id": "t2", "title": "", "image": _jpeg_data_url(16, 10), "fit_scale": 1}
+    link = _install(monkeypatch, shot)
+    _store_attachments_in(monkeypatch, tmp_path)
 
     observation = BrowserScreenshotTool().execute(
         full_page=False, ref=None, region=None, tab=None, execution_context=context
@@ -901,14 +910,14 @@ def test_screenshot_is_stored_as_attachment_and_handed_to_the_model(
     assert "untrusted" not in observation.content
     assert "screenshot: the viewport (the image follows)" in observation.content
 
-    # 元素截图：只截那个元素，正文说明截的是哪个（图上的像素与视口坐标对不上）。
+    # 元素截图：只截那个元素，正文说明截的是哪个（图上的像素不是 browser_act 的坐标）。
     element = BrowserScreenshotTool().execute(
         full_page=False, ref="e7", region=None, tab=None, execution_context=context
     )
     assert link.calls[1][1]["ref"] == "e7"
     _assert_wire_shape("browser_screenshot", link.calls[1])
     assert (
-        "screenshot: element e7; pixels are not viewport coordinates (the image follows)"
+        "screenshot: element e7; pixels are not browser_act coordinates (the image follows)"
         in element.content
     )
 
@@ -919,7 +928,46 @@ def test_screenshot_is_stored_as_attachment_and_handed_to_the_model(
     )
     assert link.calls[2][1]["region"] == box
     _assert_wire_shape("browser_screenshot", link.calls[2])
-    assert "screenshot: the given region; pixels are not viewport coordinates" in region.content
+    assert "screenshot: the given region; pixels are not browser_act coordinates" in region.content
+
+
+def test_scaled_viewport_screenshot_is_stored_as_drawn_and_described(
+    monkeypatch: pytest.MonkeyPatch, context: ToolExecutionContext, tmp_path: Path
+) -> None:
+    """宽屏上跟随面板的视口（3440 宽）：宿主已缩到图片上限内出图，入库不再缩，正文说出图的尺寸、坐标按图量。"""
+
+    side = Constant.Attachment.MAX_IMAGE_SIDE_PX
+    height = round(1300 * side / 3440)
+    emulation = {**HEAD["emulation"], "width": 3440, "height": 1300, "follows_panel": True}
+    shot = {
+        **HEAD,
+        "emulation": emulation,
+        "image": _jpeg_data_url(side, height),
+        "fit_scale": side / 3440,
+    }
+    _install(monkeypatch, shot)
+    _store_attachments_in(monkeypatch, tmp_path)
+
+    observation = BrowserScreenshotTool().execute(
+        full_page=False, ref=None, region=None, tab=None, execution_context=context
+    )
+
+    [path] = observation.images
+    with Image.open(tmp_path / path) as stored:
+        assert stored.size == (side, height)
+    assert "viewport: 3440×1300 (follows the browser panel)" in observation.content
+    assert (
+        f"screenshot: the viewport, scaled down to {side}×{height}; browser_act x/y and region "
+        "are pixels of this image (the image follows)"
+    ) in observation.content
+
+
+def test_fixed_viewport_width_matches_the_host_emulation_range() -> None:
+    """固定视口的范围跟宿主的模拟能力走，不受图片上限约束：截图由宿主缩到上限内，坐标按图换算。"""
+
+    BrowserNavigateArgs(url="https://example.com/", viewport={"width": 3840, "height": 800})
+    with pytest.raises(ValidationError):
+        BrowserNavigateArgs(url="https://example.com/", viewport={"width": 3841, "height": 800})
 
 
 def test_tabs_lists_with_the_current_tab_marked(

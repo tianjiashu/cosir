@@ -280,7 +280,7 @@ async def test_stopped_children_do_not_wake_the_deriver(derived, stop):
 
 
 async def test_runs_the_user_opens_in_the_child_are_not_reported(derived):
-    """用户在工作台直接和子 Session 对话开出的 Run 是用户与它之间的事，不向派生方汇报。"""
+    """用户直接和子 Session 对话开出的 Run 是用户与它之间的事，不向派生方汇报。"""
     derived.model = _Model("answer")
     _send(derived.parent.id, derived.model_config.id, "start")
     await asyncio.wait_for(derived.model.child_started.wait(), 8)

@@ -1,9 +1,11 @@
 """浏览器工具与宿主之间的跨语言契约守卫。
 
-四份契约各有唯一来源，这里核对另一侧没有漂移：
+五份契约各有唯一来源，这里核对另一侧没有漂移：
 - 请求参数：后端参数模型 → 导出的 ``tool-args.schema.json``（宿主按它校验）；
 - 错误码：宿主 ``errors.ts`` 的 ``BrowserErrorCode`` ↔ 后端建议表；
 - 方法时限：宿主 ``method-deadlines.json`` → 后端镜像 ``HOST_DEADLINES``（据此定等待时限）；
+- 图片上限：后端 ``Constant.Attachment.MAX_IMAGE_SIDE_PX`` → 宿主镜像 ``image-limits.json``（宿主按它缩小截图，
+  入库不再缩，截图像素才是 browser_act 的坐标）；
 - 结果形状：宿主维护的 ``wire-samples.json``（宿主单测断言 ``wire.ts`` 的输出与它逐字相同）
   → 后端读取结果的纯函数（渲染正文、截图解码）。主要渲染分支各有一份样例，这些函数读到的字段
   改名或缺失在这里以 ``KeyError`` 暴露。
@@ -20,6 +22,7 @@ from typing import Any
 
 import pytest
 
+from app.config.constant import Constant
 from app.tools.browser_runtime.deadlines import HOST_DEADLINES
 from app.tools.display.browser_display import build_browser_page_display_data
 from app.tools.host.errors import CANCELLED, INVALID_PARAMS, UNAVAILABLE, HostCallError
@@ -75,6 +78,14 @@ def test_host_deadlines_mirror_the_host_contract() -> None:
     path = _HOST_BROWSER / "contract" / "method-deadlines.json"
     host = json.loads(path.read_text(encoding="utf-8"))
     assert host == HOST_DEADLINES, "HOST_DEADLINES 与宿主 method-deadlines.json 不一致：照宿主的改"
+
+
+def test_host_image_limit_mirrors_the_attachment_limit() -> None:
+    path = _HOST_BROWSER / "contract" / "image-limits.json"
+    host = json.loads(path.read_text(encoding="utf-8"))
+    assert host == {"maxSidePx": Constant.Attachment.MAX_IMAGE_SIDE_PX}, (
+        "宿主 image-limits.json 与 Constant.Attachment.MAX_IMAGE_SIDE_PX 不一致：照后端的改"
+    )
 
 
 def test_every_registered_error_code_has_backend_wording() -> None:
@@ -266,7 +277,7 @@ def test_evaluate_samples_render_each_outcome(samples: dict[str, Any]) -> None:
 
 
 def test_screenshot_and_tabs_samples_render(samples: dict[str, Any]) -> None:
-    shot = screenshot_text(samples["screenshot"])
+    shot = screenshot_text(samples["screenshot"], (1280, 800))
     assert shot.splitlines() == [
         "tab: t3",
         "url: http://127.0.0.1:5173/login (HTTP 200)",
@@ -278,13 +289,21 @@ def test_screenshot_and_tabs_samples_render(samples: dict[str, Any]) -> None:
         REMINDER,
     ]
     # 整页截图从页面顶端算起，像素不是视口坐标；没截断时不提截断，免得模型以为下面还有内容。
-    whole = screenshot_text(samples["screenshot"], full_page=True)
-    assert "pixels are not viewport coordinates" in whole
+    whole = screenshot_text(samples["screenshot"], (1280, 4000), full_page=True)
+    assert "pixels are not browser_act coordinates" in whole
     assert "covers only the top" not in whole
     # 真截断时说明页面多高、图里有多少、怎么看剩下的。
-    cut = screenshot_text(samples["screenshot_full_page_cut"], full_page=True)
+    cut = screenshot_text(samples["screenshot_full_page_cut"], (824, 2575), full_page=True)
     assert "the page is 9812px tall and this image covers only the top 4000px" in cut
     assert "scroll down and take viewport screenshots" in cut
+    assert "scaled down" not in cut
+    # 宿主为不超过图片上限缩小了视口截图：说出图的尺寸，坐标按这张图量，而不是页头的视口尺寸。
+    scaled = screenshot_text(samples["screenshot_scaled"], (2576, 973))
+    assert "viewport: 3440×1300 (follows the browser panel)" in scaled
+    assert (
+        "screenshot: the viewport, scaled down to 2576×973; browser_act x/y and region are "
+        "pixels of this image (the image follows)"
+    ) in scaled.splitlines()
     assert build_browser_page_display_data(samples["screenshot"])["tab_id"] == "t3"
     assert screenshot_bytes(samples["screenshot"]).startswith(b"\xff\xd8")
 

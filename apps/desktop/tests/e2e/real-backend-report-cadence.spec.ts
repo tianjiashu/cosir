@@ -265,7 +265,7 @@ test("B2：用户停止后，后台终端命令照常跑完，结论扣在队列
   expect(backend.modelRequests.length).toBe(requests);
   // ★ 结论扣着也不让看板停在「收尾中」：会话空闲，卡片按结论当场落定。
   await page.getByRole("region", { name: "后台任务" }).getByRole("button", { name: "1 已结束" }).click({ timeout: 15_000 });
-  const board = page.getByRole("complementary", { name: "工作台" });
+  const board = page.getByRole("complementary", { name: "右侧面板" });
   await expect(board.locator("[data-background-task]")).toHaveAttribute("data-status", "completed");
   await expect(board.getByText("收尾中")).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("b2-background-result-held.png") });

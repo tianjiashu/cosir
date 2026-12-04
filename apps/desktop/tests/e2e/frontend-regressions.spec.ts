@@ -214,7 +214,7 @@ test("交替序列：运行中过程区展开、活动段显示当前动作，�
   await expect(running).toContainText("bun test tests/session.test.ts");
   await expect(running.locator('[data-terminal-mode="preview"]')).toBeVisible();
   await expect(running).toHaveAttribute("data-tool-status", "running");
-  // 复制按钮悬停才出现，触屏与键盘同样可用（见 `REVEAL_ON_DISCLOSURE_HOVER`）。
+  // 复制按钮悬停才出现，触屏与键盘同样可用（规则见 globals.css 的「悬停才出现」）。
   const copyCommand = running.getByRole("button", { name: "复制命令" });
   await expect(copyCommand).toBeVisible();
   await running.locator('[data-terminal-mode="preview"]').hover();
@@ -345,8 +345,8 @@ test("侧栏点击 Session 会同步渲染进程内部路由", async ({ page, re
 
 test("跨 Workspace 切换 Session 后请求使用新 Session 所属的 workspaceId", async ({ page, request }) => {
   const workspaces = [
-    { workspace_id: 7, name: "workspace-a", root_path: "C:/a", created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z" },
-    { workspace_id: 8, name: "workspace-b", root_path: "C:/b", created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z" },
+    { workspace_id: 7, name: "workspace-a", root_path: "/a", created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z" },
+    { workspace_id: 8, name: "workspace-b", root_path: "/b", created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z" },
   ];
   await page.route(`${API_ORIGIN}/workspaces`, (route) => route.fulfill({ json: workspaces }));
   await page.route(`${API_ORIGIN}/workspaces/7/sessions`, (route) => route.fulfill({ json: [{ session_id: 42, workspace_id: 7, title: "会话 A", created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z" }] }));
@@ -435,8 +435,8 @@ test("Assistant Transport 会展示后端结构化错误", async ({ page, reques
 
 test("直接路由切换到另一个 Workspace 的 Session 会等待新 Workspace 解析", async ({ page, request }) => {
   let workspaceLoadCount = 0;
-  const workspaceA = { workspace_id: 7, name: "workspace-a", root_path: "C:/a", created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z" };
-  const workspaceB = { workspace_id: 8, name: "workspace-b", root_path: "C:/b", created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z" };
+  const workspaceA = { workspace_id: 7, name: "workspace-a", root_path: "/a", created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z" };
+  const workspaceB = { workspace_id: 8, name: "workspace-b", root_path: "/b", created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z" };
   await page.route(`${API_ORIGIN}/workspaces`, async (route) => {
     workspaceLoadCount += 1;
     if (workspaceLoadCount === 1) return route.fulfill({ json: [workspaceA] });

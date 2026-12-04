@@ -61,8 +61,8 @@ test("an expandable file row keeps opening the file outside the row button", asy
   await expect(row).toHaveAttribute("aria-expanded", "false");
   await expect(row.locator("button, a, [role=button]")).toHaveCount(0);
   await page.locator('[data-tool-call-id="patch"]').hover();
-  await page.getByRole("button", { name: "在文件面板打开 src/router.ts" }).click();
-  await expect(page.getByRole("complementary", { name: "文件", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "在文件浏览器打开 src/router.ts" }).click();
+  await expect(page.getByTestId("workspace-files-surface")).toBeVisible();
   await expect(row).toHaveAttribute("aria-expanded", "false");
 });
 
@@ -77,8 +77,8 @@ test("a delegated agent's state lives on the board: the timeline row stays quiet
   await expect(boardRow).toHaveAttribute("data-status", "running");
   await expect(row).not.toContainText("运行中");
   await request.post(`${API_ORIGIN}/__test__/seed-state`, { data: { sessionId: 501, hold: true, state: { ...child, activity: activity(1, "completed") } } });
-  // 结束的在侧栏收成一行「N 已结束」，点它进工作台看板，那一行跟着落定。
+  // 结束的在侧栏收成一行「N 已结束」，点它进看板，那一行跟着落定。
   await page.getByRole("region", { name: "后台任务" }).getByRole("button", { name: /已结束/ }).click();
-  await expect(page.getByRole("complementary", { name: "工作台" }).locator('[data-background-task="delegate-ref-500"]')).toHaveAttribute("data-status", "completed");
+  await expect(page.getByRole("complementary", { name: "右侧面板" }).locator('[data-background-task="delegate-ref-500"]')).toHaveAttribute("data-status", "completed");
   await expect(row).not.toContainText("已完成");
 });

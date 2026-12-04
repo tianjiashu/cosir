@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { sessionRemoval } from "@/lib/removal/removal-registry";
 
 import type { TransportConfigurationOutcome } from "@/lib/assistant/contract";
 import { collapseUnchanged, countChanges, lineDiff } from "@/lib/configuration-proposal/line-diff";
 import { applyBlocker, applyRequestItems, missingSecrets, outcomeSummary, proposalCardState } from "@/lib/configuration-proposal/proposal-card-state";
 import {
-  EMPTY_PROPOSAL_DRAFT, forgetProposalDrafts, forgetProposalSecrets, readProposalDraft, setItemChecked, setItemPayload, setSecretReplacing,
+  EMPTY_PROPOSAL_DRAFT, forgetProposalSecrets, readProposalDraft, setItemChecked, setItemPayload, setSecretReplacing,
   setSecretValue, useProposalDraftStore,
 } from "@/lib/configuration-proposal/proposal-draft-store";
 import { githubProposal } from "./configuration-proposal-fixtures";
@@ -103,7 +104,7 @@ describe("应用门槛与请求体", () => {
     forgetProposalSecrets(9, "c1");
     expect(readProposalDraft(9, "c1").secrets).toEqual({});
     setItemChecked(9, "c1", "i1", false);
-    forgetProposalDrafts([9]);
+    sessionRemoval.removed([9]);
     expect(readProposalDraft(9, "c1")).toBe(EMPTY_PROPOSAL_DRAFT);
   });
 });

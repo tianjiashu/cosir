@@ -307,3 +307,22 @@ def test_file_quote_checks_path_and_shows_source_to_model(workspace: Path, monke
     assert '<quote source="src/a.py:1-2">\ndef a():\n</quote>\n为什么' in str(content["content"])
     with pytest.raises(UserInputRejectedError):
         _prepare(_service(monkeypatch, workspace), QuoteCapsule(text="x", path="missing.py").serialize())
+
+
+def test_local_file_quote_checks_absolute_path(workspace: Path, tmp_path: Path, monkeypatch) -> None:
+    """来自工作区外本机文件的摘录带绝对路径，按 ``file`` 校验（存在即接受），不被当成越界的工作区引用拒绝。"""
+    workspace.mkdir()
+    outside = tmp_path / "logs" / "app.log"
+    outside.parent.mkdir()
+    outside.write_text("ERROR boot\n", encoding="utf-8")
+    quote = QuoteCapsule(text="ERROR boot", path=str(outside), lines="1")
+
+    content, _metadata = _prepare(_service(monkeypatch, workspace), quote.serialize()).render()
+
+    assert f'<quote source="{outside}:1">\nERROR boot\n</quote>' in str(content["content"])
+    with pytest.raises(UserInputRejectedError) as rejected:
+        _prepare(
+            _service(monkeypatch, workspace),
+            QuoteCapsule(text="x", path=str(tmp_path / "gone.log")).serialize(),
+        )
+    assert rejected.value.code == "CAPSULE_FILE_UNAVAILABLE"

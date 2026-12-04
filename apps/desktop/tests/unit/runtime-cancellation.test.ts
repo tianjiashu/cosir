@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { backgroundTarget, beginCommand, commandPending, decisionTarget, finishCommand, forgetCommands, markSessionRequestsUnsynced, reconcileCommands, reconcileSessionStatuses, releaseCommandObservation, stopTarget, useCommandRequests } from "@/lib/assistant/command-request-store";
+import { sessionRemoval } from "@/lib/removal/removal-registry";
+import { backgroundTarget, beginCommand, commandPending, decisionTarget, finishCommand, markSessionRequestsUnsynced, reconcileCommands, reconcileSessionStatuses, releaseCommandObservation, stopTarget, useCommandRequests } from "@/lib/assistant/command-request-store";
 import { activity } from "./transport-fixtures";
 
 const current = () => useCommandRequests.getState().sessions[1];
-beforeEach(() => forgetCommands([1]));
+beforeEach(() => sessionRemoval.removed([1]));
 
 describe("跨界面的请求生命周期", () => {
   it("已发信号的停止保持到 canonical 落定，并跨挂载去重", () => {
@@ -33,7 +34,7 @@ describe("跨界面的请求生命周期", () => {
     markSessionRequestsUnsynced(1);
     expect(current()?.session?.error).toContain("待确认");
     expect(useCommandRequests.getState().sessions[2]?.session?.error).toBeNull();
-    forgetCommands([2]);
+    sessionRemoval.removed([2]);
   });
 
   it("结果未知可以重试，旧请求的 HTTP 结果被忽略", () => {

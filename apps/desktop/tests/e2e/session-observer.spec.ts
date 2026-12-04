@@ -301,7 +301,7 @@ test("详情用量、JSON、查找与键盘浏览，窄窗口返回保位", asyn
   await page.keyboard.press(
     process.platform === "darwin" ? "Meta+f" : "Control+f",
   );
-  // 查找用应用的查找条（与文件面板、终端同一个），不是 CodeMirror 自带的搜索面板。
+  // 查找用应用的查找条（与文件浏览器、终端同一个），不是 CodeMirror 自带的搜索面板。
   const find = detail(page).getByRole("search");
   await expect(find).toBeVisible();
   await expect(detail(page).locator(".cm-search")).toHaveCount(0);

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { sessionRemoval } from "@/lib/removal/removal-registry";
 
 import { normalizePinnedSessions, usePinnedSessionsStore } from "@/lib/pinned-sessions-store";
 
@@ -16,10 +17,10 @@ describe("pinned sessions store", () => {
   });
 
   it("forgets deleted sessions", () => {
-    const { setPinned, forget } = usePinnedSessionsStore.getState();
+    const { setPinned } = usePinnedSessionsStore.getState();
     setPinned(3, true);
     setPinned(4, true);
-    forget([3]);
+    sessionRemoval.removed([3]);
     expect(usePinnedSessionsStore.getState().ids).toEqual([4]);
   });
 

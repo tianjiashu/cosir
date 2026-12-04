@@ -106,7 +106,7 @@ test("「全部开始」全部失败时只提示失败，不报成功", async ({
   await expect(card(page).getByRole("button", { name: "全部开始" })).toBeEnabled();
 });
 
-test("✕ 之后行收成「不再建议」；「在这里做」发出一条用户消息，行收成「已发到本会话」", async ({ page, request }) => {
+test("✕ 之后行收成「不再建议」；「在这里做」之后行收成「已发到本会话」，对话里不另画一条用户消息", async ({ page, request }) => {
   await seedState(request, 9, stateWith([SIDE, OTHER]));
   await page.goto("/sessions/9");
   await row(page, "侧线问题").getByRole("button", { name: "不要这个会话：侧线问题" }).click();
@@ -115,7 +115,8 @@ test("✕ 之后行收成「不再建议」；「在这里做」发出一条用�
 
   await row(page, "文档补全").getByRole("button", { name: "在这里做：文档补全" }).click();
   await expect(row(page, "文档补全")).toContainText("已发到本会话");
-  await expect(page.getByText("在这里做：「文档补全」")).toBeVisible();
+  // 交给模型的那条消息不投影（规则与回归在后端 test_start_session）。
+  await expect(page.getByText("在这里做：「文档补全」")).toHaveCount(0);
   // 只剩一个可开始的也没有了：表头不再给「全部开始」。
   await expect(card(page).getByRole("button", { name: "全部开始" })).toHaveCount(0);
 });

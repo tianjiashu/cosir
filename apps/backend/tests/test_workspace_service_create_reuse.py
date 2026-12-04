@@ -131,7 +131,7 @@ def test_case_insensitive_reuse(storage, tmp_path) -> None:
 def test_registration_stores_disk_spelling(storage, tmp_path) -> None:
     """以大小写变体登记，存下的是磁盘上的写法（规范路径）。
 
-    曾经存保留输入写法的 ``resolve()``，文件面板按句柄取真实路径比对，于是每个文件都 403。
+    曾经存保留输入写法的 ``resolve()``，文件浏览器按句柄取真实路径比对，于是每个文件都 403。
     """
     service = get_workspace_service()
     _make_dir(tmp_path, "Project")

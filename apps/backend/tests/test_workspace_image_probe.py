@@ -27,7 +27,7 @@ def test_image_size_is_upright(tmp_path: Path, orientation: int, expected: tuple
     exif = photo.getexif()
     exif[0x0112] = orientation
     photo.save(tmp_path / "photo.jpg", exif=exif)
-    info = inspect_file(tmp_path, tmp_path / "photo.jpg")
+    info = inspect_file(tmp_path / "photo.jpg", "x")
     assert (info.kind, info.width, info.height) == ("image", *expected)
 
 
@@ -44,13 +44,13 @@ def test_text_starting_with_bm_is_text(
     tmp_path: Path, name: str, content: bytes, kind: str
 ) -> None:
     (tmp_path / name).write_bytes(content)
-    info = inspect_file(tmp_path, tmp_path / name)
+    info = inspect_file(tmp_path / name, "x")
     assert (info.kind, info.width) == (kind, None)
 
 
 def test_real_bmp_is_still_an_image_with_its_size(tmp_path: Path) -> None:
     (tmp_path / "pic.bmp").write_bytes(_bmp(5, 3))
-    info = inspect_file(tmp_path, tmp_path / "pic.bmp")
+    info = inspect_file(tmp_path / "pic.bmp", "x")
     assert (info.kind, info.mime, info.width, info.height) == ("image", "image/bmp", 5, 3)
 
 
@@ -70,5 +70,5 @@ def test_unreadable_image_header_gives_no_size_instead_of_failing(
     tmp_path: Path, name: str, content: bytes
 ) -> None:
     (tmp_path / name).write_bytes(content)
-    info = inspect_file(tmp_path, tmp_path / name)
+    info = inspect_file(tmp_path / name, "x")
     assert (info.kind, info.width, info.height) == ("image", None, None)

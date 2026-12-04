@@ -9,7 +9,7 @@ export type StubFile =
   | "denied";
 
 /**
- * 非集成 E2E 的文件接口桩：内存测试服务没有文件面板接口，而快照里有工作区内交付物时，卡片会现读 `/files/info`、
+ * 非集成 E2E 的文件接口桩：内存测试服务没有文件浏览器接口，而快照里有工作区内交付物时，卡片会现读 `/files/info`、
  * 会话会订阅 `/files/watch`。这里按给定表回答文件信息；监听请求挂起不回，等同一条一直开着的连接，不会断线重连、
  * 刷告警。`directories` 给出目录树（目录 → 子目录名）。图片资源回一张 1×1 PNG。需要真实读写与监听事件的用例用 `WorkspaceFilesBackend`。
  */
@@ -49,7 +49,7 @@ export async function stubWorkspaceFiles(
       const kind = file.kind ?? "text";
       return route.fulfill({
         json: {
-          path, name: path.split("/").at(-1), root_path: "C:/demo", size: file.size, modified_ns: 1,
+          path, name: path.split("/").at(-1), root_path: "/demo", size: file.size, modified_ns: 1,
           version: file.version ?? "v1", kind, mime: kind === "image" ? "image/png" : "text/plain", encoding: kind === "image" ? null : "utf-8",
           width: file.width ?? null, height: file.height ?? null,
         },

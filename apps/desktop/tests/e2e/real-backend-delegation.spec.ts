@@ -5,7 +5,7 @@ import { callTool, messageText, RealConversationBackend, type ModelRequest, type
 /**
  * 真实集成：委派子 Agent 与会话间消息，从页面一路走到真实后端与脚本模型。主会话委派一个子 Agent（它停在模型里），
  * 用户让主会话读它的进展、再给它补一句；放行后子 Agent 先交结论、再处理补充，每次落定都汇报回主会话。截图存进测试输出
- * 目录，供人工检查各处渲染：委派行、读取 / 发消息行、子会话在工作台里收到的任务与补充、主会话收到的汇报。
+ * 目录，供人工检查各处渲染：委派行、读取 / 发消息行、子会话在看板里收到的任务与补充、主会话收到的汇报。
  */
 
 const CHILD_TASK = "CHILD-TASK";
@@ -112,12 +112,12 @@ test("委派、读取、补充消息与汇报：各处渲染", async ({ page }) 
   await expandAll(page);
   await shot(page, "d2-parent-read-and-send");
 
-  // 侧栏点子 Agent 直接进它的子会话视图：它收到的任务说明与补充消息。
+  // 侧栏点子 Agent 直接进它的子会话详情：它收到的任务说明与补充消息。
   await page.getByRole("region", { name: "后台任务" }).locator('[data-kind="session"]').filter({ hasText: "侧线审查员" }).getByRole("button", { name: "侧线审查员" }).click();
-  const workbench = page.getByRole("complementary", { name: "工作台" });
-  await expect(workbench.locator('[data-slot="board-child-header"]')).toContainText("侧线审查员");
-  await expect(workbench.locator('[data-slot="agent-message"]').first()).toBeVisible();
-  await shot(page, "d3-workbench-child-running");
+  const dock = page.getByRole("complementary", { name: "右侧面板" });
+  await expect(dock.locator('[data-slot="board-child-header"]')).toContainText("侧线审查员");
+  await expect(dock.locator('[data-slot="agent-message"]').first()).toBeVisible();
+  await shot(page, "d3-board-child-running");
 
   childGate.open();
   await expect(page.getByText("收到侧线审查员的汇报", { exact: false }).first()).toBeVisible({ timeout: 30_000 });
@@ -161,7 +161,7 @@ test("用户停止父会话后，子 Agent 的汇报扣着等用户开口（行�
   await shot(page, "s2-report-taken-with-next-message");
 });
 
-test("后台任务看板：委派出去的子 Agent 与命令同列；侧栏只做摘要，时间线委派行点击进工作台看板定位，点行进子会话视图、能停", async ({ page }) => {
+test("后台任务看板：委派出去的子 Agent 与命令同列；侧栏只做摘要，时间线委派行点击进看板定位，点行进子会话详情、能停", async ({ page }) => {
   const parent = await backend.unstartedSession();
   await page.goto(`/sessions/${parent}`);
   childGate = gate();
@@ -177,21 +177,21 @@ test("后台任务看板：委派出去的子 Agent 与命令同列；侧栏只�
   await expect(page.getByRole("button", { name: /1 个后台任务运行中/ }).first()).toBeVisible();
   await shot(page, "b1-board-lists-delegated-child");
 
-  // ★ 时间线里的委派行只留一行，点它直接进工作台看板里这个子 Agent 的子会话视图；行上不再有「打开」「停止」。
+  // ★ 时间线里的委派行只留一行，点它直接进看板里这个子 Agent 的子会话详情；行上不再有「打开」「停止」。
   await expandAll(page);
   const delegationRow = page.locator("main [data-tool-call-id]").filter({ hasText: "侧线审查员" }).first();
   await expect(delegationRow.getByRole("button", { name: /打开子 Agent|停止/ })).toHaveCount(0);
   const childId = Number(await cardRow.getAttribute("data-session-id"));
   await delegationRow.getByRole("button", { name: /在后台任务中查看/ }).click();
-  const workbench = page.getByRole("complementary", { name: "工作台" });
-  const childRow = workbench.locator('[data-background-task][data-kind="session"]').filter({ hasText: "侧线审查员" });
-  // ★ 子会话视图：头部带状态与模型，下面是过程。
-  const header = workbench.locator('[data-slot="board-child-header"]');
+  const dock = page.getByRole("complementary", { name: "右侧面板" });
+  const childRow = dock.locator('[data-background-task][data-kind="session"]').filter({ hasText: "侧线审查员" });
+  // ★ 子会话详情：头部带状态与模型，下面是过程。
+  const header = dock.locator('[data-slot="board-child-header"]');
   await expect(header).toContainText("侧线审查员");
-  await expect(workbench.locator('[data-slot="agent-message"]').first()).toBeVisible();
-  await shot(page, "b2-board-opened-child-in-workbench");
+  await expect(dock.locator('[data-slot="agent-message"]').first()).toBeVisible();
+  await shot(page, "b2-board-opened-child");
 
-  // ★ 子会话视图头部的停止按会话停止子 Agent。
+  // ★ 子会话详情头部的停止按会话停止子 Agent。
   const cancelled = page.waitForResponse((response) => response.url().endsWith(`/sessions/${childId}/cancel`));
   await header.getByRole("button", { name: "停止子 Agent" }).click();
   expect((await cancelled).status()).toBe(202);
@@ -201,7 +201,7 @@ test("后台任务看板：委派出去的子 Agent 与命令同列；侧栏只�
   // 返回列表：停下的子 Agent 在「已结束」一段，侧栏收成「1 已结束」。
   await header.getByRole("button", { name: "返回后台任务" }).click();
   await expect(childRow).toHaveAttribute("data-status", "cancelled", { timeout: 30_000 });
-  // 工作台占了右侧时侧栏改成浮层、默认收着：点开再看。
+  // 右侧面板展开时侧栏改成浮层、默认收着：点开再看。
   if (!await card.isVisible()) await page.getByRole("button", { name: /^会话侧栏/ }).first().click();
   await expect(card.getByRole("button", { name: /1 已结束/ })).toBeVisible();
   await shot(page, "b3-board-child-stopped");

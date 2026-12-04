@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { sessionRemoval } from "@/lib/removal/removal-registry";
 
 import {
   callKey,
@@ -37,15 +38,15 @@ describe("disclosure store", () => {
     expect(resolveDisclosure(2, callKey("c1"), false)).toBe(false);
   });
 
-  it("clearSession 丢掉整桶，不影响其他 Session", () => {
-    const { set, clearSession } = useDisclosureStore.getState();
+  it("会话删除后丢掉整桶，不影响其他 Session", () => {
+    const { set } = useDisclosureStore.getState();
     set(1, callKey("c1"), true);
     set(2, callKey("c1"), true);
-    clearSession(1);
+    sessionRemoval.removed([1]);
     expect(useDisclosureStore.getState().sessions).toEqual({ 2: { [callKey("c1")]: true } });
     // 不存在的 Session 不产生新状态对象。
     const before = useDisclosureStore.getState();
-    clearSession(9);
+    sessionRemoval.removed([9]);
     expect(useDisclosureStore.getState()).toBe(before);
   });
 });

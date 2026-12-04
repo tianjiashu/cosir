@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { API_ORIGIN as origin } from "./e2e-env";
 import { openedSubscriptionCount } from "./frontend-logs";
 import { completedState, seedState } from "./transport-fixtures";
+import { dockCollapse, openDockFiles } from "./dock-fixtures";
 
 type RenderCounts = { session: number; thread: number };
 
@@ -60,10 +61,10 @@ test("窗口宽高与面板开关不重新执行会话和线程，也不重连�
   await settleLayout(page);
   expect(await counts()).toEqual({ session: 0, thread: 0 });
   await expect(page.getByRole("complementary", { name: "会话侧栏" })).toHaveAttribute("data-conversation-aside", "docked");
-  await page.getByRole("button", { name: "浏览工作区文件" }).click();
+  await openDockFiles(page);
   await page.getByRole("button", { name: /^会话侧栏/ }).click();
   await expect(page.getByRole("complementary", { name: "会话侧栏" })).toHaveAttribute("data-conversation-aside", "floating");
-  await page.getByRole("button", { name: "收起文件", exact: true }).click();
+  await dockCollapse(page).click();
   await settleLayout(page);
   expect(await counts()).toEqual({ session: 0, thread: 0 });
   expect(await openedSubscriptionCount(page, { sessionId: 42 })).toBe(1);

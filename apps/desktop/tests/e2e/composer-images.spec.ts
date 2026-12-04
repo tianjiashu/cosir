@@ -262,3 +262,14 @@ test("上传失败放回输入框的图片可以直接重发，重发时才上�
   await expect.poll(() => posts).toEqual([[{ type: "image", image: `cosir-attachment://${assetId}` }]]);
   expect(attempts).toBe(2);
 });
+
+// 潜在缺陷：关掉放大图后焦点回到图片，删除钮一直显示。
+test("图片卡：看过大图再移开，删除钮隐藏", async ({ page }) => {
+  await page.goto("/sessions/100");
+  await pasteImages(page.getByLabel("消息输入"), [{ name: "一.png" }]);
+  const remove = page.getByRole("button", { name: "移除附件 一.png" });
+  await page.getByRole("button", { name: "预览图片 一.png" }).click();
+  await page.getByRole("button", { name: "关闭放大图片" }).click();
+  await page.mouse.move(0, 0);
+  await expect.poll(() => remove.evaluate((e) => getComputedStyle(e).opacity)).toBe("0");
+});

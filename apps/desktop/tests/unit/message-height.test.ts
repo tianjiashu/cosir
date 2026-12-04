@@ -2,11 +2,12 @@ import { outcome, assistantMessage, toolCallPart, activity, deliveredFile } from
 import { useDisclosureStore } from "@/lib/assistant/turn/disclosure-store";
 import type { ThreadMessage } from "@assistant-ui/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { sessionRemoval } from "@/lib/removal/removal-registry";
 import { toThreadMessageWithRenderContext } from "@/lib/assistant/transport-message-converter";
 import type { TransportMessagePart, TransportOutcome } from "@/lib/assistant/contract";
 import * as turnLayout from "@/lib/assistant/turn/turn-layout";
 
-import { forgetMessageHeights, rememberMessageHeight, rememberedMessageHeight } from "@/lib/assistant/turn/message-height-cache";
+import { rememberMessageHeight, rememberedMessageHeight } from "@/lib/assistant/turn/message-height-cache";
 import { estimateMessageHeight } from "@/lib/assistant/turn/message-height-estimate";
 
 const projected = (parts: TransportMessagePart[], end: TransportOutcome | null = null, live = false) => toThreadMessageWithRenderContext(assistantMessage("a", 1, parts, end), { turn: 1, inherited: false, source: null, outcome: end, activity: live ? activity(1, "running") : null }) as ThreadMessage;
@@ -41,8 +42,8 @@ describe("estimateMessageHeight", () => {
       expect(project).toHaveBeenCalledTimes(2);
     } finally {
       project.mockRestore();
-      useDisclosureStore.getState().clearSession(801);
-      useDisclosureStore.getState().clearSession(802);
+      sessionRemoval.removed([801]);
+      sessionRemoval.removed([802]);
     }
   });
 
@@ -76,7 +77,7 @@ describe("estimateMessageHeight", () => {
     const folded = estimateMessageHeight(msg, 803);
     useDisclosureStore.getState().set(803, "activity:a:interval:0", true);
     expect(estimateMessageHeight(msg, 803) - folded).toBe(3 * (28 + 4));
-    useDisclosureStore.getState().clearSession(803);
+    sessionRemoval.removed([803]);
   });
 
   it("用户消息：气泡按折行增高，胶囊按可读名称计入正文", () => {
@@ -95,7 +96,7 @@ describe("estimateMessageHeight", () => {
     expect(estimateMessageHeight(long, 9)).toBe(53 + 24 + 240 + 28);
     useDisclosureStore.getState().set(9, "user:u", true);
     expect(estimateMessageHeight(long, 9)).toBe(53 + 24 + 30 * 26 + 28);
-    useDisclosureStore.getState().clearSession(9);
+    sessionRemoval.removed([9]);
     expect(estimateMessageHeight(long, 9)).toBe(53 + 24 + 240 + 28);
   });
 
@@ -124,7 +125,7 @@ describe("estimateMessageHeight", () => {
     expect(estimateMessageHeight(stopped)).toBeGreaterThan(estimateMessageHeight(complete) + 200);
     useDisclosureStore.getState().set(8, "process:a", true);
     expect(estimateMessageHeight(complete, 8)).toBeGreaterThan(estimateMessageHeight(complete));
-    useDisclosureStore.getState().clearSession(8);
+    sessionRemoval.removed([8]);
   });
 
   it("compresses completed and active calls while budgeting all progress prose", () => {
@@ -175,13 +176,13 @@ describe("estimateMessageHeight", () => {
     expect(estimateMessageHeight(msg, 8)).toBeLessThan(100);
     useDisclosureStore.getState().set(8, "agent:u", true);
     expect(estimateMessageHeight(msg, 8)).toBeGreaterThan(500);
-    useDisclosureStore.getState().clearSession(8);
+    sessionRemoval.removed([8]);
   });
 
 });
 
 describe("message height cache", () => {
-  afterEach(() => forgetMessageHeights([1, 2]));
+  afterEach(() => sessionRemoval.removed([1, 2]));
 
   it("按 Session 与列宽记住实测行高，列宽变了整桶作废", () => {
     rememberMessageHeight(1, 720, "m1", 640);
@@ -213,12 +214,12 @@ describe("message height cache", () => {
     useDisclosureStore.getState().set(1, "process:a", true);
     expect(rememberedMessageHeight(1, 720, "a", first)).toBeUndefined();
     expect(rememberedMessageHeight(1, 720, "other")).toBe(96);
-    useDisclosureStore.getState().clearSession(1);
+    sessionRemoval.removed([1]);
   });
 
   it("Session 删除后丢弃其行高", () => {
     rememberMessageHeight(1, 720, "m1", 640);
-    forgetMessageHeights([1]);
+    sessionRemoval.removed([1]);
     expect(rememberedMessageHeight(1, 720, "m1")).toBeUndefined();
   });
 });

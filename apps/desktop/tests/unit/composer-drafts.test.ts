@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { bindComposerDraft, forgetSessionComposerDrafts, readComposerDraft, recoverComposerDraft, recoverRejectedCommands, saveComposerDraft, sessionDraftKey } from "@/lib/assistant/composer/composer-drafts";
+import { sessionRemoval } from "@/lib/removal/removal-registry";
+import { bindComposerDraft, readComposerDraft, recoverComposerDraft, recoverRejectedCommands, saveComposerDraft, sessionDraftKey } from "@/lib/assistant/composer/composer-drafts";
 import { applyEditDraftToComposer, editableDraftAttachments } from "@/lib/assistant/composer/edit-composer-draft";
 import type { UserAddMessageCommand } from "@/lib/assistant/transport-message-converter";
 
@@ -61,9 +62,9 @@ describe("draft lifetime", () => {
   it("deleting a Session drops its input draft, not other Sessions' with a similar id", () => {
     saveComposerDraft(sessionDraftKey(99105), draft("main"));
     saveComposerDraft(sessionDraftKey(991050), draft("other"));
-    forgetSessionComposerDrafts(99105);
+    sessionRemoval.removed([99105]);
     expect(readComposerDraft(sessionDraftKey(99105))).toBeUndefined();
     expect(readComposerDraft(sessionDraftKey(991050))?.text).toBe("other");
-    forgetSessionComposerDrafts(991050);
+    sessionRemoval.removed([991050]);
   });
 });

@@ -171,6 +171,23 @@ describe("TransportFrameStore", () => {
     expect(convertFrameStoreItem(next).metadata?.custom?.turnLayout).toBe(next.turnLayout);
   });
 
+  // 目的：批准与看板一样只挂在最后一条回复上；潜在缺陷：批准变化不刷新调用行，或无关帧让最后一条回复重建布局。
+  it("terminal approvals reach the last reply's layout and keep it stable while they are unchanged", () => {
+    const approval = { id: "req", originSessionId: 1, originTitle: "", toolCallId: "rm", command: "rm a", shell: "zsh", cwd: "/w", intent: "删除", escalation: "in_sandbox" as const };
+    const store = new TransportFrameStore({ ...running([assistantMessage("a", 1, [toolCallPart("rm", "execute_terminal")])]), terminal: { permissionMode: "request_approval", sessions: [], approvals: [approval] } });
+    const first = store.getSnapshot().items[0];
+    if (first.kind !== "canonical") throw new Error("Expected canonical message");
+    expect(first.turnLayout?.approvals.has("rm")).toBe(true);
+    store.applyFrame(mutation([{ kind: "set", path: ["title"], value: "改名" }]));
+    store.flushScheduledPublication();
+    expect(store.getSnapshot().items[0]).toBe(first);
+    store.applyFrame(mutation([{ kind: "set", path: ["terminal", "approvals"], value: [] }]));
+    store.flushScheduledPublication();
+    const after = store.getSnapshot().items[0];
+    if (after.kind !== "canonical") throw new Error("Expected canonical message");
+    expect(after.turnLayout?.approvals.size).toBe(0);
+  });
+
   it("正文更新保留排队和乐观消息的包装身份，队列内容/投递方式变化仍刷新", () => {
     const store = new TransportFrameStore({ ...running([streaming("active", "正文")]), queuedMessages: [queuedMessage("q1")] });
     const pending = command("尚未确认");

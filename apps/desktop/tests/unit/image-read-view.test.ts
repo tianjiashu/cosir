@@ -25,7 +25,7 @@ describe("image-read display", () => {
     expect(callImages({ ...DISPLAY, asset_id: "../../etc" })).toEqual([]);
   });
 
-  // 目的：读图片的行与读文本的行同一套信息：尺寸代替行范围，都能打开原文件。潜在缺陷：读图没有去文件面板的入口。
+  // 目的：读图片的行与读文本的行同一套信息：尺寸代替行范围，都能打开原文件。潜在缺陷：读图没有去文件浏览器的入口。
   it("shows the size on the row and opens the original file", () => {
     const artifact = (displayData: Record<string, unknown>): ToolArtifact => ({presentation: "activity",
       backendStatus: "completed", awaitingUser: false, background: false, displayData, error: null,

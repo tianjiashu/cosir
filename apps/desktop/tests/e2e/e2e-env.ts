@@ -47,7 +47,7 @@ const current = e2eStack(parallelIndex);
 
 export const WEB_PORT = current.webPort;
 export const API_PORT = current.apiPort;
-/** 文件面板用例共用的真实后端夹具（`workspace-files-backend.ts` 拉起，集成用例与视觉回归都用）。 */
+/** 文件浏览器用例共用的真实后端夹具（`workspace-files-backend.ts` 拉起，集成用例与视觉回归都用）。 */
 export const REAL_BACKEND_PORT = current.realBackendPort;
 
 export const WEB_ORIGIN = current.webOrigin;

@@ -141,8 +141,8 @@ describe("按键匹配", () => {
   });
 
   it("分平台键位各取一份", () => {
-    expect(resolveShortcutKeys("toggleWorkbench", "darwin")).toBe("meta+alt+b");
-    expect(resolveShortcutKeys("toggleWorkbench", "win32")).toBe("ctrl+shift+b");
+    expect(resolveShortcutKeys("toggleDock", "darwin")).toBe("meta+alt+b");
+    expect(resolveShortcutKeys("toggleDock", "win32")).toBe("ctrl+shift+b");
     expect(matchesShortcut(event("Period", { ctrl: true, shift: true }), "toggleConversationAside", "win32")).toBe(true);
   });
 });

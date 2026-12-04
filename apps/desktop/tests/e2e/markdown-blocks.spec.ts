@@ -162,3 +162,13 @@ test("代码块显示语法的字形，深色下保持", async ({ page }) => {
   await expect(heading).toHaveCSS("font-weight", "700");
   await expect(emphasis).toHaveCSS("font-style", "italic");
 });
+
+// 潜在缺陷：点过「复制」后按钮一直显示（点过的按钮留着焦点）。
+test("代码块：点过按钮再移开就隐藏", async ({ page }) => {
+  const block = page.locator('.aui-md [data-streamdown="code-block"]').last();
+  const actions = block.locator('[data-streamdown="code-block-actions"]');
+  await block.hover();
+  await actions.getByRole("button").first().click();
+  await page.mouse.move(0, 0);
+  await expect.poll(() => style(actions, "opacity")).toBe("0");
+});

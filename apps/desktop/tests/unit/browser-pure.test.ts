@@ -688,7 +688,7 @@ function fakeSession(
       return pageText.includes(text);
     },
     toInput: ({ x, y }) => ({ x: x * scale, y: y * scale }),
-    geometry: async () => ({ visual: { x: 0, y: 0, width: 100, height: 50 }, deviceRatio: 1, pageScale: 1, content: { width: 100, height: 50 } }),
+    geometry: async () => ({ visual: { x: 0, y: 0, width: 100, height: 50 }, deviceRatio: 1, pageScale: 1, content: { width: 100, height: 50 }, shotScale: 1 }),
     fileChooser: () => fileChooser,
     // 与 `TabHighlight.show` 一致：不在面板上不量位置；量不到就不画、不抛错。
     highlight: async (locate) => {

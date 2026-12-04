@@ -1,25 +1,26 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { sessionRemoval } from "@/lib/removal/removal-registry";
 
-import { selectTerminalSession, useTerminalWorkbenchStore } from "@/lib/terminal/terminal-workbench-store";
+import { selectTerminalSession, useTerminalPanelStore } from "@/lib/terminal/terminal-panel-store";
 import { endedTerminalSessions, mountedTerminalSessionIds, terminalBadge, terminalTabs } from "@/lib/terminal/terminal-sessions";
 import { terminalSession } from "./transport-fixtures";
 
 const SESSION = 42;
-const session = () => selectTerminalSession(SESSION)(useTerminalWorkbenchStore.getState());
+const session = () => selectTerminalSession(SESSION)(useTerminalPanelStore.getState());
 
-describe("终端工作台 store", () => {
-  beforeEach(() => useTerminalWorkbenchStore.setState({ bySession: {} }));
+describe("终端面板 store", () => {
+  beforeEach(() => useTerminalPanelStore.setState({ bySession: {} }));
 
   it("同一会话投影再次同步不分配状态或通知订阅者", () => {
     const sessions = [terminalSession("t1")];
-    const store = useTerminalWorkbenchStore.getState();
+    const store = useTerminalPanelStore.getState();
     store.syncSessions(SESSION, sessions);
-    const before = useTerminalWorkbenchStore.getState();
+    const before = useTerminalPanelStore.getState();
     let notifications = 0;
-    const unsubscribe = useTerminalWorkbenchStore.subscribe(() => { notifications += 1; });
+    const unsubscribe = useTerminalPanelStore.subscribe(() => { notifications += 1; });
     try {
       store.syncSessions(SESSION, sessions);
-      expect(useTerminalWorkbenchStore.getState()).toBe(before);
+      expect(useTerminalPanelStore.getState()).toBe(before);
       expect(notifications).toBe(0);
       store.syncSessions(SESSION, [terminalSession("t1", { status: "exited", exitCode: 2 })]);
       expect(notifications).toBe(1);
@@ -31,7 +32,7 @@ describe("终端工作台 store", () => {
   });
 
   it("用户关闭的会话仍选中时换到其他活跃会话，最后一个活跃会话关闭才收起面板", () => {
-    const store = useTerminalWorkbenchStore.getState();
+    const store = useTerminalPanelStore.getState();
     store.syncSessions(SESSION, [terminalSession("t1"), terminalSession("t2"), terminalSession("t3", { status: "exited", exitCode: 0 })]);
     store.setOpen(SESSION, true);
     store.select(SESSION, "t1");
@@ -45,7 +46,7 @@ describe("终端工作台 store", () => {
   });
 
   it("关闭请求在途时用户已选中新会话：回执不改选中、不收起面板", () => {
-    const store = useTerminalWorkbenchStore.getState();
+    const store = useTerminalPanelStore.getState();
     store.syncSessions(SESSION, [terminalSession("t1")]);
     store.setOpen(SESSION, true);
     // 点击关闭 t1 后、回执前新建并选中 t2（snapshot 可能尚未带上 t2）。
@@ -55,19 +56,19 @@ describe("终端工作台 store", () => {
   });
 
   it("按 Session 独立记住面板开关与选中会话", () => {
-    const store = useTerminalWorkbenchStore.getState();
+    const store = useTerminalPanelStore.getState();
     store.syncSessions(SESSION, [terminalSession("t1"), terminalSession("t2")]);
     store.select(SESSION, "t2");
     store.setOpen(SESSION, true);
     store.syncSessions(7, [terminalSession("x1")]);
 
     expect(session()).toMatchObject({ open: true, activeSessionId: "t2" });
-    expect(selectTerminalSession(7)(useTerminalWorkbenchStore.getState())).toMatchObject({ open: false, activeSessionId: "x1" });
+    expect(selectTerminalSession(7)(useTerminalPanelStore.getState())).toMatchObject({ open: false, activeSessionId: "x1" });
     expect(terminalBadge(session().sessions, session().acknowledgedEnds).count).toBe(2);
   });
 
   it("页头角标：未看过的异常结束提醒，打开面板即视为看过", () => {
-    const store = useTerminalWorkbenchStore.getState();
+    const store = useTerminalPanelStore.getState();
     const badge = () => terminalBadge(session().sessions, session().acknowledgedEnds);
     store.syncSessions(SESSION, [terminalSession("t1"), terminalSession("t2")]);
     expect(badge()).toMatchObject({ count: 2, tone: null, hint: null });
@@ -91,20 +92,20 @@ describe("终端工作台 store", () => {
     expect(badge()).toEqual({ count: 0, tone: null, hint: null });
   });
 
-  it("Session 删除后 forget 丢弃其桶，其他 Session 不受影响", () => {
-    const store = useTerminalWorkbenchStore.getState();
+  it("Session 删除后丢弃其桶，其他 Session 不受影响", () => {
+    const store = useTerminalPanelStore.getState();
     store.syncSessions(SESSION, [terminalSession("t1")]);
     store.syncSessions(7, [terminalSession("x1")]);
-    const before = useTerminalWorkbenchStore.getState();
-    store.forget([99]);
-    expect(useTerminalWorkbenchStore.getState()).toBe(before);
-    store.forget([SESSION]);
-    expect(SESSION in useTerminalWorkbenchStore.getState().bySession).toBe(false);
-    expect(useTerminalWorkbenchStore.getState().bySession[7]?.activeSessionId).toBe("x1");
+    const before = useTerminalPanelStore.getState();
+    sessionRemoval.removed([99]);
+    expect(useTerminalPanelStore.getState()).toBe(before);
+    sessionRemoval.removed([SESSION]);
+    expect(SESSION in useTerminalPanelStore.getState().bySession).toBe(false);
+    expect(useTerminalPanelStore.getState().bySession[7]?.activeSessionId).toBe("x1");
   });
 
-  it("离开 Session 页清空会话镜像但保留面板偏好；已 forget 的 Session 不被重建", () => {
-    const store = useTerminalWorkbenchStore.getState();
+  it("离开 Session 页清空会话镜像但保留面板偏好；已释放的 Session 不被重建", () => {
+    const store = useTerminalPanelStore.getState();
     store.syncSessions(SESSION, [terminalSession("t1"), terminalSession("t2")]);
     store.select(SESSION, "t2");
     store.setOpen(SESSION, true);
@@ -112,13 +113,13 @@ describe("终端工作台 store", () => {
     expect(session()).toMatchObject({ sessions: null, open: true, activeSessionId: "t2" });
     expect(terminalBadge(session().sessions, session().acknowledgedEnds).count).toBe(0);
 
-    store.forget([SESSION]);
+    sessionRemoval.removed([SESSION]);
     store.syncSessions(SESSION, null);
-    expect(SESSION in useTerminalWorkbenchStore.getState().bySession).toBe(false);
+    expect(SESSION in useTerminalPanelStore.getState().bySession).toBe(false);
   });
 
   it("没有活跃会话时打开面板才标记自动新建；会话列表未知时也标记，等列表到达再判定", () => {
-    const store = useTerminalWorkbenchStore.getState();
+    const store = useTerminalPanelStore.getState();
     store.toggle(SESSION);
     expect(session()).toMatchObject({ open: true, autoCreate: true, sessions: null });
     store.consumeAutoCreate(SESSION);
@@ -129,7 +130,7 @@ describe("终端工作台 store", () => {
   });
 
   it("选中的会话从 snapshot 消失后退到第一个活跃会话；已结束但仍在列表里的保留选中", () => {
-    const store = useTerminalWorkbenchStore.getState();
+    const store = useTerminalPanelStore.getState();
     store.syncSessions(SESSION, [terminalSession("t1"), terminalSession("t2")]);
     store.select(SESSION, "t2");
     store.syncSessions(SESSION, [terminalSession("t1"), terminalSession("t2", { status: "exited", exitCode: 0 })]);
@@ -141,7 +142,7 @@ describe("终端工作台 store", () => {
   });
 
   it("Agent 填入命令时展开面板并选中那个终端，但不抢焦点；首帧与已在等的不重复触发", () => {
-    const store = useTerminalWorkbenchStore.getState();
+    const store = useTerminalPanelStore.getState();
     // 首帧（镜像为 null）就带着待回车：进页面、刷新不弹。
     store.syncSessions(SESSION, [terminalSession("t1", { prefillPending: true })]);
     expect(session()).toMatchObject({ open: false });
@@ -169,14 +170,14 @@ describe("终端工作台 store", () => {
   });
 
   it("reveal 打开面板、选中会话并请求焦点", () => {
-    const store = useTerminalWorkbenchStore.getState();
+    const store = useTerminalPanelStore.getState();
     store.syncSessions(SESSION, [terminalSession("t1"), terminalSession("t2")]);
     store.reveal(SESSION, "t2");
     expect(session()).toMatchObject({ open: true, activeSessionId: "t2", autoCreate: false, focusPending: true });
   });
 
   it("焦点请求只来自用户操作、执行一次即清；收起面板作废未执行的请求", () => {
-    const store = useTerminalWorkbenchStore.getState();
+    const store = useTerminalPanelStore.getState();
     store.syncSessions(SESSION, [terminalSession("t1"), terminalSession("t2")]);
     store.setOpen(SESSION, true);
     expect(session().focusPending).toBe(true);

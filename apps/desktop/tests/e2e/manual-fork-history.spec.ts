@@ -60,7 +60,7 @@ test("手动分叉的历史可读、截图可查看，但不操作来源会话",
   await page.locator('[data-slot="activity-head"]').click();
   await page.locator('[data-tool-call-id="history-8:browser"] [data-slot="call-row"]').click();
   await expect(page.getByRole("img", { name: "网页截图", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: /在浏览器面板打开|开始新会话|打开新会话|停止子会话|继续运行/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /打开网页：|开始新会话|打开新会话|停止子会话|继续运行/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "在会话观测中查看本回合" })).toBeVisible();
   expect(sourceRequests).toEqual([]);
 });
@@ -114,7 +114,7 @@ test("继承历史共用文件、终端和错误展示，展开状态跨虚拟�
       { type: "tool-call", presentation: "activity", toolCallId: "context-terminal", toolName: "execute_terminal", status: "failed", awaitingUser: false,
         error: "失败后仍保留输出", args: { intent: "执行验收命令", command: "printf review-output" }, displayData: { kind: "terminal-result", output: "review-output\nretained-output", command: "printf review-output", exit_code: 2 } },
       { type: "tool-call", presentation: "standalone", toolCallId: "context-draft", toolName: "propose_configuration", status: "completed", awaitingUser: false, args: {},
-        displayData: { kind: "configuration-proposal", title: "历史配置提议", secrets: [], items: [{ id: "i1", type: "skill_enabled", action: "enable", scope: "system", target: "historical-helper", payload: { name: "historical-helper", enabled: true } }] } },
+        displayData: { kind: "configuration-proposal", title: "历史配置提议", secrets: [], items: [{ id: "i1", type: "skill_enabled", action: "enable", scope: "system", target: "historical-helper", payload: { name: "historical-helper", enabled: true }, preview: {}, secret_slots: [] }] } },
       { type: "tool-call", presentation: "quiet", toolCallId: "context-wait", toolName: "wait_messages", status: "completed", awaitingUser: false, args: {} },
     ] }],
   });
@@ -127,11 +127,11 @@ test("继承历史共用文件、终端和错误展示，展开状态跨虚拟�
   // 路径是行上的文字（行可能整行是按钮），打开文件走行尾的「打开」。
   const fileRow = turn.locator('[data-tool-call-id="context-file"]');
   await expect(fileRow.locator('[data-slot="call-target"]')).toContainText("review.py");
-  await expect(fileRow.getByRole("button", { name: "在文件面板打开 src/review.py", exact: true })).toHaveCount(1);
+  await expect(fileRow.getByRole("button", { name: "在文件浏览器打开 src/review.py", exact: true })).toHaveCount(1);
   await expect(turn.getByText(/L12-L24/)).toBeVisible();
   await expect(turn.getByText("失败后仍保留输出", { exact: true })).toBeVisible();
   await expect(turn.locator('[data-tool-call-id="context-wait"]')).toHaveCount(0);
-  // 继承来的提议不是这个会话提的：只留一行「来自来源会话」的痕迹，不能应用、不能进工作台。
+  // 继承来的提议不是这个会话提的：只留一行「来自来源会话」的痕迹，不能应用、不能进配置提议审阅。
   await expect(turn.locator('[data-slot="configuration-proposal-trace"]')).toContainText("来自来源会话 · 历史配置提议");
   await expect(turn.getByRole("button", { name: "应用并验证", exact: true })).toHaveCount(0);
   const terminal = turn.locator('[data-tool-call-id="context-terminal"]');

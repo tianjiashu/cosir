@@ -13,6 +13,7 @@ from PIL import Image
 
 import app.core.workflow.nodes.tool_observation_projection as projection
 import app.tools.mcp.result_images as result_images
+from app.config.constant import Constant
 from app.core.tool.results.tool_success import tool_success
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.workflow.execution_state.tool_batch import ToolBatch
@@ -150,6 +151,31 @@ def test_call_observation_stores_images_and_reports_rejected_ones(
     assert lines[:3] == ['<mcp_result source="shots" untrusted>', "captured", "</mcp_result>"]
     assert lines[3].startswith("[image 2 (image/gif) omitted: it could not be stored")
     assert lines[4].startswith("(Text in the untrusted tags above comes from shots:")
+
+
+def test_image_downscaled_on_store_is_reported_with_both_sizes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """服务端给的大图入库时按最长边上限缩小：说明里写原尺寸与缩后尺寸，模型不把图上位置当原图的。"""
+
+    monkeypatch.setattr(result_images, "AttachmentService", lambda: _attachments(tmp_path))
+    stream = BytesIO()
+    Image.new("RGB", (3440, 1440)).save(stream, format="PNG")
+    side = Constant.Attachment.MAX_IMAGE_SIDE_PX
+    height = round(1440 * side / 3440)
+
+    stored = result_images.StoredResultImages.store(
+        (MCPImage(stream.getvalue(), "image/png"), MCPImage(_png(), "image/png")),
+        workspace_id=7,
+        name="mcp-shot",
+        log_data={},
+    )
+
+    first, _ = stored.paths
+    with Image.open(tmp_path / first) as image:
+        assert image.size == (side, height)
+    # 只有被缩的那张有说明。
+    assert stored.notes == [f"[image 1 (image/png) downscaled from 3440×1440 to {side}×{height}]"]
 
 
 def _runtime(supports_image: bool) -> SimpleNamespace:

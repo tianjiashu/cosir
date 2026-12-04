@@ -8,8 +8,14 @@ const { confirm, openUserTab, reveal } = vi.hoisted(() => ({
   reveal: vi.fn<() => Promise<void>>(),
 }));
 vi.mock("@/lib/confirm/confirm-store", () => ({ requestConfirmation: confirm }));
-vi.mock("@/lib/browser/open-tab", () => ({ openUserTab }));
+vi.mock("@/lib/browser/user-tab-commands", () => ({ openUserTab }));
 vi.mock("@/lib/desktop-host", () => ({ desktopHost: { files: { reveal } } }));
+// 路径规则按平台定（`LocalPath`）：缺省 Linux，需要 Windows 写法的用例显式切换，不随跑测试的机器变。
+const host = vi.hoisted(() => ({ platform: "linux" as "linux" | "darwin" | "win32" }));
+vi.mock("@/lib/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/platform")>()),
+  get platform() { return host.platform; },
+}));
 vi.mock("@/lib/logging/frontend-log", () => ({ frontendLog: vi.fn() }));
 // 打开文件前会先读文件信息确认存在：src/a.ts 存在，其余路径按后端的 FILE_NOT_FOUND 返回。
 const getFileInfo = vi.hoisted(() => vi.fn());
@@ -17,6 +23,9 @@ vi.mock("@/lib/api/workspace-files", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/workspace-files")>()),
   getFileInfo,
 }));
+// 打开本机路径前先问它是什么：/Users/x/out 是文件夹，/Users/x/gone.md 不存在，其余是文件。
+const getLocalEntry = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api/local-files", () => ({ getLocalEntry }));
 const notifyInfo = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/notify", () => ({ notify: { info: notifyInfo, error: vi.fn(), success: vi.fn() } }));
 
@@ -25,22 +34,35 @@ import { MARKDOWN_LINK_COMPONENTS, MarkdownLinkScope } from "@/components/links/
 import { LinkSessionContext, useOpenLink, useWebOnlyLinkOpener, type LinkOpener } from "@/components/links/use-open-link";
 import { markdownRehypePlugins } from "@/components/markdown/markdown-rendering-config";
 import { ReferenceBridgeProvider } from "@/components/workspace-references/reference-bridge";
-import { useDockStore } from "@/lib/layout/dock-store";
-import { useFilesStore } from "@/lib/workspace-files/workspace-files-store";
+import { DockActionsProvider } from "@/lib/dock/dock-actions-context";
+import { useDockStore } from "@/lib/dock/dock-store";
+import { LocalFolderDockTab, WorkspaceFilesDockTab } from "@/lib/dock/dock-tab";
+import { fileBrowser, localBrowserKey, useFileBrowserStore } from "@/lib/files/file-browser-store";
+import { useReadingStateStore } from "@/lib/files/reading-state-store";
 import { HttpError } from "@/lib/http/http-error";
 import { createQueryClient } from "@/lib/query/query-client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { deliveredDirectory, deliveredFile, deliveredUrl } from "./transport-fixtures";
 
+/** 聚焦的会话：「文件」开在它的右侧面板标签组里。 */
+const FOCUSED_SESSION = 1;
+
 function inWorkspace(node: React.ReactNode) {
   return (
     <QueryClientProvider client={createQueryClient()}>
-      <ReferenceBridgeProvider target={null} workspaceId={7} workspaceRoot="/repo" workspaceName="repo">
-        {node}
-      </ReferenceBridgeProvider>
+      <DockActionsProvider sessionId={FOCUSED_SESSION}>
+        <ReferenceBridgeProvider target={null} workspaceId={7} workspaceRoot="/repo" workspaceName="repo">
+          {node}
+        </ReferenceBridgeProvider>
+      </DockActionsProvider>
     </QueryClientProvider>
   );
 }
+
+const filesShown = () => {
+  const dock = useDockStore.getState();
+  return dock.open && dock.bySession[FOCUSED_SESSION]?.active === WorkspaceFilesDockTab.KEY;
+};
 
 function captureOpener(sessionId: number | null): LinkOpener {
   let opener: LinkOpener | null = null;
@@ -55,36 +77,41 @@ function captureOpener(sessionId: number | null): LinkOpener {
 const windowOpen = vi.fn();
 beforeEach(() => {
   vi.stubGlobal("window", { open: windowOpen });
-  useFilesStore.setState({ byWorkspace: {} });
-  useDockStore.setState({ panel: null });
+  useFileBrowserStore.setState({ byKey: {} });
+  useDockStore.setState({ open: false, maximized: false, bySession: {} });
   getFileInfo.mockImplementation(async (_id: number, path: string) => {
     if (path === "src/a.ts") return { path, name: "a.ts", kind: "text", version: "v1" };
     throw new HttpError("文件不存在", { status: 404, code: "FILE_NOT_FOUND" });
   });
+  getLocalEntry.mockImplementation(async (path: string) => {
+    if (path.endsWith("gone.md")) throw new HttpError("文件不存在", { status: 404, code: "FILE_NOT_FOUND" });
+    return { path, name: path.split("/").at(-1), kind: path.endsWith("/out") ? "directory" : "file", symlink: false, hint: null };
+  });
 });
 afterEach(() => {
+  host.platform = "linux";
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
 describe("useOpenLink", () => {
-  it("opens workspace files in the file panel at the linked lines", async () => {
+  it("opens workspace files in the file browser at the linked lines", async () => {
     const opener = captureOpener(3);
     opener.open(opener.resolve("src/a.ts#L4-L6")!);
-    await vi.waitFor(() => expect(useFilesStore.getState().byWorkspace[7]?.active).toBe("src/a.ts"));
-    expect(useFilesStore.getState().byWorkspace[7].positions["src/a.ts"].reveal).toEqual({ start: 4, end: 6 });
-    expect(useDockStore.getState().panel).toBe("files");
+    await vi.waitFor(() => expect(useFileBrowserStore.getState().byKey["workspace:7"]?.current).toBe("src/a.ts"));
+    expect(useReadingStateStore.getState().positions["workspace:7:src/a.ts"].reveal).toEqual({ start: 4, end: 6 });
+    expect(filesShown()).toBe(true);
   });
 
   it("filename searches never probe root files; missing addresses notify", async () => {
     const opener = captureOpener(3);
     opener.open({ kind: "filename-search", query: "session.ts", lines: { start: 42, end: 42 } });
-    await vi.waitFor(() => expect(useFilesStore.getState().byWorkspace[7]?.searchRequest?.query).toBe("session.ts"));
+    await vi.waitFor(() => expect(useFileBrowserStore.getState().byKey["workspace:7"]?.searchRequest?.query).toBe("session.ts"));
     expect(getFileInfo).not.toHaveBeenCalled();
-    expect(useFilesStore.getState().byWorkspace[7].searchRequest?.navigation?.lines).toEqual({ start: 42, end: 42 });
+    expect(useFileBrowserStore.getState().byKey["workspace:7"].searchRequest?.navigation?.lines).toEqual({ start: 42, end: 42 });
     opener.open(opener.resolve("src/gone.ts")!);
     await vi.waitFor(() => expect(notifyInfo).toHaveBeenCalledWith("工作区里没有 src/gone.ts", expect.anything()));
-    expect(useFilesStore.getState().byWorkspace[7].tabs).toEqual([]);
+    expect(useFileBrowserStore.getState().byKey["workspace:7"].current).toBeNull();
   });
 
   it("opens local servers in the session's built-in browser without confirmation", async () => {
@@ -117,20 +144,37 @@ describe("useOpenLink", () => {
     await vi.waitFor(() => expect(openUserTab).toHaveBeenCalledWith(3, "http://192.168.1.5:5173"));
     expect(confirm).not.toHaveBeenCalled();
     expect(windowOpen).not.toHaveBeenCalled();
-    expect(useDockStore.getState().panel).toBeNull();
+    expect(useDockStore.getState().open).toBe(false);
   });
 
   // 目的：没有所属 Session 的界面不给点了没反应的入口；潜在缺陷：file 地址交给系统浏览器被宿主拦下，静默失败。
-  it("falls back to the file panel for local HTML when there is no session", () => {
+  it("falls back to the file browser for local HTML when there is no session", () => {
     const opener = captureOpener(null);
     expect(opener.resolve("out/report.html")).toEqual({ kind: "workspace", path: "out/report.html", directory: false });
     expect(opener.resolve("/Users/x/a.html")).toBeNull();
   });
 
+  // 目的：没有聚焦会话就没有右侧面板可开「文件」；潜在缺陷：路径看着可点，点了没反应。
+  it("treats workspace paths as plain text when no session's dock can show the files", () => {
+    let opener: LinkOpener | null = null;
+    function Probe() {
+      opener = useOpenLink("message");
+      return null;
+    }
+    renderToStaticMarkup(
+      <QueryClientProvider client={createQueryClient()}>
+        <ReferenceBridgeProvider target={null} workspaceId={7} workspaceRoot="/repo" workspaceName="repo">
+          <Probe />
+        </ReferenceBridgeProvider>
+      </QueryClientProvider>,
+    );
+    expect(opener!.workspaceRoot).toBeNull();
+    expect(opener!.resolve("src/a.ts")).toBeNull();
+  });
+
   // 目的：交付记录直接给出去向，不经字符串解析；潜在缺陷：工作区外的普通文件点了没反应，或目录被当成文件去读。
-  it("交付记录的去向：工作区内进面板与文件树，网页文件进内置浏览器，工作区外其余条目在文件夹中显示", async () => {
+  it("交付记录的去向：工作区内进面板与文件树，网页文件进内置浏览器，工作区外的文件与目录进本机标签", async () => {
     openUserTab.mockResolvedValue("tab-1");
-    reveal.mockResolvedValue(undefined);
     const opener = captureOpener(3);
     expect(opener.resolveDeliverable(deliveredFile("src/a.ts", { absolutePath: "/repo/src/a.ts" }))).toEqual({ kind: "workspace", path: "src/a.ts", directory: false });
     expect(opener.resolveDeliverable(deliveredDirectory("dist", "/repo/dist"))).toEqual({ kind: "workspace", path: "dist", directory: true });
@@ -139,18 +183,37 @@ describe("useOpenLink", () => {
     await vi.waitFor(() => expect(openUserTab).toHaveBeenCalledWith(3, "file:///repo/out/r.html"));
     opener.open(opener.resolveDeliverable(deliveredFile(null, { absolutePath: "/Users/x/a.html" }))!);
     await vi.waitFor(() => expect(openUserTab).toHaveBeenCalledWith(3, "file:///Users/x/a.html"));
-    const outside = opener.resolveDeliverable(deliveredFile(null, { absolutePath: "/Users/x/a.csv" }))!;
-    expect(outside).toEqual({ kind: "reveal", path: "/Users/x/a.csv" });
-    expect(opener.describe(outside)).toBe("在文件夹中显示 /Users/x/a.csv");
+    const outside = opener.resolveDeliverable(deliveredFile(null, { absolutePath: "/Users/x/./a.csv" }))!;
+    expect(outside).toEqual({ kind: "local-path", path: "/Users/x/a.csv" });
+    expect(opener.describe(outside)).toBe("在面板中打开 /Users/x/a.csv");
+    const shown = () => {
+      const dock = useDockStore.getState().bySession[FOCUSED_SESSION]!;
+      expect(LocalFolderDockTab.isKey(dock.active!)).toBe(true);
+      const browser = fileBrowser(useFileBrowserStore.getState().byKey, localBrowserKey(LocalFolderDockTab.idOf(dock.active!)));
+      return { tabs: dock.order.length, root: browser.root, current: browser.current, expanded: browser.expanded };
+    };
+    // 文件以所在文件夹为根开一个本机标签并显示它。
     opener.open(outside);
-    await vi.waitFor(() => expect(reveal).toHaveBeenCalledWith("/Users/x/a.csv"));
+    await vi.waitFor(() => expect(shown()).toMatchObject({ tabs: 1, root: "/Users/x", current: "/Users/x/a.csv" }));
+    // 同一根下的文件夹不另开标签，在树里展开。
+    const outsideDirectory = opener.resolveDeliverable(deliveredDirectory(null, "/Users/x/out"))!;
+    expect(outsideDirectory).toEqual({ kind: "local-path", path: "/Users/x/out" });
+    opener.open(outsideDirectory);
+    await vi.waitFor(() => expect(shown().expanded).toContain("/Users/x/out"));
+    expect(shown()).toMatchObject({ tabs: 1, current: "/Users/x/a.csv" });
+    // 不在任何根下的路径另开标签；不存在的路径只提示、不开标签。
+    opener.open({ kind: "local-path", path: "/tmp/b.md" });
+    await vi.waitFor(() => expect(shown()).toMatchObject({ tabs: 2, root: "/tmp", current: "/tmp/b.md" }));
+    opener.open({ kind: "local-path", path: "/Users/x/gone.md" });
+    await vi.waitFor(() => expect(notifyInfo).toHaveBeenCalledWith("本机没有 /Users/x/gone.md", expect.anything()));
+    expect(shown().tabs).toBe(2);
     confirm.mockResolvedValueOnce(true);
     opener.open(opener.resolveDeliverable(deliveredUrl("https://example.com/r"))!);
     await vi.waitFor(() => expect(windowOpen).toHaveBeenCalledWith("https://example.com/r", "_blank", "noopener,noreferrer"));
     expect(confirm).toHaveBeenCalledTimes(1);
   });
 
-  it("没有所属 Session 时工作区内网页文件退回文件面板，工作区外的不可打开", () => {
+  it("没有所属 Session 时工作区内网页文件退回文件浏览器，工作区外的不可打开", () => {
     const opener = captureOpener(null);
     expect(opener.resolveDeliverable(deliveredFile("out/r.html", { absolutePath: "/repo/out/r.html" }))).toEqual({ kind: "workspace", path: "out/r.html", directory: false });
     expect(opener.resolveDeliverable(deliveredFile(null, { absolutePath: "/Users/x/a.html" }))).toBeNull();
@@ -182,6 +245,63 @@ function renderMarkdown(text: string, options?: { documentDir?: string; webOnly?
   return renderToStaticMarkup(inWorkspace(<Doc />));
 }
 
+// 目的：整条链路（Markdown 识别 → 解析 → 打开器 → 停靠区标签与后端请求）按同一个本机位置口径走；潜在缺陷：工作区内的
+// 文件换种写法就进了本机标签（「添加到对话」产出 `<file>`）、工作区根开成本机文件夹、同一文件夹大小写不同开出第二个标签。
+describe("path links end to end", () => {
+  const localTabs = () => {
+    const order = useDockStore.getState().bySession[FOCUSED_SESSION]?.order ?? [];
+    return order.filter(LocalFolderDockTab.isKey).map((key) => fileBrowser(useFileBrowserStore.getState().byKey, localBrowserKey(LocalFolderDockTab.idOf(key))));
+  };
+
+  it("workspace files reached through another spelling open in Files, not a local folder tab", async () => {
+    const html = renderMarkdown("[a](/x/../repo/src/a.ts) [b](/repo//src/./a.ts)");
+    expect(html.match(/title="在文件浏览器打开 src\/a.ts"/g)).toHaveLength(2);
+    const opener = captureOpener(3);
+    opener.open(opener.resolve("/x/../repo/src/a.ts")!);
+    await vi.waitFor(() => expect(useFileBrowserStore.getState().byKey["workspace:7"]?.current).toBe("src/a.ts"));
+    expect(filesShown()).toBe(true);
+    expect(getLocalEntry).not.toHaveBeenCalled();
+    expect(localTabs()).toEqual([]);
+  });
+
+  it("a local document linking back into the workspace opens in Files", () => {
+    const html = renderMarkdown("[a](../repo/src/a.ts)", { documentDir: "/notes" });
+    expect(html).toContain('title="在文件浏览器打开 src/a.ts"');
+  });
+
+  it("the workspace root opens as the Files root directory", async () => {
+    const opener = captureOpener(3);
+    const target = opener.resolve("/repo/")!;
+    expect(target).toEqual({ kind: "workspace", path: "", directory: true });
+    expect(opener.describe(target)).toBe("在文件浏览器打开 .");
+    opener.open(target);
+    expect(filesShown()).toBe(true);
+    expect(useFileBrowserStore.getState().byKey["workspace:7"]?.expanded).toContain("");
+    expect(getLocalEntry).not.toHaveBeenCalled();
+  });
+
+  it("pages reached through another spelling keep the Files fallback when there is no session", () => {
+    const opener = captureOpener(null);
+    expect(opener.resolve("/x/../repo/out/r.html")).toEqual({ kind: "workspace", path: "out/r.html", directory: false });
+  });
+
+  it("Windows: a folder tab is reused when the drive letter or separators are spelled differently", async () => {
+    host.platform = "win32";
+    getLocalEntry.mockImplementation(async (path: string) => ({ path, name: path.split("/").at(-1), kind: path.endsWith(".md") ? "file" : "directory", symlink: false, hint: null }));
+    const opener = captureOpener(3);
+    const folder = opener.resolveDeliverable(deliveredDirectory(null, String.raw`C:\Users\me\notes`))!;
+    expect(folder).toEqual({ kind: "local-path", path: "C:/Users/me/notes" });
+    opener.open(folder);
+    await vi.waitFor(() => expect(localTabs()).toHaveLength(1));
+    opener.open({ kind: "local-path", path: "c:/users/ME/notes/a.md" });
+    await vi.waitFor(() => expect(localTabs()[0]?.current).toBe("C:/Users/me/notes/a.md"));
+    expect(localTabs()).toHaveLength(1);
+    expect(getLocalEntry.mock.lastCall?.[0]).toBe("C:/users/ME/notes/a.md");
+    // UNC 交付记录保留服务器与共享名，以 `//server/share` 为根的写法交给本机标签。
+    expect(opener.resolveDeliverable(deliveredFile(null, { absolutePath: String.raw`\\server\share\r.txt` }))).toEqual({ kind: "local-path", path: "//server/share/r.txt" });
+  });
+});
+
 describe("markdown links", () => {
   // 目的：模型写的网站图片不由界面直接请求；潜在缺陷：一显示就把路径和参数送到对方站点，或被宿主拦成一块破图。
   it("turns website images into links and leaves local images alone", () => {
@@ -196,16 +316,16 @@ describe("markdown links", () => {
     expect(html).toMatch(/<img[^>]*src="http:\/\/localhost:5173\/a.png"/);
   });
 
-  it("keeps relative hrefs intact through sanitizing and links them to the file panel", () => {
+  it("keeps relative hrefs intact through sanitizing and links them to the file browser", () => {
     const html = renderMarkdown("[a](src/a.ts#L42) [up](../up.md)", { documentDir: "docs/plan" });
     expect(html).toContain('href="src/a.ts#L42"');
-    expect(html).toContain('title="在文件面板打开 docs/plan/src/a.ts"');
-    expect(html).toContain('title="在文件面板打开 docs/up.md"');
+    expect(html).toContain('title="在文件浏览器打开 docs/plan/src/a.ts"');
+    expect(html).toContain('title="在文件浏览器打开 docs/up.md"');
   });
 
   it("titles local HTML links by where they open", () => {
-    // 文件面板的 Markdown 没有所属 Session，本机网页退回文件面板。
-    expect(renderMarkdown("[r](out/report.html)")).toContain('title="在文件面板打开 out/report.html"');
+    // 文件浏览器里的 Markdown 没有所属 Session，本机网页退回文件浏览器。
+    expect(renderMarkdown("[r](out/report.html)")).toContain('title="在文件浏览器打开 out/report.html"');
     function InSession() {
       return (
         <MarkdownLinkScope opener={useOpenLink("message")}>
@@ -224,7 +344,7 @@ describe("markdown links", () => {
   });
 
   it("makes file paths in inline code clickable", () => {
-    expect(renderMarkdown("see `src/app.ts:42`")).toContain('title="在文件面板打开 src/app.ts"');
+    expect(renderMarkdown("see `src/app.ts:42`")).toContain('title="在文件浏览器打开 src/app.ts"');
     expect(renderMarkdown("run `npm test`")).not.toContain("<button");
   });
 });
@@ -232,8 +352,8 @@ describe("markdown links", () => {
 it("renders search affordances separately and treats removed reference schemes as plain text", () => {
   const html = renderMarkdown("`API.md` `./guide.md` [file](cosir-file:src/a.ts) [dir](cosir-dir:src) [snippet](cosir-snippet:src/a.ts#L2-L3)", { documentDir: "docs" });
   expect(html).toContain('aria-label="查找文件 API.md"');
-  expect(html).not.toContain('title="在文件面板打开 API.md"');
-  expect(html).toContain('title="在文件面板打开 docs/guide.md"');
+  expect(html).not.toContain('title="在文件浏览器打开 API.md"');
+  expect(html).toContain('title="在文件浏览器打开 docs/guide.md"');
   // 引用改成正文里的胶囊标签，不再是 Markdown 链接：旧 scheme 渲染为纯文本，不带地址。
   expect(html).not.toContain("<a");
   expect(html).not.toContain("cosir-");
@@ -245,17 +365,17 @@ it("discards late opens after a newer click or closing the dock", async () => {
   const opener = captureOpener(3);
   opener.open(opener.resolve("slow.ts")!);
   opener.open(opener.resolve("src/a.ts")!);
-  await vi.waitFor(() => expect(useFilesStore.getState().byWorkspace[7]?.active).toBe("src/a.ts"));
+  await vi.waitFor(() => expect(useFileBrowserStore.getState().byKey["workspace:7"]?.current).toBe("src/a.ts"));
   finish();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(useFilesStore.getState().byWorkspace[7].active).toBe("src/a.ts");
+  expect(useFileBrowserStore.getState().byKey["workspace:7"].current).toBe("src/a.ts");
   getFileInfo.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve({ path: "slow.ts", kind: "text" }); }));
   opener.open(opener.resolve("slow-again.ts")!);
-  useDockStore.getState().close();
+  useDockStore.getState().collapse();
   finish();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(useDockStore.getState().panel).toBeNull();
-  expect(useFilesStore.getState().byWorkspace[7].active).toBe("src/a.ts");
+  expect(useDockStore.getState().open).toBe(false);
+  expect(useFileBrowserStore.getState().byKey["workspace:7"].current).toBe("src/a.ts");
 });
 
 it("keeps code-styled explicit link labels free of nested search buttons", () => {
@@ -264,16 +384,16 @@ it("keeps code-styled explicit link labels free of nested search buttons", () =>
   expect(html).not.toContain("<button");
 });
 
-it("selecting the already active file cancels an older pending link", async () => {
-  useFilesStore.getState().open(7, "src/a.ts");
+it("selecting the current file again cancels an older pending link", async () => {
+  useFileBrowserStore.getState().open("workspace:7", "src/a.ts");
   let finish!: () => void;
   getFileInfo.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve({ path: "slow.ts", kind: "text" }); }));
   const opener = captureOpener(3);
   opener.open(opener.resolve("slow.ts")!);
-  useFilesStore.getState().open(7, "src/a.ts", true);
+  useFileBrowserStore.getState().open("workspace:7", "src/a.ts");
   finish();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(useFilesStore.getState().byWorkspace[7].active).toBe("src/a.ts");
+  expect(useFileBrowserStore.getState().byKey["workspace:7"].current).toBe("src/a.ts");
 });
 
 describe("link icons", () => {

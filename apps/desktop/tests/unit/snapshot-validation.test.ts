@@ -375,11 +375,4 @@ describe("配置提议的快照契约", () => {
     expect(() => parseTransportState(withToolPart(proposalPart({ configurationOutcome: { state: "restored", items: [] } })))).toThrow(TransportSnapshotValidationError);
     expect(() => parseTransportState(withToolPart(proposalPart({ configurationOutcome: { state: "applied", items: [], restorable: true } })))).toThrow(TransportSnapshotValidationError);
   });
-
-  it("应用消息的绑定只在用户自己的输入上", () => {
-    const configurationApplied = { toolCallId: "p1", title: "接入 GitHub MCP", applied: 2, failed: 0, needsLogin: 0 };
-    expect(() => parseTransportState(transportState({ messages: [{ ...userMessage("1", 1), configurationApplied }] }))).not.toThrow();
-    expect(() => parseTransportState(transportState({ messages: [{ ...agentMessage("1", 1), configurationApplied }] }))).toThrow(TransportSnapshotValidationError);
-    expect(() => parseTransportState(transportState({ messages: [{ ...userMessage("1", 1), configurationApplied: { ...configurationApplied, failed: -1 } }] }))).toThrow(TransportSnapshotValidationError);
-  });
 });

@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { sessionRemoval } from "@/lib/removal/removal-registry";
 import { TransportFrameStore } from "@/lib/assistant/transport/transport-frame-store";
-import { beginCommand, forgetCommands, reconcileCommands, stopTarget, useCommandRequests } from "@/lib/assistant/command-request-store";
+import { beginCommand, reconcileCommands, stopTarget, useCommandRequests } from "@/lib/assistant/command-request-store";
 import { useBackgroundTasksStore } from "@/lib/background-tasks/background-tasks-store";
 import { activity, assistantMessage, toolCallPart, transportState } from "./transport-fixtures";
 
 const entry = { kind: "command" as const, turn: 1, inherited: false, toolCallId: "c0", status: "running" as const, label: "会话", startedAt: "2026-11-07T00:00:00Z", endedAt: null, sessionId: null, outstanding: null, subtasks: null };
-afterEach(() => { forgetCommands([6]); useBackgroundTasksStore.getState().forget([6]); vi.unstubAllGlobals(); });
+afterEach(() => { sessionRemoval.removed([6]); vi.unstubAllGlobals(); });
 
 describe("shared loaded-window tool index", () => {
   it("streamed prose never reads unchanged history parts or republishes the background part table", () => {

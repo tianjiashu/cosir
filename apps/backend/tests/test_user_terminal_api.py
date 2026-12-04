@@ -1,4 +1,4 @@
-"""终端工作台 HTTP：shell 列表、活跃计数、用户新建 / 关闭会话与错误映射。
+"""终端面板 HTTP：shell 列表、活跃计数、用户新建 / 关闭会话与错误映射。
 
 终端服务用替身：本文件只验证 HTTP 编排（Session 类型判定、工作区根目录）与
 ``detail={code, message, retryable}`` 的状态码映射，会话生命周期由终端服务自己的测试覆盖。
@@ -17,7 +17,7 @@ from app.api import terminal_sessions_api
 from app.app import app
 from app.models.session.session_extra import SessionExtra
 from app.service import depends
-from app.service.terminal import terminal_workbench_service
+from app.service.terminal import user_terminal_service
 from app.tools.terminal_runtime.errors import (
     ShellResolutionError,
     TerminalSessionCapacityError,
@@ -60,7 +60,7 @@ class _FakeTerminals:
 @pytest.fixture
 def terminals(monkeypatch: pytest.MonkeyPatch) -> _FakeTerminals:
     fake = _FakeTerminals()
-    monkeypatch.setattr(terminal_workbench_service, "get_terminal_session_service", lambda: fake)
+    monkeypatch.setattr(user_terminal_service, "get_terminal_session_service", lambda: fake)
     monkeypatch.setattr(terminal_sessions_api, "get_terminal_session_service", lambda: fake)
     monkeypatch.setattr(terminal_sessions_api, "available_session_shells", lambda: _SHELLS)
     return fake

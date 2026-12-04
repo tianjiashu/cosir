@@ -170,7 +170,7 @@ export function makeSession(config: FixtureConfig = {}): Fixture {
       return config.mentions ?? false;
     },
     toInput: ({ x, y }: { x: number; y: number }) => ({ x, y }),
-    geometry: async () => ({ visual: { x: 0, y: 0, width: 100, height: 50 }, deviceRatio: 1, pageScale: 1, content: { width: 100, height: 50 } }),
+    geometry: async () => ({ visual: { x: 0, y: 0, width: 100, height: 50 }, deviceRatio: 1, pageScale: 1, content: { width: 100, height: 50 }, shotScale: 1 }),
     fileChooser: () => config.fileChooser ?? null,
     highlight: async (locate: () => Promise<unknown>) => {
       if (!config.shown) return;
