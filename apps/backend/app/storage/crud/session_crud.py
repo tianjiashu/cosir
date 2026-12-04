@@ -372,7 +372,8 @@ class SessionCrud:
         return SessionStatus(row.status, awaiting[1] if awaiting else 0, 0, bool(row.unread))
 
     def list_statuses(self) -> dict[int, SessionStatus]:
-        """全部 Session（含委派子会话）的状态，供状态推送的整表帧与周期对账；同一个读事务。"""
+        """全部现存 Session（含委派子会话与没有 Run 的会话：外连接 Run）的状态，供状态推送的整表帧与周期对账；
+        同一个读事务。前端按整表对账 Session 是否存在，所以不得按类型或有无 Run 过滤。"""
         with self._db_factory() as db:
             executions = db.execute(self._CURRENT_RUN_STATUS).tuples().all()
             awaiting = dict(db.execute(self._AWAITING_COUNTS).tuples().all())

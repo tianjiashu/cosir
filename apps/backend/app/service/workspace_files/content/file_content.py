@@ -56,17 +56,17 @@ def encoding_of(sample: bytes) -> str | None:
         return match.encoding if match and match.encoding in ENCODINGS else None
 
 
-def inspect_file(root: Path, path: Path) -> FileInfo:
-    with regular_file(path, root) as source:
+def inspect_file(path: Path, display_path: str) -> FileInfo:
+    """读文件头得出元信息；``display_path`` 是界面看到的路径（工作区内为相对路径，本机为请求的绝对路径），原样回填。"""
+    with regular_file(path) as source:
         stat = os.fstat(source.fileno())
         sample = source.read(65536)
         encoding = encoding_of(sample)
         kind, mime = classify(path, sample, encoding)
         size = image_size(source) if kind == "image" else None
     return FileInfo(
-        path.relative_to(root).as_posix(),
+        display_path,
         path.name,
-        str(root),
         stat.st_size,
         stat.st_mtime_ns,
         version_of(stat),
@@ -86,14 +86,13 @@ def read_text(
     version: str | None,
     tail: bool = False,
     *,
-    root: Path,
     before: int | None = None,
     cancelled: threading.Event | None = None,
 ) -> TextPage:
     """游标是字节位置；增量解码保留跨块字符，末段定位会寻找合法字符边界。"""
     if encoding not in ENCODINGS:
         raise ValueError("不支持的文本编码")
-    with regular_file(path, root) as source:
+    with regular_file(path) as source:
         stat_before = os.fstat(source.fileno())
         actual = version_of(stat_before)
         if version and actual != version:

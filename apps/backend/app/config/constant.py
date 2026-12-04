@@ -206,12 +206,15 @@ class Constant:
         MAX_IMAGE_BYTES: int = 20 * 1024 * 1024
         # 产品统一支持的图片格式；上传阶段只接受 JPEG 与 PNG。
         IMAGE_FORMATS: frozenset[str] = frozenset({"jpeg", "png"})
-        # 一次模型请求最多携带的图片数量。
-        MAX_IMAGES_PER_REQUEST: int = 20
-        # 一次模型请求中所有图片的总字节上限。
-        REQUEST_TOTAL_MAX_BYTES: int = 48 * 1024 * 1024
-        # 单张图片允许的最长边像素数。
-        MAX_IMAGE_SIDE_PX: int = 8192
+        # 一次输入（一条用户消息、一批工具结果、一次 MCP 调用）最多带的图片数量；不是整次模型请求的
+        # 上限：历史里的图片每次请求都会重发，它们的总数不受这里约束。
+        MAX_IMAGES_PER_INPUT: int = 20
+        # 一次输入中所有图片的总字节上限，范围同上。
+        INPUT_TOTAL_MAX_BYTES: int = 48 * 1024 * 1024
+        # 单张图片入库时的最长边像素数（超过即同比例缩小）。取 Claude 高分辨率模型实际使用的最长边：
+        # 再大模型也会自己缩，白占请求体积；且须低于 Anthropic 多图请求（超过 20 张）的单张上限 3000，
+        # 否则历史图片一多，之后每次请求都会 400。入库后字节不再变，不在发请求时改写（会打断缓存前缀）。
+        MAX_IMAGE_SIDE_PX: int = 2576
         # 资源 ID 格式：64 位小写十六进制。
         ASSET_ID: re.Pattern[str] = re.compile(r"^[0-9a-f]{64}$")
         # 资源文件名格式：``<asset_id>.<extension>``。
@@ -360,5 +363,5 @@ class Constant:
         # 能容下的行数，也是卡片列表的条数上限；更多结果靠 ``offset`` 翻页，不靠前端截断。
         LIST_RESULT_LIMIT_MAX: int = 200
         # 文件改动卡片里单个文件 patch 的字符上限：超过则 ``patch`` 下发为 null（只留增删行数），
-        # 大文件的 diff 不进快照、推送与渲染；完整内容在文件面板看。
+        # 大文件的 diff 不进快照、推送与渲染；完整内容在文件浏览器看。
         DISPLAY_PATCH_MAX_CHARS: int = 100_000

@@ -1,7 +1,7 @@
 """Workspace 级 ``.cosir`` 目录路径计算（leaf 层纯路径工具）。
 
 单一职责：给出 workspace 内 ``.cosir`` 目录及其子目录与文件（附件、浏览器下载、工具产物、
-Agent 配置、cosir 专属 Skill、Skill 启停、MCP 配置、文件面板设置等）的路径；共享 Skill 目录见
+Agent 配置、cosir 专属 Skill、Skill 启停、MCP 配置、文件浏览器设置等）的路径；共享 Skill 目录见
 ``shared_skills``。只做路径运算，**不创建目录、不读写文件、不依赖业务模型**。
 
 为什么集中：``.cosir`` 基名与子目录规则此前在 ``workspace_service``、``attachment_service`` 等
@@ -78,7 +78,7 @@ def workspace_agent_config_dir(workspace_root: str | Path) -> Path:
 
 
 def workspace_file_browser_settings_file(workspace_root: str | Path) -> Path:
-    """返回文件面板显示设置文件路径（``<workspace>/.cosir/file-browser.json``）。"""
+    """返回文件浏览器显示设置文件路径（``<workspace>/.cosir/file-browser.json``）。"""
 
     return workspace_cosir_dir(workspace_root) / COSIR_FILE_BROWSER_SETTINGS_FILE_NAME
 

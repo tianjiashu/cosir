@@ -1,4 +1,4 @@
-"""终端工作台的 HTTP 用例：用户新建与关闭会话。
+"""终端面板的 HTTP 用例：用户新建与关闭会话。
 
 只做 HTTP 用户路径的编排（Session 归属与类型判定、解析工作区根目录），会话生命周期、容量与归属校验
 都归 ``TerminalSessionService``；新建或关闭后的会话列表经其变化通知投影进 snapshot，这里不发布。
@@ -21,14 +21,14 @@ from app.service.depends import (
 )
 
 
-class TerminalWorkbenchSessionTypeError(Exception):
-    """Session 不是侧栏会话，不支持终端工作台；API 映射为 409。"""
+class UserTerminalSessionTypeError(Exception):
+    """Session 不是侧栏会话，不支持终端面板；API 映射为 409。"""
 
     code = "TERMINAL_SESSION_UNSUPPORTED"
     retryable = False
 
 
-class TerminalWorkbenchService:
+class UserTerminalService:
     """无状态门面：每次调用按需取进程单例。"""
 
     def start_user_session(self, session_id: int, *, shell: str) -> str:
@@ -36,15 +36,15 @@ class TerminalWorkbenchService:
 
         异常:
             KeyError: Session 或其工作区不存在。
-            TerminalWorkbenchSessionTypeError: Session 不是 ``user`` / ``fork``。
+            UserTerminalSessionTypeError: Session 不是 ``user`` / ``fork``。
             TerminalError: 工作区目录已不存在，或终端服务拒绝（shell 不可用、容量、状态、worker
                 不可用）。
         """
         session = get_session_service().get_session(session_id)
-        # 只有侧栏会话有终端工作台，与终端工具只给侧栏会话同一条规则（``models.session.session_kind``）。
+        # 只有侧栏会话有终端面板，与终端工具只给侧栏会话同一条规则（``models.session.session_kind``）。
         if session.session_type not in USER_FACING_SESSION_TYPES:
-            raise TerminalWorkbenchSessionTypeError(
-                f"session type {session.session_type} does not support terminal workbench"
+            raise UserTerminalSessionTypeError(
+                f"session type {session.session_type} does not support user terminals"
             )
         workspace = get_workspace_service().get_workspace(session.workspace_id)
         runtime = get_terminal_session_service().start(
@@ -56,7 +56,7 @@ class TerminalWorkbenchService:
         log.info(
             "terminal_user_session_started",
             extra={
-                "msg": "用户在工作台新建终端会话",
+                "msg": "用户在终端面板新建终端会话",
                 "data": {"session_id": session_id, "terminal_session_id": terminal_session_id, "shell": shell},
             },
         )
@@ -72,7 +72,7 @@ class TerminalWorkbenchService:
         log.info(
             "terminal_user_session_closed",
             extra={
-                "msg": "用户在工作台关闭终端会话",
+                "msg": "用户在终端面板关闭终端会话",
                 "data": {"session_id": session_id, "terminal_session_id": terminal_session_id},
             },
         )
