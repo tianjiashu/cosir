@@ -15,7 +15,7 @@ from collections import deque
 from collections.abc import Iterator, Mapping
 from typing import Any
 
-from app.utils.network_failure import NetworkFailure
+from app.common.network_failure import NetworkFailure
 
 
 def exception_chain(exc: BaseException) -> Iterator[BaseException]:

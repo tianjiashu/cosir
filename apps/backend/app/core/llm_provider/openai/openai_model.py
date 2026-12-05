@@ -13,7 +13,7 @@ from openai.lib.streaming.chat import ChatCompletionStreamState
 from openai.types.chat import ChatCompletionMessageParam, ChatCompletionStreamOptionsParam
 from openai.types.shared_params import ResponseFormatJSONObject
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.agents.resolved_model import ResolvedModel
 from app.core.llm_provider.base.chat_model import ChatModel
 from app.core.llm_provider.base.discovered_model import DiscoveredModel
@@ -27,7 +27,7 @@ from app.core.llm_provider.openai.openai_messages import assistant_message, requ
 from app.core.tool.schemas.request_tools import RequestTools
 from app.models.enums.error_kind import ErrorKind
 from app.models.enums.reasoning_effort import REASONING_EFFORTS
-from app.utils.http_proxy import proxied_async_client
+from app.common.http_proxy import proxied_async_client
 
 # 厂商完成原因 → 归一；不认识的原因一律当作「没有正常收尾」，不把它误判成最终回复。
 _STOP_KINDS: dict[str, StopKind] = {

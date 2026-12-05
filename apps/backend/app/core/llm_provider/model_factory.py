@@ -13,7 +13,7 @@ from openai.types.chat import (
     ChatCompletionMessageFunctionToolCallParam,
 )
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.agents.resolved_model import ResolvedModel
 from app.core.llm_provider.anthropic.anthropic_model import AnthropicChatModel
 from app.core.llm_provider.base.chat_model import ChatModel

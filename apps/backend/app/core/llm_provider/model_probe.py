@@ -22,8 +22,8 @@ from time import perf_counter
 
 from openai.types.chat import ChatCompletionUserMessageParam
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.core.agents.resolved_model import ResolvedModel
 from app.core.llm_provider.model_factory import build_chat_model, classify_model_failure
 from app.core.llm_provider.model_failure import extract_model_response_message

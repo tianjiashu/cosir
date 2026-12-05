@@ -23,7 +23,7 @@ from openai.types.shared_params import FunctionDefinition
 
 from app.core.llm_provider.canonical_message import ReplayOrigin, replay_payload
 from app.core.tool.schemas.request_tools import RequestTools
-from app.utils.message_content import content_to_text
+from app.common.message_content import content_to_text
 
 _CACHE = {"type": "ephemeral"}
 # Anthropic 的调用 id 与工具名只接受这些字符；别的协议留下的（如带 ``.``、``:`` 的）逐字符替换成 ``_``。

@@ -13,7 +13,7 @@ Transport projector 的 ``process``（测试由 conftest 注入）。未注入�
 
 from collections.abc import Callable
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.events.workflow_event import WorkflowEvent
 
 EventSink = Callable[[WorkflowEvent], object]
