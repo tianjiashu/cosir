@@ -193,6 +193,8 @@ uv run --project apps/backend pytest
 Playwright E2E 使用 Vite 和测试服务，不覆盖真实宿主 IPC、动态后端端口或后端崩溃恢复；桌面 E2E 覆盖宿主的启动、关闭隐藏与退出清理。
 桌面端在 Windows 与 macOS 上都运行同一个 Chromium，浏览器用例只运行 Chromium。
 
+调提示词时，`scripts/start-prompt-map.sh` 用默认浏览器打开提示词地图（数据流图与提示词页）。页面是从代码整理出来的快照，不随代码自动更新，见 `docs/development/agent-prompt-map/README.md`。
+
 ## 技术栈
 
 - **桌面端**：Electron
@@ -211,7 +213,7 @@ apps/
 
 coding-agent-docs/   Agent 与编码工具的调研笔记
 docs/                架构设计、实现计划与项目文档
-scripts/             本机启动脚本（start-desktop）
+scripts/             本机启动脚本（start-desktop、start-prompt-map）
 skills/              编码 Agent 的 skill 定义，按主题分包
 AGENTS.md            项目架构边界与开发约束，面向贡献者
 ```
