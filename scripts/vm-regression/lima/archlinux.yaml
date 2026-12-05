@@ -1,0 +1,29 @@
+# Arch Linux arm64（ARCH，可选）：虚拟机跨平台回归（docs/plan/vm-cross-platform-regression.md §3）用。
+# arm64 + vz、4 核 4GiB 40GiB；不挂载宿主目录，源码用 `limactl copy` 拷进虚拟机本地盘后构建。
+minimumLimaVersion: 2.0.0
+
+base:
+- template:_images/archlinux
+- ./toolchain.yaml
+
+vmType: vz
+arch: aarch64
+cpus: 4
+memory: 4GiB
+disk: 40GiB
+mounts: []
+containerd:
+  system: false
+  user: false
+
+provision:
+- mode: system
+  script: |
+    #!/bin/bash
+    set -eux -o pipefail
+    # 上游 aarch64 镜像是 2022 年的 Arch Linux ARM 社区镜像：先初始化并刷新密钥环，再整体升级。
+    pacman-key --init
+    pacman-key --populate archlinuxarm || true
+    pacman -Sy --noconfirm archlinuxarm-keyring || true
+    pacman -Syu --noconfirm --needed base-devel pkgconf libcap python procps-ng bash zsh fish git curl psmisc \
+      xz tar

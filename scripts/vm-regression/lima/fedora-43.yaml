@@ -1,0 +1,25 @@
+# Fedora 43 arm64（F43，SELinux Enforcing 保持默认）：虚拟机跨平台回归（docs/plan/vm-cross-platform-regression.md §3）用。
+# arm64 + vz、4 核 4GiB 40GiB；不挂载宿主目录，源码用 `limactl copy` 拷进虚拟机本地盘后构建。
+minimumLimaVersion: 2.0.0
+
+base:
+- template:_images/fedora-43
+- ./toolchain.yaml
+
+vmType: vz
+arch: aarch64
+cpus: 4
+memory: 4GiB
+disk: 40GiB
+mounts: []
+containerd:
+  system: false
+  user: false
+
+provision:
+- mode: system
+  script: |
+    #!/bin/bash
+    set -eux -o pipefail
+    dnf install -y gcc gcc-c++ make pkgconf-pkg-config libcap-devel python3 procps-ng bash zsh fish git curl \
+      psmisc xz tar which

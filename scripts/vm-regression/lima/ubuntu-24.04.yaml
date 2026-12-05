@@ -1,0 +1,26 @@
+# Ubuntu 24.04 arm64（U24；另装 podman 供 S4、xvfb 与 Electron 运行库供桌面 E2E）：虚拟机跨平台回归（docs/plan/vm-cross-platform-regression.md §3）用。
+# arm64 + vz、4 核 4GiB 40GiB；不挂载宿主目录，源码用 `limactl copy` 拷进虚拟机本地盘后构建。
+minimumLimaVersion: 2.0.0
+
+base:
+- template:_images/ubuntu-24.04
+- ./toolchain.yaml
+
+vmType: vz
+arch: aarch64
+cpus: 4
+memory: 4GiB
+disk: 40GiB
+mounts: []
+containerd:
+  system: false
+  user: false
+
+provision:
+- mode: system
+  script: |
+    #!/bin/bash
+    set -eux -o pipefail
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update
+    apt-get install -y --no-install-recommends build-essential pkg-config libcap-dev python3 python3-venv procps bash zsh fish git curl psmisc xz-utils ca-certificates podman xvfb xauth dbus-x11 libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libxss1 libxtst6 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 libxrandr2 libxcomposite1 libxdamage1 libpango-1.0-0 libcairo2 libsecret-1-0 libnotify4 fonts-noto-cjk

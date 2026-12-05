@@ -1,4 +1,4 @@
-# 强制规范：提交前自动格式化 + lint + 类型检查 + 导出 OpenAPI 文档。
+# 强制规范：提交前自动格式化 + lint + 类型检查。
 # 安装：在仓库根执行 ``uv run pre-commit install``。
 #
 # 注意：本仓库为统一 git 仓库（.git 在仓库根），pre-commit 按 git 根定位配置，
@@ -42,31 +42,13 @@ repos:
         types: [python]
         files: ^apps/backend/app/
         verbose: true
-  # 后端 API 契约快照：当 app/ 下代码（路由、schema、模型、服务、运行时等）变更时，
-  # 自动重新导出 docs/api/openapi.json，使前端离线查阅与 openapi-typescript 生成的
-  # TS 类型始终与代码同步，避免契约漂移。生成物由本 hook 维护。
+  # 提示词地图（docs/development/agent-prompt-map）与代码的漂移提醒：暂存文件里有承载提示词的源码
+  # 或地图数据时打印提醒，永远不阻断提交（允许误报）。
   - repo: local
     hooks:
-      - id: generate-openapi
-        name: 生成 OpenAPI 文档 (docs/api/openapi.json)
-        description: >-
-          后端 API 契约变更后，从 app.api.app 重新导出 OpenAPI schema 到
-          docs/api/openapi.json，供前端离线查阅与生成 TS 类型。
-        entry: uv run --project apps/backend python apps/backend/scripts/generate_openapi.py
+      - id: prompt-map-drift
+        name: 提示词地图漂移提醒（非阻塞）
+        entry: python3 docs/development/agent-prompt-map/tooling/drift_check.py --precommit
         language: system
-        pass_filenames: false
-        files: ^apps/backend/app/
-  # 运行时事件契约快照：当后端 payload 模型（apps/backend/app/models/payload/）变更时，
-  # 自动重新生成 apps/shared/ts/events.ts，使前后端运行时事件类型始终与代码同步，
-  # 避免契约漂移（与 generate-openapi 同机制）。生成物由本 hook 维护。
-  - repo: local
-    hooks:
-      - id: generate-runtime-event-ts
-        name: 生成运行时事件 TS 类型 (apps/shared/ts/events.ts)
-        description: >-
-          后端运行时事件 payload 模型变更后，从 app.models.payload 重新生成
-          apps/shared/ts/events.ts，供前端消费运行时事件。
-        entry: uv run --project apps/backend python scripts/generate_runtime_event_ts.py
-        language: system
-        pass_filenames: false
-        files: ^apps/backend/app/models/payload/
+        files: ^(apps/backend/app/|docs/development/agent-prompt-map/(data/|prompts\.zh\.md))
+        verbose: true

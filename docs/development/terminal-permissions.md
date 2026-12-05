@@ -68,7 +68,8 @@ HTTP 与 WebSocket 在同一个 ASGI 边界验证；`/health` 公开，`/host/li
 - 前端/宿主：1,226 项单测通过；前端与 Electron TypeScript 构建通过；release stage 的 sandbox probe 与 PTY 冒烟通过。
 - 后端全量 **3,023 passed、23 skipped、1 xfailed**；独立审查发现的取消竞争、旧 full 子 Agent 后台唤醒、同事务读取和首轮通知/草稿回合问题均有对应回归。精确计数以本次交付结果为准。
 - Linux Ubuntu 22.04 x86_64（kernel `5.15.0-124-generic`，Rust/Cargo 1.99.0）：bundled C helper 与 Worker 原生构建、**54 项 native 测试**、Clippy、release staging 和真实 sandbox probe 均通过。独立 release 验收：root（UID 0）与 nobody（UID 65534）各 **11/11 通过、0 失败、0 跳过**；覆盖写域、保护区、额外/父目录/根授权、原始 user namespace 创建、网络与 Unix socket、真实 HTTPS，以及正常结束/shutdown/后端 EOF/Worker SIGKILL 后的 setsid 子进程收尾。获准网络和完全访问的 HTTPS 均返回 HTTP/2 200，关闭网络不能解析/连接。源码、公开依赖、工具链与假数据只在专属临时目录验证，不修改系统工具链或服务；证据取回后，远端源码、工具链、依赖及两套测试假数据目录已清理。
-  Release Worker SHA256：`e5b07223d57daaad186d80950fe5302879db86d8248f940deff9cebb30d3c23c`；bundled helper SHA256：`4b101e6cf816342cb4c3ac654aea7859a26dbd3ebc6c3644b9f606111009ce49`。原始 clone 的宿主/full-access 阳性对照成功，限制模式网络开/关均被内核配额拒绝，避免把宿主不支持误判为隔离有效。本次 Linux 实机证据限于该 x86_64 环境，aarch64 与其他发行版未实测。
+  Release Worker SHA256：`e5b07223d57daaad186d80950fe5302879db86d8248f940deff9cebb30d3c23c`；bundled helper SHA256：`4b101e6cf816342cb4c3ac654aea7859a26dbd3ebc6c3644b9f606111009ce49`。原始 clone 的宿主/full-access 阳性对照成功，限制模式网络开/关均被内核配额拒绝，避免把宿主不支持误判为隔离有效。本次 Linux 实机证据限于该 x86_64 环境。
+- Linux aarch64（2026-12-04 虚拟机回归，Lima vz，源码快照基于 `d957bb31`）：Ubuntu 22.04（5.15）、Ubuntu 24.04（6.8）、Debian 13（6.12）、Fedora 43（6.17，SELinux Enforcing 无 AVC 拒绝）上 Rust Worker **78 项全过**；沙箱隔离、三种结束方式下的进程清理、端到端场景全部通过。Ubuntu 24.04 默认（AppArmor 限制非特权 userns）与 userns 被禁时探测确定不支持、新会话默认完全访问。已知差异与缺陷见 `docs/plan/vm-cross-platform-regression.md` §8：seccomp 拒绝 SEQPACKET socketpair 与 netlink，沙箱内 cargo 构建、`ip`、`os.networkInterfaces()`、无头 Chromium 不可用。Arch aarch64 官方镜像在 vz 下无法启动，未测。
 - Windows：本次不实现限制模式，探测明确不可用；已有用户终端与完全访问路径保留，Rust Windows 目标交叉检查与 Clippy 已通过。
 
 本次数据库增加 Run 权限字段，按绿地项目约定不做旧 schema 迁移。验收始终使用隔离的新数据库，未删除用户原数据。现有旧开发数据库需在停止应用后另行重建，或通过 `CODING_AGENT_DATA_DIR` 使用新数据根。

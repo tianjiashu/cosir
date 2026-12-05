@@ -1,0 +1,26 @@
+# Debian 13 arm64（DEB13）：虚拟机跨平台回归（docs/plan/vm-cross-platform-regression.md §3）用。
+# arm64 + vz、4 核 4GiB 40GiB；不挂载宿主目录，源码用 `limactl copy` 拷进虚拟机本地盘后构建。
+minimumLimaVersion: 2.0.0
+
+base:
+- template:_images/debian-13
+- ./toolchain.yaml
+
+vmType: vz
+arch: aarch64
+cpus: 4
+memory: 4GiB
+disk: 40GiB
+mounts: []
+containerd:
+  system: false
+  user: false
+
+provision:
+- mode: system
+  script: |
+    #!/bin/bash
+    set -eux -o pipefail
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update
+    apt-get install -y --no-install-recommends build-essential pkg-config libcap-dev python3 python3-venv procps bash zsh fish git curl psmisc xz-utils ca-certificates
