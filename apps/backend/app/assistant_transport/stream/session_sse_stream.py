@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from app.assistant_transport.stream.subscriber import SubscriberClosed
 from app.assistant_transport.stream.transport_frame import TransportFrame
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 
 if TYPE_CHECKING:
     from app.assistant_transport.service.conversation_state_service import (

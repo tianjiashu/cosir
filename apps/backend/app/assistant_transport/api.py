@@ -26,7 +26,7 @@ from app.assistant_transport.request import (
 )
 from app.assistant_transport.service.assistant_transport_service import AssistantTransportService
 from app.assistant_transport.state.snapshot_window import HistoryPage
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.server_stopping import server_stopping
 from app.service.depends import get_assistant_transport_service
 

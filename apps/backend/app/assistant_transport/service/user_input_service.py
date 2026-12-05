@@ -14,7 +14,7 @@ import stat
 from collections import Counter
 from pathlib import Path
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.workflow.message_queue.session_message import RunLaunch, UserInputBody
 from app.models.enums.reasoning_effort import ReasoningEffort
 from app.models.errors.input_errors import UserInputRejectedError

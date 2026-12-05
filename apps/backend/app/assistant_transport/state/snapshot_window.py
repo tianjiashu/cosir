@@ -14,7 +14,7 @@ from typing_extensions import TypedDict
 
 from app.assistant_transport.state.conversation_state_message import ConversationStateMessage
 from app.assistant_transport.state.conversation_state_snapshot import ConversationStateSnapshot
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.models.errors.request_rejected import RejectionKind, RequestRejected
 
 

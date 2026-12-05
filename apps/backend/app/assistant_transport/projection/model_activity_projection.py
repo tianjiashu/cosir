@@ -4,7 +4,7 @@ from app.assistant_transport.state.conversation_state_activity import ModelActiv
 from app.assistant_transport.state.conversation_state_mutation import ConversationStateMutation
 from app.assistant_transport.state.conversation_state_snapshot import ConversationStateSnapshot
 from app.core.events import ModelActivityEvent
-from app.utils.datetime_utils import to_text
+from app.common.datetime_utils import to_text
 
 
 def plan_model_activity(

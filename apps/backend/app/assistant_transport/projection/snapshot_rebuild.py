@@ -67,8 +67,8 @@ from app.models.run.run_status import (
     TERMINAL_RUN_STATUSES,
 )
 from app.models.session.session_record import SessionRecord
-from app.utils.datetime_utils import to_text
-from app.utils.message_content import content_to_text
+from app.common.datetime_utils import to_text
+from app.common.message_content import content_to_text
 
 
 def run_error(run: RunRecord) -> RunError | None:

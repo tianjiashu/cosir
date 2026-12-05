@@ -61,7 +61,7 @@ from app.assistant_transport.state.wire_shape import (
     require_one_of,
     require_str,
 )
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.events.model_activity_event import ModelActivityPhase
 from app.core.tool.presentation import ToolPresentation
 from app.core.workflow.message_queue.session_message import Delivery

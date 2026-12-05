@@ -8,7 +8,7 @@ from app.assistant_transport.projection.snapshot_navigation import find_tool
 from app.assistant_transport.state.conversation_state_mutation import ConversationStateMutation
 from app.assistant_transport.state.conversation_state_part import ConversationStateToolCallPart
 from app.assistant_transport.state.conversation_state_snapshot import ConversationStateSnapshot
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.events import (
     TerminalCommandStartedData,
     TerminalOutputDeltaData,

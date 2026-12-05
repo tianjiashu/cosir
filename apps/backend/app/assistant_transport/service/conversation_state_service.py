@@ -46,8 +46,8 @@ from app.assistant_transport.state.message_identity import user_message_id
 from app.assistant_transport.state.snapshot_window import HistoryPage, history_page, window_snapshot
 from app.assistant_transport.stream import TransportFrame
 from app.assistant_transport.stream.subscriber import Subscriber
-from app.config.configuration import get_tool_registry
-from app.config.logging.logger import log
+from app.common.config.configuration import get_tool_registry
+from app.common.config.logging.logger import log
 from app.core.events import RunStatusChangedEvent, ToolCallStatusChangedEvent, WorkflowEvent
 from app.core.orchestration.outstanding_work import OutstandingWork
 from app.core.tool.terminal_approval.terminal_approval_registry import terminal_approvals
