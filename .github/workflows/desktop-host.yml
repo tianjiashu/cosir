@@ -8,100 +8,89 @@ name: desktop-host
 # - Linux：只跑 Worker 与后端。Linux 不是发布平台，跑它是为了 Worker 里 Linux 专有的进程查找（读 /proc）与
 #   POSIX 路径；桌面 E2E 要 xvfb、标题栏也是另一条原生路径，收益抵不上成本。
 #
-# 不跑后端全量：Windows 全量里大量默认 Unix 的写法会一次报出一大片，淹没真正的回归。扩大范围时把新测试加进
-# 对应 job，并先在各平台清到绿。
+# Windows、macOS 不跑后端全量：Windows 全量里大量默认 Unix 的写法会一次报出一大片，淹没真正的回归。只跑标了
+# ``cross_platform`` 的用例；扩大范围时给测试模块打上该标记，并先在各平台清到绿。
+#
+# 触发：main 的每次推送与 PR 都进来，由 ``changes`` 一处按目录判定每个 job 要不要跑（dorny/paths-filter），不维护
+# 文件清单：后端改动只拉起 backend，不连带 60 分钟的桌面 E2E。手动触发全部照跑。前端类型检查与 Vitest 单测
+# （含宿主进程规则）归 desktop-unit.yml，这里不再零散跑。
 
 on:
   push:
     branches:
       - "main"
-    paths:
-      - "apps/terminal-worker/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "apps/backend/app/parent_watch.py"
-      - "apps/backend/app/__main__.py"
-      - "apps/backend/app/lifespan.py"
-      - "apps/backend/app/service/session/session_scratch.py"
-      - "apps/backend/app/tools/terminal_runtime/**"
-      - "apps/backend/app/tools/tool_handler/terminal/**"
-      - "apps/backend/app/tools/shell/**"
-      - "apps/backend/app/tools/tool_models/terminal/**"
-      - "apps/backend/app/tools/display/terminal_display.py"
-      - "apps/backend/app/core/tool/execute/tool_terminal_projection.py"
-      - "apps/backend/app/assistant_transport/state/conversation_state_terminal_session.py"
-      - "apps/backend/app/api/terminal_sessions_api.py"
-      - "apps/backend/app/api/terminal_stream_api.py"
-      - "apps/backend/app/service/terminal/**"
-      - "apps/backend/app/tools/mcp/**"
-      - "apps/backend/app/core/permission/device_files.py"
-      - "apps/backend/tests/test_parent_watch.py"
-      - "apps/backend/tests/test_device_files.py"
-      - "apps/backend/tests/test_session_scratch.py"
-      - "apps/backend/tests/test_terminal_*.py"
-      - "apps/backend/tests/test_execute_terminal_*.py"
-      - "apps/backend/tests/test_local_backend_*.py"
-      - "apps/backend/tests/test_tool_terminal_*.py"
-      - "apps/backend/tests/test_backend_host_exit.py"
-      - "apps/backend/tests/test_mcp_connection_pool.py"
-      - "apps/backend/tests/terminal_test_support.py"
-      - "apps/backend/tests/process_tree_support.py"
-      - "apps/desktop/electron/**"
-      - "apps/desktop/lib/platform.ts"
-      - "apps/desktop/styles/globals.css"
-      - "apps/desktop/scripts/**"
-      - "apps/desktop/tests/desktop-e2e/**"
-      - "apps/desktop/tests/unit/backend-*.test.ts"
-      - "scripts/start-desktop.ps1"
-      - "scripts/start-desktop.sh"
-      - ".github/workflows/desktop-host.yml"
   pull_request:
     branches:
       - "main"
-    paths:
-      - "apps/terminal-worker/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "apps/backend/app/parent_watch.py"
-      - "apps/backend/app/__main__.py"
-      - "apps/backend/app/lifespan.py"
-      - "apps/backend/app/service/session/session_scratch.py"
-      - "apps/backend/app/tools/terminal_runtime/**"
-      - "apps/backend/app/tools/tool_handler/terminal/**"
-      - "apps/backend/app/tools/shell/**"
-      - "apps/backend/app/tools/tool_models/terminal/**"
-      - "apps/backend/app/tools/display/terminal_display.py"
-      - "apps/backend/app/core/tool/execute/tool_terminal_projection.py"
-      - "apps/backend/app/assistant_transport/state/conversation_state_terminal_session.py"
-      - "apps/backend/app/api/terminal_sessions_api.py"
-      - "apps/backend/app/api/terminal_stream_api.py"
-      - "apps/backend/app/service/terminal/**"
-      - "apps/backend/app/tools/mcp/**"
-      - "apps/backend/app/core/permission/device_files.py"
-      - "apps/backend/tests/test_parent_watch.py"
-      - "apps/backend/tests/test_device_files.py"
-      - "apps/backend/tests/test_session_scratch.py"
-      - "apps/backend/tests/test_terminal_*.py"
-      - "apps/backend/tests/test_execute_terminal_*.py"
-      - "apps/backend/tests/test_local_backend_*.py"
-      - "apps/backend/tests/test_tool_terminal_*.py"
-      - "apps/backend/tests/test_backend_host_exit.py"
-      - "apps/backend/tests/test_mcp_connection_pool.py"
-      - "apps/backend/tests/terminal_test_support.py"
-      - "apps/backend/tests/process_tree_support.py"
-      - "apps/desktop/electron/**"
-      - "apps/desktop/lib/platform.ts"
-      - "apps/desktop/styles/globals.css"
-      - "apps/desktop/scripts/**"
-      - "apps/desktop/tests/desktop-e2e/**"
-      - "apps/desktop/tests/unit/backend-*.test.ts"
-      - "scripts/start-desktop.ps1"
-      - "scripts/start-desktop.sh"
-      - ".github/workflows/desktop-host.yml"
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pull-requests: read
+
 jobs:
+  # 每个 job 测什么就按什么目录过滤：worker 测 Rust Worker；backend 测整个后端（Windows / macOS 只跑
+  # ``cross_platform`` 标记），它的终端用例要真实 Worker；desktop 测宿主进程、窗口与启动入口，会拉起真实后端与
+  # Worker，所以后端的启动与退出入口也算它的范围。
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      worker: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.worker }}
+      backend: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.backend }}
+      desktop: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: filter
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            workflow: &workflow
+              - ".github/workflows/desktop-host.yml"
+            worker:
+              - *workflow
+              - "apps/terminal-worker/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+            backend:
+              - *workflow
+              - "apps/backend/**"
+              - "apps/terminal-worker/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+            desktop:
+              - *workflow
+              - "apps/desktop/electron/**"
+              - "apps/desktop/lib/host-platform/**"
+              - "apps/desktop/lib/desktop-host/**"
+              - "apps/desktop/lib/keyboard/**"
+              - "apps/desktop/components/**"
+              - "apps/desktop/src/main.tsx"
+              - "apps/desktop/styles/globals.css"
+              - "apps/desktop/scripts/**"
+              - "apps/desktop/tests/desktop-e2e/**"
+              - "apps/desktop/package.json"
+              - "apps/desktop/package-lock.json"
+              - "apps/desktop/playwright.desktop.config.ts"
+              - "apps/backend/app/__main__.py"
+              - "apps/backend/app/lifespan.py"
+              - "apps/backend/app/parent_watch.py"
+              - "apps/backend/app/server_stopping.py"
+              - "apps/backend/app/bootstate.py"
+              - "apps/backend/app/host_platform/**"
+              - "apps/backend/app/utils/path/system_cosir.py"
+              - "apps/backend/app/tools/shell/**"
+              - "apps/backend/app/tools/terminal_runtime/permissions/**"
+              - "apps/backend/app/models/terminal_*.py"
+              - "apps/backend/pyproject.toml"
+              - "apps/backend/uv.lock"
+              - "apps/terminal-worker/**"
+              - "scripts/start-desktop.ps1"
+              - "scripts/start-desktop.sh"
+
   worker:
+    needs: changes
+    if: needs.changes.outputs.worker == 'true'
     name: terminal worker (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -125,6 +114,8 @@ jobs:
         run: cargo test --package cosir-terminal-worker --no-fail-fast
 
   backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     name: backend (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
@@ -167,25 +158,16 @@ jobs:
         working-directory: apps/backend
         run: uv sync --frozen
 
-      # bash：pytest 不展开通配符，Windows 默认的 pwsh 也不展开。Linux 不在后端的默认数据根平台里，直跑后端须显式
-      # 注入数据根；其余平台一样注入，免得写进跑机用户的主目录。
-      - name: Pytest (desktop host scope)
+      # Linux 不在后端的默认数据根平台里，直跑后端须显式注入数据根；其余平台一样注入，免得写进跑机用户的主目录。
+      # 平台敏感的用例按 ``cross_platform`` 标记选取（tests/platform_marks.py），不在这里维护文件清单；平台专属的
+      # 用例各自用 only_on / skip_on 按真实平台跳过。
+      - name: Pytest (cross-platform scope)
         if: runner.os != 'Linux'
         working-directory: apps/backend
         shell: bash
         env:
           CODING_AGENT_DATA_DIR: ${{ runner.temp }}/cosir-data
-        run: |
-          uv run pytest -q -rs \
-            tests/test_parent_watch.py \
-            tests/test_backend_host_exit.py \
-            tests/test_session_scratch.py \
-            tests/test_mcp_connection_pool.py \
-            tests/test_device_files.py \
-            tests/test_terminal_*.py \
-            tests/test_execute_terminal_*.py \
-            tests/test_local_backend_*.py \
-            tests/test_tool_terminal_*.py
+        run: uv run pytest -q -rs -m cross_platform
 
       # Linux 跑全量：开发机是 macOS，平台相关的时序与路径假设（数让出等线程、按宿主平台推导期望）只有在这里
       # 才暴露，只跑上面的子集时它们从没被 CI 看见过。
@@ -198,6 +180,8 @@ jobs:
         run: uv run pytest -q -rs
 
   desktop:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
     name: desktop (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -248,15 +232,13 @@ jobs:
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           Get-CimInstance Win32_VideoController | Select-Object CurrentHorizontalResolution, CurrentVerticalResolution
 
-      - name: Unit tests (host process rules)
-        working-directory: apps/desktop
-        run: npx vitest run tests/unit/backend-process.test.ts tests/unit/backend-supervisor.test.ts tests/unit/backend-transitions.test.ts
-
-      # 宿主的进程与窗口行为（窗口外框截图只在 Windows）：这是本门禁覆盖的范围。以下各步互不依赖，前一步失败也照跑。
+      # tests/desktop-e2e 下除浏览器引擎外的全部用例（浏览器引擎在下一步）；不维护 spec 清单，新 spec 自动纳入，
+      # 不适合某个平台的用例在 spec 里按平台 test.skip（窗口外框只在 Windows，终端沙箱与粘贴不在 Windows）。
+      # 文件过滤参数是正则，这里用否定前瞻排除 browser-engine。以下各步互不依赖，前一步失败也照跑。
       - name: Desktop E2E (host)
         if: success() || failure()
         working-directory: apps/desktop
-        run: npm run build && npx playwright test -c playwright.desktop.config.ts desktop-smoke window-frame terminal-permissions local-control-identity
+        run: npm run build && npx playwright test -c playwright.desktop.config.ts '^(?!.*browser-engine)'
 
       # 内置浏览器引擎在 Windows 上曾有失败：未摆上面板的标签截图无响应、iframe 点击不送达（视图脱离窗口没有合成器，
       # 已改为常驻停靠窗口，Linux 实测通过），body 滚动结果不同尚未查清。Windows 上照跑并保留产物、但不挡合并，

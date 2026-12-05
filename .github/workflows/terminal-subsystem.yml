@@ -1,7 +1,7 @@
 name: terminal-subsystem
 
-# 终端子系统的窄范围门禁：Rust 静态检查、后端 lint、前端类型检查与终端单测。终端的真进程测试在三个平台上跑，
-# 归 desktop-host.yml。
+# 终端子系统的窄范围门禁：Rust 静态检查与后端 lint。终端的真进程测试在三个平台上跑，归 desktop-host.yml；
+# 前端类型检查与终端单测已在 desktop-unit.yml 的全量里，这里不再重复。
 #
 # 为什么只跑终端路径：后端全量 ruff 仍有存量告警（2026-11 时 129 条，分布在终端之外的模块），
 # 前端全量 ruff format 也有 89 个文件的历史漂移。先在已清零的子系统上建立绿灯基线，再按批扩大
@@ -19,6 +19,7 @@ on:
       - "apps/backend/app/tools/tool_models/terminal/**"
       - "apps/backend/app/tools/display/terminal_display.py"
       - "apps/backend/app/tools/shell/**"
+      - "apps/backend/app/host_platform/**"
       - "apps/backend/app/core/tool/execute/tool_terminal_projection.py"
       - "apps/backend/app/assistant_transport/state/conversation_state_terminal_session.py"
       - "apps/backend/app/api/terminal_sessions_api.py"
@@ -32,11 +33,6 @@ on:
       - "apps/terminal-worker/**"
       - "Cargo.toml"
       - "Cargo.lock"
-      - "apps/desktop/components/terminal/**"
-      - "apps/desktop/lib/terminal/**"
-      - "apps/desktop/components/conversation/tools/terminal-output/**"
-      - "apps/desktop/components/conversation/tools/call-views/terminal-*.tsx"
-      - "apps/desktop/tests/unit/terminal-*.test.ts"
       - ".github/workflows/terminal-subsystem.yml"
   pull_request:
     branches:
@@ -47,6 +43,7 @@ on:
       - "apps/backend/app/tools/tool_models/terminal/**"
       - "apps/backend/app/tools/display/terminal_display.py"
       - "apps/backend/app/tools/shell/**"
+      - "apps/backend/app/host_platform/**"
       - "apps/backend/app/core/tool/execute/tool_terminal_projection.py"
       - "apps/backend/app/assistant_transport/state/conversation_state_terminal_session.py"
       - "apps/backend/app/api/terminal_sessions_api.py"
@@ -60,11 +57,6 @@ on:
       - "apps/terminal-worker/**"
       - "Cargo.toml"
       - "Cargo.lock"
-      - "apps/desktop/components/terminal/**"
-      - "apps/desktop/lib/terminal/**"
-      - "apps/desktop/components/conversation/tools/terminal-output/**"
-      - "apps/desktop/components/conversation/tools/call-views/terminal-*.tsx"
-      - "apps/desktop/tests/unit/terminal-*.test.ts"
       - ".github/workflows/terminal-subsystem.yml"
 
 jobs:
@@ -75,8 +67,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 两族 cfg 都要过：unix 与 windows 各自有独立实现（PTY / ConPTY、信号、Job Object）。
-        os: [ubuntu-latest, windows-latest]
+        # 每个平台文件只在自己的平台上编译：Linux（/proc、bwrap、seccomp）、macOS（libproc、Seatbelt）与
+        # Windows（ConPTY、Job Object）三份实现都要各自过 clippy。
+        os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v5
 
@@ -120,33 +113,9 @@ jobs:
             app/tools/tool_models/terminal \
             app/tools/display/terminal_display.py \
             app/tools/shell \
+            app/host_platform \
             app/core/tool/execute/tool_terminal_projection.py \
             app/assistant_transport/state/conversation_state_terminal_session.py \
             app/api/terminal_sessions_api.py \
             app/api/terminal_stream_api.py \
             app/service/terminal
-
-  desktop-terminal:
-    name: desktop (tsc + terminal unit tests)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: apps/desktop/package-lock.json
-
-      - name: Install desktop dependencies
-        working-directory: apps/desktop
-        run: npm ci
-
-      - name: Typecheck
-        working-directory: apps/desktop
-        run: npx tsc --noEmit
-
-      - name: Terminal unit tests
-        working-directory: apps/desktop
-        run: npx vitest run tests/unit/terminal
