@@ -1,0 +1,215 @@
+[
+ {
+  "id": "iss-sys-1",
+  "title": {
+   "zh": "委派子 Agent 看到「回答用户」式措辞",
+   "en": "Delegated children see wording addressed to the user"
+  },
+  "desc": {
+   "zh": "子 Agent 版 surface_line 说用户不能回复、读者是父 Agent，但浏览器第 3 条要它在回复里告诉用户去面板操作并等用户说做完；汇报规则要它「tell the user the outcome」「the user sees reports only collapsed」；work_layer 第 1 条说「these lines are shown to the user」、最后一条 present_deliverables/offer_next_step 不按工具裁剪。对子 Agent 来说这些指向错了读者。（中）",
+   "en": "The child surface_line says the user cannot reply and the reader is the parent, yet browser rule 3 tells it to ask the user to act in the panel and wait; the report rules say “tell the user the outcome” and “the user sees reports only collapsed”; work_layer line 1 says “these lines are shown to the user” and the untrimmed last line mentions present_deliverables/offer_next_step. For a child these address the wrong reader. (medium)"
+  },
+  "kind": "prompt",
+  "source": [
+   "apps/backend/app/core/context/system_prompt_builder.py:404-439",
+   "apps/backend/app/core/context/system_prompt_builder.py:547-557",
+   "apps/backend/app/core/context/system_prompt_builder.py:580-627",
+   "apps/backend/app/core/context/system_prompt_builder.py:257-262"
+  ],
+  "related": [
+   "sys-tl-browser",
+   "sys-tl-reports",
+   "sys-work-layer",
+   "sys-session-kinds"
+  ]
+ },
+ {
+  "id": "iss-sys-2",
+  "title": {
+   "zh": "Explore/Plan 禁止临时文件，与临时目录段冲突",
+   "en": "Explore/Plan forbid scratch files, contradicting the scratch section"
+  },
+  "desc": {
+   "zh": "_READ_ONLY_RULES 写「no temporary or scratch files anywhere」，而 runtime_context 的 Scratch directory 段让同一个模型「Use it for temporary files」。两条指令在只读子 Agent 上互相矛盾。（中）",
+   "en": "_READ_ONLY_RULES says “no temporary or scratch files anywhere”, while the runtime_context Scratch directory section tells the same model to “Use it for temporary files”. The two contradict each other for read-only children. (medium)"
+  },
+  "kind": "prompt",
+  "source": [
+   "apps/backend/app/service/configuration/agents/builtin_agents.py:114",
+   "apps/backend/app/core/context/system_prompt_builder.py:213-221"
+  ],
+  "related": [
+   "sys-preset-explore",
+   "sys-preset-plan",
+   "sys-rc-scratch"
+  ]
+ },
+ {
+  "id": "iss-sys-3",
+  "title": {
+   "zh": "注释说用户语言在 runtime_context 声明",
+   "en": "Comment says user language is declared in runtime_context"
+  },
+  "desc": {
+   "zh": "builtin_agents 的注释说「用户语言在 <runtime_context> 层声明」，实际语言行在 <output_layer>。按约定只报告不改。",
+   "en": "A builtin_agents comment says the user language is declared in <runtime_context>; it is actually in <output_layer>. Reported only, per convention."
+  },
+  "kind": "docstring",
+  "source": [
+   "apps/backend/app/service/configuration/agents/builtin_agents.py:56-57",
+   "apps/backend/app/service/configuration/agents/builtin_agents.py:101-102",
+   "apps/backend/app/core/context/system_prompt_builder.py:660"
+  ],
+  "related": [
+   "sys-presets-overview",
+   "sys-output-layer"
+  ]
+ },
+ {
+  "id": "iss-sys-4",
+  "title": {
+   "zh": "注释仍说终端命令不受沙箱限制",
+   "en": "Comment still says terminal commands are unsandboxed"
+  },
+  "desc": {
+   "zh": "work_layer 的 docstring 说「终端命令不受沙箱限制（见 AGENTS.md 待办）」，但 AGENTS.md 已把「Agent 终端权限」勾为完成（有沙箱与批准）。按约定只报告不改。",
+   "en": "The work_layer docstring says terminal commands are not sandboxed (see AGENTS.md TODO), but AGENTS.md marks “Agent terminal permissions” done (sandbox and approvals exist). Reported only."
+  },
+  "kind": "docstring",
+  "source": [
+   "apps/backend/app/core/context/system_prompt_builder.py:568-569"
+  ],
+  "related": [
+   "sys-work-layer"
+  ]
+ },
+ {
+  "id": "iss-sys-5",
+  "title": {
+   "zh": "host_platform 注释写 macOS，实际返回 mac",
+   "en": "host_platform docstring says macOS, returns mac"
+  },
+  "desc": {
+   "zh": "host_platform_name 的 docstring 说返回 macOS / Windows / Linux，实际 Darwin 返回 \"mac\"，提示词里是 `- OS: mac`。按约定只报告不改。",
+   "en": "host_platform_name's docstring says it returns macOS / Windows / Linux, but Darwin returns \"mac\", so the prompt says `- OS: mac`. Reported only."
+  },
+  "kind": "docstring",
+  "source": [
+   "apps/backend/app/utils/host_platform.py:26-29"
+  ],
+  "related": [
+   "sys-runtime-context"
+  ]
+ },
+ {
+  "id": "iss-sys-6",
+  "title": {
+   "zh": "模块注释的层编号易混",
+   "en": "Layer numbering in the module docstring is confusing"
+  },
+  "desc": {
+   "zh": "system_prompt_builder 模块注释写「七层结构」，但层号写成 1/2/T/W/3/4/5，与实际七块的顺序对不上直观编号。内容一致，只是编号易混。",
+   "en": "The system_prompt_builder module docstring says “seven layers” but numbers them 1/2/T/W/3/4/5, which doesn't map cleanly to the seven blocks. Content agrees; only the numbering confuses."
+  },
+  "kind": "docstring",
+  "source": [
+   "apps/backend/app/core/context/system_prompt_builder.py:1-12"
+  ],
+  "related": [
+   "sys-assembly"
+  ]
+ },
+ {
+  "id": "iss-sys-7",
+  "title": {
+   "zh": "提示词层标签转义集合不含 runtime_context",
+   "en": "Prompt-layer escape set omits runtime_context"
+  },
+  "desc": {
+   "zh": "PROMPT_LAYER_TAGS 只有 agent/tool/work/global/workspace/output 六个层，外部内容（MCP 说明）可以写出 `</runtime_context>` 而不被转义。MCP 说明位于 <tool_layer> 内，影响有限。（低）",
+   "en": "PROMPT_LAYER_TAGS lists only agent/tool/work/global/workspace/output, so external content (MCP instructions) can write `</runtime_context>` unescaped. MCP instructions live inside <tool_layer>, so impact is limited. (low)"
+  },
+  "kind": "behavior",
+  "source": [
+   "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py:33-40"
+  ],
+  "related": [
+   "sys-tl-mcp-instructions"
+  ]
+ },
+ {
+  "id": "iss-sys-8",
+  "title": {
+   "zh": "Skill 目录没有预算",
+   "en": "Skill catalog has no budget"
+  },
+  "desc": {
+   "zh": "三个文档层都有 token 上限，Skill 目录没有。本机 37 条约 9.7K 字符，系统级 ~/.agents/skills（Codex 等共享）里的 Skill 全部进主 Agent 提示词，是最大的一段。（中）",
+   "en": "All three document layers have token caps; the Skill catalog does not. Locally 37 entries (~9.7K chars), and every Skill in the shared ~/.agents/skills (also read by Codex etc.) enters the main agent prompt — the largest section. (medium)"
+  },
+  "kind": "prompt",
+  "source": [
+   "apps/backend/app/core/context/prompt_sources/sources/skills.py",
+   "apps/backend/app/config/constant.py:193-198"
+  ],
+  "related": [
+   "sys-tl-skills",
+   "sys-rendered-main"
+  ]
+ },
+ {
+  "id": "iss-sys-9",
+  "title": {
+   "zh": "<configuration_applied> 未在消息协议里说明",
+   "en": "<configuration_applied> is not described in the message protocol"
+  },
+  "desc": {
+   "zh": "配置提议的结局包在 <user_input> 里交给模型，而协议只说 user_input 是用户原话；它的读法只在 cosir-configuration Skill 与 propose_configuration 工具描述里。（低）",
+   "en": "Configuration-proposal outcomes reach the model inside <user_input>, while the protocol says user_input is the user's own words; how to read it is only in the cosir-configuration Skill and the propose_configuration description. (low)"
+  },
+  "kind": "prompt",
+  "source": [
+   "apps/backend/app/service/configuration/proposal/configuration_proposal_service.py:641-670"
+  ],
+  "related": [
+   "sys-rc-input-protocol"
+  ]
+ },
+ {
+  "id": "iss-sys-10",
+  "title": {
+   "zh": "带上下文委派仍带用户面向版提示词",
+   "en": "Fork-context delegation keeps the user-facing prompt"
+  },
+  "desc": {
+   "zh": "带上下文委派复制来源的系统提示词，所以 surface_line、Skill 目录、提议规则等用户面向内容仍在，相应工具由准入拒绝；身份声明以「whatever the instructions above say」更正。属已知取舍。",
+   "en": "Fork-context delegation copies the source system prompt, so the user-facing surface_line, Skill catalog and proposal rules remain while those tools are refused at admission; the identity notice corrects this with “whatever the instructions above say”. A known trade-off."
+  },
+  "kind": "prompt",
+  "source": [
+   "apps/backend/app/service/session/fork_source.py:51-60"
+  ],
+  "related": [
+   "sys-session-kinds",
+   "sys-rc-surface"
+  ]
+ },
+ {
+  "id": "iss-sys-11",
+  "title": {
+   "zh": "残留 .pyc 缓存",
+   "en": "Stale .pyc caches"
+  },
+  "desc": {
+   "zh": "prompt_sources/sources/__pycache__/ 下有 mcp_servers、prompt_json 的 .pyc，源文件已不存在。无运行影响。",
+   "en": "prompt_sources/sources/__pycache__/ still holds .pyc files for mcp_servers and prompt_json whose sources are gone. No runtime effect."
+  },
+  "kind": "behavior",
+  "source": [
+   "apps/backend/app/core/context/prompt_sources/sources/__pycache__/"
+  ],
+  "related": [
+   "sys-ps-mechanism"
+  ]
+ }
+]

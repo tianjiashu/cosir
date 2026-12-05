@@ -1,0 +1,218 @@
+[
+ {
+  "id": "iss-inj-1",
+  "title": {
+   "zh": "重启通知首句顺序别扭，且对祖先未必成立",
+   "en": "Restart notice opens oddly and may not hold for ancestors"
+  },
+  "desc": {
+   "zh": "INTERRUPTED_NOTICE 先说「被中断的命令可能改了文件」，后才说「后端重启了」，读者先看到结果再知道原因。这条也发给沿派生链挂起的祖先，其中「你之前打开的交互终端都没了」等句对未被收敛的祖先未必成立。",
+   "en": "INTERRUPTED_NOTICE first says interrupted commands may have changed files and only then that the backend restarted, giving the effect before the cause. It is also sent to suspended ancestors along the derivation chain, for whom sentences like 'all interactive terminals you opened are gone' may not hold."
+  },
+  "kind": "prompt",
+  "source": [
+   "apps/backend/app/service/recover_service.py:24-30, 89-92, 129-148"
+  ],
+  "related": [
+   "inj-backend-restarted"
+  ]
+ },
+ {
+  "id": "iss-inj-2",
+  "title": {
+   "zh": "ask_user 驳回时 feedback 到不了模型",
+   "en": "ask_user feedback never reaches the model"
+  },
+  "desc": {
+   "zh": "DecisionBody.render 有 reply 时只写 reply，而 ask_user 驳回也有 reply（DECLINED_REPLY），所以请求里的 feedback 永远到不了模型；PROMPT_GUIDE 却说 feedback 若有是用户原话。ask_user 是唯一的 user_decision 工具，feedback 分支实际是死路径。",
+   "en": "DecisionBody.render writes only reply when present, and ask_user's decline also has a reply (DECLINED_REPLY), so the request's feedback never reaches the model; yet the PROMPT_GUIDE says feedback, if present, is the user's own words. With ask_user as the only user_decision tool, the feedback branch is dead."
+  },
+  "kind": "behavior",
+  "source": [
+   "apps/backend/app/core/workflow/message_queue/message_bodies/decision.py:29-48",
+   "apps/backend/app/service/conversation/tool_decision_service.py:111-114",
+   "apps/backend/app/assistant_transport/request/session_command_request.py:66"
+  ],
+  "related": [
+   "inj-user-decision"
+  ]
+ },
+ {
+  "id": "iss-inj-3",
+  "title": {
+   "zh": "「在这里做」用用户口吻复述模型写的标题，且为中文",
+   "en": "'Do it here' echoes the model's title in the user's voice, in Chinese"
+  },
+  "desc": {
+   "zh": "「在这里做：「{proposal.title}」」以 <user_input> 交给模型，把模型自己写的标题借成用户口吻；同类的配置应用消息刻意不回显模型文字以免借到用户口吻。另外这是全仓唯一中文的模型注入文字。",
+   "en": "'在这里做：「{proposal.title}」' is delivered as <user_input>, lending the model's own title the user's voice, whereas the similar configuration-applied message deliberately avoids echoing model text for that reason. It is also the only Chinese model-facing injection in the repo."
+  },
+  "kind": "prompt",
+  "source": [
+   "apps/backend/app/assistant_transport/service/assistant_transport_service.py:167",
+   "apps/backend/app/service/configuration/proposal/configuration_proposal_service.py:646-650"
+  ],
+  "related": [
+   "inj-claim-here"
+  ]
+ },
+ {
+  "id": "iss-inj-4",
+  "title": {
+   "zh": "<configuration_applied> 嵌在 <user_input> 里，读法不在输入协议",
+   "en": "<configuration_applied> nested in <user_input>, no reading rule in the protocol"
+  },
+  "desc": {
+   "zh": "输入协议说每条消息恰好包一层标签，但配置应用消息是双层；configuration_applied 不在 MODEL_INPUT_BODIES，PROMPT_GUIDE 里没有它的读法，读法只写在 propose_configuration 工具描述里。",
+   "en": "The input protocol says each message is wrapped in exactly one tag, but this one is double-tagged; configuration_applied is not in MODEL_INPUT_BODIES, so no PROMPT_GUIDE describes it and the rule only lives in the propose_configuration tool description."
+  },
+  "kind": "prompt",
+  "source": [
+   "apps/backend/app/core/context/system_prompt_builder.py:281-282",
+   "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py:47, 96"
+  ],
+  "related": [
+   "inj-configuration-applied",
+   "inj-user-role-tags"
+  ]
+ },
+ {
+  "id": "iss-inj-5",
+  "title": {
+   "zh": "from 属性与停止通知的标题可能为空串",
+   "en": "from attribute and stop-notice titles may be empty"
+  },
+  "desc": {
+   "zh": "MessageSource.name 取会话标题快照，未起名时为空，侧栏会话 session_send 时会渲染出 from=\"\"；其他处都有 or 'untitled' 兜底，这里没有。derived_session_stopped 的 ({title}) 同样没有兜底。",
+   "en": "MessageSource.name takes the session title snapshot, which is empty before naming, so session_send from a side-bar session renders from=\"\"; elsewhere there is an 'or untitled' fallback, not here. derived_session_stopped's ({title}) also lacks one."
+  },
+  "kind": "prompt",
+  "source": [
+   "apps/backend/app/core/tool/session_management/session_send.py:110-115",
+   "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py:132-136",
+   "apps/backend/app/core/orchestration/reporting.py:168, 189, 215"
+  ],
+  "related": [
+   "inj-agent-message",
+   "inj-derived-session-stopped"
+  ]
+ },
+ {
+  "id": "iss-inj-6",
+  "title": {
+   "zh": "open_items 与 decision_expired 可能在同一条通知里矛盾",
+   "en": "open_items and decision_expired may contradict within one notice"
+  },
+  "desc": {
+   "zh": "drive_notices 在驱动开始时排除「这次并入就会结束的等待」；若用户输入恰在 _prepare 之后、首次 prepare_input 之前进 mailbox，同一条 <system_notice> 会先列「Awaiting the user」再说「Your question was not answered」。窗口很窄，置信度中低；驱动中途到达分处两条通知属预期。",
+   "en": "drive_notices excludes waits that this merge will end at drive start; if user input lands after _prepare but before the first prepare_input, one <system_notice> lists 'Awaiting the user' and then says 'Your question was not answered'. The window is narrow (medium-low confidence); arriving mid-drive, split across two notices, is expected."
+  },
+  "kind": "behavior",
+  "source": [
+   "apps/backend/app/core/workflow/notices/drive_notices.py:142-147",
+   "apps/backend/app/core/workflow/notices/request_notices.py:33-44"
+  ],
+  "related": [
+   "inj-open-items",
+   "inj-decision-expired",
+   "inj-assembled-example"
+  ]
+ },
+ {
+  "id": "iss-inj-7",
+  "title": {
+   "zh": "通知之间没有分隔",
+   "en": "No separator between notices"
+  },
+  "desc": {
+   "zh": "多条通知只以换行连接，多行通知（open_items、read_files_changed、configuration_changed）与单行通知首尾相接，边界只靠各自首句识别。设计上有意，调提示词时需注意每条通知的开头要能自我标识。",
+   "en": "Notices are joined only by newlines, so multi-line ones (open_items, read_files_changed, configuration_changed) run into single-line ones and boundaries rely on each notice's first sentence. Intentional, but when tuning prompts every notice must open in a self-identifying way."
+  },
+  "kind": "prompt",
+  "source": [
+   "apps/backend/app/core/workflow/message_queue/message_bodies/notice.py:117-121, 169"
+  ],
+  "related": [
+   "inj-system-notice"
+  ]
+ },
+ {
+  "id": "iss-inj-8",
+  "title": {
+   "zh": "tool_availability 用了「round」",
+   "en": "tool_availability says 'round'"
+  },
+  "desc": {
+   "zh": "「changed since last round」与 AGENTS.md「不单说『一轮』」的术语约定不符；该约定针对文档与代码，是否适用于模型文字待定。",
+   "en": "'changed since last round' conflicts with the AGENTS.md rule against bare 'round'; the rule targets docs and code, and whether it applies to model-facing text is undecided."
+  },
+  "kind": "prompt",
+  "source": [
+   "apps/backend/app/core/workflow/notices/drive_notices.py:224"
+  ],
+  "related": [
+   "inj-tool-availability"
+  ]
+ },
+ {
+  "id": "iss-inj-9",
+  "title": {
+   "zh": "让位文案绕过 StopCause",
+   "en": "Yield text bypasses StopCause"
+  },
+  "desc": {
+   "zh": "tools_node 让位时写死「A new user message superseded this model's tool batch. This call was not started; follow the new input before taking further actions.」，与 stop_cause.py「文字只在这里拼」的说法不一致。属于工具结果范围，仅记录。",
+   "en": "On yield, tools_node hardcodes 'A new user message superseded this model's tool batch. This call was not started; follow the new input before taking further actions.', contradicting stop_cause.py's claim to be the only place such text is built. Belongs to tool results; recorded only."
+  },
+  "kind": "prompt",
+  "source": [
+   "apps/backend/app/core/workflow/nodes/tools_node.py:103-108",
+   "apps/backend/app/core/workflow/cancel/stop_cause.py:3-8"
+  ],
+  "related": [
+   "res-stop-cause",
+   "inj-input-withdrawn"
+  ]
+ },
+ {
+  "id": "iss-inj-10",
+  "title": {
+   "zh": "注入相关 docstring 漂移",
+   "en": "Docstring drift around injections"
+  },
+  "desc": {
+   "zh": "prepare_input_node.py:5-7 说 request_notices 是提问作废、配置变化、读过的文件变化，实际还有终端权限与 MCP 登录；run_mailbox.py:24-25 提到的「旧终端失效」通知不存在；NoticeBody 说「不启动 Run」，但 derived_session_stopped 是 owed、委派子会话空闲时会为它开 Run；request_notices.py:6-7「其余两项只读」实为四项。",
+   "en": "prepare_input_node.py:5-7 lists question expiry, config change and read-file changes for request_notices, missing terminal permissions and MCP sign-in; run_mailbox.py:24-25 mentions a 'stale terminal' notice that does not exist; NoticeBody says notices never start a Run, yet derived_session_stopped is owed and opens a Run for an idle delegated child; request_notices.py:6-7 says 'the other two are read-only' when there are four."
+  },
+  "kind": "docstring",
+  "source": [
+   "apps/backend/app/core/workflow/nodes/prepare_input_node.py:5-7",
+   "apps/backend/app/core/workflow/execution_state/run_mailbox.py:24-25",
+   "apps/backend/app/core/workflow/message_queue/message_bodies/notice.py:115",
+   "apps/backend/app/core/workflow/notices/request_notices.py:6-7"
+  ],
+  "related": [
+   "inj-prepare-input-order",
+   "inj-notice-levels",
+   "inj-derived-session-stopped"
+  ]
+ },
+ {
+  "id": "iss-inj-11",
+  "title": {
+   "zh": "结构化输出重试看不到上一条失败响应",
+   "en": "Structured-output retry cannot see the failed response"
+  },
+  "desc": {
+   "zh": "重试时上一条失败的 assistant 响应没有追加进 context_messages，只追加了新的 user 指令，模型看到两条连续 user 消息，且看不到指令里说的「previous response」本身。",
+   "en": "On retry the failed assistant response is not appended to context_messages, only the new user instruction, so the model sees two consecutive user messages and never the 'previous response' the instruction refers to."
+  },
+  "kind": "behavior",
+  "source": [
+   "apps/backend/app/core/workflow/nodes/structured_output_node.py:140-151"
+  ],
+  "related": [
+   "br-structured-output"
+  ]
+ }
+]

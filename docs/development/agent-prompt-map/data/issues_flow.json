@@ -1,0 +1,228 @@
+[
+  {
+    "id": "iss-flow-1",
+    "title": {
+      "zh": "真正的输出截断被当作完成，续写只在没有结束原因时触发",
+      "en": "Real output truncation is treated as completion; continuation fires only without a stop reason"
+    },
+    "desc": {
+      "zh": "model 节点只在 response.stop is None 时投「Please continue the unfinished task.」；length / max_tokens 归一为 truncated，却不在不可用结束原因里。无调用时 Run 以半截回复 completed，有调用时半截参数由门禁回 not valid JSON。notice.py 与 run_mailbox.py 的注释称这是「输出被截断时的续写」，与代码语义不符。",
+      "en": "The model node posts 'Please continue the unfinished task.' only when response.stop is None; length / max_tokens normalize to truncated, which isn't among the unusable stops. Without calls the run completes with a half reply; with calls the half-written arguments come back from the gate as not valid JSON. Comments in notice.py and run_mailbox.py call it 'continuation when output is truncated', contradicting the code."
+    },
+    "kind": "behavior",
+    "source": [
+      "apps/backend/app/core/workflow/nodes/model_node.py:35-39",
+      "apps/backend/app/core/workflow/nodes/model_node.py:224-233",
+      "apps/backend/app/core/workflow/message_queue/message_bodies/notice.py:56-57",
+      "apps/backend/app/core/workflow/execution_state/run_mailbox.py:24"
+    ],
+    "related": [
+      "flow-model",
+      "req-protocol-diff",
+      "res-arguments"
+    ]
+  },
+  {
+    "id": "iss-flow-2",
+    "title": {
+      "zh": "失败 Run 的中文用户文案会经 session_read 进模型",
+      "en": "Chinese user failure text reaches the model via session_read"
+    },
+    "desc": {
+      "zh": "RunDriver 把 run_failure_message(code)（中文，带「请检查 API Key」等指引）写进 final_output；progress.py 对任何终态 Run 都取 final_output，以 final output: 交给调用 session_read 的模型。这与 run_outcome_for_model.py 不把中文文案交给模型的设计理由冲突，且 end reason: 行已给出英文短语，信息重复。另 finalize_max_steps.py 与 constant.py 注释说 MAX_STEPS_FINAL_TEXT 写给「父 Agent / 用户」，实际父 Agent 的汇报走 describe_run_end。",
+      "en": "RunDriver writes run_failure_message(code) (Chinese, with instructions like 'check your API key') into final_output; progress.py takes final_output for any terminal run and hands it to the model calling session_read as final output:. This contradicts run_outcome_for_model.py's rationale for keeping Chinese text away from models, and duplicates the English end reason: line. Also, comments in finalize_max_steps.py and constant.py say MAX_STEPS_FINAL_TEXT is written for 'the parent agent / user', while parent reports actually use describe_run_end."
+    },
+    "kind": "behavior",
+    "source": [
+      "apps/backend/app/core/workflow/run_driver.py:93",
+      "apps/backend/app/core/tool/session_management/progress.py:161-163",
+      "apps/backend/app/core/tool/session_management/progress.py:210-211",
+      "apps/backend/app/core/workflow/run_outcome_for_model.py:3-5",
+      "apps/backend/app/core/workflow/nodes/finalize_max_steps.py:13-15",
+      "apps/backend/app/core/orchestration/reporting.py:302-308"
+    ],
+    "related": [
+      "br-run-failure",
+      "br-run-outcome-phrases",
+      "br-max-steps",
+      "flow-run-driver"
+    ]
+  },
+  {
+    "id": "iss-flow-3",
+    "title": {
+      "zh": "中文文字进入模型通道（终端禁读区与沙箱说明）",
+      "en": "Chinese text in the model channel (no-read workdir and sandbox notes)"
+    },
+    "desc": {
+      "zh": "execute_terminal 的「工作目录位于终端禁读区域」与 sandbox_capability 的两句沙箱说明作为 tool_error 正文直接交给模型；而 tool_error 契约要求英文失败文本，finalize_max_steps 注释也说面向模型的文本约定为英文。",
+      "en": "execute_terminal's '工作目录位于终端禁读区域' and sandbox_capability's two sandbox notes reach the model directly as tool_error bodies, while the tool_error contract requires English failure text and the finalize_max_steps comment says model-facing text is English."
+    },
+    "kind": "prompt",
+    "source": [
+      "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py:357",
+      "apps/backend/app/tools/terminal_runtime/permissions/sandbox_capability.py:47-48",
+      "apps/backend/app/core/tool/results/tool_error.py:113"
+    ],
+    "related": [
+      "res-terminal-preflight"
+    ]
+  },
+  {
+    "id": "iss-flow-4",
+    "title": {
+      "zh": "结构化输出重试看不到自己上一版输出",
+      "en": "Structured-output retries can't see the previous response"
+    },
+    "desc": {
+      "zh": "每轮只往副本追加新的 user 指令，不追加失败的模型响应；第二轮起末尾是连续多条 user 指令，「The previous response did not pass…」所指的响应不在上下文里。另 don't call tool 的措辞与其余句子风格不一致。",
+      "en": "Each attempt only appends a new user instruction to the copy, never the failed model response; from the second attempt the tail is several consecutive user instructions, and the response referred to by 'The previous response did not pass…' isn't in context. Also, 'don't call tool' doesn't match the style of the other sentences."
+    },
+    "kind": "prompt",
+    "source": [
+      "apps/backend/app/core/workflow/nodes/structured_output_node.py:140-152",
+      "apps/backend/app/core/workflow/nodes/structured_output_node.py:118-120"
+    ],
+    "related": [
+      "br-structured-output",
+      "flow-structured-output"
+    ]
+  },
+  {
+    "id": "iss-flow-5",
+    "title": {
+      "zh": "文档与注释提到的 Hook 在代码里不存在",
+      "en": "The Hook mentioned in docs and comments doesn't exist"
+    },
+    "desc": {
+      "zh": "AGENTS.md「后端架构」描述 Hook 的 registry / interceptor，dispatch_policy.py 注释提「执行者还要跑完 STOP Hook」；但仓内没有 app/core/hook/，workflow、actor、执行器均无 hook 调用。属文档漂移。",
+      "en": "AGENTS.md ('Backend architecture') describes a Hook registry / interceptor, and a dispatch_policy.py comment mentions 'the executor still has to finish the STOP Hook'; but there is no app/core/hook/ and no hook calls in the workflow, actor or executor. Documentation drift."
+    },
+    "kind": "docstring",
+    "source": [
+      "apps/backend/app/core/workflow/dispatch_policy.py:29-31",
+      "AGENTS.md"
+    ],
+    "related": [
+      "flow-dispatch-policy"
+    ]
+  },
+  {
+    "id": "iss-flow-6",
+    "title": {
+      "zh": "「步」= 模型请求次数，未在文档写明",
+      "en": "'Step' = number of model requests, not documented"
+    },
+    "desc": {
+      "zh": "prepare_input 写回旧的 step_count，只有 model 节点前进；上限判定用 +1 后的值。所以 max_steps=N 允许 N 次模型请求，第 N+1 次进 prepare_input 时失败。行为与 AGENTS 一致，只是没写明（信息，非缺陷）。",
+      "en": "prepare_input writes back the old step_count and only the model node advances it; the limit check uses the +1 value. So max_steps=N allows N model requests and fails on the (N+1)th prepare_input. Consistent with AGENTS, just undocumented (informational, not a defect)."
+    },
+    "kind": "behavior",
+    "source": [
+      "apps/backend/app/core/workflow/nodes/prepare_input_node.py:64",
+      "apps/backend/app/core/workflow/nodes/prepare_input_node.py:81-97"
+    ],
+    "related": [
+      "flow-execution-state",
+      "flow-prepare-input",
+      "br-max-steps"
+    ]
+  },
+  {
+    "id": "iss-flow-7",
+    "title": {
+      "zh": "续写 / finish_reminder 遇取消时随 mailbox 丢弃",
+      "en": "Continuation / finish_reminder dropped with the mailbox on cancel"
+    },
+    "desc": {
+      "zh": "两者路由回 PREPARE_INPUT 时若同时有取消信号，Run 按取消落定，通知随 mailbox 丢弃。符合 turn / run 级通知可丢、可重推的分级，非缺陷。",
+      "en": "If a cancel signal is present when they route back to PREPARE_INPUT, the run settles as cancelled and the notices are dropped with the mailbox. This matches the rule that turn/run-level notices may be dropped and re-derived; not a defect."
+    },
+    "kind": "behavior",
+    "source": [
+      "apps/backend/app/core/workflow/message_queue/message_bodies/notice.py:45-61"
+    ],
+    "related": [
+      "flow-prepare-input",
+      "flow-model"
+    ]
+  },
+  {
+    "id": "iss-flow-8",
+    "title": {
+      "zh": "被禁用的内置延迟工具仍以 defer_loading 声明",
+      "en": "Banned built-in deferred tools are still declared with defer_loading"
+    },
+    "desc": {
+      "zh": "RequestTools.deferred_schemas 没减去 banned，Anthropic 会把本 Run 禁用的内置延迟工具也带 defer_loading 声明。与「准入只拦截、不过滤定义」的设计一致（保缓存前缀），记录在案。",
+      "en": "RequestTools.deferred_schemas doesn't subtract banned tools, so Anthropic declares built-in deferred tools banned for this run with defer_loading too. Consistent with 'admission blocks, never filters definitions' (to keep the cache prefix); recorded for reference."
+    },
+    "kind": "behavior",
+    "source": [
+      "apps/backend/app/core/tool/schemas/request_tools.py:76-83",
+      "apps/backend/app/core/llm_provider/anthropic/anthropic_messages.py:92-95"
+    ],
+    "related": [
+      "req-request-tools",
+      "req-anthropic-tools"
+    ]
+  },
+  {
+    "id": "iss-flow-9",
+    "title": {
+      "zh": "空 tool 正文：OpenAI 发 success，Anthropic 不带 content",
+      "en": "Empty tool body: OpenAI sends success, Anthropic omits content"
+    },
+    "desc": {
+      "zh": "规范层对空正文补字面 success，Anthropic 转换又对空白正文不带 content。因为规范层已补，实际不会出现空正文，两处不冲突。",
+      "en": "The canonical layer fills empty bodies with a literal success, and the Anthropic converter omits content for blank bodies. Since the canonical layer already fills it, empty bodies never actually occur; no conflict."
+    },
+    "kind": "behavior",
+    "source": [
+      "apps/backend/app/core/workflow/nodes/tool_observation_projection.py:99-103",
+      "apps/backend/app/core/llm_provider/anthropic/anthropic_messages.py:157-159"
+    ],
+    "related": [
+      "res-tool-message"
+    ]
+  },
+  {
+    "id": "iss-flow-10",
+    "title": {
+      "zh": "被单停的后台结论以 cancelled: 开头",
+      "en": "A singly-stopped background result starts with cancelled:"
+    },
+    "desc": {
+      "zh": "to_background_result 复用 to_observation().content，所以被停的后台命令结论正文以「cancelled: …」开头，与前台一致，符合注释「逐字相同」。记录在案。",
+      "en": "to_background_result reuses to_observation().content, so a stopped background command's conclusion starts with 'cancelled: …', matching the foreground as the comment ('word-for-word identical') says. Recorded for reference."
+    },
+    "kind": "behavior",
+    "source": [
+      "apps/backend/app/tools/tool_handler/terminal/command_conclusion.py:172"
+    ],
+    "related": [
+      "res-terminal-result"
+    ]
+  },
+  {
+    "id": "iss-flow-11",
+    "title": {
+      "zh": "让位文案绕过 StopCause",
+      "en": "Yield text bypasses StopCause"
+    },
+    "desc": {
+      "zh": "tools_node 让位时写死「A new user message superseded this model's tool batch…」，没有用 StopCause.USER_MESSAGE.describe(NOT_STARTED)；而 stop_cause.py 声称停止原因的文字只在那里拼。两句意思相同但措辞不同，同一事件有两种说法。",
+      "en": "tools_node hard-codes 'A new user message superseded this model's tool batch…' when yielding instead of StopCause.USER_MESSAGE.describe(NOT_STARTED), while stop_cause.py claims stop-cause text is composed only there. The two say the same thing in different words, giving one event two phrasings."
+    },
+    "kind": "prompt",
+    "source": [
+      "apps/backend/app/core/workflow/nodes/tools_node.py:103-108",
+      "apps/backend/app/core/workflow/cancel/stop_cause.py:3-8"
+    ],
+    "related": [
+      "res-tools-node-texts",
+      "res-stop-cause",
+      "flow-tools"
+    ]
+  }
+]

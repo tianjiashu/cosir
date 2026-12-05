@@ -1,0 +1,73 @@
+name: desktop-unit
+
+# 前端（含 Electron main 进程）的类型检查与 Vitest 单测：模块行为都在这里，桌面 E2E 与启动入口归 desktop-host.yml。
+#
+# - 三个平台都跑 ``tests/unit`` 全量。多数单测按 ``HostPlatform.of(...)`` 切平台、与跑机无关，但有一部分碰真实宿主
+#   （宿主进程规则拉起与结束真实子进程、文件出口按真实文件判定可运行），只能在各自平台上验证。Vitest 3 没有标签
+#   机制，按文件挑「平台敏感子集」就得手工维护清单、新用例容易漏登；全量一次不到半分钟，直接跑全量。
+# - 类型检查与平台无关，只在 Linux 跑：渲染进程与 Electron（main / preload / shared）两份 tsconfig。
+#
+# 触发：main 的每次推送与 PR 都进来，由 ``changes`` 按目录判定（dorny/paths-filter）；手动触发照跑。
+
+on:
+  push:
+    branches:
+      - "main"
+  pull_request:
+    branches:
+      - "main"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      desktop: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: filter
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            desktop:
+              - ".github/workflows/desktop-unit.yml"
+              - "apps/desktop/**"
+
+  unit:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    name: desktop unit (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Install desktop dependencies
+        working-directory: apps/desktop
+        run: npm ci
+
+      # 与 ``npm run build`` 的前两步一致。
+      - name: Typecheck
+        if: runner.os == 'Linux'
+        working-directory: apps/desktop
+        run: npx tsc --noEmit && npx tsc -p electron
+
+      - name: Unit tests
+        if: success() || failure()
+        working-directory: apps/desktop
+        run: npx vitest run tests/unit

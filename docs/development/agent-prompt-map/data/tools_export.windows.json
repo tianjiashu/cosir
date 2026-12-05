@@ -1,0 +1,84 @@
+{
+ "additionalProperties": false,
+ "properties": {
+  "escalation": {
+   "anyOf": [
+    {
+     "enum": [
+      "in_sandbox",
+      "no_sandbox"
+     ],
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "description": "Null runs in the sandbox. 'in_sandbox' adds IP network (including localhost and listening ports) and writes outside the writable root; Cosir data and control directories stay protected. 'no_sandbox' runs this command with no sandbox at all: use it only when the command must talk to something the sandbox blocks even then (other apps, GUI tools such as open/osascript, Unix sockets such as ssh-agent or docker, the keychain, processes outside the sandbox) and that is not already granted. In request-approval mode the user must approve this exact command first."
+  },
+  "intent": {
+   "default": "",
+   "description": "One short sentence in the user's language saying what this call does and why, in plain words the user understands without reading the arguments. It is the call's title in the interface: do not echo code, flags or file paths, and do not claim progress, success or a result. When the command is hard to read at a glance (pipes, unusual flags, an inline script), say what the whole command achieves, not just its first step. When escalating, also say what the command needs beyond the sandbox: the user approves from this.",
+   "type": "string"
+  },
+  "shell": {
+   "default": "auto",
+   "description": "Shell that interprets command. 'auto' uses cmd.exe syntax (dir, type, where, %VAR%, &&); 'powershell' (Windows PowerShell) and 'pwsh' (PowerShell 7) use PowerShell syntax (Get-ChildItem, $env:VAR, ;). Do not mix the two in one command.",
+   "enum": [
+    "auto",
+    "cmd",
+    "powershell",
+    "pwsh"
+   ],
+   "type": "string"
+  },
+  "command": {
+   "description": "Command or multi-line script (e.g. several lines or a here-string), interpreted as a whole by the selected shell: quoting, expansion, pipes, and redirection follow it. (minLength: 1)",
+   "type": "string"
+  },
+  "timeout": {
+   "anyOf": [
+    {
+     "type": "number",
+     "description": "(exclusiveMinimum: 0)"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "description": "Seconds before the command and every process it started are stopped and the call fails. Capped at 3600. Null means 300 in the foreground and no limit in the background."
+  },
+  "workdir": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "description": "Directory to run in, e.g. C:\\repo\\src or src: absolute, or relative to the workspace root. Null runs the command in the workspace root, or in this session's writable root when it was given one. It must already exist."
+  },
+  "background": {
+   "anyOf": [
+    {
+     "type": "boolean"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "description": "true returns immediately with a terminal_id; the command keeps running after you answer, and its result arrives later as a <background_result> message that resumes you. terminal_read reads its output meanwhile. false or null waits here until the command ends. Use wait_messages only for background work that will finish on its own."
+  }
+ },
+ "required": [
+  "escalation",
+  "intent",
+  "shell",
+  "command",
+  "timeout",
+  "workdir",
+  "background"
+ ],
+ "type": "object"
+}

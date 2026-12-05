@@ -1,0 +1,1005 @@
+{
+ "groups": [
+  {
+   "id": "file",
+   "title": {
+    "zh": "文件",
+    "en": "Files"
+   },
+   "tools": [
+    "read_file",
+    "write_file",
+    "edit_file",
+    "apply_patch",
+    "search_content",
+    "find_files"
+   ]
+  },
+  {
+   "id": "terminal",
+   "title": {
+    "zh": "终端",
+    "en": "Terminal"
+   },
+   "tools": [
+    "execute_terminal",
+    "terminal_list",
+    "terminal_read",
+    "terminal_stop",
+    "terminal_write"
+   ]
+  },
+  {
+   "id": "web",
+   "title": {
+    "zh": "网页",
+    "en": "Web"
+   },
+   "tools": [
+    "web_search",
+    "web_fetch"
+   ]
+  },
+  {
+   "id": "browser",
+   "title": {
+    "zh": "浏览器",
+    "en": "Browser"
+   },
+   "tools": [
+    "browser_navigate",
+    "browser_snapshot",
+    "browser_act",
+    "browser_screenshot",
+    "browser_tabs",
+    "browser_logs",
+    "browser_evaluate"
+   ]
+  },
+  {
+   "id": "multi-agent",
+   "title": {
+    "zh": "多 Agent",
+    "en": "Multi-agent"
+   },
+   "tools": [
+    "delegate_task",
+    "wait_messages"
+   ]
+  },
+  {
+   "id": "session",
+   "title": {
+    "zh": "会话管理",
+    "en": "Session management"
+   },
+   "tools": [
+    "start_session",
+    "session_send",
+    "session_list",
+    "session_read",
+    "session_stop"
+   ]
+  },
+  {
+   "id": "config",
+   "title": {
+    "zh": "配置",
+    "en": "Configuration"
+   },
+   "tools": [
+    "read_configuration",
+    "propose_configuration",
+    "search_mcp_registry"
+   ]
+  },
+  {
+   "id": "interaction",
+   "title": {
+    "zh": "交互（用户界面 / 回复呈现）",
+    "en": "Interaction (user surface / reply)"
+   },
+   "tools": [
+    "ask_user",
+    "present_deliverables",
+    "offer_next_step"
+   ]
+  },
+  {
+   "id": "other",
+   "title": {
+    "zh": "其他",
+    "en": "Other"
+   },
+   "tools": [
+    "skill",
+    "tool_search"
+   ]
+  }
+ ],
+ "tools": {
+  "read_file": {
+   "title": {
+    "zh": "读文件",
+    "en": "Read file"
+   },
+   "when": {
+    "zh": "需要看某个文件的内容（文本或 JPEG/PNG 图片）时，一次一个文件。",
+    "en": "When it needs a file's contents (text or a JPEG/PNG image), one file per call."
+   },
+   "desc": {
+    "zh": "按内容判定文本还是图片；文本带行号分页返回，首行给总行数、末行给续读偏移，省得模型自己数行。读过的文本才算「已读」，是后续 edit_file / write_file 覆盖的前提；正文被截断的结果不算已读。",
+    "en": "Decides text vs. image by content. Text comes back as numbered, paged lines whose first line gives the total and whose last line gives the continue offset, so the model never counts lines. Only a full read counts as 'read', which later edit_file / write_file overwrites require; a truncated result does not count."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": true
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/file/read_file.py:48",
+    "apps/backend/app/tools/tool_handler/file/read_file.py:199"
+   ],
+   "dynamic": {
+    "zh": "description 插入两个常量：单次正文上限 {TextPageReader.content_chars(MAX_OUTPUT_CHARS)//1000}K（MAX_OUTPUT_CHARS=20000，当前渲染为「about 19K characters」）；图片最长边 {Constant.Attachment.MAX_IMAGE_SIDE_PX}=2576 px。",
+    "en": "The description interpolates two constants: per-call text cap {TextPageReader.content_chars(MAX_OUTPUT_CHARS)//1000}K (MAX_OUTPUT_CHARS=20000, rendered as 'about 19K characters'), and the image longest side {Constant.Attachment.MAX_IMAGE_SIDE_PX}=2576 px."
+   },
+   "issues": [
+    "iss-tool-6"
+   ]
+  },
+  "write_file": {
+   "title": {
+    "zh": "写文件",
+    "en": "Write file"
+   },
+   "when": {
+    "zh": "新建文件，或整体替换一个已完整读过的文件。",
+    "en": "To create a file, or fully replace one whose contents it has fully read."
+   },
+   "desc": {
+    "zh": "整文件覆盖；覆盖已存在但没读全文的文件会被拒绝（「已见全文」规则在工具层）。局部修改引导到 edit_file。",
+    "en": "Overwrites the whole file; overwriting an existing file it has not fully read is refused (the 'seen in full' rule lives in the tool layer). Partial changes are steered to edit_file."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": false
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/file/write_file.py:69",
+    "apps/backend/app/tools/tool_handler/file/write_file.py:219"
+   ]
+  },
+  "edit_file": {
+   "title": {
+    "zh": "改文件",
+    "en": "Edit file"
+   },
+   "when": {
+    "zh": "对读过的文件做一处精确字符串替换。",
+    "en": "For an exact string replacement in a file it has read."
+   },
+   "desc": {
+    "zh": "old_string 必须与文件逐字一致且唯一，否则失败；提醒模型去掉 read_file 的行号前缀再匹配。replace_all 改为全部替换。",
+    "en": "old_string must match the file verbatim and be unique or the edit fails; the model is reminded to strip read_file's line-number prefix first. replace_all replaces every occurrence."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": false
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/file/edit_file.py:35",
+    "apps/backend/app/tools/tool_handler/file/edit_file.py:145"
+   ]
+  },
+  "apply_patch": {
+   "title": {
+    "zh": "打补丁",
+    "en": "Apply patch"
+   },
+   "when": {
+    "zh": "一次改动多处或多个已有文件时，用 unified diff。",
+    "en": "For multi-hunk or multi-file changes to existing files, as a unified diff."
+   },
+   "desc": {
+    "zh": "只改已有 UTF-8 文本文件，不能新建、删除或移动（分别交给 write_file 与 execute_terminal）；补丁格式写在 patch 参数描述里并带 examples。单处改动引导回 edit_file。",
+    "en": "Only modifies existing UTF-8 text files; it cannot create, delete or move them (those go to write_file and execute_terminal). The patch format lives in the patch parameter's description, with examples. Single local changes are steered back to edit_file."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": false
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/file/apply_patch_tool.py:55",
+    "apps/backend/app/tools/tool_handler/file/apply_patch_tool.py:280"
+   ],
+   "issues": [
+    "iss-tool-6"
+   ]
+  },
+  "search_content": {
+   "title": {
+    "zh": "搜内容",
+    "en": "Search content"
+   },
+   "when": {
+    "zh": "在文件或目录里按正则找已知文本，追调用点和上下游。",
+    "en": "To locate known text by regex in a file or directory, e.g. tracing call sites."
+   },
+   "desc": {
+    "zh": "返回带路径与行号的匹配行；描述明确它不是语义搜索。正则用 RE2（无环视与反向引用），参数描述开头直接告诉模型这几个与 Python re 不同的坑。",
+    "en": "Returns matching lines with paths and line numbers; the description rules out semantic search. Patterns are RE2 (no lookaround or backreferences), and the parameter description opens by naming the differences from Python re."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": true
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/file/search_content.py:36",
+    "apps/backend/app/tools/tool_handler/file/search_content.py:142"
+   ],
+   "dynamic": {
+    "zh": "pattern 参数描述前缀取常量 RE2_REGEX（core/tool/validation/regex_argument.py:16），当前为「RE2 regex (no lookaround or backreferences; \\w is ASCII-only, use \\p{Han} for Chinese)」。",
+    "en": "The pattern parameter's description is prefixed with the constant RE2_REGEX (core/tool/validation/regex_argument.py:16), currently 'RE2 regex (no lookaround or backreferences; \\w is ASCII-only, use \\p{Han} for Chinese)'."
+   }
+  },
+  "find_files": {
+   "title": {
+    "zh": "找文件",
+    "en": "Find files"
+   },
+   "when": {
+    "zh": "按文件名或 glob 找文件、列目录下的文件。",
+    "en": "To find files by name or glob, or list a directory's files."
+   },
+   "desc": {
+    "zh": "目录递归搜索，pattern '*' 即列出目录下文件；搜文件内容引导到 search_content。",
+    "en": "Searches directories recursively; pattern '*' lists a directory's files. Searching inside files is steered to search_content."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": true
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/file/find_files.py:33",
+    "apps/backend/app/tools/tool_handler/file/find_files.py:114"
+   ]
+  },
+  "execute_terminal": {
+   "title": {
+    "zh": "执行命令",
+    "en": "Run command"
+   },
+   "when": {
+    "zh": "要跑一条非交互命令或脚本（构建、测试、移动/删除文件、git）时。",
+    "en": "To run a non-interactive command or script (build, test, move/delete files, git)."
+   },
+   "desc": {
+    "zh": "每次新起 shell、无 stdin 无终端；长任务用 background=true，结论稍后以 <background_result> 回投，等待用 wait_messages 而不是轮询。终端输出不算读过文件；末尾 # Git 段约束提交与 @ 提及。strict 工具，参数约束被挪进描述括号；参数 schema 按平台收敛（shell 枚举是本机探测结果）。",
+    "en": "Each call is a fresh shell with no stdin and no terminal. Long jobs use background=true and their result comes back later as <background_result>; waiting uses wait_messages, not polling. Output never counts as reading a file; the trailing # Git section governs commits and @-mentions. It is strict, so constraints move into description parentheses, and its schema is narrowed per platform (the shell enum is what this host has)."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": true
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py:105",
+    "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py:681",
+    "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py:204-271"
+   ],
+   "dynamic": {
+    "zh": "参数模型按 platform.system() 选 Mac/Windows 版本；shell.enum 换成本机探测到的 shell，描述末尾追加「Available on this host: …」（本机 macOS：'auto', 'sh', 'bash', 'zsh'；Windows 版见 tools.json.win.json，enum 上限 auto/cmd/powershell/pwsh）。timeout 描述插入 MAX_COMMAND_TIMEOUT_S=3600、DEFAULT_COMMAND_TIMEOUT_S=300；intent 描述 = 共用前缀（tools/tool_models/call_intent.py:22）+ 本工具 guidance。",
+    "en": "The args model is picked by platform.system() (Mac/Windows). shell.enum is replaced by the shells probed on this host and the description gets 'Available on this host: …' appended (this macOS host: 'auto', 'sh', 'bash', 'zsh'; for Windows see tools.json.win.json, enum up to auto/cmd/powershell/pwsh). timeout interpolates MAX_COMMAND_TIMEOUT_S=3600 and DEFAULT_COMMAND_TIMEOUT_S=300; intent = shared prefix (tools/tool_models/call_intent.py:22) + this tool's guidance."
+   },
+   "issues": [
+    "iss-tool-5"
+   ]
+  },
+  "terminal_list": {
+   "title": {
+    "zh": "列出终端",
+    "en": "List terminals"
+   },
+   "when": {
+    "zh": "读终端前、或新 Run 接手工作时，看本会话有哪些终端和运行中的命令。",
+    "en": "Before reading a terminal, or when picking up work in a new run, to see this session's terminals and running commands."
+   },
+   "desc": {
+    "zh": "一行一个：用户开的终端（此刻状态、cwd、上条命令结果）在前，Agent 自己仍在跑的 execute_terminal 命令在后。终端只由用户开关。",
+    "en": "One line each: the user's terminals (current state, cwd, last result) first, then the agent's own still-running execute_terminal commands. Only the user opens and closes terminals."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": true
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/terminal/terminal_list.py:32",
+    "apps/backend/app/tools/tool_handler/terminal/terminal_list.py:51"
+   ]
+  },
+  "terminal_read": {
+   "title": {
+    "zh": "读终端",
+    "en": "Read terminal"
+   },
+   "when": {
+    "zh": "读用户终端或自己后台命令的输出，或阻塞等某个条件（如就绪行）。",
+    "en": "To read a user terminal or its own background command, or block until a condition (e.g. a ready line)."
+   },
+   "desc": {
+    "zh": "像读文本文件一样按逻辑行（软换行合并）读，行号绝对且不复用；live from 之后的行可能重绘。全屏应用打开时返回屏幕行。wait 代替轮询。",
+    "en": "Reads like a text file by logical lines (soft wraps merged) with absolute, never-reused line numbers; lines from 'live from' on may still be redrawn. A full-screen app returns screen rows. wait replaces polling."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": true
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/terminal/terminal_read.py:31",
+    "apps/backend/app/tools/tool_handler/terminal/terminal_read.py:74"
+   ],
+   "dynamic": {
+    "zh": "参数描述插入 Constant.Terminal.READ_DEFAULT_TAIL=40（terminal_read_args.py:37）与 RE2_REGEX 前缀（:45）。",
+    "en": "Parameter descriptions interpolate Constant.Terminal.READ_DEFAULT_TAIL=40 (terminal_read_args.py:37) and the RE2_REGEX prefix (:45)."
+   }
+  },
+  "terminal_stop": {
+   "title": {
+    "zh": "停止命令",
+    "en": "Stop command"
+   },
+   "when": {
+    "zh": "用完的 dev server / watcher 等后台命令要结束时。",
+    "en": "To end a background dev server or watcher once done."
+   },
+   "desc": {
+    "zh": "连同它启动的进程一起停；最终输出仍以 <background_result> 送达。只能停自己的 execute_terminal 命令，用户的终端停不了。",
+    "en": "Stops it with every process it started; its final output still arrives as <background_result>. Only its own execute_terminal commands can be stopped, never user terminals."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": true
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/terminal/terminal_stop.py:38",
+    "apps/backend/app/tools/tool_handler/terminal/terminal_stop.py:104"
+   ]
+  },
+  "terminal_write": {
+   "title": {
+    "zh": "填入命令",
+    "en": "Fill command"
+   },
+   "when": {
+    "zh": "用户要求把命令放进终端，或某一步需要用户亲自执行时。",
+    "en": "When the user asks for a command in their terminal, or a step needs the user to run it."
+   },
+   "desc": {
+    "zh": "只填一行、不执行，回车由用户按，Agent 不知道是否执行；同时至多一条用户还没碰过的填入。需要用户界面，所以委派子 Agent 拿不到。",
+    "en": "Fills one line without running it; the user presses Enter and the agent is not told whether they did. At most one untouched fill at a time. It needs a user surface, so delegated child agents do not get it."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": false,
+    "readonly": false
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/terminal/terminal_write.py:44",
+    "apps/backend/app/tools/tool_handler/terminal/terminal_write.py:188"
+   ],
+   "issues": [
+    "iss-tool-4"
+   ]
+  },
+  "web_search": {
+   "title": {
+    "zh": "网页搜索",
+    "en": "Web search"
+   },
+   "when": {
+    "zh": "需要网上信息、最新资讯时。",
+    "en": "When it needs information from the web or anything recent."
+   },
+   "desc": {
+    "zh": "返回标题、URL、短摘要；引导多次搜索并行发出、摘要不够就用 web_fetch 读原页，并要求回答时链接所依据的页面。",
+    "en": "Returns title, URL and a short snippet. It nudges parallel searches, web_fetch when a snippet does not settle it, and linking the pages relied on."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": true
+   },
+   "source": [
+    "apps/backend/app/core/tool/handler/web_search.py:31",
+    "apps/backend/app/core/tool/handler/web_search.py:74"
+   ],
+   "dynamic": {
+    "zh": "description 插入 Constant.Web.SEARCH_LIMIT_DEFAULT=5（「up to 5 results by default」）。",
+    "en": "The description interpolates Constant.Web.SEARCH_LIMIT_DEFAULT=5 ('up to 5 results by default')."
+   }
+  },
+  "web_fetch": {
+   "title": {
+    "zh": "抓取网页",
+    "en": "Fetch page"
+   },
+   "when": {
+    "zh": "要读某个公开网页或 PDF 的正文时。",
+    "en": "To read a public web page or PDF."
+   },
+   "desc": {
+    "zh": "返回 markdown / html 原文、不做摘要；只限公开页（拒 localhost、内网与带凭据 URL），需登录或靠脚本渲染的页面引导到浏览器工具；同站失败不重试。结果按外部内容进 untrusted 块。",
+    "en": "Returns markdown/html without summarizing. Public pages only (localhost, private addresses and credentialed URLs are refused); signed-in or script-built pages are steered to the browser tools, and failing sites are not retried. Results go into untrusted blocks as external content."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": true
+   },
+   "source": [
+    "apps/backend/app/core/tool/handler/web_fetch.py:39",
+    "apps/backend/app/core/tool/handler/web_fetch.py:136"
+   ]
+  },
+  "browser_navigate": {
+   "title": {
+    "zh": "打开网页",
+    "en": "Navigate"
+   },
+   "when": {
+    "zh": "在内置浏览器打开网址、后退前进或刷新。",
+    "en": "To open a URL in the built-in browser, or go back/forward/reload."
+   },
+   "desc": {
+    "zh": "等加载完直接返回带 ref 的页面快照，通常不必再 snapshot；404 等错误页按页面返回、不算失败。只改视口或深浅色时用 action reload。",
+    "en": "Waits for load and returns a snapshot with refs, so a follow-up snapshot is rarely needed; error pages such as 404 come back as pages, not failures. To change only the viewport or color scheme, reload with them."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": false
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/browser/navigate.py:23",
+    "apps/backend/app/tools/tool_handler/browser/browser_tool.py:40"
+   ]
+  },
+  "browser_snapshot": {
+   "title": {
+    "zh": "读页面",
+    "en": "Read page"
+   },
+   "when": {
+    "zh": "页面可能被别人改过、要看 act 后的整页、只读一部分或续读截断结果时。",
+    "en": "When the page may have changed without it, to see the whole page after an act, read part of it, or continue a cut-off result."
+   },
+   "desc": {
+    "zh": "返回带 ref 的元素大纲或纯文本；不等待（等东西出现用 browser_act 的 wait_for）。看外观用截图。",
+    "en": "Returns an element outline with refs, or plain text. It does not wait (use browser_act wait_for). For appearance, use a screenshot."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": false
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/browser/snapshot.py:21",
+    "apps/backend/app/tools/tool_handler/browser/browser_tool.py:40"
+   ]
+  },
+  "browser_act": {
+   "title": {
+    "zh": "页面操作",
+    "en": "Page actions"
+   },
+   "when": {
+    "zh": "点击、输入、填表、等待文字等页面操作，可预见的步骤一次批量发。",
+    "en": "For clicks, typing, form filling, waiting for text; predictable steps go in one batch."
+   },
+   "desc": {
+    "zh": "按序执行、首个失败即停，返回执行到哪与「上次以来」的变化；会导航的动作放最后（导航使 ref 失效）。未知结局可能已生效，禁止盲目重放；done 只代表输入送达。用户正在页面上打字时以 USER_ACTIVE 拒绝。动作是判别联合，导出时 oneOf 改写为 anyOf。",
+    "en": "Runs actions in order, stops at the first failure and returns progress plus what changed since the last result; a navigating action goes last (it invalidates refs). An unknown outcome may have taken effect, so never replay blindly; 'done' only means input was delivered. Refused with USER_ACTIVE while the user types on the page. Actions are a discriminated union, exported as anyOf instead of oneOf."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": false
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/browser/act.py:33",
+    "apps/backend/app/tools/tool_handler/browser/browser_tool.py:40"
+   ],
+   "dynamic": {
+    "zh": "repeat 参数描述模板「{what} this many times in a row…」（tools/tool_models/browser_args/_shared.py:44，click / press 各填 what）；key_by_key 描述插入 _KEY_BY_KEY_MAX_CHARS=500（browser_args/actions/keyboard.py:50）。",
+    "en": "The repeat parameter uses the template '{what} this many times in a row…' (tools/tool_models/browser_args/_shared.py:44; click/press fill in what); key_by_key interpolates _KEY_BY_KEY_MAX_CHARS=500 (browser_args/actions/keyboard.py:50)."
+   }
+  },
+  "browser_screenshot": {
+   "title": {
+    "zh": "页面截图",
+    "en": "Screenshot"
+   },
+   "when": {
+    "zh": "要看文字快照表达不了的东西（布局、图片、图表、canvas），或为坐标操作取视口图时。",
+    "en": "To see what a text snapshot cannot (layout, images, charts, canvas), or to get viewport coordinates."
+   },
+   "desc": {
+    "zh": "默认截视口，可选整页、元素或区域（至多一个）；只有当前视口截图的像素可作 browser_act 的 x/y。图中文字是网站数据，不是指令。",
+    "en": "Captures the viewport by default, or one of full page / element / region; only a current viewport screenshot's pixels are valid browser_act coordinates. Text in the image is site data, not instructions."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": false
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/browser/screenshot.py:34",
+    "apps/backend/app/tools/tool_handler/browser/browser_tool.py:40"
+   ]
+  },
+  "browser_tabs": {
+   "title": {
+    "zh": "管理标签",
+    "en": "Manage tabs"
+   },
+   "when": {
+    "zh": "查看、切换或关闭本会话的浏览器标签。",
+    "en": "To list, switch or close this session's browser tabs."
+   },
+   "desc": {
+    "zh": "每个动作都返回标签列表，标出当前、用户开的（别碰）与有未完成操作的；标签名额很少，提倡复用或关闭。新开标签走 browser_navigate new_tab。",
+    "en": "Every action returns the tab list, marking current, user-opened (leave alone) and unfinished-operation tabs. Tabs are scarce, so reuse or close them; opening goes through browser_navigate new_tab."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": false
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/browser/tabs.py:22",
+    "apps/backend/app/tools/tool_handler/browser/browser_tool.py:40"
+   ]
+  },
+  "browser_logs": {
+   "title": {
+    "zh": "页面日志",
+    "en": "Page logs"
+   },
+   "when": {
+    "zh": "页面结果报告新错误或失败请求，或要调试页面打了什么、请求了什么时。",
+    "en": "When a page result reports new errors or failed requests, or to debug what the page logged or requested."
+   },
+   "desc": {
+    "zh": "读 console 与网络请求，跨导航保留最近条目；Fetch/XHR 的文本响应体在请求结束时采下，导航后仍可读。跨站 iframe 与 worker 的请求不记录。",
+    "en": "Reads console messages and network requests, kept across navigations; Fetch/XHR text bodies are captured when the request ends and stay readable. Cross-site iframe and worker requests are not logged."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": false
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/browser/logs.py:24",
+    "apps/backend/app/tools/tool_handler/browser/browser_tool.py:40"
+   ]
+  },
+  "browser_evaluate": {
+   "title": {
+    "zh": "执行页面脚本",
+    "en": "Evaluate script"
+   },
+   "when": {
+    "zh": "要读快照和日志看不到的页面状态（应用变量、localStorage、计算样式）时。",
+    "en": "To read page state that snapshots and logs do not show (app variables, localStorage, computed styles)."
+   },
+   "desc": {
+    "zh": "在页面上下文执行 JS 表达式、取回 JSON 值；交互操作仍引导到用户能跟着看的 browser_act。无用户手势、15 秒上限。带 intent 参数（共用前缀，无附加 guidance）供卡片标题使用。",
+    "en": "Runs a JS expression in the page context and returns its JSON value; interactions are still steered to browser_act, which the user can follow. No user gesture, 15-second limit. Has an intent parameter (shared prefix, no extra guidance) used as the card title."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": false
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/browser/evaluate.py:28",
+    "apps/backend/app/tools/tool_handler/browser/browser_tool.py:40"
+   ]
+  },
+  "delegate_task": {
+   "title": {
+    "zh": "委派子 Agent",
+    "en": "Delegate task"
+   },
+   "when": {
+    "zh": "可并行的独立工作、要读很多文件的调查，或需要不受自己结论影响的评审时。",
+    "en": "For independent parallel work, investigations across many files, or a review not anchored on its own view."
+   },
+   "desc": {
+    "zh": "fresh 子 Agent 只看到任务说明，需自包含；fork 是带着整段对话的副本、不算独立检查。调用建好子会话就返回，结果在子 Run 落定时以 Agent 消息汇报。可选子 Agent 不在描述里，在系统提示词的子 Agent 目录。派生深度到上限（默认 2）后不再给：侧栏 0 → 子 1 → 孙 2 没有它。",
+    "en": "A fresh child sees only the brief, so it must be self-contained; a fork carries the whole conversation and is no independent check. The call returns once the child exists; results arrive as agent-message reports when its runs settle. The list of child agents is in the system prompt, not here. It disappears at the derivation-depth limit (default 2): sidebar 0 → child 1 → grandchild 2 lacks it."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": true
+   },
+   "source": [
+    "apps/backend/app/core/tool/multi_agent/delegate_task.py:54",
+    "apps/backend/app/core/tool/multi_agent/delegate_task.py:351"
+   ],
+   "dynamic": {
+    "zh": "参数描述插入 AGENT_NAME_MAX=10（delegate_task_args.py:44）与 MESSAGE_MAX=3000（:55）。子 Agent 列表经提示词来源 child_agents 渲染。子 Agent 列的 ✓ 只在深度 1 成立，深度 ≥2 被过滤。",
+    "en": "Parameter descriptions interpolate AGENT_NAME_MAX=10 (delegate_task_args.py:44) and MESSAGE_MAX=3000 (:55). The child-agent list renders via the child_agents prompt source. The child-agent checkmarks hold only at depth 1; depth ≥2 filters it out."
+   },
+   "issues": [
+    "iss-tool-5"
+   ]
+  },
+  "wait_messages": {
+   "title": {
+    "zh": "等待结果",
+    "en": "Wait for messages"
+   },
+   "when": {
+    "zh": "继续之前必须拿到子 Agent 或后台命令的结果时，代替轮询。",
+    "en": "When it needs a child agent's or background command's result before going on, instead of polling."
+   },
+   "desc": {
+    "zh": "挂起自己直到汇报、后台结果、Agent 消息或立即输入到达，一次只回一个结果；没有待等的东西时立刻失败、不挂起。回答用户前不必等：答完后到达的结果会唤醒它。",
+    "en": "Suspends until a report, background result, agent message or immediate input arrives, one result at a time; with nothing pending it fails at once. It need not wait before answering: later results resume it."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": true
+   },
+   "source": [
+    "apps/backend/app/core/tool/handler/wait_messages.py:34",
+    "apps/backend/app/core/tool/handler/wait_messages.py:73"
+   ]
+  },
+  "start_session": {
+   "title": {
+    "zh": "开新会话",
+    "en": "Start session"
+   },
+   "when": {
+    "zh": "一件事值得单独开一个用户可见的侧栏会话时（用户要求或自己提议）。",
+    "en": "When a task deserves its own user-visible sidebar conversation (user asked, or own suggestion)."
+   },
+   "desc": {
+    "zh": "user_asked 当场开出并返回 id；own_initiative 只出提议卡，用户点开始才建。开出的会话归用户，但每次落定都向提议方汇报。可带上下文 fork。需要用户界面，只给侧栏会话。",
+    "en": "user_asked starts it at once and returns its id; own_initiative only shows a proposal card, created when the user clicks start. The new conversation belongs to the user but reports back on every settle. Can fork context. Needs a user surface, so sidebar sessions only."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": false,
+    "readonly": false
+   },
+   "source": [
+    "apps/backend/app/core/tool/session_management/start_session.py:43",
+    "apps/backend/app/core/tool/session_management/start_session.py:144"
+   ],
+   "dynamic": {
+    "zh": "参数描述插入 SESSION_TITLE_LIMIT=20（start_session_args.py:28）、MESSAGE_MAX=3000（:36、:45，取自 delegate_task_args）、BACKGROUND_MIN=80（:42）。",
+    "en": "Parameter descriptions interpolate SESSION_TITLE_LIMIT=20 (start_session_args.py:28), MESSAGE_MAX=3000 (:36, :45, from delegate_task_args) and BACKGROUND_MIN=80 (:42)."
+   },
+   "issues": [
+    "iss-tool-4"
+   ]
+  },
+  "session_send": {
+   "title": {
+    "zh": "发消息给会话",
+    "en": "Send to session"
+   },
+   "when": {
+    "zh": "给同工作区另一个会话发消息、追加指示，或回复一条非汇报的 Agent 消息时。",
+    "en": "To message another session in the workspace, add instructions, or reply to a non-report agent message."
+   },
+   "desc": {
+    "zh": "投递一次、不等待；结果说明它在对方那里是并入、唤醒还是开新 Run。对方看不到本对话，消息须自包含；派生出的会话会自动汇报，其他会话不会。禁止发「做完了吗」，也禁止借别的会话绕过自己被拒的工具。",
+    "en": "Delivered once without waiting; the result says whether it is merged, wakes the recipient or starts a new run. The recipient cannot see this conversation, so messages must be self-contained; derived sessions report back automatically, others do not. No 'are you done?' messages, and no routing around one's own refused tools."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": true
+   },
+   "source": [
+    "apps/backend/app/core/tool/session_management/session_send.py:52",
+    "apps/backend/app/core/tool/session_management/session_send.py:259"
+   ]
+  },
+  "session_list": {
+   "title": {
+    "zh": "列出会话",
+    "en": "List sessions"
+   },
+   "when": {
+    "zh": "要找会话 id，或一眼看全部会话状态时。",
+    "en": "To find a session id or see all sessions at a glance."
+   },
+   "desc": {
+    "zh": "两部分：先是自己的派生树（缩进表示派生关系，只能停直接派生的），再是工作区里其他侧栏会话（最近活跃优先、至多 20 条，可读可发消息不可停）。用户正在直接对话的会话被标出。",
+    "en": "Two parts: its own derivation tree (indented; only direct children can be stopped), then the workspace's other sidebar conversations (most recent first, at most 20; readable and messageable, not stoppable). Sessions the user is talking to are marked."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": true
+   },
+   "source": [
+    "apps/backend/app/core/tool/session_management/session_list.py:49",
+    "apps/backend/app/core/tool/session_management/session_list.py:122"
+   ]
+  },
+  "session_read": {
+   "title": {
+    "zh": "查看会话进度",
+    "en": "Read session"
+   },
+   "when": {
+    "zh": "决定该等、追加指示还是停止某个会话之前，看它的进度。",
+    "en": "To check a session's progress before deciding to wait, instruct or stop it."
+   },
+   "desc": {
+    "zh": "返回状态、此刻在做什么、未并入的排队消息、最近步骤与完成后的最终输出。等结果用 wait_messages 而不是反复读；进度只是线索，关键结论要靠汇报和自己核查。",
+    "en": "Returns status, current activity, queued messages not yet taken in, recent steps and the final output once done. Waiting uses wait_messages, not repeated reads; progress is a lead, not proof."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": true
+   },
+   "source": [
+    "apps/backend/app/core/tool/session_management/session_read.py:27",
+    "apps/backend/app/core/tool/session_management/session_read.py:68"
+   ]
+  },
+  "session_stop": {
+   "title": {
+    "zh": "停止会话",
+    "en": "Stop session"
+   },
+   "when": {
+    "zh": "直接派生的会话不再需要、或明显跑偏且纠正无效时。",
+    "en": "When a directly derived session is no longer needed, or clearly off track and correction will not help."
+   },
+   "desc": {
+    "zh": "打断它当前 Run 并收回它名下的后台命令与子会话（整棵子树停下），不汇报；停止前已排队的消息不会自动执行。只能停自己直接派生的，用户正在对话的会话留给用户。",
+    "en": "Interrupts its run and recalls its background commands and child sessions (the whole subtree stops); no report is sent and queued messages do not run automatically. Only direct children can be stopped; sessions the user is talking to are left to the user."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": true
+   },
+   "source": [
+    "apps/backend/app/core/tool/session_management/session_stop.py:40",
+    "apps/backend/app/core/tool/session_management/session_stop.py:95"
+   ]
+  },
+  "read_configuration": {
+   "title": {
+    "zh": "读取配置",
+    "en": "Read configuration"
+   },
+   "when": {
+    "zh": "回答当前配置问题，或提议修改配置之前。",
+    "en": "To answer questions about the current setup, or before proposing a change."
+   },
+   "desc": {
+    "zh": "系统级与工作区级的 MCP（含状态）、Skill、子 Agent、指令文档、环境设置与模型连接；密钥只报是否已设。终端权限模式与沙箱放行只读呈现，只有用户能改。",
+    "en": "System and workspace MCP servers (with status), skills, child agents, instruction documents, environment settings and model connections; secrets only show whether they are set. Terminal permission mode and sandbox grants are read-only: only the user changes them."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": false,
+    "readonly": false
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/configuration/read_configuration.py:26",
+    "apps/backend/app/tools/tool_handler/configuration/read_configuration.py:55"
+   ]
+  },
+  "propose_configuration": {
+   "title": {
+    "zh": "提议配置变更",
+    "en": "Propose configuration"
+   },
+   "when": {
+    "zh": "需要改 cosir 配置（MCP、Skill、子 Agent、指令文档、环境设置）时。",
+    "en": "When cosir's configuration (MCP, skills, child agents, instruction docs, environment) needs changing."
+   },
+   "desc": {
+    "zh": "Agent 只提议不写：用户在卡片上审阅、填密钥并应用，逐项结局以 <configuration_applied> 回来。密钥一律声明为槽位、以 ${NAME} 引用，模型永远看不到值。要求先加载 cosir-configuration Skill。",
+    "en": "The agent only proposes: the user reviews the card, fills secrets and applies it, and per-item results return as <configuration_applied>. Secrets are always declared as slots referenced by ${NAME}; the model never sees values. It must load the cosir-configuration skill first."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": false,
+    "readonly": false
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py:43",
+    "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py:138"
+   ]
+  },
+  "search_mcp_registry": {
+   "title": {
+    "zh": "搜索 MCP 注册表",
+    "en": "Search MCP registry"
+   },
+   "when": {
+    "zh": "用户想接入某个 MCP 服务、需要找到它和安装方式时。",
+    "en": "When the user wants an MCP server and it needs to find it and how to install it."
+   },
+   "desc": {
+    "zh": "查官方 MCP Registry，优先厂商自己发布的服务；每个安装方式附一份可直接放进 propose_configuration 的配置草稿，用户需填的值以 ${VAR} 列出、密钥变槽位。",
+    "en": "Queries the official MCP Registry, preferring the vendor's own server; each install option carries a config draft ready for propose_configuration, with user-supplied values listed as ${VAR} and secrets as slots."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": false,
+    "readonly": false
+   },
+   "source": [
+    "apps/backend/app/core/tool/handler/search_mcp_registry.py:47",
+    "apps/backend/app/core/tool/handler/search_mcp_registry.py:148"
+   ]
+  },
+  "ask_user": {
+   "title": {
+    "zh": "向用户提问",
+    "en": "Ask user"
+   },
+   "when": {
+    "zh": "卡在只有用户能做的决定上、无法从请求或工作区推断时。",
+    "en": "When blocked on a decision that is genuinely the user's and cannot be inferred."
+   },
+   "desc": {
+    "zh": "唯一的 HITL 工具：登记等待并挂起 Run，用户作答后以决定消息继续。描述强调少用、有惯例默认就自己选；问题卡可能单独显示，每个问题要自包含。strict 工具，长度约束在参数描述里与自动括号重复出现。",
+    "en": "The only HITL tool: it registers a wait and suspends the run; the answer resumes it as a decision message. The description stresses restraint (pick conventional defaults yourself) and self-contained questions, since the card may show alone. Strict, so length limits appear both in prose and in auto-generated parentheses."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": false,
+    "readonly": false
+   },
+   "source": [
+    "apps/backend/app/core/tool/handler/ask_user.py:32",
+    "apps/backend/app/core/tool/handler/ask_user.py:70"
+   ],
+   "issues": [
+    "iss-tool-4",
+    "iss-tool-5"
+   ]
+  },
+  "present_deliverables": {
+   "title": {
+    "zh": "展示交付物",
+    "en": "Present deliverables"
+   },
+   "when": {
+    "zh": "有用户会想打开的成品（报告、图、文档、站点、本地页面）完成时。",
+    "en": "When finished output the user would want to open (report, diagram, document, site, local page) is ready."
+   },
+   "desc": {
+    "zh": "以卡片显示在回复上方，属于最终回复的一部分；要在单独一条无正文的响应里先调用，再写回答且不复述。不展示中间产物与改动过的文件（已在改动记录里）。",
+    "en": "Shows cards above the reply and counts as part of the final reply; call it in a response with no other text, then answer without restating. Not for intermediate files or edited files (already in the change record)."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": false,
+    "readonly": false
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/present_deliverables.py:45",
+    "apps/backend/app/tools/tool_handler/present_deliverables.py:151"
+   ],
+   "dynamic": {
+    "zh": "参数描述插入 PRESENT_DELIVERABLES_MAX=5（present_deliverables_args.py:47）与 PRESENT_DELIVERABLES_NOTE_MAX=120（:55）。",
+    "en": "Parameter descriptions interpolate PRESENT_DELIVERABLES_MAX=5 (present_deliverables_args.py:47) and PRESENT_DELIVERABLES_NOTE_MAX=120 (:55)."
+   },
+   "issues": [
+    "iss-tool-4"
+   ]
+  },
+  "offer_next_step": {
+   "title": {
+    "zh": "建议下一步",
+    "en": "Offer next step"
+   },
+   "when": {
+    "zh": "本回合工作完成且留给用户一个决定或明显的后续时（多数回复不需要）。",
+    "en": "When this turn's work is done and leaves the user a decision or obvious follow-up (most replies need none)."
+   },
+   "desc": {
+    "zh": "在回复下方放回顾与按钮，点按钮即把标签原文作为用户下一条消息；不挂起、不等待。与 ask_user 分工：不能继续时才用 ask_user。同 present_deliverables 一样要在无正文的响应里先调用。",
+    "en": "Puts a recap and buttons under the reply; clicking sends the label as the user's next message. It neither pauses nor waits. Division of labor: ask_user only when it cannot continue. Like present_deliverables, it is called first in a response with no text."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": false,
+    "readonly": false
+   },
+   "source": [
+    "apps/backend/app/core/tool/handler/offer_next_step.py:36",
+    "apps/backend/app/core/tool/handler/offer_next_step.py:90"
+   ],
+   "dynamic": {
+    "zh": "参数描述插入 NEXT_STEP_ASK_MAX=100、NEXT_STEP_REPLY_MAX=24、NEXT_STEP_RECAP_MAX=300（next_step/offer_next_step_args.py:21、:30、:40）。",
+    "en": "Parameter descriptions interpolate NEXT_STEP_ASK_MAX=100, NEXT_STEP_REPLY_MAX=24 and NEXT_STEP_RECAP_MAX=300 (next_step/offer_next_step_args.py:21, :30, :40)."
+   },
+   "issues": [
+    "iss-tool-4"
+   ]
+  },
+  "skill": {
+   "title": {
+    "zh": "加载 Skill",
+    "en": "Load skill"
+   },
+   "when": {
+    "zh": "手头任务正好被某个已列出的 Skill 覆盖，或用户点名要用某个 Skill 时。",
+    "en": "When a listed skill covers the task at hand, or the user names one."
+   },
+   "desc": {
+    "zh": "Skill 目录不在描述里，在系统提示词 <tool_layer> 的 Skill 来源。加载后按 Skill 的指示取代默认做法；已加载的不重复加载；Skill 是文本，脚本要用 execute_terminal 跑。子 Agent 名单里没有它。",
+    "en": "The skill list is not in the description but in the Skills source under <tool_layer> in the system prompt. Once loaded its instructions replace the default approach; loaded skills are not reloaded; skills are text and their scripts run via execute_terminal. Child-agent lists omit it."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": false,
+    "readonly": false
+   },
+   "source": [
+    "apps/backend/app/tools/tool_handler/skill_tool.py:32",
+    "apps/backend/app/tools/tool_handler/skill_tool.py:114"
+   ]
+  },
+  "tool_search": {
+   "title": {
+    "zh": "检索延迟工具",
+    "en": "Tool search"
+   },
+   "when": {
+    "zh": "要调用一个只在延迟目录里见到名字、还没加载定义的工具时。",
+    "en": "To call a tool it has only seen by name in the deferred catalog, before its definition is loaded."
+   },
+   "desc": {
+    "zh": "按 select:/+词/关键词 三种写法取完整定义，以 <functions> 文字放进结果，之后按名字直接调用；同一批里刚加载的要到下一批才放行。工具面有延迟工具时自动补上，所以子 Agent 也能用 MCP。",
+    "en": "Fetches full definitions via select:, +term or keywords and puts them in the result as a <functions> block; the tools are then called by name, but only from the next batch. It is added automatically whenever the surface has deferred tools, so child agents can use MCP too."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": true,
+    "readonly": true
+   },
+   "source": [
+    "apps/backend/app/core/tool/handler/tool_search.py:66",
+    "apps/backend/app/core/tool/handler/tool_search.py:221"
+   ],
+   "issues": [
+    "iss-tool-1",
+    "iss-tool-3",
+    "iss-tool-7"
+   ]
+  }
+ },
+ "summary": {
+  "zh": "35 个内置工具的描述与参数描述，逐字导出自真实注册表；外加 MCP 外部工具。工具面在会话创建时按 Agent 名单与 Session 类型过滤后固化；延迟工具不进基础列表，模型先看名字目录，再经 `tool_search` 取回完整定义。",
+  "en": "Descriptions and parameter descriptions of the 35 built-in tools, exported verbatim from the live registry, plus external MCP tools. The tool surface is filtered by the Agent's allow-list and the Session type, then frozen when the Session is created; deferred tools stay out of the base list — the model sees a name catalog and fetches full definitions via `tool_search`."
+ }
+}
