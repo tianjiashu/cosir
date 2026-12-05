@@ -27,7 +27,7 @@ import pytest
 from pydantic import BaseModel
 
 from app.assistant_transport.projection.event_projection import plan_event
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.events import ToolCallStatusChangedEvent
 from app.core.tool.execute import tool_executor as tool_executor_module
 from app.core.tool.execute import tool_terminal_projection

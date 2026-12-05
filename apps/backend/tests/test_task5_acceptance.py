@@ -15,7 +15,7 @@ from app.assistant_transport.service.conversation_event_projector import (
     ConversationEventProjector,
 )
 from app.assistant_transport.stream.session_sse_stream import SessionSseStream
-from app.config import configuration
+from app.common.config import configuration
 from app.core.events import AssistantTextDeltaEvent
 from app.core.tool.tool_registry import ToolRegistry
 from app.core.workflow.execution_state.run_usage_stats import RunUsageStats

@@ -20,7 +20,7 @@ from app.core.permission.device_files import (
     PosixDeviceFiles,
     WindowsDeviceFiles,
 )
-from app.host_platform.host_platform import HostPlatform, PlatformId
+from app.common.host_platform import HostPlatform, PlatformId
 from app.service.configuration.skills.skill_import import SkillImporter
 from tests.platform_marks import cross_platform, skip_on
 

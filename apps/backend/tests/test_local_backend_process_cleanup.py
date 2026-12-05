@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from app.host_platform.host_platform import HostPlatform
+from app.common.host_platform import HostPlatform
 from app.tools.terminal_runtime.command.command_output import CommandOutput as _CommandOutput
 from app.tools.terminal_runtime.command.local_backend import LocalExecutionBackend
 from app.tools.terminal_runtime.permissions.execution_policy import TerminalExecutionPolicy

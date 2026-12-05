@@ -6,7 +6,7 @@ from PIL import Image
 
 from app.assistant_transport.projection.event_projection import plan_event
 from app.assistant_transport.state.conversation_state_snapshot import empty_snapshot
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.events import RunInitializedEvent
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
 from app.service.attachment.image_normalizer import (

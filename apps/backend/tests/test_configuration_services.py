@@ -8,8 +8,8 @@ from fastapi.testclient import TestClient
 
 from app.api.schemas.response.EnvironmentResponse import EnvironmentResponse
 from app.app import app
-from app.config.configuration import build_agent_registry
-from app.config.settings import Settings
+from app.common.config.configuration import build_agent_registry
+from app.common.config.settings import Settings
 from app.core.agents.agent_profile_registry import AgentProfileRegistry
 from app.service.configuration import file_store
 from app.service.configuration.agents.configuration import (
@@ -195,7 +195,7 @@ def test_builtin_agent_is_editable_but_not_deletable(
 def test_global_instruction_enforces_token_budget(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from app.config.constant import Constant
+    from app.common.config.constant import Constant
 
     monkeypatch.setattr(Constant.SystemPrompt, "GLOBAL_INSTRUCTION_MAX_FILE_TOKENS", 4)
     service = InstructionConfigurationService(path=tmp_path / "root" / "AGENTS.md")

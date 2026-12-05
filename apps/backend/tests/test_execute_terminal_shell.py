@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from app.host_platform.host_platform import HostPlatform
+from app.common.host_platform import HostPlatform
 from app.tools.terminal_runtime.command.local_backend import (
     _Launch,
     _resolve_command,

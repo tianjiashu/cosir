@@ -24,7 +24,7 @@ from app.storage.model.session_context_model import SessionContextModel
 from app.storage.model.session_message_model import SessionMessageModel
 from app.storage.model.session_model import SessionModel
 from app.storage.model.workspace_model import WorkspaceModel
-from app.utils.path import system_cosir as paths
+from app.common.path import system_cosir as paths
 
 APP_MODELS = (
     SessionMessageModel,

@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from app.config import configuration
+from app.common.config import configuration
 from app.core.tool.execute.tool_access_gate import ToolAccessGate
 from app.core.tool.multi_agent import delegate_task
 from app.core.tool.multi_agent.args.delegate_task_args import DelegateTaskArgs

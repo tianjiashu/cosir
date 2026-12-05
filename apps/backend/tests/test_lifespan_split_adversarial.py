@@ -467,6 +467,22 @@ def test_write_bootstate_omits_none_values_keeps_phase(tmp_path: Path) -> None:
     assert isinstance(parsed, dict)
 
 
+def test_write_bootstate_survives_unencodable_error_text(tmp_path: Path) -> None:
+    """上报文本可能含孤立代理项（如 surrogateescape 解出的乱码路径）：写成转义，不得自己抛异常。
+
+    缺陷类型：崩溃上报因自身编码失败再崩一次，盖住真正的启动失败原因。
+    """
+
+    from app.bootstate import write_bootstate
+
+    target = tmp_path / "bootstate.json"
+    write_bootstate(target, "failed", error_message="bad \ud800 path")
+
+    parsed = json.loads(target.read_text(encoding="utf-8"))
+    assert parsed["phase"] == "failed"
+    assert "\ud800" in parsed["error_message"]
+
+
 def test_bootstate_round_trip_feeds_mark_boot_failed_guard(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -566,9 +582,9 @@ def test_mark_boot_ready_write_failure_logs_stderr_fallback(
     boot_file = read_only_root / "backend.bootstate.json"
     monkeypatch.setenv("CODING_AGENT_BOOT_STATE_FILE", str(boot_file))
 
-    # 让 mkstemp 失败，模拟目录不可写（Windows 下用目录占位更稳）。
+    # 让原子写的临时文件创建失败，模拟目录不可写（Windows 下用目录占位更稳）。
     monkeypatch.setattr(
-        "app.bootstate.tempfile.mkstemp",
+        "app.common.atomic_write.tempfile.mkstemp",
         lambda *a, **k: (_ for _ in ()).throw(PermissionError("denied")),
     )
 
@@ -625,7 +641,7 @@ def test_ensure_system_cosir_dir_creates_nested_parents(tmp_path: Path) -> None:
 def test_ensure_system_cosir_dir_degrades_when_name_is_file(tmp_path: Path) -> None:
     """系统 ``.cosir`` 位置被同名文件占位：必须降级（不抛异常 + 写 error 事件）。"""
 
-    from app.config.logging.logger import log as backend_log
+    from app.common.config.logging.logger import log as backend_log
 
     records: list[logging.LogRecord] = []
 
@@ -657,7 +673,7 @@ def test_ensure_system_cosir_dir_degrades_when_name_is_file(tmp_path: Path) -> N
 def test_ensure_system_cosir_dir_logs_init_event(tmp_path: Path) -> None:
     """成功创建时写 ``system_cosir_initialized`` info 事件（正路径可观测性）。"""
 
-    from app.config.logging.logger import log as backend_log
+    from app.common.config.logging.logger import log as backend_log
 
     records: list[logging.LogRecord] = []
 

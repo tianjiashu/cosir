@@ -7,7 +7,7 @@ import time
 import pytest
 from terminal_test_support import run_in_thread
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.tools.terminal_runtime.command.execution_result import ExecutionResult
 from app.tools.terminal_runtime.command.running_command import RunningCommand
 from app.tools.terminal_runtime.command.running_command_registry import RunningCommandRegistry

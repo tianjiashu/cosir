@@ -194,7 +194,7 @@ def test_the_proxy_named_is_the_one_the_request_took_not_the_current_switch(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """真实请求经一个连不上的代理失败；之后开关关掉，同一个失败仍说经过了那个代理（不事后重算）。"""
-    from app.config.settings import Settings
+    from app.common.config.settings import Settings
     from app.common.http_proxy import proxied_client
     from tests.proxy_lab import free_port
 

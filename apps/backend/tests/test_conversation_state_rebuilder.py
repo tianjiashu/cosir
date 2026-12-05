@@ -468,7 +468,7 @@ def test_reasoning_stays_in_context_observation_but_not_cold_conversation() -> N
 def test_live_and_rebuilt_calls_share_definition_presentation(name, expected):
     from app.assistant_transport.projection.tool_call_event_projection import plan_tool_call_created
     from app.assistant_transport.projection.tool_presentation import presentation_catalog
-    from app.config.configuration import get_tool_registry
+    from app.common.config.configuration import get_tool_registry
     from app.core.events import ToolCallCreatedEvent
 
     registry = get_tool_registry()

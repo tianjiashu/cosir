@@ -188,7 +188,7 @@ async def test_a_proposal_in_a_withdrawn_turn_cannot_be_started(derived):
 
 async def test_read_only_sessions_never_get_start_session(derived):
     """提议要用户点开始：只读会话（委派子 Agent）的工具面与准入里都没有它。"""
-    from app.config.configuration import get_tool_registry
+    from app.common.config.configuration import get_tool_registry
     from app.core.tool.multi_agent.session_tool_scope import banned_tools
 
     definitions = get_tool_registry().get_all_definitions()

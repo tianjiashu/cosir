@@ -14,8 +14,8 @@ from pydantic import BaseModel
 
 from app.api.configuration import workspace as workspace_api
 from app.app import app
-from app.config import configuration
-from app.config.configuration import build_agent_registry
+from app.common.config import configuration
+from app.common.config.configuration import build_agent_registry
 from app.core.tool.schemas.tool_definition import ToolDefinition
 from app.core.tool.tool_registry import ToolRegistry
 from app.service.configuration import file_store

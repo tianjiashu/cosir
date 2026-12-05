@@ -15,12 +15,12 @@ EOF 若在服务启动完成之前到达，uvicorn 启动后看到退出标志�
 from __future__ import annotations
 
 import os
-import signal
 import sys
 import threading
 import time
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
+from app.common.host_platform import HostPlatform
 
 _HARD_EXIT_AFTER_SECONDS = 15.0
 
@@ -52,22 +52,8 @@ def _watch_stdin() -> None:
             "data": {"hard_exit_after_seconds": _HARD_EXIT_AFTER_SECONDS},
         },
     )
-    _interrupt_main_thread()
+    # 投给主线程而不是本检测线程：主线程阻塞在 IO 等待里时也要立即醒来（各平台做法见 ``HostPlatform``）。
+    HostPlatform.current().interrupt_main_thread()
     time.sleep(_HARD_EXIT_AFTER_SECONDS)
     log.error("parent_host_lost_hard_exit", extra={"msg": "优雅关闭超时，强制结束后端进程", "data": {}})
     os._exit(1)
-
-
-def _interrupt_main_thread() -> None:
-    """把 SIGINT 投给主线程，让服务立即进入优雅关闭。
-
-    POSIX 上 ``raise_signal`` 只投给调用线程（这里是检测线程），主线程阻塞在 IO 等待里时不会被唤醒，
-    关闭会被推迟到它自己醒来；所以用 ``pthread_kill`` 直接投给主线程。Windows 的 SIGINT 处理会唤醒
-    主线程的等待，``raise_signal`` 即可。
-    """
-    if sys.platform == "win32":
-        signal.raise_signal(signal.SIGINT)
-    else:
-        main_thread_id = threading.main_thread().ident
-        assert main_thread_id is not None
-        signal.pthread_kill(main_thread_id, signal.SIGINT)

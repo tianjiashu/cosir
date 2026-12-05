@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from app.config.configuration import get_tool_registry
+from app.common.config.configuration import get_tool_registry
 from app.core.tool.schemas.tool_names import ALL_TOOL_NAMES
 from app.tools.mcp.mcp_tools import PREFIX
 

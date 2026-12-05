@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-from app.config.configuration import get_tool_registry
-from app.config.settings import Settings
+from app.common.config.configuration import get_tool_registry
+from app.common.config.settings import Settings
 from app.core.orchestration.derivation import DERIVATIONS
 from app.core.tool.multi_agent.session_tool_scope import banned_tools, tools_for_session
 from app.core.tool.schemas.tool_grouping import TOOL_GROUP_TERMINAL_SESSION

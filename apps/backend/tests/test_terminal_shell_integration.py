@@ -23,9 +23,9 @@ from terminal_test_support import (
     wait_until,
 )
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.tool.schemas import ToolExecutionContext
-from app.host_platform.host_platform import HostPlatform
+from app.common.host_platform import HostPlatform
 from app.service import depends
 from app.tools.terminal_runtime.errors import TerminalPrefillRejectedError
 from app.tools.terminal_runtime.observation.wait import TerminalWait

@@ -24,7 +24,7 @@ from typing import TypeVar
 
 import uvicorn
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 
 _T = TypeVar("_T")
 

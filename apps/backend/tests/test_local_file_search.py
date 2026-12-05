@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.app import app
-from app.host_platform.host_platform import HostPlatform
+from app.common.host_platform import HostPlatform
 from app.service.depends import get_file_browser_service
 from app.service.file_browser import FileBrowserService
 from app.service.file_browser.location.local_location import LocalLocation

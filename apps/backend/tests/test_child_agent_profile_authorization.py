@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.config import configuration
+from app.common.config import configuration
 from app.core.agents.agent_profile import AgentProfileType
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.tool.session_management import addressing, session_send

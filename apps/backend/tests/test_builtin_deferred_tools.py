@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 from pydantic import BaseModel, ConfigDict
 
-from app.config.configuration import get_tool_registry
+from app.common.config.configuration import get_tool_registry
 from app.core.context.prompt_sources.source import SourceContext
 from app.core.context.prompt_sources.sources.deferred_tools import DeferredToolsSource
 from app.core.tool import external_tools as port

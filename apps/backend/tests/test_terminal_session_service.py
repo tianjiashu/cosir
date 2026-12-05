@@ -28,7 +28,7 @@ from terminal_test_support import (
     wait_until,
 )
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.tools.terminal_runtime.errors import (
     TerminalError,
     TerminalIntegrationRequiredError,

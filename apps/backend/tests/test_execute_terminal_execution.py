@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
 from app.core.workflow.cancel.stop_cause import StopCause

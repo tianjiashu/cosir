@@ -17,7 +17,7 @@ from typing import TypeVar
 
 from sqlalchemy.exc import OperationalError
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 
 T = TypeVar("T")
 

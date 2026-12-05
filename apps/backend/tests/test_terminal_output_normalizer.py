@@ -6,7 +6,7 @@ import random
 
 import pytest
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.tools.terminal_runtime.command.output_normalizer import OutputNormalizer
 from tests.platform_marks import cross_platform
 

@@ -1,4 +1,4 @@
-"""``SystemPromptBuilder`` 工具能力目录层（Layer T）单元测试。
+"""``SystemPromptBuilder`` 工具能力目录层（``<tool_layer>``）单元测试。
 
 覆盖该层的三条契约：只在传入的工具名含委派工具时生成、目录取自进程级 Agent
 目录且按 workspace 作用域隔离、无 CHILD 候选时不生成；另覆盖 `Agent 目录未初始化必须硬失败`、
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from app.config import configuration
+from app.common.config import configuration
 from app.core.agents.agent_profile import AgentProfile, AgentProfileType
 from app.core.agents.agent_profile_registry import AgentProfileRegistry
 from app.core.agents.define_agents import main_agent

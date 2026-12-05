@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.app import app
-from app.config.settings import Settings
+from app.common.config.settings import Settings
 from app.models.session.session_kind import SessionType
 from app.service import depends
 from tests.http_test_support import TRUSTED_HEADERS

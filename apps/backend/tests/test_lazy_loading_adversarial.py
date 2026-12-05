@@ -26,12 +26,12 @@ from pathlib import Path
 
 import pytest
 
-from app.config.configuration import build_agent_registry
+from app.common.config.configuration import build_agent_registry
 from app.core.agents.agent_profile import AgentProfile, AgentProfileType
 from app.core.agents.agent_profile_registry import AgentProfileRegistry
 from app.core.agents.agent_profile_source import AgentProfileScopeSource
 from app.core.agents.define_agents import main_agent
-from app.host_platform.host_platform import HostPlatform
+from app.common.host_platform import HostPlatform
 from app.service.configuration.agents.configuration import AgentConfiguration
 from app.service.configuration.agents.configuration_service import (
     AgentConfigurationService,

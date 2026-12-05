@@ -7,8 +7,11 @@
   ``LogRecord`` 属性，格式化器不认）；
 - 级别要变时用 ``log.log(level, ...)``，不把 ``log.info`` 之类赋给别名再调用，否则本守卫看不到。
 
-只检查从 ``app.config.logging.logger`` 导入 ``log`` 的模块。事件名起得好不好、``data`` 带得够不够
-查不了，归评审。
+只检查从仓内日志叶子模块导入 ``log`` 的模块。事件名起得好不好、``data`` 带得够不够查不了，归评审。
+
+日志叶子模块按路径后缀 ``.logging.logger`` 认，不写死完整模块名：包曾从 ``app.config`` 迁到
+``app.common.config``，写死的旧路径让本守卫安静地一个文件都不查（自测与守卫共用同一个旧常量，
+所以自测一直通过）。``test_detector_covers_the_real_log_module`` 守着「推导出来的范围不是空的」。
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ import re
 from pathlib import Path
 
 _APP_DIR = Path(__file__).resolve().parents[1] / "app"
+_LOG_MODULE_SUFFIX = ".logging.logger"
 _LEVEL_METHODS = {"debug", "info", "warning", "error", "exception", "critical"}
 _EVENT = re.compile(r"[a-z][a-z0-9_]*")
 _EXTRA_KEYS = {"msg", "data"}
@@ -26,7 +30,8 @@ _EXTRA_KEYS = {"msg", "data"}
 def _imports_log(tree: ast.AST) -> bool:
     return any(
         isinstance(node, ast.ImportFrom)
-        and node.module == "app.config.logging.logger"
+        and node.module is not None
+        and node.module.endswith(_LOG_MODULE_SUFFIX)
         and any(alias.name == "log" for alias in node.names)
         for node in ast.walk(tree)
     )
@@ -90,9 +95,21 @@ def test_app_logs_are_structured_events() -> None:
     assert violations == []
 
 
+def test_detector_covers_the_real_log_module() -> None:
+    """覆盖范围必须落在本仓当前的 ``log`` 模块上：否则路径一变，主用例就在空集上通过。"""
+
+    covered = [
+        path.relative_to(_APP_DIR.parent)
+        for path in _APP_DIR.rglob("*.py")
+        if _imports_log(ast.parse(path.read_text(encoding="utf-8")))
+    ]
+    message = "没有任何文件被判为使用 log：日志叶子模块路径推导失效，守卫在空转"
+    assert covered, message
+
+
 def test_detector_flags_each_shape() -> None:
     source = """
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 
 def ok(level, name):
     log.info("tool_started", extra={"msg": "工具开始", "data": {"name": name}})

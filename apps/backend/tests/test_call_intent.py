@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.assistant_transport.projection.snapshot_rebuild import pair_tool_parts
 from app.assistant_transport.projection.tool_call_event_projection import plan_tool_call_arguments
-from app.config.configuration import get_tool_registry
+from app.common.config.configuration import get_tool_registry
 from app.core.events import ToolCallArgumentsEvent, ToolCallStatusChangedEvent
 from app.core.tool.execute.tool_executor import ToolExecutor
 from app.core.tool.schemas import (

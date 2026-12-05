@@ -16,7 +16,7 @@ from app.assistant_transport.state.snapshot_window import (
     history_page,
     window_snapshot,
 )
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 
 
 def _messages(turns: int, answers_per_turn: int = 1) -> list[dict[str, Any]]:

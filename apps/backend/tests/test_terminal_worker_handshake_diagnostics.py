@@ -19,8 +19,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.config.constant import Constant
-from app.host_platform.host_platform import HostPlatform
+from app.common.config.constant import Constant
+from app.common.host_platform import HostPlatform
 from app.tools.terminal_runtime import worker_client as worker_module
 from app.tools.terminal_runtime.errors import (
     TerminalWorkerHandshakeError,

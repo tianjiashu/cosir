@@ -24,7 +24,7 @@ from typing import TypeVar
 
 import pytest
 
-from app.host_platform.host_platform import HostPlatform, PlatformId
+from app.common.host_platform import HostPlatform, PlatformId
 
 cross_platform = pytest.mark.cross_platform
 

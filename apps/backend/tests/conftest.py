@@ -24,8 +24,8 @@ from sqlalchemy.orm import sessionmaker
 from app.assistant_transport.service.conversation_state_service import (
     ConversationStateService,
 )
-from app.config import configuration
-from app.config.configuration import build_agent_registry
+from app.common.config import configuration
+from app.common.config.configuration import build_agent_registry
 from app.core.agents import agent_profile_source
 from app.core.context.context_store import ContextStore
 from app.core.tool.execute.tool_executor import ToolExecutor

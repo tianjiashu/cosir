@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from app.config.settings import Settings
+from app.common.config.settings import Settings
 from app.tools.shell import login_environment
 from app.tools.shell.command_environment import user_command_environment
 from app.tools.shell.login_environment import RESOLVING_FLAG, apply_login_shell_environment

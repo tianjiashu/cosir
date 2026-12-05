@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from app.host_platform.host_platform import HostPlatform
-from app.service.configuration import file_store
 from app.common.atomic_write import atomic_write_text
+from app.common.host_platform import HostPlatform
+from app.service.configuration import file_store
 from tests.platform_marks import cross_platform
 
 pytestmark = cross_platform
@@ -34,7 +34,7 @@ def test_delete_succeeds_when_directory_sync_fails(
     file_store.delete_file(target, root=tmp_path)
 
     assert not target.exists()
-    assert any(r.getMessage() == "configuration_directory_fsync_failed" for r in caplog.records)
+    assert any(r.getMessage() == "directory_sync_failed" for r in caplog.records)
 
 
 def test_write_succeeds_when_directory_sync_fails(

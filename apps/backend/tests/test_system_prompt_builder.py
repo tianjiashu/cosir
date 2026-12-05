@@ -12,7 +12,7 @@ from typing import get_args
 
 import pytest
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.agents.agent_profile import AgentProfile, AgentProfileType
 from app.core.context import system_prompt_builder as spb
 from app.core.context.prompt_sources.registry import GLOBAL_INSTRUCTIONS

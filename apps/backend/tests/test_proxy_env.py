@@ -21,7 +21,7 @@ import urllib.request
 import httpx
 import pytest
 
-from app.config.settings import Settings
+from app.common.config.settings import Settings
 from app.common.http_proxy import (
     proxied_async_client,
     proxied_client,

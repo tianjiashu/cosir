@@ -15,7 +15,7 @@ from PIL import Image
 from terminal_test_support import ReadyWorker, make_service, start
 
 import app.tools.tool_handler.file.reader.read_file_image as read_file_image
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.tool.execute import full_output_file as full_output_file_module
 from app.core.tool.execute import tool_executor as tool_executor_module
 from app.core.tool.execute.full_output_file import FullOutputFile

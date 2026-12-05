@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from app.assistant_transport.projection.tool_result import project_tool_result
 from app.core.agents.define_agents import main_agent
 from app.core.tool.handler.offer_next_step import OfferNextStepTool
-from app.host_platform.host_platform import HostPlatform
+from app.common.host_platform import HostPlatform
 from app.models.deliverable_file import DeliveredDirectory, DeliveredFile, DeliveredUrl
 from app.models.message_context.message_metadata.tool_message_metadata import (
     ToolMessageMetadata,

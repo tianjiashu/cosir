@@ -23,8 +23,8 @@ from PIL import Image
 from pydantic import ValidationError
 
 import app.tools.tool_handler.browser.screenshot as screenshot_module
-from app.config.constant import Constant
-from app.config.settings import Settings
+from app.common.config.constant import Constant
+from app.common.config.settings import Settings
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.tool.schemas.model_tool_schema import strict_parameters_schema
 from app.core.tool.validation.arguments import validate_tool_arguments

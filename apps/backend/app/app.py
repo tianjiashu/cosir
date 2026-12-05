@@ -18,13 +18,14 @@ import importlib
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.errors.request_rejected_handler import install_request_rejected_handler
 from app.api.middleware.api_logging import (
     install_http_exception_logging,
     install_request_logging,
 )
 from app.api.middleware.local_identity import LocalIdentityMiddleware
 from app.api.middleware.validation_error import install_request_validation_error_handler
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.lifespan import lifespan
 
 app = FastAPI(title="coding-agent backend", lifespan=lifespan)
@@ -52,6 +53,8 @@ app.add_middleware(
 )
 
 install_http_exception_logging(app, log)
+# 领域被拒（RequestRejected 子类）到结构化错误体的唯一映射，路由不逐个捕获。
+install_request_rejected_handler(app)
 # 框架校验错误的响应形状（RequestValidationError 类型的唯一注册者）。
 install_request_validation_error_handler(app)
 
@@ -62,10 +65,10 @@ install_request_validation_error_handler(app)
 # 必须使用 importlib.import_module 而非 ``import app.api.xxx``：后者会把顶层包名
 # ``app`` 绑定到本模块全局命名空间，覆盖此处创建的 FastAPI 实例。
 importlib.import_module("app.api.sessions_api")
-importlib.import_module("app.api.session_feed_api")
 importlib.import_module("app.api.workspaces_api")
-importlib.import_module("app.api.workspace_files_api")
-importlib.import_module("app.api.local_files_api")
+importlib.import_module("app.api.file_browser.workspace_files")
+importlib.import_module("app.api.file_browser.local_files")
+importlib.import_module("app.api.file_browser.visibility")
 importlib.import_module("app.api.configuration.models")
 importlib.import_module("app.api.configuration.agents")
 importlib.import_module("app.api.configuration.global_instructions")

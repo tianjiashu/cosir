@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from app.config.configuration import build_agent_registry
+from app.common.config.configuration import build_agent_registry
 from app.core.agents import agent_profile_source
 from app.core.agents.agent_profile import AgentProfile
 from app.core.agents.agent_profile_registry import AgentProfileRegistry

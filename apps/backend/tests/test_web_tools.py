@@ -12,8 +12,8 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from app.config.constant import Constant
-from app.config.settings import Settings
+from app.common.config.constant import Constant
+from app.common.config.settings import Settings
 from app.core.tool.handler.web.firecrawl_client import (
     FirecrawlClient,
     FirecrawlNotConfiguredError,

@@ -37,7 +37,7 @@ from app.assistant_transport.state.conversation_state_snapshot import (
     empty_snapshot,
     validate_snapshot,
 )
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.agents.agent_runtime_config import AgentRuntimeConfig
 from app.core.events import RunStatusChangedEvent
 from app.core.workflow import run_driver

@@ -215,7 +215,7 @@ def test_each_server_gets_one_main_status_in_priority_order(
 ) -> None:
     """用户只需要知道「能不能用、下一步做什么」：停用 > 缺变量 > 需要授权 > 待测试 > 可用。"""
 
-    from app.config.settings import Settings
+    from app.common.config.settings import Settings
     from app.service.configuration.mcp.configuration_view import MCPServerEntry
     from app.service.configuration.mcp.machine_state import MCPMachineState, MCPServerCatalog
 

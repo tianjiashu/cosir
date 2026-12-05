@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.agents import agent_profile_source
 from app.core.agents.agent_profile import AgentProfile
 from app.core.agents.agent_profile_config import ensure_system_agent_config_dir

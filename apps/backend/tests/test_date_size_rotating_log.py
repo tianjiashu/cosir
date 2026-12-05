@@ -2,8 +2,8 @@ import logging
 from datetime import date
 from pathlib import Path
 
-import app.config.logging.handler.date_size_rotating as rotating_module
-from app.config.logging.handler.date_size_rotating import (
+import app.common.config.logging.handler.date_size_rotating as rotating_module
+from app.common.config.logging.handler.date_size_rotating import (
     DateSizeRotatingFileHandler,
     dated_log_path,
 )

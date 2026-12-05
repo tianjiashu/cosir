@@ -236,7 +236,7 @@ def test_list_tools_reject_limits_above_the_shared_maximum() -> None:
     import pytest
     from pydantic import ValidationError
 
-    from app.config.constant import Constant
+    from app.common.config.constant import Constant
     from app.tools.tool_models.find_files_args import FindFilesArgs
     from app.tools.tool_models.search_content_args import SearchContentArgs
 

@@ -22,7 +22,7 @@ import httpx2
 import openai
 import pytest
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.llm_provider.model_factory import classify_model_failure
 from app.core.llm_provider.model_failure import extract_model_response_message
 from app.core.workflow.run_failure import run_failure_message

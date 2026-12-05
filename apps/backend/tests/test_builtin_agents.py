@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from app.config.configuration import build_agent_registry
+from app.common.config.configuration import build_agent_registry
 from app.core.agents.agent_profile_registry import AgentProfileRegistry
 from app.service.configuration.agents.builtin_agents import (
     BUILTIN_CHILD_AGENT_IDS,

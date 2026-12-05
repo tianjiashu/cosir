@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from app.api.configuration import models as models_api
 from app.app import app
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.llm_provider.openai import openai_model
 from app.core.llm_provider.base.discovered_model import DiscoveredModel
 from app.models.enums.error_kind import ErrorKind

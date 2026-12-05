@@ -5,9 +5,9 @@ import logging
 from datetime import date
 from pathlib import Path
 
-from app.config.logging.configuration import configure_logging, shutdown_logging
-from app.config.logging.context.log_context_store import merge_log_context, reset_log_context
-from app.config.logging.logger import log
+from app.common.config.logging.configuration import configure_logging, shutdown_logging
+from app.common.config.logging.context.log_context_store import merge_log_context, reset_log_context
+from app.common.config.logging.logger import log
 
 
 def test_configure_logging_writes_fixed_jsonl_record(tmp_path: Path) -> None:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.tool.terminal_output_window import trim_output_window
 from tests.platform_marks import cross_platform
 

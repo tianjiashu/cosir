@@ -24,7 +24,7 @@ from app.assistant_transport.state.conversation_state_snapshot import (
     validate_snapshot,
 )
 from app.assistant_transport.stream import TransportFrame
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.events import (
     RunInitializedEvent,
     RunStatusChangedEvent,

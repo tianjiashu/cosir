@@ -18,7 +18,7 @@ from app.assistant_transport.state.conversation_state_snapshot import (
     empty_snapshot,
     validate_mutated,
 )
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
 
 SESSION_ID = 7

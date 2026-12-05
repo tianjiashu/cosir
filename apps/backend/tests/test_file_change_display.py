@@ -45,7 +45,7 @@ def test_display_data_keeps_the_complete_oversized_patch() -> None:
 
 # 目的：超大文件的 diff 不进快照与推送，卡片仍能说出改了多少；潜在缺陷：整段下发撑爆快照，或连计数一起丢掉。
 def test_patch_over_the_display_budget_is_omitted_but_counts_remain(monkeypatch) -> None:
-    from app.config.constant import Constant
+    from app.common.config.constant import Constant
 
     monkeypatch.setattr(Constant.Tools, "DISPLAY_PATCH_MAX_CHARS", 200)
     small = FileDiffResult(path="a.py", status="modified", before="old\n", after="new\n")

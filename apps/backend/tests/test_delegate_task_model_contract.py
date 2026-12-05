@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from app.config import configuration
+from app.common.config import configuration
 from app.core.tool.multi_agent.args.delegate_task_args import DelegateTaskArgs
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.tool.schemas.tool_definition import ToolDefinition
@@ -168,7 +168,7 @@ def test_delegate_writes_the_child_depth(
     (tmp_path / "docs").mkdir()
     parent_root = "pkg"
 
-    from app.config.settings import Settings
+    from app.common.config.settings import Settings
 
     monkeypatch.setattr(Settings, "AGENT_MAX_DERIVATION_DEPTH", 2)
     created: list[dict] = []

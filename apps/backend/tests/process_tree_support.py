@@ -12,7 +12,7 @@ import os
 import subprocess
 import time
 
-from app.host_platform.host_platform import HostPlatform
+from app.common.host_platform import HostPlatform
 
 _IS_WINDOWS = HostPlatform.native().windows
 

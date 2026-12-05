@@ -22,7 +22,7 @@ from typing import Any
 
 import pytest
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.tools.browser_runtime.deadlines import HOST_DEADLINES
 from app.tools.display.browser_display import build_browser_page_display_data
 from app.tools.host.errors import CANCELLED, INVALID_PARAMS, UNAVAILABLE, HostCallError

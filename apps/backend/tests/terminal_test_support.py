@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from app.host_platform.host_platform import HostPlatform
+from app.common.host_platform import HostPlatform
 from app.tools.terminal_runtime.session.session_service import TerminalSessionService
 
 
@@ -263,7 +263,7 @@ def run_local_command(
     输出归调用方持有的 ``CommandOutput``：谁创建谁封存，所以直接调后端的测试也要自己建、自己
     ``finish`` 再读它。
     """
-    from app.config.constant import Constant
+    from app.common.config.constant import Constant
     from app.tools.terminal_runtime.command.command_output import CommandOutput
     from app.tools.terminal_runtime.command.local_backend import LocalExecutionBackend
 

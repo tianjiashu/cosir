@@ -10,7 +10,7 @@ import logging
 from datetime import UTC, datetime
 
 from app.assistant_transport.projection.event_projection import plan_event
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 
 # RunInitializedEvent 的 created_at 由领域侧从 Run 记录填入；测试给固定值。
 _RUN_CREATED_AT = datetime(2026, 1, 1, tzinfo=UTC)

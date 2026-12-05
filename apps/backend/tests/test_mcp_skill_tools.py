@@ -11,7 +11,7 @@ from mcp.server.fastmcp import FastMCP
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import PlainTextResponse
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.tool.handler.tool_search import ToolSearchTool
 from app.core.tool.schemas import ToolExecutionContext
 from app.models.external_tool import ExternalToolDefinition

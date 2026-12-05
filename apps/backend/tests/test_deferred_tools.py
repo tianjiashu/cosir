@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.context.context_entry import ContextEntry
 from app.core.context.prompt_sources.source import ItemDiff, SourceContext
 from app.core.context.prompt_sources.sources.deferred_tools import DeferredToolsSource

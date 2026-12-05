@@ -7,7 +7,7 @@ import pytest
 from pydantic import BaseModel, BeforeValidator
 from pydantic.fields import FieldInfo
 
-from app.config.configuration import get_tool_registry
+from app.common.config.configuration import get_tool_registry
 from app.core.tool.validation.arguments import validate_tool_arguments
 from app.core.tool.validation.omittable_argument import empty_as_omitted
 from app.tools.tool_models.search_content_args import SearchContentArgs

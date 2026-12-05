@@ -14,14 +14,13 @@
 
 from __future__ import annotations
 
-import contextlib
 import json
 import os
 import sys
-import tempfile
-import threading
 from datetime import datetime
 from pathlib import Path
+
+from app.common.atomic_write import atomic_write_bytes
 
 
 def write_bootstate(
@@ -40,8 +39,8 @@ def write_bootstate(
         phase: 当前启动阶段，取值见 ``Constant.Boot`` 的四个稳定字符串。
         step: 可选的子步骤名，例如 ``start`` / ``app_ready``。
         error_type: 失败时的异常类型名。
-        error_message: 失败时的异常消息，按原文写入。
-        traceback_text: 失败时的完整 traceback 文本，按原文写入。
+        error_message: 失败时的异常消息，按原文写入（无法编码成 UTF-8 的字符转义为 ``\\uXXXX``）。
+        traceback_text: 失败时的完整 traceback 文本，同上。
 
     返回:
         无。
@@ -50,7 +49,7 @@ def write_bootstate(
         无；文件写入失败会记录到可排查的错误日志并兜底输出到标准错误，不影响主流程。
 
     副作用:
-        原子覆盖写入 ``path`` 指向的 JSON 文件（每次写入使用独立临时文件再 ``os.replace``）。
+        原子覆盖写入 ``path`` 指向的 JSON 文件（经 :func:`atomic_write_bytes`）。
     """
     payload: dict[str, str | None] = {
         "phase": phase,
@@ -61,37 +60,14 @@ def write_bootstate(
     }
     # 移除 None 值，保持文件整洁且便于前端解析。
     payload = {key: value for key, value in payload.items() if value is not None}
-
+    # 上报文本来自任意异常，可能含孤立代理项（如 surrogateescape 解出的乱码路径）；转义成 \uXXXX
+    # 写入，宁可文字变转义也不能让状态上报自己抛异常、盖住真正的启动失败。
+    data = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8", "backslashreplace")
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        # 每次写入使用独立临时文件，避免多线程/多进程并发写共享同名临时文件时
-        # ``os.replace`` 源文件被并发删除导致写入静默失败。
-        fd, tmp_name = tempfile.mkstemp(
-            dir=str(path.parent),
-            prefix=f"{path.stem}.",
-            suffix=".tmp",
-        )
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                handle.write(json.dumps(payload, ensure_ascii=False, indent=2))
-                handle.flush()
-                os.fsync(handle.fileno())
-            # 进程内加锁，进一步保证最终文件原子可见、避免写入撕裂。
-            with _write_lock:
-                os.replace(tmp_name, path)
-        finally:
-            # ``os.replace`` 成功后临时文件已被移除；异常残留时清理，避免遗留垃圾文件。
-            if os.path.exists(tmp_name):
-                with contextlib.suppress(OSError):
-                    os.remove(tmp_name)
+        atomic_write_bytes(path, data)
     except OSError as exc:
         # 启动状态文件写入失败不应阻断主流程，但必须留下可排查的本地记录。
         _record_write_failure(path, exc)
-
-
-# 进程内写锁：避免多线程并发写同一启动状态文件时出现临时文件被并发替换删除
-# 或写入撕裂（即便临时文件名唯一，加锁可进一步保证最终文件原子可见）。
-_write_lock = threading.Lock()
 
 
 def _record_write_failure(path: Path, exc: OSError) -> None:

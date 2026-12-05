@@ -165,7 +165,7 @@ def test_background_payload_fits_the_tools_own_budget(tmp_path, delivered) -> No
     """后台结论通道没有执行器的通用预算：正文由工具裁一次，标记指向命令自己的全文文件。"""
     from dataclasses import replace
 
-    from app.config.constant import Constant
+    from app.common.config.constant import Constant
 
     # 同批调用多时的最小份额：结论回投时仍按命令启动时的这一份裁。
     budget = Constant.Tools.MIN_OUTPUT_CHARS

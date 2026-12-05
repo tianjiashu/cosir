@@ -28,7 +28,7 @@ from pathlib import Path
 
 import pytest
 
-from app.config.settings import Settings
+from app.common.config.settings import Settings
 from app.common.path import system_cosir as paths
 from tests.platform_marks import switch_platform
 

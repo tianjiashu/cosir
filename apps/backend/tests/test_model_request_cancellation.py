@@ -8,7 +8,7 @@ import httpx
 import pytest
 from openai import APITimeoutError, AsyncOpenAI
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.llm_provider.openai.openai_model import OpenAIChatModel
 from app.core.workflow.cancel.run_cancellation_registry import (
     RunCancellationRegistry,

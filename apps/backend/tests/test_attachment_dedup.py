@@ -9,7 +9,7 @@ import pytest
 from PIL import Image
 from starlette.datastructures import UploadFile
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.service.attachment.attachment_service import AttachmentService
 from app.service.attachment.image_normalizer import ImageNormalizationError
 

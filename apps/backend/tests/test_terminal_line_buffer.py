@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.tools.terminal_runtime.observation.line_buffer import TerminalLineBuffer
 from app.tools.terminal_runtime.observation.render import render_lines
 from tests.platform_marks import cross_platform

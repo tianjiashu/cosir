@@ -16,7 +16,7 @@ import pytest
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import update
 
-from app.config.configuration import get_tool_registry
+from app.common.config.configuration import get_tool_registry
 from app.core.tool.multi_agent.session_tool_scope import main_agent_tool_surface
 from app.core.tool.results.tool_awaiting_decision import tool_awaiting_decision
 from app.core.tool.results.tool_success import tool_success

@@ -353,7 +353,7 @@ class SessionRuntimeSpace:
         from app.models.message_context.message_metadata.system_message_metadata import (
             SystemMessageMetadata,
         )
-        from app.utils.path.system_cosir import session_scratch_dir
+        from app.common.path.system_cosir import session_scratch_dir
 
         session = self.current_task
         prompt = SystemPromptBuilder.build(

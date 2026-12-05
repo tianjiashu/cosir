@@ -10,10 +10,10 @@ from app.api.schemas.request.ConfigurationDocumentUpdateRequest import (
     ConfigurationDocumentUpdateRequest,
 )
 from app.app import app
-from app.config import configuration
-from app.config.configuration import build_agent_registry
-from app.config.constant import Constant
-from app.config.settings import Settings
+from app.common.config import configuration
+from app.common.config.configuration import build_agent_registry
+from app.common.config.constant import Constant
+from app.common.config.settings import Settings
 from app.core.agents import agent_profile_source
 from app.core.agents.agent_profile import AgentProfileType
 from app.core.agents.agent_profile_config import ensure_system_agent_config_dir

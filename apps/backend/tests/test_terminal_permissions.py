@@ -15,7 +15,7 @@ from app.core.tool.schemas import ToolExecutionContext
 from app.core.tool.terminal_approval.terminal_approval_registry import terminal_approvals
 from app.core.workflow.cancel.stop_cause import StopCause
 from app.core.workflow.execution_state.run_mailbox import RunMailbox
-from app.host_platform.host_platform import HostPlatform
+from app.common.host_platform import HostPlatform
 from app.models.session.session_command_errors import SessionCommandConflictError
 from app.models.session.session_kind import SessionType
 from app.models.terminal_sandbox_grants import TerminalSandboxGrants

@@ -8,7 +8,7 @@
   存储，不依赖数据库函数）。``created_at`` 在插入时默认当前 UTC；``updated_at`` 在
   插入与每次更新时刷新当前 UTC，均由应用层 Python 侧生成，保证跨数据库一致。
 
-模块刻意保持 leaf 层：仅依赖标准库、SQLAlchemy 与 ``app.utils.datetime_utils``。
+模块刻意保持 leaf 层：仅依赖标准库、SQLAlchemy 与 ``app.common.datetime_utils``。
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from typing import Any
 from sqlalchemy import Integer, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from app.utils.datetime_utils import to_text, utc_now
+from app.common.datetime_utils import to_text, utc_now
 
 
 class StorageBase(DeclarativeBase):

@@ -33,7 +33,7 @@ dependencies = [
     "pillow==11.3.0",
     "unidiff==0.7.5",
     # 外部给的模式串（模型的正则参数、仓库里的忽略规则）只用线性时间引擎编译：Python re 会回溯，
-    # 一个坏模式就能冻住整个进程（见 app/utils/linear_regex.py）。
+    # 一个坏模式就能冻住整个进程（见 app/common/linear_regex.py）。
     "google-re2==1.1.20251105",
     "pathspec==0.12.1",
     "mcp==1.30.0",
@@ -108,7 +108,7 @@ ignore = [
 ]
 
 # 后端统一日志对象：让 BLE001 / TRY400 认出 ``log.exception`` 与 ``exc_info`` 算「已记录」。
-logger-objects = ["app.config.logging.logger.log"]
+logger-objects = ["app.common.config.logging.logger.log"]
 
 [tool.ruff.lint.pycodestyle]
 # E501 的检查上限单独放宽到 120，格式化仍按 line-length = 100 换行：中文与全角标点按 2 列计宽，

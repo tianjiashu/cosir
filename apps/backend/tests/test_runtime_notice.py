@@ -101,7 +101,7 @@ def _context(
 @pytest.fixture(autouse=True)
 def tool_registry(monkeypatch):
     """准入规则按注册表里的定义判断（派生工具、需要用户界面的工具）；这里只用到名字与这一个标记。"""
-    from app.config import configuration
+    from app.common.config import configuration
 
     definitions = {
         name: SimpleNamespace(name=name, requires_user_surface=name == "ask_user")
@@ -206,7 +206,7 @@ def test_tool_availability_is_said_once_per_run(monkeypatch) -> None:
 
 def test_locked_derivation_is_announced_per_session_and_never_re_enabled(monkeypatch) -> None:
     """Session 级禁用（派生封顶）配置不变时每个 Run 都成立：下一个 Run 只说 still disabled。"""
-    from app.config.settings import Settings
+    from app.common.config.settings import Settings
 
     monkeypatch.setattr(Settings, "AGENT_MAX_DERIVATION_DEPTH", 2)
     space = _space(RunMailbox())

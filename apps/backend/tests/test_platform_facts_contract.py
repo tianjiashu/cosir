@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from app.host_platform.host_platform import HostPlatform
+from app.common.host_platform import HostPlatform
 
 _FACTS = Path(__file__).resolve().parents[2] / "desktop" / "electron" / "shared" / "host-platform" / "platform-facts.json"
 _PLATFORMS: dict[str, dict[str, object]] = json.loads(_FACTS.read_text(encoding="utf-8"))["platforms"]

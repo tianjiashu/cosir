@@ -13,7 +13,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.app import app
-from app.host_platform.host_platform import HostPlatform
+from app.common.host_platform import HostPlatform
 from app.parent_watch import install_parent_watch_from_env
 from app.service.depends import (
     close_service_dependencies,

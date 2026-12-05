@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session as DbSession
 from app.models.workspace_record import WorkspaceRecord
 from app.storage.model.workspace_model import WorkspaceModel
 from app.storage.store_engines import main_db_factory
-from app.utils.datetime_utils import to_text, utc_now
+from app.common.datetime_utils import to_text, utc_now
 
 
 class WorkspaceCrud:

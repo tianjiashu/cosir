@@ -16,7 +16,7 @@ from app.assistant_transport.projection.snapshot_rebuild import (
     rebuild_snapshot,
 )
 from app.assistant_transport.state.conversation_state_snapshot import validate_snapshot
-from app.config.settings import Settings
+from app.common.config.settings import Settings
 from app.core.context.tool_call_closure import ContextProtocolError, plan_tool_call_closures
 from app.models.errors.request_rejected import RejectionKind
 from app.models.message_context.conversation_input import MessageSource

@@ -12,8 +12,8 @@ import logging
 
 import pytest
 
-from app.config.logging.configuration import configure_logging, shutdown_logging
-from app.config.logging.logger import log as backend_log
+from app.common.config.logging.configuration import configure_logging, shutdown_logging
+from app.common.config.logging.logger import log as backend_log
 
 BACKEND = "coding_agent.backend"
 

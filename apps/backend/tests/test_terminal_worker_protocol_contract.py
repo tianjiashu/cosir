@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from app.config.constant import Constant
-from app.host_platform.host_platform import HostPlatform
+from app.common.config.constant import Constant
+from app.common.host_platform import HostPlatform
 from app.tools.terminal_runtime.session.shell_resolver import INTEGRATED_SHELLS
 from tests.platform_marks import cross_platform
 

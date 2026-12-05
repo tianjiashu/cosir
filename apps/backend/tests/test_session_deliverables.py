@@ -9,7 +9,7 @@ from app.assistant_transport.state.conversation_state_deliverable import (
     validate_session_deliverables,
 )
 from app.assistant_transport.state.snapshot_window import window_snapshot
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 
 
 def deliverable(key: str) -> dict[str, Any]:

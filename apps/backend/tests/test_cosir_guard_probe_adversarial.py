@@ -28,7 +28,7 @@ import pytest
 from app.core.tool.execute import full_output_file as full_output_file_module
 from app.core.tool.execute.full_output_file import FullOutputFile
 from app.core.tool.schemas import ToolExecutionContext, ToolObservation
-from app.host_platform.host_platform import HostPlatform
+from app.common.host_platform import HostPlatform
 from app.tools.file_system.path_resolver import PathResolver
 from app.tools.tool_handler.file.apply_patch_tool import ApplyPatchTool
 from app.tools.tool_handler.file.edit_file import EditFileTool
@@ -561,7 +561,7 @@ def test_ensure_system_cosir_dir_degrades_when_name_is_file(tmp_path: Path) -> N
 
     import logging
 
-    from app.config.logging.logger import log as backend_log
+    from app.common.config.logging.logger import log as backend_log
     from app.lifespan import _ensure_system_cosir_dir
 
     records: list[logging.LogRecord] = []

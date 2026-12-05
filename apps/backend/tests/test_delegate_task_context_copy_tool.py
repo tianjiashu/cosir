@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from app.config.settings import Settings
+from app.common.config.settings import Settings
 from app.core.tool.multi_agent.args.delegate_task_args import DelegateTaskArgs
 from app.core.tool.schemas import ToolExecutionContext
 from app.models.session.session_extra import SessionExtra, SessionFork, SessionForkLaunch
