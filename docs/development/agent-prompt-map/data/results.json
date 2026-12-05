@@ -5,8 +5,8 @@
     "en": "Tool results → model"
   },
   "summary": {
-    "zh": "每个工具调用结束后，模型读到的只有一条 tool 消息的正文。这里汇总了所有不由单个工具决定、全仓共用的结果文字：工厂、停止原因、门禁与校验、截断、外部内容包裹、占位、图片、终端、联网与宿主错误。",
-    "en": "After each tool call the model reads only the body of one tool message. This chapter gathers all result text shared across tools rather than owned by one: factories, stop causes, gate and validation, truncation, external-content wrapping, placeholders, images, terminal, network and host errors."
+    "zh": "每个工具调用结束后，模型读到的只有一条 tool 消息的正文。这里汇总了不由单个工具决定、全仓共用的结果文字——工厂、停止原因、门禁与校验、截断、外部内容包裹、占位、图片、终端、联网与宿主错误——外加 tool_search 的返回原文，它是全部延迟工具的加载通道。",
+    "en": "After each tool call the model reads only the body of one tool message. This chapter gathers result text shared across tools rather than owned by one — factories, stop causes, gate and validation, truncation, external-content wrapping, placeholders, images, terminal, network and host errors — plus the result of tool_search, the loading path for every deferred tool."
   },
   "groups": [
     {
@@ -432,7 +432,8 @@
           ],
           "see": [
             "req-request-tools",
-            "res-arguments"
+            "res-arguments",
+            "res-tool-search"
           ]
         },
         {
@@ -508,7 +509,7 @@
           ],
           "see": [
             "res-gate",
-            "req-strict-export"
+            "tool-mech-strict"
           ],
           "issues": [
             "iss-flow-1"
@@ -548,6 +549,110 @@
           ],
           "source": [
             "apps/backend/app/core/tool/execute/tool_executor.py:106-155"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "res-tool-loading",
+      "title": {
+        "zh": "延迟工具的加载",
+        "en": "Loading deferred tools"
+      },
+      "intro": {
+        "zh": "tool_search 是全部延迟工具（内置与 MCP）的加载通道，它的返回原文在这里。",
+        "en": "tool_search is the loading path for every deferred tool (built-in and MCP); its result text lives here."
+      },
+      "items": [
+        {
+          "id": "res-tool-search",
+          "name": "tool_search",
+          "title": {
+            "zh": "tool_search 查询语义与返回原文",
+            "en": "tool_search query semantics and result text"
+          },
+          "when": {
+            "zh": "模型调用 tool_search 时",
+            "en": "When the model calls tool_search"
+          },
+          "writer": "ToolSearchTool.execute",
+          "tags": [
+            "event",
+            "deferred"
+          ],
+          "desc": {
+            "zh": "三种写法：select:a,b 按名字精确点名（大小写敏感、按写下顺序、不受 max_results 限制）；+词 其余词 要求名字含该词再打分；其余按名字（10/5 分）与描述（2 分）打分取前 max_results，零分不返回。命中的定义以 JSON 放进 <functions> 块（内置工具键序 name/description/strict/parameters，外部工具 description/name/parameters），按本次输出预算整条装入。加载事实记在结果行 metadata，「已加载」只从上下文推导，撤回回合即卸载。",
+            "en": "Three forms: select:a,b picks exact names (case-sensitive, in the given order, ignoring max_results); +term rest requires the term in the name then ranks; anything else scores names (10/5) and descriptions (2) and returns the top max_results, never zero-score hits. Definitions go into a <functions> block as JSON (built-ins keyed name/description/strict/parameters, external tools description/name/parameters), each loaded whole within this call's output budget. Loads are recorded in the result row's metadata; 'loaded' is derived only from context, so withdrawing a turn unloads them."
+          },
+          "prompts": [
+            {
+              "label": {
+                "zh": "命中（主体）",
+                "en": "Hit (main block)"
+              },
+              "text": "<functions>\n<function>{定义 JSON}</function>\n<function>{定义 JSON}</function>\n</functions>\nThese tools are now loaded. Their definitions stay in this result instead of your tool list; call them directly by name with arguments matching the schemas above, exactly like your other tools.",
+              "vars": {
+                "zh": "{定义 JSON}：json.dumps(ensure_ascii=False)，「</」转义为「<\\/」",
+                "en": "{定义 JSON}: json.dumps(ensure_ascii=False), with '</' escaped as '<\\/'"
+              }
+            },
+            {
+              "label": {
+                "zh": "可选段：已加载",
+                "en": "Optional: already loaded"
+              },
+              "text": "Already loaded — their schemas are in an earlier tool_search result in this conversation. Do not load them again; call them directly by name:\n{names}"
+            },
+            {
+              "label": {
+                "zh": "可选段：不在目录",
+                "en": "Optional: not in catalog"
+              },
+              "text": "Not in the catalog (names are exact): {names}"
+            },
+            {
+              "label": {
+                "zh": "可选段：放不下",
+                "en": "Optional: no room"
+              },
+              "text": "Not loaded (no room in this result): {names}. Load them with tool_search when you need them, in a call of its own."
+            },
+            {
+              "label": {
+                "zh": "可选段：定义过大",
+                "en": "Optional: too large"
+              },
+              "text": "Not loadable: the definition is over {limit} characters, too large for a sensible tool: {names}.",
+              "vars": {
+                "zh": "{limit}：MAX_OUTPUT_CHARS=20000",
+                "en": "{limit}: MAX_OUTPUT_CHARS=20000"
+              }
+            },
+            {
+              "label": {
+                "zh": "无命中",
+                "en": "No match"
+              },
+              "text": "No matching deferred tools found",
+              "vars": {
+                "zh": "有未知点名时追加「. Not in the catalog (names are exact): {names}」；外部目录不可用且无命中时返回错误，正文为不可用原因",
+                "en": "With unknown selected names, '. Not in the catalog (names are exact): {names}' is appended; if the external catalog is unavailable and nothing matched, an error carrying the reason is returned"
+              }
+            }
+          ],
+          "source": [
+            "apps/backend/app/core/tool/handler/deferred/catalog_search.py:1-48",
+            "apps/backend/app/core/tool/handler/tool_search.py:41-62",
+            "apps/backend/app/core/tool/handler/tool_search.py:90-218",
+            "apps/backend/app/core/tool/handler/deferred/deferred_catalog.py:54-65"
+          ],
+          "see": [
+            "tool-tool_search",
+            "req-request-tools",
+            "res-gate"
+          ],
+          "issues": [
+            "iss-tool-1"
           ]
         }
       ]

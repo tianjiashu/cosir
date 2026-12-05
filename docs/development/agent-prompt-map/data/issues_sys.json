@@ -102,24 +102,6 @@
   ]
  },
  {
-  "id": "iss-sys-6",
-  "title": {
-   "zh": "模块注释的层编号易混",
-   "en": "Layer numbering in the module docstring is confusing"
-  },
-  "desc": {
-   "zh": "system_prompt_builder 模块注释写「七层结构」，但层号写成 1/2/T/W/3/4/5，与实际七块的顺序对不上直观编号。内容一致，只是编号易混。",
-   "en": "The system_prompt_builder module docstring says “seven layers” but numbers them 1/2/T/W/3/4/5, which doesn't map cleanly to the seven blocks. Content agrees; only the numbering confuses."
-  },
-  "kind": "docstring",
-  "source": [
-   "apps/backend/app/core/context/system_prompt_builder.py:1-12"
-  ],
-  "related": [
-   "sys-assembly"
-  ]
- },
- {
   "id": "iss-sys-7",
   "title": {
    "zh": "提示词层标签转义集合不含 runtime_context",
@@ -209,7 +191,28 @@
    "apps/backend/app/core/context/prompt_sources/sources/__pycache__/"
   ],
   "related": [
-   "sys-ps-mechanism"
+   "inj-configuration-baseline"
+  ]
+ },
+ {
+  "id": "iss-sys-12",
+  "title": {
+   "zh": "模块注释的工具层说明漏了 MCP 服务说明",
+   "en": "Module docstring's tool-layer description omits MCP server instructions"
+  },
+  "desc": {
+   "zh": "system_prompt_builder 模块注释写工具层「再接上当前 Agent 可用的子 Agent、延迟工具和 Skill 目录（来源 child_agents / deferred_tools / skills）」，而 _build_tool_layer 实际还渲染 SERVER_INSTRUCTIONS（MCP 服务说明），共四个来源。说明与代码不符，只影响读注释的人。",
+   "en": "The system_prompt_builder module docstring says the tool layer appends the child agents, deferred tools and Skills catalog (sources child_agents / deferred_tools / skills), but _build_tool_layer also renders SERVER_INSTRUCTIONS (MCP server instructions): four sources in all. The description disagrees with the code; only readers of the comment are affected."
+  },
+  "kind": "docstring",
+  "source": [
+   "apps/backend/app/core/context/system_prompt_builder.py:10-13",
+   "apps/backend/app/core/context/system_prompt_builder.py:343-346"
+  ],
+  "related": [
+   "sys-assembly",
+   "sys-tl-mcp-instructions",
+   "tool-mech-mcp"
   ]
  }
 ]

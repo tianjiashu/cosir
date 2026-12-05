@@ -4,13 +4,14 @@
 上次的中文指纹、被引用源文件的指纹，以及这些文件所在目录的文件清单。检查时报四类：
 
   确定变了   锚点句在源码里找不到了，或注册表导出的工具定义变了 → 更新地图原文与中文
-  中文改了   prompts.zh.md 里的中文与基线不同（用户改的）→ 按中文改代码里的英文
+  中文改了   prompts.zh.md 里的中文与基线不同（用户改的）→ 按中文改代码里的英文；
+             对齐时这段中文跟着新英文走，不用再填一次
   可能变了   被引用的文件改过但锚点还在、目录里多了新文件、这段原文没有锚点 → 看一眼（允许误报）
-  未对齐     地图数据或译文改了还没 --accept；译文没过机器核对
+  未对齐     地图数据或译文改了还没 --accept；数据里有指向不存在条目的引用；译文没过机器核对
 
 用法：
   drift_check.py               完整检查（含重新导出工具定义），打印报告
-  drift_check.py --accept      对齐：重新导出工具、补齐 prompts.zh.md、写基线、生成页面；
+  drift_check.py --accept      对齐：重新导出工具、补齐 prompts.zh.md、写基线、生成两个页面（数据流图与提示词页）；
                                还有「确定变了」没处理时拒绝，除非加 --force
   drift_check.py --hook        Claude Code PostToolUse hook：从 stdin 读这次编辑，只看被改的文件，
                                有关时把提醒交给 Agent 的上下文；永远退出 0
@@ -178,6 +179,9 @@ def check() -> dict[str, list[str]]:
     if set(pm.segments) != set(base.segments):
         report["未对齐"].append(f"地图数据改过还没对齐：新增 {len(set(pm.segments) - set(base.segments))} 段、"
                               f"去掉 {len(set(base.segments) - set(pm.segments))} 段 → --accept")
+    dangling = pm.dangling_links()
+    if dangling:
+        report["未对齐"].append(f"地图数据里有悬空引用（指向不存在的条目）：{', '.join(dangling[:8])} → 修 data/")
     bad = [sha for sha, text in zh.items() if sha in pm.segments and problems(pm.segments[sha].src, text)]
     if bad:
         report["未对齐"].append(f"{len(bad)} 段译文没过机器核对（页面照英文显示）：{', '.join(bad[:6])}")
@@ -203,9 +207,13 @@ def accept(force: bool) -> None:
     (DATA / "tools_export.json").write_text(json.dumps(tools, ensure_ascii=False, indent=1))
     (DATA / "tools_export.windows.json").write_text(json.dumps(windows, ensure_ascii=False, indent=1))
     pm = PromptMap()
+    before = zh_file.read()
+    # 中文与基线不同、而原文已经变了 = 用户照这段中文改了英文：新段本来就是按它写的，中文带过去
+    edited = {sha: base.segments[sha]["entries"] for sha in before
+              if sha not in pm.segments and sha in base.segments and _sha(before[sha].encode()) != base.segments[sha]["zh_sha"]}
+    stale = zh_file.write(pm, zh_file.carried(pm, before, edited))
     zh = zh_file.read()
-    stale = zh_file.write(pm, zh)
-    zh = zh_file.read()
+    carried = sum(1 for sha in zh if sha not in before)
 
     segments, files = {}, {}
     for seg in pm.segments.values():
@@ -224,7 +232,7 @@ def accept(force: bool) -> None:
     result = build_page.build(PromptMap())
     anchored = sum(1 for s in segments.values() if s["anchors"])
     print(f"已对齐：{len(segments)} 段（{anchored} 段有锚点），监视 {len(files)} 个文件、{len(dirs)} 个目录；"
-          f"页面 {result}；丢弃过期译文 {len(stale)} 段")
+          f"页面 {result}；中文带到新段 {carried} 段，丢弃过期译文 {len(stale) - carried} 段")
 
 
 # ---------------------------------------------------------------- 编辑时提醒

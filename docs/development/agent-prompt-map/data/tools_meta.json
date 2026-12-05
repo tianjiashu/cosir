@@ -999,7 +999,7 @@
   }
  },
  "summary": {
-  "zh": "35 个内置工具的描述与参数描述，逐字导出自真实注册表；外加 MCP 外部工具。工具面在会话创建时按 Agent 名单与 Session 类型过滤后固化；延迟工具不进基础列表，模型先看名字目录，再经 `tool_search` 取回完整定义。",
-  "en": "Descriptions and parameter descriptions of the 35 built-in tools, exported verbatim from the live registry, plus external MCP tools. The tool surface is filtered by the Agent's allow-list and the Session type, then frozen when the Session is created; deferred tools stay out of the base list — the model sees a name catalog and fetches full definitions via `tool_search`."
+  "zh": "35 个内置工具的描述与参数描述，逐字导出自真实注册表；外加 MCP 外部工具的定义。工具面在会话创建时按 Agent 名单与 Session 类型过滤后固化；延迟工具不进基础列表，模型先在系统提示词里看名字目录，再经 `tool_search` 取回完整定义（返回原文在数据流图上）。",
+  "en": "Descriptions and parameter descriptions of the 35 built-in tools, exported verbatim from the live registry, plus how MCP tool definitions are built. The tool surface is filtered by the Agent's allow-list and the Session type, then frozen when the Session is created; deferred tools stay out of the base list — the model sees a name catalog in the system prompt and fetches full definitions via `tool_search` (result text on the flow map)."
  }
 }

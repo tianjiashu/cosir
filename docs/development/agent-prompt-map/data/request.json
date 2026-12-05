@@ -101,8 +101,8 @@
             "deferred"
           ],
           "desc": {
-            "zh": "工具列表永远只是 Session 创建时固化的不延迟基础 schema；本 Run 被禁用的工具也不从列表里删，因为改动定义会改变请求前缀、接不上缓存，「为什么不能用」由工具准入通知和门禁告诉模型。准入名单另含上下文里已经用 tool_search 加载的延迟工具，再减去禁用项。延迟工具的「已加载」只从上下文推导，所以分叉、恢复、撤回回合都随上下文自然成立。",
-            "en": "The tool list is always just the non-deferred base schemas frozen when the session was created. Tools banned for this run are not removed from it, because changing definitions would change the request prefix and break the cache; the tool-availability notice and the admission gate explain why a tool can't be used. The admission list additionally includes deferred tools already loaded via tool_search in the context, minus banned ones. 'Loaded' is derived only from the context, so forks, resumes and withdrawn turns stay consistent automatically."
+            "zh": "工具列表永远只是 Session 创建时固化的不延迟基础 schema；本 Run 被禁用的工具也不从列表里删，因为改动定义会改变请求前缀、接不上缓存，「为什么不能用」由工具准入通知和门禁告诉模型。准入名单另含上下文里已经用 tool_search 加载的延迟工具，再减去禁用项。延迟工具的「已加载」只从上下文推导，所以分叉、恢复、撤回回合都随上下文自然成立。刚在本批加载的延迟工具要到下一批才准入。",
+            "en": "The tool list is always just the non-deferred base schemas frozen when the session was created. Tools banned for this run are not removed from it, because changing definitions would change the request prefix and break the cache; the tool-availability notice and the admission gate explain why a tool can't be used. The admission list additionally includes deferred tools already loaded via tool_search in the context, minus banned ones. 'Loaded' is derived only from the context, so forks, resumes and withdrawn turns stay consistent automatically. A deferred tool loaded earlier in the same batch is admitted only from the next batch."
           },
           "prompts": [],
           "table": {
@@ -153,48 +153,12 @@
           ],
           "see": [
             "res-gate",
+            "res-tool-search",
+            "inj-tool-availability",
             "req-anthropic-tools"
           ],
           "issues": [
             "iss-flow-8"
-          ]
-        },
-        {
-          "id": "req-strict-export",
-          "name": "strict_parameters_schema",
-          "title": {
-            "zh": "strict 导出：约束挪进描述",
-            "en": "Strict export: constraints moved into descriptions"
-          },
-          "when": {
-            "zh": "Session 创建时随工具面固化",
-            "en": "Frozen with the tool surface at session creation"
-          },
-          "writer": "model_tool_schema.strict_parameters_schema",
-          "tags": [
-            "fixed",
-            "strict"
-          ],
-          "desc": {
-            "zh": "所有工具都导出成封闭对象、全部属性必填、无值用可空类型的同一种形状。声明了 strict 的工具，会把两家厂商不都支持的数值范围、数组长度、字符串长度等约束从 schema 上拿掉，写到字段描述末尾，模型仍看得到，是否满足由本地校验裁决。",
-            "en": "Every tool is exported in one shape: a closed object, all properties required, 'no value' expressed via nullable types. For tools declared strict, constraints not supported by both vendors (numeric ranges, array/string lengths, etc.) are removed from the schema and appended to the field description, so the model still sees them while local validation enforces them."
-          },
-          "prompts": [
-            {
-              "label": {
-                "zh": "描述末尾追加的约束说明",
-                "en": "Constraint note appended to the description"
-              },
-              "text": "{description} ({key}: {value}, {key}: {value})",
-              "vars": {
-                "zh": "{key}：被挪走的约束名（minimum、maximum、maxItems、uniqueItems 等；minItems 仅当不是 0/1 时）",
-                "en": "{key}: the moved constraint (minimum, maximum, maxItems, uniqueItems, …; minItems only when not 0/1)"
-              }
-            }
-          ],
-          "source": [
-            "apps/backend/app/core/tool/schemas/model_tool_schema.py:39-91",
-            "apps/backend/app/core/tool/schemas/tool_definition.py:57-100"
           ]
         }
       ]
@@ -454,7 +418,8 @@
             "apps/backend/app/core/llm_provider/anthropic/anthropic_messages.py:83-107"
           ],
           "see": [
-            "req-request-tools"
+            "req-request-tools",
+            "req-protocol-tool-definitions"
           ],
           "issues": [
             "iss-flow-8"
@@ -720,10 +685,79 @@
             "apps/backend/app/core/llm_provider/anthropic/anthropic_model.py:63-70"
           ],
           "see": [
-            "flow-model"
+            "flow-model",
+            "req-protocol-tool-definitions"
           ],
           "issues": [
             "iss-flow-1"
+          ]
+        },
+        {
+          "id": "req-protocol-tool-definitions",
+          "name": "anthropic_messages._tools",
+          "title": {
+            "zh": "协议差异：定义怎么交给模型",
+            "en": "Protocol differences: how definitions reach the model"
+          },
+          "when": {
+            "zh": "每次模型请求组装时",
+            "en": "When each model request is assembled"
+          },
+          "writer": "openai_model / anthropic_messages",
+          "tags": [
+            "per-request",
+            "openai",
+            "anthropic"
+          ],
+          "desc": {
+            "zh": "OpenAI 协议：tools 只含基础 schema，延迟工具定义只存在于 tool_search 结果文字里。Anthropic 协议：Claude 调不了没声明的工具，所以全部内置延迟工具也一并声明，带 defer_loading: true 且一律非 strict；MCP 工具在加载它的那批 tool_result 之后、下一条 assistant 之前，用 role=system 消息里的 tool_addition 块按值追加，同一定义只追加一次。两种方式都不改请求前缀、不打断提示词缓存。",
+            "en": "OpenAI: tools holds only base schemas; deferred definitions exist only as text in tool_search results. Anthropic: Claude cannot call undeclared tools, so all built-in deferred tools are declared too, with defer_loading: true and never strict; MCP tools are appended by value as tool_addition blocks in a role=system message after the batch that loaded them and before the next assistant turn, once per definition. Neither changes the request prefix or breaks the prompt cache."
+          },
+          "table": {
+            "headers": [
+              {
+                "zh": "协议",
+                "en": "Protocol"
+              },
+              {
+                "zh": "基础工具",
+                "en": "Base tools"
+              },
+              {
+                "zh": "内置延迟工具",
+                "en": "Built-in deferred"
+              },
+              {
+                "zh": "MCP 工具",
+                "en": "MCP tools"
+              }
+            ],
+            "rows": [
+              [
+                "OpenAI",
+                "{\"type\":\"function\",\"function\":{name,description,strict,parameters}}",
+                "不声明，只在 tool_search 结果文字里",
+                "不声明，只在 tool_search 结果文字里"
+              ],
+              [
+                "Anthropic",
+                "{name, description, input_schema[, strict:true]}",
+                "全部声明，defer_loading: true，非 strict",
+                "加载后 role=system 的 tool_addition 块按值追加"
+              ]
+            ]
+          },
+          "source": [
+            "apps/backend/app/core/llm_provider/openai/openai_model.py:269",
+            "apps/backend/app/core/llm_provider/anthropic/anthropic_messages.py:82-176"
+          ],
+          "see": [
+            "req-protocol-diff",
+            "req-anthropic-tools",
+            "res-tool-search"
+          ],
+          "issues": [
+            "iss-tool-7"
           ]
         },
         {

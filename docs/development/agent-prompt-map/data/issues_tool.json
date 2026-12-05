@@ -17,7 +17,7 @@
     ],
     "related": [
       "tool-tool_search",
-      "tool-mech-search"
+      "res-tool-search"
     ]
   },
   {
@@ -56,7 +56,8 @@
     ],
     "related": [
       "tool-tool_search",
-      "tool-mech-catalog"
+      "sys-tl-deferred",
+      "inj-configuration-changed"
     ]
   },
   {
@@ -141,7 +142,7 @@
       "apps/backend/app/core/llm_provider/anthropic/anthropic_messages.py:122-125"
     ],
     "related": [
-      "tool-mech-protocol",
+      "req-protocol-tool-definitions",
       "tool-tool_search"
     ]
   }

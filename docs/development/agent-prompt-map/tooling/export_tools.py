@@ -11,7 +11,7 @@ import json
 import sys
 from pathlib import Path
 
-from app.config import configuration
+from app.common.config import configuration
 from app.core.tool.schemas.model_tool_schema import strict_parameters_schema
 from app.storage.store_engines import init_storage
 from app.tools.tool_models.terminal.execute_terminal_args import WindowsExecuteTerminalArgs

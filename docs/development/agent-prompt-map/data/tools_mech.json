@@ -5,8 +5,8 @@
     "en": "How the tool surface works"
   },
   "intro": {
-    "zh": "一个会话能看到哪些工具在创建时固化；每次请求只发基础工具，延迟工具先以名字目录出现、经 tool_search 取定义。",
-    "en": "Which tools a session sees is frozen at creation; each request sends only base tools, while deferred tools appear as a name catalog and are loaded via tool_search."
+    "zh": "工具面和定义怎么来的：谁能看到哪些工具在创建时固化，schema 怎么导出，MCP 外部工具的定义怎么拼成。运行期的准入、加载与协议差异在数据流图上。",
+    "en": "Where the tool surface and its definitions come from: who sees which tools (frozen at creation), how schemas are exported, how MCP tool definitions are built. Admission, loading and protocol differences at runtime are on the flow map."
   },
   "items": [
     {
@@ -95,342 +95,12 @@
         "apps/backend/app/service/session/session_service.py:439-440",
         "apps/backend/app/config/settings.py:62"
       ],
+      "see": [
+        "sys-session-kinds"
+      ],
       "issues": [
         "iss-tool-2",
         "iss-tool-4"
-      ]
-    },
-    {
-      "id": "tool-mech-request",
-      "name": "RequestTools",
-      "title": {
-        "zh": "每次请求的工具列表与准入",
-        "en": "Per-request tool list and admission"
-      },
-      "when": {
-        "zh": "每次模型请求前推导",
-        "en": "Derived before every model request"
-      },
-      "writer": "RequestTools / ToolAccessGate",
-      "tags": [
-        "per-request"
-      ],
-      "desc": {
-        "zh": "请求的工具列表只含工具面里非延迟的基础 schema；准入名单 = 基础 + 上下文中已加载的延迟工具 − 本 Run 禁用。被禁用的工具仍留在 schema 里（不改请求前缀），调用时由门禁拒绝，另有工具准入通知进 <system_notice> 说明禁用集合。同一批里先 tool_search 再调用刚加载的工具会被拒，下一批才放行。",
-        "en": "The request's tool list holds only the surface's non-deferred base schemas; the admission list is base + deferred tools loaded in context − tools banned for this run. Banned tools stay in the schema (the request prefix is unchanged) and the gate rejects calls, while a tool-availability notice in <system_notice> names the banned set. A tool loaded by tool_search cannot be called in the same batch, only from the next."
-      },
-      "prompts": [
-        {
-          "label": {
-            "zh": "禁用工具被调用",
-            "en": "Banned tool called"
-          },
-          "text": "tool is not allowed: {name}. This tool is not available. Do not call it again.",
-          "vars": {
-            "zh": "{name}：工具名",
-            "en": "{name}: tool name"
-          }
-        },
-        {
-          "label": {
-            "zh": "未加载的延迟工具被调用",
-            "en": "Unloaded deferred tool called"
-          },
-          "text": "{name} is a deferred tool and its schema is not loaded, so it cannot be called yet. Load it with tool_search using query \"select:{name}\", then call it again.",
-          "vars": {
-            "zh": "{name}：工具名",
-            "en": "{name}: tool name"
-          }
-        },
-        {
-          "label": {
-            "zh": "未知工具",
-            "en": "Unknown tool"
-          },
-          "text": "unknown tool: {name}. This tool is not registered; call only the tools you were given.",
-          "vars": {
-            "zh": "{name}：工具名",
-            "en": "{name}: tool name"
-          }
-        },
-        {
-          "label": {
-            "zh": "工具准入通知：首次",
-            "en": "Availability notice: first"
-          },
-          "text": "Tool availability notice: disabled (for this session: {names}).",
-          "vars": {
-            "zh": "{names}：禁用工具名，排序后逗号分隔",
-            "en": "{names}: banned tool names, sorted, comma-separated"
-          }
-        },
-        {
-          "label": {
-            "zh": "工具准入通知：未变",
-            "en": "Availability notice: unchanged"
-          },
-          "text": "Tool availability notice: still disabled (for this session: {names})."
-        },
-        {
-          "label": {
-            "zh": "工具准入通知：有变化",
-            "en": "Availability notice: changed"
-          },
-          "text": "Tool availability notice: changed since last round (newly disabled: {names}; re-enabled: {names}); currently disabled (for this session: {names}).",
-          "vars": {
-            "zh": "两段变化按需出现；禁用清空时末段换成「all tools are available now」",
-            "en": "Each change part appears only if non-empty; when nothing is banned the tail becomes 'all tools are available now'"
-          }
-        }
-      ],
-      "source": [
-        "apps/backend/app/session_runtime/session_runtime_space.py:106-117",
-        "apps/backend/app/core/tool/schemas/request_tools.py:14-84",
-        "apps/backend/app/core/tool/execute/tool_access_gate.py:125-126",
-        "apps/backend/app/core/tool/execute/tool_access_gate.py:149-157",
-        "apps/backend/app/core/tool/execute/tool_access_gate.py:174",
-        "apps/backend/app/core/workflow/notices/drive_notices.py:189-236"
-      ],
-      "see": [
-        "tool-mech-catalog",
-        "tool-mech-search"
-      ]
-    },
-    {
-      "id": "tool-mech-catalog",
-      "name": "DeferredToolsSource",
-      "title": {
-        "zh": "延迟工具目录",
-        "en": "Deferred tool catalog"
-      },
-      "when": {
-        "zh": "会话创建时写进系统提示词；之后增删改经 configuration_changed 通知",
-        "en": "Written into the system prompt at session creation; later changes via configuration_changed notices"
-      },
-      "writer": "prompt_sources/sources/deferred_tools.DeferredToolsSource",
-      "tags": [
-        "fixed",
-        "per-request",
-        "deferred"
-      ],
-      "desc": {
-        "zh": "只在工具面含 tool_search 时出现，渲染在系统提示词 <tool_layer> 内（工具公共声明与子 Agent 目录之后、MCP 服务说明与 Skill 目录之前）。目录 = 内置延迟工具（工具面顺序）+ MCP 外部工具（按名字排序），只给名字。之后每次请求前对账，增删改各一段；末尾都追加 ambient 一句，防止模型把目录变化讲给用户。",
-        "en": "Appears only when the surface has tool_search, rendered inside <tool_layer> of the system prompt (after the shared tool notes and child-agent list, before MCP server instructions and skills). Catalog = built-in deferred tools (surface order) + MCP tools (sorted by name), names only. Before each request it is reconciled, with one block per add/change/remove; each ends with the ambient line so the model does not narrate catalog changes to the user."
-      },
-      "prompts": [
-        {
-          "label": {
-            "zh": "首次列出（侧栏会话实际渲染）",
-            "en": "Initial listing (as rendered for a sidebar session)"
-          },
-          "text": "The following deferred tools are now available via tool_search. Their schemas are NOT loaded — calling them directly will fail with an error. Use tool_search with query \"select:<name>[,<name>...]\" to load tool schemas before calling them:\nbrowser_act\nbrowser_evaluate\nbrowser_logs\nbrowser_navigate\nbrowser_screenshot\nbrowser_snapshot\nbrowser_tabs\npropose_configuration\nread_configuration\nsearch_mcp_registry\nsession_list\nsession_read\nsession_send\nsession_stop\nstart_session\n\nThis is ambient context — do not narrate it to the user unless they ask or it is directly relevant to their request."
-        },
-        {
-          "label": {
-            "zh": "新增",
-            "en": "Added"
-          },
-          "text": "The following deferred tools are now available via tool_search. Their schemas are NOT loaded — calling them directly will fail with an error. Use tool_search with query \"select:<name>[,<name>...]\" to load tool schemas before calling them:\n{names}\n\nThis is ambient context — do not narrate it to the user unless they ask or it is directly relevant to their request.",
-          "vars": {
-            "zh": "{names}：每行一个工具名",
-            "en": "{names}: one tool name per line"
-          }
-        },
-        {
-          "label": {
-            "zh": "定义变化",
-            "en": "Definition changed"
-          },
-          "text": "The following deferred tools changed their definitions. If you loaded them before, load them again with tool_search before calling them:\n{names}\n\nThis is ambient context — do not narrate it to the user unless they ask or it is directly relevant to their request."
-        },
-        {
-          "label": {
-            "zh": "移除",
-            "en": "Removed"
-          },
-          "text": "The following deferred tools are no longer available. Do not search for them — tool_search will return no match:\n{names}\n\nThis is ambient context — do not narrate it to the user unless they ask or it is directly relevant to their request."
-        },
-        {
-          "label": {
-            "zh": "目录恢复但无新增",
-            "en": "Catalog readable again, nothing new"
-          },
-          "text": "The deferred tool catalog is readable again; no new deferred tools are available.\n\nThis is ambient context — do not narrate it to the user unless they ask or it is directly relevant to their request."
-        },
-        {
-          "label": {
-            "zh": "MCP 目录不可用",
-            "en": "MCP catalog unavailable"
-          },
-          "text": "The MCP tool catalog is unavailable because the local MCP configuration could not be read. Tell the user to fix it in the MCP settings.\n\nThis is ambient context — do not narrate it to the user unless they ask or it is directly relevant to their request."
-        }
-      ],
-      "source": [
-        "apps/backend/app/core/context/prompt_sources/sources/deferred_tools.py:35-108",
-        "apps/backend/app/core/context/prompt_sources/source.py:136-148",
-        "apps/backend/app/core/tool/handler/deferred/deferred_catalog.py:43-52",
-        "apps/backend/app/core/context/system_prompt_builder.py:341-348",
-        "apps/backend/app/tools/mcp/mcp_tools.py:301-304"
-      ],
-      "see": [
-        "tool-tool_search",
-        "inj-configuration-changed"
-      ],
-      "issues": [
-        "iss-tool-3"
-      ]
-    },
-    {
-      "id": "tool-mech-search",
-      "name": "tool_search",
-      "title": {
-        "zh": "tool_search 查询语义与返回原文",
-        "en": "tool_search query semantics and result text"
-      },
-      "when": {
-        "zh": "模型调用 tool_search 时",
-        "en": "When the model calls tool_search"
-      },
-      "writer": "ToolSearchTool.execute",
-      "tags": [
-        "event",
-        "deferred"
-      ],
-      "desc": {
-        "zh": "三种写法：select:a,b 按名字精确点名（大小写敏感、按写下顺序、不受 max_results 限制）；+词 其余词 要求名字含该词再打分；其余按名字（10/5 分）与描述（2 分）打分取前 max_results，零分不返回。命中的定义以 JSON 放进 <functions> 块（内置工具键序 name/description/strict/parameters，外部工具 description/name/parameters），按本次输出预算整条装入。加载事实记在结果行 metadata，「已加载」只从上下文推导，撤回回合即卸载。",
-        "en": "Three forms: select:a,b picks exact names (case-sensitive, in the given order, ignoring max_results); +term rest requires the term in the name then ranks; anything else scores names (10/5) and descriptions (2) and returns the top max_results, never zero-score hits. Definitions go into a <functions> block as JSON (built-ins keyed name/description/strict/parameters, external tools description/name/parameters), each loaded whole within this call's output budget. Loads are recorded in the result row's metadata; 'loaded' is derived only from context, so withdrawing a turn unloads them."
-      },
-      "prompts": [
-        {
-          "label": {
-            "zh": "命中（主体）",
-            "en": "Hit (main block)"
-          },
-          "text": "<functions>\n<function>{定义 JSON}</function>\n<function>{定义 JSON}</function>\n</functions>\nThese tools are now loaded. Their definitions stay in this result instead of your tool list; call them directly by name with arguments matching the schemas above, exactly like your other tools.",
-          "vars": {
-            "zh": "{定义 JSON}：json.dumps(ensure_ascii=False)，「</」转义为「<\\/」",
-            "en": "{定义 JSON}: json.dumps(ensure_ascii=False), with '</' escaped as '<\\/'"
-          }
-        },
-        {
-          "label": {
-            "zh": "可选段：已加载",
-            "en": "Optional: already loaded"
-          },
-          "text": "Already loaded — their schemas are in an earlier tool_search result in this conversation. Do not load them again; call them directly by name:\n{names}"
-        },
-        {
-          "label": {
-            "zh": "可选段：不在目录",
-            "en": "Optional: not in catalog"
-          },
-          "text": "Not in the catalog (names are exact): {names}"
-        },
-        {
-          "label": {
-            "zh": "可选段：放不下",
-            "en": "Optional: no room"
-          },
-          "text": "Not loaded (no room in this result): {names}. Load them with tool_search when you need them, in a call of its own."
-        },
-        {
-          "label": {
-            "zh": "可选段：定义过大",
-            "en": "Optional: too large"
-          },
-          "text": "Not loadable: the definition is over {limit} characters, too large for a sensible tool: {names}.",
-          "vars": {
-            "zh": "{limit}：MAX_OUTPUT_CHARS=20000",
-            "en": "{limit}: MAX_OUTPUT_CHARS=20000"
-          }
-        },
-        {
-          "label": {
-            "zh": "无命中",
-            "en": "No match"
-          },
-          "text": "No matching deferred tools found",
-          "vars": {
-            "zh": "有未知点名时追加「. Not in the catalog (names are exact): {names}」；外部目录不可用且无命中时返回错误，正文为不可用原因",
-            "en": "With unknown selected names, '. Not in the catalog (names are exact): {names}' is appended; if the external catalog is unavailable and nothing matched, an error carrying the reason is returned"
-          }
-        }
-      ],
-      "source": [
-        "apps/backend/app/core/tool/handler/deferred/catalog_search.py:1-48",
-        "apps/backend/app/core/tool/handler/tool_search.py:41-62",
-        "apps/backend/app/core/tool/handler/tool_search.py:90-218",
-        "apps/backend/app/core/tool/handler/deferred/deferred_catalog.py:54-65"
-      ],
-      "see": [
-        "tool-tool_search",
-        "tool-mech-catalog"
-      ],
-      "issues": [
-        "iss-tool-1"
-      ]
-    },
-    {
-      "id": "tool-mech-protocol",
-      "name": "anthropic_messages._tools",
-      "title": {
-        "zh": "协议差异：定义怎么交给模型",
-        "en": "Protocol differences: how definitions reach the model"
-      },
-      "when": {
-        "zh": "每次模型请求组装时",
-        "en": "When each model request is assembled"
-      },
-      "writer": "openai_model / anthropic_messages",
-      "tags": [
-        "per-request",
-        "openai",
-        "anthropic"
-      ],
-      "desc": {
-        "zh": "OpenAI 协议：tools 只含基础 schema，延迟工具定义只存在于 tool_search 结果文字里。Anthropic 协议：Claude 调不了没声明的工具，所以全部内置延迟工具也一并声明，带 defer_loading: true 且一律非 strict；MCP 工具在加载它的那批 tool_result 之后、下一条 assistant 之前，用 role=system 消息里的 tool_addition 块按值追加，同一定义只追加一次。两种方式都不改请求前缀、不打断提示词缓存。",
-        "en": "OpenAI: tools holds only base schemas; deferred definitions exist only as text in tool_search results. Anthropic: Claude cannot call undeclared tools, so all built-in deferred tools are declared too, with defer_loading: true and never strict; MCP tools are appended by value as tool_addition blocks in a role=system message after the batch that loaded them and before the next assistant turn, once per definition. Neither changes the request prefix or breaks the prompt cache."
-      },
-      "table": {
-        "headers": [
-          {
-            "zh": "协议",
-            "en": "Protocol"
-          },
-          {
-            "zh": "基础工具",
-            "en": "Base tools"
-          },
-          {
-            "zh": "内置延迟工具",
-            "en": "Built-in deferred"
-          },
-          {
-            "zh": "MCP 工具",
-            "en": "MCP tools"
-          }
-        ],
-        "rows": [
-          [
-            "OpenAI",
-            "{\"type\":\"function\",\"function\":{name,description,strict,parameters}}",
-            "不声明，只在 tool_search 结果文字里",
-            "不声明，只在 tool_search 结果文字里"
-          ],
-          [
-            "Anthropic",
-            "{name, description, input_schema[, strict:true]}",
-            "全部声明，defer_loading: true，非 strict",
-            "加载后 role=system 的 tool_addition 块按值追加"
-          ]
-        ]
-      },
-      "source": [
-        "apps/backend/app/core/llm_provider/openai/openai_model.py:269",
-        "apps/backend/app/core/llm_provider/anthropic/anthropic_messages.py:82-176"
-      ],
-      "issues": [
-        "iss-tool-7"
       ]
     },
     {
@@ -450,9 +120,22 @@
         "strict"
       ],
       "desc": {
-        "zh": "全部工具同一种形状：封闭对象、全部属性必填、没有值用可空类型。共同处理：去掉模型级 docstring、oneOf+discriminator 改为 anyOf、去掉 title。strict 工具另把数值范围与长度约束从节点移除，以「(key: value, ...)」追加到该字段描述末尾——这段括号是自动生成的模型可见文字，改约束要改 pydantic Field。只有 5 个开 strict；一次请求 strict ≤20 个、可空参数合计 ≤16；延迟工具不开 strict。default / examples 键保留在 schema 里。",
-        "en": "Every tool has the same shape: closed object, all properties required, 'no value' as nullable. Shared processing drops the model-level docstring, rewrites oneOf+discriminator as anyOf and strips titles. Strict tools additionally move numeric and length constraints out of the node and append them as '(key: value, ...)' to that field's description — auto-generated, model-visible text; change constraints in the pydantic Field. Only 5 tools are strict; a request allows ≤20 strict tools and ≤16 nullable params among them; deferred tools are never strict. default / examples keys stay in the schema."
+        "zh": "全部工具同一种形状：封闭对象、全部属性必填、没有值用可空类型。共同处理：去掉模型级 docstring、oneOf+discriminator 改为 anyOf、去掉 title。strict 工具另把数值范围与长度约束从节点移除，以「(key: value, ...)」追加到该字段描述末尾——这段括号是自动生成的模型可见文字，改约束要改 pydantic Field。只有 5 个开 strict；一次请求 strict ≤20 个、可空参数合计 ≤16；延迟工具不开 strict。default / examples 键保留在 schema 里。拿掉的是两家厂商不都支持的约束（数值范围、数组与字符串长度），是否满足由本地校验裁决。",
+        "en": "Every tool has the same shape: closed object, all properties required, 'no value' as nullable. Shared processing drops the model-level docstring, rewrites oneOf+discriminator as anyOf and strips titles. Strict tools additionally move numeric and length constraints out of the node and append them as '(key: value, ...)' to that field's description — auto-generated, model-visible text; change constraints in the pydantic Field. Only 5 tools are strict; a request allows ≤20 strict tools and ≤16 nullable params among them; deferred tools are never strict. default / examples keys stay in the schema. What is removed are constraints not supported by both vendors (numeric ranges, array and string lengths); local validation enforces them."
       },
+      "prompts": [
+        {
+          "label": {
+            "zh": "描述末尾追加的约束说明",
+            "en": "Constraint note appended to the description"
+          },
+          "text": "{description} ({key}: {value}, {key}: {value})",
+          "vars": {
+            "zh": "{key}：被挪走的约束名（minimum、maximum、maxItems、uniqueItems 等；minItems 仅当不是 0/1 时）",
+            "en": "{key}: the moved constraint (minimum, maximum, maxItems, uniqueItems, …; minItems only when not 0/1)"
+          }
+        }
+      ],
       "table": {
         "headers": [
           {
@@ -492,6 +175,10 @@
         "apps/backend/app/core/tool/schemas/tool_definition.py:56-80",
         "apps/backend/tests/test_strict_tool_contract.py:23-31"
       ],
+      "see": [
+        "res-arguments",
+        "req-anthropic-tools"
+      ],
       "issues": [
         "iss-tool-5",
         "iss-tool-6"
@@ -501,12 +188,12 @@
       "id": "tool-mech-mcp",
       "name": "mcp__{server}__{tool}",
       "title": {
-        "zh": "MCP 外部工具",
-        "en": "MCP external tools"
+        "zh": "MCP 外部工具的定义",
+        "en": "MCP external tool definitions"
       },
       "when": {
-        "zh": "每次请求前现读本机记录；经 tool_search 加载",
-        "en": "Read from local records before each request; loaded via tool_search"
+        "zh": "每次请求前现读本机记录；定义经 tool_search 加载后交给模型",
+        "en": "Read from local records before each request; the definition reaches the model once loaded via tool_search"
       },
       "writer": "tools/mcp/mcp_tools",
       "tags": [
@@ -514,8 +201,8 @@
         "per-request"
       ],
       "desc": {
-        "zh": "只读本机配置与 mcp_machine_state.json 里测试时拿到的工具目录，不现连服务。模型可见名为 mcp__{服务名}__{原工具名}（非法字符换成 _，超 64 字符或重名时截断加 6 位哈希）；描述空白折叠、截到 2000 字符并加 [MCP server {服务名}] 前缀；参数是服务 inputSchema 原样、不 strict。一律延迟加载。服务说明截 2000 字符进 <tool_layer>；系统提示词另有一条规则把这些服务写的文字当数据。",
-        "en": "Reads only local config and the tool catalog captured during testing in mcp_machine_state.json; servers are not contacted. Model-visible names are mcp__{server}__{tool} (illegal chars → _, truncated with a 6-char hash past 64 chars or on collision); descriptions are whitespace-collapsed, cut at 2000 chars and prefixed [MCP server {server}]; parameters are the server's inputSchema as-is, never strict. Always deferred. Server instructions (cut at 2000 chars) go into <tool_layer>; a system-prompt rule treats all server-written text as data."
+        "zh": "只读本机配置与 mcp_machine_state.json 里测试时拿到的工具目录，不现连服务。模型可见名为 mcp__{服务名}__{原工具名}（非法字符换成 _，超 64 字符或重名时截断加 6 位哈希）；描述空白折叠、截到 2000 字符并加 [MCP server {服务名}] 前缀；参数是服务 inputSchema 原样、不 strict。一律延迟加载。",
+        "en": "Reads only local config and the tool catalog captured during testing in mcp_machine_state.json; servers are not contacted. Model-visible names are mcp__{server}__{tool} (illegal chars → _, truncated with a 6-char hash past 64 chars or on collision); descriptions are whitespace-collapsed, cut at 2000 chars and prefixed [MCP server {server}]; parameters are the server's inputSchema as-is, never strict. Always deferred."
       },
       "prompts": [
         {
@@ -528,20 +215,6 @@
             "zh": "{server}：服务名；{description}：服务原描述（折叠空白、≤2000 字符）",
             "en": "{server}: server name; {description}: the server's description (whitespace collapsed, ≤2000 chars)"
           }
-        },
-        {
-          "label": {
-            "zh": "服务说明头句",
-            "en": "Server instructions header"
-          },
-          "text": "The following MCP servers have provided instructions for how to use their tools (load the tools with tool_search before calling them):"
-        },
-        {
-          "label": {
-            "zh": "服务说明不可读",
-            "en": "Server instructions unavailable"
-          },
-          "text": "MCP server instructions cannot be read right now; the ones you saw earlier may be out of date."
         }
       ],
       "source": [
@@ -552,8 +225,10 @@
         "apps/backend/app/core/context/system_prompt_builder.py:392-403"
       ],
       "see": [
-        "tool-mech-catalog",
-        "tool-mech-protocol"
+        "sys-tl-deferred",
+        "sys-tl-mcp-instructions",
+        "res-tool-search",
+        "inj-configuration-server-instructions"
       ]
     }
   ]

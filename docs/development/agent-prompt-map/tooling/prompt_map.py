@@ -1,5 +1,6 @@
 """提示词地图的数据模型：读入 `data/` 下的章节数据，装成页面用的章节，并列出全部「提示词段」。
 
+两页（数据流图、提示词页）是同一份章节的两种读法，哪一章在哪一页见 PAGES；页面都嵌全量章节，跨页链接靠它。
 提示词段是同步与翻译的单位：条目里的提示词原文（不含参数 schema JSON）与工具参数的字段描述，
 按原文的 sha1 前 16 位去重。基线（`baseline.json`）、中文译文（`prompts.zh.md`）与页面都按这个
 sha 对齐；原文一变 sha 就变，旧译文与旧基线自然对不上，不需要额外的版本号。
@@ -16,21 +17,27 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 REPO = ROOT.parents[2]
 
+# 两页是同一份数据的两种读法：map（数据流图）看运行中什么在流转，prompts（提示词页）看会话创建时固化的文字。
+PAGES = {
+    "map": {"file": "index.html", "title": {"zh": "数据流图", "en": "Flow map"}},
+    "prompts": {"file": "prompts.html", "title": {"zh": "提示词", "en": "Prompts"}},
+}
+# 章按页成组、按页内的阅读顺序排列。疑点章没有整章的归属，按组定（ISSUE_GROUPS 的 page）。
 CHAPTERS = [
-    ("request", {"zh": "一次模型请求", "en": "One model request"}),
-    ("flow", {"zh": "节点流转", "en": "Node flow"}),
-    ("system", {"zh": "系统提示词", "en": "System prompt"}),
-    ("tools", {"zh": "工具与参数", "en": "Tools and parameters"}),
-    ("inject", {"zh": "交互中注入的文字", "en": "Text injected during the run"}),
-    ("results", {"zh": "工具结果回流", "en": "Tool results back to the model"}),
-    ("branch", {"zh": "支线与收尾", "en": "Side branches and endings"}),
-    ("issues", {"zh": "提示词疑点清单", "en": "Prompt issues found"}),
+    ("request", {"zh": "一次模型请求", "en": "One model request"}, "map"),
+    ("flow", {"zh": "节点流转", "en": "Node flow"}, "map"),
+    ("inject", {"zh": "交互中注入的文字", "en": "Text injected during the run"}, "map"),
+    ("results", {"zh": "工具结果回流", "en": "Tool results back to the model"}, "map"),
+    ("branch", {"zh": "支线与收尾", "en": "Side branches and endings"}, "map"),
+    ("system", {"zh": "系统提示词", "en": "System prompt"}, "prompts"),
+    ("tools", {"zh": "工具与参数", "en": "Tools and parameters"}, "prompts"),
+    ("issues", {"zh": "提示词疑点清单", "en": "Prompt issues found"}, None),
 ]
 ISSUE_GROUPS = {
-    "sys": {"zh": "系统提示词", "en": "System prompt"},
-    "tool": {"zh": "工具与参数", "en": "Tools"},
-    "inj": {"zh": "交互中注入", "en": "Injected text"},
-    "flow": {"zh": "流转、结果与支线", "en": "Flow, results, branches"},
+    "sys": {"zh": "系统提示词", "en": "System prompt", "page": "prompts"},
+    "tool": {"zh": "工具与参数", "en": "Tools", "page": "prompts"},
+    "inj": {"zh": "交互中注入", "en": "Injected text", "page": "map"},
+    "flow": {"zh": "流转、结果与支线", "en": "Flow, results, branches", "page": "map"},
 }
 # 节点条目补上「流入它的提示词」：章节数据各自成文，这几条跨章引用在装配时补齐。
 NODE_INPUTS = {"flow-observe": ["inj-tool-image"]}
@@ -53,20 +60,31 @@ class PromptMap:
 
     def __init__(self) -> None:
         self.tools_export = json.loads((DATA / "tools_export.json").read_text())
-        self.chapters = [self._chapter(cid, title) for cid, title in CHAPTERS]
+        self.chapters = [self._chapter(cid, title, page) for cid, title, page in CHAPTERS]
         self.items = {it["id"]: it for ch in self.chapters for g in ch["groups"] for it in g["items"]}
+        # 疑点章的组自带 page；其余章的组跟随所在章。
+        self._pages = {it["id"]: g.get("page", ch["page"]) for ch in self.chapters for g in ch["groups"] for it in g["items"]}
         self._link_node_inputs()
         self.segments = self._collect_segments()
 
+    def page_of(self, item_id: str) -> str:
+        """条目所在的页（PAGES 的键）。"""
+        return self._pages[item_id]
+
+    def dangling_links(self) -> list[str]:
+        """指向不存在条目的引用（see / issues / related）。"""
+        return sorted({r for it in self.items.values() for r in [*it.get("see", []), *it.get("issues", []), *it.get("related", [])]
+                       if r not in self.items})
+
     # ---------- 章节装配 ----------
-    def _chapter(self, cid: str, title: dict) -> dict:
+    def _chapter(self, cid: str, title: dict, page: str | None) -> dict:
         if cid == "tools":
             ch = self._tools_chapter()
         elif cid == "issues":
             ch = self._issues_chapter()
         else:
             ch = self._load(f"{cid}.json")
-        ch["id"], ch["title"] = cid, title
+        ch["id"], ch["title"], ch["page"] = cid, title, page
         return ch
 
     @staticmethod
@@ -84,7 +102,8 @@ class PromptMap:
         for g in meta["groups"]:
             items = [self._tool_item(exported[name], meta["tools"][name], windows) for name in g["tools"]]
             groups.append({"id": f"tools-{g['id']}", "title": g["title"], "items": items})
-        groups.append(self._load("tools_mech.json"))
+        # 先讲工具面怎么组成、定义怎么导出，再逐个工具读。
+        groups.insert(0, self._load("tools_mech.json"))
         return {"summary": meta["summary"], "groups": groups}
 
     def _tool_item(self, ex: dict, m: dict, windows: dict) -> dict:
@@ -146,7 +165,7 @@ class PromptMap:
             items = [{"id": x["id"], "name": x["id"].removeprefix("iss-"), "title": x["title"], "when": {"zh": "", "en": ""},
                       "tags": [x.get("kind", "prompt")], "desc": x["desc"], "source": x.get("source", []), "related": x.get("related", [])}
                      for x in self._load(f"issues_{key}.json")]
-            groups.append({"id": f"issues-{key}", "title": title, "items": items})
+            groups.append({"id": f"issues-{key}", "title": {k: v for k, v in title.items() if k != "page"}, "page": title["page"], "items": items})
         return {"summary": {"zh": "整理过程中发现的提示词问题、注释漂移与行为不符。只记录、未修改；每条都链回相关条目。",
                             "en": "Prompt problems, docstring drift and behaviour mismatches found while mapping. Recorded only; each links back to related entries."},
                 "groups": groups}
@@ -154,7 +173,7 @@ class PromptMap:
     def _link_node_inputs(self) -> None:
         inputs = dict(NODE_INPUTS)
         layers = next(g for ch in self.chapters if ch["id"] == "system" for g in ch["groups"] if g["id"] == "system-layers")
-        inputs["flow-model"] = [i["id"] for i in layers["items"]] + ["tool-mech-request", "tool-mech-protocol"]
+        inputs["flow-model"] = [i["id"] for i in layers["items"]] + ["req-protocol-tool-definitions"]
         for node, refs in inputs.items():
             see = self.items[node].setdefault("see", [])
             see.extend(r for r in refs if r in self.items and r not in see)
