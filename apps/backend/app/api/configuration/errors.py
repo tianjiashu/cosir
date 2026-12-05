@@ -1,7 +1,8 @@
 """系统配置中心各子域共用的 HTTP 错误映射。
 
-各配置子域的领域异常类不同：本模块是「领域异常 → HTTP 状态码与错误码」的唯一映射点（错误体形状归
-``app.api.error_response``），避免每个路由模块各写一份。各路由模块把调用 service 的那段包进
+各配置子域的领域异常类不同：本模块是配置中心「内置异常（``KeyError`` / ``ValueError`` / ``OSError``）→ HTTP
+状态码与错误码」的唯一映射点（错误体形状归 ``app.api.errors.error_body``），避免每个路由模块各写一份。带码的
+领域被拒（``RequestRejected``：版本冲突、Skill 导入冲突）不在这里，由全局处理器映射。各路由模块把调用 service 的那段包进
 ``with ConfigurationErrorMapping():``。
 
 做成上下文管理器而不是「``except Exception`` 后交给映射函数」：只接住认得的异常类型，其余异常不经
@@ -16,20 +17,15 @@ from types import TracebackType
 
 from fastapi import HTTPException
 
-from app.api.error_response import api_error
-from app.api.schemas.response.SkillImportConflictResponse import SkillImportConflictResponse
-from app.service.configuration.file_store import ConfigurationRevisionConflict
-from app.service.configuration.skills.skill_import import SkillImportConflict
+from app.api.errors.error_body import api_error
 
 
 class ConfigurationErrorMapping:
     """把块内抛出的配置领域异常映射为 ``HTTPException``；不认得的异常原样上浮。
 
     映射:
-        404（``KeyError``，目标配置不存在）、409（``SkillImportConflict``，导入与现有同名 Skill 冲突，
-        ``detail.conflict`` 带明细；``FileExistsError``，同名配置已存在；``ConfigurationRevisionConflict``，
-        整份替换的基准版本已过期，``detail.current_revision`` 带当前版本）、400（各子域校验异常与路径
-        越界，都是 ``ValueError`` 子类）、500（``PermissionError``，本机文件不可写；``OSError`` 含
+        404（``KeyError``，目标配置不存在）、409（``FileExistsError``，同名配置已存在）、400（各子域校验
+        异常与路径越界，都是 ``ValueError`` 子类）、500（``PermissionError``，本机文件不可写；``OSError`` 含
         ``ConfigurationFileError``，配置文件读写失败）。
     """
 
@@ -49,20 +45,6 @@ class ConfigurationErrorMapping:
     def _http_error(exc: BaseException) -> HTTPException | None:
         if isinstance(exc, KeyError):
             return api_error(404, "configuration_not_found", "配置不存在")
-        if isinstance(exc, SkillImportConflict):
-            return api_error(
-                409,
-                "skill_import_conflict",
-                str(exc),
-                conflict=SkillImportConflictResponse.from_conflict(exc).model_dump(),
-            )
-        if isinstance(exc, ConfigurationRevisionConflict):
-            return api_error(
-                409,
-                "configuration_revision_conflict",
-                str(exc),
-                current_revision=exc.current_revision,
-            )
         if isinstance(exc, FileExistsError):
             return api_error(409, "configuration_conflict", str(exc))
         if isinstance(exc, ValueError):

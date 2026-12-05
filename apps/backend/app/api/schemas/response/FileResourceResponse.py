@@ -1,4 +1,4 @@
-"""资源响应持有已校验句柄；PDF 的单段 Range 读取不会再次沿路径打开文件。"""
+"""资源响应持有已校验句柄；PDF 的单段 Range 读取不会再次沿路径打开文件。工作区文件与本机文件共用。"""
 
 import os
 import re
@@ -6,37 +6,62 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 
 import anyio
-from fastapi import HTTPException
 from starlette.responses import Response, StreamingResponse
 from starlette.types import Receive, Scope, Send
 
-from app.service.workspace_files.content.file_content import version_of
-from app.service.workspace_files.content.file_handle import regular_file
-from app.service.workspace_files.content.image_preview import ImagePreview, image_preview
-from app.service.workspace_files.file_models import FileInfo
+from app.api.errors.error_body import api_error
+from app.api.file_browser.errors import file_errors
+from app.service.file_browser.content.file_content import version_of
+from app.service.file_browser.content.file_handle import regular_file
+from app.service.file_browser.content.image_preview import ImagePreview, image_preview
+from app.service.file_browser.file_models import FileConflictError, FileInfo
+
+_RESOURCE_KINDS = {"image", "svg", "pdf", "audio", "video"}
+_SVG_PARSE_BUDGET = 8 * 1024 * 1024
 
 
-class WorkspaceResourceResponse(Response):
+class FileResourceResponse(Response):
     """同一响应读同一个句柄；仅支持单段 Range，多段按 HTTP 语义退回完整响应。"""
 
-    def __init__(
-        self, root: Path, path: Path, info: FileInfo, preview: ImagePreview | None = None
-    ) -> None:
+    def __init__(self, path: Path, info: FileInfo, preview: ImagePreview | None = None) -> None:
         super().__init__()
-        self.root, self.path, self.info, self.preview = root, path, info, preview
+        self.path, self.info, self.preview = path, info, preview
+
+    @classmethod
+    def for_request(
+        cls,
+        path: Path,
+        info: FileInfo,
+        version: str,
+        preview: ImagePreview | None,
+    ) -> "FileResourceResponse":
+        """按资源接口的规则核对请求后建立响应；工作区文件与本机文件同一套规则。
+
+        地址按版本寻址（版本必填），响应可长期缓存；版本过期 409，前端重读信息后换地址。只有图片、SVG、PDF 与
+        音视频走资源接口，其余类型 400。``preview`` 只用于位图（交付物的方块与大图卡），取值是固定的两种，缓存
+        变体有界；对其他类型带它是调用写错，400。SVG 超过解析预算 413，前端改按源码分段阅读。
+        """
+        with file_errors():
+            if info.version != version:
+                raise FileConflictError("文件已变化，请重新加载")
+            if info.kind not in _RESOURCE_KINDS:
+                raise ValueError("此文件使用文本或元信息预览")
+            if preview is not None and info.kind != "image":
+                raise ValueError("缩略图只用于位图")
+        if info.kind == "svg" and info.size > _SVG_PARSE_BUDGET:
+            raise api_error(413, "SVG_TOO_LARGE", "SVG 超出图片解析预算，请切换源码分段阅读")
+        return cls(path, info, preview)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        from app.api.workspace_files_api import file_errors
-
-        manager = regular_file(self.path, self.root)
+        manager = regular_file(self.path)
         with file_errors(), anyio.CancelScope(shield=True):
             source = await anyio.to_thread.run_sync(manager.__enter__)
         try:
             stat = await anyio.to_thread.run_sync(os.fstat, source.fileno())
             if version_of(stat) != self.info.version:
-                raise HTTPException(409, "文件已变化，请重新加载")
+                raise api_error(409, "FILE_CHANGED", "文件已变化，请重新加载", retryable=True)
             # 地址带版本（资源接口要求必填），同一版本即同一内容：可长期缓存，滚动回来或重开不再下载。
-            # 错误响应（409、404 等）由 HTTPException 另行生成，不带这组头。
+            # 错误响应（409、404 等）由全局处理器另行生成，不带这组头。
             headers = {
                 "Cache-Control": "private, max-age=31536000, immutable",
                 "X-Content-Type-Options": "nosniff",

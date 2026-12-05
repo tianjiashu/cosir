@@ -6,9 +6,9 @@
 
 import asyncio
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends
 
-from app.api.error_response import api_error
+from app.api.errors.not_found import workspace_not_found
 from app.api.schemas import (
     CreateWorkspaceRequest,
     DeleteWorkspaceResponse,
@@ -17,7 +17,6 @@ from app.api.schemas import (
     WorkspaceResponse,
 )
 from app.app import app
-from app.models.errors.deletion_errors import DeletionBusyError
 from app.service.depends import (
     get_session_service,
     get_workspace_service,
@@ -92,16 +91,13 @@ def create_workspace(
         创建后的 ``WorkspaceResponse``。
 
     异常:
-        HTTPException: 当输入非法时抛出。
+        WorkspaceRootRejectedError: 根目录不能用（全局处理器映射为 400）。
 
     副作用:
         在存储中创建工作区。
     """
 
-    try:
-        workspace = workspace_service.create_workspace(payload.name, payload.root_path)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    workspace = workspace_service.create_workspace(payload.name, payload.root_path)
     return WorkspaceResponse(
         workspace_id=workspace.id,
         name=workspace.name,
@@ -133,12 +129,8 @@ async def delete_workspace(
         删除工作区下的会话、轮次、事件、步骤与 durable run。
     """
 
-    try:
+    with workspace_not_found():
         await workspace_service.delete_workspace_tree(workspace_id)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail="workspace not found") from exc
-    except DeletionBusyError as exc:
-        raise api_error(409, exc.code, exc.message, retryable=True) from exc
     return DeleteWorkspaceResponse(workspace_id=workspace_id, deleted=True)
 
 
@@ -163,15 +155,11 @@ def list_workspace_sessions(
         无。
     """
 
-    try:
+    with workspace_not_found():
         return [
-            SessionResponse.from_record(
-                session,
-            )
+            SessionResponse.from_record(session)
             for session in session_service.list_sessions_for_workspace(workspace_id)
         ]
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail="workspace not found") from exc
 
 
 @app.put("/workspaces/{workspace_id}/unstarted-session")
@@ -180,12 +168,8 @@ async def get_or_create_unstarted_session(
     workspace_service: WorkspaceService = Depends(get_workspace_service),
 ) -> SessionResponse:
     """取或建工作区未开始的会话（幂等，不启动 Run）；见 ``WorkspaceService.get_or_create_unstarted_session``。"""
-    try:
+    with workspace_not_found():
         session = await asyncio.to_thread(
             workspace_service.get_or_create_unstarted_session, workspace_id
         )
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail="workspace not found") from exc
-    except DeletionBusyError as exc:
-        raise api_error(409, exc.code, exc.message, retryable=True) from exc
     return SessionResponse.from_record(session)

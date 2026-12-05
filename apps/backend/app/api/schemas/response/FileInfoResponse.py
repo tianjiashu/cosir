@@ -2,13 +2,12 @@
 
 from pydantic import BaseModel
 
-from app.service.workspace_files.file_models import FileInfo
+from app.service.file_browser.file_models import FileInfo
 
 
 class FileInfoResponse(BaseModel):
     path: str
     name: str
-    root_path: str
     size: int
     modified_ns: int
     version: str
@@ -24,7 +23,6 @@ class FileInfoResponse(BaseModel):
         return cls(
             path=info.path,
             name=info.name,
-            root_path=info.root_path,
             size=info.size,
             modified_ns=info.modified_ns,
             version=info.version,

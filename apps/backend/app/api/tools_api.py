@@ -1,7 +1,6 @@
 """本机工具目录 API。"""
 
-from fastapi import HTTPException
-
+from app.api.errors.error_body import api_error
 from app.app import app
 from app.config.configuration import get_agent_registry, get_tool_registry
 from app.core.agents.agent_profile_registry import AgentProfileRegistry
@@ -30,6 +29,6 @@ def get_tool_groups() -> dict[str, object]:
         "main_agent",
     )
     if profile is None:
-        raise HTTPException(status_code=503, detail="main agent profile is unavailable")
+        raise api_error(503, "MAIN_AGENT_UNAVAILABLE", "主 Agent 尚未就绪，请稍后重试", retryable=True)
     definitions = profile.select_tools(get_tool_registry().get_all_definitions())
     return {"groups": sorted({definition.group or DEFAULT_TOOL_GROUP for definition in definitions})}

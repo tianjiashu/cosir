@@ -2,7 +2,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class CreateTerminalSessionRequest(BaseModel):
-    """用户在终端工作台新建会话的请求体。
+    """用户在终端面板新建会话的请求体。
 
     ``shell`` 取 ``GET /terminal/shells`` 的 ``kind`` 或 ``auto``。
 

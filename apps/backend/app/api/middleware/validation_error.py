@@ -10,7 +10,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.api.error_response import error_detail
+from app.api.errors.error_body import error_detail
 
 
 def install_request_validation_error_handler(app: FastAPI) -> None:

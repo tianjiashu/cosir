@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from app.api.error_response import error_detail
+from app.api.errors.error_body import error_detail
 from app.config.logging import merge_log_context, reset_log_context
 from app.utils.ids import is_trace_id, new_trace_id
 
@@ -90,7 +90,7 @@ def install_request_logging(app, logger: logging.Logger) -> None:
                 "status_code": response.status_code,
                 "duration_ms": duration_ms,
             }
-            # 已由全局 HTTPException 处理器记录 detail 时，避免重复打印失败日志。
+            # 已由全局 HTTPException 或 RequestRejected 处理器记录时，避免重复打印失败日志。
             already_logged = getattr(request.state, "exception_logged", False)
             if not already_logged and response.status_code >= 400:
                 if response.status_code >= 500:

@@ -4,8 +4,7 @@
 共用 ``app.tools.browser_runtime.tab_context``。
 """
 
-from fastapi import HTTPException
-
+from app.api.errors.not_found import session_not_found
 from app.api.schemas.response.BrowserContextResponse import BrowserContextResponse
 from app.app import app
 from app.tools.browser_runtime.tab_context import BrowserTabContext
@@ -15,8 +14,6 @@ from app.tools.browser_runtime.tab_context import BrowserTabContext
 def get_browser_context(session_id: int) -> BrowserContextResponse:
     """返回该 Session 的标签上限、下载目录与显示会话；Session 不存在时 404。"""
 
-    try:
+    with session_not_found():
         context = BrowserTabContext.for_session(session_id)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail="session not found") from exc
     return BrowserContextResponse.from_domain(context)

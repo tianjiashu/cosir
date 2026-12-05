@@ -3,7 +3,7 @@
 from pydantic import BaseModel
 
 from app.api.schemas.response.FileEntryResponse import FileEntryResponse
-from app.service.workspace_files.file_models import DirectoryPage
+from app.service.file_browser.file_models import DirectoryPage
 
 
 class DirectoryResponse(BaseModel):

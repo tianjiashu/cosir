@@ -1,72 +1,34 @@
-"""终端工作台 HTTP 路由：可用 shell、活跃会话计数、用户新建与关闭会话。
+"""终端面板 HTTP 路由：可用 shell、活跃会话计数、用户新建与关闭会话。
 
 会话的画面、输入与尺寸走每会话 WebSocket（``terminal_stream_api``），会话列表走 Transport
 snapshot；本模块只做 wire 映射与错误映射；shell 清单与活跃计数直接读 ``available_session_shells``
-与终端服务，新建 / 关闭的编排在 ``TerminalWorkbenchService``。阻塞调用（探测 shell、启动
+与终端服务，新建 / 关闭的编排在 ``UserTerminalService``。阻塞调用（探测 shell、启动
 worker、清理进程树）放进工作线程，不占事件循环。
 
-错误统一为 ``detail={code, message, retryable}``：Session / 会话不存在或不属于该 Session 404，容量、
-状态与 Session 类型冲突 409，shell 不可用 400，worker 不可用 503。
+Session 不存在 404 ``SESSION_NOT_FOUND``；终端领域错误（``TerminalError``）与 Session 类型冲突都是
+``RequestRejected``，由全局处理器按类别映射（会话不存在或不属于该 Session 404，容量、状态与类型冲突 409，
+shell 不可用 400，worker 不可用 503）。
 """
 
 import asyncio
-from typing import NoReturn
 
-from app.api.error_response import api_error
+from app.api.errors.not_found import session_not_found
 from app.api.schemas.request.CreateTerminalSessionRequest import CreateTerminalSessionRequest
-from app.api.schemas.response.TerminalWorkbenchResponse import (
+from app.api.schemas.response.TerminalSessionsResponse import (
     CreateTerminalSessionResponse,
     TerminalActiveCountResponse,
     TerminalShellsResponse,
 )
 from app.app import app
-from app.config.logging.logger import log
 from app.service.depends import get_terminal_session_service
-from app.service.terminal.terminal_workbench_service import (
-    TerminalWorkbenchService,
-    TerminalWorkbenchSessionTypeError,
-)
-from app.tools.terminal_runtime.errors import (
-    ShellResolutionError,
-    TerminalError,
-    TerminalSessionNotFoundError,
-    TerminalSessionOwnershipError,
-    TerminalWorkerUnavailableError,
-)
+from app.service.terminal.user_terminal_service import UserTerminalService
 from app.tools.terminal_runtime.permissions.sandbox_capability import (
     SandboxCapability,
     worker_sandbox,
 )
 from app.tools.terminal_runtime.session.shell_resolver import available_session_shells
 
-_service = TerminalWorkbenchService()
-
-
-def _raise_terminal_error(exc: TerminalError, *, session_id: int, operation: str) -> NoReturn:
-    """把终端领域错误映射为 HTTP 状态；未单列的领域错误一律按状态冲突（409）处理。"""
-
-    if isinstance(exc, TerminalSessionNotFoundError | TerminalSessionOwnershipError):
-        status_code = 404
-    elif isinstance(exc, ShellResolutionError):
-        status_code = 400
-    elif isinstance(exc, TerminalWorkerUnavailableError):
-        status_code = 503
-    else:
-        status_code = 409
-    log.warning(
-        "terminal_workbench_request_rejected",
-        extra={
-            "msg": "终端工作台请求被拒",
-            "data": {
-                "session_id": session_id,
-                "operation": operation,
-                "status_code": status_code,
-                "code": exc.code,
-                "error": str(exc)[:500],
-            },
-        },
-    )
-    raise api_error(status_code, exc.code, str(exc), retryable=exc.retryable) from exc
+_service = UserTerminalService()
 
 
 @app.get("/terminal/shells", response_model=TerminalShellsResponse)
@@ -95,16 +57,10 @@ async def create_terminal_session(
 ) -> CreateTerminalSessionResponse:
     """用户为侧栏会话新建终端会话；会话摘要随 snapshot 推送。"""
 
-    try:
+    with session_not_found():
         terminal_session_id = await asyncio.to_thread(
             _service.start_user_session, session_id, shell=body.shell
         )
-    except KeyError as exc:
-        raise api_error(404, "SESSION_NOT_FOUND", "session not found", retryable=False) from exc
-    except TerminalWorkbenchSessionTypeError as exc:
-        raise api_error(409, exc.code, str(exc), retryable=exc.retryable) from exc
-    except TerminalError as exc:
-        _raise_terminal_error(exc, session_id=session_id, operation="start")
     return CreateTerminalSessionResponse(terminal_session_id=terminal_session_id)
 
 
@@ -112,10 +68,7 @@ async def create_terminal_session(
 async def close_terminal_session(session_id: int, terminal_session_id: str) -> dict[str, object]:
     """关闭本 Session 的一个终端会话；会话不存在或不属于该 Session 时 404。"""
 
-    try:
-        await asyncio.to_thread(_service.close_session, session_id, terminal_session_id)
-    except TerminalError as exc:
-        _raise_terminal_error(exc, session_id=session_id, operation="close")
+    await asyncio.to_thread(_service.close_session, session_id, terminal_session_id)
     return {}
 
 

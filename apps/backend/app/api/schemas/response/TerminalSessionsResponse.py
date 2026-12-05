@@ -1,4 +1,4 @@
-"""终端工作台 HTTP 响应体（camelCase wire）。"""
+"""终端面板 HTTP 响应体（camelCase wire）。"""
 
 from pydantic import BaseModel, ConfigDict, Field
 

@@ -2,7 +2,7 @@
 
 from pydantic import BaseModel
 
-from app.service.workspace_files.file_models import FileEntry
+from app.service.file_browser.file_models import FileEntry
 
 
 class FileEntryResponse(BaseModel):
