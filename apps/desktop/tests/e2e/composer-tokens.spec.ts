@@ -3,9 +3,8 @@ import type { Editor, JSONContent } from "@tiptap/core";
 
 import { completedState, seedState } from "./transport-fixtures";
 import { API_ORIGIN } from "./e2e-env";
+import { appKeys } from "./app-keys";
 
-const undo = process.platform === "darwin" ? "Meta+z" : "Control+z";
-const redo = process.platform === "darwin" ? "Meta+Shift+z" : "Control+Shift+z";
 const file = { type: "capsuleToken", attrs: { capsule: {
   kind: "file",
   path: "/workspace/very-long-attachment-filename-that-needs-truncation.md",
@@ -101,13 +100,14 @@ for (const [name, token, removeLabel] of [
     await expect(input).toHaveText("前  后");
     await page.keyboard.insertText("新");
     await expect(input).toHaveText("前 新 后");
-    await input.press(undo);
+    const keys = await appKeys(page);
+    await input.press(keys.editing("mod+z"));
     await expect(input).toHaveText("前  后");
-    await input.press(undo);
+    await input.press(keys.editing("mod+z"));
     await expect(input.locator("[data-inline-token]")).toHaveCount(1);
-    await input.press(redo);
+    await input.press(keys.editing("mod+shift+z"));
     await expect(input).toHaveText("前  后");
-    await input.press(redo);
+    await input.press(keys.editing("mod+shift+z"));
     await expect(input).toHaveText("前 新 后");
   });
 }

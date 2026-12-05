@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from app.host_platform.host_platform import HostPlatform
 from app.tools.terminal_runtime.session.session_service import TerminalSessionService
 
 
@@ -24,7 +25,7 @@ def terminal_worker_path() -> Path:
     configured = os.environ.get("CODING_AGENT_TERMINAL_WORKER")
     if configured:
         return Path(configured)
-    name = "terminal-worker.exe" if os.name == "nt" else "terminal-worker"
+    name = "terminal-worker" + HostPlatform.native().executable_suffix
     return Path(__file__).resolve().parents[3] / "target" / "debug" / name
 
 

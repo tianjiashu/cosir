@@ -18,6 +18,7 @@ from app.tools.tool_handler.file.read_file import ReadFileTool
 from app.tools.tool_handler.file.search_content import SearchContentTool
 from app.tools.tool_handler.file.write_file import WriteFileTool
 from app.utils.path import system_cosir as paths
+from tests.platform_marks import cross_platform, only_on
 
 MARKER = "sk-protected-marker"
 
@@ -143,6 +144,7 @@ def _case_insensitive(directory: Path) -> bool:
     ).exists()
 
 
+@cross_platform  # 按磁盘是否区分大小写分支：不区分的平台上才验证拦截
 def test_case_variant_cannot_bypass_protection(home: Path) -> None:
     """``~/.COSIR/.env`` 在不区分大小写的卷上就是 ``~/.cosir/.env``：读、写、搜索都要拦住。
 
@@ -167,7 +169,7 @@ def test_case_variant_cannot_bypass_protection(home: Path) -> None:
     assert ProtectedPaths.current().is_denied_root(variant)
 
 
-@pytest.mark.skipif(os.uname().sysname != "Darwin", reason="firmlink 只在 macOS 上存在")
+@only_on("darwin", reason="firmlink 只在 macOS 上存在")
 def test_firmlink_prefix_cannot_bypass_protection(home: Path) -> None:
     """``/System/Volumes/Data/...`` 与 ``/...`` 是同一个目录（firmlink），身份相同，照样拦住。"""
 

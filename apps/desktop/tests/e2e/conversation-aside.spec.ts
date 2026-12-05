@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { completedState, seedState } from "./transport-fixtures";
 import { API_ORIGIN as origin } from "./e2e-env";
 import { dockCollapse, dockMaximize, dockPanel, dockRestore, openDockFiles } from "./dock-fixtures";
+import { appKeys } from "./app-keys";
 
 const SESSION_ID = 62;
 
@@ -242,8 +243,7 @@ test("配置页隐藏侧栏与按钮，回到对话后恢复", async ({ page }) 
 });
 
 test("快捷键切换会话侧栏", async ({ page }) => {
-  // 应用按 navigator.platform（与浏览器所在系统一致）选键位：macOS ⌘⌥R，其他平台 Ctrl+Shift+.。
-  const shortcut = process.platform === "darwin" ? "Meta+Alt+KeyR" : "Control+Shift+Period";
+  const shortcut = (await appKeys(page)).shortcut("toggleConversationAside");
   await page.locator("body").click({ position: { x: 600, y: 400 } });
   await expect(rail(page)).toBeVisible();
   await page.keyboard.press(shortcut);

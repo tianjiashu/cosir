@@ -9,6 +9,9 @@ import pytest
 from app.config.constant import Constant
 from app.tools.terminal_runtime.observation.line_buffer import TerminalLineBuffer
 from app.tools.terminal_runtime.observation.render import render_lines
+from tests.platform_marks import cross_platform
+
+pytestmark = cross_platform
 
 
 def screen(rows: list[Any], cursor: tuple[int, int] = (0, 0), alternate: bool = False) -> dict:

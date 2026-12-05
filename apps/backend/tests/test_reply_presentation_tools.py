@@ -11,14 +11,14 @@ from pydantic import ValidationError
 from app.assistant_transport.projection.tool_result import project_tool_result
 from app.core.agents.define_agents import main_agent
 from app.core.tool.handler.offer_next_step import OfferNextStepTool
+from app.host_platform.host_platform import HostPlatform
 from app.models.deliverable_file import DeliveredDirectory, DeliveredFile, DeliveredUrl
 from app.models.message_context.message_metadata.tool_message_metadata import (
     ToolMessageMetadata,
     ToolResultFacts,
 )
-from app.tools.tool_handler import present_deliverables as present_module
 from app.tools.tool_handler.present_deliverables import PresentDeliverablesTool
-from app.utils.path.file_identity import UnsupportedFileSystemError, canonical_path
+from app.utils.path.file_identity import UnsupportedFileSystemError
 
 
 def _context(root: Path) -> SimpleNamespace:
@@ -63,7 +63,9 @@ def test_observes_files_directories_and_web_addresses(workspace: Path, tmp_path:
     assert observation.facts.deliverables == (
         DeliveredFile(
             workspace_path="docs/report.md",
-            absolute_path=str(canonical_path(workspace / "docs" / "report.md")),
+            absolute_path=str(
+                HostPlatform.current().canonical_path(workspace / "docs" / "report.md")
+            ),
             caption="结论在第 2 节",
             kind="markdown",
             size=len("# 报告".encode()),
@@ -72,12 +74,12 @@ def test_observes_files_directories_and_web_addresses(workspace: Path, tmp_path:
         ),
         DeliveredDirectory(
             workspace_path="dist",
-            absolute_path=str(canonical_path(workspace / "dist")),
+            absolute_path=str(HostPlatform.current().canonical_path(workspace / "dist")),
             caption=None,
         ),
         DeliveredFile(
             workspace_path=None,
-            absolute_path=str(canonical_path(outside)),
+            absolute_path=str(HostPlatform.current().canonical_path(outside)),
             caption=None,
             kind="text",
             size=outside.stat().st_size,
@@ -96,7 +98,7 @@ def test_failures_are_listed_per_item_and_do_not_block_the_rest(
     """不存在、设备路径、不是网址的网址、观察时无权访问或磁盘不提供文件号：各自进失败名单，其余照常。"""
     (workspace / "denied.txt").write_text("x")
     (workspace / "nfs.txt").write_text("x")
-    real = present_module.canonical_path
+    real = HostPlatform.current().canonical_path
 
     def flaky(path):
         if Path(path).name == "denied.txt":
@@ -105,7 +107,7 @@ def test_failures_are_listed_per_item_and_do_not_block_the_rest(
             raise UnsupportedFileSystemError(95, "no file ids")
         return real(path)
 
-    monkeypatch.setattr(present_module, "canonical_path", flaky)
+    monkeypatch.setattr(HostPlatform.current(), "canonical_path", flaky)
 
     observation = _present(
         workspace,

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import threading
 import uuid
 from pathlib import Path
@@ -16,6 +15,7 @@ from app.config.constant import Constant
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.tool.schemas.model_tool_schema import strict_parameters_schema
 from app.core.tool.schemas.tool_grouping import TOOL_GROUP_TERMINAL, TOOL_GROUP_TERMINAL_SESSION
+from app.host_platform.host_platform import HostPlatform
 from app.service import depends
 from app.tools.terminal_runtime.command.execution_result import ExecutionResult
 from app.tools.terminal_runtime.command.running_command_registry import running_commands
@@ -36,15 +36,21 @@ from app.tools.tool_handler.terminal.session_terminals import find_terminal
 from app.tools.tool_handler.terminal.terminal_list import TerminalListTool
 from app.tools.tool_handler.terminal.terminal_read import TerminalReadTool
 from app.tools.tool_handler.terminal.terminal_stop import TerminalStopTool
-from app.tools.tool_handler.terminal.terminal_write import TerminalWriteTool
 from app.tools.tool_handler.terminal.terminal_tool_result import with_terminal_errors
+from app.tools.tool_handler.terminal.terminal_write import TerminalWriteTool
 from app.tools.tool_models import TerminalReadArgs, TerminalStopArgs, TerminalWriteArgs
+from tests.platform_marks import cross_platform, switch_platform
+
+pytestmark = cross_platform
 
 
 def test_exactly_four_terminal_tools_are_built() -> None:
     definitions = {definition.name: definition for definition in build_terminal_definitions()}
     assert list(definitions) == [
-        "terminal_list", "terminal_read", "terminal_write", "terminal_stop",
+        "terminal_list",
+        "terminal_read",
+        "terminal_write",
+        "terminal_stop",
     ]
     # 只有写入需要用户界面（用户终端），其余三个对子 Agent 也开放。
     assert definitions["terminal_write"].requires_user_surface is True
@@ -123,6 +129,7 @@ def test_shell_resolver_lists_installed_shells_with_integration(monkeypatch) -> 
     # Windows 按 <shell>.exe 定位，POSIX 按名字定位（见 host_shells.find_shell）；与真实
     # shutil.which 一致，传入已安装 shell 的路径（$SHELL）时原样返回。
     installed = {"zsh", "bash", "pwsh", "pwsh.exe"}
+    switch_platform(monkeypatch, "darwin")
 
     def which(value: str) -> str | None:
         name = value.removeprefix("/bin/")
@@ -132,51 +139,50 @@ def test_shell_resolver_lists_installed_shells_with_integration(monkeypatch) -> 
     # /bin/sh 按固定路径探测，不经 PATH。
     monkeypatch.setattr("app.tools.shell.host_shells.os.path.isfile", lambda _path: True)
     monkeypatch.setattr("app.tools.shell.host_shells.os.access", lambda *_a, **_k: True)
-    shells = available_session_shells(system="Darwin", environ={"SHELL": "/bin/zsh"})
+    shells = available_session_shells(environ={"SHELL": "/bin/zsh"})
     # 顺序即 shell 目录的声明顺序，与 execute_terminal 的 enum 一致；默认项单独标记。
     assert [s["kind"] for s in shells] == ["sh", "bash", "zsh", "pwsh"]
     assert [s["isDefault"] for s in shells] == [False, False, True, False]
     assert [s["integrationSupported"] for s in shells] == [False, True, True, True]
-    windows = available_session_shells(system="Windows", environ={})
+    switch_platform(monkeypatch, "win32")
+    windows = available_session_shells(environ={})
     assert [s["kind"] for s in windows] == ["pwsh"]
 
 
 def test_default_shell_outside_the_catalog_keeps_one_kind(monkeypatch) -> None:
     """``$SHELL`` 指向清单外的 shell：清单里的默认项与按它新建的会话是同一个 ``kind``。"""
+    switch_platform(monkeypatch, "darwin")
 
     monkeypatch.setattr(
         "app.tools.shell.host_shells.shutil.which",
         lambda value: value if value == "/usr/local/bin/tcsh" else None,
     )
     environ = {"SHELL": "/usr/local/bin/tcsh"}
-    shells = available_session_shells(system="Darwin", environ=environ)
+    shells = available_session_shells(environ=environ)
     default = next(shell for shell in shells if shell["isDefault"])
     assert default == {
-        "kind": "tcsh", "label": "tcsh", "isDefault": True, "integrationSupported": False,
+        "kind": "tcsh",
+        "label": "tcsh",
+        "isDefault": True,
+        "integrationSupported": False,
     }
-    assert resolve_session_shell("/usr/local/bin/tcsh", system="Darwin", environ=environ).kind == (
-        "tcsh"
-    )
+    assert resolve_session_shell("/usr/local/bin/tcsh", environ=environ).kind == ("tcsh")
     # 指向已知 shell 的路径按该 shell 处理，集成随之可用。
     monkeypatch.setattr(
         "app.tools.shell.host_shells.shutil.which", lambda value: "/opt/homebrew/bin/bash"
     )
-    assert resolve_session_shell("/opt/homebrew/bin/bash", system="Darwin", environ={}).kind == (
-        "bash"
-    )
+    assert resolve_session_shell("/opt/homebrew/bin/bash", environ={}).kind == ("bash")
 
 
-@pytest.mark.skipif(os.name == "nt", reason="账户数据库（pwd）只在 POSIX 上有；Windows 不调用它")
 def test_user_default_shell_falls_back_to_the_account_login_shell(monkeypatch) -> None:
     """``$SHELL`` 未设置时取账户数据库里的登录 shell（交互终端 auto 与登录环境解析共用）。"""
-    import pwd
-
     from app.tools.shell.host_shells import user_default_shell
 
+    platform = HostPlatform.current()
     assert user_default_shell({"SHELL": " /bin/zsh "}) == "/bin/zsh"
-    monkeypatch.setattr(pwd, "getpwuid", lambda _uid: type("P", (), {"pw_shell": "/bin/fish"}))
+    monkeypatch.setattr(platform, "login_shell", lambda: "/bin/fish")
     assert user_default_shell({}) == "/bin/fish"
-    monkeypatch.setattr(pwd, "getpwuid", lambda _uid: type("P", (), {"pw_shell": ""}))
+    monkeypatch.setattr(platform, "login_shell", lambda: None)
     assert user_default_shell({}) == "/bin/sh"
 
 
@@ -471,6 +477,7 @@ def test_write_keeps_a_new_terminal_whose_shell_never_reaches_a_prompt(
 def test_prefill_shell_falls_back_to_an_integrated_shell(monkeypatch) -> None:
     from app.tools.terminal_runtime.session.shell_resolver import prefill_shell
 
+    switch_platform(monkeypatch, "darwin")
     installed = {"zsh", "bash"}
     monkeypatch.setattr(
         "app.tools.shell.host_shells.shutil.which",
@@ -479,9 +486,9 @@ def test_prefill_shell_falls_back_to_an_integrated_shell(monkeypatch) -> None:
         ),
     )
     monkeypatch.setattr("app.tools.shell.host_shells.os.path.isfile", lambda _path: False)
-    assert prefill_shell(system="Darwin", environ={"SHELL": "/bin/zsh"}) == "auto"
+    assert prefill_shell(environ={"SHELL": "/bin/zsh"}) == "auto"
     # 默认 shell 没有集成：换第一个已安装、有集成的，而不是开一个永远填不进去的终端。
-    assert prefill_shell(system="Darwin", environ={"SHELL": "/usr/local/bin/fish"}) == "bash"
+    assert prefill_shell(environ={"SHELL": "/usr/local/bin/fish"}) == "bash"
     installed.clear()
     with pytest.raises(TerminalPrefillRejectedError, match="no installed shell"):
-        prefill_shell(system="Darwin", environ={"SHELL": "/usr/local/bin/fish"})
+        prefill_shell(environ={"SHELL": "/usr/local/bin/fish"})

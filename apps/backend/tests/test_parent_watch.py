@@ -7,6 +7,9 @@ import textwrap
 from pathlib import Path
 
 from app.parent_watch import install_parent_watch_from_env
+from tests.platform_marks import cross_platform
+
+pytestmark = cross_platform
 
 # 子进程靠 cwd 导入 ``app``：后端不是已安装的包，pytest 的 pythonpath 设置不会传给子进程。
 _BACKEND_DIR = Path(__file__).resolve().parents[1]

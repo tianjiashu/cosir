@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import os
-import sys
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -27,11 +26,10 @@ from app.tools.tool_handler.file.find_files import FindFilesTool
 from app.tools.tool_handler.file.read_file import ReadFileTool
 from app.tools.tool_handler.file.search_content import SearchContentTool
 from app.tools.tool_handler.file.write_file import WriteFileTool
+from tests.platform_marks import requires_posix_permissions, skip_on
 
-pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="POSIX 文件类型与目录权限语义")
-permission_semantics = pytest.mark.skipif(
-    sys.platform == "win32" or os.geteuid() == 0, reason="需要非 root 的目录权限语义"
-)
+pytestmark = skip_on("win32", reason="POSIX 文件类型与目录权限语义")
+permission_semantics = requires_posix_permissions()
 
 
 @pytest.fixture(autouse=True)

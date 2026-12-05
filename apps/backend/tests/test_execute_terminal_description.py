@@ -18,16 +18,18 @@ from app.tools.tool_models.terminal.execute_terminal_args import (
     WindowsExecuteTerminalArgs,
     WindowsExecuteTerminalShell,
 )
+from tests.platform_marks import cross_platform, switch_platform
+
+pytestmark = cross_platform
 
 _CJK_RE = re.compile(r"[\u4e00-\u9fff]")
-_TOOL_MODULE = "app.tools.tool_handler.terminal.execute_terminal"
 _SHELLS_MODULE = "app.tools.shell.host_shells"
 
 
 def _patch_windows_environment(monkeypatch: pytest.MonkeyPatch, *, powershell: bool) -> None:
     """为描述测试构造稳定的 Windows shell 环境。"""
 
-    monkeypatch.setattr(f"{_TOOL_MODULE}.platform.system", lambda: "Windows")
+    switch_platform(monkeypatch, "win32")
     monkeypatch.setenv("COMSPEC", "C:/Windows/System32/cmd.exe")
     available = {
         "cmd.exe": "C:/Windows/System32/cmd.exe",
@@ -45,7 +47,7 @@ def _patch_windows_environment(monkeypatch: pytest.MonkeyPatch, *, powershell: b
 def _patch_macos_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """为描述测试构造稳定的 macOS shell 环境（只伪造 PATH 命中，不伪造 /bin/sh 探测）。"""
 
-    monkeypatch.setattr(f"{_TOOL_MODULE}.platform.system", lambda: "Darwin")
+    switch_platform(monkeypatch, "darwin")
     available = {"bash": "/bin/bash", "zsh": "/bin/zsh", "fish": None, "pwsh": None}
     monkeypatch.setattr(f"{_SHELLS_MODULE}.shutil.which", lambda name: available.get(name))
 
@@ -188,29 +190,11 @@ def test_detected_shells_are_derived_from_the_platform_contract(
 ) -> None:
     """探测候选取自契约：全部视为已安装时，enum 必须等于契约取值的完整投影（含顺序）。"""
 
-    monkeypatch.setattr(f"{_TOOL_MODULE}.platform.system", lambda: "Windows")
+    switch_platform(monkeypatch, "win32")
     monkeypatch.setattr(f"{_SHELLS_MODULE}.shutil.which", lambda name: f"C:/fake/{name}")
     enum = list(_model_properties(ExecuteTerminalTool())["shell"]["enum"])
 
     assert enum == list(get_args(WindowsExecuteTerminalShell))
-
-
-def test_platform_name_casing_keeps_model_and_detection_on_the_same_platform(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """平台名大小写变体下，选中的参数模型与探测分支必须同平台，不得出现契约/枚举分叉。"""
-
-    monkeypatch.setattr(f"{_TOOL_MODULE}.platform.system", lambda: "windows")
-    monkeypatch.setattr(
-        f"{_SHELLS_MODULE}.shutil.which",
-        lambda name: "C:/Windows/System32/cmd.exe" if name == "cmd.exe" else None,
-    )
-    tool = ExecuteTerminalTool()
-    enum = set(_model_properties(tool)["shell"]["enum"])
-
-    assert tool.args_model is WindowsExecuteTerminalArgs
-    assert enum == {"auto", "cmd"}
-    assert enum <= {"auto", *get_args(WindowsExecuteTerminalShell)}
 
 
 def test_execute_terminal_tool_name_is_platform_independent(

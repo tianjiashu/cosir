@@ -1,5 +1,4 @@
-import { isMacKeyboard } from "@/lib/keyboard/shortcuts";
-import { platform } from "@/lib/platform";
+import { currentPlatform } from "@/lib/host-platform/current-platform";
 import { serializeCapsule } from "@/lib/assistant/capsules";
 import { describe, expect, it } from "vitest";
 import type { JSONContent } from "@tiptap/core";
@@ -138,7 +137,7 @@ describe("composer Enter submission policy", () => {
   });
 
   it("主修饰键 + Enter 加入队列，其余修饰组合不提交", () => {
-    const mac = isMacKeyboard(platform);
+    const mac = currentPlatform().primaryModifier === "meta";
     const primary = mac ? { metaKey: true } : { ctrlKey: true };
     const other = mac ? { ctrlKey: true } : { metaKey: true };
     expect(composerSubmitIntent(event(primary), false)).toBe("queue");

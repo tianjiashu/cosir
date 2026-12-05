@@ -31,6 +31,7 @@ from app.core.agents.agent_profile import AgentProfile, AgentProfileType
 from app.core.agents.agent_profile_registry import AgentProfileRegistry
 from app.core.agents.agent_profile_source import AgentProfileScopeSource
 from app.core.agents.define_agents import main_agent
+from app.host_platform.host_platform import HostPlatform
 from app.service.configuration.agents.configuration import AgentConfiguration
 from app.service.configuration.agents.configuration_service import (
     AgentConfigurationService,
@@ -872,16 +873,20 @@ def test_normalize_workspace_none_is_not_silently_stringified() -> None:
         AgentProfileRegistry.normalize_workspace(None)  # type: ignore[arg-type]
 
 
-def test_normalize_workspace_relative_and_case_equivalence(tmp_path: Path) -> None:
+@pytest.mark.parametrize("platform", ["darwin", "win32", "linux"])
+def test_normalize_workspace_relative_and_case_equivalence(
+    tmp_path: Path, use_platform, platform: str
+) -> None:
     """[边界] 相对路径与大小写不同的同一路径应归一到同一作用域键（平台规则内）。"""
 
+    use_platform(platform)
     workspace = tmp_path / "CaseDir"
     workspace.mkdir()
     absolute = AgentProfileRegistry.normalize_workspace(str(workspace))
     mixed_case = AgentProfileRegistry.normalize_workspace(str(workspace).upper())
 
-    if os.path.normcase("A") == os.path.normcase("a"):
-        # 大小写不敏感平台（Windows）：不同大小写必须归一到同一键。
+    if not HostPlatform.current().case_sensitive:
+        # 默认卷不区分大小写（macOS、Windows）：不同大小写必须归一到同一键。
         assert absolute == mixed_case
     else:
         assert absolute != mixed_case

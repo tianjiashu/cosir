@@ -14,13 +14,12 @@ import time
 from pathlib import Path
 from typing import Any
 
-import pytest
-
+from tests.platform_marks import only_on
 from tests.process_tree_support import alive, kill, survivors
 from tests.terminal_test_support import requires_terminal_worker, run_local_command
 
 pytestmark = [
-    pytest.mark.skipif(os.name != "nt", reason="Windows Job Object and console behaviour"),
+    *only_on("win32", reason="Windows Job Object and console behaviour"),
     requires_terminal_worker,
 ]
 

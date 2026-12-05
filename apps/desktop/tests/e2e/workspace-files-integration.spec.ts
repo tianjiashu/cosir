@@ -4,6 +4,7 @@ import { installFakeDesktopHost } from "./fake-desktop-host";
 import { API_ORIGIN } from "./e2e-env";
 import { WorkspaceFilesBackend } from "./workspace-files-backend";
 import { collapseDock, openWorkspaceFiles } from "./workspace-files-dock";
+import { appKeys } from "./app-keys";
 
 const backend = new WorkspaceFilesBackend();
 
@@ -46,10 +47,10 @@ test("真实后端：内部链接、原子替换实时更新、搜索和退出",
   });
   await surface.getByRole("button", { name: "切换目录面板", exact: true }).click();
   await surface
-    .getByRole("textbox", { name: "搜索工作区文件名" })
+    .getByRole("textbox", { name: "搜索文件名" })
     .fill("src/main.py");
   await surface
-    .getByRole("textbox", { name: "搜索工作区文件名" })
+    .getByRole("textbox", { name: "搜索文件名" })
     .press("Enter");
   await expect(
     surface.getByRole("button", { name: /main.py.*src\/main.py/ }),
@@ -198,10 +199,7 @@ test("引用：文件指针打开当前文件，文件删除后提示，拒绝�
   await keptCapsule.getByRole("button", { name: /移除引用/ }).click();
   await expect(keptCapsule).toHaveCount(0);
   await kept.focus();
-  const modifier = await page.evaluate(() =>
-    /Mac/.test(navigator.platform) ? "Meta" : "Control",
-  );
-  await page.keyboard.press(`${modifier}+z`);
+  await page.keyboard.press((await appKeys(page)).editing("mod+z"));
   await expect(keptCapsule).toHaveCount(1);
   await page.screenshot({ path: "/private/tmp/cosir-reference-capsule.png" });
 });
@@ -451,10 +449,9 @@ for (const theme of ["light", "dark"]) {
     request,
   }, testInfo) => {
     await request.post(`${API_ORIGIN}/__test__/reset`);
-    const visibilityUrl = `/workspaces/${backend.workspaceId}/files/visibility`;
-    await backend.api.patch(visibilityUrl, {
+    await backend.api.patch("/file-browser/visibility", {
       data: {
-        paths: ["src", "alias", "README.md", "src/main.py"],
+        paths: ["src", "alias", "README.md", "src/main.py"].map((path) => backend.absolute(path)),
         ignored: false,
       },
     });
@@ -502,7 +499,7 @@ for (const theme of ["light", "dark"]) {
       page.getByRole("option", { name: "src/main.py", exact: true }),
     ).toHaveCount(0);
     await input.press("Escape");
-    const search = surface.getByRole("textbox", { name: "搜索工作区文件名" });
+    const search = surface.getByRole("textbox", { name: "搜索文件名" });
     await search.fill("src/main.py");
     await search.press("Enter");
     await expect(
@@ -543,20 +540,20 @@ test("浏览器忽略：多选、失败保留、空目录和旧搜索取消", as
   request,
 }) => {
   await request.post(`${API_ORIGIN}/__test__/reset`);
-  const api = `/workspaces/${backend.workspaceId}/files/visibility`;
+  const api = "/file-browser/visibility";
   const surface = await referenceWorkspace(page);
   const src = surface.getByText("src", { exact: true });
   await src.click();
   await surface
     .getByText("alias", { exact: true })
-    .click({ modifiers: ["ControlOrMeta"] });
+    .click({ modifiers: [(await appKeys(page)).primaryModifier] });
   await src.click({ button: "right" });
   await page.getByRole("menuitem", { name: "忽略所选 2 项" }).click();
   await expect(src).toHaveCount(0);
   await expect(surface.getByText("alias", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "撤销", exact: true }).click();
   await expect(src).toBeVisible();
-  await page.route("**/files/visibility", async (route) => {
+  await page.route("**/file-browser/visibility", async (route) => {
     if (route.request().method() === "PATCH")
       return route.fulfill({ status: 422, json: { detail: "写入失败" } });
     return route.fallback();
@@ -566,7 +563,7 @@ test("浏览器忽略：多选、失败保留、空目录和旧搜索取消", as
   await page.getByRole("menuitem", { name: "忽略此目录" }).click();
   await expect(page.getByText("忽略失败", { exact: true })).toBeVisible();
   await expect(src).toBeVisible();
-  await page.unroute("**/files/visibility");
+  await page.unroute("**/file-browser/visibility");
   // 搜索期间从外部修改忽略设置，窗口重新聚焦后应读取新版本，并丢弃迟到的旧结果。
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -596,12 +593,12 @@ test("浏览器忽略：多选、失败保留、空目录和旧搜索取消", as
         }) + "\n",
     });
   });
-  const search = surface.getByRole("textbox", { name: "搜索工作区文件名" });
+  const search = surface.getByRole("textbox", { name: "搜索文件名" });
   await search.fill("src/main.py");
   await search.press("Enter");
   await expect.poll(() => started).toBe(true);
   await backend.api.patch(api, {
-    data: { paths: ["src/main.py", "src/loop"], ignored: true },
+    data: { paths: ["src/main.py", "src/loop"].map((path) => backend.absolute(path)), ignored: true },
   });
   await expect(
     surface.getByText("没有匹配的文件", { exact: true }),
@@ -620,7 +617,7 @@ test("浏览器忽略：多选、失败保留、空目录和旧搜索取消", as
     surface.getByText("此目录中的内容已被忽略", { exact: true }),
   ).toBeVisible();
   await backend.api.patch(api, {
-    data: { paths: ["src/main.py", "src/loop"], ignored: false },
+    data: { paths: ["src/main.py", "src/loop"].map((path) => backend.absolute(path)), ignored: false },
   });
   await expect(
     surface.getByRole("treeitem", { name: "main.py", exact: true }),
@@ -634,7 +631,7 @@ test("浏览器忽略：多选、失败保留、空目录和旧搜索取消", as
     surface.getByText("没有匹配的文件", { exact: true }),
   ).toBeVisible();
   await backend.api.patch(api, {
-    data: { paths: ["src/main.py"], ignored: false },
+    data: { paths: [backend.absolute("src/main.py")], ignored: false },
   });
 });
 
@@ -661,7 +658,7 @@ test("真实后端：文件地址与文件名查找分离，候选定位和字�
   await expect(surface.getByRole("button", { name: "API.md node_modules/example/API.md", exact: true })).toBeVisible();
   await expect(surface).not.toContainText("ROOT_API");
   await page.screenshot({ path: testInfo.outputPath("file-lookup-light.png") });
-  const searchInput = surface.getByRole("textbox", { name: "搜索工作区文件名" });
+  const searchInput = surface.getByRole("textbox", { name: "搜索文件名" });
   await searchInput.fill("guide.md");
   await expect(surface.getByText("选择文件以打开", { exact: true })).toHaveCount(0);
   await searchInput.press("Enter");
@@ -674,7 +671,7 @@ test("真实后端：文件地址与文件名查找分离，候选定位和字�
   // 带行号打开选中的行算选区：Ctrl/Cmd+L 打开摘录评论框，回车成为带位置的摘录。
   await expect(surface.getByRole("button", { name: "摘录选区到对话", exact: true })).toBeVisible();
   await editor.focus();
-  await page.keyboard.press("ControlOrMeta+l");
+  await page.keyboard.press((await appKeys(page)).shortcut("addToChat"));
   await page.getByLabel("写批注").press("Enter");
   await expect(page.locator('[data-slot="composer-quotes"] [data-quote-bar]')).toContainText("L2");
   await message.getByRole("link", { name: "root", exact: true }).click();

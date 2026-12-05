@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { HostPlatform } from "@/electron/shared/host-contract";
+import { HostPlatform } from "@/electron/shared/host-platform";
 import { appMenuKeys, editingKeys, reservedKeys, type MenuKeyItem } from "@/electron/shared/app-menu-keys";
 import { codeMirrorKey, electronAccelerator } from "@/electron/shared/key-names";
 import {
@@ -14,12 +14,15 @@ import {
   type ShortcutId,
 } from "@/lib/keyboard/shortcuts";
 
-const PLATFORMS: readonly HostPlatform[] = ["darwin", "win32", "linux"];
+const mac = HostPlatform.of("darwin");
+const windows = HostPlatform.of("win32");
+const linux = HostPlatform.of("linux");
+const PLATFORMS = [mac, windows, linux];
 const IDS = Object.keys(SHORTCUTS) as ShortcutId[];
 
 /** 换成具体键位（mod → meta / ctrl），与 `resolveShortcutKeys` 一致。 */
 function concrete(keys: string, platform: HostPlatform): string {
-  return keys.split("+").map((part) => (part === "mod" ? (platform === "darwin" ? "meta" : "ctrl") : part)).join("+");
+  return keys.split("+").map((part) => (part === "mod" ? platform.primaryModifier : part)).join("+");
 }
 
 /** macOS 上 Option（加或不加 Shift）配可打字的键会输入字符（Option+A → å），不能当快捷键。 */
@@ -47,7 +50,7 @@ function event(code: string, modifiers: { meta?: boolean; ctrl?: boolean; alt?: 
   };
 }
 
-describe.each(PLATFORMS)("快捷键登记表（%s）", (platform) => {
+describe.each(PLATFORMS)("快捷键登记表（$id）", (platform) => {
   // 写了几个范围的条目按范围展开，各自参与检查（同一条目的几份之间不算冲突）。
   const combos = IDS.flatMap((id) => shortcutScopes(id).map((scope) => ({ id, combo: normalize(resolveShortcutKeys(id, platform)), scope })));
 
@@ -86,7 +89,7 @@ describe.each(PLATFORMS)("快捷键登记表（%s）", (platform) => {
     expect(combos.filter(({ scope, combo }) => scope === "global" && editing.has(combo)).map(({ id }) => id)).toEqual([]);
   });
 
-  if (platform === "darwin") {
+  if (platform === mac) {
     it("macOS 不用 Option 配可打字的键：那是在输入字符", () => {
       expect(combos.filter(({ combo }) => {
         const parts = combo.split("+");
@@ -105,7 +108,7 @@ describe("按键词汇", () => {
   const menuKeys = (items: MenuKeyItem[]): string[] =>
     items.flatMap((item) => "submenu" in item ? menuKeys(item.submenu) : "role" in item && item.keys ? [item.keys] : []);
 
-  it.each(PLATFORMS)("%s：登记表与菜单的每个键都能转成展示、CodeMirror 与 Electron 写法", (platform) => {
+  it.each(PLATFORMS)("$id：登记表与菜单的每个键都能转成展示、CodeMirror 与 Electron 写法", (platform) => {
     for (const id of IDS) {
       const keys = resolveShortcutKeys(id, platform);
       expect(() => [shortcutLabel(id, platform), codeMirrorKey(keys), electronAccelerator(keys)], id).not.toThrow();
@@ -117,44 +120,44 @@ describe("按键词汇", () => {
   it("不认识的键直接报错，不原样放行", () => {
     expect(() => codeMirrorKey("ctrl+nosuchkey")).toThrow(/未登记的按键部件/);
     expect(() => electronAccelerator("mod+nosuchkey")).toThrow(/未登记的按键部件/);
-    expect(() => formatKeys("mod+nosuchkey", "darwin")).toThrow(/未登记的按键部件/);
+    expect(() => formatKeys("mod+nosuchkey", mac)).toThrow(/未登记的按键部件/);
   });
 });
 
 describe("按键匹配", () => {
   it("macOS 只认 ⌘，Windows 只认 Ctrl", () => {
-    expect(matchesShortcut(event("KeyB", { meta: true }), "markdownBold", "darwin")).toBe(true);
-    expect(matchesShortcut(event("KeyB", { ctrl: true }), "markdownBold", "darwin")).toBe(false);
-    expect(matchesShortcut(event("KeyB", { ctrl: true }), "markdownBold", "win32")).toBe(true);
-    expect(matchesShortcut(event("KeyB", { meta: true }), "markdownBold", "win32")).toBe(false);
+    expect(matchesShortcut(event("KeyB", { meta: true }), "markdownBold", mac)).toBe(true);
+    expect(matchesShortcut(event("KeyB", { ctrl: true }), "markdownBold", mac)).toBe(false);
+    expect(matchesShortcut(event("KeyB", { ctrl: true }), "markdownBold", windows)).toBe(true);
+    expect(matchesShortcut(event("KeyB", { meta: true }), "markdownBold", windows)).toBe(false);
   });
 
   it("修饰键精确匹配，主键按物理键位", () => {
-    expect(matchesShortcut(event("KeyB", { meta: true, shift: true }), "markdownBold", "darwin")).toBe(false);
-    expect(matchesShortcut(event("Digit8", { meta: true, shift: true }), "markdownBulletList", "darwin")).toBe(true);
-    expect(matchesShortcut(event("Backquote", { ctrl: true }), "toggleTerminal", "darwin")).toBe(true);
-    expect(matchesShortcut(event("Enter", { ctrl: true }), "questionSubmit", "win32")).toBe(true);
+    expect(matchesShortcut(event("KeyB", { meta: true, shift: true }), "markdownBold", mac)).toBe(false);
+    expect(matchesShortcut(event("Digit8", { meta: true, shift: true }), "markdownBulletList", mac)).toBe(true);
+    expect(matchesShortcut(event("Backquote", { ctrl: true }), "toggleTerminal", mac)).toBe(true);
+    expect(matchesShortcut(event("Enter", { ctrl: true }), "questionSubmit", windows)).toBe(true);
   });
 
   it("AltGr 输入的字符不算快捷键", () => {
-    expect(matchesShortcut(event("KeyB", { ctrl: true, alt: true }, true), "markdownBold", "win32")).toBe(false);
+    expect(matchesShortcut(event("KeyB", { ctrl: true, alt: true }, true), "markdownBold", windows)).toBe(false);
   });
 
   it("分平台键位各取一份", () => {
-    expect(resolveShortcutKeys("toggleDock", "darwin")).toBe("meta+alt+b");
-    expect(resolveShortcutKeys("toggleDock", "win32")).toBe("ctrl+shift+b");
-    expect(matchesShortcut(event("Period", { ctrl: true, shift: true }), "toggleConversationAside", "win32")).toBe(true);
+    expect(resolveShortcutKeys("toggleDock", mac)).toBe("meta+alt+b");
+    expect(resolveShortcutKeys("toggleDock", windows)).toBe("ctrl+shift+b");
+    expect(matchesShortcut(event("Period", { ctrl: true, shift: true }), "toggleConversationAside", windows)).toBe(true);
   });
 });
 
 describe("展示文案", () => {
   it("按平台习惯展示", () => {
-    expect(shortcutLabel("newConversation", "darwin")).toBe("⌘N");
-    expect(shortcutLabel("newConversation", "win32")).toBe("Ctrl+N");
-    expect(shortcutLabel("toggleConversationAside", "win32")).toBe("Ctrl+Shift+.");
-    expect(shortcutLabel("toggleTerminal", "darwin")).toBe("⌃`");
-    expect(formatKeys("shift+enter", "win32")).toBe("Shift+↵");
-    expect(shortcutLabel("newConversation", "linux")).toBe("Ctrl+N");
-    expect(formatKeys("meta+l", "linux")).toBe("Super+L");
+    expect(shortcutLabel("newConversation", mac)).toBe("⌘N");
+    expect(shortcutLabel("newConversation", windows)).toBe("Ctrl+N");
+    expect(shortcutLabel("toggleConversationAside", windows)).toBe("Ctrl+Shift+.");
+    expect(shortcutLabel("toggleTerminal", mac)).toBe("⌃`");
+    expect(formatKeys("shift+enter", windows)).toBe("Shift+↵");
+    expect(shortcutLabel("newConversation", linux)).toBe("Ctrl+N");
+    expect(formatKeys("meta+l", linux)).toBe("Super+L");
   });
 });

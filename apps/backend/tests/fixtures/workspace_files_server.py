@@ -13,11 +13,12 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.app import app
+from app.host_platform.host_platform import HostPlatform
 from app.parent_watch import install_parent_watch_from_env
 from app.service.depends import (
     close_service_dependencies,
+    get_file_browser_service,
     get_workspace_crud,
-    get_workspace_files_service,
 )
 from app.storage.store_engines import init_storage
 from app.utils.path import system_cosir as paths
@@ -42,18 +43,23 @@ async def fixture_lifespan(_app: FastAPI):
         )
         Image.new("RGB", (4100, 4100), "teal").save(root / "media" / "huge.png")
         (root / "large.txt").write_text("中文😀 line\n" * 350000, encoding="utf-8")
-        # 隔离 storage 到临时目录，避免触碰生产数据库；各接口共享同一 service 单例。
+        # 数据根整体隔离到临时目录（系统级隐藏设置也在其下），避免触碰生产数据；各接口共享同一 service 单例。
         storage_dir = Path(tempfile.mkdtemp(prefix="cosir-files-e2e-storage-"))
         paths.override(
+            DATA_DIR=storage_dir,
             DATABASE_FILE=storage_dir / "app.sqlite3",
             LOG_DIR=storage_dir / "logs",
         )
         init_storage()
         # 工作区 id 由 SQLite 自增分配，与前端内存测试服务的固定 id 无关；
         # 经 health 暴露给 spec，由它把浏览器请求的 id 映射到这里。
-        workspace = get_workspace_crud().create("demo", str(root))
-        files = get_workspace_files_service()
-        app.dependency_overrides[get_workspace_files_service] = lambda: files
+        # 与生产添加工作区同一写法（`WorkspaceService` 存规范路径）：隐藏规则按绝对路径比对，临时目录在 macOS 上
+        # 经 /var → /private/var 链接，存原始写法会让界面拼出的路径与后端解析出的根对不上。
+        workspace = get_workspace_crud().create(
+            "demo", str(HostPlatform.current().canonical_path(root))
+        )
+        files = get_file_browser_service()
+        app.dependency_overrides[get_file_browser_service] = lambda: files
         app.state.fixture_root = root
         app.state.fixture_workspace_id = workspace.id
         yield

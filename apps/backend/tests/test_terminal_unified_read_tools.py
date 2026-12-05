@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import time
 from pathlib import Path
 from typing import Any
@@ -11,17 +10,18 @@ import pytest
 
 from app.core.tool.schemas import ToolExecutionContext
 from app.tools.terminal_runtime.command.running_command_registry import running_commands
+from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
 from app.tools.tool_handler.terminal.command_results import command_results
 from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
 from app.tools.tool_handler.terminal.terminal_list import TerminalListTool
 from app.tools.tool_handler.terminal.terminal_read import TerminalReadTool
 from app.tools.tool_handler.terminal.terminal_stop import TerminalStopTool
-from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
 from tests.command_job_fakes import patch_enqueue
+from tests.platform_marks import skip_on
 from tests.terminal_test_support import requires_terminal_worker
 
 pytestmark = [
-    pytest.mark.skipif(os.name != "posix", reason="uses POSIX sleep/printf"),
+    *skip_on("win32", reason="uses POSIX sleep/printf"),
     requires_terminal_worker,
 ]
 

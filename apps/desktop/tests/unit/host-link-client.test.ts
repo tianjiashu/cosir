@@ -52,7 +52,7 @@ const ready = (generation: number, port = 5100): BackendSnapshot => ({
 });
 
 function client(methods = new HostMethodRegistry()): HostLinkClient {
-  return new HostLinkClient({ token: "tok", host: { platform: "test", pid: 1, version: "0.0.0" }, methods });
+  return new HostLinkClient({ token: "tok", host: { platform: "linux", pid: 1, version: "0.0.0" }, methods });
 }
 
 async function settle(): Promise<void> {
@@ -96,7 +96,7 @@ describe("HostLinkClient", () => {
     expect(FakeSocket.instances[0].sent[0]).toEqual({
       type: "hello",
       token: "tok",
-      host: { platform: "test", pid: 1, version: "0.0.0" },
+      host: { platform: "linux", pid: 1, version: "0.0.0" },
     });
   });
 

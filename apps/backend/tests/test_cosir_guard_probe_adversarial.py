@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import contextlib
 import inspect
-import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -29,6 +28,7 @@ import pytest
 from app.core.tool.execute import full_output_file as full_output_file_module
 from app.core.tool.execute.full_output_file import FullOutputFile
 from app.core.tool.schemas import ToolExecutionContext, ToolObservation
+from app.host_platform.host_platform import HostPlatform
 from app.tools.file_system.path_resolver import PathResolver
 from app.tools.tool_handler.file.apply_patch_tool import ApplyPatchTool
 from app.tools.tool_handler.file.edit_file import EditFileTool
@@ -40,6 +40,7 @@ from app.utils.path import system_cosir as paths
 from app.utils.path.file_identity import RootDirectory
 from app.utils.path.system_cosir import COSIR_DIR_NAME, session_scratch_dir, system_cosir_dir
 from app.utils.path.workspace_cosir import is_in_workspace_cosir
+from tests.platform_marks import cross_platform, only_on
 from tests.tool_output_support import BudgetAt, truncated_artifact_path
 
 
@@ -106,13 +107,14 @@ def test_dot_slash_and_trailing_separator_variants(tmp_path: Path) -> None:
         assert _reserved(root / variant, root) is True, variant
 
 
+@cross_platform
 def test_backslash_separator_variant_hits_reserved(tmp_path: Path) -> None:
     """`\\` 分隔符形式 `.cosir\\x` 在 Windows 上必须命中保留区。"""
 
     root = tmp_path / "ws"
     (root / ".cosir").mkdir(parents=True)
     result = _reserved(str(root) + "\\.cosir\\x.txt", root)
-    if os.sep == "\\":
+    if HostPlatform.native().windows:
         assert result is True
     else:
         # POSIX 上反斜杠是普通文件名字符，此处不断言其语义，仅确认不抛异常。
@@ -712,11 +714,10 @@ def test_system_prompt_describes_cosir_as_read_only() -> None:
 # --- K. 更深层对抗：junction / 符号链接 workspace 根 / 链接删除 -----------------
 
 
+@only_on("win32", reason="junction 仅 Windows 可用")
 def test_junction_pointing_into_cosir_is_reserved(tmp_path: Path) -> None:
     """Windows junction 指向 `.cosir`：realpath 后必须命中保留区。"""
 
-    if os.name != "nt":
-        pytest.skip("junction 仅 Windows 可用")
     root = tmp_path / "ws"
     root.mkdir()
     (root / ".cosir").mkdir()

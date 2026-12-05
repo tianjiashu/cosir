@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import os
 import threading
 import time
 from pathlib import Path
@@ -29,10 +28,11 @@ from app.utils.path.system_cosir import session_scratch_dir
 from tests.command_job_fakes import patch_enqueue
 from tests.file_knowledge_support import with_read_files
 from tests.live_cold_support import registered
+from tests.platform_marks import skip_on
 from tests.terminal_test_support import requires_terminal_worker
 
 pytestmark = [
-    pytest.mark.skipif(os.name != "posix", reason="uses POSIX sleep/echo"),
+    *skip_on("win32", reason="uses POSIX sleep/echo"),
     requires_terminal_worker,
 ]
 

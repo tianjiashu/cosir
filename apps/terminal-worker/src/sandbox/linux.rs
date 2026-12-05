@@ -8,6 +8,12 @@ use std::process::Command;
 /// bubblewrap 的规则不表达 Mach 服务、socket 与 Apple Events 的放行。
 pub(super) const GRANTS_ENFORCEABLE: bool = false;
 
+/// 不联网的命令有没有自己的回环：有。bwrap `--unshare-net` 把命令放进新网络命名空间，里面只有私有的 `lo`，
+/// 命令访问 localhost 到不了宿主机上的服务，自己在回环上起的服务也只有自己连得上。由下面的单测核对 bwrap 参数。
+/// Worker 运行时不读它：这是给后端的平台声明（后端契约测试按名字解析本文件）。
+#[allow(dead_code)]
+pub(super) const PRIVATE_LOOPBACK: bool = true;
+
 /// bwrap 留下外壳与命名空间 init 两层，命令在新 PID namespace 里：按命名空间认成员。
 pub(super) const BOUNDARY: crate::process::containment::ExecBoundary =
     crate::process::containment::ExecBoundary::PidNamespace;
@@ -23,7 +29,16 @@ pub fn command(
         .ok_or_else(|| anyhow::anyhow!("worker directory unavailable"))?
         .join("cosir-bwrap");
     anyhow::ensure!(bwrap.is_file(), "bundled cosir-bwrap is unavailable");
-    let mut command = Command::new(bwrap);
+    bwrap_command(Command::new(bwrap), program, args, policy)
+}
+
+/// 在已定位的 bwrap 上拼出全部参数；与定位分开，单测不依赖打包好的 cosir-bwrap。
+fn bwrap_command(
+    mut command: Command,
+    program: &str,
+    args: &[String],
+    policy: &ExecutionPolicy,
+) -> anyhow::Result<Command> {
     command.args([
         "--die-with-parent",
         "--new-session",
@@ -41,7 +56,8 @@ pub fn command(
     // 指向它，GNU mktemp、Python tempfile 都认）；macOS 要另放行用户临时目录，是因为那里的 mktemp
     // 不认 TMPDIR。硬编码 /tmp 的程序在默认档写不了，需要提权。
 
-    // 网络边界只在这里：不联网就进新网络命名空间，只剩私有回环（seccomp 不再重复禁网，见 linux_seccomp）。
+    // 网络边界只在这里：不联网就进新网络命名空间，只剩私有回环（`PRIVATE_LOOPBACK`；seccomp 不再重复禁网，
+    // 见 linux_seccomp）。
     if !policy.network {
         command.arg("--unshare-net");
     }
@@ -108,4 +124,34 @@ pub fn command(
         });
     }
     Ok(command)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{bwrap_command, ExecutionPolicy, PRIVATE_LOOPBACK};
+    use std::process::Command;
+
+    fn unshares_network(network: bool) -> bool {
+        let policy = ExecutionPolicy {
+            full_access: false,
+            network,
+            writable_roots: Vec::new(),
+            writable_exceptions: Vec::new(),
+            denied_read: Vec::new(),
+            readable_exceptions: Vec::new(),
+            readonly_roots: Vec::new(),
+            grants: Default::default(),
+        };
+        let command = bwrap_command(Command::new("cosir-bwrap"), "/bin/true", &[], &policy)
+            .expect("bwrap arguments");
+        command.get_args().any(|arg| arg == "--unshare-net")
+    }
+
+    /// `PRIVATE_LOOPBACK` 是后端读的事实（契约测试按名字解析），这里核对它与 bwrap 参数一致：
+    /// 不联网时新建网络命名空间当且仅当声明了私有回环；联网时不新建。
+    #[test]
+    fn private_loopback_matches_the_network_namespace() {
+        assert_eq!(unshares_network(false), PRIVATE_LOOPBACK);
+        assert!(!unshares_network(true));
+    }
 }

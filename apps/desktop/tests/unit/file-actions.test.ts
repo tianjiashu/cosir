@@ -17,14 +17,21 @@ vi.mock("electron", () => ({
 const window = vi.hoisted(() => ({ previewFile: vi.fn(), showMainWindow: vi.fn() }));
 vi.mock("@/electron/main/window", () => ({ showMainWindow: window.showMainWindow, getMainWindow: () => ({ previewFile: window.previewFile }) }));
 vi.mock("@/electron/main/desktop-log", () => ({ logDesktopEvent: vi.fn() }));
+// 切平台只 mock main 的当前平台入口，不改写 `process.platform`；缺省是跑测试的机器（可运行文件的判定用真实文件）。
+const host = vi.hoisted(() => ({ platform: process.platform as string }));
+vi.mock("@/electron/main/host-platform", async () => {
+  const { HostPlatform } = await import("@/electron/shared/host-platform");
+  return { currentPlatform: () => HostPlatform.of(host.platform) };
+});
 
 import { openExternally, parseExistingPath, parseThumbnailEdge, quickLook, thumbnail } from "@/electron/main/files/file-actions";
 import { HostUserError } from "@/electron/main/host-user-error";
 
-const realPlatform = process.platform;
-const onPlatform = (platform: NodeJS.Platform) => Object.defineProperty(process, "platform", { value: platform });
+const onPlatform = (platform: string) => {
+  host.platform = platform;
+};
 afterEach(() => {
-  onPlatform(realPlatform);
+  onPlatform(process.platform);
   vi.clearAllMocks();
 });
 

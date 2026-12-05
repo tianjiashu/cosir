@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { HostPlatform } from "@/electron/shared/host-platform";
 import { pasteNeedsConfirmation, resolveTerminalKeyAction, type TerminalKeyEvent } from "@/lib/terminal/terminal-keyboard";
 
 function key(key: string, modifiers: Partial<TerminalKeyEvent> = {}): TerminalKeyEvent {
@@ -16,8 +17,8 @@ function key(key: string, modifiers: Partial<TerminalKeyEvent> = {}): TerminalKe
   };
 }
 
-const windows = (hasSelection: boolean) => ({ platform: "win32" as const, hasSelection });
-const mac = (hasSelection: boolean) => ({ platform: "darwin" as const, hasSelection });
+const windows = (hasSelection: boolean) => ({ platform: HostPlatform.of("win32"), hasSelection });
+const mac = (hasSelection: boolean) => ({ platform: HostPlatform.of("darwin"), hasSelection });
 
 describe("终端按键归属（VS Code 规则）", () => {
   it("Windows / Linux：有选中时 Ctrl+C 复制，否则作为中断送入终端", () => {

@@ -16,11 +16,25 @@ test("leaves room for the system window buttons and captures them in light and d
   try {
     await waitForAppShell(page);
 
-    const frame = await page.evaluate(() => ({
-      titlebar: document.documentElement.dataset.titlebar,
-      insetRight: getComputedStyle(document.documentElement).getPropertyValue("--titlebar-inset-right").trim(),
-    }));
-    expect(frame).toEqual({ titlebar: "windows-overlay", insetRight: "138px" });
+    // 安全区由 Window Controls Overlay 的 env(titlebar-area-*) 推导（`globals.css`），按渲染出的像素核对：应等于
+    // 窗口宽度减去系统报告的标题栏可用区域右缘，也就是按钮实际占的宽度。
+    const frame = await page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.cssText = "position:absolute;visibility:hidden;width:var(--titlebar-inset-right)";
+      document.body.append(probe);
+      const insetRight = probe.getBoundingClientRect().width;
+      probe.remove();
+      const overlay = (navigator as Navigator & { windowControlsOverlay?: { visible: boolean; getTitlebarAreaRect(): DOMRect } }).windowControlsOverlay;
+      return {
+        titlebar: document.documentElement.dataset.titlebar,
+        overlayVisible: overlay?.visible ?? false,
+        insetRight,
+        buttonsWidth: overlay ? window.innerWidth - overlay.getTitlebarAreaRect().right : null,
+      };
+    });
+    expect(frame).toMatchObject({ titlebar: "windows-overlay", overlayVisible: true });
+    expect(frame.insetRight).toBeGreaterThan(0);
+    expect(frame.insetRight).toBeCloseTo(frame.buttonsWidth ?? Number.NaN, 0);
 
     for (const theme of ["light", "dark"] as const) {
       // 像用户在外观设置里选一样改偏好（`lib/theme/theme-preference.ts` 的 persist 存储），页面与原生外观由应用一起同步；

@@ -14,13 +14,15 @@ from pathlib import Path
 
 import pytest
 
+from app.host_platform.host_platform import HostPlatform
 from app.tools.terminal_runtime.command.command_output import CommandOutput as _CommandOutput
 from app.tools.terminal_runtime.command.local_backend import LocalExecutionBackend
 from app.tools.terminal_runtime.permissions.execution_policy import TerminalExecutionPolicy
+from tests.platform_marks import skip_on
 from tests.terminal_test_support import requires_terminal_worker, run_local_command
 
 pytestmark = [
-    pytest.mark.skipif(os.name != "posix", reason="POSIX process groups and signals"),
+    *skip_on("win32", reason="POSIX process groups and signals"),
     requires_terminal_worker,
 ]
 
@@ -172,7 +174,7 @@ time.sleep(60)
         [sys.executable, "-c", script],
         cwd=Path(__file__).resolve().parents[1],
         env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])},
-        start_new_session=True,
+        **HostPlatform.current().detached_process_options(),
     )
     try:
         deadline = time.monotonic() + 10
@@ -182,10 +184,9 @@ time.sleep(60)
         job_pid = int(job_file.read_text())
         assert _alive(job_pid)
 
-        os.killpg(backend.pid, signal.SIGKILL)
+        HostPlatform.current().kill_process_group(backend.pid)
         backend.wait(5)
 
         _assert_gone([job_pid], "command process after the backend was killed", timeout=5)
     finally:
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(backend.pid, signal.SIGKILL)
+        HostPlatform.current().kill_process_group(backend.pid)

@@ -20,6 +20,9 @@ from app.tools.file_system.path_resolver import PathResolver
 from app.tools.tool_handler.file.read_file import ReadFileTool
 from app.tools.tool_handler.file.write_file import WriteFileTool
 from app.utils.path import system_cosir as paths
+from tests.platform_marks import cross_platform, only_on
+
+pytestmark = cross_platform
 
 MARKER = "sk-protected-marker"
 
@@ -135,7 +138,7 @@ def test_deleted_sessions_lose_their_scratch_including_read_only_files(
     assert paths.session_scratch_dir(2).exists()
 
 
-@pytest.mark.skipif(os.name != "nt", reason="Windows 才会因文件被占用而删不掉")
+@only_on("win32", reason="Windows 才会因文件被占用而删不掉")
 def test_a_locked_scratch_is_left_logged_and_reclaimed_at_next_startup(
     home: Path, synchronous_removal: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:

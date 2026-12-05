@@ -51,11 +51,12 @@ from sqlalchemy.engine import Engine
 
 from app.core.events import event_sink as event_sink_module
 
-_APP_DIR = str(Path(__file__).resolve().parent.parent / "app") + os.sep
-_TESTS_DIR = str(Path(__file__).resolve().parent) + os.sep
+# ``join(..., "")`` 补上本机分隔符：帧里的文件名是本机写法，按目录前缀比较。
+_APP_DIR = os.path.join(Path(__file__).resolve().parent.parent / "app", "")
+_TESTS_DIR = os.path.join(Path(__file__).resolve().parent, "")
 # 测试基础设施：conftest 注入的事件出口与本模块的包装在每条事件链路上，不算「测试替身发起」。
 _INFRASTRUCTURE = frozenset({str(Path(__file__).resolve()), _TESTS_DIR + "conftest.py"})
-_STORAGE_DIR = _APP_DIR + "storage" + os.sep
+_STORAGE_DIR = os.path.join(_APP_DIR, "storage", "")
 _EVENT_SINK_FILE = str(Path(event_sink_module.__file__).resolve())
 _ASYNC_FLAGS = inspect.CO_COROUTINE | inspect.CO_ASYNC_GENERATOR
 _IO_EVENTS = frozenset({"open", "os.listdir", "os.scandir", "os.mkdir", "os.rename", "os.remove"})

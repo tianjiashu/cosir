@@ -9,6 +9,10 @@ import ast
 from collections.abc import Callable
 from pathlib import Path
 
+from tests.platform_marks import cross_platform
+
+pytestmark = cross_platform
+
 _RUNTIME = "app.tools.terminal_runtime"
 _RUNTIME_DIR = Path(__file__).resolve().parents[1] / "app" / "tools" / "terminal_runtime"
 

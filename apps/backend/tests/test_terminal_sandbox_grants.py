@@ -3,8 +3,6 @@
 规则落进 Seatbelt 后是否真的生效由 Rust 原生测试覆盖（``sandbox_permissions.rs``）。
 """
 
-import sys
-
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -15,14 +13,19 @@ from app.service.configuration import terminal_sandbox_grants as grants_service
 from app.tools.terminal_runtime.permissions.sandbox_capability import SandboxCapability
 from app.utils.path.system_cosir import system_terminal_sandbox_grants_file
 from tests.http_test_support import TRUSTED_HEADERS
+from tests.platform_marks import cross_platform, switch_platform
+
+pytestmark = cross_platform
 
 
 @pytest.fixture
 def macos(monkeypatch):
-    monkeypatch.setattr(sys, "platform", "darwin")
+    switch_platform(monkeypatch, "darwin")
 
 
-@pytest.mark.parametrize("name", ["*", "com*", "com.apple.*", "COM.APPLE.Security*", "bad name", "a.b**"])
+@pytest.mark.parametrize(
+    "name", ["*", "com*", "com.apple.*", "COM.APPLE.Security*", "bad name", "a.b**"]
+)
 def test_rejects_malformed_or_overly_broad_mach_services(name):
     with pytest.raises(ValidationError):
         TerminalSandboxGrants(mach_services=(name,))
@@ -43,9 +46,9 @@ def test_socket_entries_are_absolute_or_start_with_a_variable():
 
 def test_grants_only_take_effect_where_they_can_be_enforced(monkeypatch):
     grants = TerminalSandboxGrants(localhost=True)
-    monkeypatch.setattr(sys, "platform", "linux")
+    switch_platform(monkeypatch, "linux")
     assert grants.in_effect().empty
-    monkeypatch.setattr(sys, "platform", "darwin")
+    switch_platform(monkeypatch, "darwin")
     assert grants.in_effect() == grants
 
 
@@ -53,7 +56,7 @@ def test_grants_only_take_effect_where_they_can_be_enforced(monkeypatch):
 @pytest.mark.parametrize("status", ["supported", "unsupported", "inconclusive"])
 def test_capability_says_whether_grants_can_be_honored(monkeypatch, platform, expected, status):
     # 配置页按它显示「终端沙箱」：只看平台，探测有没有结论都不影响，标签不会因一次没探出来而消失。
-    monkeypatch.setattr(sys, "platform", platform)
+    switch_platform(monkeypatch, platform)
     capability = SandboxCapability(status=status)
     assert capability.model_dump()["grants_enforceable"] is expected
 

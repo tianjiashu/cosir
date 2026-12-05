@@ -17,7 +17,7 @@ import pytest
 
 from app.core.agents.define_agents import main_agent
 from app.core.context.context_entry import ContextEntry
-from app.core.context.prompt_sources.cache import ProjectionCache
+from app.core.context.prompt_sources.cache import ProjectionCache, workspace_scope
 from app.core.context.prompt_sources.registry import DEFERRED_TOOLS, SKILLS
 from app.core.context.prompt_sources.source import ItemDiff, SourceItem, text_change
 from app.core.context.prompt_sources.sources.deferred_tools import UNAVAILABLE_KEY
@@ -34,6 +34,7 @@ from app.models.message_context.message_metadata.system_message_metadata import 
 from app.utils.file_signature import stat_signature
 from app.utils.path import system_cosir as paths
 from app.utils.workspace_instruction import find_workspace_instruction_file
+from tests.platform_marks import cross_platform
 
 
 @pytest.fixture(autouse=True)
@@ -182,6 +183,7 @@ def test_removed_workspace_rules_are_announced(workspace: Path) -> None:
     assert "workspace AGENTS.md (<workspace_layer>) is gone" in notice.content
 
 
+@cross_platform  # 按磁盘是否区分大小写分支，两支都要在真实平台上跑到
 def test_agents_md_location_is_fixed_within_a_drive(workspace: Path) -> None:
     """定位每次驱动做一次：驱动中途新建的 AGENTS.md 等下一次驱动；已定位文件的内容改动下一步就生效。"""
 
@@ -321,10 +323,12 @@ def test_cache_reloads_only_when_the_signature_changes(tmp_path: Path) -> None:
 def test_cache_drops_a_deleted_workspace(tmp_path: Path) -> None:
     cache = ProjectionCache()
     loads: list[int] = []
-    cache.get("rules", str(tmp_path), "sig", lambda: loads.append(1) or {})
+    # 读取方按作用域键取（同生产调用方），删除方给工作区根、由缓存自己归一化。
+    scope = workspace_scope(str(tmp_path))
+    cache.get("rules", scope, "sig", lambda: loads.append(1) or {})
 
     cache.drop_scope(str(tmp_path))
-    cache.get("rules", str(tmp_path), "sig", lambda: loads.append(2) or {})
+    cache.get("rules", scope, "sig", lambda: loads.append(2) or {})
 
     assert loads == [1, 2]
 

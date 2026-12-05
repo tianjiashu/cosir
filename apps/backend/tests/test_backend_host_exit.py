@@ -28,10 +28,11 @@ import httpx
 import pytest
 
 from tests.http_test_support import TRUSTED_HEADERS
+from tests.platform_marks import cross_platform
 from tests.process_tree_support import descendants, kill, survivors
 from tests.terminal_test_support import requires_terminal_worker, terminal_worker_path
 
-pytestmark = requires_terminal_worker
+pytestmark = [cross_platform, requires_terminal_worker]
 
 _BACKEND_DIR = Path(__file__).resolve().parents[1]
 _READY_TIMEOUT = 90.0

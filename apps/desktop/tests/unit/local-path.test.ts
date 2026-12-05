@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { HostPlatform } from "@/electron/shared/host-platform";
 import { LocalPath } from "@/lib/files/local-path";
 
-const posix = (raw: string) => LocalPath.parse(raw, "linux");
-const mac = (raw: string) => LocalPath.parse(raw, "darwin");
-const win = (raw: string) => LocalPath.parse(raw, "win32");
+const posix = (raw: string) => LocalPath.parse(raw, HostPlatform.of("linux"));
+const mac = (raw: string) => LocalPath.parse(raw, HostPlatform.of("darwin"));
+const win = (raw: string) => LocalPath.parse(raw, HostPlatform.of("win32"));
 
 // 目的：同一个本机位置只有一种写法、一种比较口径，按平台定；潜在缺陷：换种写法（`..`、`//`、大小写、`\`、UNC、`\\?\`）
 // 被当成另一个位置，开出第二个标签或把工作区内的文件送进本机标签。
@@ -46,9 +47,9 @@ describe("LocalPath 的唯一写法", () => {
   });
 
   it("of 只收绝对路径", () => {
-    expect(LocalPath.of("/a", "linux").text).toBe("/a");
-    expect(() => LocalPath.of("a", "linux")).toThrow();
-    expect(() => LocalPath.of("", "darwin")).toThrow();
+    expect(LocalPath.of("/a", HostPlatform.of("linux")).text).toBe("/a");
+    expect(() => LocalPath.of("a", HostPlatform.of("linux"))).toThrow();
+    expect(() => LocalPath.of("", HostPlatform.of("darwin"))).toThrow();
   });
 });
 

@@ -9,6 +9,9 @@ import pytest
 
 from app.tools.terminal_runtime import worker_client as worker_module
 from app.tools.terminal_runtime.worker_client import ProcessTerminalWorker
+from tests.platform_marks import cross_platform
+
+pytestmark = cross_platform
 
 
 def _decode(frame: bytes) -> dict[str, object]:

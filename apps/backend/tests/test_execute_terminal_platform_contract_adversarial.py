@@ -32,9 +32,11 @@ from app.tools.tool_models.terminal.execute_terminal_args import (
     WindowsExecuteTerminalShell,
     resolve_execute_terminal_args_model,
 )
+from tests.platform_marks import cross_platform, switch_platform
+
+pytestmark = cross_platform
 
 _CJK_RE = re.compile(r"[\u4e00-\u9fff]")
-_TOOL_MODULE = "app.tools.tool_handler.terminal.execute_terminal"
 _SHELLS_MODULE = "app.tools.shell.host_shells"
 
 # execute 的形参必须是「args_model 字段 + 执行链注入的 execution_context / output_sink」。
@@ -55,7 +57,7 @@ def _patch_windows_environment(
 ) -> None:
     """构造稳定的 Windows shell 环境（只伪造 PATH 命中与环境变量）。"""
 
-    monkeypatch.setattr(f"{_TOOL_MODULE}.platform.system", lambda: "Windows")
+    switch_platform(monkeypatch, "win32")
     if cmd:
         monkeypatch.setenv("COMSPEC", "C:/Windows/System32/cmd.exe")
     else:
@@ -76,7 +78,7 @@ def _patch_macos_environment(
 ) -> None:
     """构造稳定的 macOS shell 环境（只伪造 PATH 命中与 /bin/sh 探测）。"""
 
-    monkeypatch.setattr(f"{_TOOL_MODULE}.platform.system", lambda: "Darwin")
+    switch_platform(monkeypatch, "darwin")
     available = {name: f"/usr/bin/{name}" for name in extra}
     for name in ("bash", "zsh", "fish", "pwsh"):
         available.setdefault(name, None)
@@ -123,23 +125,18 @@ def _availability_values(description: str) -> list[str]:
 
 
 @pytest.mark.parametrize(
-    "system_name",
-    ["Windows", " windows ", "WINDOWS", "Windows\t", "\twindows\n", "WiNdOwS"],
+    ("platform", "expected"),
+    [
+        ("win32", WindowsExecuteTerminalArgs),
+        ("darwin", MacExecuteTerminalArgs),
+        ("linux", MacExecuteTerminalArgs),
+    ],
 )
-def test_resolver_returns_windows_model_for_windows_variants(system_name: str) -> None:
-    """平台名容错（大小写 + 首尾空白）必须都命中 Windows 模型，否则会漏用 Windows 契约。"""
+def test_resolver_follows_the_host_platform(use_platform, platform, expected) -> None:
+    """Windows 宿主用 Windows 契约，其余（macOS、Linux 与未知平台）一律走 POSIX 契约。"""
 
-    assert resolve_execute_terminal_args_model(system_name) is WindowsExecuteTerminalArgs
-
-
-@pytest.mark.parametrize(
-    "system_name",
-    ["Darwin", "Linux", "", "unknown", "windows7", "Windows NT", "iOS", "freebsd"],
-)
-def test_resolver_falls_back_to_mac_model_for_non_windows(system_name: str) -> None:
-    """非 Windows（含空串与未知值）一律走 POSIX 契约；误判会放行 Windows 专属 shell。"""
-
-    assert resolve_execute_terminal_args_model(system_name) is MacExecuteTerminalArgs
+    use_platform(platform)
+    assert resolve_execute_terminal_args_model() is expected
 
 
 def test_resolver_never_returns_a_shared_base_of_both_models() -> None:
@@ -515,7 +512,7 @@ def test_windows_comspec_alone_is_enough_for_cmd(monkeypatch: pytest.MonkeyPatch
     过度收窄会让可选值凭空消失，属于本机收敛逻辑的边界缺陷。
     """
 
-    monkeypatch.setattr(f"{_TOOL_MODULE}.platform.system", lambda: "Windows")
+    switch_platform(monkeypatch, "win32")
     monkeypatch.setenv("COMSPEC", "C:/Windows/System32/cmd.exe")
     monkeypatch.setattr(f"{_SHELLS_MODULE}.shutil.which", lambda name: None)
     tool = ExecuteTerminalTool()
@@ -593,19 +590,11 @@ def test_each_cached_property_lookup_returns_fresh_schema_enum(
     assert first is not second
 
 
-def test_resolver_is_case_and_whitespace_tolerant_for_darwin(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """非 Windows 分支同样要容错大小写/空白，避免误判为 Windows。"""
-
-    assert resolve_execute_terminal_args_model("  DARWIN  ") is MacExecuteTerminalArgs
-    assert resolve_execute_terminal_args_model("\tLinux\n") is MacExecuteTerminalArgs
-
-
-def test_resolver_result_is_usable_as_args_model_directly() -> None:
+def test_resolver_result_is_usable_as_args_model_directly(use_platform) -> None:
     """平台入口返回的类必须可直接作为 args_model 使用（含 model_dump 归一化）。"""
 
-    resolved = resolve_execute_terminal_args_model("Windows")
+    use_platform("win32")
+    resolved = resolve_execute_terminal_args_model()
     inst = resolved.model_validate({"command": "dir"})
     assert inst.model_dump() == {
         "intent": "",
@@ -641,37 +630,31 @@ def test_platform_models_reject_every_foreign_shell_literal(
     assert result.ok is False, f"{model.__name__} 错误放行 shell={forbidden_value!r}"
 
 
-def test_resolver_and_shell_detection_agree_on_casing(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("platform", ["win32", "darwin", "linux"])
+def test_resolver_and_shell_detection_agree_on_every_platform(
+    monkeypatch: pytest.MonkeyPatch, platform: str
 ) -> None:
-    """平台选型与 shell 探测对平台名大小写的敏感度必须一致。
+    """平台选型与 shell 探测必须同平台：曾经二者各自解析平台名（一个大小写不敏感、一个精确比较），宿主
+    上报小写平台名时会选中 Windows 契约却按 POSIX 探测，模型拿到本平台不存在的 bash。现在二者同问
+    ``HostPlatform.current()``；本用例在三平台上固定「两边的可执行文件都存在」的探测环境后核对。"""
 
-    曾观察到的实现差异：``resolve_execute_terminal_args_model`` 大小写不敏感
-    （'windows' 也返回 Windows 类），而 ``ExecuteTerminalTool._detect_available_shells``
-    用 ``platform_name == "Windows"`` 精确比较。若宿主上报小写平台名，二者会分叉：
-    args_model 是 Windows 契约（Literal=auto/cmd/powershell/pwsh），枚举却走 POSIX 分支
-    （auto/bash），导致「枚举 ⊆ Literal」不成立，模型拿到本平台不存在的 bash。
-    本用例固定探测环境后断言二者判定一致；标准 ``platform.system()`` 上不会触发，
-    属潜在健壮性缺口。
-    """
-
-    # 固定 Windows 探测环境：COMSPEC 存在、cmd/powershell 命中、/bin/sh 存在。
     monkeypatch.setenv("COMSPEC", "C:/Windows/System32/cmd.exe")
     monkeypatch.setattr(
         f"{_SHELLS_MODULE}.shutil.which",
-        lambda name: {"cmd.exe": "C:/cmd.exe", "powershell.exe": "C:/ps.exe"}.get(name),
+        lambda name: {
+            "cmd.exe": "C:/cmd.exe",
+            "powershell.exe": "C:/ps.exe",
+            "bash": "/bin/bash",
+        }.get(name),
     )
-    monkeypatch.setattr(f"{_SHELLS_MODULE}.os.path.isfile", lambda _path: True)
-    monkeypatch.setattr(f"{_SHELLS_MODULE}.os.access", lambda *_a, **_k: True)
-
-    for name in ("Windows", "windows", "WINDOWS"):
-        model_is_windows = resolve_execute_terminal_args_model(name) is WindowsExecuteTerminalArgs
-        detected = ExecuteTerminalTool._detect_available_shells(name)
-        detects_windows = "cmd" in detected or "powershell" in detected
-        assert model_is_windows == detects_windows, (
-            f"平台名 {name!r} 下选型与探测分叉：model_is_windows={model_is_windows}, "
-            f"detected={detected}"
-        )
+    switch_platform(monkeypatch, platform)
+    model_is_windows = resolve_execute_terminal_args_model() is WindowsExecuteTerminalArgs
+    detected = ExecuteTerminalTool._detect_available_shells()
+    assert model_is_windows == ("cmd" in detected or "powershell" in detected), detected
+    assert set(detected) <= {
+        "auto",
+        *get_args(resolve_execute_terminal_args_model().model_fields["shell"].annotation),
+    }
 
 
 @pytest.mark.parametrize("model", [WindowsExecuteTerminalArgs, MacExecuteTerminalArgs])

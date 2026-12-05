@@ -2,10 +2,8 @@ import { expect, test, type FileChooser, type Locator, type Page } from "@playwr
 import { installFakeDesktopHost } from "./fake-desktop-host";
 import { completedState, seedState } from "./transport-fixtures";
 import { API_ORIGIN as api } from "./e2e-env";
+import { appKeys } from "./app-keys";
 
-const undo = process.platform === "darwin" ? "Meta+z" : "Control+z";
-const redo = process.platform === "darwin" ? "Meta+Shift+z" : "Control+Shift+z";
-const selectAll = process.platform === "darwin" ? "Meta+a" : "Control+a";
 
 const pickedNotes = { name: "notes.md", mimeType: "text/markdown", buffer: Buffer.from("# notes") };
 
@@ -73,15 +71,16 @@ test(`普通文件删除、撤销、重做与发送失败恢复使用同一文�
   await input.getByRole("button", { name: "移除附件 notes.md" }).click();
   await expect(input.locator('[data-capsule-token][data-capsule-kind="file"]')).toHaveCount(0);
   await expect(send).toBeDisabled();
-  await input.press(undo);
+  const keys = await appKeys(page);
+  await input.press(keys.editing("mod+z"));
   await expect(input).toContainText("notes.md");
-  await input.press(redo);
+  await input.press(keys.editing("mod+shift+z"));
   await expect(send).toBeDisabled();
-  await input.press(undo);
-  await input.press(selectAll);
+  await input.press(keys.editing("mod+z"));
+  await input.press(keys.editing("mod+a"));
   await input.press("Backspace");
   await expect(send).toBeDisabled();
-  await input.press(undo);
+  await input.press(keys.editing("mod+z"));
   await expect(input).toContainText("notes.md");
   let submitted: { message: { parts: { type: string; text: string }[] } } | undefined;
   await page.route(`${api}/sessions/*/messages`, async route => {
@@ -232,7 +231,8 @@ test("重载后撤回带普通文件的消息：附件按快照里的路径放�
   const input = page.getByLabel("消息输入");
   await expect(input).toContainText("history.md");
   await input.getByRole("button", { name: "移除附件 history.md" }).click();
-  await input.press(undo);
+  const keys = await appKeys(page);
+  await input.press(keys.editing("mod+z"));
   await expect(input).toContainText("history.md");
   const sendUrl = `${api}/sessions/100/messages`;
   const request = page.waitForRequest(req => req.url() === sendUrl && req.method() === "POST");

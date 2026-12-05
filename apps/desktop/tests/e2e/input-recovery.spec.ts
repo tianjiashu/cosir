@@ -49,7 +49,6 @@ for (const switchAway of [false, true]) test(`缺失文件提示的「查找同�
   await page.route("**/workspaces/*/files/**", async (route) => {
     const operation = new URL(route.request().url()).pathname.split("/").at(-1);
     if (operation === "info") return route.fulfill({ status: 404, json: { detail: { code: "FILE_NOT_FOUND", message: "文件不存在" } } });
-    if (operation === "visibility") return route.fulfill({ json: { ignored_paths: [], revision: "empty" } });
     if (operation === "directory") return route.fulfill({ json: { path: "", entries: [], next_cursor: null, total: 0 } });
     return route.fallback();
   });
@@ -62,5 +61,5 @@ for (const switchAway of [false, true]) test(`缺失文件提示的「查找同�
     await expect(page).toHaveURL(/\/sessions\/43$/);
   }
   await page.getByRole("button", { name: "查找同名文件" }).click();
-  await expect(page.getByTestId("workspace-files-surface").getByRole("textbox", { name: "搜索工作区文件名" })).toHaveValue("gone.ts");
+  await expect(page.getByTestId("workspace-files-surface").getByRole("textbox", { name: "搜索文件名" })).toHaveValue("gone.ts");
 });

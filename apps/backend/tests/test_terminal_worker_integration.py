@@ -12,12 +12,16 @@ from pathlib import Path
 import pytest
 
 from app.config.constant import Constant
+from app.host_platform.host_platform import HostPlatform
 from app.tools.terminal_runtime.worker_client import ProcessTerminalWorker, ShellSpec
+from tests.platform_marks import cross_platform, only_on, skip_on
 from tests.terminal_test_support import requires_terminal_worker
+
+pytestmark = cross_platform
 
 
 def _shell_spec() -> ShellSpec:
-    if os.name == "nt":
+    if HostPlatform.native().windows:
         executable = shutil.which("cmd.exe") or "cmd.exe"
         return ShellSpec("cmd", executable, (executable, "/Q", "/D"))
     executable = os.environ.get("SHELL") or shutil.which("bash") or "/bin/sh"
@@ -118,7 +122,7 @@ def test_real_worker_round_trip_and_exit(tmp_path: Path) -> None:
     worker = ProcessTerminalWorker("integration-test-instance")
     try:
         worker.start(_shell_spec(), str(tmp_path), on_event)
-        if os.name == "nt":
+        if HostPlatform.native().windows:
             _line(worker, "echo terminal-worker-smoke")
             _line(worker, "exit")
         else:
@@ -137,7 +141,7 @@ def test_real_worker_round_trip_and_exit(tmp_path: Path) -> None:
     assert handshake["instance_id"] == "integration-test-instance"
 
 
-@pytest.mark.skipif(os.name != "nt", reason="PowerShell smoke test is Windows-only")
+@only_on("win32", reason="PowerShell smoke test is Windows-only")
 @requires_terminal_worker
 def test_real_worker_powershell_command_exits(tmp_path: Path) -> None:
     events: list[dict[str, object]] = []
@@ -163,7 +167,7 @@ def test_real_worker_powershell_command_exits(tmp_path: Path) -> None:
     assert b"terminal-worker-powershell-smoke" in output
 
 
-@pytest.mark.skipif(os.name == "nt", reason="Unix process tree test")
+@skip_on("win32", reason="Unix process tree test")
 @requires_terminal_worker
 def test_real_worker_close_kills_shell_descendants(tmp_path: Path) -> None:
     events: list[dict[str, object]] = []
@@ -184,7 +188,7 @@ def test_real_worker_close_kills_shell_descendants(tmp_path: Path) -> None:
     _assert_gone(pids, "shell descendant")
 
 
-@pytest.mark.skipif(os.name == "nt", reason="Unix session cleanup test")
+@skip_on("win32", reason="Unix session cleanup test")
 @requires_terminal_worker
 def test_real_worker_reaps_jobs_left_by_a_shell_that_exits_by_itself(tmp_path: Path) -> None:
     """shell 自己退出后已不在进程树上，它留下的忽略 HUP 的进程仍按会话归属被清理。
@@ -224,7 +228,7 @@ def test_real_worker_reaps_jobs_left_by_a_shell_that_exits_by_itself(tmp_path: P
     _assert_gone(pids, "job left by the exited shell")
 
 
-@pytest.mark.skipif(os.name == "nt", reason="Unix process group kill test")
+@skip_on("win32", reason="Unix process group kill test")
 @requires_terminal_worker
 def test_worker_cleans_up_when_the_backend_process_group_is_killed(tmp_path: Path) -> None:
     """宿主强杀后端时对后端整个进程组发 SIGKILL：worker 自成会话不被波及，读到 stdin EOF 后
@@ -259,7 +263,7 @@ time.sleep(60)
         env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])},
         stdout=subprocess.PIPE,
         text=True,
-        start_new_session=True,
+        **HostPlatform.current().detached_process_options(),
     )
     try:
         assert backend.stdout is not None
@@ -273,17 +277,16 @@ time.sleep(60)
         job_pid = int(job_file.read_text())
         assert _is_alive(worker_pid) and _is_alive(job_pid)
 
-        os.killpg(backend.pid, signal.SIGKILL)
+        HostPlatform.current().kill_process_group(backend.pid)
         backend.wait(5)
 
         _assert_gone([job_pid], "session job after the backend was killed", timeout=5)
         _assert_gone([worker_pid], "worker after the backend was killed", timeout=5)
     finally:
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(backend.pid, signal.SIGKILL)
+        HostPlatform.current().kill_process_group(backend.pid)
 
 
-@pytest.mark.skipif(os.name != "nt", reason="Windows ConPTY interrupt test")
+@only_on("win32", reason="Windows ConPTY interrupt test")
 @requires_terminal_worker
 @pytest.mark.parametrize("shell_name", ["cmd", "powershell", "pwsh", "custom_cmd"])
 def test_windows_ctrl_c_is_delivered_and_isolated_per_conpty_session(
@@ -387,7 +390,7 @@ def test_windows_ctrl_c_is_delivered_and_isolated_per_conpty_session(
         second.close()
 
 
-@pytest.mark.skipif(os.name == "nt", reason="Unix PTY suspend semantics")
+@skip_on("win32", reason="Unix PTY suspend semantics")
 @requires_terminal_worker
 def test_real_worker_close_reaps_a_suspended_job(tmp_path: Path) -> None:
     events: list[dict[str, object]] = []
@@ -443,7 +446,7 @@ async def test_session_shell_state_survives_run_completion_and_cancellation(
     runtime = terminal.start(
         session_id=1,
         cwd=str(tmp_path),
-        shell="powershell" if os.name == "nt" else "bash",
+        shell="powershell" if HostPlatform.native().windows else "bash",
     )
     wait_for_integration(runtime)
     terminal_session_id = runtime.terminal_session_id
@@ -465,7 +468,7 @@ async def test_session_shell_state_survives_run_completion_and_cancellation(
     try:
         set_command = (
             "$env:COSIR_TERMINAL_STATE = 'kept'"
-            if os.name == "nt"
+            if HostPlatform.native().windows
             else "export COSIR_TERMINAL_STATE=kept"
         )
         run_as_user(set_command)
@@ -479,7 +482,7 @@ async def test_session_shell_state_survives_run_completion_and_cancellation(
         assert " · running" in session_line
         command = (
             "Write-Output ('STATE:' + $env:COSIR_TERMINAL_STATE)"
-            if os.name == "nt"
+            if HostPlatform.native().windows
             else 'printf "STATE:%s\\n" "$COSIR_TERMINAL_STATE"'
         )
         run_as_user(command)
@@ -521,7 +524,7 @@ def _windows_survivors(pids: list[int], timeout: float) -> list[int]:
     return left
 
 
-@pytest.mark.skipif(os.name != "nt", reason="Windows Job Object cleanup")
+@only_on("win32", reason="Windows Job Object cleanup")
 @requires_terminal_worker
 def test_windows_close_kills_processes_started_in_the_session(tmp_path: Path) -> None:
     """目的：关闭会话时结束 shell 起的全部进程（作业清理），不只是 shell。"""
@@ -541,7 +544,7 @@ def test_windows_close_kills_processes_started_in_the_session(tmp_path: Path) ->
     assert _windows_survivors(pids, timeout=5) == [], "process started in the session survived"
 
 
-@pytest.mark.skipif(os.name != "nt", reason="Windows Job Object cleanup")
+@only_on("win32", reason="Windows Job Object cleanup")
 @requires_terminal_worker
 def test_windows_processes_left_by_a_shell_that_exits_by_itself_are_cleaned(tmp_path: Path) -> None:
     """目的：shell 自己退出后，它起的进程仍随作业清理。
@@ -567,7 +570,7 @@ def test_windows_processes_left_by_a_shell_that_exits_by_itself_are_cleaned(tmp_
     assert left == [], "process left by the exited shell survived"
 
 
-@pytest.mark.skipif(os.name != "nt", reason="Windows Job Object cleanup")
+@only_on("win32", reason="Windows Job Object cleanup")
 @requires_terminal_worker
 def test_windows_worker_cleans_up_when_the_backend_is_killed(tmp_path: Path) -> None:
     """目的：后端被强杀时 worker 读到 stdin EOF，结束作业后自己退出。"""

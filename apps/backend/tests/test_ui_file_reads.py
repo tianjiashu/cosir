@@ -6,8 +6,6 @@
 """
 
 import json
-import os
-import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -17,15 +15,15 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.app import app
-from app.service.depends import (
-    get_local_files_service,
-    get_workspace_crud,
-    get_workspace_files_service,
-)
-from app.service.workspace_files.file_watch import WatchedPaths
+from app.service.depends import get_file_browser_service, get_workspace_crud
+from app.service.file_browser.file_watch import WatchedPaths
+from app.service.file_browser.location.local_location import LocalLocation
 from app.tools.file_system.path_resolver import PathResolver
 from app.utils.path import system_cosir as paths
 from tests.http_test_support import TRUSTED_HEADERS
+from tests.platform_marks import cross_platform, requires_posix_permissions, skip_on
+
+pytestmark = cross_platform
 
 MARKER = "sk-ui-protected-marker"
 
@@ -55,8 +53,8 @@ def outside(tmp_path: Path) -> Path:
 @pytest.fixture
 def client(home: Path, isolated_storage):
     get_workspace_crud().create("home", str(home))
-    files = get_workspace_files_service()
-    app.dependency_overrides[get_workspace_files_service] = lambda: files
+    files = get_file_browser_service()
+    app.dependency_overrides[get_file_browser_service] = lambda: files
     try:
         yield TestClient(app, headers=TRUSTED_HEADERS)
     finally:
@@ -131,8 +129,8 @@ def test_agent_still_cannot_read_system_cosir(home: Path) -> None:
 
 @pytest.fixture
 def local(home: Path) -> TestClient:
-    service = get_local_files_service()
-    app.dependency_overrides[get_local_files_service] = lambda: service
+    service = get_file_browser_service()
+    app.dependency_overrides[get_file_browser_service] = lambda: service
     try:
         yield TestClient(app, headers=TRUSTED_HEADERS)
     finally:
@@ -148,8 +146,8 @@ def test_local_info_and_text_read_files_outside_any_workspace(
     info = local.get("/local-files/info", params={"path": written})
     assert info.status_code == 200
     body = info.json()
-    # 界面看到的是请求的路径（规范化、不解析链接），读到的是链接目标。
-    assert body["path"] == str(link)
+    # 界面看到的是请求的路径（规范化、不解析链接，``/`` 分隔），读到的是链接目标。
+    assert body["path"] == link.as_posix()
     assert body["name"] == "alias.md"
     assert body["kind"] == "markdown"
     assert "root_path" not in body
@@ -328,11 +326,20 @@ def test_local_reads_system_cosir_and_rejects_relative_device_and_missing(
 
 def test_local_watch_filters_and_reports_changes(home: Path, outside: Path) -> None:
     missing = outside.parent / "later.md"
-    watched = WatchedPaths.for_local(
-        get_local_files_service(),
+    watched = WatchedPaths.for_location(
+        LocalLocation("/"),
         [str(outside), str(missing), "relative.md", str(home / ".cosir" / ".env"), "/dev/null"],
     )
-    assert watched.paths == tuple(sorted({outside, missing, home / ".cosir" / ".env"}))
+    assert watched.paths == tuple(
+        sorted(
+            {
+                outside,
+                missing,
+                home / ".cosir" / ".env",
+                paths.system_file_browser_visibility_file(),
+            }
+        )
+    )
     assert watched.poll() is False
     missing.write_text("now here", encoding="utf-8")
     assert watched.poll() is True
@@ -353,12 +360,12 @@ def test_local_watch_endpoint_starts_with_ready(
     response = local.post("/local-files/watch", json={"paths": [str(outside), "relative.md"]})
     assert response.status_code == 200
     assert [json.loads(line) for line in response.text.splitlines()] == [{"type": "ready"}]
-    assert registered == [(outside,)]
+    assert registered == [tuple(sorted({outside, paths.system_file_browser_visibility_file()}))]
 
 
 # ── 设备名只在 Windows 上算设备 ────────────────────────────────────────────────
 
-posix_only = pytest.mark.skipif(sys.platform == "win32", reason="POSIX 上这些名字才是普通文件")
+posix_only = skip_on("win32", reason="POSIX 上这些名字才是普通文件")
 
 
 @posix_only
@@ -385,8 +392,8 @@ def test_workspace_under_a_directory_named_aux_is_readable(tmp_path: Path, isola
     root.mkdir(parents=True)
     (root / "main.py").write_text("print(1)", encoding="utf-8")
     get_workspace_crud().create("p", str(root))
-    files = get_workspace_files_service()
-    app.dependency_overrides[get_workspace_files_service] = lambda: files
+    files = get_file_browser_service()
+    app.dependency_overrides[get_file_browser_service] = lambda: files
     try:
         client = TestClient(app, headers=TRUSTED_HEADERS)
         assert client.get("/workspaces/1/files/info", params={"path": "main.py"}).status_code == 200
@@ -399,9 +406,7 @@ def test_workspace_under_a_directory_named_aux_is_readable(tmp_path: Path, isola
 
 # ── 读不了的原因：不存在、没有权限、失效链接、成环各是各的 ──────────────────────
 
-permission_semantics = pytest.mark.skipif(
-    sys.platform == "win32" or os.geteuid() == 0, reason="需要 POSIX 非 root 的目录权限语义"
-)
+permission_semantics = requires_posix_permissions()
 
 
 @contextmanager

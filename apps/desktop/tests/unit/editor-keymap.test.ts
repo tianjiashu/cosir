@@ -3,7 +3,8 @@ import { cursorLineDown, insertNewlineAndIndent, simplifySelection } from "@code
 import type { KeyBinding } from "@codemirror/view";
 import { describe, expect, it } from "vitest";
 
-import type { HostPlatform } from "@/electron/shared/host-contract";
+import type { HostPlatformId } from "@/electron/shared/host-contract";
+import { HostPlatform } from "@/electron/shared/host-platform";
 import { commandBindings, EDITING_BINDINGS, EDITOR_COMMAND_IDS, POPUP_BINDINGS } from "@/components/code-editor/editor-keymap";
 import { codeMirrorKey } from "@/electron/shared/key-names";
 import { resolveShortcutKeys, scopeAncestry, shortcutScopes, SHORTCUTS, type ShortcutId } from "@/lib/keyboard/shortcuts";
@@ -12,18 +13,18 @@ import { resolveShortcutKeys, scopeAncestry, shortcutScopes, SHORTCUTS, type Sho
  * 编辑器键位的守卫：功能键与登记表一一对应（登记了就绑上，绑上的都登记过），且不与留给 CodeMirror 的文字
  * 编辑键（标准键表、撤销重做、补全弹层、括号闭合）在任何平台上撞键——那些键不经登记表，撞了没人看得见。
  */
-const PLATFORMS: readonly HostPlatform[] = ["darwin", "win32", "linux"];
+const PLATFORMS: readonly HostPlatformId[] = ["darwin", "win32", "linux"];
 const IDS = Object.keys(SHORTCUTS) as ShortcutId[];
 
 
 /** CodeMirror 绑定在某平台上的具体键名（含 shift 变体），统一成「修饰键排序-主键」。 */
-function bindingKeys(binding: KeyBinding, platform: HostPlatform): string[] {
+function bindingKeys(binding: KeyBinding, platform: HostPlatformId): string[] {
   const key = platform === "darwin" ? binding.mac ?? binding.key : platform === "win32" ? binding.win ?? binding.key : binding.linux ?? binding.key;
   if (!key) return [];
   return [key, ...(binding.shift ? [`Shift-${key}`] : [])].map((name) => normalize(name, platform));
 }
 
-function normalize(name: string, platform: HostPlatform): string {
+function normalize(name: string, platform: HostPlatformId): string {
   const parts = name.split(/-(?!$)/);
   const main = parts.pop()!.toLowerCase();
   const modifiers = parts.map((part) => {
@@ -45,7 +46,7 @@ describe("编辑器键位来自登记表", () => {
   it.each(PLATFORMS)("%s：功能键不与文字编辑键撞键", (platform) => {
     const editing = new Set([...POPUP_BINDINGS, ...EDITING_BINDINGS].flatMap((binding) => bindingKeys(binding, platform)));
     const active = IDS.filter((id) => shortcutScopes(id).some((scope) => scopeAncestry("markdownEditor").has(scope)));
-    const clashes = active.filter((id) => editing.has(normalize(codeMirrorKey(resolveShortcutKeys(id, platform)), platform)));
+    const clashes = active.filter((id) => editing.has(normalize(codeMirrorKey(resolveShortcutKeys(id, HostPlatform.of(platform))), platform)));
     expect(clashes).toEqual([]);
   });
 });
@@ -66,6 +67,6 @@ describe("编辑器按键分层", () => {
   });
 
   it.each(PLATFORMS)("%s：功能键不强制阻止默认行为（只读视图里不执行的命令不吞键）", (platform) => {
-    expect(commandBindings(platform).filter((binding) => binding.preventDefault)).toEqual([]);
+    expect(commandBindings(HostPlatform.of(platform)).filter((binding) => binding.preventDefault)).toEqual([]);
   });
 });

@@ -4,6 +4,7 @@ import http from "node:http";
 import { expect, test } from "@playwright/test";
 import { attachFirstFrame } from "./attach-first-frame";
 import { backendBaseUrl, desktopFetch, launchDesktop, unstartedSession, waitForAppShell } from "./desktop-app";
+import { appKeys } from "../e2e/app-keys";
 
 type Message = { role: string; tool_call_id?: string; content?: unknown };
 type Call = { name: string; id: string; args: Record<string, unknown> };
@@ -96,7 +97,7 @@ for (const delivery of ["direct", "send-now", "child"] as const) {
       if (delivery === "send-now") {
         await expect.poll(() => fs.existsSync(path.join(workspacePath, "queue-ready.txt")), { timeout: 30_000 }).toBe(true);
         // ⌘回车排队（回车是插话，会让同批调用让位、审批卡不会出现），再用「立即发送」接管。
-        await input.fill("NEW_INPUT_ACCEPTED"); await input.press("ControlOrMeta+Enter");
+        await input.fill("NEW_INPUT_ACCEPTED"); await input.press((await appKeys(page)).shortcut("queueMessage"));
         await expect(page.getByLabel("立即发送")).toBeVisible();
       }
       await expect(card).toBeVisible({ timeout: 30_000 });

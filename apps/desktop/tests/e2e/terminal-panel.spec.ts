@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { API_ORIGIN as origin } from "./e2e-env";
+import { appKeys } from "./app-keys";
 
 
 test.beforeEach(async ({ request }) => {
@@ -107,7 +108,7 @@ test("关闭面板只收起：会话保持，重新打开画面仍在，不再�
   await expect(panel(page)).toBeHidden();
   await expect(entry).toHaveAttribute("aria-pressed", "false");
 
-  await page.keyboard.press("Control+Backquote");
+  await page.keyboard.press((await appKeys(page)).shortcut("toggleTerminal"));
   await expect(panel(page)).toBeVisible();
   await expect(panel(page).getByRole("tab")).toHaveText(["终端"]);
   await expect(screen(page, "term-1")).toContainText("keep me");
@@ -173,7 +174,7 @@ test("搜索只跟随可见会话：切换标签或收起面板即关闭", async
   await expect(screen(page, "term-1")).toContainText("term-1 $");
   const search = panel(page).getByRole("search");
 
-  await page.keyboard.press("ControlOrMeta+f");
+  await page.keyboard.press((await appKeys(page)).shortcut("terminalSearch"));
   await expect(search).toBeVisible();
   await search.getByRole("textbox", { name: "在终端中搜索" }).fill("term");
 
@@ -185,7 +186,7 @@ test("搜索只跟随可见会话：切换标签或收起面板即关闭", async
   await expect(search).toHaveCount(0);
 
   // 收起再打开面板：搜索同样已关闭。
-  await page.keyboard.press("ControlOrMeta+f");
+  await page.keyboard.press((await appKeys(page)).shortcut("terminalSearch"));
   await expect(search).toBeVisible();
   await panel(page).getByRole("button", { name: "关闭终端面板" }).click();
   await page.getByRole("button", { name: /^终端，/ }).click();
@@ -214,7 +215,7 @@ test("右键菜单给出复制、粘贴、查找；已打开的查找条再按 C
   // 焦点回到终端后查找条仍开着，再按一次快捷键要把焦点拉回输入框。
   await pane.locator(".xterm-screen").click();
   await expect(input).not.toBeFocused();
-  await page.keyboard.press("ControlOrMeta+f");
+  await page.keyboard.press((await appKeys(page)).shortcut("terminalSearch"));
   await expect(input).toBeFocused();
 });
 

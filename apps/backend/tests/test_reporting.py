@@ -42,8 +42,17 @@ def _call(call_id: str, name: str, args: dict) -> dict:
 class _Model:
     """按请求里出现的输入决定回复；父子 Session 共用这一个替身，靠输入区分是谁在请求。"""
 
-    def __init__(self, child_plan: str, *, parent_waits: bool = False, waits_for_final: bool = False) -> None:
+    def __init__(
+        self,
+        child_plan: str,
+        *,
+        parent_waits: bool = False,
+        waits_for_final: bool = False,
+        hold_follow_up: bool = False,
+    ) -> None:
         self.child_plan = child_plan  # "answer" | "background" | "block"
+        # 子 Session 收到后台结论后的那个 Run 停在模型请求里，直到 ``child_gate`` 放行。
+        self.hold_follow_up = hold_follow_up
         # 父 Agent 委派后调用 ``wait_messages`` 挂起等子 Session，而不是直接答复。
         self.parent_waits = parent_waits
         # 父 Agent 一直等到最终汇报（或停止通知）才答复：中间汇报叫醒它后再等。
@@ -75,6 +84,8 @@ class _Model:
             )
             return stream_frames([{"tool_calls": [call]}], finish_reason="tool_calls")
         finished = any("<background_result" in text for text in inputs)
+        if finished and self.hold_follow_up:
+            await self.child_gate.wait()
         return stream_frames([{"content": "child done" if finished else "child result"}])
 
     async def _parent(self, inputs, tools_done):
@@ -418,6 +429,27 @@ async def test_single_stopping_an_idle_childs_command_lets_it_report_its_final_r
     [parent_run] = _runs(derived.parent.id)
     assert parent_run.status == "completed"
     assert any('report="final"' in text for text in derived.model.parent_reports)
+
+
+async def test_a_child_about_to_run_again_does_not_report_final(derived):
+    """子 Session 的 Run 落定后、汇报判定之前，后台命令的结论已经投进它自己的队列（作业登记随之移除）：它马上会
+    再跑、再汇报，这份汇报不能是「最终」，否则派生方收到两份「最终」、提前收尾。用「结论到达后的 Run 正在跑」
+    把这个空档定住来判定。"""
+    from app.core.orchestration.reporting import DerivedReport
+
+    derived.model = _Model("background", hold_follow_up=True)
+    _send(derived.parent.id, derived.model_config.id, "start")
+    await asyncio.wait_for(derived.model.child_started.wait(), 8)
+    child_id = _child_id(derived.parent.id)
+    await _until(child_id, lambda: bool(command_results.live_background(child_id)))
+    await _until(child_id, lambda: _runs(child_id)[-1].status == "completed")
+
+    _Command.gate.set()
+    await _until(child_id, lambda: len(_runs(child_id)) == 2 and not command_results.has_work(child_id))
+
+    assert await asyncio.to_thread(DerivedReport._ending, child_id) == "interim"
+    derived.model.child_gate.set()
+    await _settle(child_id, derived.parent.id)
 
 
 async def test_the_parent_board_carries_the_childs_running_command_until_it_ends(derived, monkeypatch):
@@ -801,15 +833,28 @@ async def test_a_failed_child_with_work_still_running_reports_paused_and_does_no
 
 
 @pytest.mark.parametrize(
-    ("work_comes_back", "resumes", "ending"),
-    [(False, True, "final"), (False, False, "final"), (True, True, "interim"), (True, False, "paused")],
+    ("advances", "work_comes_back", "resumes", "ending"),
+    [
+        (False, False, True, "final"),
+        (False, False, False, "final"),
+        (False, True, True, "interim"),
+        (False, True, False, "paused"),
+        (True, False, True, "interim"),
+    ],
 )
-def test_the_report_ending_asks_the_budget_whether_it_resumes(monkeypatch, work_comes_back, resumes, ending):
-    """三态结局只由两个事实推出：还有没有会回来的工作（``OutstandingWork``）、回来时会不会自己接着跑
-    （``AutoRunBudget``：上一个 Run 失败或连续自动 Run 到上限即不会）。"""
-    from app.core.orchestration import reporting
+def test_the_report_ending_asks_the_budget_whether_it_resumes(monkeypatch, advances, work_comes_back, resumes, ending):
+    """三态结局由三个事实推出：它自己此刻会不会再推进（队列里有会让它再跑的消息）、还有没有会回来的工作
+    （``OutstandingWork``）、回来时会不会自己接着跑（``AutoRunBudget``：上一个 Run 失败或连续自动 Run 到上限即不会）。"""
+    from types import SimpleNamespace
+
+    from app.core.orchestration import outstanding_work, reporting
     from app.core.workflow.auto_run_budget import AutoRunBudget
 
+    sessions = SimpleNamespace(require_current_run=lambda _id: None)
+    monkeypatch.setattr(outstanding_work.service_depends, "get_session_service", lambda: sessions)
+    monkeypatch.setattr(
+        reporting.OutstandingWork, "_advancing", staticmethod(lambda _id, *, active, pending: advances)
+    )
     monkeypatch.setattr(reporting.OutstandingWork, "exists", classmethod(lambda _cls, _id: work_comes_back))
     monkeypatch.setattr(AutoRunBudget, "read", classmethod(lambda _cls, _id: AutoRunBudget(exhausted=not resumes)))
     assert reporting.DerivedReport._ending(7) == ending

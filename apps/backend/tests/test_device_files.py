@@ -1,7 +1,7 @@
 """设备与伪文件判定（``DeviceFiles``）：POSIX 按类型与伪文件树，Windows 按写法；名字表只有一份。
 
 Windows 实现只看写法、不碰文件系统，所以在任何平台上都能直接构造它来测；POSIX 实现要真实的文件系统，
-在 Windows 上跳过。本文件在 CI 的 Windows 后端 job 里跑（``.github/workflows/desktop-host.yml``）。
+在 Windows 上跳过。
 """
 
 from __future__ import annotations
@@ -9,8 +9,8 @@ from __future__ import annotations
 import os
 import shutil
 import socket
-import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -20,13 +20,23 @@ from app.core.permission.device_files import (
     PosixDeviceFiles,
     WindowsDeviceFiles,
 )
+from app.host_platform.host_platform import HostPlatform, PlatformId
 from app.service.configuration.skills.skill_import import SkillImporter
+from tests.platform_marks import cross_platform, skip_on
 
-posix_only = pytest.mark.skipif(sys.platform == "win32", reason="POSIX 文件类型与伪文件树")
+pytestmark = cross_platform
+
+posix_only = skip_on("win32", reason="POSIX 文件类型与伪文件树")
 
 
-def test_current_matches_the_running_platform() -> None:
-    expected = WindowsDeviceFiles if os.name == "nt" else PosixDeviceFiles
+@pytest.mark.parametrize(
+    ("platform", "expected"),
+    [("win32", WindowsDeviceFiles), ("darwin", PosixDeviceFiles), ("linux", PosixDeviceFiles)],
+)
+def test_current_follows_the_host_platform(
+    use_platform: Callable[[PlatformId], HostPlatform], platform: PlatformId, expected: type
+) -> None:
+    use_platform(platform)
     assert type(DeviceFiles.current()) is expected
 
 

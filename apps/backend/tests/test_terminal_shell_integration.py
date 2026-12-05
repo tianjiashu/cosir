@@ -6,7 +6,6 @@ Agent 对交互终端只能填入一行、不能执行：驱动 shell 的输入�
 
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
 import time
@@ -26,11 +25,15 @@ from terminal_test_support import (
 
 from app.config.constant import Constant
 from app.core.tool.schemas import ToolExecutionContext
+from app.host_platform.host_platform import HostPlatform
 from app.service import depends
 from app.tools.terminal_runtime.errors import TerminalPrefillRejectedError
 from app.tools.terminal_runtime.observation.wait import TerminalWait
 from app.tools.terminal_runtime.session.session_service import TerminalSessionService
 from app.tools.tool_handler.terminal.terminal_write import TerminalWriteTool
+from tests.platform_marks import cross_platform
+
+pytestmark = cross_platform
 
 _UNIX_SHELLS = ["zsh", "/bin/bash", "/opt/homebrew/bin/bash"]
 _WINDOWS_SHELLS = ["powershell", "pwsh"]
@@ -53,7 +56,7 @@ def _opens_bracketed_paste(executable: str) -> bool:
     return int(version) >= 501
 
 
-@pytest.fixture(params=_WINDOWS_SHELLS if os.name == "nt" else _UNIX_SHELLS)
+@pytest.fixture(params=_WINDOWS_SHELLS if HostPlatform.native().windows else _UNIX_SHELLS)
 def terminal(request: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     shell = request.param
     if not _available(shell):
@@ -107,7 +110,7 @@ class _Terminal:
         return self.read(tail=400)
 
 
-_WINDOWS = os.name == "nt"
+_WINDOWS = HostPlatform.native().windows
 
 
 def test_integration_ready_and_command_output_range(terminal: _Terminal) -> None:
@@ -142,7 +145,7 @@ def test_long_wrapped_line_is_one_logical_line(terminal: _Terminal) -> None:
 
 
 def test_full_screen_app_screen_view_and_stable_line_numbers(terminal: _Terminal) -> None:
-    if os.name == "nt" or shutil.which("less") is None:
+    if HostPlatform.native().windows or shutil.which("less") is None:
         pytest.skip("less is not available")
     terminal.run_user("echo before-less")
     marker = next(
@@ -335,7 +338,7 @@ def test_quiet_wait_without_command_return(terminal: _Terminal) -> None:
     assert result.wait_result["end_reason"] == "output_quiet"
     assert "executing `cat`" in result.text
     # 用户按 Ctrl-D（POSIX）或 Ctrl-C（Windows）结束前台程序。
-    terminal.user_bytes(b"\x03" if os.name == "nt" else b"\x04")
+    terminal.user_bytes(b"\x03" if HostPlatform.native().windows else b"\x04")
     wait_until(
         lambda: (command := terminal.runtime._observation.latest_command) is not None
         and command.status != "executing",

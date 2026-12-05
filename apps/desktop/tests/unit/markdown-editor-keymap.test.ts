@@ -10,7 +10,7 @@ import {
   toggleBlockMarkdown,
   toggleInlineMarkdown,
 } from "@/components/markdown-editor/markdown-editor-keymap";
-import { isMac } from "@/lib/platform";
+import { currentPlatform } from "@/lib/host-platform/current-platform";
 
 function applyTransaction(state: EditorState, transaction: ReturnType<typeof toggleInlineMarkdown> | null) {
   return transaction ? state.update(transaction).state : state;
@@ -104,8 +104,8 @@ describe("markdown editor shortcuts", () => {
       key: "*",
       code: "Digit8",
       // 修饰键跟随运行平台（Node 的 navigator.platform 取宿主系统），本测试在 macOS / Windows 上都成立。
-      metaKey: isMac,
-      ctrlKey: !isMac,
+      metaKey: currentPlatform().primaryModifier === "meta",
+      ctrlKey: currentPlatform().primaryModifier === "ctrl",
       altKey: false,
       shiftKey: true,
       preventDefault: vi.fn(),

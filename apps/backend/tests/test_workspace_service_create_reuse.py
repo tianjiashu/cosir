@@ -25,6 +25,7 @@ from app.storage.model.workspace_model import WorkspaceModel
 from app.storage.store_engines import init_storage, main_db_factory
 from app.utils.datetime_utils import utc_now
 from app.utils.path import system_cosir as paths
+from tests.platform_marks import cross_platform
 
 
 @pytest.fixture
@@ -111,6 +112,7 @@ def test_new_path_creates_new_record(storage, tmp_path) -> None:
 # ---------------------------------------------------------------------------
 # 3. 跨平台大小写不敏感复用
 # ---------------------------------------------------------------------------
+@cross_platform  # 按磁盘是否区分大小写分支：macOS / Windows 上才走复用那一支
 def test_case_insensitive_reuse(storage, tmp_path) -> None:
     # 目的：验证大小写不同但解析后等价的路径在大小写不敏感 FS 上命中复用。潜在缺陷：漏判等价路径。
     service = get_workspace_service()
@@ -128,6 +130,7 @@ def test_case_insensitive_reuse(storage, tmp_path) -> None:
     assert _count() == 1
 
 
+@cross_platform  # 按磁盘是否区分大小写分支：macOS / Windows 上才走复用那一支
 def test_registration_stores_disk_spelling(storage, tmp_path) -> None:
     """以大小写变体登记，存下的是磁盘上的写法（规范路径）。
 

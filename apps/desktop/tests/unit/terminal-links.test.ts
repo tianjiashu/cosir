@@ -1,11 +1,14 @@
 import { Terminal } from "@xterm/xterm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { HostPlatform } from "@/electron/shared/host-contract";
+import type { HostPlatformId } from "@/electron/shared/host-contract";
 
 // 根目录在文本里的写法与大小写口径按平台定（`LocalPath`）：用例显式声明平台，缺省 Linux。
-const host = vi.hoisted(() => ({ platform: "linux" as HostPlatform }));
-vi.mock("@/lib/platform", () => ({ get platform() { return host.platform; } }));
+const host = vi.hoisted(() => ({ platform: "linux" as HostPlatformId }));
+vi.mock("@/lib/host-platform/current-platform", async () => {
+  const { HostPlatform } = await import("@/electron/shared/host-platform");
+  return { currentPlatform: () => HostPlatform.of(host.platform) };
+});
 afterEach(() => {
   host.platform = "linux";
 });

@@ -1,18 +1,22 @@
 """路径身份：包含判定按文件身份、不比字符串；规范路径只用于显示。"""
 
 import os
-import sys
 import unicodedata
 from pathlib import Path, PurePath
 
 import pytest
 
+from app.host_platform.host_platform import HostPlatform
 from app.utils.path.file_identity import (
     FileIdentity,
     RootDirectory,
     UnsupportedFileSystemError,
-    canonical_path,
 )
+from tests.platform_marks import cross_platform, only_on
+
+pytestmark = cross_platform
+
+canonical_path = HostPlatform.current().canonical_path
 
 
 def _case_insensitive(directory: Path) -> bool:
@@ -68,7 +72,7 @@ def test_case_variants_resolve_to_the_same_root(layout):
     assert RootDirectory.at(variant).contains(root / "src" / "a.py")
 
 
-@pytest.mark.skipif(sys.platform != "darwin", reason="firmlink 只在 macOS 上存在")
+@only_on("darwin", reason="firmlink 只在 macOS 上存在")
 def test_firmlink_prefix_resolves_to_the_same_root():
     home = Path.home()
     firmlinked = Path("/System/Volumes/Data") / str(home).lstrip("/")

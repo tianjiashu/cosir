@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { API_ORIGIN } from "./e2e-env";
 import { completedState, seedState } from "./transport-fixtures";
 import { dragSelect, dragSelectElement } from "./text-selection-helpers";
+import { appKeys } from "./app-keys";
 
 const REPLY = [
   "## 方案",
@@ -173,10 +174,9 @@ test("发出后气泡里是引文（原文 + 批注）；撤回后摘录与批�
 });
 
 test("Cmd/Ctrl+L 打开评论框；写了字时点到别处不关，空着点到别处就关", async ({ page }) => {
-  const mod = process.platform === "darwin" ? "Meta" : "Control";
   await select(page, "第一项", "第一项");
   await expect(page.getByRole("button", { name: "摘录", exact: true })).toBeVisible();
-  await page.keyboard.press(`${mod}+l`);
+  await page.keyboard.press((await appKeys(page)).shortcut("addToChat"));
   const box = page.getByLabel("写批注");
   await box.fill("写了一半");
   await page.locator('[data-role="user"]').first().click();

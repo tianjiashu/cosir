@@ -12,7 +12,7 @@ mod policy;
 mod windows;
 
 // 每个平台文件给出同一组事实：怎么包装命令（`command`）、命令的进程落在哪里（`BOUNDARY`）、能否落实用户放行的
-// 本机通信目标（`GRANTS_ENFORCEABLE`）。这里只按平台选一份。
+// 本机通信目标（`GRANTS_ENFORCEABLE`）、不联网的命令有没有私有回环（`PRIVATE_LOOPBACK`，只给后端读）。这里只按平台选一份。
 #[cfg(target_os = "linux")]
 use linux as platform;
 #[cfg(target_os = "macos")]

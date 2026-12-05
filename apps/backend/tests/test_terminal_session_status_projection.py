@@ -23,8 +23,9 @@ from app.assistant_transport.stream import TransportFrame
 from app.service import depends
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
 from app.tools.terminal_runtime.session.session_runtime import TerminalSessionSnapshot
+from tests.platform_marks import cross_platform
 
-pytestmark = pytest.mark.usefixtures("isolated_storage", "empty_tool_registry")
+pytestmark = [cross_platform, pytest.mark.usefixtures("isolated_storage", "empty_tool_registry")]
 
 
 def _entry(terminal_session_id: str = "term_1", **overrides: Any) -> dict[str, Any]:

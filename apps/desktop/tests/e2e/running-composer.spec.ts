@@ -4,6 +4,7 @@ import { expect, test, type APIRequestContext, type Page, type Request } from "@
 import type { TransportState } from "../../lib/assistant/contract";
 import { seedState } from "./transport-fixtures";
 import { API_ORIGIN as origin } from "./e2e-env";
+import { appKeys } from "./app-keys";
 
 /**
  * 运行中的提交开关：活动 Run 期间照常能发送新消息——回车与按钮是插话（`queue: false`），⌘回车（其他平台
@@ -17,7 +18,6 @@ import { API_ORIGIN as origin } from "./e2e-env";
 
 const SESSION_ID = 42;
 // 没有装宿主时平台按浏览器 UA 推断，与跑测试的机器一致（见 composer-behavior.spec.ts）。
-const QUEUE_KEY = process.platform === "darwin" ? "Meta+Enter" : "Control+Enter";
 // 活动 Run 冻结的发起配置：运行中发送沿用它，而不是 composer 里的选择。
 const RUN_LAUNCH = { modelConfigId: "demo/demo-model", reasoningEffort: null };
 
@@ -65,7 +65,7 @@ for (const via of ["button", "enter", "queue"] as const) {
 
     const sent = page.waitForRequest(isCommand(/^\/sessions\/42\/messages$/, "POST"));
     if (via === "button") await page.getByRole("button", { name: "发送", exact: true }).click();
-    else await input.press(via === "enter" ? "Enter" : QUEUE_KEY);
+    else await input.press(via === "enter" ? "Enter" : (await appKeys(page)).shortcut("queueMessage"));
 
     const body = (await sent).postDataJSON();
     expect(body).toMatchObject({

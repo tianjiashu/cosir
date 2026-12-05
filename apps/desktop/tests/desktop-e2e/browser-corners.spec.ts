@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { expect, test } from "@playwright/test";
 
 import { desktopFetch, backendBaseUrl, launchDesktop, openNewConversation, unstartedSession, waitForAppShell } from "./desktop-app";
+import { appKeys } from "../e2e/app-keys";
 
 /** 真实宿主与后端：DOM 裁切无法约束 WebContentsView，守住矩形槽贴边、原生 bounds 与冻结恢复。 */
 test("浏览器原生画面贴着停靠区边缘，铺满还原与冻结帧保持同一槽位", async () => {
@@ -66,7 +67,7 @@ test("浏览器原生画面贴着停靠区边缘，铺满还原与冻结帧保�
       expect(await checkPlacement()).toBeGreaterThan(width);
 
       await panel.getByLabel("网址").click();
-      await page.keyboard.press("ControlOrMeta+k");
+      await page.keyboard.press((await appKeys(page)).shortcut("commandPalette"));
       const frozen = slot.locator("img");
       await expect(frozen).toBeVisible();
       await expect.poll(() => frozen.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);

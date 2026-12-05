@@ -9,6 +9,9 @@ from pathlib import Path
 from app.core.events import TerminalOutputDeltaData
 from app.core.tool.schemas import ToolExecutionContext
 from app.tools.tool_handler.terminal.live_output_channel import LiveOutputChannel
+from tests.platform_marks import cross_platform
+
+pytestmark = cross_platform
 
 
 def _context(loop: asyncio.AbstractEventLoop, sink) -> ToolExecutionContext:

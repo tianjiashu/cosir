@@ -15,6 +15,7 @@ from app.core.tool.schemas import ToolExecutionContext
 from app.core.tool.terminal_approval.terminal_approval_registry import terminal_approvals
 from app.core.workflow.cancel.stop_cause import StopCause
 from app.core.workflow.execution_state.run_mailbox import RunMailbox
+from app.host_platform.host_platform import HostPlatform
 from app.models.session.session_command_errors import SessionCommandConflictError
 from app.models.session.session_kind import SessionType
 from app.models.terminal_sandbox_grants import TerminalSandboxGrants
@@ -22,10 +23,16 @@ from app.session_runtime.session_runtime_space_registry import session_runtime_s
 from app.tools.terminal_runtime.command.execution_result import ExecutionResult
 from app.tools.terminal_runtime.permissions import execution_policy as policy_module
 from app.tools.terminal_runtime.permissions.execution_policy import TerminalExecutionPolicy
-from app.tools.terminal_runtime.permissions.sandbox_capability import SandboxCapability, WorkerSandbox
+from app.tools.terminal_runtime.permissions.sandbox_capability import (
+    SandboxCapability,
+    WorkerSandbox,
+)
 from app.tools.tool_handler.terminal import execute_terminal as module
 from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
+from tests.platform_marks import cross_platform
 from tests.terminal_test_support import requires_terminal_worker, terminal_worker_path
+
+pytestmark = cross_platform
 
 
 @pytest.fixture
@@ -374,8 +381,10 @@ def test_terminal_notice_follows_the_effective_mode_and_is_not_repeated(monkeypa
         assert changed is not None and "full_access" in changed.content
 
 
-@pytest.mark.parametrize("private_loopback", [True, False])
-def test_terminal_notice_tells_whether_the_sandbox_has_a_private_loopback(monkeypatch, private_loopback):
+@pytest.mark.parametrize(("platform_id", "private_loopback"), [("linux", True), ("darwin", False)])
+def test_terminal_notice_tells_whether_the_sandbox_has_a_private_loopback(
+    monkeypatch, use_platform, platform_id, private_loopback
+):
     """Linux 的默认沙箱能用自己的回环：不说，模型会为了跑起本地服务的测试去申请提权。"""
     from app.core.workflow.execution_state.execution_scope import execution_scope
     from app.core.workflow.notices import request_notices as module
@@ -387,7 +396,7 @@ def test_terminal_notice_tells_whether_the_sandbox_has_a_private_loopback(monkey
         "get_session_service",
         lambda: SimpleNamespace(effective_terminal_mode=lambda _id: "request_approval"),
     )
-    monkeypatch.setattr(module, "sandbox_has_private_loopback", lambda: private_loopback)
+    use_platform(platform_id)
     rc = SimpleNamespace(
         session=SimpleNamespace(id=3, extra=SessionExtra()),
         workspace=SimpleNamespace(root_path="/workspace"),
@@ -466,7 +475,8 @@ def test_a_probe_that_cannot_run_is_not_taken_as_unsupported(monkeypatch):
     assert sandbox.settle().status == "inconclusive"
     assert sandbox.peek() is None
     monkeypatch.setattr(sandbox_capability, "user_command_environment", lambda: dict(os.environ))
-    assert sandbox.settle().status == ("supported" if sys.platform in ("darwin", "linux") else "unsupported")
+    expected = "unsupported" if HostPlatform.native().windows else "supported"
+    assert sandbox.settle().status == expected
 
 
 @pytest.mark.parametrize("refusal", ["broken_grants", "unsupported", "inconclusive"])

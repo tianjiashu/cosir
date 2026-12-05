@@ -54,6 +54,29 @@ describe("workspace file sessions", () => {
       queryKeys.fileDirectory(local, "/home/dotfiles", "/home/dotfiles", ""),
     );
   });
+  // 目的：文件名搜索两种来源同一条流，差别只在树根；潜在缺陷：本机搜索打到工作区接口，或不带根（后端 422、搜到根外）。
+  it("文件名搜索：两种来源各打自己的接口，本机带树根", () => {
+    const workspace = WorkspaceFileScope.of(1, "/ws/one");
+    expect(workspace.url("search")).toBe("/workspaces/1/files/search");
+    expect(workspace.filenameSearchBody("", "main", false)).toEqual({ query: "main", include_directories: false });
+    expect(LocalFileScope.instance.url("search")).toBe("/local-files/search");
+    expect(LocalFileScope.instance.filenameSearchBody("/tmp/outside", "notes", false))
+      .toEqual({ query: "notes", include_directories: false, root: "/tmp/outside" });
+  });
+  // 目的：隐藏规则系统级、按绝对路径；潜在缺陷：工作区把相对路径写进规则（换个工作区同名路径也被隐藏），
+  // 对话框把别处的规则当成本工作区的相对路径显示。
+  it("隐藏规则：来源路径换成绝对路径，规则里的绝对路径按来源写回", () => {
+    const workspace = WorkspaceFileScope.of(1, "/ws/one");
+    expect(workspace.visibilityPath("src/main.py")).toBe("/ws/one/src/main.py");
+    expect(workspace.visibilityPath("")).toBe("/ws/one");
+    expect(workspace.describeIgnoredPath("/ws/one/src", "")).toEqual({ label: "src", inTree: true });
+    expect(workspace.describeIgnoredPath("/ws/one", "")).toEqual({ label: ".", inTree: true });
+    expect(workspace.describeIgnoredPath("/ws/oneother/src", "")).toEqual({ label: "/ws/oneother/src", inTree: false });
+    const local = LocalFileScope.instance;
+    expect(local.visibilityPath("/tmp/outside/sub")).toBe("/tmp/outside/sub");
+    expect(local.describeIgnoredPath("/tmp/outside/sub", "/tmp/outside")).toEqual({ label: "/tmp/outside/sub", inTree: true });
+    expect(local.describeIgnoredPath("/ws/one/src", "/tmp/outside")).toEqual({ label: "/ws/one/src", inTree: false });
+  });
   it("在目录中显示：展开全部祖先与目录本身，亮出目录栏", () => {
     const store = useFileBrowserStore.getState();
     store.open("workspace:1", "src/a.ts");

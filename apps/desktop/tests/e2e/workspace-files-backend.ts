@@ -27,12 +27,24 @@ class PortTakenError extends Error {}
 export class WorkspaceFilesBackend {
   private server: ChildProcess | undefined;
   private id: number | undefined;
+  private root: string | undefined;
   private context: APIRequestContext | undefined;
   private readonly identity = { "x-cosir-capability": randomBytes(16).toString("hex") };
 
   get workspaceId(): number {
     if (this.id === undefined) throw new Error("真实后端夹具尚未启动");
     return this.id;
+  }
+
+  /** 夹具工作区的根（工作区记录里的写法）：隐藏规则按绝对路径记，spec 直接改规则时用它拼路径。 */
+  get rootPath(): string {
+    if (this.root === undefined) throw new Error("真实后端夹具尚未启动");
+    return this.root;
+  }
+
+  /** 夹具工作区里一个相对路径的绝对路径（与前端 `WorkspaceFileScope.visibilityPath` 同一写法）。 */
+  absolute(relative: string): string {
+    return `${this.rootPath}/${relative}`;
   }
 
   /** 直连夹具的请求上下文：路径相对夹具地址（如 `api.post("/__test__/files/update")`）。 */
@@ -83,6 +95,8 @@ export class WorkspaceFilesBackend {
         { timeout: 20_000 },
       )
       .toBe(true);
+    const workspaces = (await (await request.get("/workspaces")).json()) as { workspace_id: number; root_path: string }[];
+    this.root = workspaces.find((workspace) => workspace.workspace_id === this.id)!.root_path;
   }
 
   /**
@@ -104,7 +118,10 @@ export class WorkspaceFilesBackend {
     }
   }
 
-  /** 把前端发往内存测试服务的文件接口改写到夹具，映射工作区 id 并带上本机身份。 */
+  /**
+   * 把前端发往内存测试服务的文件接口改写到夹具，映射工作区 id 并带上本机身份。隐藏规则（`/file-browser/`）与本机文件
+   * （`/local-files/`）不分工作区，原样改写到夹具。
+   */
   async route(page: Page): Promise<void> {
     await page.route(/\/workspaces\/\d+\/files\//, (route) =>
       route.continue({
@@ -115,5 +132,19 @@ export class WorkspaceFilesBackend {
           .replace(new RegExp(`^${API_ORIGIN}/workspaces/\\d+/`), `${REAL_BACKEND_ORIGIN}/workspaces/${this.workspaceId}/`),
       }),
     );
+    await page.route(new RegExp(`^${API_ORIGIN}/(file-browser|local-files)/`), (route) =>
+      route.continue({
+        headers: { ...route.request().headers(), ...this.identity },
+        url: route.request().url().replace(API_ORIGIN, REAL_BACKEND_ORIGIN),
+      }),
+    );
+    // 工作区目录仍由内存测试服务给出，但文件都在夹具里：根换成夹具的根，界面拼出的绝对路径（隐藏规则、本机归属）
+    // 才与后端一致。只改根，其余字段照内存服务。
+    await page.route(`${API_ORIGIN}/workspaces`, async (route) => {
+      if (route.request().method() !== "GET") return route.continue();
+      const response = await route.fetch();
+      const workspaces = (await response.json()) as { root_path: string }[];
+      await route.fulfill({ response, json: workspaces.map((workspace) => ({ ...workspace, root_path: this.rootPath })) });
+    });
   }
 }

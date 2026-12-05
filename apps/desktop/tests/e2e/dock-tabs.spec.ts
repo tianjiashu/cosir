@@ -6,12 +6,13 @@ import {
   DOCK_KEYS, EMPTY_SESSION, EMPTY_TITLE, MAIN_SESSION, MAIN_TITLE, PROPOSAL_TAB, REVIEWER_LABEL, REVIEWER_SESSION,
   addDockContent, appendReviewerProgress, boardChildHeader, boardList, browserState, browserTab, dockAdd, dockCollapse, dockContent,
   dockMaximize, dockPanel, dockPicker, dockRestore, dockStoreState, dockTab, dockTabNames, dockTabs, dockToggle, markMounted, mountProbe,
-  openBoardChild, openDock, openDockBoard, openDockFiles, scrollTo, scrollTopOf, scrollerIn, seedDockFixture, sessionRow, toggleDockKeys,
+  openBoardChild, openDock, openDockBoard, openDockFiles, scrollTo, scrollTopOf, scrollerIn, seedDockFixture, sessionRow,
   type DockFixtureOptions,
 } from "./dock-fixtures";
 import { openedSubscriptionCount } from "./frontend-logs";
 import { seedState } from "./transport-fixtures";
 import { transportState } from "../unit/transport-fixtures";
+import { appKeys } from "./app-keys";
 
 /**
  * 右侧停靠区的顶层标签（方案 §2 用户路径 1–25）：标签按会话存放、内容常驻挂载按可见性隐藏、网页标签从宿主镜像投影。
@@ -50,7 +51,7 @@ test("路径 1、2、8、9：页头开关与快捷键开合；没有标签显示
   // 收起只隐藏，内容仍挂着。
   await expect(mountProbe(page, "files")).toHaveCount(1);
 
-  const toggleKeys = await toggleDockKeys(page);
+  const toggleKeys = (await appKeys(page)).shortcut("toggleDock");
   await page.keyboard.press(toggleKeys);
   await expect(dockPanel(page)).toBeVisible();
   await expect(dockTab(page, "文件")).toHaveAttribute("aria-selected", "true");

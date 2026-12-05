@@ -14,6 +14,9 @@ from app.tools.terminal_runtime.command import local_backend
 from app.tools.terminal_runtime.command.command_output import CommandOutput
 from app.tools.terminal_runtime.command.local_backend import LocalExecutionBackend
 from app.tools.terminal_runtime.permissions.execution_policy import TerminalExecutionPolicy
+from tests.platform_marks import cross_platform
+
+pytestmark = cross_platform
 
 
 class _SilentWorker:

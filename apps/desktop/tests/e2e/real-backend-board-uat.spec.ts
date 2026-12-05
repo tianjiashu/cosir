@@ -507,7 +507,7 @@ test("E1 收尾中：不计时、不能停", async ({ page }) => {
   await settledWith(session, 1);
 });
 
-test("E4/E5 刷新后看板恢复；子会话已不存在时提示并可返回", async ({ page }) => {
+test("E4/E5 刷新后看板恢复；派生方被删后看板的子会话视图随之释放", async ({ page }) => {
   const parent = await openSession(page);
   await backend.say(parent, "UAT-REVIEW:e4");
   const reviewer = await child(parent);
@@ -523,7 +523,8 @@ test("E4/E5 刷新后看板恢复；子会话已不存在时提示并可返回",
   hold("e4").open();
   await settledWith(reviewer, 1);
   await backend.api.delete(`/sessions/${parent}`);
-  await expect(dock(page).getByText("子 Agent 会话已不存在")).toBeVisible({ timeout: 30_000 });
-  await shot(page, "E4-01-child-missing", "E4 子会话已不存在", "显示「子 Agent 会话已不存在」与「返回后台任务」", "提示出现");
+  // 委派子会话只随派生方删除：删除帧点名二者，停靠区与看板视图随之释放，不再停在已删的子会话上。
+  await expect(childHeader(page)).toHaveCount(0, { timeout: 30_000 });
+  await shot(page, "E4-01-child-released", "E4 派生方被删", "看板的子会话视图随删除释放", "子会话视图消失");
 });
 

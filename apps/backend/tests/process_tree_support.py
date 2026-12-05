@@ -12,7 +12,9 @@ import os
 import subprocess
 import time
 
-_IS_WINDOWS = os.name == "nt"
+from app.host_platform.host_platform import HostPlatform
+
+_IS_WINDOWS = HostPlatform.native().windows
 
 
 def alive(pid: int) -> bool:

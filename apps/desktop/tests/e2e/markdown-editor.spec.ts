@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { API_ORIGIN } from "./e2e-env";
+import { appKeys } from "./app-keys";
 
 // Markdown 编辑器：源码与预览二选一。切换不重建源码编辑器（撤销历史还在），切到预览时停在源码所在的标题；
 // 配置页的编辑器填满内容区，保存栏不被挤出视口。
@@ -21,7 +22,7 @@ async function openMainAgentPrompt(page: Page, content: string) {
 test("切到预览再切回，源码编辑器的撤销历史还在", async ({ page }) => {
   const editor = await openMainAgentPrompt(page, "# 协议");
   await editor.click();
-  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.press((await appKeys(page)).editing("mod+end"));
   await page.keyboard.type("\n补充一行");
   await expect(editor).toContainText("补充一行");
 
@@ -32,7 +33,7 @@ test("切到预览再切回，源码编辑器的撤销历史还在", async ({ pa
   await page.getByRole("button", { name: "查看源码" }).click();
   await expect(editor).toBeVisible();
   await editor.click();
-  await page.keyboard.press("ControlOrMeta+z");
+  await page.keyboard.press((await appKeys(page)).editing("mod+z"));
   await expect(editor).not.toContainText("补充一行");
 });
 
@@ -41,11 +42,11 @@ test("切到预览再切回，源码编辑器的撤销历史还在", async ({ pa
 test("Markdown 命令优先于编辑器功能键，查找用应用的查找条", async ({ page }) => {
   const editor = await openMainAgentPrompt(page, "协议正文");
   await editor.click();
-  await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.press("ControlOrMeta+i");
+  await page.keyboard.press((await appKeys(page)).editing("mod+a"));
+  await page.keyboard.press((await appKeys(page)).shortcut("markdownItalic"));
   await expect(editor).toContainText("*协议正文*");
 
-  await page.keyboard.press("ControlOrMeta+f");
+  await page.keyboard.press((await appKeys(page)).shortcut("findInText"));
   const find = page.getByRole("search");
   await expect(find).toBeVisible();
   await expect(page.locator(".cm-search")).toHaveCount(0);
@@ -73,13 +74,13 @@ test("补全弹层用方向键与回车选择，Esc 收拢多个光标", async (
   await expect(editor).toContainText(chosen.trim().split(/\s/)[0]);
   await expect(editor.locator(".cm-line")).toHaveCount(1);
 
-  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press((await appKeys(page)).editing("mod+a"));
   await page.keyboard.type("ab ab");
-  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press((await appKeys(page)).editing("mod+a"));
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("Shift+ArrowRight");
   await page.keyboard.press("Shift+ArrowRight");
-  await page.keyboard.press("ControlOrMeta+d");
+  await page.keyboard.press((await appKeys(page)).shortcut("selectNextOccurrence"));
   await page.keyboard.press("Escape");
   await page.keyboard.type("X");
   await expect(editor).toContainText("X ab");
@@ -90,17 +91,17 @@ test("补全弹层用方向键与回车选择，Esc 收拢多个光标", async (
 test("查找下一处、替换与全部替换（一次撤销复原），编辑后计数刷新", async ({ page }) => {
   const editor = await openMainAgentPrompt(page, "cat dog cat dog cat");
   await editor.click();
-  await page.keyboard.press("ControlOrMeta+f");
+  await page.keyboard.press((await appKeys(page)).shortcut("findInText"));
   const find = page.getByRole("search");
   await find.getByLabel("在源码中查找").fill("cat");
   await expect(find).toContainText("1/3");
   await editor.focus();
-  await page.keyboard.press(process.platform === "darwin" ? "Meta+g" : "F3");
+  await page.keyboard.press((await appKeys(page)).shortcut("findNext"));
   await expect(find).toContainText("2/3");
-  await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+g" : "Shift+F3");
+  await page.keyboard.press((await appKeys(page)).shortcut("findPrevious"));
   await expect(find).toContainText("1/3");
 
-  await page.keyboard.press(process.platform === "darwin" ? "Meta+Alt+f" : "Control+h");
+  await page.keyboard.press((await appKeys(page)).shortcut("openReplace"));
   const replacement = find.getByLabel("替换为");
   await expect(replacement).toBeFocused();
   await replacement.fill("cow");
@@ -109,23 +110,23 @@ test("查找下一处、替换与全部替换（一次撤销复原），编辑�
   await expect(find).toContainText("1/2");
   // 全部替换的键来自登记表（`replaceAll`）：修饰键要精确，多按一个 Shift 只是替换当前处。
   await replacement.focus();
-  await page.keyboard.press("ControlOrMeta+Shift+Enter");
+  await page.keyboard.press((await appKeys(page)).combo("mod+shift+enter"));
   await expect(editor).toContainText("cow dog cow dog cat");
   await editor.focus();
-  await page.keyboard.press("ControlOrMeta+z");
+  await page.keyboard.press((await appKeys(page)).editing("mod+z"));
   await expect(editor).toContainText("cow dog cat dog cat");
   await replacement.focus();
-  await page.keyboard.press("ControlOrMeta+Enter");
+  await page.keyboard.press((await appKeys(page)).shortcut("replaceAll"));
   await expect(editor).toContainText("cow dog cow dog cow");
   await expect(find).toContainText("无结果");
   await editor.focus();
-  await page.keyboard.press("ControlOrMeta+z");
+  await page.keyboard.press((await appKeys(page)).editing("mod+z"));
   await expect(editor).toContainText("cow dog cat dog cat");
 
   await find.getByLabel("在源码中查找").fill("dog");
   await expect(find).toContainText("/2");
   await editor.focus();
-  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.press((await appKeys(page)).editing("mod+end"));
   await page.keyboard.type(" dog");
   await expect(find).toContainText("/3");
 });
@@ -158,7 +159,7 @@ test("配置页编辑器填满内容区，保存栏始终在视口内", async ({
 test("跳转面板的输入和按钮使用统一曲线", async ({ page }) => {
   const editor = await openMainAgentPrompt(page, "第一行\n第二行");
   await editor.click();
-  await page.keyboard.press("Control+g");
+  await page.keyboard.press((await appKeys(page)).shortcut("goToLine"));
   const dialog = page.locator(".cm-dialog");
   await expect(dialog.locator("input")).toHaveCSS("corner-shape", "superellipse(1.5)");
   await expect(dialog.locator("button").first()).toHaveCSS("corner-shape", "superellipse(1.5)");

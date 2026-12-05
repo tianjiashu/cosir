@@ -20,6 +20,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.config.constant import Constant
+from app.host_platform.host_platform import HostPlatform
 from app.tools.terminal_runtime import worker_client as worker_module
 from app.tools.terminal_runtime.errors import (
     TerminalWorkerHandshakeError,
@@ -28,6 +29,9 @@ from app.tools.terminal_runtime.errors import (
 )
 from app.tools.terminal_runtime.worker_client import ProcessTerminalWorker, ShellSpec
 from app.tools.tool_handler.terminal.terminal_tool_result import with_terminal_errors
+from tests.platform_marks import cross_platform
+
+pytestmark = cross_platform
 
 _FAKE_WORKER_PID = 4242
 
@@ -154,7 +158,6 @@ def _patch_worker_process(monkeypatch: pytest.MonkeyPatch, process: _FakeProcess
             Popen=lambda *args, **kwargs: process,
             PIPE=subprocess.PIPE,
             TimeoutExpired=subprocess.TimeoutExpired,
-            CREATE_NO_WINDOW=0x08000000,
         ),
     )
 
@@ -302,22 +305,25 @@ def test_not_configured_worker_logs_before_raising(monkeypatch: pytest.MonkeyPat
 
 
 @pytest.mark.parametrize("platform", ["win32", "darwin", "linux"])
-def test_spawn_flags_only_require_windows_constant_on_windows(monkeypatch, platform):
+def test_worker_is_spawned_detached_the_way_the_platform_says(monkeypatch, use_platform, platform):
+    """POSIX 自成会话、Windows 不弹控制台窗口：启动参数只取平台给的脱离方式。"""
     captured = {}
 
     def spawn(*args, **kwargs):
         captured.update(kwargs)
         raise OSError("stop before process creation")
 
-    process_api = SimpleNamespace(Popen=spawn, PIPE=subprocess.PIPE)
-    if platform == "win32":
-        process_api.CREATE_NO_WINDOW = 0x08000000
-    monkeypatch.setattr(worker_module, "subprocess", process_api)
-    monkeypatch.setattr(worker_module, "sys", SimpleNamespace(platform=platform))
+    monkeypatch.setattr(
+        worker_module, "subprocess", SimpleNamespace(Popen=spawn, PIPE=subprocess.PIPE)
+    )
+    options = use_platform(platform).detached_process_options()
     worker = ProcessTerminalWorker("platform-flags")
     with pytest.raises(TerminalWorkerUnavailableError, match="failed to start"):
         worker.start(_spec(), ".", lambda event: None)
-    assert captured["creationflags"] == (0x08000000 if platform == "win32" else 0)
+    assert {key: captured[key] for key in options} == options
+    windows = HostPlatform.of(platform).windows
+    assert ("creationflags" in captured) is windows
+    assert captured.get("start_new_session", False) is not windows
 
 
 def _valid_handshake(instance_id: str) -> bytes:

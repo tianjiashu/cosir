@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { ObservedMessage } from "../../lib/api/session-observation";
 import { API_ORIGIN } from "./e2e-env";
+import { appKeys } from "./app-keys";
 const record = (
   sequence: number,
   patch: Partial<ObservedMessage> = {},
@@ -298,9 +299,8 @@ test("详情用量、JSON、查找与键盘浏览，窄窗口返回保位", asyn
     '"tool_calls"',
   );
   await detail(page).locator(".cm-content").focus();
-  await page.keyboard.press(
-    process.platform === "darwin" ? "Meta+f" : "Control+f",
-  );
+  const keys = await appKeys(page);
+  await page.keyboard.press(keys.shortcut("findInText"));
   // 查找用应用的查找条（与文件浏览器、终端同一个），不是 CodeMirror 自带的搜索面板。
   const find = detail(page).getByRole("search");
   await expect(find).toBeVisible();
@@ -311,9 +311,8 @@ test("详情用量、JSON、查找与键盘浏览，窄窗口返回保位", asyn
   await page.keyboard.press("Escape");
   await expect(find).toBeHidden();
   await expect(detail(page).locator(".cm-findMatch-current")).toHaveCount(0);
-  // 跳转到行的键位来自登记表（所有平台 Ctrl+G）。
   await detail(page).locator(".cm-content").focus();
-  await page.keyboard.press("Control+g");
+  await page.keyboard.press(keys.shortcut("goToLine"));
   await expect(detail(page).locator(".cm-goto-line")).toBeVisible();
   await page.keyboard.press("Escape");
   const handle = page.getByRole("separator", { name: "调整消息列表宽度" });

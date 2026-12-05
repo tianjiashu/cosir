@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from app.host_platform.host_platform import HostPlatform
 from app.tools.terminal_runtime.command.local_backend import (
     _Launch,
     _resolve_command,
@@ -16,7 +17,10 @@ from app.tools.tool_models.terminal.execute_terminal_args import (
     WindowsExecuteTerminalArgs,
     resolve_execute_terminal_args_model,
 )
+from tests.platform_marks import cross_platform, only_on, skip_on
 from tests.terminal_test_support import requires_terminal_worker, run_local_command
+
+pytestmark = cross_platform
 
 
 def test_windows_args_default_to_auto_and_reject_posix_shells() -> None:
@@ -39,17 +43,18 @@ def test_macos_args_default_to_auto_and_reject_windows_shells() -> None:
         MacExecuteTerminalArgs(command="echo hello", shell="cmd")  # noqa: S604
 
 
-def test_platform_resolver_selects_args_model_by_system_name() -> None:
-    """平台选择入口按 platform.system() 形态选型，非 Windows 一律走 POSIX 参数模型。"""
+def test_platform_resolver_selects_args_model_by_host_platform(use_platform) -> None:
+    """平台选择入口按宿主平台选型，非 Windows 一律走 POSIX 参数模型。"""
 
-    assert resolve_execute_terminal_args_model("Windows") is WindowsExecuteTerminalArgs
-    assert resolve_execute_terminal_args_model(" windows ") is WindowsExecuteTerminalArgs
-    assert resolve_execute_terminal_args_model("Darwin") is MacExecuteTerminalArgs
-    assert resolve_execute_terminal_args_model("Linux") is MacExecuteTerminalArgs
-    assert resolve_execute_terminal_args_model("unknown") is MacExecuteTerminalArgs
+    use_platform("win32")
+    assert resolve_execute_terminal_args_model() is WindowsExecuteTerminalArgs
+    use_platform("darwin")
+    assert resolve_execute_terminal_args_model() is MacExecuteTerminalArgs
+    use_platform("linux")
+    assert resolve_execute_terminal_args_model() is MacExecuteTerminalArgs
 
 
-@pytest.mark.skipif(os.name != "nt", reason="cmd smoke test is Windows-specific")
+@only_on("win32", reason="cmd smoke test is Windows-specific")
 @requires_terminal_worker
 def test_local_backend_runs_explicit_cmd(tmp_path) -> None:
     result, output = run_local_command(  # noqa: S604 - explicit shell under test
@@ -61,7 +66,7 @@ def test_local_backend_runs_explicit_cmd(tmp_path) -> None:
 
 
 @pytest.mark.skipif(
-    os.name != "nt" or shutil.which("powershell.exe") is None,
+    not HostPlatform.native().windows or shutil.which("powershell.exe") is None,
     reason="Windows PowerShell is not available",
 )
 @requires_terminal_worker
@@ -74,7 +79,7 @@ def test_local_backend_runs_explicit_powershell(tmp_path) -> None:
     assert "execute-terminal-powershell-smoke" in output.display
 
 
-@pytest.mark.skipif(os.name != "nt", reason="cmd 是 Windows 专属 shell")
+@only_on("win32", reason="cmd 是 Windows 专属 shell")
 def test_resolve_command_cmd_reuses_raw_command_string() -> None:
     """回归锁：Windows 的 cmd 与 auto 同为「命令原文」形态：``<COMSPEC> /c "<命令>"`` 按原文拼进
     命令行，不得退回参数形态。
@@ -92,7 +97,7 @@ def test_resolve_command_cmd_reuses_raw_command_string() -> None:
 
 
 @pytest.mark.skipif(
-    os.name != "nt" or shutil.which("powershell.exe") is None,
+    not HostPlatform.native().windows or shutil.which("powershell.exe") is None,
     reason="Windows PowerShell is not available",
 )
 def test_resolve_command_powershell_keeps_command_as_single_argv_element() -> None:
@@ -105,7 +110,7 @@ def test_resolve_command_powershell_keeps_command_as_single_argv_element() -> No
     assert launch.args == ("-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command)
 
 
-@pytest.mark.skipif(os.name == "nt", reason="POSIX 显式 shell 分支")
+@skip_on("win32", reason="POSIX 显式 shell 分支")
 def test_resolve_command_posix_keeps_command_as_single_argv_element() -> None:
     """回归锁：POSIX 显式 shell 走 ``<shell> -c <命令>``，命令作为单个 argv 元素传递。"""
 
@@ -115,7 +120,7 @@ def test_resolve_command_posix_keeps_command_as_single_argv_element() -> None:
     assert _resolve_command(command, "auto") == _Launch("/bin/sh", ("-c", command))
 
 
-@pytest.mark.skipif(os.name != "nt", reason="cmd 引号命令是 Windows 专属回归")
+@only_on("win32", reason="cmd 引号命令是 Windows 专属回归")
 @requires_terminal_worker
 def test_local_backend_runs_explicit_cmd_with_quoted_path(tmp_path: Path) -> None:
     """回归：显式 cmd 下带引号的路径必须正常执行。
@@ -136,7 +141,7 @@ def test_local_backend_runs_explicit_cmd_with_quoted_path(tmp_path: Path) -> Non
     assert "marker.txt" in output.display
 
 
-@pytest.mark.skipif(os.name != "nt", reason="cmd 引号命令是 Windows 专属回归")
+@only_on("win32", reason="cmd 引号命令是 Windows 专属回归")
 @requires_terminal_worker
 def test_local_backend_runs_explicit_cmd_with_quoted_multiword_argument(tmp_path: Path) -> None:
     """回归：显式 cmd 下引号内的多词参数必须作为一个整体传给被调命令。
@@ -157,7 +162,7 @@ def test_local_backend_runs_explicit_cmd_with_quoted_multiword_argument(tmp_path
     assert "Cannot open" not in output.display
 
 
-@pytest.mark.skipif(os.name != "posix", reason="用 dup2 替换 fd 0 模拟宿主存活管道")
+@skip_on("win32", reason="用 dup2 替换 fd 0 模拟宿主存活管道")
 @requires_terminal_worker
 def test_local_backend_does_not_inherit_backend_stdin(tmp_path: Path) -> None:
     """目的：命令拿到空 stdin 立即 EOF。潜在缺陷：后端 stdin 是宿主从不写入的存活管道，

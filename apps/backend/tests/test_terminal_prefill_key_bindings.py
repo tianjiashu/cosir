@@ -20,9 +20,14 @@ from app.core.tool.schemas import ToolExecutionContext
 from app.service import depends
 from app.tools.terminal_runtime.session.session_service import TerminalSessionService
 from app.tools.tool_handler.terminal.terminal_write import TerminalWriteTool
+from tests.platform_marks import cross_platform
+
+pytestmark = cross_platform
 
 # 提示符展开 0.3 秒；qq 是一个会执行当前行的用户绑定。
-SLOW_PROMPT_WITH_BINDING = "setopt prompt_subst\nPROMPT='$(sleep 0.3)%# '\nbindkey 'qq' accept-line\n"
+SLOW_PROMPT_WITH_BINDING = (
+    "setopt prompt_subst\nPROMPT='$(sleep 0.3)%# '\nbindkey 'qq' accept-line\n"
+)
 
 
 @requires_terminal_worker

@@ -3,7 +3,6 @@
 import os
 import stat
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -15,9 +14,10 @@ from app.tools.shell.login_environment import RESOLVING_FLAG, apply_login_shell_
 from app.tools.terminal_runtime import worker_client
 from app.tools.terminal_runtime.errors import TerminalWorkerUnavailableError
 from app.tools.terminal_runtime.worker_client import ShellSpec
+from tests.platform_marks import skip_on
 from tests.terminal_test_support import requires_terminal_worker, run_local_command
 
-posix_only = pytest.mark.skipif(sys.platform == "win32", reason="登录 shell 解析只在 POSIX 上进行")
+posix_only = skip_on("win32", reason="登录 shell 解析只在 POSIX 上进行")
 
 
 def _fake_shell(tmp_path: Path, body: str) -> str:
@@ -83,8 +83,8 @@ def test_login_environment_falls_back_without_markers(tmp_path: Path) -> None:
     assert environ["PATH"] == "/usr/bin:/bin"
 
 
-def test_login_environment_is_skipped_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(login_environment, "is_windows", lambda: True)
+def test_login_environment_is_skipped_on_windows(use_platform) -> None:
+    use_platform("win32")
     environ = {"SHELL": "/does/not/exist"}
 
     apply_login_shell_environment(environ)

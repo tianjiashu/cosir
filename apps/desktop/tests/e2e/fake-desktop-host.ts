@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import type { BrowserState, HostPlatform } from "@/electron/shared/host-contract";
+import type { BrowserState, HostPlatformId } from "@/electron/shared/host-contract";
 import { API_ORIGIN } from "./e2e-env";
 
 /** 测试宿主记下的内置浏览器调用：方法名与参数，按调用顺序。 */
@@ -22,7 +22,7 @@ export type FakeBrowserCall = { method: string; args: unknown[] };
  */
 export async function installFakeDesktopHost(
   page: Page,
-  options: { directory?: string | null; browser?: { state?: BrowserState; failAnswer?: boolean; live?: boolean }; platform?: HostPlatform; thumbnail?: string } = {},
+  options: { directory?: string | null; browser?: { state?: BrowserState; failAnswer?: boolean; live?: boolean }; platform?: HostPlatformId; thumbnail?: string } = {},
 ) {
   await page.addInitScript(({ directory, backendBaseUrl, browserState, failAnswer, liveBrowser, platform, thumbnail }) => {
     // 选择框的 <input> 不一定挂在文档上，所以在读取 files 时记录，而不是监听 change 冒泡。

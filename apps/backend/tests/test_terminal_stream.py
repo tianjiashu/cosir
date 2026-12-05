@@ -18,6 +18,9 @@ from app.tools.terminal_runtime.session.stream import (
     TerminalStreamBuffer,
     TerminalStreamSubscription,
 )
+from tests.platform_marks import cross_platform
+
+pytestmark = cross_platform
 
 
 @pytest.mark.asyncio

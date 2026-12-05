@@ -42,6 +42,9 @@ from app.tools.terminal_runtime.errors import (
 )
 from app.tools.terminal_runtime.observation.wait import TerminalWait
 from app.tools.tool_handler.terminal.command_results import command_results
+from tests.platform_marks import cross_platform
+
+pytestmark = cross_platform
 
 
 @pytest.fixture(autouse=True)

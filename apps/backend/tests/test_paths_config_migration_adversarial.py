@@ -30,6 +30,7 @@ import pytest
 
 from app.config.settings import Settings
 from app.utils.path import system_cosir as paths
+from tests.platform_marks import switch_platform
 
 
 def _reset_paths() -> None:
@@ -46,7 +47,7 @@ def platform_default_data_dir(monkeypatch: pytest.MonkeyPatch) -> Path:
     ``test_cosir_paths``），读宿主平台会让这组用例在 Linux 上整体失败。
     """
 
-    monkeypatch.setattr(paths.sys, "platform", "darwin")
+    switch_platform(monkeypatch, "darwin")
     return Path.home()
 
 

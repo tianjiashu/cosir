@@ -4,6 +4,7 @@ import { API_ORIGIN } from "./e2e-env";
 import { fakeBrowserCalls, installFakeDesktopHost } from "./fake-desktop-host";
 import { WorkspaceFilesBackend } from "./workspace-files-backend";
 import { collapseDock, openWorkspaceFiles, reopenDock } from "./workspace-files-dock";
+import { appKeys } from "./app-keys";
 
 /**
  * 阶段三的预览类型（真实后端）：表格、Mermaid、音视频、TIFF、.ipynb 高亮，以及「显示不了」统一降级到
@@ -66,7 +67,7 @@ test("表格里的查找就是筛选行：Ctrl/Cmd+F 把焦点交给筛选框，
   const surface = await openPreview(page, "cities.csv");
   await expect(surface.getByRole("table", { name: "表格" })).toBeVisible();
   await surface.getByRole("table", { name: "表格" }).click();
-  await page.keyboard.press("ControlOrMeta+f");
+  await page.keyboard.press((await appKeys(page)).shortcut("findInFile"));
   await expect(surface.getByRole("textbox", { name: "筛选行" })).toBeFocused();
   await expect(surface.getByRole("button", { name: "关闭搜索" })).toHaveCount(0);
   await page.keyboard.type("西南");

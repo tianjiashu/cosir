@@ -61,8 +61,11 @@ from app.core.workflow.nodes import tools_node
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
 from app.tools.tool_handler.file.read_file import ReadFileTool
+from tests.platform_marks import cross_platform
 from tests.runtime_context_stub import admitting, runtime_stub
 from tests.tool_executor_fakes import emit_running
+
+pytestmark = cross_platform
 
 # RunInitializedEvent 的 created_at 由领域侧从 Run 记录填入；测试给固定值。
 _RUN_CREATED_AT = datetime(2026, 1, 1, tzinfo=UTC)

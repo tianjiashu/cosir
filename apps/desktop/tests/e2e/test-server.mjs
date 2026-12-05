@@ -48,6 +48,12 @@ const terminalShells = [
   { kind: "bash", label: "bash", isDefault: false, integrationSupported: true },
   { kind: "sh", label: "sh", isDefault: false, integrationSupported: false },
 ];
+/**
+ * 文件浏览器的隐藏规则（与后端一致：系统级一份、按绝对路径，`GET/PATCH /file-browser/visibility`）。内存服务没有
+ * 文件接口，只模拟规则本身：读写、版本与「这次实际改了哪些」；按规则过滤目录与搜索的用例在各自的文件接口桩里做。
+ */
+const browserVisibility = { ignored: new Set(), revision: 0 };
+const visibilitySettings = () => ({ ignored_paths: [...browserVisibility.ignored].sort(), revision: `r${browserVisibility.revision}` });
 const telemetry = {
   completedStreamCount: 0,
   requestBodies: [],
@@ -73,6 +79,8 @@ function resetTestState() {
   backgroundTasks.clear();
   foregroundWaits.clear();
   nextTerminalId = 1;
+  browserVisibility.ignored.clear();
+  browserVisibility.revision += 1;
   dropNextCancelledStream = false;
   failNextAttach = false;
   lastStreamBody = "";
@@ -936,6 +944,22 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === "GET" && url.pathname === "/workspaces") {
     jsonResponse(res, 200, workspaces);
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/file-browser/visibility") {
+    jsonResponse(res, 200, visibilitySettings());
+    return;
+  }
+  if (req.method === "PATCH" && url.pathname === "/file-browser/visibility") {
+    const body = await readJson(req);
+    telemetry.requestBodies.push({ ...body, browserVisibility: true });
+    const changed = body.paths.filter((path) => browserVisibility.ignored.has(path) !== body.ignored);
+    for (const path of changed) {
+      if (body.ignored) browserVisibility.ignored.add(path);
+      else browserVisibility.ignored.delete(path);
+    }
+    if (changed.length) browserVisibility.revision += 1;
+    jsonResponse(res, 200, { settings: visibilitySettings(), changed_paths: changed });
     return;
   }
   if (req.method === "GET" && url.pathname === `/workspaces/${WORKSPACE_ID}/sessions`) {

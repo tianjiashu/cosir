@@ -19,6 +19,7 @@ import { deviceRegion, geometryOf, overlayQuad } from "@/electron/main/browser/p
 import { buildOutline } from "@/electron/main/browser/snapshot/outline";
 import { changesView, pageTextView, snapshotView } from "@/electron/main/browser/snapshot/views";
 import { buildPageText } from "@/electron/main/browser/snapshot/page-text";
+import { currentPlatform } from "@/electron/main/host-platform";
 
 
 function codeOf(run: () => unknown): string {
@@ -957,7 +958,7 @@ describe("runActions", () => {
     const { session, calls } = fakeSession();
     await run(session, { type: "press", key: "k", modifiers: ["ControlOrMeta", "Shift"], repeat: 1, ref: "e3" });
     const keys = calls.filter(([method]) => method === "Input.dispatchKeyEvent").map(([, params]) => params);
-    const meta = process.platform === "darwin" ? 4 : 2;
+    const meta = currentPlatform().primaryModifier === "meta" ? 4 : 2;
     expect(keys[0]).toMatchObject({ type: "keyDown", key: "K", code: "KeyK", modifiers: meta | 8 });
     expect(keys[0]).not.toHaveProperty("text");
     expect(calls.findIndex(([method]) => method === "DOM.focus")).toBeLessThan(calls.findIndex(([method]) => method === "Input.dispatchKeyEvent"));

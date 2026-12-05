@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { completedState, readState, seedState } from "./transport-fixtures";
 import { API_ORIGIN } from "./e2e-env";
 import { dockPanel, openWorkspaceFiles } from "./workspace-files-dock";
+import { appKeys } from "./app-keys";
 
 const entry = (path: string, kind = "file") => ({
   path,
@@ -19,7 +20,6 @@ async function mockFiles(page: Page) {
     requests.push(`${route.request().method()} ${url.pathname}`);
     const operation = url.pathname.split("/").at(-1);
     const path = url.searchParams.get("path") ?? "";
-    if (operation === "visibility") return route.fulfill({ json: { ignored_paths: [], revision: "empty" } });
     if (operation === "directory")
       return route.fulfill({
         json: {
@@ -164,9 +164,9 @@ test("目录、只读预览、一次一个文件、路径导航、未展开目�
   await expect(surface.getByRole("tab")).toHaveCount(0);
   await surface.getByRole("button", { name: "切换目录面板", exact: true }).click();
   await surface
-    .getByRole("textbox", { name: "搜索工作区文件名" })
+    .getByRole("textbox", { name: "搜索文件名" })
     .fill("nested");
-  await surface.getByRole("textbox", { name: "搜索工作区文件名" }).press("Enter");
+  await surface.getByRole("textbox", { name: "搜索文件名" }).press("Enter");
   await expect(surface.getByText("搜索完成", { exact: false })).toBeVisible();
   await surface.getByRole("button", { name: /nested.json/ }).click();
   await expect(surface.locator(".cm-content")).toContainText('"nested": true');
@@ -223,7 +223,7 @@ test("Markdown、图片和 PDF.js 离线阅读器", async ({ page }) => {
   await reading.evaluate((node) => node.setAttribute("data-mount-probe", ""));
   await dockPanel(page).getByRole("button", { name: "铺满右侧面板", exact: true }).click();
   await expect(page.getByRole("main")).toBeHidden();
-  await expect(surface.getByLabel("搜索工作区文件名")).toBeVisible();
+  await expect(surface.getByLabel("搜索文件名")).toBeVisible();
   await expect(reading).toBeVisible();
   await dockPanel(page).getByRole("button", { name: "显示会话", exact: true }).click();
   await expect(page.getByRole("main")).toBeVisible();
@@ -253,7 +253,7 @@ test("阅读优先、每文件偏好随换文件保留、查找与搜索恢复",
   await expect(
     surface.getByRole("heading", { name: "Workspace preview" }),
   ).toBeVisible();
-  await expect(surface.getByRole("textbox", { name: "搜索工作区文件名" })).toHaveCount(0);
+  await expect(surface.getByRole("textbox", { name: "搜索文件名" })).toHaveCount(0);
   await surface.getByRole("button", { name: "查看源码", exact: true }).click();
   await surface.getByRole("button", { name: "更多阅读选项", exact: true }).click();
   await page.getByRole("button", { name: "自动换行", exact: true }).click();
@@ -281,7 +281,7 @@ test("阅读优先、每文件偏好随换文件保留、查找与搜索恢复",
   page.on("request", (request) => {
     if (request.url().includes("/files/find-text")) findRequests.push(request.url());
   });
-  await page.keyboard.press("ControlOrMeta+f");
+  await page.keyboard.press((await appKeys(page)).shortcut("findInFile"));
   await expect(surface.getByLabel("在文件中查找")).toBeFocused();
   // 整份加载的小文件就地查找：边输入边高亮，不请求后端，也没有「整个文件查找」入口。
   await surface.getByLabel("在文件中查找").fill("greet");
@@ -290,14 +290,14 @@ test("阅读优先、每文件偏好随换文件保留、查找与搜索恢复",
   await expect(surface.getByRole("button", { name: "在整个文件中查找", exact: true })).toHaveCount(0);
   expect(findRequests).toEqual([]);
   // 查找下一处的快捷键（登记表 findNext）在阅读器里同样生效；只有一处时回绕停在原处。只读文件没有替换。
-  await page.keyboard.press(process.platform === "darwin" ? "Meta+g" : "F3");
+  await page.keyboard.press((await appKeys(page)).shortcut("findNext"));
   await expect(surface.getByText("1/1", { exact: true })).toBeVisible();
   await expect(surface.getByRole("button", { name: "切换替换" })).toHaveCount(0);
   await surface.getByRole("button", { name: "关闭搜索", exact: true }).click();
   await expect(surface.locator(".cm-findMatch")).toHaveCount(0);
   await surface.getByRole("button", { name: "切换目录面板", exact: true }).click();
-  await surface.getByRole("textbox", { name: "搜索工作区文件名" }).fill("missing");
-  await surface.getByRole("textbox", { name: "搜索工作区文件名" }).press("Enter");
+  await surface.getByRole("textbox", { name: "搜索文件名" }).fill("missing");
+  await surface.getByRole("textbox", { name: "搜索文件名" }).press("Enter");
   await expect(
     surface.getByText("没有匹配的文件", { exact: true }),
   ).toBeVisible();
@@ -318,7 +318,7 @@ test("阅读优先、每文件偏好随换文件保留、查找与搜索恢复",
   await openFromTree("README.md");
   await surface.getByRole("button", { name: "查看预览", exact: true }).click();
   await surface.getByRole("heading", { name: "Workspace preview" }).click();
-  await page.keyboard.press("ControlOrMeta+f");
+  await page.keyboard.press((await appKeys(page)).shortcut("findInFile"));
   await expect(surface.getByLabel("在文件中查找")).toBeFocused();
   // 渲染视图就地高亮（CSS Custom Highlight），不再切回源码。
   await surface.getByLabel("在文件中查找").fill("workspace");
@@ -373,7 +373,7 @@ for (const theme of ["light", "dark"]) {
     const outer = page.getByRole("separator", { name: "调整右侧面板宽度" });
     await outer.focus();
     await outer.press("End");
-    await expect(surface.getByRole("textbox", { name: "搜索工作区文件名" })).toBeVisible();
+    await expect(surface.getByRole("textbox", { name: "搜索文件名" })).toBeVisible();
     await expect(surface.locator(".cm-content")).toBeVisible();
     await expect(
       surface.getByRole("separator", { name: "调整文件目录宽度" }),
@@ -413,8 +413,8 @@ test("搜索停止重试、未扫描原因与编码变更重跑查找", async ({
   await page.getByRole("treeitem", { name: "demo", exact: true }).hover();
   await page.getByRole("button", { name: "在 demo 中新建会话" }).click();
   const surface = await openWorkspaceFiles(page);
-  await surface.getByRole("textbox", { name: "搜索工作区文件名" }).fill("main");
-  await surface.getByRole("textbox", { name: "搜索工作区文件名" }).press("Enter");
+  await surface.getByRole("textbox", { name: "搜索文件名" }).fill("main");
+  await surface.getByRole("textbox", { name: "搜索文件名" }).press("Enter");
   await expect.poll(() => searchCount).toBeGreaterThan(0);
   await surface.getByRole("button", { name: "停止", exact: true }).click();
   await expect(surface.getByText(/已停止/)).toBeVisible();
@@ -547,7 +547,7 @@ test("阅读工具栏在窄宽度保持单行，菜单与搜索焦点独立", as
     (await import(modulePath)).useLayoutPreferences.getState().setDockWidth("files", 480);
   });
   await surface.getByRole("button", { name: "切换目录面板", exact: true }).click();
-  await expect(surface.getByRole("textbox", { name: "搜索工作区文件名" })).toBeFocused();
+  await expect(surface.getByRole("textbox", { name: "搜索文件名" })).toBeFocused();
 });
 
 // 目的：路径的每一段目录都能往里走；潜在缺陷：子目录菜单不读取、长目录没有去处、关掉当前文件后顶层标签不回到「文件」。
@@ -669,7 +669,7 @@ test("对话正文的文件链接在文件浏览器打开并定位到行，外�
   // 第 2–3 行被选中：Ctrl/Cmd+L 打开摘录评论框，回车后输入框上方多一条带这个行范围的摘录。
   await expect(page.getByRole("button", { name: "摘录选区到对话", exact: true })).toBeVisible();
   await editor.focus();
-  await page.keyboard.press("ControlOrMeta+l");
+  await page.keyboard.press((await appKeys(page)).shortcut("addToChat"));
   await page.getByLabel("写批注").press("Enter");
   await expect(page.locator('[data-slot="composer-quotes"] [data-quote-bar]')).toContainText("main.py · L2–3");
 
@@ -707,7 +707,7 @@ test("链接指向不存在的文件：不打开坏页面，提到的文件名�
   // 裸文件名只提供显式查找入口，不探测根目录。
   await message.locator('[data-slot="workspace-file-mention"]').hover();
   await message.getByRole("button", { name: "查找文件 session.ts" }).click();
-  await expect(surface.getByRole("textbox", { name: "搜索工作区文件名" })).toHaveValue("session.ts");
+  await expect(surface.getByRole("textbox", { name: "搜索文件名" })).toHaveValue("session.ts");
   await expect(surface.getByRole("navigation", { name: "文件路径" })).toHaveCount(0);
 
   // 明确的地址不存在：提示并提供查找，不打开。
@@ -820,6 +820,96 @@ test("本机路径：与「文件」同一种左树右读，同根复用标签�
   await message.getByRole("link", { name: "main" }).click();
   await expect(tabs.getByRole("tab", { name: "main.py" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("workspace-files-surface").locator(".cm-content")).toContainText("只读文件预览");
+});
+
+// 目的：本机文件夹标签与「文件」一样能按文件名搜索、忽略条目和管理忽略项；隐藏规则系统级、按绝对路径。
+// 潜在缺陷：本机搜索打到工作区接口或不带树根（搜到根外、后端 422）；忽略把来源路径原样写进规则；对话框把本机规则写成相对路径。
+test("本机文件夹标签：按文件名搜索只在树根下，忽略写绝对路径，管理忽略项可恢复", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await request.post(`${API_ORIGIN}/__test__/reset`);
+  await mockFiles(page);
+  const directories: Record<string, string[]> = { "/tmp/outside": ["sub", "notes.md"], "/tmp/outside/sub": ["deep.md"] };
+  const files = ["/tmp/outside/notes.md", "/tmp/outside/sub/deep.md", "/tmp/elsewhere/deep.md"];
+  // 隐藏规则的事实在内存测试服务（与后端同一契约）；本机接口桩按它过滤，模拟后端按绝对路径过滤目录与搜索。
+  const ignored = async () => {
+    const settings = await (await request.get(`${API_ORIGIN}/file-browser/visibility`)).json() as { ignored_paths: string[] };
+    return (path: string) => settings.ignored_paths.some((rule) => path === rule || path.startsWith(`${rule}/`));
+  };
+  const entry = (path: string) => ({
+    path, name: path.split("/").at(-1), kind: path in directories ? "directory" : "file", symlink: false, hint: null,
+  });
+  const searches: Record<string, unknown>[] = [];
+  await page.route("**/local-files/**", async (route) => {
+    const url = new URL(route.request().url());
+    const operation = url.pathname.split("/").at(-1);
+    const path = url.searchParams.get("path") ?? "";
+    if (operation === "entry") return route.fulfill({ json: entry(path) });
+    if (operation === "directory") {
+      const hidden = await ignored();
+      const all = (directories[path] ?? []).map((name) => entry(`${path}/${name}`));
+      const entries = all.filter((item) => !hidden(item.path));
+      return route.fulfill({ json: { path, entries, total: entries.length, hidden_count: all.length - entries.length, next_cursor: null } });
+    }
+    if (operation === "search") {
+      const body = route.request().postDataJSON() as { query: string; root: string };
+      searches.push(body);
+      const hidden = await ignored();
+      const entries = files.filter((file) => file.startsWith(`${body.root}/`) && file.includes(body.query) && !hidden(file)).map(entry);
+      return route.fulfill({
+        contentType: "application/x-ndjson",
+        body: `${JSON.stringify({ entries, skipped: 0, skipped_reasons: {}, complete: true })}\n`,
+      });
+    }
+    if (operation === "info")
+      return route.fulfill({ json: { path, name: path.split("/").at(-1), size: 20, modified_ns: 1, version: "l1", kind: "text", mime: "text/plain", encoding: "utf-8", width: null, height: null, system_preview: false } });
+    if (operation === "text") return route.fulfill({ json: { text: `本机文件 ${path}`, offset: 0, next_offset: null, size: 20, version: "l1", encoding: "utf-8" } });
+    if (operation === "watch") return; // 一直开着的监听连接
+    return route.fallback();
+  });
+  await request.post(`${API_ORIGIN}/__test__/seed-session`, { data: { sessionId: 42 } });
+  await seedState(request, 42, completedState(1, {
+    id: "user-local-search",
+    parts: [{ type: "text", text: "看看笔记", status: "completed" }],
+  }, [{ type: "text", text: "笔记在 [notes](/tmp/outside/notes.md)。", status: "completed", finalReply: true }]));
+  await page.goto("/sessions/42");
+  await page.locator('main [data-index="1"]').getByRole("link", { name: "notes" }).click();
+  const surface = dockPanel(page).getByTestId("local-folder-surface").locator("visible=true");
+  await expect(surface.getByText("本机文件 /tmp/outside/notes.md")).toBeVisible();
+  await surface.getByRole("button", { name: "切换目录面板" }).click();
+
+  // 搜索只在树根之下：根外的同名文件不出现，结果第二行是绝对路径。
+  const search = surface.getByRole("textbox", { name: "搜索文件名" });
+  await search.fill("deep");
+  await search.press("Enter");
+  const result = surface.getByRole("button", { name: "deep.md /tmp/outside/sub/deep.md", exact: true });
+  await expect(result).toBeVisible();
+  await expect(surface.getByRole("button", { name: /\/tmp\/elsewhere/ })).toHaveCount(0);
+  expect(searches.at(-1)).toEqual({ query: "deep", include_directories: false, root: "/tmp/outside", offset: 0 });
+
+  // 从结果里忽略：规则记绝对路径，搜索随规则版本重来、结果消失，焦点回到搜索框。
+  await result.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "忽略此文件" }).click();
+  await expect(surface.getByText("没有匹配的文件", { exact: true })).toBeVisible();
+  await expect(search).toBeFocused();
+  await surface.getByRole("button", { name: "管理忽略项" }).click();
+  const dialog = page.getByRole("dialog", { name: "管理忽略项" });
+  await expect(dialog.getByText("/tmp/outside/sub/deep.md", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "恢复显示 /tmp/outside/sub/deep.md", exact: true }).click();
+  await expect(dialog.getByText("还没有忽略任何文件或目录")).toBeVisible();
+  await dialog.getByRole("button", { name: "关闭", exact: true }).click();
+  await expect(result).toBeVisible();
+
+  // 目录树右键忽略同样写绝对路径；撤销即恢复。
+  await surface.getByRole("button", { name: "清空文件名搜索" }).click();
+  const tree = surface.getByRole("tree", { name: "本机文件目录" });
+  await tree.getByText("sub", { exact: true }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "忽略此目录" }).click();
+  await expect(tree.getByText("sub", { exact: true })).toHaveCount(0);
+  const settings = await (await request.get(`${API_ORIGIN}/file-browser/visibility`)).json() as { ignored_paths: string[] };
+  expect(settings.ignored_paths).toEqual(["/tmp/outside/sub"]);
+  // 先前从搜索结果忽略的提示可能还在，撤销最新一条。
+  await page.getByRole("button", { name: "撤销", exact: true }).last().click();
+  await expect(tree.getByText("sub", { exact: true })).toBeVisible();
 });
 
 // 目的：Markdown 的阅读位置按行记录，渲染与源码两个视图共用，渲染视图在内容异步变高时守住同一段；

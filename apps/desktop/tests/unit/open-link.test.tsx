@@ -12,10 +12,10 @@ vi.mock("@/lib/browser/user-tab-commands", () => ({ openUserTab }));
 vi.mock("@/lib/desktop-host", () => ({ desktopHost: { files: { reveal } } }));
 // 路径规则按平台定（`LocalPath`）：缺省 Linux，需要 Windows 写法的用例显式切换，不随跑测试的机器变。
 const host = vi.hoisted(() => ({ platform: "linux" as "linux" | "darwin" | "win32" }));
-vi.mock("@/lib/platform", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/platform")>()),
-  get platform() { return host.platform; },
-}));
+vi.mock("@/lib/host-platform/current-platform", async () => {
+  const { HostPlatform } = await import("@/electron/shared/host-platform");
+  return { currentPlatform: () => HostPlatform.of(host.platform) };
+});
 vi.mock("@/lib/logging/frontend-log", () => ({ frontendLog: vi.fn() }));
 // 打开文件前会先读文件信息确认存在：src/a.ts 存在，其余路径按后端的 FILE_NOT_FOUND 返回。
 const getFileInfo = vi.hoisted(() => vi.fn());

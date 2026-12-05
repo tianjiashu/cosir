@@ -1,6 +1,6 @@
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
-import type { BrowserState, BrowserTabSummary, HostPlatform } from "@/electron/shared/host-contract";
+import type { BrowserState, BrowserTabSummary, HostPlatformId } from "@/electron/shared/host-contract";
 import type { BackgroundCommandEntry, TransportMessage, TransportMessagePart } from "@/lib/assistant/contract";
 import { activity, assistantMessage, outcome, transportState, userMessage } from "../unit/transport-fixtures";
 import { API_ORIGIN } from "./e2e-env";
@@ -62,7 +62,7 @@ export type DockFixtureOptions = {
   extraEndedCommands?: number;
   /** 宿主里此刻的浏览器标签（缺省没有）。 */
   browserTabs?: BrowserTabSummary[];
-  platform?: HostPlatform;
+  platform?: HostPlatformId;
   theme?: "light" | "dark";
   /** 停靠区宽度偏好（`cosir:layout.dockWidth`）；不给用默认。 */
   dockWidth?: number;
@@ -209,18 +209,6 @@ export async function appendReviewerProgress(request: APIRequestContext, text: s
   state.messages.push(assistantMessage(`assistant-turn-${turn}`, turn, [{ type: "text", text, finalReply: true } as TransportMessagePart], outcome("completed")));
   state.activity = activity(turn, "completed", { endReason: "end", startedAt: T0 });
   await seedState(request, REVIEWER_SESSION, state);
-}
-
-/**
- * toggleDock 的按键：应用按 `lib/platform.ts` 选键位，平台以宿主（替身的 `platform`）为准，没有宿主才看
- * `navigator.platform`，与运行测试的系统无关，所以从页面里按同一规则读。
- */
-export async function toggleDockKeys(page: Page): Promise<string> {
-  const mac = await page.evaluate(() => {
-    const host = (window as unknown as { cosirHost?: { platform?: string } }).cosirHost;
-    return host?.platform ? host.platform === "darwin" : /mac/i.test(navigator.platform || navigator.userAgent);
-  });
-  return mac ? "Meta+Alt+KeyB" : "Control+Shift+KeyB";
 }
 
 /* ---------- 定位 ---------- */

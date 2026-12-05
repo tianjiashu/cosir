@@ -8,6 +8,9 @@ import pytest
 
 from app.config.constant import Constant
 from app.tools.terminal_runtime.command.output_normalizer import OutputNormalizer
+from tests.platform_marks import cross_platform
+
+pytestmark = cross_platform
 
 
 def _normalize(chunks: list[str]) -> list[str]:

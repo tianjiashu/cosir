@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { HostPlatform } from "@/electron/shared/host-contract";
+import type { HostPlatformId } from "@/electron/shared/host-contract";
 
 // 路径规则按平台定（`LocalPath`）：每个用例显式声明平台，缺省 Linux，不随跑测试的机器变。
-const host = vi.hoisted(() => ({ platform: "linux" as HostPlatform }));
-vi.mock("@/lib/platform", () => ({ get platform() { return host.platform; } }));
+const host = vi.hoisted(() => ({ platform: "linux" as HostPlatformId }));
+vi.mock("@/lib/host-platform/current-platform", async () => {
+  const { HostPlatform } = await import("@/electron/shared/host-platform");
+  return { currentPlatform: () => HostPlatform.of(host.platform) };
+});
 vi.mock("@/lib/desktop-host", () => ({ desktopHost: { homeDir: "/home/u" } }));
 
 import { inlineCodeLink, resolvePathText, resolveLink, toWorkspacePath } from "@/lib/links/resolve-link";

@@ -24,6 +24,9 @@ from app.models.session.session_kind import SessionType
 from app.service import depends
 from app.service.session.session_service import SessionService
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
+from tests.platform_marks import cross_platform
+
+pytestmark = cross_platform
 
 
 def user(text="new instruction", *, delivery="immediate"):

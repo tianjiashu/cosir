@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { stopProcessTree } from "@/electron/main/backend/process";
+import { currentPlatform } from "@/electron/main/host-platform";
 import { readBootstateFailure } from "@/electron/main/backend/readiness";
 
 function tempDirectory(): string {
@@ -66,7 +67,7 @@ describe("force-killing the process tree", () => {
     // 与 spawnBackend 一致：POSIX 上成为进程组长，强杀才能打到整组。
     const child = spawn(process.execPath, ["-e", script], {
       stdio: ["pipe", "pipe", "ignore"],
-      detached: process.platform !== "win32",
+      detached: currentPlatform().processTree === "process-group",
       windowsHide: true,
     });
     const grandchildPid = await new Promise<number>((resolve) => {

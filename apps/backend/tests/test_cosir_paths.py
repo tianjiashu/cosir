@@ -22,6 +22,9 @@ from app.utils.path.workspace_cosir import (
     workspace_cosir_dir,
     workspace_download_dir,
 )
+from tests.platform_marks import cross_platform, switch_platform
+
+pytestmark = cross_platform
 
 
 def test_workspace_paths_are_nested_under_cosir(tmp_path: Path) -> None:
@@ -108,7 +111,7 @@ def test_paths_reset_without_data_dir_uses_user_home_on_desktop_platforms(
     """桌面平台未注入数据根时，系统级 ``.cosir`` 应锚定当前用户主目录。"""
 
     monkeypatch.delenv("CODING_AGENT_DATA_DIR", raising=False)
-    monkeypatch.setattr(paths.sys, "platform", platform)
+    switch_platform(monkeypatch, platform)
     monkeypatch.setattr(paths.Path, "home", lambda: tmp_path / "user")
     try:
         paths.reset()
@@ -124,7 +127,7 @@ def test_paths_reset_without_data_dir_raises_on_unsupported_platforms(
     """非桌面平台未注入数据根时，路径解析必须失败而非静默回落。"""
 
     monkeypatch.delenv("CODING_AGENT_DATA_DIR", raising=False)
-    monkeypatch.setattr(paths.sys, "platform", "linux")
+    switch_platform(monkeypatch, "linux")
     with pytest.raises(RuntimeError):
         paths.reset()
     monkeypatch.undo()

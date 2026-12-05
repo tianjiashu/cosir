@@ -5,6 +5,9 @@ from __future__ import annotations
 import locale
 
 from app.tools.terminal_runtime.command.output_decoder import IncrementalOutputDecoder
+from tests.platform_marks import cross_platform
+
+pytestmark = cross_platform
 
 
 def _decode(chunks: list[bytes]) -> list[str]:

@@ -36,7 +36,6 @@ export async function stubWorkspaceFiles(
       pending.push(route);
       return;
     }
-    if (operation === "visibility") return route.fulfill({ json: { ignored_paths: [], revision: "empty" } });
     if (operation === "directory") {
       const children = directories[path] ?? [];
       const entries = children.map((name) => ({ path: path ? `${path}/${name}` : name, name, kind: "directory", symlink: false, hint: null }));
