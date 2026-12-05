@@ -13,7 +13,7 @@ def upload_attachment(
     workspace_id: int,
     file: UploadFile = File(...),
 ) -> dict[str, object]:
-    """上传并规范化一张 workspace 级 JPEG/PNG 图片；相同内容由 SHA-256 自动复用。"""
+    """上传并规范化一张 workspace 级图片（JPEG/PNG/GIF/WebP，其余位图转码）；相同内容由 SHA-256 自动复用。"""
     with workspace_not_found():
         descriptor: AttachmentDescriptor = AttachmentService().upload(workspace_id, file)
     return {
@@ -36,6 +36,8 @@ def upload_attachment(
             "content": {
                 "image/jpeg": {"schema": {"type": "string", "format": "binary"}},
                 "image/png": {"schema": {"type": "string", "format": "binary"}},
+                "image/gif": {"schema": {"type": "string", "format": "binary"}},
+                "image/webp": {"schema": {"type": "string", "format": "binary"}},
             }
         }
     },
