@@ -127,7 +127,7 @@ Agent 能力集中在 `apps/backend/app/core/`，按能力分子包。
 - Provider API Key 当前以明文保存在本机 SQLite 数据库中。请保护好本机账户和应用数据目录。
 - 文件写入工具限定在所选工作区内；只读工具可以读取当前操作系统账户有权访问的工作区外文件。终端命令以当前用户权限在本机执行。**Cosir 不是操作系统沙箱**，请只对可信项目使用，并留意 Agent 请求执行的操作。
 - 后端重启不会自动重放中断中的 Agent 执行；遗留运行会收敛为已取消状态。
-- 当前仓库以源码开发为主。现有桌面打包流程尚未证明会携带完整 Python 后端及运行时，因此暂不应把构建出的安装包当作可直接分发的正式版本。
+- 当前仓库以源码开发为主。`npm run package` 打出的应用包不签名、不公证，只适合在构建它的本机安装，不是可直接分发的正式版本。
 
 ## 从源码运行
 
@@ -161,11 +161,22 @@ Worker，注入其绝对路径，并在启动 Electron 前确认产物存在。
 
 macOS 开发入口会在 `target/electron-dev/` 下生成独立的 `Cosir.app`，让 Dock 显示
 `Cosir`，不修改 `node_modules` 中的 Electron。应用包按 Electron 版本、架构与准备脚本内容缓存；
-后续启动直接复用，前端热更新及宿主代码变更后的自动重启照常工作。删除该目录可重新生成。
+后续启动直接复用。删除该目录可重新生成。
+
+开发期改代码不打断正在用的应用：前端不热更新，刷新页面加载新代码；后端不热重载，改完在界面上手动重启后端；
+宿主（`electron/main`、`electron/preload`）改动在下次启动开发入口时生效。
 
 开发启动时，入口先启动 Vite 前端，再启动 Electron；宿主在未打包时先用 `uv` 按 `apps/backend/uv.lock` 同步后端依赖、解析出解释器，再**直接托管该解释器**（`python -m app`）——`uv` 只参与环境解析，不作为被监督的进程。首次启动后，在界面中打开**模型设置**，配置 Provider 和模型，再选择一个本地文件夹创建工作区。
 
-开发后端使用 workspace 构建出的 `target/debug/terminal-worker`。终端命令（`execute_terminal` 与交互终端）都由它启动，所以绕过桌面宿主直接跑后端时，要先 `cargo build -p cosir-terminal-worker`，并把 `CODING_AGENT_TERMINAL_WORKER` 设为它的绝对路径，否则终端工具不可用。`npm run build:bundle` 会生成真实的后端与 release 版 Terminal Worker 资源；安装包打包尚未接入。
+开发后端使用 workspace 构建出的 `target/debug/terminal-worker`。终端命令（`execute_terminal` 与交互终端）都由它启动，所以绕过桌面宿主直接跑后端时，要先 `cargo build -p cosir-terminal-worker`，并把 `CODING_AGENT_TERMINAL_WORKER` 设为它的绝对路径，否则终端工具不可用。`npm run build:bundle` 会生成真实的后端与 release 版 Terminal Worker 资源。
+
+### 打包到本机
+
+```bash
+npm run package --prefix apps/desktop    # build:bundle 之后组装应用包，输出到 target/package/out/
+```
+
+macOS 产物是 `target/package/out/Cosir-darwin-<arch>/Cosir.app`，拷到 `/Applications` 即可。前端、后端与 Terminal Worker 放在应用包的 `Resources/` 下，宿主打包后从那里找它们；应用数据仍在 `~/.cosir`，与开发版共用。
 
 前端、Electron 宿主、Terminal Worker 以及发布资源 staging 统一使用仓库根目录的 `target/`；构建入口会覆盖外部 `CARGO_TARGET_DIR`，避免产物落入不同构建目录。
 
