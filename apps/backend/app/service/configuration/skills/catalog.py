@@ -25,12 +25,12 @@ from pathlib import Path
 
 import yaml
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.permission.protected_paths import ProtectedPaths
 from app.service.configuration.extension_scope import ExtensionScope
 from app.service.configuration.skills.configuration import SkillConfiguration
 from app.service.configuration.skills.skill_root import SkillRoot
-from app.utils.path.file_identity import RootDirectory
+from app.common.path.file_identity import RootDirectory
 
 _SKILL_NAME_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 _SKILL_NAME_MAX_CHARS = 64

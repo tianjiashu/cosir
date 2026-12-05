@@ -9,7 +9,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.workflow.cancel.stop_cause import StopCause
 from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
 

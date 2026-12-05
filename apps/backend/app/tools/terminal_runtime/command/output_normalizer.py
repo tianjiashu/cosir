@@ -11,7 +11,7 @@
 
 from __future__ import annotations
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 
 _ESC = "\x1b"
 _TRUNCATION_MARK = " …[line truncated]"

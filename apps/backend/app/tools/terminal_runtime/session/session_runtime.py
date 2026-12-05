@@ -28,8 +28,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Final, Literal
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.tools.terminal_runtime.errors import (
     TerminalPrefillRejectedError,
     TerminalSessionStateError,

@@ -25,7 +25,7 @@ from app.service.configuration.variable_references import (
 from app.tools.mcp.client import describe_exception
 from app.tools.mcp.oauth.callback_listener import OAuthCallbackError, OAuthCallbackTimeout
 from app.tools.mcp.oauth.provider import MCPAuthorizationRequired
-from app.utils.network_failure import NetworkFailure, NetworkFailureKind
+from app.common.network_failure import NetworkFailure, NetworkFailureKind
 
 
 class MCPFailureKind(StrEnum):

@@ -24,8 +24,8 @@ from app.service.configuration.skills.catalog import (
     read_skill_file,
 )
 from app.service.configuration.skills.skill_root import SkillRoot, SkillRootKind
-from app.utils.path.shared_skills import home_relative
-from app.utils.token_estimator import TokenEstimator
+from app.common.path.shared_skills import home_relative
+from app.common.token_estimator import TokenEstimator
 
 SkillStanding = Literal["effective", "shadowed"]
 """``effective``：Agent 用的就是它；``shadowed``：被优先级更高、指纹不同的同名 Skill 覆盖。

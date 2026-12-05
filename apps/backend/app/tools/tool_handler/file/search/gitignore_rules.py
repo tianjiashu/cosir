@@ -9,19 +9,21 @@
 v1 仅支持 workspace 根目录的 ``.gitignore``；子目录嵌套 ``.gitignore`` 暂不支持（后续迭代）。
 
 规则来自仓库，不可信：pathspec 只负责把 gitwildmatch 翻译成正则，匹配交给线性时间的 RE2
-（``app/utils/linear_regex.py``）。pathspec 自己用 Python ``re`` 匹配，一行 ``*a*a*a*a*a*a*a*a*b`` 对一个
+（``app/common/linear_regex.py``）。pathspec 自己用 Python ``re`` 匹配，一行 ``*a*a*a*a*a*a*a*a*b`` 对一个
 60 字符的路径就要回溯 26 秒、冻住整个后端。
 """
 
 from __future__ import annotations
 
+import os
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 
 from pathspec.patterns.gitwildmatch import GitWildMatchPattern
 
-from app.config.logging.logger import log
-from app.utils.linear_regex import LinearRegex
+from app.common.config.logging.logger import log
+from app.common.linear_regex import LinearRegex
 
 GITIGNORE_FILE_NAME: str = ".gitignore"
 """workspace 根目录下的 git 忽略文件名。"""
@@ -135,10 +137,13 @@ def load_gitignore_style(
         只读文件系统；不创建或修改任何文件。
     """
 
-    if not path.is_file():
-        return None
     try:
+        # 只读普通文件：规则文件可能是 FIFO，直接打开会挂住整次搜索。
+        if not stat.S_ISREG(os.stat(path).st_mode):
+            return None
         text = path.read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return None
     except OSError as exc:
         log.warning(
             "gitignore_read_failed",

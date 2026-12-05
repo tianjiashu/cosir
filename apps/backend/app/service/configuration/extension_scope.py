@@ -14,17 +14,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from app.utils.path.system_cosir import (
+from app.common.path.system_cosir import (
     system_cosir_dir,
     system_mcp_servers_file,
     system_skills_config_file,
 )
-from app.utils.path.workspace_cosir import (
+from app.common.path.workspace_cosir import (
     workspace_cosir_dir,
     workspace_mcp_servers_file,
     workspace_skills_config_file,
 )
-from app.utils.workspace_scope import SYSTEM_SCOPE, normalize_scope_path
+from app.common.workspace_scope import SYSTEM_SCOPE, normalize_scope_path
 
 ExtensionScopeKind = Literal["system", "workspace"]
 

@@ -2,8 +2,8 @@
 
 from collections.abc import Iterable, Mapping
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.core.context.tool_call_closure import ContextProtocolError
 from app.core.tool.placeholder_settlement import (
     INTERRUPTED_HINT,

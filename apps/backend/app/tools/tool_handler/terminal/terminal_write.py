@@ -8,8 +8,8 @@
 from dataclasses import replace
 from typing import cast
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.core.tool.results.tool_cancelled import tool_cancelled
 from app.core.tool.schemas import (
     TOOL_TERMINAL_WRITE,

@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.service.configuration import file_store
 from app.service.configuration.extension_scope import ExtensionScope
 from app.service.configuration.mcp.configuration import (

@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.agents.model_settings import ModelSettings
 from app.core.tool.schemas.tool_names import (
     TOOL_APPLY_PATCH,

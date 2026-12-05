@@ -13,7 +13,7 @@ import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.tools.terminal_runtime.errors import TerminalIntegrationRequiredError
 from app.tools.terminal_runtime.observation.render import (
     KeepMode,
@@ -24,7 +24,7 @@ from app.tools.terminal_runtime.observation.render import (
 )
 from app.tools.terminal_runtime.observation.terminal_observation import TerminalObservation
 from app.tools.terminal_runtime.observation.wait import TerminalWait, WaitBaseline, WaitEvaluator
-from app.utils.linear_regex import LinearRegex
+from app.common.linear_regex import LinearRegex
 
 RunCancellationCheck = Callable[[], bool]
 

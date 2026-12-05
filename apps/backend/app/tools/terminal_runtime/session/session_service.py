@@ -1,7 +1,7 @@
 """终端会话集合的唯一所有者：归属、容量、创建 / 关闭、终态历史与副作用线程。
 
 单会话操作（读取、填入、订阅、用户输入）由调用方经 ``require`` 取到 runtime 后直接调用，本服务
-不做转发。会话由用户在工作台新建（HTTP），或由 ``terminal_write`` 在没有空闲终端时为填入新开；两种都是
+不做转发。会话由用户在终端面板新建（HTTP），或由 ``terminal_write`` 在没有空闲终端时为填入新开；两种都是
 用户的终端（不进沙箱、由用户关闭），共用这里的归属与生命周期规则，所以集合管理不能放进任何一侧。活会话与有限终态历史只存在当前后端进程，不持久化、
 不跨重启恢复。
 
@@ -19,8 +19,8 @@ from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.tools.terminal_runtime.errors import (
     TerminalError,
     TerminalSessionCapacityError,
@@ -60,7 +60,7 @@ class TerminalSessionService:
     ) -> TerminalSessionRuntime:
         """在 ``cwd``（工作区根）创建会话并完成 worker 握手；容量受全进程活跃会话上限约束。
 
-        两条新建路径（工作台、``terminal_write``）共用这里的目录校验：工作区目录可能已被移走，给出明确
+        两条新建路径（终端面板、``terminal_write``）共用这里的目录校验：工作区目录可能已被移走，给出明确
         错误而不是让 worker 启动失败。
 
         异常:
@@ -85,7 +85,7 @@ class TerminalSessionService:
             )
             terminal_session_id = runtime.terminal_session_id
             # 先登记、后握手：握手期间的会话列表刷新已带上新会话，前端按 HTTP 返回的 id 选中时
-            # 不会被一帧尚不含它的列表冲掉（见前端 terminal-workbench-store 的 reconcileActive）。
+            # 不会被一帧尚不含它的列表冲掉（见前端 terminal-panel-store 的 reconcileActive）。
             # 勿改为握手后登记。
             self._registry[terminal_session_id] = runtime
         log.info(

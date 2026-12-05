@@ -1,16 +1,17 @@
 """把 MCP 调用结果里的图片存成工作区附件，交给工具图片通道。
 
 存图与格式、尺寸规则只归附件服务（``AttachmentService.save_image``，与用户上传同一套）；这里只决定
-一次调用最多交出多少：张数与总字节沿用单次模型请求的上限（``Constant.Attachment``）。某张存不进去或
+一次调用最多交出多少：张数与总字节沿用一次输入的上限（``Constant.Attachment``）。某张存不进去或
 超出上限时只略过它、写一句说明，不让整次调用失败——服务端已经执行过了，丢掉其余结果没有意义。
+入库按最长边上限缩小了的也写一句原尺寸与缩后尺寸：cosir 不知道服务端的图上坐标怎么用，只告知事实。
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.service.attachment.attachment_service import AttachmentService
 from app.service.attachment.image_normalizer import ImageNormalizationError
 from app.tools.mcp.call_result import MCPImage
@@ -40,9 +41,9 @@ class StoredResultImages:
         total_bytes = 0
         for index, image in enumerate(images, start=1):
             label = f"image {index} ({image.mime_type})"
-            if len(stored.paths) >= limits.MAX_IMAGES_PER_REQUEST:
+            if len(stored.paths) >= limits.MAX_IMAGES_PER_INPUT:
                 stored.notes.append(
-                    f"[{label} omitted: at most {limits.MAX_IMAGES_PER_REQUEST} images per call]"
+                    f"[{label} omitted: at most {limits.MAX_IMAGES_PER_INPUT} images per call]"
                 )
                 continue
             try:
@@ -57,13 +58,19 @@ class StoredResultImages:
                 )
                 stored.notes.append(f"[{label} omitted: it could not be stored ({exc.code})]")
                 continue
-            if total_bytes + saved.descriptor.byte_size > limits.REQUEST_TOTAL_MAX_BYTES:
+            if total_bytes + saved.descriptor.byte_size > limits.INPUT_TOTAL_MAX_BYTES:
                 stored.notes.append(
                     f"[{label} omitted: the images in one call must fit in "
-                    f"{limits.REQUEST_TOTAL_MAX_BYTES // _MB} MB in total]"
+                    f"{limits.INPUT_TOTAL_MAX_BYTES // _MB} MB in total]"
                 )
                 continue
             total_bytes += saved.descriptor.byte_size
+            if saved.downscaled_from is not None:
+                width, height = saved.downscaled_from
+                stored.notes.append(
+                    f"[{label} downscaled from {width}×{height} to "
+                    f"{saved.descriptor.width}×{saved.descriptor.height}]"
+                )
             stored.paths.append(saved.path)
             stored.asset_ids.append(saved.descriptor.asset_id)
         return stored

@@ -13,10 +13,11 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
+from app.common.host_platform import HostPlatform
 from app.models.terminal_permissions import TerminalEscalation, TerminalPermissionMode
 from app.models.terminal_sandbox_grants import TerminalSandboxGrants
-from app.utils.path.file_identity import FileIdentity, RootDirectory
-from app.utils.path.system_cosir import (
+from app.common.path.file_identity import FileIdentity, RootDirectory
+from app.common.path.system_cosir import (
     system_cosir_dir,
     system_cosir_skills_dir,
     system_scratch_dir,
@@ -48,10 +49,14 @@ class TerminalExecutionPolicy(BaseModel):
         except OSError:
             pass
         # 不存在的目标仍需守住路径范围；权限计划的根在启动边界会再次验证存在性。
-        left, right = str(path.resolve()), str(base.resolve())
-        if sys.platform in {"darwin", "win32"}:
-            left, right = left.casefold(), right.casefold()
-        return left == right or left.startswith(right.rstrip(os.sep) + os.sep)
+        platform = HostPlatform.current()
+        left, right = (
+            platform.fold_case(str(path.resolve())),
+            platform.fold_case(str(base.resolve())),
+        )
+        # ``resolve()`` 给出系统规范写法，分隔符取规范的那一个（Windows ``\\``，POSIX ``/``）。
+        separator = platform.separators[0]
+        return left == right or left.startswith(right.rstrip(separator) + separator)
 
     def can_read(self, path: Path) -> bool:
         if self.full_access:

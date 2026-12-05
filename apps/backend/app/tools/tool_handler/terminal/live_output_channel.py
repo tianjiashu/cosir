@@ -11,7 +11,7 @@ import asyncio
 import threading
 from collections.abc import Callable, Iterator
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.events import (
     TerminalCommandStartedData,
     TerminalOutputDeltaData,

@@ -22,9 +22,11 @@ import stat
 import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import BinaryIO, ClassVar, Literal
+from typing import Any, BinaryIO, ClassVar, Literal
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
+from app.common.host_platform import WindowsPlatform
+from app.models.errors.request_rejected import RejectionKind, RequestRejected
 from app.service.configuration import file_store
 from app.service.configuration.extension_scope import ExtensionScope
 from app.service.configuration.skills.catalog import (
@@ -34,29 +36,30 @@ from app.service.configuration.skills.catalog import (
 )
 from app.service.configuration.skills.configuration import SkillConfiguration
 from app.service.configuration.skills.skill_root import SkillRoot
+from app.common.path.shared_skills import home_relative
 
 MAX_SKILL_IMPORT_FILES = 512
 MAX_SKILL_IMPORT_ENTRIES = 1024
 MAX_SKILL_IMPORT_FILE_BYTES = 16 * 1024 * 1024
 MAX_SKILL_IMPORT_TOTAL_BYTES = 128 * 1024 * 1024
 MAX_SKILL_ARCHIVE_BYTES = 128 * 1024 * 1024
-WINDOWS_RESERVED_NAMES = frozenset(
-    {"CON", "PRN", "AUX", "NUL"}
-    | {f"COM{number}" for number in range(1, 10)}
-    | {f"LPT{number}" for number in range(1, 10)}
-)
 
 
 SkillImportResolution = Literal["replace", "override"]
 SkillImportRelation = Literal["identical", "replace", "override"]
 
 
-class SkillImportConflict(Exception):
-    """导入与现有同名 Skill 冲突，要用户决定；接入层映射为 409 并带上明细。
+class SkillImportConflict(RequestRejected):
+    """导入与现有同名 Skill 冲突，要用户决定；错误体的 ``conflict`` 带明细，界面据此弹窗。
 
     ``existing`` 是本页看得到的全部同名条目，按优先级从高到低。``identical`` 没有可选的处理方式。
+    明细里 ``relation``：``identical`` 已有内容相同的生效条目（不导入）；``replace`` 可替换专属目录里的那份；
+    ``override`` 可导入并在本页覆盖别处那份；再次提交时带上 ``resolution``（与 ``relation`` 相同）。
+    ``same_content`` 表示该条与导入的内容相同（同指纹）。
     """
 
+    code = "skill_import_conflict"
+    kind = RejectionKind.CONFLICT
     _MESSAGES: ClassVar[dict[SkillImportRelation, str]] = {
         "identical": "已经有这个 Skill 了，内容相同",
         "replace": "cosir 专属目录里已有同名 Skill，内容不同",
@@ -70,6 +73,25 @@ class SkillImportConflict(Exception):
         self.relation = relation
         self.incoming = incoming
         self.existing = existing
+
+    def extra_detail(self) -> dict[str, Any]:
+        return {
+            "conflict": {
+                "name": self.incoming.name,
+                "relation": self.relation,
+                "description": self.incoming.description,
+                "existing": [
+                    {
+                        "scope": info.scope.kind,
+                        "kind": info.root.kind,
+                        "location": home_relative(info.directory),
+                        "description": info.description,
+                        "same_content": info.fingerprint == self.incoming.fingerprint,
+                    }
+                    for info in self.existing
+                ],
+            }
+        }
 
 
 class SkillImporter:
@@ -381,7 +403,7 @@ class SkillImporter:
             or any(
                 part.endswith((" ", "."))
                 or any(ord(character) < 32 or character in '<>:"|?*' for character in part)
-                or part.split(".", maxsplit=1)[0].upper() in WINDOWS_RESERVED_NAMES
+                or WindowsPlatform.is_device_name(part)
                 for part in path.parts
             )
         ):

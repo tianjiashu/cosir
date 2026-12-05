@@ -28,7 +28,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 
 
 @dataclass(frozen=True)

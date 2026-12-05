@@ -13,7 +13,7 @@ from openai.types.chat import ChatCompletionMessageFunctionToolCallParam
 
 from app.models.message_context.session_context import SessionContextRecord
 from app.models.run.run_record import RunRecord
-from app.utils.datetime_utils import from_text
+from app.common.datetime_utils import from_text
 
 
 @dataclass(frozen=True)

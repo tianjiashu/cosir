@@ -28,7 +28,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.tool.external_tools import ExternalCatalogUnavailable
 from app.core.tool.results.external_content import ExternalContent
 from app.core.tool.results.tool_cancelled import tool_cancelled
@@ -57,8 +57,8 @@ from app.tools.mcp.call_result import MCPCallResult
 from app.tools.mcp.client import MCPToolArgumentsError, MCPToolNotFoundError
 from app.tools.mcp.failure import MCPFailure
 from app.tools.mcp.result_images import StoredResultImages
-from app.utils.file_signature import FileSignature, stat_signature
-from app.utils.workspace_scope import normalize_scope_path
+from app.common.file_signature import FileSignature, stat_signature
+from app.common.workspace_scope import normalize_scope_path
 
 # 模型可见名的前缀与长度规则（见模块说明）。
 PREFIX = "mcp__"

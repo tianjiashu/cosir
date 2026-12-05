@@ -4,7 +4,7 @@
 每次现读，保存配置后下一次请求即生效）、下载目录（Session 所在工作区的 ``.cosir/Download``）与显示会话
 （标签显示在哪个会话页上，规则只在 ``SessionService.display_session_id``：子 Agent 的标签归最近的面向用户的
 会话，分叉是它自己）由后端在每次请求时带过去。两条路径共用这里的解析：Agent 路径随宿主工具链路参数注入
-（``call_browser``），用户路径（用户在面板里新开标签）由前端经 ``GET /sessions/{id}/browser-context`` 取来交给宿主。
+（``call_browser``），用户路径（用户在停靠区新开网页）由前端经 ``GET /sessions/{id}/browser-context`` 取来交给宿主。
 
 只解析路径，不创建下载目录：目录由宿主在真正落盘前按需创建。
 """
@@ -14,10 +14,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.config.settings import Settings
+from app.common.config.settings import Settings
 from app.core.tool.schemas import ToolExecutionContext
 from app.service import depends as service_depends
-from app.utils.path.workspace_cosir import workspace_download_dir
+from app.common.path.workspace_cosir import workspace_download_dir
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,8 +33,8 @@ class BrowserTabContext:
     limits: BrowserTabLimits
     # 本机绝对路径：宿主不知道工作区，也不该按自己的工作目录解析相对路径。
     download_dir: str
-    # 标签显示在哪个会话页上：页头入口据此把子 Agent 在用浏览器也算作这个会话在用。只是显示归属，
-    # Agent 能操作哪些标签、面板显示哪些标签仍按所属 Session。
+    # 标签显示在哪个会话页上：停靠区标签条、页头提醒与下载条都按它，子 Agent 的网页因此出现在父会话页上。
+    # 只是显示归属，Agent 能操作哪些标签仍按所属 Session。
     display_session_id: int
 
     @classmethod

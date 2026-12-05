@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.tool.placeholder_settlement import settle_queued_results
 from app.core.workflow.message_queue.session_message import SessionMessage
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces

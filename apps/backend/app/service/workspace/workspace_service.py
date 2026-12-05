@@ -13,32 +13,41 @@
 import asyncio
 from pathlib import Path
 
-from app.config.configuration import get_agent_registry
-from app.config.logging.logger import log
+from app.common.config.configuration import get_agent_registry
+from app.common.config.logging.logger import log
 from app.core.context.prompt_sources.cache import projection_cache
 from app.core.tool.multi_agent.session_tool_scope import main_agent_tool_surface
+from app.common.host_platform import HostPlatform
 from app.models.errors.deletion_errors import DeletionBusyError
+from app.models.errors.request_rejected import RejectionKind, RequestRejected
 from app.models.session.session_record import SessionRecord
 from app.models.workspace_record import WorkspaceRecord
 from app.service import depends as service_depends
 from app.service.configuration.extension_scope import ExtensionScope
 from app.service.configuration.mcp.configuration_service import MCPConfigurationService
 from app.service.configuration.mcp.machine_state import MCPMachineState
+from app.service.file_browser.location.workspace_location import WorkspaceLocation
 from app.session_runtime.workspace_operation_registry import workspace_operations
 from app.storage.store_engines import main_db_factory
 from app.storage.write_transaction import begin_immediate
-from app.utils.path.file_identity import (
+from app.common.path.file_identity import (
     FileIdentity,
     RootDirectory,
     UnsupportedFileSystemError,
-    canonical_path,
 )
-from app.utils.path.workspace_cosir import (
+from app.common.path.workspace_cosir import (
     workspace_agent_config_dir,
     workspace_attachment_dir,
     workspace_cosir_dir,
     workspace_cosir_skills_dir,
 )
+
+
+class WorkspaceRootRejectedError(RequestRejected):
+    """选的工作区根目录不能用（不是绝对路径、不是已存在的目录、磁盘不提供文件号）；``message`` 说明原因。"""
+
+    code = "WORKSPACE_ROOT_INVALID"
+    kind = RejectionKind.INVALID
 
 
 class WorkspaceService:
@@ -75,7 +84,7 @@ class WorkspaceService:
             已持久化的 ``WorkspaceRecord``。路径已存在时返回既有记录；否则返回新建记录。
 
         异常:
-            ValueError: 当 ``root_path`` 去除首尾空白后为空、非绝对路径、不存在、非目录，
+            WorkspaceRootRejectedError: 当 ``root_path`` 去除首尾空白后为空、非绝对路径、不存在、非目录，
                 或所在磁盘不提供文件号（无法可靠判定哪些文件在工作区内）时抛出。
                 注意 ``name`` 为空白不会抛错，新建分支会回退为根目录名。
 
@@ -201,16 +210,21 @@ class WorkspaceService:
         """
         candidate = Path(root_path.strip()).expanduser()
         if not candidate.is_absolute():
-            raise ValueError("workspace root_path must be an absolute path")
+            raise WorkspaceRootRejectedError(
+                "工作区目录必须是绝对路径", diagnostic=f"root_path is not absolute: {root_path}"
+            )
         if not candidate.exists() or not candidate.is_dir():
-            raise ValueError("workspace root_path must be an existing directory")
+            raise WorkspaceRootRejectedError(
+                "工作区目录不存在或不是文件夹", diagnostic=f"root_path is not a directory: {candidate}"
+            )
         try:
             RootDirectory.at(candidate)
         except UnsupportedFileSystemError as exc:
-            raise ValueError(
-                "这个磁盘不提供可靠的文件识别，cosir 无法判断哪些文件在工作区内；请把项目放到本机磁盘"
+            raise WorkspaceRootRejectedError(
+                "这个磁盘不提供可靠的文件识别，cosir 无法判断哪些文件在工作区内；请把项目放到本机磁盘",
+                diagnostic=f"file system without file ids: {candidate}",
             ) from exc
-        return str(canonical_path(candidate))
+        return str(HostPlatform.current().canonical_path(candidate))
 
     @staticmethod
     def _same_path(left: str, right: str) -> bool:
@@ -361,8 +375,10 @@ class WorkspaceService:
                         )
                     self._workspace.delete_in_db(db, workspace_id)
                 self._session_service.finalize_deleted_session_spaces(frozenset(deleted_session_ids))
-                if service_depends.get_workspace_files_service.cache_info().currsize:
-                    service_depends.get_workspace_files_service().invalidate(workspace_id)
+                if service_depends.get_file_browser_service.cache_info().currsize:
+                    service_depends.get_file_browser_service().invalidate(
+                        WorkspaceLocation(workspace_id)
+                    )
                 self._drop_workspace_config_scopes(workspace_record.root_path)
         except TimeoutError as exc:
             raise DeletionBusyError("workspace", workspace_id) from exc

@@ -19,10 +19,8 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from app.core.permission.protected_paths import ProtectedPaths
+from app.common.host_platform import HostPlatform
 from app.tools.tool_handler.file.search.ignore_matcher import IgnoreMatcher
-from app.utils.path.windows_reparse_point import (
-    is_windows_directory_reparse_point,
-)
 
 
 def iter_files(
@@ -123,7 +121,7 @@ def _visit_entry(
     """
 
     try:
-        if raw_entry.is_symlink() or is_windows_directory_reparse_point(entry):
+        if raw_entry.is_symlink() or HostPlatform.current().is_directory_reparse_point(entry):
             # 与 rg 默认语义一致：不跟随 symlink 或 Windows junction。
             return
         if raw_entry.is_dir(follow_symlinks=False):

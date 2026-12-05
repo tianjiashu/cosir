@@ -10,7 +10,7 @@
 
 from pydantic import TypeAdapter
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.results.tool_success import tool_success
 from app.core.tool.schemas import (

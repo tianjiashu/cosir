@@ -21,7 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.tools.tool_handler.file.search.gitignore_rules import (
     GitignoreMatcher,
     GitWildmatchRules,
@@ -29,7 +29,7 @@ from app.tools.tool_handler.file.search.gitignore_rules import (
     valid_rule_lines,
 )
 from app.tools.tool_handler.file.search.ignore_matcher import IgnoreMatcher
-from app.utils.path.workspace_cosir import workspace_cosir_dir
+from app.common.path.workspace_cosir import workspace_cosir_dir
 
 IGNORE_FILE_NAME: str = ".fileignore"
 """workspace 级忽略规则文件名（位于 ``<workspace>/.cosir/`` 下）。"""
@@ -71,7 +71,7 @@ def ignore_file_path(workspace_root: str | Path) -> Path:
         无。
 
     副作用:
-        无（纯路径拼接；``.cosir`` 位置由 ``app.utils.path.workspace_cosir`` 收口）。
+        无（纯路径拼接；``.cosir`` 位置由 ``app.common.path.workspace_cosir`` 收口）。
     """
 
     return workspace_cosir_dir(workspace_root) / IGNORE_FILE_NAME
@@ -196,7 +196,7 @@ def _limit_rules(text: str, path: Path) -> str:
 def _read_ignore_text(path: Path) -> str | None:
     """读取规则文件文本；文件不存在时创建空文件，失败时返回 ``None``。
 
-    不用 ``app.utils.file_utils.read_text_file`` 收口：本函数需要按上限读取并在读取失败时降级，
+    不用 ``app.common.file_utils.read_text_file`` 收口：本函数需要按上限读取并在读取失败时降级，
     而该收口是「整文件 UTF-8 读取」的薄包装，无法表达这两点。
 
     参数:

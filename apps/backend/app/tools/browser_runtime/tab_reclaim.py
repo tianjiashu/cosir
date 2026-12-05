@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import asyncio
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.service import depends as service_depends
 from app.tools.browser_runtime.deadlines import host_timeout
 from app.tools.host.errors import HostCallError

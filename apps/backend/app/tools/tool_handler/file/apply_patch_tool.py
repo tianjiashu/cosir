@@ -4,7 +4,7 @@
 各协作者完成，本模块负责编排、取消检查、写后语法检查与观察归一化。
 """
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.tool.results.tool_cancelled import tool_cancelled
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.results.tool_success import tool_success

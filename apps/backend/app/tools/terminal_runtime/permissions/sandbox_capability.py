@@ -20,9 +20,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, computed_field
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
-from app.models.terminal_sandbox_grants import TerminalSandboxGrants
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
+from app.common.host_platform import HostPlatform
 from app.tools.shell.command_environment import user_command_environment
 
 SandboxStatus = Literal["supported", "unsupported", "inconclusive"]
@@ -39,7 +39,7 @@ class SandboxCapability(BaseModel):
     @property
     def grants_enforceable(self) -> bool:
         """这个平台能落实沙箱放行（只看平台、与探测无关，所以任何时候都有确定值）。配置页据此显示「终端沙箱」。"""
-        return TerminalSandboxGrants.enforceable_here()
+        return HostPlatform.current().sandbox_grants_enforceable
 
     def unavailable_note(self) -> str:
         """请求批准模式的命令因沙箱不可用而没启动时给模型的说明：确定不支持与暂时没结论的下一步不同。"""

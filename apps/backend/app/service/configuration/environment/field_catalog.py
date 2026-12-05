@@ -8,7 +8,7 @@
 出现在 ``ENVIRONMENT_GROUPS`` 中，否则 service 在 ``read_grouped`` 时抛出配置契约错误。
 """
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.service.configuration.environment.configuration import EnvironmentField, EnvironmentGroup
 
 ENVIRONMENT_GROUPS: tuple[EnvironmentGroup, ...] = (

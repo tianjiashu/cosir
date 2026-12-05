@@ -7,14 +7,14 @@ from app.tools.tool_models.browser_args._shared import REF_PATTERN, tab_field
 
 
 class BrowserRegion(BaseModel):
-    """视口里的一块（CSS 像素，与视口截图的像素、动作坐标同一坐标系）；是否落在视口内由宿主按几何判断。"""
+    """视口截图上的一块（像素，与动作坐标同一坐标系）；是否落在截图内由宿主按几何判断。"""
 
     model_config = ConfigDict(strict=True, extra="forbid")
 
-    x: float = Field(ge=0, allow_inf_nan=False, description="Left edge in viewport pixels.")
-    y: float = Field(ge=0, allow_inf_nan=False, description="Top edge in viewport pixels.")
-    width: float = Field(gt=0, allow_inf_nan=False, description="Width in viewport pixels.")
-    height: float = Field(gt=0, allow_inf_nan=False, description="Height in viewport pixels.")
+    x: float = Field(ge=0, allow_inf_nan=False, description="Left edge in viewport screenshot pixels.")
+    y: float = Field(ge=0, allow_inf_nan=False, description="Top edge in viewport screenshot pixels.")
+    width: float = Field(gt=0, allow_inf_nan=False, description="Width in viewport screenshot pixels.")
+    height: float = Field(gt=0, allow_inf_nan=False, description="Height in viewport screenshot pixels.")
 
 
 # 截哪里：视口（默认）、整页（从顶端起、高度封顶，宿主 ``page-capture.ts`` 的 ``FULL_PAGE_MAX_HEIGHT``）、

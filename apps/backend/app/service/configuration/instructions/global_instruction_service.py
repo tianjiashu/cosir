@@ -9,11 +9,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.service.configuration import file_store
-from app.utils.path.system_cosir import system_cosir_dir, system_instruction_file
-from app.utils.token_estimator import TokenEstimator
+from app.common.path.system_cosir import system_cosir_dir, system_instruction_file
+from app.common.token_estimator import TokenEstimator
 
 
 class InstructionConfigurationError(ValueError):

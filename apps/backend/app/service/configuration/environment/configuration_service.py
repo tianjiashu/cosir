@@ -20,16 +20,16 @@ from typing import Any
 
 from dotenv import dotenv_values
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
-from app.config.settings import Settings
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
+from app.common.config.settings import Settings
 from app.service.configuration import file_store
 from app.service.configuration.environment.configuration import EnvironmentChange, EnvironmentField
 from app.service.configuration.environment.field_catalog import (
     ENVIRONMENT_FIELDS,
     ENVIRONMENT_GROUPS,
 )
-from app.utils.path.system_cosir import system_cosir_dir, system_env_file
+from app.common.path.system_cosir import system_cosir_dir, system_env_file
 
 
 class EnvironmentConfigurationError(ValueError):
@@ -48,7 +48,7 @@ class EnvironmentConfigurationService:
     def __init__(self) -> None:
         """初始化系统环境配置 service。
 
-        env 文件位置唯一由 ``app.utils.path`` 决定（``<数据根>/.cosir/.env``），因此不接受
+        env 文件位置唯一由 ``app.common.path`` 决定（``<数据根>/.cosir/.env``），因此不接受
         路径参数，避免出现第二套位置口径；测试若要隔离文件系统，应替换本模块引用的
         ``system_env_file``。
 

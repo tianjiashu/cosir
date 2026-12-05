@@ -34,7 +34,7 @@ from app.models.session.session_kind import SessionType
 from app.models.session.session_record import SessionRecord
 from app.service.session.started_session_identity import STARTED_DUTIES, STARTED_INTRO
 from app.storage.crud.session_context_crud import SessionContextCrud
-from app.utils.path.system_cosir import session_scratch_dir
+from app.common.path.system_cosir import session_scratch_dir
 
 _NOT_INHERITED_CONTENT = (
     "The result of this tool call was not inherited in this branch. No tool output is available."

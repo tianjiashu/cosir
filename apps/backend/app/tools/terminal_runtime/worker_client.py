@@ -12,11 +12,9 @@ import base64
 import binascii
 import json
 import os
-import platform
 import queue
 import struct
 import subprocess
-import sys
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
@@ -24,8 +22,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any, cast
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
+from app.common.host_platform import HostPlatform
 from app.tools.shell.command_environment import user_command_environment
 from app.tools.terminal_runtime.errors import (
     TerminalWorkerBackpressureError,
@@ -211,10 +210,6 @@ class ProcessTerminalWorker:
 
         self._mode = mode
         try:
-            if sys.platform == "win32":
-                creationflags = subprocess.CREATE_NO_WINDOW
-            else:
-                creationflags = 0
             process = subprocess.Popen(  # noqa: S603 - executable is desktop-provided sidecar
                 [self._executable, "--stdio", "--instance-id", self.instance_id],
                 stdin=subprocess.PIPE,
@@ -224,11 +219,10 @@ class ProcessTerminalWorker:
                 # worker 把自己的环境原样交给 shell，所以在这里就去掉本应用变量。
                 env={**user_command_environment(), **(extra_env or {})},
                 bufsize=0,
-                creationflags=creationflags,
-                # 自成会话（POSIX）：宿主强杀后端时对后端整个进程组发 SIGKILL，worker 若同组会一起
-                # 被杀、来不及清理会话进程；独立出来后它读到 stdin EOF 自行清理再退出。Windows 由
-                # 会话的 Job Object（KILL_ON_JOB_CLOSE）兜底。
-                start_new_session=sys.platform != "win32",
+                # POSIX 自成会话：宿主强杀后端时对后端整个进程组发 SIGKILL，worker 若同组会一起被杀、
+                # 来不及清理会话进程；独立出来后它读到 stdin EOF 自行清理再退出。Windows 不弹控制台窗口，
+                # 由会话的 Job Object（KILL_ON_JOB_CLOSE）兜底。
+                **HostPlatform.current().detached_process_options(),
             )
         except OSError as exc:
             log.warning(
@@ -562,7 +556,7 @@ class ProcessTerminalWorker:
                         "data": {
                             "worker_instance_id": self.instance_id,
                             "worker_pid": process.pid,
-                            "platform": platform.system().lower(),
+                            "platform": HostPlatform.current().id,
                             "error_category": "worker_stderr",
                             "line": line,
                         },

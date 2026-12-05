@@ -20,7 +20,7 @@ import httpx
 from mcp.client.auth import OAuthClientProvider
 from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.service.configuration.mcp.configuration import (
     MCPOAuthConfig,
     MCPServerConfig,

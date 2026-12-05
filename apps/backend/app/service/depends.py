@@ -11,7 +11,7 @@ from collections.abc import Callable
 from functools import lru_cache
 from typing import TYPE_CHECKING, TypeVar
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 
 if TYPE_CHECKING:
     from functools import _lru_cache_wrapper
@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     )
     from app.service.conversation.tool_decision_service import ToolDecisionService
     from app.service.conversation.turn_withdrawal_service import TurnWithdrawalService
+    from app.service.file_browser.file_browser_service import FileBrowserService
     from app.service.model_config import ModelConfigService
     from app.service.model_config.model_discovery_service import ModelDiscoveryService
     from app.service.recover_service import RecoverService
@@ -43,7 +44,6 @@ if TYPE_CHECKING:
     from app.service.session.session_proposal_service import SessionProposalService
     from app.service.session.session_service import SessionService
     from app.service.workspace.workspace_service import WorkspaceService
-    from app.service.workspace_files.workspace_files_service import WorkspaceFilesService
     from app.storage.crud.run_crud import RunCrud
     from app.storage.crud.session_context_crud import SessionContextCrud
     from app.storage.crud.session_crud import SessionCrud
@@ -273,11 +273,11 @@ def get_turn_withdrawal_service() -> TurnWithdrawalService:
 
 
 @_process_singleton
-def get_workspace_files_service() -> WorkspaceFilesService:
-    """装配只读文件服务；工作区记录经装配层 crud 单例解析。"""
-    from app.service.workspace_files.workspace_files_service import WorkspaceFilesService
+def get_file_browser_service() -> FileBrowserService:
+    """装配文件浏览服务（工作区文件与本机文件共用）；单例持有目录快照缓存，关闭时释放。"""
+    from app.service.file_browser.file_browser_service import FileBrowserService
 
-    return WorkspaceFilesService()
+    return FileBrowserService()
 
 
 @_process_singleton
@@ -435,9 +435,8 @@ def reset_service_dependencies() -> None:
 
     from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
 
-    if get_workspace_files_service.cache_info().currsize:
-        get_workspace_files_service().close()
-    get_workspace_files_service.cache_clear()
+    if get_file_browser_service.cache_info().currsize:
+        get_file_browser_service().close()
     _shutdown_cached_runtime_before_reset()
     # 订阅与快照工作副本都是易失的进程状态：同一解释器里重新初始化存储后不得继承上一次的副本。
     if get_conversation_state_service.cache_info().currsize:

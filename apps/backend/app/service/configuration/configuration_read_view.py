@@ -15,7 +15,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from app.config.configuration import get_tool_registry
+from app.common.config.configuration import get_tool_registry
 from app.service.configuration.agents.configuration_service import AgentConfigurationService
 from app.service.configuration.environment.configuration_service import (
     EnvironmentConfigurationService,

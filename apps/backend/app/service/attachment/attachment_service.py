@@ -16,42 +16,39 @@ from uuid import uuid4
 
 from fastapi import UploadFile
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
+from app.common.host_platform import HostPlatform
 from app.service import depends as service_depends
 from app.service.attachment.image_normalizer import (
     ImageNormalizationError,
     StoredImage,
     normalize_image,
 )
-from app.utils.path.file_identity import RootDirectory
-from app.utils.path.workspace_cosir import (
+from app.common.path.file_identity import RootDirectory
+from app.common.path.workspace_cosir import (
     workspace_attachment_dir,
     workspace_cosir_dir,
 )
 
 
-def _is_reparse_point(path: Path) -> bool:
-    try:
-        attributes = os.lstat(path).st_file_attributes
-    except (AttributeError, FileNotFoundError, OSError):
-        return path.is_symlink()
-    return path.is_symlink() or bool(
-        attributes & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
-    )
+def _is_link(path: Path) -> bool:
+    """符号链接，或 Windows 的目录 reparse point（junction 等）：附件目录与文件都不跟随它们。"""
+
+    return path.is_symlink() or HostPlatform.current().is_directory_reparse_point(path)
 
 
 def _normal_path(path: Path) -> str:
-    """返回用于比较目录真实位置的规范化绝对路径。"""
+    """返回用于比较目录真实位置的绝对路径，按默认卷的大小写规则折叠。"""
 
-    return os.path.normcase(os.path.abspath(path))
+    return HostPlatform.current().fold_case(os.path.abspath(path))
 
 
 def _assert_real_directory(path: Path, *, create: bool) -> Path:
-    """确保附件目录是普通目录，并拒绝符号链接或 reparse point。"""
+    """确保附件目录是普通目录，并拒绝符号链接或目录 reparse point。"""
 
-    if path.exists() or _is_reparse_point(path):
-        if _is_reparse_point(path) or _normal_path(path.resolve(strict=False)) != _normal_path(
+    if path.exists() or _is_link(path):
+        if _is_link(path) or _normal_path(path.resolve(strict=False)) != _normal_path(
             path
         ):
             raise ImageNormalizationError("ATTACHMENT_STORAGE_UNAVAILABLE", "附件存储目录不可用")
@@ -66,7 +63,7 @@ def _assert_real_directory(path: Path, *, create: bool) -> Path:
         raise ImageNormalizationError(
             "ATTACHMENT_STORAGE_UNAVAILABLE", "附件存储目录不可用"
         ) from exc
-    if _is_reparse_point(path) or _normal_path(path.resolve(strict=False)) != _normal_path(path):
+    if _is_link(path) or _normal_path(path.resolve(strict=False)) != _normal_path(path):
         raise ImageNormalizationError("ATTACHMENT_STORAGE_UNAVAILABLE", "附件存储目录不可用")
     return path
 
@@ -92,10 +89,12 @@ class AttachmentDescriptor:
 
 @dataclass(frozen=True, slots=True)
 class SavedImage:
-    """工具产出图片的发布结果：附件描述，以及模型请求里引用它用的 workspace 相对路径。"""
+    """工具产出图片的发布结果：附件描述，模型请求里引用它用的 workspace 相对路径，以及入库按最长边
+    上限缩小前的尺寸（没缩为 ``None``；见 ``NormalizedImage.downscaled_from``）。"""
 
     descriptor: AttachmentDescriptor
     path: str
+    downscaled_from: tuple[int, int] | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,7 +123,7 @@ class AttachmentService:
         """返回 workspace 根目录与附件落盘目录。
 
         ``workspace_root`` 直接取自 workspace 记录，**不**由附件目录反推——避免把 ``.cosir``
-        的目录层级知识散落到本模块（层级规则由 ``app.utils.path`` 独占）。
+        的目录层级知识散落到本模块（层级规则由 ``app.common.path`` 独占）。
 
         参数:
             workspace_id: 工作区标识。
@@ -135,7 +134,7 @@ class AttachmentService:
 
         异常:
             KeyError: workspace 不存在（由依赖 service 抛出）。
-            ImageNormalizationError: 附件目录不可用（reparse point / 创建失败）。
+            ImageNormalizationError: 附件目录不可用（链接 / 创建失败）。
 
         副作用:
             可能按需创建 ``<root>/.cosir`` 与 ``<root>/.cosir/Attachment``。
@@ -181,7 +180,7 @@ class AttachmentService:
         directory = dirs.attachment_dir
         files: list[Path] = []
         for path in directory.glob(f"{asset_id}.*"):
-            if _is_reparse_point(path):
+            if _is_link(path):
                 raise ImageNormalizationError(
                     "ATTACHMENT_STORAGE_UNAVAILABLE", "附件存储目录不可用"
                 )
@@ -229,7 +228,7 @@ class AttachmentService:
                     if total > Constant.Attachment.MAX_UPLOAD_BYTES:
                         raise ImageNormalizationError("ATTACHMENT_FILE_TOO_LARGE", "附件文件过大")
                     output.write(chunk)
-            descriptor, _ = self._publish(
+            descriptor, _, _ = self._publish(
                 workspace_id, workspace_dirs, source_tmp, file.filename, total
             )
             return descriptor
@@ -264,10 +263,14 @@ class AttachmentService:
         )
         try:
             source_tmp.write_bytes(data)
-            descriptor, target = self._publish(
+            descriptor, target, downscaled_from = self._publish(
                 workspace_id, workspace_dirs, source_tmp, name, len(data)
             )
-            return SavedImage(descriptor=descriptor, path=self.relative_path(workspace_id, target))
+            return SavedImage(
+                descriptor=descriptor,
+                path=self.relative_path(workspace_id, target),
+                downscaled_from=downscaled_from,
+            )
         except OSError as exc:
             raise ImageNormalizationError(
                 "ATTACHMENT_STORAGE_UNAVAILABLE", "附件存储目录不可用"
@@ -298,14 +301,18 @@ class AttachmentService:
             raise ImageNormalizationError("ATTACHMENT_FILE_TOO_LARGE", "附件文件过大")
         workspace_dirs = self._dirs(workspace_id)
         try:
-            descriptor, target = self._publish(
+            descriptor, target, downscaled_from = self._publish(
                 workspace_id, workspace_dirs, source, source.name, source_stat.st_size
             )
         except OSError as exc:
             raise ImageNormalizationError(
                 "ATTACHMENT_STORAGE_UNAVAILABLE", "附件存储目录不可用"
             ) from exc
-        return SavedImage(descriptor=descriptor, path=self.relative_path(workspace_id, target))
+        return SavedImage(
+            descriptor=descriptor,
+            path=self.relative_path(workspace_id, target),
+            downscaled_from=downscaled_from,
+        )
 
     def _publish(
         self,
@@ -314,11 +321,11 @@ class AttachmentService:
         source: Path,
         name: str | None,
         source_bytes: int,
-    ) -> tuple[AttachmentDescriptor, Path]:
+    ) -> tuple[AttachmentDescriptor, Path, tuple[int, int] | None]:
         """发布内核：规范化源文件，以规范化后字节的 SHA-256 为资源标识原子发布到附件目录。
 
         上传、工具内存图片与本机图片文件三个入口共用这里，图片规则只有这一份。``source`` 只读；
-        调用方负责清理自己建的临时源文件，规范化产物由这里清理。返回描述与正式文件路径。
+        调用方负责清理自己建的临时源文件，规范化产物由这里清理。返回描述、正式文件路径与缩小前的尺寸。
 
         临时文件直接放在附件目录里（``.<uuid>.*.part``）：硬链接发布要求与正式文件同一文件系统，
         而点开头的 ``.part`` 名永远不匹配 ``ASSET_FILE``，不会被当成附件，也就不需要单独的暂存子目录。
@@ -368,10 +375,11 @@ class AttachmentService:
                     "stored_bytes": normalized.byte_size,
                     "width": normalized.width,
                     "height": normalized.height,
+                    "downscaled_from": normalized.downscaled_from,
                 },
             },
         )
-        return descriptor, target
+        return descriptor, target, normalized.downscaled_from
 
     def resolve_content(self, workspace_id: int, asset_id: str) -> tuple[Path, str]:
         """返回已发布图片文件及其 MIME 类型，不重新解析图片内容。"""
@@ -393,11 +401,11 @@ class AttachmentService:
         content_type = Constant.Attachment.CONTENT_TYPES[match.group("extension")]
         return StoredImage(path=path, content_type=content_type, byte_size=path.stat().st_size)
 
-    def resolve_image_assets_for_run(self, workspace_id: int, asset_ids: list[str]) -> list[str]:
-        """校验本次 Run 的图片聚合限制并返回已发布图片的 workspace 相对路径。
+    def resolve_input_images(self, workspace_id: int, asset_ids: list[str]) -> list[str]:
+        """校验一条用户输入的图片聚合限制并返回已发布图片的 workspace 相对路径。
 
-        单张图片的格式、内容、尺寸和单文件大小在上传阶段已经完成；本方法只处理一次
-        Run 的图片数量与总字节限制，并确认资源仍属于当前 workspace。它不读取图片内容，
+        单张图片的格式、内容、尺寸和单文件大小在上传阶段已经完成；本方法只处理这条
+        输入的图片数量与总字节限制，并确认资源仍属于当前 workspace。它不读取图片内容，
         也不执行规范化。
 
         异常:
@@ -405,7 +413,7 @@ class AttachmentService:
                 或附件存储目录不可用。
         """
 
-        if len(asset_ids) > Constant.Attachment.MAX_IMAGES_PER_REQUEST:
+        if len(asset_ids) > Constant.Attachment.MAX_IMAGES_PER_INPUT:
             raise ImageNormalizationError("ATTACHMENT_TOO_MANY_IMAGES", "图片数量超过统一输入限制")
         total_bytes = 0
         paths: list[str] = []
@@ -413,7 +421,7 @@ class AttachmentService:
             stored = self._stored_image(workspace_id, asset_id)
             total_bytes += stored.byte_size
             paths.append(self.relative_path(workspace_id, stored.path))
-        if total_bytes > Constant.Attachment.REQUEST_TOTAL_MAX_BYTES:
+        if total_bytes > Constant.Attachment.INPUT_TOTAL_MAX_BYTES:
             raise ImageNormalizationError(
                 "ATTACHMENT_REQUEST_TOO_LARGE", "图片总大小超过统一输入限制"
             )
@@ -426,8 +434,6 @@ class AttachmentService:
         directory = dirs.attachment_dir
         try:
             candidate = self._inside(dirs.attachment_root, dirs.workspace_root / image_path)
-        except ImageNormalizationError:
-            raise
         except (OSError, RuntimeError, ValueError) as exc:
             raise ImageNormalizationError("ATTACHMENT_NOT_FOUND", "运行引用的图片不存在") from exc
         if candidate.parent != directory or not candidate.is_file():

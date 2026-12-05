@@ -17,8 +17,8 @@ import threading
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from app.config.logging.logger import log
-from app.utils.path.system_cosir import session_scratch_dir, system_scratch_dir
+from app.common.config.logging.logger import log
+from app.common.path.system_cosir import session_scratch_dir, system_scratch_dir
 
 
 def ensure_session_scratch(session_id: int) -> None:

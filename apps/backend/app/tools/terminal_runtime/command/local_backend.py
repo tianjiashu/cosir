@@ -18,14 +18,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal, cast
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
+from app.common.host_platform import HostPlatform
 from app.tools.shell.host_shells import find_shell
 from app.tools.terminal_runtime.command.command_output import CommandOutput
 from app.tools.terminal_runtime.command.execution_result import ExecutionResult
 from app.tools.terminal_runtime.errors import TerminalWorkerUnavailableError
 from app.tools.terminal_runtime.permissions.execution_policy import TerminalExecutionPolicy
 from app.tools.terminal_runtime.worker_client import ProcessTerminalWorker
-from app.utils.host_platform import is_windows
 
 # 要求停止（超时或取消）后等 worker 报回退出的时限：它清理整组最多 1 秒宽限、排空输出最多 2 秒，
 # 留足余量；到点仍无回音由 ``close`` 结束 worker 进程。这是停止收尾的唯一时限，上层不再另设。
@@ -247,7 +247,7 @@ def shell_display_name(shell: str) -> str:
     """
     if shell != "auto":
         return shell
-    return "cmd" if is_windows() else "sh"
+    return "cmd" if HostPlatform.current().windows else "sh"
 
 
 def _resolve_command(command: str, shell: str) -> _Launch:
@@ -272,7 +272,7 @@ def _resolve_command(command: str, shell: str) -> _Launch:
     ``ValueError`` 交给 execute 转为启动失败结果。
     """
 
-    windows = is_windows()
+    windows = HostPlatform.current().windows
     name = shell_display_name(shell)
     if windows and name == "cmd":
         return _Launch(_locate(name), (f'/c "{command}"',), raw_args=True)

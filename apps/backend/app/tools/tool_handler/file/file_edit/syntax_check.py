@@ -29,7 +29,7 @@ from pathlib import Path
 
 from tree_sitter import Language, Node, Parser
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 
 # 超过该字节数跳过语法检查（避免超大文件无谓解析）。
 MAX_CHECK_BYTES = 2 * 1024 * 1024

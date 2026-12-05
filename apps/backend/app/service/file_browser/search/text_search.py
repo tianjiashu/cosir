@@ -7,8 +7,8 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import TypedDict
 
-from app.service.workspace_files.content.file_content import read_text
-from app.service.workspace_files.content.file_handle import regular_file
+from app.service.file_browser.content.file_content import read_text
+from app.service.file_browser.content.file_handle import regular_file
 
 
 class TextMatch(TypedDict):
@@ -22,11 +22,15 @@ class TextSearchBatch(TypedDict):
 
 
 def search_text(
-    path: Path, query: str, encoding: str, version: str, cancelled: threading.Event, *, root: Path
+    path: Path,
+    query: str,
+    encoding: str,
+    version: str,
+    cancelled: threading.Event,
 ) -> Iterator[TextSearchBatch]:
     pattern = re.compile(re.escape(query), re.IGNORECASE)
     effective_encoding = "utf-8" if encoding == "utf-8-sig" else encoding
-    with regular_file(path, root) as source:
+    with regular_file(path) as source:
         head = source.read(4)
     bom_size = next(
         (
@@ -46,7 +50,7 @@ def search_text(
     overlap = ""
     overlap_offset = 0
     while not cancelled.is_set():
-        page = read_text(path, offset, encoding, version, root=root, cancelled=cancelled)
+        page = read_text(path, offset, encoding, version, cancelled=cancelled)
         text = overlap + page.text
         base_offset = overlap_offset if overlap else offset + (bom_size if offset == 0 else 0)
         matches: list[TextMatch] = []

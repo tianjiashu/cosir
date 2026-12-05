@@ -15,8 +15,8 @@
 
 import os
 
-from app.config.constant import Constant
-from app.config.settings import Settings
+from app.common.config.constant import Constant
+from app.common.config.settings import Settings
 
 
 def user_command_environment() -> dict[str, str]:

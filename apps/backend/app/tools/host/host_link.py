@@ -28,7 +28,7 @@ from typing import Any
 
 from fastapi import WebSocket
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.tools.host.errors import CANCELLED, UNAVAILABLE, HostCallError
 
 HOST_TOKEN_ENV = "CODING_AGENT_HOST_TOKEN"  # noqa: S105 环境变量名，不是凭据

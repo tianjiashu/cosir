@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.llm_provider.base.discovered_model import DiscoveredModel
 from app.core.llm_provider.model_factory import CHAT_MODELS, classify_model_failure
 from app.core.llm_provider.model_failure import extract_model_response_message

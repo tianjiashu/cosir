@@ -173,14 +173,15 @@ class SessionContextService:
     def latest_user_input(
         self, session_id: int, db: DbSession | None = None
     ) -> SessionContextRecord | None:
-        """最新一条输入是用户输入时返回它（撤回只允许撤它），否则返回 ``None``。
+        """最新一条显示出来的输入是用户输入时返回它（撤回只允许撤它），否则返回 ``None``。
 
         按 metadata 的 ``kind`` 判断，不解析正文：通知、决定、后台结果同样是 user 角色。最新一条
         输入是 Agent 消息（含途中到达的）时也返回 ``None``：越过它撤回更早的输入会把它一起撤回，
-        前端同样只让最新一条用户消息可撤回。已被撤回移出（不进上下文）的行不算。
+        前端同样只让最新一条用户消息可撤回。已被撤回移出（不进上下文）的行不算；不投影的输入（卡片操作
+        交给模型的那条）界面上没有，也不算——前端只能在显示出来的最新一条上撤回，之后的隐藏回合随它一起撤回。
         """
         for record in reversed(self._crud.get(session_id, include_in_context=True, db=db)):
-            if record.run_id is None:
+            if record.run_id is None or not record.project_to_transport:
                 continue
             metadata = record.metadata
             if isinstance(metadata, UserMessageMetadata) and metadata.kind in TURN_INPUT_KINDS:

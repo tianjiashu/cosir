@@ -13,7 +13,7 @@ import asyncio
 from typing import Self
 from urllib.parse import parse_qs, urlparse
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 
 CALLBACK_PATH = "/callback"
 _PAGE = (

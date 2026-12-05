@@ -22,7 +22,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.tools.mcp.oauth.callback_listener import OAuthCallbackListener, OAuthCallbackTimeout
 from app.tools.mcp.oauth.provider import AuthorizationInteraction
 

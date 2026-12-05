@@ -16,15 +16,14 @@ shell 探测、MCP 连接池与 uvicorn reload 子进程。放在 ``Settings.loa
 import contextlib
 import os
 import secrets
-import signal
 import subprocess
 import time
 from collections.abc import MutableMapping
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
+from app.common.host_platform import HostPlatform
 from app.tools.shell.host_shells import user_default_shell
-from app.utils.host_platform import is_windows
 
 # 用户 rc 可据此跳过不适合在解析时执行的东西（tmux、交互提示等），对应 VS Code 的
 # VSCODE_RESOLVING_ENVIRONMENT。只设在解析用的 shell 上，不进合并结果。
@@ -53,7 +52,7 @@ def apply_login_shell_environment(environ: MutableMapping[str, str] | None = Non
     副作用:
         启动一次用户的交互登录 shell（会执行用户的 profile / rc），最多等 10 秒；改写进程环境。
     """
-    if is_windows():
+    if HostPlatform.current().windows:
         return
     target = os.environ if environ is None else environ
     shell = user_default_shell(target)
@@ -107,14 +106,13 @@ def _resolve(shell: str, environ: MutableMapping[str, str]) -> dict[str, str]:
         stderr=subprocess.DEVNULL,
         cwd=os.path.expanduser("~"),
         env={**environ, RESOLVING_FLAG: "1"},
-        # 独立进程组：超时时连同 rc 拉起的子进程一起杀掉，否则它们握着 stdout 会让读取一直挂着。
-        start_new_session=True,
+        # 脱离后端（POSIX 自成进程组）：超时时连同 rc 拉起的子进程一起杀掉，否则它们握着 stdout 会让读取一直挂着。
+        **HostPlatform.current().detached_process_options(),
     )
     try:
         stdout, _ = process.communicate(timeout=_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(process.pid, signal.SIGKILL)
+        HostPlatform.current().kill_process_group(process.pid)
         # 换了会话的后代杀不到、可能一直握着 stdout，收尸也只等一小会儿。
         with contextlib.suppress(subprocess.TimeoutExpired):
             process.communicate(timeout=1)

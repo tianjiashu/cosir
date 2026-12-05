@@ -66,7 +66,7 @@ class SearchContentTool(HandlerBase):
         """解析文件/目录 scope，执行内容搜索并收口为 ToolObservation。"""
 
         workspace_root = execution_context.workspace_root
-        resolved_path, path_error = PathResolver(workspace_root).resolve_read_scope(path)
+        resolved_path, path_error = PathResolver(workspace_root).resolve_for_read(path)
         if resolved_path is None:
             return tool_error(self.name, path_error, status_hint="搜索失败")
         try:

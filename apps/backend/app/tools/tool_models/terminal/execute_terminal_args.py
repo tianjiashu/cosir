@@ -15,9 +15,8 @@
 完整的下发契约。把「另一平台才存在的 shell」暴露给模型只会诱导必然失败的调用（例如在 macOS
 上请求 ``cmd``），因此在参数契约层就按平台收口。
 
-``resolve_execute_terminal_args_model`` 是唯一的平台选择入口，平台名由调用方注入
-（``ExecuteTerminalTool`` 持有的 ``platform.system()`` 结果），本模块自身不重复探测平台。
-非 Windows 宿主（macOS，以及开发态的 Linux 等 POSIX 系统）共用
+``resolve_execute_terminal_args_model`` 是唯一的平台选择入口，按 ``HostPlatform.current()`` 选
+（测试经 ``use_platform`` 夹具切换）。非 Windows 宿主（macOS，以及开发态的 Linux 等 POSIX 系统）共用
 ``MacExecuteTerminalArgs``：二者的命令执行语义相同（``/bin/sh`` 语义 + POSIX 路径语法）。
 """
 
@@ -26,10 +25,10 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.tool.validation.omittable_argument import OmittableStr
+from app.common.host_platform import HostPlatform
 from app.models.terminal_permissions import TerminalEscalation
 from app.tools.shell.host_shells import PosixShell, WindowsShell
 from app.tools.tool_models.call_intent import intent_field
-from app.utils.host_platform import is_windows
 
 # shell 取值由 shell 目录按平台声明，这里只在前面加上本工具语义的 auto（/bin/sh 或 COMSPEC）。
 WindowsExecuteTerminalShell = Literal["auto", WindowsShell]
@@ -150,27 +149,14 @@ class MacExecuteTerminalArgs(BaseModel):
     background: bool | None = Field(default=None, description=_BACKGROUND_DESCRIPTION)
 
 
-def resolve_execute_terminal_args_model(
-    system_name: str,
-) -> type[WindowsExecuteTerminalArgs] | type[MacExecuteTerminalArgs]:
+def resolve_execute_terminal_args_model() -> (
+    type[WindowsExecuteTerminalArgs] | type[MacExecuteTerminalArgs]
+):
     """按宿主平台返回 execute_terminal 应使用的参数模型。
 
-    参数:
-        system_name: 宿主平台名，取 ``platform.system()`` 的形态（``"Windows"`` /
-            ``"Darwin"`` / ``"Linux"`` 等，大小写与首尾空白容错）；由调用方注入而非在本模块
-            重新探测，便于测试给定平台。
-
-    返回:
-        Windows 宿主返回 :class:`WindowsExecuteTerminalArgs`；其它平台（macOS 及 Linux 等
-        POSIX 宿主）返回 :class:`MacExecuteTerminalArgs`，二者命令执行语义一致。
-
-    异常:
-        无（未识别的平台名按非 Windows 处理，与 shell 检测的 POSIX 分支保持同一取向）。
-
-    副作用:
-        无（纯函数，不读环境、不启动进程）。
+    Windows 宿主返回 :class:`WindowsExecuteTerminalArgs`；其它平台（macOS 及 Linux 等 POSIX 宿主）返回
+    :class:`MacExecuteTerminalArgs`，二者命令执行语义一致。与 shell 探测同问 ``HostPlatform.current()``：
+    口径一旦分叉，会选中 Windows 契约却按 POSIX 探测 shell，使模型可见 enum 出现本平台不存在的取值。
     """
 
-    # 与 shell 探测共用 is_windows：口径一旦分叉，会选中 Windows 契约却按 POSIX 探测 shell，
-    # 使模型可见 enum 出现本平台不存在的取值。
-    return WindowsExecuteTerminalArgs if is_windows(system_name) else MacExecuteTerminalArgs
+    return WindowsExecuteTerminalArgs if HostPlatform.current().windows else MacExecuteTerminalArgs

@@ -2,7 +2,7 @@
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.tool.validation.regex_argument import RE2_REGEX, OmittableRegex
 from app.tools.terminal_runtime.observation.wait import TerminalWait
 

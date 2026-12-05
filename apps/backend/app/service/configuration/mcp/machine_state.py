@@ -31,9 +31,9 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.service.configuration import file_store
-from app.utils.path.system_cosir import system_cosir_dir, system_mcp_machine_state_file
+from app.common.path.system_cosir import system_cosir_dir, system_mcp_machine_state_file
 
 if TYPE_CHECKING:
     from app.service.configuration.extension_scope import ExtensionScope

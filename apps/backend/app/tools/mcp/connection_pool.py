@@ -39,7 +39,7 @@ from typing import Any, TextIO, TypeVar
 
 from mcp import ClientSession, types
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.tool.validation.arguments import validate_tool_arguments
 from app.service.configuration.mcp.configuration import ScopedMCPServer
 from app.service.configuration.mcp.machine_state import MCPMachineState
@@ -51,7 +51,7 @@ from app.tools.mcp.client import (
     open_client_session,
     server_catalog,
 )
-from app.utils.path import system_cosir
+from app.common.path import system_cosir
 
 T = TypeVar("T")
 

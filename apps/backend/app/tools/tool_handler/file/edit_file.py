@@ -30,7 +30,7 @@ from app.tools.tool_handler.file.file_edit.syntax_check import (
 )
 from app.tools.tool_handler.file.file_edit.text_match import TextMatchError, replace_exact
 from app.tools.tool_models.edit_file_args import EditFileArgs
-from app.utils.atomic_write import atomic_write_text
+from app.common.atomic_write import atomic_write_text
 
 EDIT_FILE_DESCRIPTION = (
     "Read the current file before calling this tool. Performs exact string replacement.\n"
@@ -75,17 +75,11 @@ class EditFileTool(HandlerBase):
             execution_context.writable_root,
             execution_context.scratch_dir,
         )
-        device_error = resolver.blocked_device_reason(path)
-        if device_error:
-            return tool_error(self.name, device_error, status_hint="路径不可写")
         resolved, error = resolver.resolve_for_write(path)
         if resolved is None:
             return tool_error(
                 self.name, f"could not edit the file: {error}.", status_hint="路径不可写"
             )
-        device_error = resolver.blocked_device_reason(path, resolved)
-        if device_error:
-            return tool_error(self.name, device_error, status_hint="路径不可写")
         before = FileVersion.of(resolved)
         target = WriteTarget(resolved, "modify", before)
         try:

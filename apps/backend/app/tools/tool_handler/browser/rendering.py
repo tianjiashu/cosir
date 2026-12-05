@@ -395,27 +395,39 @@ def tabs_text(tabs: list[dict[str, Any]], action: str = "list", tab: str | None 
 
 
 def screenshot_text(
-    shot: dict[str, Any], *, ref: str | None = None, region: bool = False, full_page: bool = False
+    shot: dict[str, Any],
+    image: tuple[int, int],
+    *,
+    ref: str | None = None,
+    region: bool = False,
+    full_page: bool = False,
 ) -> str:
-    """``browser_screenshot``：页头（视口截图的像素尺寸就是视口尺寸），说明截的是什么，图片随后附上。
+    """``browser_screenshot``：页头，说明截的是什么，图片随后附上。``image`` 是入库后的图片尺寸。
 
     取景优先级与宿主一致（``page-capture.ts``：元素 > 区域 > 整页）。元素与区域截图带边距、小的会放大，
-    整页截图从页面顶端算起：三者的像素都不是视口坐标，坐标别从图上量。整页截图只在宿主报告真的截断了
-    （``full_page_cut``）时说明页面多高、图里有多少、怎么看剩下的；没截断时不提，免得模型以为下面还有。
+    整页截图从页面顶端算起：三者的像素都不是 browser_act 的坐标，坐标别从图上量。视口截图的像素就是坐标；
+    宿主为不超过图片上限缩小了它（``fit_scale`` < 1）时才说一句图的尺寸，免得模型按页头的视口尺寸量。
+    整页截图只在宿主报告真的截断了（``full_page_cut``）时说明页面多高、图里有多少、怎么看剩下的；没截断时
+    不提，免得模型以为下面还有。
     """
 
     if ref:
-        what = f"element {ref}; pixels are not viewport coordinates"
+        what = f"element {ref}; pixels are not browser_act coordinates"
     elif region:
-        what = "the given region; pixels are not viewport coordinates"
+        what = "the given region; pixels are not browser_act coordinates"
     elif full_page:
-        what = "the whole page from its top; pixels are not viewport coordinates"
+        what = "the whole page from its top; pixels are not browser_act coordinates"
         cut = shot["full_page_cut"]
         if cut is not None:
             what += (
                 f"; the page is {cut['page_height']}px tall and this image covers only the top "
                 f"{cut['shown_height']}px: scroll down and take viewport screenshots to see the rest"
             )
+    elif shot["fit_scale"] < 1:
+        what = (
+            f"the viewport, scaled down to {image[0]}×{image[1]}; browser_act x/y and region "
+            "are pixels of this image"
+        )
     else:
         what = "the viewport"
     render = _PageRender(shot)

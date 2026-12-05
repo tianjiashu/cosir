@@ -32,7 +32,7 @@ from app.tools.mcp.oauth.provider import (
     AuthorizationInteraction,
     oauth_auth,
 )
-from app.utils.http_proxy import proxied_async_client
+from app.common.http_proxy import proxied_async_client
 
 # 异常说明进入模型上下文与日志，只保留足够定位的长度。
 _MAX_ERROR_CHARS = 300

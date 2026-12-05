@@ -5,20 +5,33 @@ from __future__ import annotations
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
-from typing import BinaryIO
+from typing import BinaryIO, ClassVar
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
+from app.models.errors.request_rejected import RejectionKind, RequestRejected
 
 
-class ImageNormalizationError(ValueError):
-    """图片无法满足统一输入策略时抛出的稳定错误。"""
+class ImageNormalizationError(RequestRejected):
+    """图片与附件无法满足统一输入策略时抛出的稳定错误。
+
+    一个类承载附件的全部错误码，被拒的类别随码而定：附件不存在、不属于该工作区、附件目录不可用各有类别，
+    其余（类型、大小、张数、图片无法解析）都是输入不成立。转换失败与存储不可用稍后重试可能成功。
+    """
+
+    _KINDS: ClassVar[dict[str, RejectionKind]] = {
+        "ATTACHMENT_NOT_FOUND": RejectionKind.NOT_FOUND,
+        "ATTACHMENT_NOT_OWNED": RejectionKind.CONFLICT,
+        "ATTACHMENT_STORAGE_UNAVAILABLE": RejectionKind.UNAVAILABLE,
+    }
+    _RETRYABLE = frozenset({"IMAGE_CONVERSION_FAILED", "ATTACHMENT_STORAGE_UNAVAILABLE"})
 
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
         self.code = code
-        self.message = message
+        self.kind = self._KINDS.get(code, RejectionKind.INVALID)
+        self.retryable = code in self._RETRYABLE
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,7 +39,8 @@ class NormalizedImage:
     """上传阶段生成的最终图片元数据。
 
     ``path`` 指向调用方提供的临时输出文件；调用方负责在完成幂等发布后处理该文件。
-    该值对象不负责持久化，也不负责再次验证模型能力。
+    该值对象不负责持久化，也不负责再次验证模型能力。``downscaled_from`` 是按最长边上限缩小前的
+    尺寸（已按 EXIF 方向转正），没缩为 ``None``：图上的位置因此不再是原图的位置，产出方据此告知看图的人。
     """
 
     target_format: str
@@ -35,6 +49,7 @@ class NormalizedImage:
     width: int
     height: int
     byte_size: int
+    downscaled_from: tuple[int, int] | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,8 +82,6 @@ def _inspect(source_path: Path) -> tuple[str, int, int, int]:
         if not detected or width <= 0 or height <= 0:
             raise ImageNormalizationError("ATTACHMENT_IMAGE_INVALID", "图片格式或尺寸无效")
         return detected, width, height, source_path.stat().st_size
-    except ImageNormalizationError:
-        raise
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError, ValueError) as exc:
         raise ImageNormalizationError(
             "ATTACHMENT_IMAGE_INVALID", "图片无法读取或存在安全风险"
@@ -131,7 +144,7 @@ def normalize_image(source_path: Path, target_path: Path) -> NormalizedImage:
 
     异常:
         ImageNormalizationError: 源文件不是 JPEG/PNG、内容无效、存在 Pillow 安全风险、
-            无法完成方向处理或规范化结果仍不满足统一最长边限制。
+            或无法完成方向处理与重新编码。
 
     副作用:
         仅读取源文件，并将规范化结果写入 ``target_path``；不写数据库、不发布事件。
@@ -148,6 +161,7 @@ def normalize_image(source_path: Path, target_path: Path) -> NormalizedImage:
         with Image.open(source_path) as image:
             orientation = image.getexif().get(274, 1)
             normalized = ImageOps.exif_transpose(image)
+            upright_size = normalized.size
             normalized, resized = _resize_to_policy(normalized)
             needs_reencode = resized or orientation not in (None, 1)
             if not needs_reencode:
@@ -158,8 +172,6 @@ def normalize_image(source_path: Path, target_path: Path) -> NormalizedImage:
                 with target_path.open("xb") as target:
                     output_created = True
                     _save_image(normalized, target, source_format)
-    except ImageNormalizationError:
-        raise
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as exc:
         if output_created:
             target_path.unlink(missing_ok=True)
@@ -175,10 +187,6 @@ def normalize_image(source_path: Path, target_path: Path) -> NormalizedImage:
         if output_created:
             target_path.unlink(missing_ok=True)
         raise ImageNormalizationError("IMAGE_CONVERSION_FAILED", "图片规范化输出格式不符合统一策略")
-    if max(width, height) > Constant.Attachment.MAX_IMAGE_SIDE_PX:
-        if output_created:
-            target_path.unlink(missing_ok=True)
-        raise ImageNormalizationError("IMAGE_CONVERSION_FAILED", "图片规范化后仍超过最长边限制")
 
     return NormalizedImage(
         target_format=output_format,
@@ -187,6 +195,7 @@ def normalize_image(source_path: Path, target_path: Path) -> NormalizedImage:
         width=width,
         height=height,
         byte_size=byte_size,
+        downscaled_from=upright_size if resized else None,
     )
 
 

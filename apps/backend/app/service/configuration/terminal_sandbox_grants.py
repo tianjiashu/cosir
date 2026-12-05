@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.models.terminal_sandbox_grants import TerminalSandboxGrants
 from app.service.configuration import file_store
 from app.service.configuration.variable_references import (
@@ -19,7 +19,7 @@ from app.service.configuration.variable_references import (
     is_reserved,
     substitute,
 )
-from app.utils.path.system_cosir import system_cosir_dir, system_terminal_sandbox_grants_file
+from app.common.path.system_cosir import system_cosir_dir, system_terminal_sandbox_grants_file
 
 
 class TerminalSandboxGrantsError(ValueError):

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.config.configuration import get_tool_registry
+from app.common.config.configuration import get_tool_registry
 from app.core.agents.agent_profile import AgentProfile
 from app.models.configuration_proposal import ProposalScope
 from app.service.configuration.agents.configuration import AgentConfiguration

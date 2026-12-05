@@ -59,7 +59,7 @@ class FindFilesTool(HandlerBase):
 
         resolved_path, path_error = PathResolver(
             execution_context.workspace_root
-        ).resolve_read_scope(path)
+        ).resolve_for_read(path)
         if resolved_path is None:
             return tool_error(self.name, path_error)
         try:

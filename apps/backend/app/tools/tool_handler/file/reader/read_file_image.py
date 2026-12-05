@@ -11,8 +11,8 @@ from typing import ClassVar
 
 from PIL import Image, UnidentifiedImageError
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.service.attachment.attachment_service import AttachmentService, SavedImage
 from app.service.attachment.image_normalizer import ImageNormalizationError
 

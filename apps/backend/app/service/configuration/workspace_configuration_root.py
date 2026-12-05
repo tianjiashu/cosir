@@ -2,7 +2,7 @@
 
 所有 workspace 配置 API 只接受 ``workspace_id``，由这里解析为已登记的根目录，避免客户端传入
 任意文件路径绕过 workspace 事实源。``.cosir`` 下的具体配置路径由各配置 service 经
-``app.utils.path`` 取得。
+``app.common.path`` 取得。
 """
 
 from __future__ import annotations

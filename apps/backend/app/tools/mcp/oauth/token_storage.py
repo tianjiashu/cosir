@@ -19,7 +19,7 @@ import time
 
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.service.configuration.mcp.configuration import ScopedMCPServer
 from app.service.configuration.mcp.machine_state import MCPMachineState, OAuthRecord
 

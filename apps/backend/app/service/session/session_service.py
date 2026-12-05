@@ -12,7 +12,7 @@ from typing import TypeVar
 
 from sqlalchemy.orm.session import Session as DbSession
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.orchestration.outstanding_work import OutstandingWork
 from app.core.workflow.message_queue.message_bodies import ADVANCING_KINDS
 from app.core.workflow.message_queue.session_message import SessionMessage
@@ -765,9 +765,8 @@ class SessionService:
         return deleted
 
     def finalize_deleted_session_spaces(self, session_ids: frozenset[int]) -> None:
-        """数据库提交后回收 Session 级资源（终端、浏览器标签、临时目录、后台结果、看板）与运行时空间；
-        回滚路径
-        一概不碰。
+        """数据库提交后回收 Session 级资源（终端、浏览器标签、临时目录、后台结果、看板）与运行时空间，
+        并经状态推送发布这批删除；回滚路径一概不碰。
 
         后台结果归 Session、比 Run 活得久，必须在这里撤销而不是指望删除前的停止：停止只在有执行者时
         撤销，空闲（Run 已完成、后台命令还在跑）或挂起（等后台结论）的 Session 没有执行者。撤销会
@@ -792,6 +791,8 @@ class SessionService:
             terminal_approvals.cancel_originated(session_id, StopCause.SESSION_DELETED)
             command_results.drop_session(session_id)
         self._unload_deleted_session_spaces(set(session_ids))
+        # 前端经推送得知删除（不靠删除回包）：两条删除路径都在这里，传的是实际删除的全部 id。
+        service_depends.get_session_feed().publish_removed(session_ids)
 
     def _unload_deleted_session_spaces(self, session_ids: set[int]) -> None:
         """清除已删除会话的进程内 runtime space 与 context 引用。"""

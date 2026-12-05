@@ -10,8 +10,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import stat
-import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -21,7 +19,9 @@ from typing import Any, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from app.config.logging.logger import log
+from app.common.atomic_write import atomic_write_bytes, sync_directory_after_change
+from app.common.config.logging.logger import log
+from app.models.errors.request_rejected import RejectionKind, RequestRejected
 
 _LOCK_REGISTRY_GUARD = Lock()
 _PATH_LOCKS: dict[Path, RLock] = {}
@@ -37,16 +37,22 @@ class ConfigurationPathError(ValueError):
     """配置目标不在受信任目录内。"""
 
 
-class ConfigurationRevisionConflict(Exception):
+class ConfigurationRevisionConflict(RequestRejected):
     """整份替换的写入前置条件不成立：文件在读取之后被别处改过（手改、git、Agent 写文件）。
 
-    ``current_revision`` 是锁内读到的当前版本（文件不存在为 ``None``），接入层原样交给前端，用户选择
+    ``current_revision`` 是锁内读到的当前版本（文件不存在为 ``None``），随错误体原样交给前端，用户选择
     「覆盖」时以它为基准再写一次。不继承 ``ValueError`` / ``OSError``：它不是内容错误也不是读写失败。
     """
+
+    code = "configuration_revision_conflict"
+    kind = RejectionKind.CONFLICT
 
     def __init__(self, current_revision: str | None) -> None:
         super().__init__("配置文件已在别处修改，保存未生效")
         self.current_revision = current_revision
+
+    def extra_detail(self) -> dict[str, Any]:
+        return {"current_revision": self.current_revision}
 
 
 @dataclass(frozen=True)
@@ -170,35 +176,9 @@ def write_text_atomic(path: Path, content: str, *, root: Path) -> None:
 
     target = assert_safe_child(root, path)
     with _path_lock(path):
-        target.parent.mkdir(parents=True, exist_ok=True)
-        temporary_path: Path | None = None
         try:
-            fd, raw_path = tempfile.mkstemp(
-                prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
-            )
-            temporary_path = Path(raw_path)
-            with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
-                os.chmod(temporary_path, stat.S_IRUSR | stat.S_IWUSR)
-                handle.write(content)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary_path, target)
-            temporary_path = None
-            try:
-                directory_fd = os.open(target.parent, os.O_RDONLY)
-                try:
-                    os.fsync(directory_fd)
-                finally:
-                    os.close(directory_fd)
-            except OSError as exc:
-                # 内容替换已经成功，不回滚文件；将目录持久化间隙写入后端落盘日志，便于排查。
-                log.warning(
-                    "configuration_directory_fsync_failed",
-                    extra={
-                        "msg": "配置文件已替换，但目录同步失败",
-                        "data": {"directory": str(target.parent), "error_type": type(exc).__name__},
-                    },
-                )
+            # 配置文件里有凭据（.env、模型 Key），落盘权限只给本人。
+            atomic_write_bytes(target, content.encode("utf-8"), mode=0o600)
         except (OSError, UnicodeError) as exc:
             log.exception(
                 "configuration_write_failed",
@@ -208,9 +188,6 @@ def write_text_atomic(path: Path, content: str, *, root: Path) -> None:
                 },
             )
             raise ConfigurationFileError(f"configuration write failed: {target}") from exc
-        finally:
-            if temporary_path is not None:
-                temporary_path.unlink(missing_ok=True)
 
 
 def write_text_if_revision(
@@ -252,11 +229,6 @@ def delete_file(path: Path, *, root: Path) -> None:
     with _path_lock(path):
         try:
             target.unlink()
-            directory_fd = os.open(target.parent, os.O_RDONLY)
-            try:
-                os.fsync(directory_fd)
-            finally:
-                os.close(directory_fd)
         except OSError as exc:
             log.exception(
                 "configuration_delete_failed",
@@ -266,6 +238,7 @@ def delete_file(path: Path, *, root: Path) -> None:
                 },
             )
             raise ConfigurationFileError(f"configuration delete failed: {target}") from exc
+        sync_directory_after_change(target.parent)
 
 
 def write_json(path: Path, document: BaseModel | dict[str, Any], *, root: Path) -> None:

@@ -1,16 +1,18 @@
 """write_file 工具实现。
 
-本模块只承载 write_file 这一个工具。写盘经由 ``app.utils.atomic_write`` 做原子写
+本模块只承载 write_file 这一个工具。写盘经由 ``app.common.atomic_write`` 做原子写
 并保留目标文件既有 BOM/CRLF；落盘前做行号污染门禁（拒绝把 read_file 的带行号
 输出回写）；覆盖已有文件前要求本 Session 看过它且之后没被改过，
 成功后返回文件变更展示数据。落盘后的语法检查只在发现问题时通过
 success content 提供简短警告，不改变写入成功状态。
 
 设计边界：
-- 路径安全委托 ``security.ProjectPathResolver``，不内联路径规则。
+- 路径安全委托 ``app.tools.file_system.path_resolver.PathResolver``，不内联路径规则。
 - 执行逻辑只提供文件修改前后的事实元数据；diff 展示投影由 ``file_change_display`` 收口。
 - 语法检查委托 ``guard.syntax_check``（多语言单一来源），不内联校验。
 """
+
+import os
 
 from app.core.tool.results.tool_cancelled import tool_cancelled
 from app.core.tool.results.tool_error import (
@@ -43,7 +45,7 @@ from app.tools.tool_handler.file.file_edit.syntax_check import (
     format_syntax_reason,
 )
 from app.tools.tool_models.write_file_args import WriteFileArgs
-from app.utils.atomic_write import atomic_write_text
+from app.common.atomic_write import atomic_write_text
 
 
 class WriteFileTool(HandlerBase):
@@ -118,9 +120,6 @@ class WriteFileTool(HandlerBase):
             execution_context.writable_root,
             execution_context.scratch_dir,
         )
-        device_error = resolver.blocked_device_reason(path)
-        if device_error:
-            return tool_error(self.name, device_error, status_hint="路径不可写")
         resolved, error = resolver.resolve_for_write(path)
         if resolved is None:
             return tool_error(
@@ -128,9 +127,6 @@ class WriteFileTool(HandlerBase):
                 f"could not write the file: {error}.",
                 status_hint="路径不可写",
             )
-        device_error = resolver.blocked_device_reason(path, resolved)
-        if device_error:
-            return tool_error(self.name, device_error, status_hint="路径不可写")
         if looks_like_line_numbered(content):
             return tool_error(
                 self.name,
@@ -138,7 +134,16 @@ class WriteFileTool(HandlerBase):
                 "Remove the 'N| ' display prefixes and provide the raw file content.",
                 status_hint="内容带行号",
             )
-        existed = resolved.exists()
+        # 一次 stat 定「覆盖还是新建」；权限等其他原因如实交给模型（``Path.exists`` 会把它们抛成工具崩溃）。
+        try:
+            os.stat(resolved)
+            existed = True
+        except FileNotFoundError:
+            existed = False
+        except OSError as exc:
+            return tool_error(
+                self.name, os_error_message(exc, "write the file"), status_hint="无法写入"
+            )
         original = ""
         before = FileVersion.of(resolved)
         action = "modify" if existed else "create"

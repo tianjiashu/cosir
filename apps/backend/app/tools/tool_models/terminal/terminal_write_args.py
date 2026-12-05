@@ -2,7 +2,7 @@
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.tool.validation.omittable_argument import OmittableStr
 
 

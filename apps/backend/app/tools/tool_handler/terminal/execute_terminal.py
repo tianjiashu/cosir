@@ -16,14 +16,13 @@ shell 清单。
 """
 
 import logging
-import platform
 import threading
 from dataclasses import replace
 from pathlib import Path
 from typing import Literal, cast
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.core.tool.results.tool_cancelled import tool_cancelled
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.results.tool_success import tool_success
@@ -172,21 +171,16 @@ class ExecuteTerminalTool(HandlerBase):
             （``WindowsExecuteTerminalArgs`` / ``MacExecuteTerminalArgs``）并检测本机可用
             shell；不执行命令、不读取 workspace。
         """
-        self._platform_name = (platform.system() or "").strip() or "unknown"
-        self.args_model = resolve_execute_terminal_args_model(self._platform_name)
-        self._available_shells = self._detect_available_shells(self._platform_name)
+        self.args_model = resolve_execute_terminal_args_model()
+        self._available_shells = self._detect_available_shells()
 
     @staticmethod
-    def _detect_available_shells(platform_name: str) -> tuple[str, ...]:
+    def _detect_available_shells() -> tuple[str, ...]:
         """探测本机真正可用的 shell，只查可执行文件不启动 shell。
 
         候选清单与定位都来自 shell 目录（``host_shells.available_shells``），参数模型的 ``Literal``
         也由同一份声明派生，所以本机探测、模型可见 ``enum`` 与参数校验始终一致，顺序即目录声明
-        顺序，``'auto'`` 恒为首位。平台名由 ``__init__`` 传入，与参数模型选型共用 ``is_windows``。
-
-        参数:
-            platform_name: ``platform.system()`` 的取值（``__init__`` 已去除首尾空白并兜底为
-                ``"unknown"``）。
+        顺序，``'auto'`` 恒为首位。与参数模型选型同问 ``HostPlatform.current()``，二者不会分叉。
 
         返回:
             以 ``"auto"`` 开头、按契约声明顺序排列的可用 shell 元组；检测不到任何显式 shell 时
@@ -199,7 +193,7 @@ class ExecuteTerminalTool(HandlerBase):
             只读进程环境与文件系统（见 ``find_shell``），不启动任何进程。
         """
 
-        return ("auto", *available_shells(system=platform_name))
+        return ("auto", *available_shells())
 
     def _build_parameters_schema(self) -> dict[str, object]:
         """构造模型可见参数 schema：平台契约取参数模型，本机收敛只做收窄。

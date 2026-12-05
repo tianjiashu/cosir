@@ -30,12 +30,11 @@ from typing import cast
 from pydantic import JsonValue
 from sqlalchemy.orm.session import Session as DbSession
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.tool.placeholder_settlement import publish_settled
 from app.core.workflow.message_queue.message_bodies.rendering import MESSAGE_TAGS, escape_tags, tag
 from app.core.workflow.message_queue.session_message import NoticeBody, SessionMessage
 from app.models.configuration_proposal import (
-    ConfigurationApplied,
     ConfigurationProposal,
     ConfigurationProposalOutcome,
     ProposalItem,
@@ -172,7 +171,7 @@ class ConfigurationProposalService:
 
     @staticmethod
     def display_data(proposal: ConfigurationProposal) -> dict[str, object]:
-        """卡片与工作台的展示数据（契约见 ``tool_ui_display_contract.md``）。
+        """对话卡与配置提议审阅的展示数据（契约见 ``tool_ui_display_contract.md``）。
 
         不含身份与指纹；密钥槽只带「是否已有值」。"""
 
@@ -643,8 +642,8 @@ class ConfigurationProposalService:
     @staticmethod
     def applied_input(
         proposal: ConfigurationProposal, outcome: ConfigurationProposalOutcome, tool_call_id: str
-    ) -> tuple[str, ConfigurationApplied]:
-        """应用消息：模型读的逐项结局，与界面那一行的展示绑定。
+    ) -> str:
+        """应用消息：模型读的逐项结局（不投影，界面只看卡片上的结局）。
 
         它以用户输入交给模型（应用是用户的动作），所以正文不回显模型自己写的文字（标题、目标名、密钥槽说明）：
         那些会借到用户的口吻。条目按提议里的编号指代，模型在自己那次调用里认得它们；结局说明是本仓或领域
@@ -664,20 +663,10 @@ class ConfigurationProposalService:
             lines.append(f"- {item.id} ({item.type}): {detail}")
         if proposal.secrets:
             lines.append("- secrets: handled by the user; the values are not visible to you")
-        text = tag(
+        return tag(
             "configuration_applied",
             escape_tags("\n".join(lines), MESSAGE_TAGS),
             {"tool_call_id": tool_call_id},
-        )
-        applied = sum(1 for o in outcome.items if o.result in {"applied", "applied_edited"})
-        failed = sum(1 for o in outcome.items if o.result == "failed" or o.verification == "failed")
-        needs_login = sum(1 for o in outcome.items if o.verification == "needs_login")
-        return text, ConfigurationApplied(
-            tool_call_id=tool_call_id,
-            title=proposal.title,
-            applied=applied,
-            failed=failed,
-            needs_login=needs_login,
         )
 
     # ── 放弃 ──────────────────────────────────────────────────────────

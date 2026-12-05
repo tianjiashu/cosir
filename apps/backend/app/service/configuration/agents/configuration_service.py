@@ -11,8 +11,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from app.config.configuration import get_agent_registry
-from app.config.logging.logger import log
+from app.common.config.configuration import get_agent_registry
+from app.common.config.logging.logger import log
 from app.core.agents.agent_profile import (
     AgentProfile,
     AgentProfileType,
@@ -123,7 +123,7 @@ class AgentConfigurationService:
     ) -> AgentConfigurationEntry:
         """以 ``base_revision`` 为前置条件整份替换当前作用域的 JSON 文档。
 
-        配置页编辑器与工作台草稿写同一份文件，外部也可能手改或经 git 改动；基准对不上就拒绝，
+        配置页编辑器与配置提议审阅写同一份文件，外部也可能手改或经 git 改动；基准对不上就拒绝，
         由用户选覆盖还是载入。
 
         异常:

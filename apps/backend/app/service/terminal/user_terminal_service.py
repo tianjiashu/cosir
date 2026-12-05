@@ -12,7 +12,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
+from app.models.errors.request_rejected import RejectionKind, RequestRejected
 from app.models.session.session_kind import USER_FACING_SESSION_TYPES
 from app.service.depends import (
     get_session_service,
@@ -21,11 +22,14 @@ from app.service.depends import (
 )
 
 
-class UserTerminalSessionTypeError(Exception):
-    """Session 不是侧栏会话，不支持终端面板；API 映射为 409。"""
+class UserTerminalSessionTypeError(RequestRejected):
+    """Session 不是侧栏会话，不支持终端面板。"""
 
     code = "TERMINAL_SESSION_UNSUPPORTED"
-    retryable = False
+    kind = RejectionKind.CONFLICT
+
+    def __init__(self, diagnostic: str) -> None:
+        super().__init__("只有侧栏会话可以打开终端", diagnostic=diagnostic)
 
 
 class UserTerminalService:

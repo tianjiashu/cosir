@@ -20,9 +20,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.tools.terminal_runtime.observation.terminal_observation import TerminalObservation
-from app.utils.linear_regex import LinearRegex
+from app.common.linear_regex import LinearRegex
 
 Line = tuple[int, str]
 KeepMode = Literal["tail", "head"]

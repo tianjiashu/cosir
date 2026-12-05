@@ -25,19 +25,20 @@ from app.core.tool.schemas import (
 )
 from app.core.tool.schemas.tool_grouping import TOOL_GROUP_REPLY_PRESENTATION
 from app.core.tool.tool_base import HandlerBase
+from app.common.host_platform import HostPlatform
 from app.models.deliverable_file import Deliverable, DeliveredDirectory, DeliveredFile, DeliveredUrl
 from app.models.message_context.message_metadata.tool_message_metadata import ToolResultFacts
-from app.service.workspace_files.content.file_content import inspect_file
+from app.service.file_browser.content.file_content import inspect_file
 from app.tools.file_system.path_resolver import PathResolver
 from app.tools.tool_models import PresentDeliverablesArgs
-from app.utils.path.file_identity import RootDirectory, canonical_path
+from app.common.path.file_identity import RootDirectory
 
 
 class PresentDeliverablesTool(HandlerBase):
     """逐项校验与观察，一项不过不整批失败：通过的照常呈现，没通过的在给模型的结果里点名；全部不过才报错。
 
-    路径按 ``resolve_read_scope``（与 ``read_file`` 同一套：可指向工作区外，拦设备路径、受保护路径与
-    ``/proc`` 类伪文件树；目录也是合法目标）。观察时的失败（无权访问、磁盘不提供文件号、句柄报出越界的
+    路径按 ``resolve_for_read``（与 ``read_file`` 同一套：可指向工作区外，拦设备与伪文件、受保护路径；
+    目录也是合法目标）。观察时的失败（无权访问、磁盘不提供文件号、句柄报出越界的
     名字等）只算这一项失败。同一指向（``Deliverable.key``）写多次只留最后一次，位置也取最后一次。
     """
 
@@ -120,11 +121,11 @@ class PresentDeliverablesTool(HandlerBase):
             if host not in {"", "localhost"}:
                 return None, "file:// addresses must point to this machine"
             target = url2pathname(slash + local)
-        resolved, error = resolver.resolve_read_scope(target)
+        resolved, error = resolver.resolve_for_read(target)
         if resolved is None:
             return None, error
         try:
-            absolute = canonical_path(resolved)
+            absolute = HostPlatform.current().canonical_path(resolved)
             relative = workspace.relative(absolute)
             workspace_path = relative.as_posix() if relative is not None else None
             if resolved.is_dir():
@@ -133,14 +134,8 @@ class PresentDeliverablesTool(HandlerBase):
                 ), ""
             if not resolved.is_file():
                 return None, "no such file or directory"
-            # inspect_file 按字面算相对路径，根与路径必须同一写法：工作区内由根拼出，工作区外以真实路径
-            # 所在目录为根（交付的是指向别处的链接时，取输入路径的父目录会被句柄校验判为越界）。
-            root, path = (
-                (workspace.path, workspace.path / relative)
-                if relative is not None
-                else (absolute.parent, absolute)
-            )
-            info = inspect_file(root, path)
+            # 读取规则（受保护路径、设备）已由 resolve_for_read 判过；这里只读文件头取类型与尺寸，句柄处另挡设备。
+            info = inspect_file(absolute, str(absolute))
         except (OSError, ValueError) as exc:
             return None, f"cannot be read ({exc})"
         return DeliveredFile(

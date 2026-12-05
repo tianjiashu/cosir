@@ -5,11 +5,11 @@
 启动 shell 的 argv。不启动进程。
 """
 
-import platform
 from collections.abc import Mapping
 from pathlib import Path
 from typing import get_args
 
+from app.common.host_platform import HostPlatform
 from app.tools.shell.host_shells import (
     PosixShell,
     WindowsShell,
@@ -19,7 +19,6 @@ from app.tools.shell.host_shells import (
 )
 from app.tools.terminal_runtime.errors import ShellResolutionError, TerminalPrefillRejectedError
 from app.tools.terminal_runtime.worker_client import ShellSpec
-from app.utils.host_platform import is_windows
 
 # 可按名称请求的 shell（两个平台的并集）。
 _KNOWN_SHELLS = frozenset(get_args(WindowsShell)) | frozenset(get_args(PosixShell))
@@ -33,24 +32,22 @@ def resolve_session_shell(
     requested: str = "auto",
     *,
     integration: str = "auto",
-    system: str | None = None,
     environ: Mapping[str, str] | None = None,
 ) -> ShellSpec:
     """将 shell 选择转换为 worker 可执行的 argv。
 
     ``kind`` 一律取可执行文件名（去扩展名、小写）：指向已知 shell 的路径（如 ``/opt/homebrew/bin/bash``）
     按该 shell 处理、集成随之可用；``auto`` 解析出的默认 shell 与按同名再次请求得到同一个 ``kind``，
-    清单里的默认项与建出的会话一致。``system`` / ``environ`` 显式传入时优先于宿主实况，供测试固定宿主。
+    清单里的默认项与建出的会话一致。``environ`` 显式传入时优先于进程环境，供测试固定宿主。
 
     异常:
         ShellResolutionError: 可执行文件不存在，或平台不支持所选 shell。
     """
 
     value = requested.strip().lower() if requested else "auto"
-    current_system = platform.system() if system is None else system
 
     def locate(name: str) -> str:
-        path = find_shell(name, system=current_system, environ=environ)
+        path = find_shell(name, environ=environ)
         if path is None:
             raise ShellResolutionError(f"shell executable not found: {name}")
         return path
@@ -59,7 +56,7 @@ def resolve_session_shell(
         path = locate(requested)
         return ShellSpec(_kind_of(path), path, (path,), integration)
 
-    if is_windows(current_system):
+    if HostPlatform.current().windows:
         if value == "cmd":
             executable = locate("cmd")
             return ShellSpec("cmd", executable, (executable, "/Q", "/D"), integration)
@@ -75,7 +72,7 @@ def resolve_session_shell(
     return ShellSpec(_kind_of(executable), executable, (executable,), integration)
 
 
-def prefill_shell(*, system: str | None = None, environ: Mapping[str, str] | None = None) -> str:
+def prefill_shell(*, environ: Mapping[str, str] | None = None) -> str:
     """Agent 为填入新开终端时用哪个 shell：用户默认 shell 有集成就用它，否则取第一个已安装、有集成的。
 
     填入要靠集成看到提示符，开一个没有集成的 shell 只会得到一个永远填不进去的终端，所以宁可换 shell
@@ -85,12 +82,12 @@ def prefill_shell(*, system: str | None = None, environ: Mapping[str, str] | Non
         TerminalPrefillRejectedError: 本机没有任何有集成的 shell。
     """
     try:
-        default = resolve_session_shell("auto", system=system, environ=environ).kind
+        default = resolve_session_shell("auto", environ=environ).kind
     except ShellResolutionError:
         default = None
     if default in INTEGRATED_SHELLS:
         return "auto"
-    for kind in available_shells(system=system, environ=environ):
+    for kind in available_shells(environ=environ):
         if kind in INTEGRATED_SHELLS:
             return kind
     raise TerminalPrefillRejectedError(
@@ -99,9 +96,7 @@ def prefill_shell(*, system: str | None = None, environ: Mapping[str, str] | Non
     )
 
 
-def available_session_shells(
-    *, system: str | None = None, environ: Mapping[str, str] | None = None
-) -> list[dict[str, object]]:
+def available_session_shells(*, environ: Mapping[str, str] | None = None) -> list[dict[str, object]]:
     """按宿主平台探测已安装的 shell，供终端面板的新建菜单（``GET /terminal/shells``）。
 
     返回 ``{kind, label, isDefault, integrationSupported}``（camelCase，直接进入 HTTP 响应）。默认项为
@@ -109,14 +104,11 @@ def available_session_shells(
     不启动进程。
     """
 
-    current_system = platform.system() if system is None else system
     try:
-        default_kind: str | None = resolve_session_shell(
-            "auto", system=current_system, environ=environ
-        ).kind
+        default_kind: str | None = resolve_session_shell("auto", environ=environ).kind
     except ShellResolutionError:
         default_kind = None
-    kinds = list(available_shells(system=current_system, environ=environ))
+    kinds = list(available_shells(environ=environ))
     if default_kind is not None and default_kind not in kinds:
         kinds.insert(0, default_kind)
     return [

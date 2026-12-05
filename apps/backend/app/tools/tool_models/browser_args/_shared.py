@@ -20,11 +20,10 @@ REF_PATTERN = r"^e\d+$"
 REF_FIELD = Field(pattern=REF_PATTERN, description="Element ref, e.g. e12.")
 POINT_REF_DESCRIPTION = "Element ref (its center is used); null when using x and y."
 
-# 鼠标动作也可以给视口坐标，覆盖快照里没有的东西（画布、地图、滑块上的某一点）；
-# 坐标与视口截图的像素一致（截图按 CSS 像素出图）；页面一变坐标就过时，所以要求先重新截图（写在工具描述里）。
-X_FIELD = Field(
-    default=None, ge=0, description="Viewport x in CSS pixels, same as viewport screenshot pixels."
-)
+# 鼠标动作也可以给坐标，覆盖快照里没有的东西（画布、地图、滑块上的某一点）；坐标是此刻视口截图上的像素
+# （宿主按 CSS 像素出图、超过图片上限时整体缩小，落点前换回 CSS 像素，见宿主 ``page-geometry.ts``）；
+# 页面一变坐标就过时，所以要求先重新截图（写在工具描述里）。
+X_FIELD = Field(default=None, ge=0, description="x in pixels of a current viewport screenshot.")
 Y_FIELD = Field(default=None, ge=0, description="Viewport y; see x.")
 
 MODIFIERS = list[Literal["Alt", "Control", "Meta", "Shift", "ControlOrMeta"]]

@@ -15,7 +15,7 @@ from typing import cast
 
 from sqlalchemy.orm.session import Session as DbSession
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.tool.multi_agent.agent_message import prepare_agent_message
 from app.core.tool.multi_agent.session_tool_scope import main_agent_tool_surface
 from app.core.tool.placeholder_settlement import publish_settled

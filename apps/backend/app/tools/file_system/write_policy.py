@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -12,7 +13,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Literal
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.tool.schemas import ToolExecutionContext
 from app.tools.file_system.facts.file_version import FileVersion
 from app.tools.file_system.knowledge import FileKnowledge
@@ -62,6 +63,17 @@ class FileWritePolicy:
                 with self._lock:
                     del self._active[lease]
 
+    @staticmethod
+    def _occupied(path: Path) -> bool:
+        """路径上已经有东西（失效的链接也算）。``lstat`` 的其他失败（如没有权限）上浮，由写工具作为 ``OSError``
+        交给模型；``Path.exists`` 会把它们抛成工具崩溃。"""
+
+        try:
+            os.lstat(path)
+        except FileNotFoundError:
+            return False
+        return True
+
     def _check(self, target: WriteTarget, knowledge: FileKnowledge, context: ToolExecutionContext) -> None:
         call_id = context.tool_call_id
         path = target.path
@@ -73,7 +85,7 @@ class FileWritePolicy:
             "Read it with read_file (terminal output does not count), wait for the result, then make "
             "the change again."
         )
-        if target.action == "create" and (path.exists() or path.is_symlink()):
+        if target.action == "create" and self._occupied(path):
             reason = f"{path} appeared while this call was creating it. {reread}"
         elif version != target.version:
             reason = f"{path} changed while this call was preparing to write it. {reread}"

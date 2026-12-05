@@ -15,7 +15,7 @@ import threading
 import time
 from collections.abc import Callable
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.tools.terminal_runtime.command.execution_result import ExecutionResult
 from app.tools.terminal_runtime.observation.observed_terminal import ObservedTerminal
 from app.tools.terminal_runtime.observation.render import TerminalFacts, render_terminal_summary

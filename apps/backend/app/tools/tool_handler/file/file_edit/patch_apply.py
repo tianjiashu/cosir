@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 
 from app.tools.file_system.facts.file_mutation import FileMutation
 from app.tools.file_system.facts.file_version import FileVersion
@@ -12,7 +11,7 @@ from app.tools.file_system.write_policy import WriteTarget
 from app.tools.tool_handler.file.file_edit.patch_diff import FileDiffResult
 from app.tools.tool_handler.file.file_edit.patch_parser import Hunk, PatchOperation
 from app.tools.tool_handler.file.file_edit.text_match import TextMatchError, replace_exact
-from app.utils.atomic_write import atomic_write_text
+from app.common.atomic_write import atomic_write_text
 
 
 @dataclass(frozen=True)
@@ -31,19 +30,6 @@ class PatchApplyError(RuntimeError):
     def __init__(self, message: str, *, applied: list[FileDiffResult]) -> None:
         super().__init__(message)
         self.applied = applied
-
-
-def resolve_patch_path(resolver: PathResolver, path: str) -> tuple[Path | None, str]:
-    """Resolve a parser-validated workspace-relative path and block devices."""
-
-    device_error = resolver.blocked_device_reason(path)
-    if device_error:
-        return None, device_error
-    resolved, error = resolver.resolve_for_write(path)
-    if resolved is None:
-        return None, error
-    device_error = resolver.blocked_device_reason(path, resolved)
-    return (None, device_error) if device_error else (resolved, "")
 
 
 def _hunk_search(hunk: Hunk) -> str:
@@ -133,7 +119,7 @@ def prepare_patch(
     errors: list[PatchProblem] = []
     targets: dict[str, WriteTarget] = {}
     for operation in operations:
-        resolved, error = resolve_patch_path(resolver, operation.file_path)
+        resolved, error = resolver.resolve_for_write(operation.file_path)
         if resolved is None:
             errors.append(PatchProblem(f"{operation.file_path}: {error}", in_target=True))
             continue
@@ -171,7 +157,7 @@ def apply_all_with_diff(
     results: list[FileDiffResult] = []
     for operation in operations:
         try:
-            resolved, error = resolve_patch_path(resolver, operation.file_path)
+            resolved, error = resolver.resolve_for_write(operation.file_path)
             if resolved is None:
                 raise RuntimeError(f"{operation.file_path}: {error}")
             planned = targets[operation.file_path]

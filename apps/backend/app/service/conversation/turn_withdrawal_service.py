@@ -22,7 +22,7 @@ from typing import cast
 
 from sqlalchemy.orm import Session as DbSession
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.workflow.message_queue.message_bodies.notice import NoticeBody, NoticeKind
 from app.core.workflow.message_queue.session_message import SessionMessage
 from app.models.message_context.session_context import SessionContextRecord

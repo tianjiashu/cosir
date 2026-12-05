@@ -12,7 +12,7 @@ import os
 from dataclasses import dataclass
 from typing import Literal
 
-from app.config.settings import Settings
+from app.common.config.settings import Settings
 from app.service.configuration.mcp.configuration import ScopedMCPServer
 from app.service.configuration.mcp.machine_state import MCPMachineState
 

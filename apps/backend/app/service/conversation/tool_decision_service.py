@@ -10,8 +10,8 @@ from typing import Any, Literal
 
 from pydantic import ValidationError
 
-from app.config.configuration import get_tool_registry
-from app.config.logging.logger import log
+from app.common.config.configuration import get_tool_registry
+from app.common.config.logging.logger import log
 from app.core.tool.validation.call_arguments import CallArgumentsError, resolve_call_arguments
 from app.core.workflow.message_queue.session_message import DecisionBody, SessionMessage
 from app.models.errors.input_errors import UserInputRejectedError

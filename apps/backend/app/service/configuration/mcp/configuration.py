@@ -38,7 +38,7 @@ from app.service.configuration.variable_references import (
     is_reserved,
     substitute,
 )
-from app.utils.workspace_scope import SYSTEM_SCOPE, normalize_scope_path
+from app.common.workspace_scope import SYSTEM_SCOPE, normalize_scope_path
 
 DUPLICATE_SERVER_NAME_MESSAGE = "MCP 服务名称必须唯一"
 # 校验上下文键：正在校验的是变量已展开的建连配置（见 ``MCPServerConfig.expanded``）。
