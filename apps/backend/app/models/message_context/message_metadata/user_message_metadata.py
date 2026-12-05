@@ -2,7 +2,6 @@
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
-from app.models.configuration_proposal import ConfigurationApplied
 from app.models.message_context.conversation_input import MessageSource
 from app.models.message_context.message_metadata.base.message_kinds import (
     CALL_RESULT_KINDS,
@@ -79,9 +78,6 @@ class UserInputPresentation(BaseModel):
     # 按提议开出的会话收到的任务说明（只在那条 Agent 消息上）：界面画成任务卡（标题、任务、折叠的背景），模型读的
     # 仍是 ``text``（``SessionProposal.brief()`` 拼好的那一段）。随行持久化，撤回、分叉继承与冷重建都跟着这一行走。
     task: SessionProposal | None = None
-    # 应用配置提议时发出的那条用户输入（``ConfigurationProposalService``）：界面画成一行「你应用了配置」，模型读的仍是
-    # ``text``（逐项结局）。
-    configuration_applied: ConfigurationApplied | None = None
 
 
 class UserMessageMetadata(MessageMetadata):

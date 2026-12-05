@@ -8,10 +8,11 @@
 from __future__ import annotations
 
 import re
-import sys
 from typing import Self
 
 from pydantic import BaseModel, ConfigDict, field_validator
+
+from app.common.host_platform import HostPlatform
 
 _MACH_SERVICE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\*?$")
 # 系统服务成百上千，通配会一次放开大半个系统；需要时按全名逐个放行（如剪贴板 com.apple.pasteboard.1）。
@@ -56,12 +57,7 @@ class TerminalSandboxGrants(BaseModel):
     def empty(self) -> bool:
         return not (self.mach_services or self.unix_sockets or self.localhost or self.apple_events)
 
-    @classmethod
-    def enforceable_here(cls) -> bool:
-        """放行目前只有 macOS 能落实：Linux 的 seccomp 不能按路径放行 socket、沙箱的回环是私有的，
-        也没有 Mach 与 Apple Events。平台判断只在这里，沙箱能力（配置页据此显隐）、通知与命令策略都读它。"""
-        return sys.platform == "darwin"
-
     def in_effect(self) -> Self:
-        """这台机器上真正生效的放行：落实不了的平台上一律为空，不让人以为已经放行。"""
-        return self if self.enforceable_here() else type(self)()
+        """这台机器上真正生效的放行：落实不了的平台（``HostPlatform.sandbox_grants_enforceable``）上一律为空，
+        不让人以为已经放行。"""
+        return self if HostPlatform.current().sandbox_grants_enforceable else type(self)()

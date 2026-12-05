@@ -18,7 +18,7 @@ from app.models.enums.reasoning_effort import ReasoningEffort
 from app.models.run.run_extra import RunExtra
 from app.models.run.run_opener import RunOpener
 from app.models.run.run_usage import RunUsage
-from app.utils.datetime_utils import from_text, to_text
+from app.common.datetime_utils import from_text, to_text
 
 if TYPE_CHECKING:
     from app.storage.model.run_model import RunModel

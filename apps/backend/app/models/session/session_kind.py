@@ -49,7 +49,7 @@ SESSION_KINDS: dict[SessionType, SessionKind] = {
     SessionType.DELEGATED: SessionKind(user_facing=False, derived=True),
 }
 
-# 侧栏会话的类型：侧栏列表、标题支线、终端工作台等「只对用户能操作的对话开放」的规则都从这里取。
+# 侧栏会话的类型：侧栏列表、标题支线、终端面板等「只对用户能操作的对话开放」的规则都从这里取。
 USER_FACING_SESSION_TYPES: frozenset[SessionType] = frozenset(
     session_type for session_type, kind in SESSION_KINDS.items() if kind.user_facing
 )

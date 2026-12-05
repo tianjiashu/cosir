@@ -38,8 +38,8 @@ class ProposalItem(BaseModel):
     目标，为 ``None``），``before_fingerprint`` 是提议时目标状态的指纹。应用、过期判定、登录收尾、取代都按它们，
     不从（用户可能改过的）``payload`` 现推——用户在卡片上只能改内容、不能改身份。
 
-    ``payload`` 只放业务内容（按 ``type`` 的形状见 ``service/configuration/proposal/payloads/``），也是工作台编辑器
-    的初值；``preview`` 是只给界面看的事实（文档原文与增删行数、环境字段原值、导入的元数据与冲突关系），应用时
+    ``payload`` 只放业务内容（按 ``type`` 的形状见 ``service/configuration/proposal/payloads/``），也是配置提议审阅里
+    编辑器的初值；``preview`` 是只给界面看的事实（文档原文与增删行数、环境字段原值、导入的元数据与冲突关系），应用时
     只有导入的冲突处理方式取自这里（提议时定下的，不取用户回传）。``secret_slots`` 是这一项引用到的密钥槽 id。
     """
 
@@ -114,15 +114,3 @@ class ConfigurationProposalOutcome(BaseModel):
     def open(self) -> bool:
         """还能被应用（没有任何结局）的提议不会有本对象；``needs_login`` 已写入、只差收尾。"""
         return self.state == "needs_login"
-
-
-class ConfigurationApplied(BaseModel):
-    """应用消息的展示绑定：用户侧画成一行「你应用了配置」，点它定位到提议卡；模型读的仍是正文。"""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    tool_call_id: str
-    title: str
-    applied: int
-    failed: int
-    needs_login: int

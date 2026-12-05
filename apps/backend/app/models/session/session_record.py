@@ -16,7 +16,7 @@ from app.models.session.session_kind import SESSION_KINDS, SessionType
 from app.models.session.session_tool_surface import SessionToolSurface
 from app.models.terminal_permissions import TerminalPermissionMode
 from app.storage.model.session_model import SessionModel
-from app.utils.datetime_utils import from_text, to_text
+from app.common.datetime_utils import from_text, to_text
 
 
 @dataclass

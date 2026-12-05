@@ -5,7 +5,8 @@
 - ``<file path="/abs/notes.md" />``：本机文件附件（绝对路径；目录以 ``/`` 结尾）。
 - ``<ref path="src/a.py" lines="12-14" />``：工作区引用（相对路径；PDF 用 ``page``）。
 - ``<skill name="review-code" path="/abs/…/SKILL.md" />``：用户为本条消息选择的 Skill。
-- ``<quote path="src/a.py" lines="3-4" text="…" note="…" />``：选中的原文与批注（见 ``QuoteCapsule``）。
+- ``<quote path="src/a.py" lines="3-4" text="…" note="…" />``：选中的原文与批注（``path`` 是工作区相对路径或本机
+  绝对路径，见 ``QuoteCapsule``）。
 
 属性值按 XML 实体转义（换行、反引号等也转成数字实体，见 ``Capsule.escape_attribute``）；
 标签只在代码块/行内代码之外生效（``Capsule.find_outside_code`` 负责跳过代码）。
