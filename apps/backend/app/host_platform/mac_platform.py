@@ -13,6 +13,9 @@ class MacPlatform(PosixPlatform):
     id = "darwin"
     display_name = "macOS"
     case_sensitive = False
+    data_root_in_home = True
+    sandbox_grants_enforceable = True
+    sandbox_private_loopback = False
 
     def canonical_path(self, path: str | os.PathLike[str]) -> Path:
         # ``realpath`` 保留输入的大小写与 ``/System/Volumes/Data`` firmlink 前缀，只有打开后问句柄才是磁盘上的写法。

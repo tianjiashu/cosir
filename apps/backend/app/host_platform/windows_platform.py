@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import ntpath
 import os
 import shutil
@@ -25,6 +26,9 @@ class WindowsPlatform(HostPlatform):
     case_sensitive = False
     executable_suffix = ".exe"
     pseudo_file_tree_roots = ()
+    data_root_in_home = True
+    sandbox_grants_enforceable = False
+    sandbox_private_loopback = False
 
     # 在任意目录下、带任意扩展名都指向设备的名字。
     DEVICE_NAMES = frozenset(
@@ -64,7 +68,9 @@ class WindowsPlatform(HostPlatform):
     def canonical_path(self, path: str | os.PathLike[str]) -> Path:
         # ``realpath(strict=True)`` 内部以 FILE_FLAG_BACKUP_SEMANTICS 打开并取 GetFinalPathNameByHandleW，目录同样
         # 适用（``os.open`` 在 Windows 上打不开目录）。
-        return Path(os.path.realpath(path, strict=True))
+        if sys.platform == "win32":
+            return Path(os.path.realpath(path, strict=True))
+        raise self._not_native("canonical_path")
 
     def canonical_path_of(self, descriptor: int) -> Path:
         if sys.platform == "win32":
@@ -154,9 +160,20 @@ class WindowsPlatform(HostPlatform):
     def detached_process_options(self) -> dict[str, Any]:
         return {"creationflags": _CREATE_NO_WINDOW}
 
+    def kill_process_group(self, pid: int) -> None:
+        if sys.platform == "win32":
+            # ``os.kill`` 在 Windows 上即 TerminateProcess；进程已退出时报 OSError（句柄无效或拒绝访问）。
+            with contextlib.suppress(OSError):
+                os.kill(pid, signal.SIGTERM)
+            return
+        raise self._not_native("kill_process_group")
+
     def interrupt_main_thread(self) -> None:
         # Windows 的 SIGINT 处理会唤醒主线程的等待，投给本进程即可。
-        signal.raise_signal(signal.SIGINT)
+        if sys.platform == "win32":
+            signal.raise_signal(signal.SIGINT)
+            return
+        raise self._not_native("interrupt_main_thread")
 
     def command_interpreter(self, environ: Mapping[str, str]) -> str | None:
         comspec = environ.get("COMSPEC", "").strip()

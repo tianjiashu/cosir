@@ -6,12 +6,14 @@
 测试用 ``tests/platform_marks`` 的夹具切换 :meth:`HostPlatform.current`（守卫 ``test_host_platform_guard``）。
 
 只装操作系统本身的事实与机制，不装业务规则：拒哪些设备（``DeviceFiles``）、受保护路径怎样比较、支持哪些
-shell 与 ``auto`` 指什么、沙箱能放行什么、数据根回落到哪里，都留在各自领域模块里、向这里问事实。
+shell 与 ``auto`` 指什么、沙箱放行哪些目标、数据根具体取哪个目录，都留在各自领域模块里、向这里问事实。
 
 选平台：:meth:`current` 是业务代码唯一入口（测试可切换）；:meth:`of` 按 id 取某个平台，供要回答「在
 那个平台上如何」的纯规则（如 Skill 导入问 Windows 的设备名）；:meth:`native` 是进程真实所在的平台，只给
-测试的跳过标记用。只在真实平台上才能执行的机制（打开句柄、取规范路径、发信号）在别的平台实例上调用时抛
-``NotImplementedError``：夹具切到另一平台后只该走纯写法事实。
+测试用（跳过标记、定位本机构建产物）。打开句柄、取规范路径、同步目录、发信号与结束进程这类只在真实平台上
+才能执行的机制，在别的平台实例上调用时抛 ``NotImplementedError``：夹具切到另一平台后只该走纯写法事实。
+只读环境变量与固定位置的查询（:meth:`command_interpreter`）与返回参数的 :meth:`detached_process_options`
+不在此列，任何宿主上都能问。
 """
 
 from __future__ import annotations
@@ -63,6 +65,17 @@ class HostPlatform(ABC):
     executable_suffix: ClassVar[str]
     # 整棵都是伪文件的树（含树根）；只有 POSIX 有这些挂载点。
     pseudo_file_tree_roots: ClassVar[tuple[str, ...]]
+    # 宿主没注入 ``CODING_AGENT_DATA_DIR``（绕过宿主直跑后端）时，数据根能否回落到用户主目录：macOS 与
+    # Windows 的主目录稳定且归本用户；Linux 不回落，由 ``system_cosir`` 报错要求显式设置。
+    data_root_in_home: ClassVar[bool]
+    # Terminal Worker 在本平台的 OS 沙箱能否按目标放行本机通信（``TerminalSandboxGrants``）：只有 macOS
+    # Seatbelt 写得出 Mach 服务、socket、回环与 Apple Events 的放行；Linux seccomp 不能按路径放行 socket，
+    # Windows 没有限制模式。与 Rust ``sandbox::<平台>::GRANTS_ENFORCEABLE`` 一致（跨语言契约测试守着）。
+    sandbox_grants_enforceable: ClassVar[bool]
+    # 不提权的沙箱命令是否有沙箱私有的回环（起服务、连本地端口，碰不到宿主回环）：只有 Linux，Worker 用
+    # bwrap 把命令放进新网络命名空间；macOS 的回环就是宿主的，按用户放行开放。与 Rust
+    # ``sandbox::<平台>::PRIVATE_LOOPBACK`` 一致（跨语言契约测试守着）。
+    sandbox_private_loopback: ClassVar[bool]
 
     _platforms: ClassVar[dict[str, HostPlatform]] = {}
     _current: ClassVar[HostPlatform]
@@ -158,6 +171,14 @@ class HostPlatform(ABC):
         """让子进程脱离后端的 ``subprocess.Popen`` 关键字参数。
 
         POSIX：自成会话（宿主强杀后端整个进程组时不被连带）；Windows：不弹控制台窗口。
+        """
+
+    @abstractmethod
+    def kill_process_group(self, pid: int) -> None:
+        """强杀以 :meth:`detached_process_options` 拉起的进程；进程已经不在时什么也不做。
+
+        POSIX：对它自成的进程组发 ``SIGKILL``，连同它拉起、仍在组里的后代（自行换了会话的后代不在其中）。
+        Windows 没有进程组，只结束这个进程本身；要连后代一起收尾的调用方用 Job Object（Terminal Worker）。
         """
 
     @abstractmethod
