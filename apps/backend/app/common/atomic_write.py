@@ -1,13 +1,15 @@
-"""原子写与文本格式检测（通用文件工具）。
+"""文件的原子替换协议与文本格式检测（通用文件工具）。
 
-本模块只负责把文本安全落盘与检测其格式特征，不解析任何业务语义；文件工具与
-工具输出预算共用。
+本模块是「同目录唯一临时文件 → fsync → ``os.replace`` → 目录项持久化」的唯一实现：任何写盘点都经
+:func:`atomic_write_bytes`，不再各自抄一份（曾有三份，且已漂移）。本模块不解析任何业务语义。
 
 设计边界：
-- ``atomic_write_text``：同目录临时文件 + ``os.replace`` 原子替换，避免进程
-  崩溃留下半写文件；按目标文件既有 BOM/CRLF 保留行尾与 BOM，避免 Windows
+- ``atomic_write_bytes``：把字节安全落盘；失败清理临时文件，目标保持原内容。提供
+  ``containment_root`` 时在建目录后与替换前各校验一次路径仍在根内。
+- ``atomic_write_text``：在原子替换前按目标文件既有 BOM/CRLF 保留行尾与 BOM，避免 Windows
   文件被 LF 化。
-- ``detect_line_ending`` / ``detect_bom``：检测文本行尾与 BOM。
+- ``sync_directory_after_change``：替换或删除后把目录项持久化，失败只记日志。
+- ``detect_line_ending``：检测文本行尾。
 """
 
 import errno
@@ -20,21 +22,102 @@ from app.common.config.logging.logger import log
 from app.common.host_platform import HostPlatform
 from app.common.path.file_identity import RootDirectory
 
+# 临时文件统一前缀：残留在任何目录里的临时文件都靠它识别与清理。
+_TEMP_FILE_PREFIX = ".tmp_write_"
+
+
+def atomic_write_bytes(
+    path: Path,
+    data: bytes,
+    *,
+    mode: int | None = None,
+    containment_root: Path | None = None,
+) -> None:
+    """把 ``data`` 原子替换到 ``path``。
+
+    参数:
+        path: 目标文件路径。
+        data: 待写入的完整字节内容。
+        mode: 临时文件在写入后、替换前设置的权限（如配置文件的 ``0o600``）；为 None 时沿用
+            ``tempfile.mkstemp`` 的默认权限。
+        containment_root: 可选的写边界根目录；提供时在建目录后与替换前各校验一次。
+
+    返回:
+        无。
+
+    异常:
+        OSError: 目录创建、文件写入、替换失败时向上抛出；路径越出 containment 根时为 ``EPERM``。
+
+    副作用:
+        必要时创建父目录；在 ``path`` 同目录创建唯一临时文件并 ``fsync``，替换目标后同步目录项；
+        失败时清理临时文件。
+    """
+
+    target = Path(path)
+    directory = target.parent
+    _assert_contained(directory, containment_root)
+    directory.mkdir(parents=True, exist_ok=True)
+    _assert_contained(target, containment_root)
+    file_descriptor, temp_path = tempfile.mkstemp(dir=str(directory), prefix=_TEMP_FILE_PREFIX)
+    try:
+        if mode is not None:
+            os.chmod(temp_path, mode)
+        with os.fdopen(file_descriptor, "wb") as file:
+            file.write(data)
+            # 落盘前把用户态缓冲与页缓存刷到磁盘：否则 os.replace 只替换目录项，
+            # 进程崩溃/断电时可能只留下空壳或半写文件，原子写语义不成立。
+            file.flush()
+            os.fsync(file.fileno())
+        _assert_contained(target, containment_root)
+        os.replace(temp_path, target)
+    except BaseException:
+        Path(temp_path).unlink(missing_ok=True)
+        raise
+    sync_directory_after_change(directory)
+
+
+def sync_directory_after_change(directory: Path) -> None:
+    """替换或删除之后把目录项持久化（平台不支持目录 fsync 时什么也不做，见 ``HostPlatform.sync_directory``）。
+
+    此时文件本身已经替换 / 删除成功，同步失败不回滚、不算写入失败，只把持久化间隙记进日志。
+
+    参数:
+        directory: 发生增删改的目录。
+
+    返回:
+        无。
+
+    异常:
+        无；平台不支持或同步失败都只记警告日志。
+
+    副作用:
+        打开并 fsync 目录（仅在平台支持时），失败时写一条 ``directory_sync_failed`` 警告日志。
+    """
+
+    try:
+        HostPlatform.current().sync_directory(directory)
+    except OSError as exc:
+        log.warning(
+            "directory_sync_failed",
+            extra={
+                "msg": "文件已替换或删除，但目录同步失败",
+                "data": {"directory": str(directory), "error_type": type(exc).__name__},
+            },
+        )
+
 
 def atomic_write_text(
     path: Path,
     content: str,
     *,
-    preserve_eol: bool = True,
     containment_root: Path | None = None,
 ) -> None:
-    """把文本原子写入目标路径，保留目标文件既有 BOM/CRLF。
+    """把文本原子写入目标路径，按目标文件既有 BOM/CRLF 保留格式。
 
     参数:
         path: 已解析到项目根内的目标文件路径。
-        content: 待写入的文本内容。
-        preserve_eol: 是否按目标文件既有行尾/BOM 保留格式；为 False 时原样写入。
-        containment_root: 可选的写边界根目录；提供时会在建目录后和替换前重新校验。
+        content: 待写入的文本内容，写入前按目标文件既有行尾与 BOM 归一。
+        containment_root: 可选的写边界根目录；提供时在建目录后和替换前重新校验。
 
     返回:
         无。
@@ -53,54 +136,20 @@ def atomic_write_text(
     if target.exists():
         with target.open("rb") as file:
             sample = file.read(8192).decode("utf-8", errors="replace")
-        target_bom = detect_bom(sample) is not None
+        target_bom = _has_bom(sample)
         target_eol = detect_line_ending(sample)
     else:
         # 新建文件按 content 自身检测 BOM/CRLF 保留（方案 4.2）。
-        target_bom = content.startswith(Constant.Text.UTF8_BOM)
+        target_bom = _has_bom(content)
         target_eol = detect_line_ending(content)
 
-    if preserve_eol:
-        text = content.replace("\r\n", "\n")
-        text = text.replace("\n", target_eol)
-        if target_bom and not text.startswith(Constant.Text.UTF8_BOM):
-            text = Constant.Text.UTF8_BOM + text
-        elif not target_bom and text.startswith(Constant.Text.UTF8_BOM):
-            text = text[1:]
-        content_out = text
-    else:
-        content_out = content
-
-    directory = target.parent
-    _assert_contained(directory, containment_root)
-    directory.mkdir(parents=True, exist_ok=True)
-    _assert_contained(target, containment_root)
-    file_descriptor, temp_path = tempfile.mkstemp(dir=str(directory), prefix=".tmp_write_")
-    try:
-        with os.fdopen(file_descriptor, "w", encoding="utf-8", newline="") as file:
-            file.write(content_out)
-            # 落盘前把用户态缓冲与页缓存刷到磁盘：否则 os.replace 只替换目录项，
-            # 进程崩溃/断电时可能只留下空壳或半写文件，违背原子写语义（P1-12）。
-            file.flush()
-            os.fsync(file.fileno())
-        _assert_contained(target, containment_root)
-        os.replace(temp_path, target)
-    except BaseException:
-        if os.path.exists(temp_path):
-            os.unlink(temp_path)
-        raise
-    # 目录项持久化：临时文件本身的 fsync 已保证内容完整，替换目录项丢失的最坏结果是恢复旧文件而非半写文件；
-    # 同步失败时替换已经成功，不回滚、不报写入失败，只记日志（同 ``configuration.file_store``）。
-    try:
-        HostPlatform.current().sync_directory(directory)
-    except OSError as exc:
-        log.warning(
-            "atomic_write_directory_fsync_failed",
-            extra={
-                "msg": "文件已替换，但目录同步失败",
-                "data": {"directory": str(directory), "error_type": type(exc).__name__},
-            },
-        )
+    text = content.replace("\r\n", "\n")
+    text = text.replace("\n", target_eol)
+    if target_bom and not text.startswith(Constant.Text.UTF8_BOM):
+        text = Constant.Text.UTF8_BOM + text
+    elif not target_bom and text.startswith(Constant.Text.UTF8_BOM):
+        text = text[1:]
+    atomic_write_bytes(target, text.encode("utf-8"), containment_root=containment_root)
 
 
 def _assert_contained(path: Path, containment_root: Path | None) -> None:
@@ -142,22 +191,7 @@ def detect_line_ending(text: str) -> str:
     return "\r\n" if "\r\n" in text else "\n"
 
 
-def detect_bom(text: str) -> bytes | None:
-    """检测文本首部的 UTF-8 BOM。
+def _has_bom(text: str) -> bool:
+    """文本首部是否带 UTF-8 BOM。"""
 
-    参数:
-        text: 待检测文本。
-
-    返回:
-        检测到 UTF-8 BOM 时返回其字节序列 ``b"\\xef\\xbb\\xbf"``，否则返回 None。
-
-    异常:
-        无。
-
-    副作用:
-        无。
-    """
-
-    if text.startswith(Constant.Text.UTF8_BOM):
-        return Constant.Text.UTF8_BOM_BYTES
-    return None
+    return text.startswith(Constant.Text.UTF8_BOM)
