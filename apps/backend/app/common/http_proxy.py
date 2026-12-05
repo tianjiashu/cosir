@@ -37,7 +37,7 @@ from urllib.parse import urlsplit
 import httpx
 import httpx2
 
-from app.config.settings import Settings
+from app.common.config.settings import Settings
 
 __all__ = [
     "proxied_async_client",

@@ -5,12 +5,12 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from app.config.constant import Constant
-from app.config.logging.common import current_log_file
-from app.config.logging.filter.caller_filter import CallerFilter
-from app.config.logging.filter.log_context_filter import LogContextFilter
-from app.config.logging.formatter.jsonl_formatter import JsonlFormatter
-from app.config.logging.handler.date_size_rotating import DateSizeRotatingFileHandler
+from app.common.config.constant import Constant
+from app.common.config.logging.common import current_log_file
+from app.common.config.logging.filter.caller_filter import CallerFilter
+from app.common.config.logging.filter.log_context_filter import LogContextFilter
+from app.common.config.logging.formatter.jsonl_formatter import JsonlFormatter
+from app.common.config.logging.handler.date_size_rotating import DateSizeRotatingFileHandler
 
 _BACKEND_LOGGER_NAME = "coding_agent.backend"
 _UVICORN_ERROR_LOGGER_NAME = "uvicorn.error"

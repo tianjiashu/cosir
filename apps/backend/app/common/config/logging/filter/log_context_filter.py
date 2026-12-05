@@ -5,7 +5,7 @@
 并回填到 :class:`logging.LogRecord`。
 """
 
-from app.config.logging.context.log_context_store import current_log_context
+from app.common.config.logging.context.log_context_store import current_log_context
 
 
 class LogContextFilter:

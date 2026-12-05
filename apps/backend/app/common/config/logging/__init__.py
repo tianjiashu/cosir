@@ -6,16 +6,16 @@
 
 import importlib
 
-from app.config.logging.common import current_log_file
-from app.config.logging.context.log_context_store import (
+from app.common.config.logging.common import current_log_file
+from app.common.config.logging.context.log_context_store import (
     current_log_context,
     merge_log_context,
     reset_log_context,
 )
-from app.config.logging.filter.caller_filter import CallerFilter, compute_caller
-from app.config.logging.filter.log_context_filter import LogContextFilter
-from app.config.logging.formatter.jsonl_formatter import JsonlFormatter
-from app.config.logging.logger import install_msg_relocation
+from app.common.config.logging.filter.caller_filter import CallerFilter, compute_caller
+from app.common.config.logging.filter.log_context_filter import LogContextFilter
+from app.common.config.logging.formatter.jsonl_formatter import JsonlFormatter
+from app.common.config.logging.logger import install_msg_relocation
 
 # 全局允许 coding_agent.backend 及子进程 logger 使用规范约定的 extra["msg"] 键。
 # setLoggerClass 对既有 logger（如已创建的 coding_agent.backend）与子进程 logger 不可靠，

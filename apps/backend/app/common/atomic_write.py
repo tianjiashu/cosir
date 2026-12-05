@@ -15,8 +15,8 @@ import os
 import tempfile
 from pathlib import Path
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.common.host_platform import HostPlatform
 from app.common.path.file_identity import RootDirectory
 

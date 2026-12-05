@@ -11,8 +11,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from app.config.constant import Constant
-from app.config.logging.filter.caller_filter import compute_caller
+from app.common.config.constant import Constant
+from app.common.config.logging.filter.caller_filter import compute_caller
 
 
 @dataclass(frozen=True)
