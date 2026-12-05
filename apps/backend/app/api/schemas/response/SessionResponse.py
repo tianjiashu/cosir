@@ -2,7 +2,7 @@ from pydantic import BaseModel
 
 from app.models.session.session_kind import SessionType
 from app.models.session.session_record import SessionRecord
-from app.utils.datetime_utils import to_text
+from app.common.datetime_utils import to_text
 
 
 class SessionResponse(BaseModel):

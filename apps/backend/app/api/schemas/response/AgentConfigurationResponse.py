@@ -4,7 +4,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from app.config.configuration import get_tool_registry
+from app.common.config.configuration import get_tool_registry
 from app.service.configuration.agents.configuration import AgentConfigurationEntry
 
 

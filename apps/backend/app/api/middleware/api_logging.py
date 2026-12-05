@@ -4,13 +4,13 @@ import json
 import logging
 import time
 from typing import Any
+from uuid import uuid4
 
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from app.api.errors.error_body import error_detail
-from app.config.logging import merge_log_context, reset_log_context
-from app.utils.ids import is_trace_id, new_trace_id
+from app.common.config.logging import merge_log_context, reset_log_context
 
 
 def install_request_logging(app, logger: logging.Logger) -> None:
@@ -290,6 +290,48 @@ def _duration_ms(started_at: float) -> int:
     return max(0, int((time.perf_counter() - started_at) * 1000))
 
 
+def _new_trace_id() -> str:
+    """生成新的 trace 标识。
+
+    参数:
+        无。
+
+    返回:
+        32 位小写十六进制 trace_id，兼容 OpenTelemetry trace id 形态。
+
+    异常:
+        无。
+
+    副作用:
+        读取系统随机源生成 UUID。
+    """
+
+    return uuid4().hex
+
+
+def _is_trace_id(value: str) -> bool:
+    """判断字符串是否符合本地 trace_id 形态。
+
+    参数:
+        value: 待校验的字符串。
+
+    返回:
+        当字符串为 32 位小写十六进制时返回 True。
+
+    异常:
+        无。
+
+    副作用:
+        无。
+    """
+
+    return (
+        isinstance(value, str)
+        and len(value) == 32
+        and all(char in "0123456789abcdef" for char in value)
+    )
+
+
 def _request_trace_id(trace_id_header: str) -> str:
     """解析请求携带的 trace_id，缺失或非法时生成新值。
 
@@ -307,9 +349,9 @@ def _request_trace_id(trace_id_header: str) -> str:
     """
 
     clean_trace_id = trace_id_header.strip().lower()
-    if is_trace_id(clean_trace_id) and clean_trace_id != "0" * 32:
+    if _is_trace_id(clean_trace_id) and clean_trace_id != "0" * 32:
         return clean_trace_id
-    return new_trace_id()
+    return _new_trace_id()
 
 
 def _extract_path_ids(path: str) -> dict[str, str]:

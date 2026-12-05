@@ -2,7 +2,7 @@
 
 from app.api.errors.error_body import api_error
 from app.app import app
-from app.config.configuration import get_agent_registry, get_tool_registry
+from app.common.config.configuration import get_agent_registry, get_tool_registry
 from app.core.agents.agent_profile_registry import AgentProfileRegistry
 from app.core.tool.schemas.tool_grouping import DEFAULT_TOOL_GROUP
 

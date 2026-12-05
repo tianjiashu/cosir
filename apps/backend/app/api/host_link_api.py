@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import Depends, WebSocket, WebSocketDisconnect
 
 from app.app import app
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.service.depends import get_host_link
 from app.tools.host.host_link import HostLink
 

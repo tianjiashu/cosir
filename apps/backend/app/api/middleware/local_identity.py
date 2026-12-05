@@ -12,7 +12,7 @@ import time
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 
 _CAPABILITY_ENV = "CODING_AGENT_API_TOKEN"
 _CAPABILITY_HEADER = b"x-cosir-capability"

@@ -20,8 +20,8 @@ from typing import cast
 from fastapi import Depends, WebSocket, WebSocketDisconnect
 
 from app.app import app
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.service.depends import get_terminal_session_service
 from app.tools.terminal_runtime.errors import (
     TerminalError,
