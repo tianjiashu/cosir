@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from typing import Literal, cast
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.events import ToolCallStatusChangedEvent
 from app.core.tool.placeholder_settlement import publish_settled
 from app.core.workflow.execution_state.execution_scope import (

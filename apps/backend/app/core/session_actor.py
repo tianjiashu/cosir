@@ -40,8 +40,8 @@ import asyncio
 import contextlib
 from typing import TYPE_CHECKING, cast
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.core.context.context_store import ContextStore
 from app.core.events import SessionQueueChangedEvent
 from app.core.events.event_sink import event_sink

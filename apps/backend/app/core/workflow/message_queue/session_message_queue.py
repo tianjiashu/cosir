@@ -29,7 +29,7 @@ from typing import cast
 from sqlalchemy import event
 from sqlalchemy.orm import Session as DbSession
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.workflow.message_queue.session_message import SessionMessage
 from app.storage.crud.session_message_crud import SessionMessageCrud
 from app.storage.store_engines import main_db_factory

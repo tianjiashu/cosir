@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import cast
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.context.context_store import ContextStore
 from app.core.context.runtime_message_context_manager import RuntimeMessageContextManager
 from app.core.orchestration.outstanding_work import OutstandingWork

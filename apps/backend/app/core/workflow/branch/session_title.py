@@ -24,14 +24,14 @@ from openai.types.chat import (
     ChatCompletionUserMessageParam,
 )
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.core.events import SessionTitleUpdatedEvent
 from app.core.workflow.execution_state.execution_scope import _message_context, emit
 from app.models.session.session_kind import USER_FACING_SESSION_TYPES
 from app.service import depends as service_depends
-from app.utils.datetime_utils import SESSION_TITLE_LIMIT, preview
-from app.utils.message_content import content_to_text
+from app.common.datetime_utils import SESSION_TITLE_LIMIT, preview
+from app.common.message_content import content_to_text
 
 if TYPE_CHECKING:
     from app.core.workflow.execution_state.react_execution_state import ReactExecutionState

@@ -4,7 +4,7 @@
 workflow 放进线程。
 """
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.react_route import ReactRoute
 from app.core.workflow.nodes.tool_observation_projection import (

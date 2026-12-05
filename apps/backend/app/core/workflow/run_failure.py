@@ -21,7 +21,7 @@
 
 from __future__ import annotations
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.models.enums.error_kind import ErrorKind
 from app.models.run.run_record import RunError
 from app.models.run.run_status import ERROR_RUN_STATUSES, RunStatus

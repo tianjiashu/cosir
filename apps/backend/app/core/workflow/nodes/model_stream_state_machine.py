@@ -10,7 +10,7 @@ from collections.abc import Callable
 
 from openai.types.chat import ChatCompletionMessageFunctionToolCallParam
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.context.tool_call_closure import build_placeholder_tool_message
 from app.core.events import (
     AssistantPartClosedEvent,

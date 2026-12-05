@@ -24,7 +24,7 @@ from app.core.workflow.nodes.structured_output_node import _structured_output_no
 from app.core.workflow.nodes.tools_node import _tools_node
 from app.core.workflow.notices.drive_notices import drive_notices
 from app.service import depends as service_depends
-from app.utils.workspace_instruction import find_workspace_instruction_file
+from app.common.workspace_instruction import find_workspace_instruction_file
 
 _Node = Callable[[ReactExecutionState], Awaitable[dict[str, Any]] | dict[str, Any]]
 

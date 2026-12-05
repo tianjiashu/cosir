@@ -19,10 +19,10 @@ from app.core.tool.file_change_notices import file_change_notices
 from app.core.workflow.execution_state.execution_scope import _message_context, _runtime_context
 from app.core.workflow.message_queue.message_bodies.notice import NoticeBody
 from app.core.workflow.user_decision.decision_expiry import expire_on_user_input
+from app.common.host_platform import HostPlatform
 from app.models.message_context.message_metadata.user_message_metadata import (
     TerminalPermissionBaseline,
 )
-from app.models.terminal_permissions import sandbox_has_private_loopback
 from app.models.terminal_sandbox_grants import TerminalSandboxGrants
 from app.service import depends as service_depends
 from app.service.configuration.mcp.configuration import MCPConfigurationError, visible_servers
@@ -148,7 +148,7 @@ def _terminal_permissions() -> NoticeBody | None:
             + (
                 ", except a private loopback: servers a command starts are reachable on 127.0.0.1, services "
                 "already running on the user's machine are not"
-                if sandbox_has_private_loopback()
+                if HostPlatform.current().sandbox_private_loopback
                 else ""
             )
             + ". For anything beyond it, set escalation "

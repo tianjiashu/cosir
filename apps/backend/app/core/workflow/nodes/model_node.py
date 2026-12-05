@@ -9,8 +9,8 @@ from openai.types.chat import (
     ChatCompletionMessageParam,
 )
 
-from app.config.configuration import get_tool_registry
-from app.config.logging.logger import log
+from app.common.config.configuration import get_tool_registry
+from app.common.config.logging.logger import log
 from app.core.context.context_entry import ContextEntry
 from app.core.llm_provider.base.invalid_model_response import InvalidModelResponse
 from app.core.llm_provider.base.model_response import ModelResponse
@@ -30,7 +30,7 @@ from app.core.workflow.run_failure import WorkflowRunFailure
 from app.models.enums.error_kind import ErrorKind
 from app.models.run.run_status import RunTransition
 from app.service import depends as service_depends
-from app.utils.message_content import content_to_text
+from app.common.message_content import content_to_text
 
 # 拿到了完整响应但不能用的两种结束原因 → Run 的失败 code。
 _UNUSABLE_STOPS: dict[str, ErrorKind] = {

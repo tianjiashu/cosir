@@ -5,8 +5,8 @@ from __future__ import annotations
 from openai.types.chat import ChatCompletionToolMessageParam
 from sqlalchemy.orm import Session as DbSession
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.core.events import ToolCallStatusChangedEvent
 from app.core.tool.execute.tool_terminal_projection import (
     terminal_event,
@@ -125,9 +125,9 @@ def withhold_unviewable_images(batch: ToolBatch) -> None:
 
 
 def withhold_excess_images(batch: ToolBatch) -> None:
-    """一批观察带的图片超过单次模型请求的上限（张数或总字节）时，按调用顺序扣下超出的那些。
+    """一批观察带的图片超过一次输入的上限（张数或总字节）时，按调用顺序扣下超出的那些。
 
-    上限是「一次模型请求」的事实：一批里的图片会一起进下一次请求，所以在这里对整批统一判，
+    上限按整批算：一批里的图片会一起进下一次请求，所以在这里对整批统一判，
     而不是让每个工具各守各的——单个工具看不到同批其他调用带了多少图。被扣下的图片不交给模型，
     在所属结果正文里说明；图片文件已存进附件目录，卡片照常显示。必须在写 tool 消息之前调用。
     """
@@ -142,8 +142,8 @@ def withhold_excess_images(batch: ToolBatch) -> None:
         for path in observation.images:
             size = attachments.resolve_for_model(workspace_id, path).byte_size
             if (
-                count + 1 > Constant.Attachment.MAX_IMAGES_PER_REQUEST
-                or total_bytes + size > Constant.Attachment.REQUEST_TOTAL_MAX_BYTES
+                count + 1 > Constant.Attachment.MAX_IMAGES_PER_INPUT
+                or total_bytes + size > Constant.Attachment.INPUT_TOTAL_MAX_BYTES
             ):
                 continue
             count += 1

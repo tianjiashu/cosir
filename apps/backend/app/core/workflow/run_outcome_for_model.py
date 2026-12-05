@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.models.enums.error_kind import ErrorKind
 
 _CONFIG = "failed: the model settings were rejected; retrying will not help until the user fixes them"

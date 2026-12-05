@@ -5,8 +5,8 @@ from __future__ import annotations
 import threading
 from typing import Literal
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 
 CancelReason = Literal["user", "parent", "yielded"]
 """取消原因：用户停止（打断当前驱动）、上游（父 Agent）停止（另外收回 Session 交出去的工作，见

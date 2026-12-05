@@ -18,7 +18,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.workflow.cancel.run_cancellation_registry import (
     CancelReason,
     cancellation_registry,

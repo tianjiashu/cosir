@@ -16,7 +16,7 @@ Session 闸门。Run 首次并入用户输入后，顺带启动标题支线（``
 import asyncio
 from typing import cast
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.events import InputConsumedEvent
 from app.core.workflow.branch import session_title
 from app.core.workflow.execution_state.execution_scope import (
@@ -191,7 +191,8 @@ def _write_message(session_message: SessionMessage, *, step_id: str) -> bool:
             },
         )
         emit(background_event)
-    if is_turn_input:
+    # 不投影的输入（卡片操作交给模型的那条）不进界面：实时投影与冷重建同一条规则（见 ``is_turn_input``）。
+    if is_turn_input and current.project_to_transport:
         emit(
             InputConsumedEvent(
                 session_id=rc.session.id,

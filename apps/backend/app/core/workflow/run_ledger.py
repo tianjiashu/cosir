@@ -17,7 +17,7 @@ from typing import cast
 
 from sqlalchemy.orm import Session as DbSession
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.events import RunInitializedEvent, RunResultUpdatedEvent, RunStatusChangedEvent
 from app.core.events.event_sink import event_sink
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState

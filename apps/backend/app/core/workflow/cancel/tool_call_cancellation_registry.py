@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
 from app.core.workflow.cancel.stop_cause import StopCause
 

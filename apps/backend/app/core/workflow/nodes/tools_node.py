@@ -16,8 +16,8 @@ import asyncio
 from pathlib import Path
 from typing import Any
 
-from app.config.configuration import get_tool_executor, get_tool_registry
-from app.config.logging.logger import log
+from app.common.config.configuration import get_tool_executor, get_tool_registry
+from app.common.config.logging.logger import log
 from app.core.tool.execute.tool_output_budget import ToolOutputBudget
 from app.core.tool.execute.tool_terminal_projection import terminal_event
 from app.core.tool.results.tool_cancelled import tool_cancelled

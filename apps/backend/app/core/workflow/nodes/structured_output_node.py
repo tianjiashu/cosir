@@ -9,14 +9,14 @@ from typing import Any
 from jsonschema import Draft202012Validator
 from openai.types.chat import ChatCompletionAssistantMessageParam, ChatCompletionUserMessageParam
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.core.workflow.execution_state.execution_scope import _message_context, _runtime_context
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.react_route import ReactRoute
 from app.core.workflow.nodes.node_outcome import route_state
 from app.service import depends as service_depends
-from app.utils.message_content import content_to_text
+from app.common.message_content import content_to_text
 
 
 def _request_instruction(

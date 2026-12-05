@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import asyncio
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.core.context.tool_call_closure import ContextProtocolError
 from app.core.events import ToolCallStatusChangedEvent
 from app.core.events.event_sink import event_sink

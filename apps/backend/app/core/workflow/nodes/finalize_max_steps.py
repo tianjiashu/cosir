@@ -2,8 +2,8 @@
 
 from typing import Any
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.core.workflow.execution_state.execution_scope import _runtime_context
 from app.core.workflow.execution_state.react_route import ReactRoute
 from app.core.workflow.nodes.node_outcome import route_state
