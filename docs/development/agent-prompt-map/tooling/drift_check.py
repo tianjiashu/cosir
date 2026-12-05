@@ -3,7 +3,7 @@
 基线 `baseline.json` 在对齐（`--accept`）时写下：每段提示词的锚点（这段英文在源码里逐字出现的几句）、
 上次的中文指纹、被引用源文件的指纹，以及这些文件所在目录的文件清单。检查时报四类：
 
-  确定变了   锚点句在源码里找不到了，或注册表导出的工具定义变了 → 更新地图原文与中文
+  确定变了   锚点句在源码里找不到了，或重新导出的工具定义、系统提示词模板变了 → 更新地图原文与中文
   中文改了   prompts.zh.md 里的中文与基线不同（用户改的）→ 按中文改代码里的英文；
              对齐时这段中文跟着新英文走，不用再填一次
   可能变了   被引用的文件改过但锚点还在、目录里多了新文件、这段原文没有锚点 → 看一眼（允许误报）
@@ -114,14 +114,26 @@ class Corpus:
         return found
 
 
+def _run_export(script: str, tmp: str) -> Path:
+    """在后端虚拟环境里跑一个只读导出脚本（数据目录指向临时目录，不碰真实数据），返回输出文件。"""
+    out = Path(tmp) / "export.json"
+    env = {**os.environ, "PYTHONPATH": str(BACKEND), "CODING_AGENT_DATA_DIR": tmp}
+    subprocess.run([str(BACKEND / ".venv/bin/python"), str(ROOT / "tooling" / script), str(out)],
+                   cwd=BACKEND, env=env, check=True, capture_output=True, text=True)
+    return out
+
+
 def export_tools() -> tuple[list, dict]:
-    """在后端虚拟环境里只读导入注册表，导出工具定义（数据目录指向临时目录，不碰真实数据）。"""
+    """注册表导出的工具定义与 Windows 版 execute_terminal 参数。"""
     with tempfile.TemporaryDirectory() as tmp:
-        out = Path(tmp) / "tools.json"
-        env = {**os.environ, "PYTHONPATH": str(BACKEND), "CODING_AGENT_DATA_DIR": tmp}
-        subprocess.run([str(BACKEND / ".venv/bin/python"), str(ROOT / "tooling/export_tools.py"), str(out)],
-                       cwd=BACKEND, env=env, check=True, capture_output=True, text=True)
-        return json.loads(out.read_text()), json.loads(out.with_name("tools.windows.json").read_text())
+        out = _run_export("export_tools.py", tmp)
+        return json.loads(out.read_text()), json.loads(out.with_name("export.windows.json").read_text())
+
+
+def export_system_prompt() -> dict[str, str]:
+    """真实 builder 导出的系统提示词模板，{版本: 全文}。"""
+    with tempfile.TemporaryDirectory() as tmp:
+        return json.loads(_run_export("export_system_prompt.py", tmp).read_text())
 
 
 def _tools_sha(tools: list, windows: dict) -> str:
@@ -160,6 +172,12 @@ def check() -> dict[str, list[str]]:
                 report["确定变了"].append(f"tool-{name}：工具描述或参数变了")
         if windows != json.loads((DATA / "tools_export.windows.json").read_text()):
             report["确定变了"].append("tool-execute_terminal：Windows 参数 schema 变了")
+    system_now, system_old = export_system_prompt(), json.loads((DATA / "system_prompt_export.json").read_text())
+    for variant in sorted(set(system_now) | set(system_old)):
+        old, new = system_old.get(variant, "").split("\n"), system_now.get(variant, "").split("\n")
+        if old != new:
+            changed_lines = len(set(new) - set(old)) + len(set(old) - set(new))
+            report["确定变了"].append(f"系统提示词（{variant}）变了约 {changed_lines} 行：--accept 重新导出，补译新行")
 
     for sha, seg in base.segments.items():
         now = _sha(zh.get(sha, "").encode())
@@ -179,6 +197,9 @@ def check() -> dict[str, list[str]]:
     if set(pm.segments) != set(base.segments):
         report["未对齐"].append(f"地图数据改过还没对齐：新增 {len(set(pm.segments) - set(base.segments))} 段、"
                               f"去掉 {len(set(base.segments) - set(pm.segments))} 段 → --accept")
+    unmatched = pm.unmatched_marks()
+    if unmatched:
+        report["未对齐"].append(f"{len(unmatched)} 处动态值标注在原文里找不到（改 tools_meta.json 的 dynamics）：{', '.join(unmatched[:6])}")
     dangling = pm.dangling_links()
     if dangling:
         report["未对齐"].append(f"地图数据里有悬空引用（指向不存在的条目）：{', '.join(dangling[:8])} → 修 data/")
@@ -196,16 +217,20 @@ def accept(force: bool) -> None:
     from prompt_map import DATA, PromptMap
 
     base, corpus = Baseline.load(), Corpus()
-    # 锚点丢了、但地图里这段原文还没改（sha 仍在）= 代码已变、地图没跟上；这时对齐会把过期原文认作基线。
+    # 导出的部分（工具定义、系统提示词）重新导出就是「更新地图原文」，先刷新再判断有没有没跟上的手写原文。
+    tools, windows = export_tools()
+    exports = {"tools_export.json": tools, "tools_export.windows.json": windows, "system_prompt_export.json": export_system_prompt()}
+    previous = {name: (DATA / name).read_text() for name in exports}
+    for name, value in exports.items():
+        (DATA / name).write_text(json.dumps(value, ensure_ascii=False, indent=1))
+    # 锚点丢了、但地图里这段原文还没改（sha 仍在）= 代码已变、手写的地图数据没跟上；这时对齐会把过期原文认作基线。
     current = PromptMap().segments
     unresolved = [s["entries"] for sha, s in base.segments.items()
                   if sha in current and Baseline.missing_anchors(s, corpus.texts)]
     if unresolved and not force:
+        for name, text in previous.items():  # 拒绝对齐时不留下半截状态
+            (DATA / name).write_text(text)
         sys.exit(f"还有 {len(unresolved)} 段「确定变了」没更新地图原文（如 {unresolved[0]}）。先改 data/，或加 --force。")
-
-    tools, windows = export_tools()
-    (DATA / "tools_export.json").write_text(json.dumps(tools, ensure_ascii=False, indent=1))
-    (DATA / "tools_export.windows.json").write_text(json.dumps(windows, ensure_ascii=False, indent=1))
     pm = PromptMap()
     before = zh_file.read()
     # 中文与基线不同、而原文已经变了 = 用户照这段中文改了英文：新段本来就是按它写的，中文带过去

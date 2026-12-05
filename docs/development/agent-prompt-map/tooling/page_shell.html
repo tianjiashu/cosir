@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cosir · Agent 提示词地图</title>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f7f6f2;--grid:#e9e6df;--panel:#ffffff;--soft:#f2f0eb;--line:#e4e1d9;--line2:#d2cec4;
+  --text:#24231f;--text2:#5f5d57;--text3:#8f8c84;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Segoe UI",Roboto,sans-serif;
+  --c-system:#6a5fd0;--c-system-bg:#efedfd;
+  --c-tools:#9b4fc0;--c-tools-bg:#f5ecfb;
+  --c-inject:#13866a;--c-inject-bg:#e3f4ee;
+  --c-results:#2f7fbf;--c-results-bg:#e6f0fa;
+  --c-branch:#c0592f;--c-branch-bg:#fbede6;
+  --c-flow:#55544f;--c-flow-bg:#ecebe5;
+  --c-issues:#a26a0a;--c-issues-bg:#fbf1dc;
+  --mark:#ffe58a;--code-bg:#f5f3ee;--radius:8px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--text);font:14px/1.55 var(--sans)}
+code,pre,.mono{font-family:var(--mono)}
+button{font:inherit;font-size:13px;color:var(--text);background:var(--panel);border:1px solid var(--line2);border-radius:var(--radius);padding:4px 10px;cursor:pointer;white-space:nowrap}
+button:hover{background:var(--soft)}
+button.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+/* top bar */
+.top{position:fixed;inset:0 0 auto 0;height:52px;z-index:30;display:flex;align-items:center;gap:10px;padding:0 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.top h1{font-size:15px;font-weight:600;margin:0;white-space:nowrap}
+.top .meta{font-size:12px;color:var(--text3);white-space:nowrap}
+#pagejumps{display:flex;gap:6px}
+.top .pagejump{font-size:12.5px;color:var(--text2);text-decoration:none;padding:2px 10px;border:1px solid var(--line2);border-radius:999px;white-space:nowrap}
+.top .pagejump:hover{color:var(--text);background:var(--soft);border-color:var(--text3)}
+.top .sp{flex:1}
+.search{position:relative}
+.search input{width:300px;font:inherit;font-size:13.5px;padding:5px 44px 5px 28px;border:1px solid var(--line2);border-radius:var(--radius);background:var(--bg);color:var(--text)}
+.search>svg{position:absolute;left:9px;top:8px;width:14px;height:14px;stroke:var(--text3)}
+.search .count{position:absolute;right:9px;top:6px;font-size:12px;color:var(--text3)}
+.results{position:absolute;top:36px;left:0;width:440px;max-height:60vh;overflow:auto;background:var(--panel);border:1px solid var(--line2);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.12);display:none;padding:4px}
+.results.show{display:block}
+.results a{display:grid;grid-template-columns:8px minmax(0,1fr);gap:8px;align-items:center;padding:6px 8px;border-radius:6px;text-decoration:none;color:var(--text);cursor:pointer}
+.results a:hover,.results a.cur{background:var(--soft)}
+.results a i{width:8px;height:8px;border-radius:2px}
+.results a span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.results a small{color:var(--text3);margin-left:6px}
+.results a small.xp{color:var(--c-issues)}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:var(--radius);overflow:hidden}
+.seg button{border:0;border-radius:0}
+/* badges */
+.dot{font-size:10px;line-height:15px;height:15px;padding:0 5px;border-radius:999px;background:var(--soft);color:var(--text2);white-space:nowrap}
+.dot.fx{background:var(--c-system-bg);color:var(--c-system)}
+.dot.lv{background:var(--c-inject-bg);color:var(--c-inject)}
+.dot.br{background:var(--c-branch-bg);color:var(--c-branch)}
+.dot.df{background:var(--c-results-bg);color:var(--c-results)}
+.dot.is{background:var(--c-issues-bg);color:var(--c-issues)}
+/* item body：抽屉与提示词页正文共用 */
+.tags{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 8px}
+.tag{font-size:11px;padding:1px 8px;border-radius:999px;background:var(--soft);color:var(--text2);border:1px solid var(--line)}
+.tag.t-fixed{background:var(--c-system-bg);color:var(--c-system);border-color:transparent}
+.tag.t-per-request,.tag.t-per-step,.tag.t-per-drive{background:var(--c-inject-bg);color:var(--c-inject);border-color:transparent}
+.tag.t-event,.tag.t-session{background:var(--c-issues-bg);color:var(--c-issues);border-color:transparent}
+.tag.t-branch{background:var(--c-branch-bg);color:var(--c-branch);border-color:transparent}
+.tag.t-deferred{background:var(--c-results-bg);color:var(--c-results);border-color:transparent}
+.tag.t-strict{background:var(--c-tools-bg);color:var(--c-tools);border-color:transparent}
+.when{font-size:13px;color:var(--text2);margin:0 0 8px}
+.desc{margin:0 0 10px}
+.kv{font-size:12.5px;color:var(--text3);margin:2px 0}
+.kv code{color:var(--text2)}
+.prompt{margin:10px 0 12px;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.prompt .ph{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--soft);font-size:12.5px;color:var(--text2)}
+.prompt .ph .sp{flex:1}
+.prompt .ph .tr{font-size:11px;padding:0 7px;border-radius:999px;background:var(--c-inject-bg);color:var(--c-inject)}
+.prompt .ph button{font-size:12px;padding:1px 8px}
+.prompt pre{margin:0;padding:12px 14px;background:var(--code-bg);font-size:12.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word;max-height:520px;overflow:auto}
+.prompt.tall pre{max-height:none}
+.prompt .vars{padding:8px 12px;font-size:12.5px;color:var(--text2);border-top:1px solid var(--line);white-space:pre-wrap}
+/* 原始 schema：默认收起成一行，点开是可逐层折叠的 JSON 树（打开时才渲染） */
+.schema{margin:12px 0 4px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel)}
+.schema>summary{list-style:none;display:flex;align-items:center;gap:8px;padding:7px 12px;font-size:12.5px;color:var(--text2);cursor:pointer;user-select:none;border-radius:var(--radius)}
+.schema>summary::-webkit-details-marker{display:none}
+.schema>summary:hover{background:var(--soft);color:var(--text)}
+.schema>summary .chev{width:11px;height:11px;stroke:var(--text3);transition:transform .15s}
+.schema[open]>summary .chev{transform:rotate(90deg)}
+.schema[open]>summary{border-bottom:1px solid var(--line);border-radius:var(--radius) var(--radius) 0 0}
+.schema .sp{flex:1}
+.schema .meta{color:var(--text3);font-size:12px}
+.schema .sbar{display:flex;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--soft)}
+.schema .sbar button{font-size:12px;padding:1px 8px}
+.jtree{padding:10px 14px 12px;font:12.5px/1.65 var(--mono);background:var(--code-bg);max-height:600px;overflow:auto;border-radius:0 0 var(--radius) var(--radius)}
+.jtree details>summary{list-style:none;cursor:pointer;border-radius:4px}
+.jtree details>summary::-webkit-details-marker{display:none}
+.jtree details>summary:hover{background:var(--soft)}
+.jtree details>summary::before{content:"▸";display:inline-block;width:1.1em;color:var(--text3);transition:transform .1s}
+.jtree details[open]>summary::before{transform:rotate(90deg)}
+.jtree details[open]>summary .sum{display:none}
+.jtree .sum{color:var(--text3)}
+.jtree .sum i{font-style:normal;font-family:var(--sans);font-size:11px;margin-left:4px;padding:0 6px;border-radius:999px;background:var(--soft)}
+.jtree .kids{margin-left:.45em;padding-left:1em;border-left:1px dashed var(--line2)}
+.jtree .leaf{padding-left:1.1em;white-space:pre-wrap;word-break:break-word}
+.jtree .cb{padding-left:1.1em}
+.jk{color:var(--c-system)}.js{color:var(--c-inject)}.jn{color:var(--c-branch)}.jb{color:var(--c-results)}.jnull{color:var(--text3)}
+/* 随配置或本机环境变化的值：正文里就地标出，悬停（或聚焦）浮出出处 */
+.dyn{background:var(--c-branch-bg);border-bottom:1.5px dashed var(--c-branch);border-radius:3px;padding:0 2px;cursor:help}
+.dynname{border-bottom:1.5px dashed var(--c-branch);cursor:help}
+.diptip{position:fixed;z-index:60;max-width:380px;font:12.5px/1.55 var(--sans);color:var(--text);background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:7px 10px;box-shadow:0 8px 24px rgba(0,0,0,.14);pointer-events:none;opacity:0;transform:translateY(-2px);transition:opacity .12s,transform .12s}
+.diptip.show{opacity:1;transform:none}
+/* 左侧目录可整栏收起（各文档页共用，状态记在本地） */
+#otoggle{position:fixed;left:12px;bottom:12px;z-index:26;font-size:12.5px;padding:4px 10px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+body.nooutline #layout{grid-template-columns:minmax(0,1fr)!important}
+body.nooutline #outline{display:none}
+.tablewrap{overflow-x:auto}
+table.t{border-collapse:collapse;width:100%;font-size:12.5px;margin:10px 0}
+table.t th,table.t td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+table.t th{background:var(--soft);font-weight:500;white-space:nowrap}
+table.t td:first-child{font-family:var(--mono);font-size:12px;white-space:nowrap;color:var(--c-tools)}
+table.t.params td:nth-child(2){font-family:var(--mono);font-size:11.5px;color:var(--text2);white-space:nowrap}
+code.ic{font-size:.9em;background:var(--code-bg);padding:1px 5px;border-radius:4px}
+mark{background:var(--mark);color:inherit;border-radius:2px}
+@media (max-width:900px){.search input{width:170px}.top .meta{display:none}.top .pagejump{display:none}}
+</style>
+</head>
+<body>
+<!-- 共用外壳：各页同用的顶栏、搜索、条目正文与样式。数据占位和页面主体占位由 build_page.py 填；页面主体自带它专用的样式、标记和脚本。 -->
+<header class="top">
+  <h1 data-i18n="pageTitle"></h1>
+  <span class="meta" id="meta"></span>
+  <span id="pagejumps"></span>
+  <span class="sp"></span>
+  <div class="search">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input id="q" type="search" autocomplete="off">
+    <span class="count" id="qcount"></span>
+    <div class="results" id="results"></div>
+  </div>
+  <button id="toggleAll"></button>
+  <span class="seg"><button data-lang="zh">中</button><button data-lang="en">EN</button></span>
+</header>
+<script type="application/json" id="data">/*__DATA__*/</script>
+<script>
+"use strict";
+/* 各页共用：数据、语言、条目标记与正文、搜索。条目之间的跳转只有地图抽屉有，在 map_page.html。
+   各页自己的渲染在后面的页面脚本里定义（renderPage、openOnPage、applySearch、syncToggle、toggleAll、rerenderItem、dismiss），初始化也由页面脚本发起。 */
+const DATA = JSON.parse(document.getElementById("data").textContent);
+const PAGE = DATA.page, PAGES = DATA.pages;
+const UI = {
+  pageTitle:{zh:"Agent 提示词地图 · " + PAGES[PAGE].title.zh, en:"Agent prompt map · " + PAGES[PAGE].title.en},
+  search:{zh:"搜索原文、名字、说明…",en:"Search text, names, notes…"},
+  expandAll:{zh:"全部展开",en:"Expand all"},collapseAll:{zh:"全部收起",en:"Collapse all"},
+  copy:{zh:"复制",en:"Copy"},translated:{zh:"中文译文",en:"Translation"},showEn:{zh:"看英文原文",en:"Show English"},showZh:{zh:"看中文",en:"Show Chinese"},copied:{zh:"已复制",en:"Copied"},
+  expand:{zh:"展开全文",en:"Full height"},shrink:{zh:"收起",en:"Shrink"},
+  chars:{zh:"字符",en:"chars"},vars:{zh:"变量",en:"Variables"},verbatim:{zh:"提示词",en:"Text"},
+  writer:{zh:"写入方",en:"Written by"},
+  jItems:{zh:"项",en:"items"},showOutline:{zh:"» 目录",en:"» Outline"},hideOutline:{zh:"« 收起目录",en:"« Hide outline"},
+  otherPage:{zh:"在另一页打开",en:"Opens on another page"},
+  basedOn:{zh:"基于提交",en:"Commit"},
+  snapshot:{zh:"本页是代码在某一时刻的梳理快照，不随代码自动更新；以源码为准。",en:"A point-in-time snapshot of the code; it does not update itself. The source code is authoritative."},
+  tag:{fixed:{zh:"固化",en:"frozen"},"per-request":{zh:"每次请求前",en:"per request"},"per-step":{zh:"每步",en:"per step"},"per-drive":{zh:"驱动开始",en:"drive start"},
+       event:{zh:"事件一次",en:"on event"},branch:{zh:"支线",en:"side branch"},session:{zh:"session 级",en:"session"},run:{zh:"run 级",en:"run"},turn:{zh:"turn 级",en:"turn"},
+       base:{zh:"基础",en:"base"},deferred:{zh:"延迟",en:"deferred"},strict:{zh:"strict",en:"strict"},"user-facing-only":{zh:"仅侧栏会话",en:"user-facing only"},
+       "delegated-only":{zh:"仅子 Agent",en:"delegated only"},openai:{zh:"OpenAI",en:"OpenAI"},anthropic:{zh:"Anthropic",en:"Anthropic"},
+       prompt:{zh:"提示词",en:"prompt"},docstring:{zh:"注释漂移",en:"docstring"},behavior:{zh:"行为",en:"behavior"}}
+};
+let lang = localStorage.getItem("cosir:prompt-map:lang") || "zh";
+const t = o => o == null ? "" : (typeof o === "string" ? o : (o[lang] ?? o.zh ?? o.en ?? ""));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const inline = s => esc(s).replace(/`([^`]+)`/g, '<code class="ic">$1</code>');
+const cv = ch => `--cc:var(--c-${ch});--cbg:var(--c-${ch}-bg)`;
+const IDX = {}, CH = {}, GROUP_OF = {}, GROUPS = {}, PAGE_OF = {};
+DATA.chapters.forEach((c, ci) => { c.no = ci + 1; CH[c.id] = c; c.groups.forEach(g => { GROUPS[g.id] = g; g.items.forEach(it => {
+  IDX[it.id] = it; it._ch = c.id; GROUP_OF[it.id] = g.id; PAGE_OF[it.id] = g.page || c.page;
+  // 只索引页面上显示的文字；it.source（源码文件与行号）不显示，留给漂移检查定锚，所以不进搜索
+  it._hay = JSON.stringify([it.id, it.name, it.title, it.when, it.desc, it.writer, it.prompts, it.table]).toLowerCase();
+  (it.prompts || []).forEach((p, i) => p._i = i);
+}); }); });
+let query = "", hits = new Set();
+const flipped = new Set();  // 「这一段看英文原文」的临时选择：条目 id#prompt 序号
+
+/* ---------- 条目标记与正文 ---------- */
+function badges(it){
+  const tg = it.tags || []; let b = "";
+  if (tg.includes("fixed")) b += `<span class="dot fx">${esc(t(UI.tag.fixed))}</span>`;
+  else if (tg.includes("deferred")) b += `<span class="dot df">${esc(t(UI.tag.deferred))}</span>`;
+  else if (tg.includes("branch")) b += `<span class="dot br">${esc(t(UI.tag.branch))}</span>`;
+  else { const lv = ["session","run","turn","per-request","per-drive","per-step","event"].find(x => tg.includes(x)); if (lv) b += `<span class="dot lv">${esc(t(UI.tag[lv]))}</span>`; }
+  if ((it.issues||[]).length) b += `<span class="dot is">!${it.issues.length}</span>`;
+  return b;
+}
+const CHEV = '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke-width="2.6"><path d="M9 6l6 6-6 6"/></svg>';
+// 原始 schema 收起成一行；打开时才把 JSON 渲染成树（toggle 监听在下面），几十个工具不必一次全画出来
+function schemaHTML(p){
+  return `<details class="schema" data-i="${p._i}"><summary>${CHEV}<span>${inline(t(p.label))}</span><span class="sp"></span><span class="meta">${(p.text||"").length.toLocaleString()} ${esc(t(UI.chars))}</span></summary>
+    <div class="sbar"><button data-act="jopen">${esc(t(UI.expandAll))}</button><button data-act="jclose">${esc(t(UI.collapseAll))}</button><button data-act="jcopy">${esc(t(UI.copy))}</button></div><div class="jtree"></div></details>`;
+}
+// JSON 树：对象与数组可逐层折叠，收起时显示 {…} 与项数；默认展开两层，$defs 收起
+function jsonNode(v, key, depth, last){
+  const k = key === null ? "" : `<span class="jk">${esc(JSON.stringify(key))}</span>: `, comma = last ? "" : ",";
+  if (v && typeof v === "object"){
+    const arr = Array.isArray(v), entries = arr ? v.map(x => [null, x]) : Object.entries(v), [o, c] = arr ? ["[", "]"] : ["{", "}"];
+    if (!entries.length) return `<div class="leaf">${k}${o}${c}${comma}</div>`;
+    const open = depth < 2 && key !== "$defs";
+    return `<details${open ? " open" : ""}><summary>${k}${o}<span class="sum">…${c}${comma}<i>${entries.length} ${esc(t(UI.jItems))}</i></span></summary>`
+      + `<div class="kids">${entries.map(([kk, x], i) => jsonNode(x, kk, depth + 1, i === entries.length - 1)).join("")}</div><div class="cb">${c}${comma}</div></details>`;
+  }
+  const cls = typeof v === "string" ? "js" : typeof v === "number" ? "jn" : typeof v === "boolean" ? "jb" : "jnull";
+  return `<div class="leaf">${k}<span class="${cls}">${esc(JSON.stringify(v))}</span>${comma}</div>`;
+}
+function schemaOf(el){ return IDX[el.closest(".itembody").dataset.id].prompts[+el.closest(".schema").dataset.i]; }
+document.addEventListener("toggle", e => {
+  const d = e.target; if (!d.classList || !d.classList.contains("schema") || !d.open) return;
+  const tree = d.querySelector(".jtree"); if (tree.childElementCount) return;
+  const p = schemaOf(d);
+  try { tree.innerHTML = jsonNode(JSON.parse(p.text), null, 0, true); } catch (_) { tree.innerHTML = `<pre>${esc(p.text)}</pre>`; }
+}, true);
+// 把动态值标注套到一段原文上：英文按 match 定位、只标其中的 value；中文没有 match 可对，value 在译文里恰好出现一次才标
+function markedHTML(raw, marks, zhMode){
+  const spans = [];
+  for (const m of marks){
+    if (!m.match) continue;
+    let pos = -1;
+    if (!zhMode){ const i = raw.indexOf(m.match); if (i >= 0) pos = i + m.match.indexOf(m.value); }
+    else { const i = raw.indexOf(m.value); if (i >= 0 && raw.indexOf(m.value, i + 1) < 0) pos = i; }
+    if (pos >= 0 && !spans.some(x => pos < x.end && pos + m.value.length > x.start)) spans.push({start: pos, end: pos + m.value.length, note: t(m.note)});
+  }
+  spans.sort((a, b) => a.start - b.start);
+  let out = "", i = 0;
+  for (const x of spans){ out += esc(raw.slice(i, x.start)) + `<span class="dyn" tabindex="0" data-note="${esc(x.note)}">${esc(raw.slice(x.start, x.end))}</span>`; i = x.end; }
+  return out + esc(raw.slice(i));
+}
+const marksIn = (it, where) => (it.marks || []).filter(m => m.in === where);
+function cellHTML(it, row, ci){
+  const c = row[ci], text = typeof c === "string" ? c : t(c);
+  if (!(it.marks || []).length) return inline(text);
+  const where = "param:" + row[0];
+  if (ci === 0){ const n = marksIn(it, where).find(m => !m.match); return n ? `<span class="dynname" tabindex="0" data-note="${esc(t(n.note))}">${esc(text)}</span>` : inline(text); }
+  if (ci === 2) return markedHTML(text, marksIn(it, where), typeof c !== "string" && lang === "zh" && !!c.zh);
+  return inline(text);
+}
+const diptip = document.createElement("div"); diptip.className = "diptip"; document.body.append(diptip);
+function showTip(el){
+  if (!el){ diptip.classList.remove("show"); return; }
+  diptip.innerHTML = inline(el.dataset.note);
+  const r = el.getBoundingClientRect();
+  diptip.style.left = Math.max(8, Math.min(r.left, innerWidth - 392)) + "px";
+  diptip.style.top = (r.bottom + 6 + 120 > innerHeight ? r.top - 6 - diptip.offsetHeight : r.bottom + 6) + "px";
+  diptip.classList.add("show");
+}
+document.addEventListener("mouseover", e => showTip(e.target.closest(".dyn,.dynname")));
+document.addEventListener("focusin", e => showTip(e.target.closest(".dyn,.dynname")));
+document.addEventListener("scroll", () => showTip(null), true);
+function promptsHTML(it, late){
+  return (it.prompts || []).filter(p => !!p.late === late).map(p => {
+    if (late) return schemaHTML(p);
+    const zh = lang === "zh" && p.zh && !flipped.has(it.id + "#" + p._i), body = zh ? p.zh : (p.text||"");
+    return `<div class="prompt" data-i="${p._i}">
+      <div class="ph"><span>${inline(t(p.label) || t(UI.verbatim))}</span>${zh ? `<span class="tr">${esc(t(UI.translated))}</span>` : ""}<span class="sp"></span><span>${body.length.toLocaleString()} ${esc(t(UI.chars))}</span>
+        ${p.zh && lang === "zh" ? `<button data-act="flip">${esc(t(zh ? UI.showEn : UI.showZh))}</button>` : ""}
+        ${body.split("\n").length > 26 ? `<button data-act="tall">${esc(t(UI.expand))}</button>` : ""}<button data-act="copy">${esc(t(UI.copy))}</button></div>
+      <pre>${p._i === 0 && marksIn(it, "description").length ? markedHTML(body, marksIn(it, "description"), zh) : esc(body)}</pre>${p.vars && t(p.vars) ? `<div class="vars"><b>${esc(t(UI.vars))}</b>　${inline(t(p.vars))}</div>` : ""}</div>`; }).join("");
+}
+// 条目正文：标签、说明、写入方、原文与表格。提示词页只铺这一段，读下来就是模型读到的顺序
+function itemBodyHTML(it){
+  const tags = (it.tags||[]).map(x => `<span class="tag t-${esc(x)}">${esc(t(UI.tag[x]) || x)}</span>`).join("");
+  return `<div class="itembody" data-id="${esc(it.id)}">${tags ? `<div class="tags">${tags}</div>` : ""}
+    ${t(it.when) ? `<p class="when">${inline(t(it.when))}</p>` : ""}
+    ${t(it.desc) ? `<p class="desc">${inline(t(it.desc))}</p>` : ""}
+    ${it.writer ? `<div class="kv">${esc(t(UI.writer))}：<code>${esc(it.writer)}</code></div>` : ""}
+    ${promptsHTML(it, false)}${it.table && it.table.rows && it.table.rows.length ? `<div class="tablewrap"><table class="t${it._ch === "tools" ? " params" : ""}"><thead><tr>${it.table.headers.map(h=>`<th>${esc(t(h))}</th>`).join("")}</tr></thead><tbody>${
+      it.table.rows.map(r=>`<tr>${r.map((c, ci)=>`<td>${cellHTML(it, r, ci)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : ""}${promptsHTML(it, true)}</div>`;
+}
+function go(id){
+  // 章、组的锚点（ch-…、g-…）不是条目，没有所属页，总在本页
+  if (!(id in PAGE_OF) || PAGE_OF[id] === PAGE) openOnPage(id); else location.href = PAGES[PAGE_OF[id]].file + "#" + id;
+}
+document.addEventListener("click", e => {
+  const a = e.target.closest("[data-go]"); if (a && !a.closest("#vp")){ e.preventDefault(); hideResults(); go(a.dataset.go); return; }
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  if (b.dataset.act.startsWith("j")){
+    const s = b.closest(".schema");
+    if (b.dataset.act === "jcopy") navigator.clipboard.writeText(schemaOf(s).text).then(() => { b.textContent = t(UI.copied); setTimeout(() => b.textContent = t(UI.copy), 1200); });
+    else s.querySelectorAll(".jtree details").forEach(d => d.open = b.dataset.act === "jopen");
+    return;
+  }
+  const box = b.closest(".prompt"), owner = box.closest(".itembody").dataset.id;
+  if (b.dataset.act === "flip"){ const k = owner + "#" + box.dataset.i; flipped.has(k) ? flipped.delete(k) : flipped.add(k); rerenderItem(owner); }
+  else if (b.dataset.act === "copy") navigator.clipboard.writeText(box.querySelector("pre").textContent).then(() => { b.textContent = t(UI.copied); setTimeout(()=>b.textContent=t(UI.copy), 1200); });
+  else { box.classList.toggle("tall"); b.textContent = t(box.classList.contains("tall") ? UI.shrink : UI.expand); }
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape"){ if (resEl.classList.contains("show")) hideResults(); else dismiss(); }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k"){ e.preventDefault(); qEl.focus(); }
+});
+
+/* ---------- search：各页都嵌全量章节，所以别的页的条目也搜得到 ---------- */
+const qEl = document.getElementById("q"), resEl = document.getElementById("results");
+function hideResults(){ resEl.classList.remove("show"); }
+function runSearch(){
+  query = qEl.value.trim().toLowerCase();
+  hits = new Set(query ? Object.values(IDX).filter(it => it._hay.includes(query)).map(it => it.id) : []);
+  document.getElementById("qcount").textContent = query ? String(hits.size) : "";
+  applySearch();
+  if (!query){ hideResults(); return; }
+  const list = [...hits].slice(0, 80).map((id, i) => { const it = IDX[id], page = PAGE_OF[id], there = page !== PAGE;
+    return `<a ${there ? `href="${esc(PAGES[page].file)}#${esc(id)}"` : `data-go="${esc(id)}"`} class="${i===0?"cur":""}"><i style="background:var(--c-${it._ch})"></i><span><code>${esc(it.name||id)}</code><small>${esc(t(it.title))}</small>${there ? `<small class="xp">${esc(t(PAGES[page].title))} ›</small>` : ""}</span></a>`; }).join("");
+  resEl.innerHTML = list || `<div style="padding:10px;color:var(--text3)">—</div>`; resEl.classList.add("show");
+}
+let tm; qEl.addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(runSearch, 150); });
+qEl.addEventListener("focus", () => { if (query) resEl.classList.add("show"); });
+qEl.addEventListener("keydown", e => { if (e.key === "Enter"){ const a = resEl.querySelector("a.cur") || resEl.querySelector("a"); if (a){ hideResults(); if (a.dataset.go) go(a.dataset.go); else location.href = a.href; } } });
+document.addEventListener("pointerdown", e => { if (!e.target.closest(".search")) hideResults(); });
+function highlight(root, q){
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const targets = [];
+  while (walker.nextNode()){ const n = walker.currentNode; if (n.nodeValue.toLowerCase().includes(q)) targets.push(n); }
+  targets.forEach(n => { const frag = document.createDocumentFragment(); const s = n.nodeValue, low = s.toLowerCase(); let i = 0, j;
+    while ((j = low.indexOf(q, i)) !== -1){ frag.append(s.slice(i, j)); const m = document.createElement("mark"); m.textContent = s.slice(j, j+q.length); frag.append(m); i = j + q.length; }
+    frag.append(s.slice(i)); n.replaceWith(frag); });
+}
+
+/* ---------- 左侧目录整栏收起：有 #outline 的页面在初始化时调用 ---------- */
+function initOutlineToggle(){
+  const btn = document.createElement("button"); btn.id = "otoggle"; document.body.append(btn);
+  const apply = hidden => { document.body.classList.toggle("nooutline", hidden); btn.textContent = t(hidden ? UI.showOutline : UI.hideOutline); };
+  apply(localStorage.getItem("cosir:prompt-map:outline") === "hidden");
+  btn.addEventListener("click", () => { const hidden = !document.body.classList.contains("nooutline"); localStorage.setItem("cosir:prompt-map:outline", hidden ? "hidden" : "shown"); apply(hidden); });
+  document.querySelectorAll("[data-lang]").forEach(b => b.addEventListener("click", () => apply(document.body.classList.contains("nooutline"))));
+}
+
+/* ---------- top bar / language ---------- */
+function renderChrome(){
+  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  document.title = "Cosir · " + t(UI.pageTitle);
+  document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t(UI[el.dataset.i18n]));
+  qEl.placeholder = t(UI.search) + "  ⌘K";
+  document.querySelectorAll("[data-lang]").forEach(b => b.classList.toggle("on", b.dataset.lang === lang));
+  const meta = document.getElementById("meta"); meta.textContent = `${t(UI.basedOn)} ${DATA.meta.commit} · ${DATA.meta.date}`; meta.title = t(UI.snapshot);
+  document.getElementById("pagejumps").innerHTML = Object.entries(PAGES).filter(([k]) => k !== PAGE)
+    .map(([, p]) => `<a class="pagejump" href="${esc(p.file)}" title="${esc(t(UI.otherPage))}">${esc(t(p.title))} ›</a>`).join("");
+  syncToggle();
+}
+// 页面钩子由后面的页面脚本定义：这里不能直接把 toggleAll 当值取（此刻它还是按钮元素），点击时再解析
+document.getElementById("toggleAll").addEventListener("click", () => toggleAll());
+document.querySelectorAll("[data-lang]").forEach(b => b.addEventListener("click", () => {
+  lang = b.dataset.lang; localStorage.setItem("cosir:prompt-map:lang", lang);
+  renderChrome(); renderPage();
+  if (query){ runSearch(); hideResults(); }
+}));
+</script>
+<!--__BODY__-->
+</body>
+</html>

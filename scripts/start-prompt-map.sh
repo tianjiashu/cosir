@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # 提示词地图启动脚本（macOS / Linux）。
-# 负责用系统默认浏览器打开已生成的两个单文件页面：数据流图 index.html 与提示词页 prompts.html。
+# 负责用系统默认浏览器打开已生成的单文件页面：数据流图 index.html、工具 tools.html、系统提示词 prompts.html。
 # 不重新生成页面，也不做对齐；页面比数据或译文旧时，先跑 docs/development/agent-prompt-map/tooling/drift_check.py --accept。
 
 set -euo pipefail
@@ -9,8 +9,8 @@ set -euo pipefail
 readonly SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 readonly REPOSITORY_ROOT="$(CDPATH= cd -- "${SCRIPT_DIR}/.." && pwd)"
 readonly MAP_ROOT="${REPOSITORY_ROOT}/docs/development/agent-prompt-map"
-# 先开数据流图再开提示词页：后开的成为当前标签，调提示词主要看它。
-readonly PAGES=("${MAP_ROOT}/index.html" "${MAP_ROOT}/prompts.html")
+# 系统提示词页最后开：后开的成为当前标签，调提示词主要看它。
+readonly PAGES=("${MAP_ROOT}/index.html" "${MAP_ROOT}/tools.html" "${MAP_ROOT}/prompts.html")
 
 log_step() {
     printf '[cosir] %s\n' "$1"

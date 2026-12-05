@@ -1,0 +1,171 @@
+<style>
+#layout{position:fixed;inset:52px 0 0 0;display:grid;grid-template-columns:290px minmax(0,1fr)}
+#outline{overflow:auto;border-right:1px solid var(--line);background:var(--panel);padding:10px 8px 40px}
+#outline a{display:block;padding:3px 8px;border-radius:6px;text-decoration:none;color:var(--text2);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px}
+#outline a:hover,#outline a.cur{background:var(--soft);color:var(--text)}
+#outline a.l1{margin-top:12px;font-weight:600;color:var(--text)}
+#outline a.l2{font-size:12px;color:var(--text3);padding-left:6px;display:flex;align-items:center;gap:4px}
+#outline a.l2 .chev{width:10px;height:10px;stroke:var(--text3);flex:none;transition:transform .15s}
+#outline a.l2.open .chev{transform:rotate(90deg)}
+#outline a.l2 .n{margin-left:auto;font:11px var(--mono);color:var(--text3)}
+#outline .gitems{display:none}
+#outline .gitems.open{display:block}
+#outline a.l3{padding-left:22px}
+#outline a.l4{padding-left:34px}
+#outline a.dim{opacity:.35}
+#doc{overflow:auto;padding:20px 44px 140px}
+#doc .inner{max-width:980px;margin:0 auto}
+#doc h1.ch{font-size:24px;margin:34px 0 6px;color:var(--cc)}
+#doc .chsum{color:var(--text2);margin:0 0 16px}
+#doc h2.grp{font-size:16px;margin:26px 0 4px;scroll-margin:8px}
+#doc .gintro{color:var(--text3);font-size:12.5px;margin:0 0 6px}
+#doc h3.sub{color:var(--text3);font-size:13px;font-weight:500;margin:16px 0 4px 14px;scroll-margin:8px}
+.item{margin:12px 0;border:1px solid var(--line);border-radius:12px;background:var(--panel);scroll-margin:8px}
+.item.nested{margin-left:14px}
+.item.dim{opacity:.25}
+.item.hi{box-shadow:0 0 0 3px var(--mark)}
+.ihead{position:sticky;top:-1px;z-index:2;display:flex;align-items:baseline;gap:10px;padding:9px 14px;background:var(--panel);cursor:pointer;user-select:none;border-bottom:1px solid var(--line);border-radius:12px 12px 0 0}
+.item.folded .ihead{border-bottom:0}
+.ihead .nm{font:500 13px var(--mono);color:var(--cc);white-space:nowrap}
+.ihead h4{margin:0;font-size:14.5px;font-weight:600;flex:1;min-width:0}
+.ihead .bd{display:flex;gap:3px;align-items:center}
+.ihead .flowlink{font-size:13px;color:var(--text3);text-decoration:none;white-space:nowrap;padding:0 4px;border-radius:5px;opacity:.55}
+.ihead .flowlink:hover{opacity:1;color:var(--text);background:var(--soft)}
+.ibody{padding:4px 18px 14px}
+.item.folded .ibody{display:none}
+</style>
+<div id="layout"><nav id="outline"></nav><main id="doc"></main></div>
+<script>
+"use strict";
+Object.assign(UI, {
+  openMap:{zh:"在数据流图里看进入位置",en:"Where it enters on the flow map"}
+});
+/* 文档页：把属于本页（PAGE）的章按顺序铺成正文，每节只有正文（相关、疑点、被引用这些跳转留在地图抽屉里）。
+   带 nest 的分组（一个块的内部条目）紧跟在所属的块后面。 */
+function pageChapters(){ return DATA.chapters.filter(c => c.id === "issues" ? c.groups.some(g => g.page === PAGE) : c.page === PAGE); }
+function chapterGroups(c){ return c.id === "issues" ? c.groups.filter(g => g.page === PAGE) : c.groups; }
+function walk(c, visit){
+  const nested = new Map(c.groups.filter(g => g.nest).map(g => [g.nest, g]));
+  for (const g of chapterGroups(c)){
+    if (g.nest) continue;
+    visit("group", g, false);
+    for (const it of g.items){
+      visit("item", it, false);
+      if (nested.has(it.id)){ visit("group", nested.get(it.id), true); for (const x of nested.get(it.id).items) visit("item", x, true); }
+    }
+  }
+}
+function sectionHTML(it, nested){
+  const flow = it._ch === "issues" ? "" : `<a class="flowlink" href="${esc(PAGES.map.file)}#flow-model" title="${esc(t(UI.openMap))}">↗</a>`;
+  return `<section class="item${nested ? " nested" : ""}" id="d-${esc(it.id)}" data-id="${esc(it.id)}" style="${cv(it._ch)}">
+    <div class="ihead"><span class="nm">${esc(it.name || it.id)}</span><h4>${esc(t(it.title))}</h4><span class="bd">${badges(it)}</span>${flow}</div>
+    <div class="ibody">${itemBodyHTML(it)}</div></section>`;
+}
+function renderDoc(){
+  let html = `<div class="inner">`;
+  for (const c of pageChapters()){
+    html += `<h1 class="ch" id="ch-${esc(c.id)}" style="${cv(c.id)}">${esc(t(c.title))}</h1><p class="chsum">${inline(t(c.summary))}</p>`;
+    walk(c, (kind, x, nested) => {
+      const intro = t(x.intro) ? `<p class="gintro">${inline(t(x.intro))}</p>` : "";
+      html += kind !== "group" ? sectionHTML(x, nested)
+        : nested ? `<h3 class="sub" id="g-${esc(x.id)}">${esc(t(x.title))}</h3>${intro}`
+        : `<h2 class="grp" id="g-${esc(x.id)}">${esc(t(x.title))}</h2>${intro}`;
+    });
+  }
+  document.getElementById("doc").innerHTML = html + `</div>`;
+}
+/* 目录按组折叠：滚到哪一组就展开哪一组、收起其他组；用户点开的组（pinned）不随滚动收起。搜索时有命中的组都展开。 */
+const pinned = new Set();
+let currentGroup = null;
+function renderOutline(){
+  let html = "", open = false;
+  const close = () => { if (open){ html += `</div>`; open = false; } };
+  for (const c of pageChapters()){
+    close();
+    html += `<a class="l1" data-go="ch-${esc(c.id)}">${esc(t(c.title))}</a>`;
+    walk(c, (kind, x, nested) => {
+      if (kind === "group" && !nested){
+        close();
+        html += `<a class="l2" data-group="${esc(x.id)}" data-go="g-${esc(x.id)}">${CHEV}<span>${esc(t(x.title))}</span><span class="n">${x.items.length}</span></a><div class="gitems" data-of="${esc(x.id)}">`;
+        open = true;
+      } else if (kind === "group") html += `<a class="l2 l3" data-go="g-${esc(x.id)}">${esc(t(x.title))}</a>`;
+      else html += `<a class="${nested ? "l4" : "l3"}" data-go="${esc(x.id)}">${esc(x.name || x.id)} · ${esc(t(x.title))}</a>`;
+    });
+  }
+  close();
+  document.getElementById("outline").innerHTML = html;
+  syncOutlineGroups();
+}
+function topGroupOf(id){ const g = GROUP_OF[id]; return g && GROUPS[g].nest ? GROUP_OF[GROUPS[g].nest] : g; }
+function syncOutlineGroups(){
+  const searchOpen = new Set(query ? [...hits].map(topGroupOf) : []);
+  document.querySelectorAll("#outline .gitems").forEach(box => {
+    const g = box.dataset.of, on = pinned.has(g) || g === currentGroup || searchOpen.has(g);
+    box.classList.toggle("open", on);
+    box.previousElementSibling.classList.toggle("open", on);
+  });
+}
+document.getElementById("outline").addEventListener("click", e => {
+  const a = e.target.closest("a.l2[data-group]"); if (!a) return;
+  const g = a.dataset.group;
+  if (a.classList.contains("open") && g !== currentGroup){ pinned.delete(g); syncOutlineGroups(); e.stopPropagation(); e.preventDefault(); return; }
+  pinned.add(g); syncOutlineGroups();
+}, true);
+function openOnPage(id){
+  const el = document.getElementById(IDX[id] ? "d-" + id : id); if (!el) return;
+  if (el.classList.contains("folded")){ el.classList.remove("folded"); syncToggle(); }
+  el.scrollIntoView({block: "start"});  // 全文很长，页内跳转即时到位，靠短暂高亮指出落点
+  el.classList.add("hi"); setTimeout(() => el.classList.remove("hi"), 1600);
+}
+function rerenderItem(id){
+  const body = document.querySelector(`#d-${CSS.escape(id)} .ibody`);
+  body.innerHTML = itemBodyHTML(IDX[id]);
+  if (query) highlight(body, query);
+}
+function dismiss(){ document.querySelectorAll("#doc .hi").forEach(el => el.classList.remove("hi")); }
+function applySearch(){
+  const on = !!query;
+  document.querySelectorAll("#doc .item").forEach(s => { const h = hits.has(s.dataset.id); s.classList.toggle("dim", on && !h); if (on && h) s.classList.remove("folded"); });
+  // 目录的每一项（章、组、条目）看它下面有没有命中
+  const hitOf = id => IDX[id] ? hits.has(id) : id.startsWith("g-") ? GROUPS[id.slice(2)].items.some(it => hits.has(it.id)) : chapterGroups(CH[id.slice(3)]).some(g => g.items.some(it => hits.has(it.id)));
+  document.querySelectorAll("#outline a[data-go]").forEach(a => a.classList.toggle("dim", on && !hitOf(a.dataset.go)));
+  syncOutlineGroups();
+  syncToggle();
+}
+let spy = null;  // 目录跟着滚动位置走
+function watchSections(){
+  if (spy) spy.disconnect();
+  const outline = document.getElementById("outline");
+  const links = new Map([...outline.querySelectorAll("a[data-go]")].map(a => [a.dataset.go, a]));
+  spy = new IntersectionObserver(entries => {
+    for (const en of entries) if (en.isIntersecting){
+      outline.querySelectorAll("a.cur").forEach(x => x.classList.remove("cur"));
+      const a = links.get(en.target.dataset.id); if (a) a.classList.add("cur");
+      const g = topGroupOf(en.target.dataset.id); if (g && g !== currentGroup){ currentGroup = g; syncOutlineGroups(); }
+    }
+  }, {root: document.getElementById("doc"), rootMargin: "-8px 0px -70% 0px"});
+  document.querySelectorAll("#doc .item").forEach(s => spy.observe(s));
+}
+function syncToggle(){
+  const b = document.getElementById("toggleAll"), anyOpen = [...document.querySelectorAll("#doc .item")].some(s => !s.classList.contains("folded"));
+  b.textContent = t(anyOpen ? UI.collapseAll : UI.expandAll); b.dataset.mode = anyOpen ? "close" : "open";
+}
+function toggleAll(){
+  const fold = document.getElementById("toggleAll").dataset.mode === "close";
+  document.querySelectorAll("#doc .item").forEach(s => s.classList.toggle("folded", fold));
+  syncToggle();
+}
+document.getElementById("doc").addEventListener("click", e => {
+  if (e.target.closest("a,button")) return;
+  const h = e.target.closest(".ihead"); if (!h) return;
+  h.parentElement.classList.toggle("folded"); syncToggle();
+});
+function renderPage(){
+  const keep = document.querySelector("#outline a.cur")?.dataset.go;  // 换语言重排后停在原来的位置
+  renderDoc(); renderOutline(); applySearch(); watchSections();
+  if (keep) openOnPage(keep);
+}
+
+renderChrome(); renderPage(); initOutlineToggle();
+if (location.hash){ const id = decodeURIComponent(location.hash.slice(1)); setTimeout(() => openOnPage(id), 60); }
+</script>

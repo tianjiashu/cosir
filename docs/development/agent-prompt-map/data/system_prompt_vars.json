@@ -1,0 +1,96 @@
+{
+ "variants": {
+  "main": {
+   "zh": "侧栏会话（主 Agent）",
+   "en": "Sidebar session (main Agent)"
+  },
+  "delegated": {
+   "zh": "委派的子 Agent",
+   "en": "Delegated sub-Agent"
+  }
+ },
+ "layers": {
+  "runtime_context": {
+   "zh": "运行期事实与消息协议",
+   "en": "Runtime facts and message protocol"
+  },
+  "agent_layer": {
+   "zh": "Agent 预设",
+   "en": "Agent preset"
+  },
+  "tool_layer": {
+   "zh": "工具层",
+   "en": "Tool layer"
+  },
+  "work_layer": {
+   "zh": "工作方式",
+   "en": "How to work"
+  },
+  "global_layer": {
+   "zh": "全局 AGENTS.md",
+   "en": "Global AGENTS.md"
+  },
+  "workspace_layer": {
+   "zh": "工作区 AGENTS.md",
+   "en": "Workspace AGENTS.md"
+  },
+  "output_layer": {
+   "zh": "输出格式与语言",
+   "en": "Output format and language"
+  }
+ },
+ "variables": {
+  "os": {
+   "zh": "宿主操作系统名（macOS、Windows、Linux），后端启动时识别。",
+   "en": "Host OS name (macOS, Windows, Linux), detected when the backend starts."
+  },
+  "workspace_root": {
+   "zh": "当前工作区根目录的绝对路径。",
+   "en": "Absolute path of the current workspace root."
+  },
+  "system_cosir_dir": {
+   "zh": "cosir 自己的系统数据目录（macOS 为 `~/.cosir`），Agent 只能读其中的 `skills/` 与 `scratch/`。",
+   "en": "cosir's own system data directory (`~/.cosir` on macOS); the Agent may read only its `skills/` and `scratch/`."
+  },
+  "scratch_dir": {
+   "zh": "这个会话的临时目录 `.cosir/scratch/<会话 id>`，只由会话 id 推导，会话删除时回收。",
+   "en": "This session's scratch directory `.cosir/scratch/<session id>`, derived from the session id and removed with the session."
+  },
+  "writable_root": {
+   "zh": "会话被收窄后的可写范围（相对工作区根）。没收窄时整行不出现；侧栏会话通常不收窄，委派时可以收窄。",
+   "en": "The narrowed writable scope (relative to the workspace root). The whole line is absent when not narrowed; sidebar sessions usually are not, delegations can be."
+  },
+  "agent_preset": {
+   "zh": "当前 Agent 的预设提示词：主 Agent 读系统级的 `main_agent_system_prompt.md`（为空时整块不出现），子 Agent 是它定义里的预设（内置 general-purpose、Explore、Plan 三种）。",
+   "en": "The current Agent's preset prompt: the main Agent reads the system-level `main_agent_system_prompt.md` (block omitted when empty); a sub-Agent uses the preset in its definition (built-in general-purpose, Explore, Plan)."
+  },
+  "child_agents": {
+   "zh": "能委派的子 Agent 目录，每行一个名字与用途；只有带 `delegate_task` 的会话才有。",
+   "en": "Catalog of sub-Agents you can delegate to, one name and purpose per line; only for sessions that have `delegate_task`."
+  },
+  "deferred_tools": {
+   "zh": "延迟工具的名字目录（内置的浏览器等工具与 MCP 外部工具），模型要用时经 `tool_search` 取回完整定义。",
+   "en": "Name catalog of deferred tools (built-in ones such as the browser, plus external MCP tools); the model fetches full definitions via `tool_search`."
+  },
+  "server_instructions": {
+   "zh": "已启用的 MCP 服务器自带的使用说明，按服务器分段。",
+   "en": "Usage instructions provided by enabled MCP servers, one section per server."
+  },
+  "skills": {
+   "zh": "可用 Skill 的目录（名字与描述），系统级与工作区级合并；内置 Skill 总在其中。",
+   "en": "Catalog of available Skills (name and description), merging system and workspace levels; built-in Skills are always included."
+  },
+  "global_instructions": {
+   "zh": "用户的全局 AGENTS.md 正文；为空时整块不出现。",
+   "en": "Text of the user's global AGENTS.md; block omitted when empty."
+  },
+  "workspace_instructions": {
+   "zh": "工作区里按目录层级选中的 AGENTS.md：首行是「# Loaded AGENTS.md from workspace path: ./<路径>」，后面是正文；没有时整块不出现。",
+   "en": "The AGENTS.md chosen for the workspace by directory level: a first line `# Loaded AGENTS.md from workspace path: ./<path>`, then its text; block omitted when absent."
+  },
+  "language": {
+   "zh": "用户设置的回复语言代码（BCP-47，如 `zh-CN`），来自系统 `.env` 的 `DEFAULT_LANGUAGE`。",
+   "en": "The user's reply-language code (BCP-47, e.g. `zh-CN`), from `DEFAULT_LANGUAGE` in the system `.env`."
+  }
+ }
+}

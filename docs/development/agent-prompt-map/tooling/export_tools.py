@@ -3,7 +3,7 @@
 必须用后端虚拟环境、在 `apps/backend` 下运行，并把 `CODING_AGENT_DATA_DIR` 指向一个临时目录
 （注册表装配会初始化存储，不能碰真实数据）。由 `drift_check.py` 负责拉起，不单独调用。
 
-用法：python export_tools.py <输出 json>     另写 <输出>.windows.json（execute_terminal 的 Windows 参数）
+用法：python export_tools.py <输出 json>     另写 <输出主名>.windows.json（execute_terminal 的 Windows 参数）
 """
 
 import inspect

@@ -1,0 +1,126 @@
+<style>
+#layout{position:fixed;inset:52px 0 0 0;display:grid;grid-template-columns:240px minmax(0,1fr)}
+#outline{overflow:auto;border-right:1px solid var(--line);background:var(--panel);padding:14px 10px 40px}
+#outline .lbl{font-size:11.5px;color:var(--text3);margin:14px 8px 6px;letter-spacing:.04em}
+#outline .lbl:first-child{margin-top:0}
+#outline a{display:block;padding:4px 10px;border-radius:7px;text-decoration:none;color:var(--text2);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+#outline a:hover,#outline a.cur{background:var(--soft);color:var(--text)}
+#outline a code{font:500 12px var(--mono);color:var(--c-system)}
+#outline a.variant{border:1px solid var(--line);margin-bottom:6px}
+#outline a.variant.on{background:var(--c-system-bg);color:var(--c-system);border-color:transparent;font-weight:600}
+#doc{overflow:auto;padding:26px 44px 160px}
+#doc .inner{max-width:900px;margin:0 auto}
+.dochead{display:flex;align-items:baseline;gap:12px;margin:0 0 6px}
+.dochead h1{margin:0;font-size:22px;color:var(--c-system)}
+.dochead .sp{flex:1}
+.dochead button{font-size:12.5px}
+.docsum{color:var(--text2);font-size:13.5px;margin:0 0 16px}
+.sheet{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 26px 22px;font-size:14.5px;line-height:1.75}
+.ln{white-space:pre-wrap;word-break:break-word;position:relative}
+.ln.item{padding-left:1.1em;text-indent:-1.1em}
+.ln.blank{height:.75em}
+.ln.tag{font:600 13px var(--mono);color:var(--c-system);margin:6px 0 2px;scroll-margin:12px}
+.ln.tag.close{margin:2px 0 6px;opacity:.55}
+.ln.tag .tt{font:500 12px var(--sans);color:var(--text3);margin-left:10px}
+.ln.only{background:linear-gradient(90deg,var(--c-branch-bg),transparent 70%);border-radius:4px}
+.ln .onlytag{display:inline-block;text-indent:0;font:500 10.5px var(--sans);color:var(--c-branch);border:1px solid color-mix(in srgb,var(--c-branch) 45%,transparent);border-radius:999px;padding:0 7px;margin-left:8px;vertical-align:1px}
+.ln.en-fallback{color:var(--text2)}
+.var{font:500 12.5px var(--mono);color:var(--c-system);background:var(--c-system-bg);border-radius:5px;padding:1px 6px;text-decoration:none;cursor:pointer;white-space:nowrap}
+.var:hover{outline:1px solid var(--c-system)}
+.ln.hi,.vrow.hi{box-shadow:0 0 0 3px var(--mark);border-radius:4px}
+h2.vars{font-size:16px;margin:34px 0 10px}
+.vtable{width:100%;border-collapse:collapse;font-size:13.5px;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.vtable td{border-top:1px solid var(--line);padding:9px 14px;vertical-align:top}
+.vtable tr:first-child td{border-top:0}
+.vtable td:first-child{width:200px;white-space:nowrap}
+.vrow{scroll-margin:12px}
+.legendnote{font-size:12.5px;color:var(--text3);margin:10px 2px 0}
+</style>
+<div id="layout"><nav id="outline"></nav><main id="doc"></main></div>
+<script>
+"use strict";
+Object.assign(UI, {
+  variant:{zh:"版本",en:"Version"},blocks:{zh:"顶层块",en:"Top-level blocks"},variables:{zh:"变量",en:"Variables"},
+  copyAll:{zh:"复制全文",en:"Copy all"},
+  onlyIn:{zh:"仅{v}",en:"{v} only"},
+  varsTitle:{zh:"变量说明",en:"Variables"},
+  varsNote:{zh:"标了颜色的段落只在当前版本里有；没对上译文的行照英文显示。",en:"Highlighted lines exist only in this version; lines without a checked translation show in English."}
+});
+/* 系统提示词页：整份提示词按模型读到的样子从头铺到尾，变量保持占位、点了跳到文末的说明。
+   版本（主 Agent / 子 Agent）是代码按会话类型生成的两份全文，切换只换正文；只在当前版本里有的行标出来。 */
+const SYS = CH.system;
+const VARIANT_IDS = SYS.variants.map(v => v.id);
+let variant = localStorage.getItem("cosir:prompt-map:variant");
+if (!VARIANT_IDS.includes(variant)) variant = VARIANT_IDS[0];
+const LAYERS = SYS.groups[0].items, VARS = SYS.groups[1].items;
+const VAR_ID = name => "sys-var-" + name;
+
+function linesOf(id){ return SYS.variants.find(v => v.id === id).lines; }
+function lineHTML(line, others, vtitle){
+  const raw = line.en, s = raw.trim();
+  if (!s) return `<div class="ln blank"></div>`;
+  const tag = s.match(/^<(\/?)([a-z_]+)>$/);
+  if (tag){
+    const layer = LAYERS.find(it => it.name === `<${tag[2]}>`);
+    return `<div class="ln tag${tag[1] ? " close" : ""}"${tag[1] ? "" : ` id="L-${esc(layer ? layer.id : tag[2])}" data-id="${esc(layer ? layer.id : "")}"`}>${esc(s)}${!tag[1] && layer ? `<span class="tt">${esc(t(layer.title))}</span>` : ""}</div>`;
+  }
+  const zh = lang === "zh" && line.zh;
+  const text = zh ? raw.slice(0, raw.length - raw.trimStart().length) + line.zh : raw;
+  const body = esc(text).replace(/\{([a-z_]+)\}/g, (m, name) => VARS.some(v => v.id === VAR_ID(name)) ? `<a class="var" data-var="${name}">{${name}}</a>` : m);
+  const only = !others.has(s) ? `<span class="onlytag">${esc(t(UI.onlyIn).replace("{v}", vtitle))}</span>` : "";
+  const cls = ["ln", /^\s*-\s/.test(raw) ? "item" : "", only ? "only" : "", lang === "zh" && !zh && /[A-Za-z]{3}/.test(s) && !/^\{[a-z_]+\}$/.test(s) ? "en-fallback" : ""].filter(Boolean).join(" ");
+  return `<div class="${cls}">${body}${only}</div>`;
+}
+function renderDoc(){
+  const lines = linesOf(variant);
+  const other = VARIANT_IDS.find(v => v !== variant);
+  const others = new Set(other ? linesOf(other).map(l => l.en.trim()) : lines.map(l => l.en.trim()));
+  const vtitle = t(SYS.variants.find(v => v.id === variant).title);
+  const sheet = lines.map(l => lineHTML(l, others, vtitle)).join("");
+  const rows = VARS.map(v => `<tr class="vrow" id="V-${esc(v.id)}" data-id="${esc(v.id)}"><td><span class="var">${esc(v.name)}</span></td><td>${inline(t(v.desc))}</td></tr>`).join("");
+  document.getElementById("doc").innerHTML = `<div class="inner">
+    <div class="dochead"><h1>${esc(t(SYS.title))}</h1><span class="sp"></span><button data-copyall>${esc(t(UI.copyAll))}</button></div>
+    <p class="docsum">${inline(t(SYS.summary))}</p>
+    <div class="sheet" id="sheet">${sheet}</div>
+    <p class="legendnote">${esc(t(UI.varsNote))}</p>
+    <h2 class="vars" id="vars">${esc(t(UI.varsTitle))}</h2>
+    <table class="vtable"><tbody>${rows}</tbody></table></div>`;
+}
+function renderOutline(){
+  const present = new Set(linesOf(variant).map(l => l.en.trim()));
+  document.getElementById("outline").innerHTML =
+    `<div class="lbl">${esc(t(UI.variant))}</div>` +
+    SYS.variants.map(v => `<a class="variant${v.id === variant ? " on" : ""}" data-variant="${esc(v.id)}">${esc(t(v.title))}</a>`).join("") +
+    `<div class="lbl">${esc(t(UI.blocks))}</div>` +
+    LAYERS.filter(it => present.has(it.name)).map(it => `<a data-jump="L-${esc(it.id)}"><code>${esc(it.name)}</code></a>`).join("") +
+    `<div class="lbl">${esc(t(UI.variables))}</div>` +
+    VARS.map(v => `<a data-jump="V-${esc(v.id)}"><code>${esc(v.name)}</code></a>`).join("");
+}
+function flash(el){ if (!el) return; el.scrollIntoView({block: "start"}); el.classList.add("hi"); setTimeout(() => el.classList.remove("hi"), 1600); }
+function openOnPage(id){ flash(document.getElementById(id.startsWith("sys-var-") ? "V-" + id : "L-" + id) || document.getElementById(id)); }
+function rerenderItem(){ renderPage(); }
+function dismiss(){ document.querySelectorAll("#doc .hi").forEach(el => el.classList.remove("hi")); }
+function applySearch(){
+  const sheet = document.getElementById("sheet");
+  if (query){ highlight(document.getElementById("doc"), query); const m = sheet.querySelector("mark") || document.querySelector("#doc mark"); if (m) m.scrollIntoView({block: "center"}); }
+}
+function syncToggle(){ document.getElementById("toggleAll").style.display = "none"; }
+function toggleAll(){}
+function currentText(){
+  return linesOf(variant).map(l => lang === "zh" && l.zh ? l.en.slice(0, l.en.length - l.en.trimStart().length) + l.zh : l.en).join("\n");
+}
+document.getElementById("outline").addEventListener("click", e => {
+  const v = e.target.closest("[data-variant]");
+  if (v){ variant = v.dataset.variant; localStorage.setItem("cosir:prompt-map:variant", variant); renderPage(); return; }
+  const j = e.target.closest("[data-jump]"); if (j) flash(document.getElementById(j.dataset.jump));
+});
+document.getElementById("doc").addEventListener("click", e => {
+  const v = e.target.closest("[data-var]"); if (v){ flash(document.getElementById("V-" + VAR_ID(v.dataset.var))); return; }
+  const b = e.target.closest('button[data-copyall]');
+  if (b) navigator.clipboard.writeText(currentText()).then(() => { b.textContent = t(UI.copied); setTimeout(() => b.textContent = t(UI.copyAll), 1200); });
+});
+function renderPage(){ renderDoc(); renderOutline(); applySearch(); }
+
+renderChrome(); renderPage(); initOutlineToggle();
+if (location.hash){ const id = decodeURIComponent(location.hash.slice(1)); setTimeout(() => id.startsWith("ch-") ? null : openOnPage(id), 60); }
+</script>

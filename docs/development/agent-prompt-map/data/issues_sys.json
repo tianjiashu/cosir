@@ -17,10 +17,9 @@
    "apps/backend/app/core/context/system_prompt_builder.py:257-262"
   ],
   "related": [
-   "sys-tl-browser",
-   "sys-tl-reports",
+   "sys-tool-layer",
    "sys-work-layer",
-   "sys-session-kinds"
+   "sys-runtime-context"
   ]
  },
  {
@@ -39,9 +38,8 @@
    "apps/backend/app/core/context/system_prompt_builder.py:213-221"
   ],
   "related": [
-   "sys-preset-explore",
-   "sys-preset-plan",
-   "sys-rc-scratch"
+   "sys-var-agent_preset",
+   "sys-runtime-context"
   ]
  },
  {
@@ -61,7 +59,7 @@
    "apps/backend/app/core/context/system_prompt_builder.py:660"
   ],
   "related": [
-   "sys-presets-overview",
+   "sys-var-agent_preset",
    "sys-output-layer"
   ]
  },
@@ -116,7 +114,7 @@
    "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py:33-40"
   ],
   "related": [
-   "sys-tl-mcp-instructions"
+   "sys-var-server_instructions"
   ]
  },
  {
@@ -135,8 +133,8 @@
    "apps/backend/app/config/constant.py:193-198"
   ],
   "related": [
-   "sys-tl-skills",
-   "sys-rendered-main"
+   "sys-var-skills",
+   "sys-runtime-context"
   ]
  },
  {
@@ -154,7 +152,7 @@
    "apps/backend/app/service/configuration/proposal/configuration_proposal_service.py:641-670"
   ],
   "related": [
-   "sys-rc-input-protocol"
+   "sys-runtime-context"
   ]
  },
  {
@@ -172,8 +170,7 @@
    "apps/backend/app/service/session/fork_source.py:51-60"
   ],
   "related": [
-   "sys-session-kinds",
-   "sys-rc-surface"
+   "sys-runtime-context"
   ]
  },
  {
@@ -210,9 +207,8 @@
    "apps/backend/app/core/context/system_prompt_builder.py:343-346"
   ],
   "related": [
-   "sys-assembly",
-   "sys-tl-mcp-instructions",
-   "tool-mech-mcp"
+   "sys-runtime-context",
+   "sys-var-server_instructions"
   ]
  }
 ]

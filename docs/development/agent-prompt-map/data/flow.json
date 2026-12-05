@@ -1,642 +1,638 @@
 {
-  "id": "flow",
-  "title": {
-    "zh": "节点流转",
-    "en": "Node flow"
-  },
-  "summary": {
-    "zh": "一次驱动在 prepare_input → model → tools → observe 之间循环，直到挂起、完成、失败或取消。每个节点决定什么进上下文：通知与消息只在 prepare_input 写入，工具结果只在 observe 写入。",
-    "en": "A drive loops through prepare_input → model → tools → observe until it suspends, completes, fails or is cancelled. Each node decides what enters the context: notices and messages are written only in prepare_input, tool results only in observe."
-  },
-  "groups": [
+ "id": "flow",
+ "title": {
+  "zh": "节点流转",
+  "en": "Node flow"
+ },
+ "summary": {
+  "zh": "一次驱动在 prepare_input → model → tools → observe 之间循环，直到挂起、完成、失败或取消。每个节点决定什么进上下文：通知与消息只在 prepare_input 写入，工具结果只在 observe 写入。",
+  "en": "A drive loops through prepare_input → model → tools → observe until it suspends, completes, fails or is cancelled. Each node decides what enters the context: notices and messages are written only in prepare_input, tool results only in observe."
+ },
+ "groups": [
+  {
+   "id": "flow-overview",
+   "title": {
+    "zh": "总图与状态",
+    "en": "Overview and state"
+   },
+   "items": [
     {
-      "id": "flow-overview",
-      "title": {
-        "zh": "总图与状态",
-        "en": "Overview and state"
-      },
-      "items": [
-        {
-          "id": "flow-route-map",
-          "name": "ReactLikeWorkflow",
-          "title": {
-            "zh": "节点流转总图",
-            "en": "Node routing overview"
-          },
-          "when": {
-            "zh": "每次驱动（RunDriver.drive）",
-            "en": "Every drive (RunDriver.drive)"
-          },
-          "writer": "ReactLikeWorkflow.run",
-          "tags": [
-            "per-drive"
-          ],
-          "desc": {
-            "zh": "一次驱动：建模型对象 → 在线程里从库重建上下文、推导驱动开始时的通知、把执行状态切到新驱动 → 循环跑节点直到 END，每过一个节点整体存一次执行状态 → 最后收尾标题支线并关闭模型。workflow 只有 PREPARE_INPUT 一个入口，挂起唤醒、取消后恢复都从这里重新进入模型循环。步数上限不是路由节点，而是 prepare_input 内部的一次收尾。",
-            "en": "One drive: build the model client → in a thread, rebuild the context from the database, derive drive-start notices and switch the execution state to a new drive → loop through nodes until END, saving the whole execution state after each → finally settle the title branch and close the model. PREPARE_INPUT is the only entry: wake-ups after suspension and resumes after cancellation both re-enter the model loop there. The step limit is not a routing node but a finalization inside prepare_input."
-          },
-          "prompts": [
-            {
-              "label": {
-                "zh": "路由总图",
-                "en": "Routing map"
-              },
-              "text": "RunDriver.drive (app/core/workflow/run_driver.py:49)\n  ├─ ensure_session_scratch                           run_driver.py:68\n  ├─ RuntimeContext.for_run(run, preceding_run)       runtime_context.py:71  （banned_tools 现算）\n  └─ ReactLikeWorkflow.run(rc)                        workflow.py:52\n       ├─ rc.model = build_chat_model(...)            workflow.py:59  （按协议 OpenAI / Anthropic）\n       ├─ _prepare (线程)                             workflow.py:89\n       │    context.begin_run(run)  → 从库重建 working copy（seq0 系统行单独持有）\n       │    drive_notices(rc, context) → mailbox.notify(...)   （previous_run_ended / tool_availability / open_items）\n       │    state = run.execution_data.for_new_drive(max_steps) → next_node=PREPARE_INPUT, batch 清空\n       └─ while next_node != END: patch = node(state); save_execution(...)   workflow.py:81-86\n       finally: session_title.settle(rc) → model.close()                       workflow.py:65-70\n\n                ┌───────────────────────────────────────────────────────────────┐\n                ▼                                                               │\n   ┌──────────────────── PREPARE_INPUT ─────────────────────┐                   │\n   │ 1 取消?  → Run→cancelled, raise RunStopped (驱动结束)  │                   │\n   │ 2 wait_for_input 且 mailbox 无可唤醒 → Run→suspended,  │──► END            │\n   │   next=END                                              │                   │\n   │ 3 step_count+1 > step_limit → _finalize_max_steps      │──► END (failed)   │\n   │ 4 request_notices → mailbox；通知合成一条 system_notice │                   │\n   │ 5 逐条 pop 写入其余消息（用户输入/agent消息/决定/后台结论）│                  │\n   │ 6 首次并入用户输入 → 起标题支线（并行）                  │                   │\n   └───────────────────────────┬────────────────────────────┘                   │\n                               ▼                                                │\n   ┌──────────────────────── MODEL ─────────────────────────┐                   │\n   │ load_message + request_tools → model.stream           │                   │\n   │ stop ∈ {refusal, context_full} → WorkflowRunFailure    │──► RunDriver 落 failed\n   │ 无调用 且 stop is None → 丢弃响应, notify 续写 ────────┼──► PREPARE_INPUT ─┤\n   │ 有调用 → batch.calls                                    │──► TOOLS          │\n   │ 无调用 → (委派子会话且有未了结派生) finish_reminder ─────┼──► PREPARE_INPUT ─┤\n   │ 无调用 → Run→completed；agent.structured_output?        │                   │\n   │          是 → STRUCTURED_OUTPUT；否 → END              │                   │\n   └───────────────────────────┬────────────────────────────┘                   │\n                               ▼                                                │\n   ┌──────────────────────── TOOLS ─────────────────────────┐                   │\n   │ 有 user_decision 工具且同批>1 → 整批 error              │                   │\n   │ 否则逐个执行（让位于新用户输入的调用 → cancelled）      │                   │\n   └───────────────────────────┬────────────────────────────┘                   │\n                               ▼                                                │\n   ┌──────────────────────── OBSERVE ───────────────────────┐                   │\n   │ 改写无法看的图 / 超量图 → 写 tool 消息 → 写 tool_image  │                   │\n   │ wait_for_input = batch.suspends()                       │───────────────────┘\n   └────────────────────────────────────────────────────────┘\n   STRUCTURED_OUTPUT（已完成 Run 的支线）→ END"
-            }
-          ],
-          "table": {
-            "headers": [
-              {
-                "zh": "从",
-                "en": "From"
-              },
-              {
-                "zh": "条件",
-                "en": "Condition"
-              },
-              {
-                "zh": "到",
-                "en": "To"
-              }
-            ],
-            "rows": [
-              [
-                "PREPARE_INPUT",
-                "已取消",
-                "Run→cancelled，raise RunStopped（驱动结束）"
-              ],
-              [
-                "PREPARE_INPUT",
-                "wait_for_input 且 mailbox 无可唤醒消息",
-                "Run→suspended，END"
-              ],
-              [
-                "PREPARE_INPUT",
-                "step_count+1 > step_limit",
-                "_finalize_max_steps → END（failed）"
-              ],
-              [
-                "PREPARE_INPUT",
-                "其余",
-                "MODEL"
-              ],
-              [
-                "MODEL",
-                "stop ∈ {refusal, context_full}",
-                "WorkflowRunFailure → RunDriver 落 failed"
-              ],
-              [
-                "MODEL",
-                "无调用且 stop is None",
-                "丢弃响应 + 续写通知 → PREPARE_INPUT"
-              ],
-              [
-                "MODEL",
-                "有调用",
-                "TOOLS"
-              ],
-              [
-                "MODEL",
-                "无调用且 finish_reminder 非空（step_count < step_limit）",
-                "提醒通知 → PREPARE_INPUT"
-              ],
-              [
-                "MODEL",
-                "无调用，其余",
-                "Run→completed；有 structured_output → STRUCTURED_OUTPUT，否则 END"
-              ],
-              [
-                "TOOLS",
-                "—",
-                "OBSERVE"
-              ],
-              [
-                "OBSERVE",
-                "—",
-                "PREPARE_INPUT（wait_for_input = batch.suspends()）"
-              ],
-              [
-                "STRUCTURED_OUTPUT",
-                "—",
-                "END"
-              ]
-            ]
-          },
-          "source": [
-            "apps/backend/app/core/workflow/workflow.py:44-89",
-            "apps/backend/app/core/workflow/execution_state/react_route.py:6-14",
-            "apps/backend/app/core/workflow/run_driver.py:49-99"
-          ],
-          "see": [
-            "flow-prepare-input",
-            "flow-model",
-            "flow-tools",
-            "flow-observe",
-            "flow-structured-output",
-            "flow-run-driver"
-          ]
-        },
-        {
-          "id": "flow-execution-state",
-          "name": "ReactExecutionState / RunMailbox",
-          "title": {
-            "zh": "执行状态与 mailbox",
-            "en": "Execution state and mailbox"
-          },
-          "when": {
-            "zh": "每个节点后保存；mailbox 随每次驱动重置",
-            "en": "Saved after every node; mailbox resets each drive"
-          },
-          "writer": "ReactExecutionState.for_new_drive; RunMailbox",
-          "tags": [
-            "per-drive"
-          ],
-          "desc": {
-            "zh": "执行状态跨驱动延续，但新驱动只保留步数与「标题是否已请求」，总从 PREPARE_INPUT 进入、批次清空。每次模型请求算一步：只有 model 节点真正把 step_count 往前推，tools/observe 复用同一 step_id。mailbox 是进入 Run 的唯一通道，装两类条目：外部队列行的投递副本（并入时与写上下文同事务确认删除）与驱动内通知（不落库，随驱动丢弃）。通知优先级最高，所以总是合成一条 system_notice 排在其余消息之前。",
-            "en": "Execution state carries across drives, but a new drive keeps only the step count and whether a title was requested; it always enters at PREPARE_INPUT with an empty batch. Each model request is one step: only the model node advances step_count, and tools/observe reuse its step_id. The mailbox is the only way into a run and holds two kinds of entries: delivered copies of external-queue rows (acknowledged in the same transaction that writes them to the context) and in-drive notices (never persisted, dropped with the drive). Notices have top priority, so they always become one system_notice placed before the other messages."
-          },
-          "prompts": [],
-          "table": {
-            "headers": [
-              {
-                "zh": "字段 / 条目",
-                "en": "Field / entry"
-              },
-              {
-                "zh": "说明",
-                "en": "Meaning"
-              }
-            ],
-            "rows": [
-              [
-                "step_count",
-                "跨驱动递增；只在 model 节点写回（每次模型请求 = 一步）"
-              ],
-              [
-                "step_limit",
-                "驱动起点 step_count + agent.max_steps"
-              ],
-              [
-                "next_node / batch",
-                "新驱动重置为 PREPARE_INPUT / 空批次"
-              ],
-              [
-                "wait_for_input",
-                "observe 设为 batch.suspends()（AwaitDecision / AwaitMessages；后台 RunInBackground 不挂起）"
-              ],
-              [
-                "title_requested",
-                "跨驱动延续，标题支线只起一次"
-              ],
-              [
-                "mailbox.post",
-                "外部队列行副本，有 id；PRIORITY=1（user_input / agent_message / decision / background_result）"
-              ],
-              [
-                "mailbox.notify",
-                "驱动内通知，无 id，不落库；notice PRIORITY=0"
-              ],
-              [
-                "has_wakeable",
-                "挂起前判定是否有能推进本 Run 的消息"
-              ]
-            ]
-          },
-          "source": [
-            "apps/backend/app/core/workflow/execution_state/react_execution_state.py:9-51",
-            "apps/backend/app/core/workflow/execution_state/tool_batch.py:10-27",
-            "apps/backend/app/core/workflow/execution_state/run_mailbox.py:14-121",
-            "apps/backend/app/core/workflow/message_queue/message_bodies/notice.py:135"
-          ],
-          "see": [
-            "inj-system-notice"
-          ],
-          "issues": [
-            "iss-flow-6"
-          ]
-        }
+     "id": "flow-route-map",
+     "name": "ReactLikeWorkflow",
+     "title": {
+      "zh": "节点流转总图",
+      "en": "Node routing overview"
+     },
+     "when": {
+      "zh": "每次驱动（RunDriver.drive）",
+      "en": "Every drive (RunDriver.drive)"
+     },
+     "writer": "ReactLikeWorkflow.run",
+     "tags": [
+      "per-drive"
+     ],
+     "desc": {
+      "zh": "一次驱动：建模型对象 → 在线程里从库重建上下文、推导驱动开始时的通知、把执行状态切到新驱动 → 循环跑节点直到 END，每过一个节点整体存一次执行状态 → 最后收尾标题支线并关闭模型。workflow 只有 PREPARE_INPUT 一个入口，挂起唤醒、取消后恢复都从这里重新进入模型循环。步数上限不是路由节点，而是 prepare_input 内部的一次收尾。",
+      "en": "One drive: build the model client → in a thread, rebuild the context from the database, derive drive-start notices and switch the execution state to a new drive → loop through nodes until END, saving the whole execution state after each → finally settle the title branch and close the model. PREPARE_INPUT is the only entry: wake-ups after suspension and resumes after cancellation both re-enter the model loop there. The step limit is not a routing node but a finalization inside prepare_input."
+     },
+     "prompts": [
+      {
+       "label": {
+        "zh": "路由总图",
+        "en": "Routing map"
+       },
+       "text": "RunDriver.drive (app/core/workflow/run_driver.py:49)\n  ├─ ensure_session_scratch                           run_driver.py:68\n  ├─ RuntimeContext.for_run(run, preceding_run)       runtime_context.py:71  （banned_tools 现算）\n  └─ ReactLikeWorkflow.run(rc)                        workflow.py:52\n       ├─ rc.model = build_chat_model(...)            workflow.py:59  （按协议 OpenAI / Anthropic）\n       ├─ _prepare (线程)                             workflow.py:89\n       │    context.begin_run(run)  → 从库重建 working copy（seq0 系统行单独持有）\n       │    drive_notices(rc, context) → mailbox.notify(...)   （previous_run_ended / tool_availability / open_items）\n       │    state = run.execution_data.for_new_drive(max_steps) → next_node=PREPARE_INPUT, batch 清空\n       └─ while next_node != END: patch = node(state); save_execution(...)   workflow.py:81-86\n       finally: session_title.settle(rc) → model.close()                       workflow.py:65-70\n\n                ┌───────────────────────────────────────────────────────────────┐\n                ▼                                                               │\n   ┌──────────────────── PREPARE_INPUT ─────────────────────┐                   │\n   │ 1 取消?  → Run→cancelled, raise RunStopped (驱动结束)  │                   │\n   │ 2 wait_for_input 且 mailbox 无可唤醒 → Run→suspended,  │──► END            │\n   │   next=END                                              │                   │\n   │ 3 step_count+1 > step_limit → _finalize_max_steps      │──► END (failed)   │\n   │ 4 request_notices → mailbox；通知合成一条 system_notice │                   │\n   │ 5 逐条 pop 写入其余消息（用户输入/agent消息/决定/后台结论）│                  │\n   │ 6 首次并入用户输入 → 起标题支线（并行）                  │                   │\n   └───────────────────────────┬────────────────────────────┘                   │\n                               ▼                                                │\n   ┌──────────────────────── MODEL ─────────────────────────┐                   │\n   │ load_message + request_tools → model.stream           │                   │\n   │ stop ∈ {refusal, context_full} → WorkflowRunFailure    │──► RunDriver 落 failed\n   │ 无调用 且 stop is None → 丢弃响应, notify 续写 ────────┼──► PREPARE_INPUT ─┤\n   │ 有调用 → batch.calls                                    │──► TOOLS          │\n   │ 无调用 → (委派子会话且有未了结派生) finish_reminder ─────┼──► PREPARE_INPUT ─┤\n   │ 无调用 → Run→completed；agent.structured_output?        │                   │\n   │          是 → STRUCTURED_OUTPUT；否 → END              │                   │\n   └───────────────────────────┬────────────────────────────┘                   │\n                               ▼                                                │\n   ┌──────────────────────── TOOLS ─────────────────────────┐                   │\n   │ 有 user_decision 工具且同批>1 → 整批 error              │                   │\n   │ 否则逐个执行（让位于新用户输入的调用 → cancelled）      │                   │\n   └───────────────────────────┬────────────────────────────┘                   │\n                               ▼                                                │\n   ┌──────────────────────── OBSERVE ───────────────────────┐                   │\n   │ 改写无法看的图 / 超量图 → 写 tool 消息 → 写 tool_image  │                   │\n   │ wait_for_input = batch.suspends()                       │───────────────────┘\n   └────────────────────────────────────────────────────────┘\n   STRUCTURED_OUTPUT（已完成 Run 的支线）→ END"
+      }
+     ],
+     "table": {
+      "headers": [
+       {
+        "zh": "从",
+        "en": "From"
+       },
+       {
+        "zh": "条件",
+        "en": "Condition"
+       },
+       {
+        "zh": "到",
+        "en": "To"
+       }
+      ],
+      "rows": [
+       [
+        "PREPARE_INPUT",
+        "已取消",
+        "Run→cancelled，raise RunStopped（驱动结束）"
+       ],
+       [
+        "PREPARE_INPUT",
+        "wait_for_input 且 mailbox 无可唤醒消息",
+        "Run→suspended，END"
+       ],
+       [
+        "PREPARE_INPUT",
+        "step_count+1 > step_limit",
+        "_finalize_max_steps → END（failed）"
+       ],
+       [
+        "PREPARE_INPUT",
+        "其余",
+        "MODEL"
+       ],
+       [
+        "MODEL",
+        "stop ∈ {refusal, context_full}",
+        "WorkflowRunFailure → RunDriver 落 failed"
+       ],
+       [
+        "MODEL",
+        "无调用且 stop is None",
+        "丢弃响应 + 续写通知 → PREPARE_INPUT"
+       ],
+       [
+        "MODEL",
+        "有调用",
+        "TOOLS"
+       ],
+       [
+        "MODEL",
+        "无调用且 finish_reminder 非空（step_count < step_limit）",
+        "提醒通知 → PREPARE_INPUT"
+       ],
+       [
+        "MODEL",
+        "无调用，其余",
+        "Run→completed；有 structured_output → STRUCTURED_OUTPUT，否则 END"
+       ],
+       [
+        "TOOLS",
+        "—",
+        "OBSERVE"
+       ],
+       [
+        "OBSERVE",
+        "—",
+        "PREPARE_INPUT（wait_for_input = batch.suspends()）"
+       ],
+       [
+        "STRUCTURED_OUTPUT",
+        "—",
+        "END"
+       ]
       ]
+     },
+     "source": [
+      "apps/backend/app/core/workflow/workflow.py:44-89",
+      "apps/backend/app/core/workflow/execution_state/react_route.py:6-14",
+      "apps/backend/app/core/workflow/run_driver.py:49-99"
+     ],
+     "see": [
+      "flow-prepare-input",
+      "flow-model",
+      "flow-tools",
+      "flow-observe",
+      "flow-structured-output",
+      "flow-run-driver"
+     ]
     },
     {
-      "id": "flow-nodes",
-      "title": {
-        "zh": "五个节点",
-        "en": "Five nodes"
-      },
-      "intro": {
-        "zh": "每个节点：读什么、往上下文写什么、出口与条件。",
-        "en": "Per node: what it reads, what it writes to the context, exits and conditions."
-      },
-      "items": [
-        {
-          "id": "flow-prepare-input",
-          "name": "PREPARE_INPUT",
-          "title": {
-            "zh": "prepare_input：模型请求前的唯一关口",
-            "en": "prepare_input: the single gate before a model request"
-          },
-          "when": {
-            "zh": "每次模型请求之前",
-            "en": "Before every model request"
-          },
-          "writer": "nodes/prepare_input_node.py",
-          "tags": [
-            "per-request"
-          ],
-          "desc": {
-            "zh": "读：取消登记、wait_for_input、mailbox、步数上限。依次判定 取消 → 挂起 → 步数上限 → 并入消息：取消时 Run 落 cancelled 并结束驱动，消息留在外部队列；该挂起且 mailbox 没有可唤醒消息时落 suspended 并 END；超过步数上限时直接收尾为失败。否则写上下文：先跑 request_notices（提问作废 → 终端权限 → 配置变化 → 读过的文件变化 → MCP 登录）投进 mailbox，再把 mailbox 里全部通知合成一条 <system_notice>，然后逐条写其余消息（用户输入、Agent 消息、用户决定、后台结论），外部队列确认与写上下文同事务。首次并入用户输入时起标题支线。出口：MODEL。",
-            "en": "Reads: the cancel registry, wait_for_input, the mailbox and the step limit. Checks in order cancel → suspend → step limit → merge: on cancel the run becomes cancelled and the drive ends, leaving messages in the external queue; if it should suspend and nothing in the mailbox can wake it, the run becomes suspended and goes to END; past the step limit it finalizes as failed. Otherwise it writes to the context: request_notices (expired question → terminal permissions → configuration change → read files changed → MCP sign-in) go into the mailbox, all mailbox notices are merged into one <system_notice>, then the remaining messages (user input, agent messages, user decisions, background results) are written one by one, acknowledging the external queue in the same transaction. The first merged user input starts the title branch. Exit: MODEL."
-          },
-          "prompts": [],
-          "table": {
-            "headers": [
-              {
-                "zh": "顺序",
-                "en": "Order"
-              },
-              {
-                "zh": "判定 / 动作",
-                "en": "Check / action"
-              },
-              {
-                "zh": "出口",
-                "en": "Exit"
-              }
-            ],
-            "rows": [
-              [
-                "1",
-                "rc.is_cancelled() → _cancel_before_request（end_reason：user_cancelled / parent_cancelled / yielded_to_user）",
-                "raise RunStopped"
-              ],
-              [
-                "2",
-                "wait_for_input 且 not mailbox.has_wakeable → _suspend",
-                "END"
-              ],
-              [
-                "3",
-                "step_count+1 > step_limit → _finalize_max_steps",
-                "END（failed）"
-              ],
-              [
-                "4",
-                "request_notices → mailbox.notify",
-                "—"
-              ],
-              [
-                "5",
-                "take_notices → 一条 <system_notice>（project_to_transport=False）",
-                "—"
-              ],
-              [
-                "6",
-                "逐条 _write_message：DecisionBody 先结算占位；BackgroundResultBody 同事务结算后台占位；回合输入提交后发 InputConsumedEvent",
-                "—"
-              ],
-              [
-                "7",
-                "并入 UserInputBody → session_title.start_after_input",
-                "MODEL"
-              ]
-            ]
-          },
-          "source": [
-            "apps/backend/app/core/workflow/nodes/prepare_input_node.py:52-240",
-            "apps/backend/app/core/workflow/notices/request_notices.py:33-45"
-          ],
-          "see": [
-            "inj-system-notice",
-            "inj-configuration-changed",
-            "inj-previous-run-ended",
-            "inj-model-continuation",
-            "inj-finish-reminder",
-            "inj-user-input",
-            "br-max-steps",
-            "br-session-title",
-            "res-hitl-awaiting"
-          ],
-          "issues": [
-            "iss-flow-6",
-            "iss-flow-7"
-          ]
-        },
-        {
-          "id": "flow-model",
-          "name": "MODEL",
-          "title": {
-            "zh": "model：请求模型并路由",
-            "en": "model: call the model and route"
-          },
-          "when": {
-            "zh": "每一步一次",
-            "en": "Once per step"
-          },
-          "writer": "nodes/model_node.py",
-          "tags": [
-            "per-step"
-          ],
-          "desc": {
-            "zh": "读：load_message 与 request_tools，流式请求模型；取消在开请求前、每帧和流结束后检查，检出就给未执行的调用写占位并落 cancelled。流式期间每帧替换同一行（不进上下文）。收尾：拒绝或上下文装不下时丢弃响应、抛 WorkflowRunFailure；没有调用且拿不到结束原因时丢弃响应、投续写通知回 PREPARE_INPUT；否则把响应纳入上下文。路由：有调用 → TOOLS；没有调用时，委派子会话还有派生会话没了结就投 finish_reminder 回 PREPARE_INPUT；否则计算最终回复、Run 完成，声明了 structured_output 就进支线，否则 END。",
-            "en": "Reads load_message and request_tools and streams the model. Cancellation is checked before the request, on every frame and after the stream; if found, it writes placeholders for unexecuted calls and marks the run cancelled. While streaming each frame replaces the same row (not in context). On commit: refusal or context overflow abandons the response and raises WorkflowRunFailure; no calls and no stop reason abandons the response and posts a continuation notice back to PREPARE_INPUT; otherwise the response joins the context. Routing: calls → TOOLS; no calls and a delegated session with unfinished derived sessions → finish_reminder back to PREPARE_INPUT; otherwise compute the final reply and complete the run, entering structured output if declared, else END."
-          },
-          "prompts": [],
-          "table": {
-            "headers": [
-              {
-                "zh": "response.stop",
-                "en": "response.stop"
-              },
-              {
-                "zh": "有调用",
-                "en": "With calls"
-              },
-              {
-                "zh": "无调用",
-                "en": "Without calls"
-              }
-            ],
-            "rows": [
-              [
-                "refusal",
-                "失败 model_content_blocked",
-                "失败 model_content_blocked"
-              ],
-              [
-                "context_full",
-                "失败 model_context_window_exceeded",
-                "失败 model_context_window_exceeded"
-              ],
-              [
-                "None",
-                "TOOLS",
-                "丢弃响应 + Please continue the unfinished task. → PREPARE_INPUT"
-              ],
-              [
-                "truncated",
-                "TOOLS（残缺参数由门禁报错）",
-                "当作完成（半截回复）"
-              ],
-              [
-                "end / tool_use",
-                "TOOLS",
-                "finish_reminder 或 COMPLETE"
-              ]
-            ]
-          },
-          "source": [
-            "apps/backend/app/core/workflow/nodes/model_node.py:35-39",
-            "apps/backend/app/core/workflow/nodes/model_node.py:100-333"
-          ],
-          "see": [
-            "req-messages",
-            "req-request-tools",
-            "req-protocol-diff",
-            "inj-model-continuation",
-            "inj-finish-reminder",
-            "br-structured-output",
-            "br-run-failure",
-            "res-unclosed-placeholder"
-          ],
-          "issues": [
-            "iss-flow-1",
-            "iss-flow-7"
-          ]
-        },
-        {
-          "id": "flow-tools",
-          "name": "TOOLS",
-          "title": {
-            "zh": "tools：逐个执行本批调用",
-            "en": "tools: run the batch one call at a time"
-          },
-          "when": {
-            "zh": "模型响应带工具调用时",
-            "en": "When the model response has tool calls"
-          },
-          "writer": "nodes/tools_node.py",
-          "tags": [
-            "per-step"
-          ],
-          "desc": {
-            "zh": "读：batch.calls。同批里有需要用户决定的工具（ask_user）且不止一个调用时，整批不执行、每个调用一条 error。否则整批共用一份准入与输出预算份额，按顺序在工作线程里执行；每个调用开始前检查是否要让位给新用户输入，一旦让位，本调用及之后全部记为取消。执行链本身出错收口成一条内部错误。不写上下文（结果由 observe 写），出口 OBSERVE。",
-            "en": "Reads batch.calls. If the batch contains a user-decision tool (ask_user) alongside other calls, nothing runs and each call gets an error. Otherwise the batch shares one admission set and per-call output budget and runs sequentially in a worker thread; before each call it checks whether to yield to new user input, and once it yields, this and all later calls are cancelled. Failures in the execution chain itself become one internal-error result. It writes nothing to the context (observe does); exit OBSERVE."
-          },
-          "prompts": [],
-          "source": [
-            "apps/backend/app/core/workflow/nodes/tools_node.py:60-264",
-            "apps/backend/app/core/tool/execute/tool_executor.py:60-155"
-          ],
-          "see": [
-            "res-tools-node-texts",
-            "res-gate",
-            "res-arguments",
-            "res-handler-crash",
-            "res-output-budget",
-            "res-stop-cause",
-            "res-hitl-awaiting"
-          ],
-          "issues": [
-            "iss-flow-11"
-          ]
-        },
-        {
-          "id": "flow-observe",
-          "name": "OBSERVE",
-          "title": {
-            "zh": "observe：把结果写进上下文",
-            "en": "observe: write results into the context"
-          },
-          "when": {
-            "zh": "每批工具执行之后",
-            "en": "After every tool batch"
-          },
-          "writer": "nodes/observation_node.py",
-          "tags": [
-            "per-step"
-          ],
-          "desc": {
-            "zh": "顺序：模型看不了图时把图换成说明 → 一批图片超出单次请求上限时扣下多余的 → 每个观察写一条 role=tool 消息（有新的等待用户决定时作废其他等待）→ 每个带图的成功观察再写一条 <tool_image> user 消息，排在整批 tool 消息之后（tool 消息只能是文本）。出口：PREPARE_INPUT，wait_for_input = 本批是否有挂起型等待。",
-            "en": "Order: replace images with a note when the model can't read images → drop images beyond the per-request limit → write one role=tool message per observation (a new awaiting-decision expires the others) → for each successful observation with images, write a <tool_image> user message after the whole batch of tool messages (tool messages can only be text). Exit: PREPARE_INPUT with wait_for_input = whether the batch has a suspending wait."
-          },
-          "prompts": [],
-          "source": [
-            "apps/backend/app/core/workflow/nodes/observation_node.py:18-43",
-            "apps/backend/app/core/workflow/nodes/tool_observation_projection.py:92-169"
-          ],
-          "see": [
-            "res-tool-message",
-            "res-images",
-            "inj-tool-image",
-            "res-hitl-awaiting",
-            "res-wait-messages"
-          ]
-        },
-        {
-          "id": "flow-structured-output",
-          "name": "STRUCTURED_OUTPUT",
-          "title": {
-            "zh": "structured_output：已完成 Run 的结构化支线",
-            "en": "structured_output: structured branch after completion"
-          },
-          "when": {
-            "zh": "Run 已完成且 Agent 声明了 structured_output",
-            "en": "Run completed and the agent declares structured_output"
-          },
-          "writer": "nodes/structured_output_node.py",
-          "tags": [
-            "branch"
-          ],
-          "desc": {
-            "zh": "读 load_message 副本，在末尾追加一条临时 user 指令，带同一批工具定义但禁止调用，最多请求 4 次。本地 Draft 2020-12 校验通过就把紧凑 JSON 替换为 final_output；全部失败只把 end_reason 记成 structured_output_failed，Run 状态不变。不写上下文，出口 END。",
-            "en": "Reads a copy of load_message, appends a temporary user instruction, sends the same tool definitions with calls forbidden, up to 4 attempts. On local Draft 2020-12 validation success the compact JSON replaces final_output; if all attempts fail only end_reason becomes structured_output_failed and the run status is unchanged. Nothing is written to the context; exit END."
-          },
-          "prompts": [],
-          "source": [
-            "apps/backend/app/core/workflow/nodes/structured_output_node.py:123-193",
-            "apps/backend/app/config/constant.py:170-172"
-          ],
-          "see": [
-            "br-structured-output",
-            "req-mainline-vs-branch"
-          ],
-          "issues": [
-            "iss-flow-4"
-          ]
-        }
+     "id": "flow-execution-state",
+     "name": "ReactExecutionState / RunMailbox",
+     "title": {
+      "zh": "执行状态与 mailbox",
+      "en": "Execution state and mailbox"
+     },
+     "when": {
+      "zh": "每个节点后保存；mailbox 随每次驱动重置",
+      "en": "Saved after every node; mailbox resets each drive"
+     },
+     "writer": "ReactExecutionState.for_new_drive; RunMailbox",
+     "tags": [
+      "per-drive"
+     ],
+     "desc": {
+      "zh": "执行状态跨驱动延续，但新驱动只保留步数与「标题是否已请求」，总从 PREPARE_INPUT 进入、批次清空。每次模型请求算一步：只有 model 节点真正把 step_count 往前推，tools/observe 复用同一 step_id。mailbox 是进入 Run 的唯一通道，装两类条目：外部队列行的投递副本（并入时与写上下文同事务确认删除）与驱动内通知（不落库，随驱动丢弃）。通知优先级最高，所以总是合成一条 system_notice 排在其余消息之前。",
+      "en": "Execution state carries across drives, but a new drive keeps only the step count and whether a title was requested; it always enters at PREPARE_INPUT with an empty batch. Each model request is one step: only the model node advances step_count, and tools/observe reuse its step_id. The mailbox is the only way into a run and holds two kinds of entries: delivered copies of external-queue rows (acknowledged in the same transaction that writes them to the context) and in-drive notices (never persisted, dropped with the drive). Notices have top priority, so they always become one system_notice placed before the other messages."
+     },
+     "prompts": [],
+     "table": {
+      "headers": [
+       {
+        "zh": "字段 / 条目",
+        "en": "Field / entry"
+       },
+       {
+        "zh": "说明",
+        "en": "Meaning"
+       }
+      ],
+      "rows": [
+       [
+        "step_count",
+        "跨驱动递增；只在 model 节点写回（每次模型请求 = 一步）"
+       ],
+       [
+        "step_limit",
+        "驱动起点 step_count + agent.max_steps"
+       ],
+       [
+        "next_node / batch",
+        "新驱动重置为 PREPARE_INPUT / 空批次"
+       ],
+       [
+        "wait_for_input",
+        "observe 设为 batch.suspends()（AwaitDecision / AwaitMessages；后台 RunInBackground 不挂起）"
+       ],
+       [
+        "title_requested",
+        "跨驱动延续，标题支线只起一次"
+       ],
+       [
+        "mailbox.post",
+        "外部队列行副本，有 id；PRIORITY=1（user_input / agent_message / decision / background_result）"
+       ],
+       [
+        "mailbox.notify",
+        "驱动内通知，无 id，不落库；notice PRIORITY=0"
+       ],
+       [
+        "has_wakeable",
+        "挂起前判定是否有能推进本 Run 的消息"
+       ]
       ]
-    },
-    {
-      "id": "flow-boundaries",
-      "title": {
-        "zh": "失败边界与调度",
-        "en": "Failure boundary and dispatch"
-      },
-      "items": [
-        {
-          "id": "flow-run-driver",
-          "name": "RunDriver.drive",
-          "title": {
-            "zh": "RunDriver：Run 失败的唯一异常边界",
-            "en": "RunDriver: the single failure boundary of a run"
-          },
-          "when": {
-            "zh": "驱动中任何未处理异常",
-            "en": "Any unhandled exception during a drive"
-          },
-          "writer": "run_driver.RunDriver._settle_failure",
-          "tags": [
-            "per-drive"
-          ],
-          "desc": {
-            "zh": "RunDriver 装配 RuntimeContext 并驱动 workflow，任何异常都在这里收口：归成一个失败 code，Run 迁移为 failed，final_output 写给用户的中文受控文案，error_message 写厂商原话；随后给没有结果的调用补占位 tool 行，已认领决定的提问占位按「中断」结算。取消（RunStopped）不走这里，由节点就地落定。",
-            "en": "RunDriver assembles the RuntimeContext and drives the workflow; every exception lands here: it is classified into a failure code, the run moves to failed with the controlled Chinese user message as final_output and the vendor's words as error_message; then calls without results get placeholder tool rows and claimed question placeholders are settled as interrupted. Cancellation (RunStopped) does not come here; nodes settle it in place."
-          },
-          "prompts": [],
-          "table": {
-            "headers": [
-              {
-                "zh": "异常",
-                "en": "Exception"
-              },
-              {
-                "zh": "code",
-                "en": "code"
-              }
-            ],
-            "rows": [
-              [
-                "ContextProtocolError",
-                "context_protocol_invalid"
-              ],
-              [
-                "WorkflowRunFailure",
-                "自带 code（如 model_content_blocked、model_context_window_exceeded）"
-              ],
-              [
-                "其他",
-                "classify_model_failure(exc) 或 workflow_graph_failed"
-              ]
-            ]
-          },
-          "source": [
-            "apps/backend/app/core/workflow/run_driver.py:49-177"
-          ],
-          "see": [
-            "br-run-failure",
-            "br-run-outcome-phrases",
-            "res-unclosed-placeholder"
-          ],
-          "issues": [
-            "iss-flow-2"
-          ]
-        },
-        {
-          "id": "flow-dispatch-policy",
-          "name": "Action.decide",
-          "title": {
-            "zh": "调度判定 dispatch_policy",
-            "en": "Dispatch decision (dispatch_policy)"
-          },
-          "when": {
-            "zh": "Session actor 醒来、在闸门内重读队列后",
-            "en": "When the session actor wakes and re-reads the queue under the gate"
-          },
-          "writer": "dispatch_policy.Action.decide",
-          "tags": [
-            "event"
-          ],
-          "desc": {
-            "zh": "纯规则，不产生给模型的文字，但决定消息何时、以什么方式进入 Run：运行中只把 immediate 消息投进 mailbox；挂起时只有能唤醒本 Run 的新消息才唤醒；空闲时挑一条带发起配置的输入开新 Run（没有就继承当前 Run 配置开续跑 Run），自动续跑额度用完且不是主人的输入就扣着不开。",
-            "en": "A pure rule that produces no model-facing text but decides when and how messages enter a run: while driving, only immediate messages are delivered to the mailbox; while suspended, only new messages that can wake this run wake it; when idle, it picks one input with launch config to start a new run (or inherits the current run's config for a continuation run), and holds messages when the auto-run budget is spent and the input isn't from the owner."
-          },
-          "prompts": [],
-          "table": {
-            "headers": [
-              {
-                "zh": "Session 状态",
-                "en": "Session state"
-              },
-              {
-                "zh": "判定",
-                "en": "Decision"
-              }
-            ],
-            "rows": [
-              [
-                "driving",
-                "Deliver(pending.immediate())"
-              ],
-              [
-                "suspended",
-                "新到达 immediate 中有 wakes(run_id) → Wake；否则 Stay"
-              ],
-              [
-                "idle，新消息都不能开 Run",
-                "Stay"
-              ],
-              [
-                "idle，额度用完且不是主人输入",
-                "Stay(held=True)"
-              ],
-              [
-                "idle，有带发起配置的输入",
-                "StartRun(launch, selected, …)"
-              ],
-              [
-                "idle，没有输入",
-                "继承当前 Run 配置开 CONTINUATION Run"
-              ]
-            ]
-          },
-          "source": [
-            "apps/backend/app/core/workflow/dispatch_policy.py:40-99"
-          ],
-          "issues": [
-            "iss-flow-5"
-          ]
-        }
-      ]
+     },
+     "source": [
+      "apps/backend/app/core/workflow/execution_state/react_execution_state.py:9-51",
+      "apps/backend/app/core/workflow/execution_state/tool_batch.py:10-27",
+      "apps/backend/app/core/workflow/execution_state/run_mailbox.py:14-121",
+      "apps/backend/app/core/workflow/message_queue/message_bodies/notice.py:135"
+     ],
+     "see": [
+      "inj-system-notice"
+     ],
+     "issues": [
+      "iss-flow-6"
+     ]
     }
-  ]
+   ]
+  },
+  {
+   "id": "flow-nodes",
+   "title": {
+    "zh": "五个节点",
+    "en": "Five nodes"
+   },
+   "intro": {
+    "zh": "每个节点：读什么、往上下文写什么、出口与条件。",
+    "en": "Per node: what it reads, what it writes to the context, exits and conditions."
+   },
+   "items": [
+    {
+     "id": "flow-prepare-input",
+     "name": "PREPARE_INPUT",
+     "title": {
+      "zh": "prepare_input：模型请求前的唯一关口",
+      "en": "prepare_input: the single gate before a model request"
+     },
+     "when": {
+      "zh": "每次模型请求之前",
+      "en": "Before every model request"
+     },
+     "writer": "nodes/prepare_input_node.py",
+     "tags": [
+      "per-request"
+     ],
+     "desc": {
+      "zh": "读：取消登记、wait_for_input、mailbox、步数上限。依次判定 取消 → 挂起 → 步数上限 → 并入消息：取消时 Run 落 cancelled 并结束驱动，消息留在外部队列；该挂起且 mailbox 没有可唤醒消息时落 suspended 并 END；超过步数上限时直接收尾为失败。否则写上下文：先跑 request_notices（提问作废 → 终端权限 → 配置变化 → 读过的文件变化 → MCP 登录）投进 mailbox，再把 mailbox 里全部通知合成一条 <system_notice>，然后逐条写其余消息（用户输入、Agent 消息、用户决定、后台结论），外部队列确认与写上下文同事务。首次并入用户输入时起标题支线。出口：MODEL。",
+      "en": "Reads: the cancel registry, wait_for_input, the mailbox and the step limit. Checks in order cancel → suspend → step limit → merge: on cancel the run becomes cancelled and the drive ends, leaving messages in the external queue; if it should suspend and nothing in the mailbox can wake it, the run becomes suspended and goes to END; past the step limit it finalizes as failed. Otherwise it writes to the context: request_notices (expired question → terminal permissions → configuration change → read files changed → MCP sign-in) go into the mailbox, all mailbox notices are merged into one <system_notice>, then the remaining messages (user input, agent messages, user decisions, background results) are written one by one, acknowledging the external queue in the same transaction. The first merged user input starts the title branch. Exit: MODEL."
+     },
+     "prompts": [],
+     "table": {
+      "headers": [
+       {
+        "zh": "顺序",
+        "en": "Order"
+       },
+       {
+        "zh": "判定 / 动作",
+        "en": "Check / action"
+       },
+       {
+        "zh": "出口",
+        "en": "Exit"
+       }
+      ],
+      "rows": [
+       [
+        "1",
+        "rc.is_cancelled() → _cancel_before_request（end_reason：user_cancelled / parent_cancelled / yielded_to_user）",
+        "raise RunStopped"
+       ],
+       [
+        "2",
+        "wait_for_input 且 not mailbox.has_wakeable → _suspend",
+        "END"
+       ],
+       [
+        "3",
+        "step_count+1 > step_limit → _finalize_max_steps",
+        "END（failed）"
+       ],
+       [
+        "4",
+        "request_notices → mailbox.notify",
+        "—"
+       ],
+       [
+        "5",
+        "take_notices → 一条 <system_notice>（project_to_transport=False）",
+        "—"
+       ],
+       [
+        "6",
+        "逐条 _write_message：DecisionBody 先结算占位；BackgroundResultBody 同事务结算后台占位；回合输入提交后发 InputConsumedEvent",
+        "—"
+       ],
+       [
+        "7",
+        "并入 UserInputBody → session_title.start_after_input",
+        "MODEL"
+       ]
+      ]
+     },
+     "source": [
+      "apps/backend/app/core/workflow/nodes/prepare_input_node.py:52-240",
+      "apps/backend/app/core/workflow/notices/request_notices.py:33-45"
+     ],
+     "see": [
+      "inj-system-notice",
+      "inj-configuration-changed",
+      "inj-previous-run-ended",
+      "inj-model-continuation",
+      "inj-finish-reminder",
+      "inj-user-input",
+      "br-max-steps",
+      "br-session-title",
+      "res-hitl-awaiting"
+     ],
+     "issues": [
+      "iss-flow-6",
+      "iss-flow-7"
+     ]
+    },
+    {
+     "id": "flow-model",
+     "name": "MODEL",
+     "title": {
+      "zh": "model：请求模型并路由",
+      "en": "model: call the model and route"
+     },
+     "when": {
+      "zh": "每一步一次",
+      "en": "Once per step"
+     },
+     "writer": "nodes/model_node.py",
+     "tags": [
+      "per-step"
+     ],
+     "desc": {
+      "zh": "读：load_message 与 request_tools，流式请求模型；取消在开请求前、每帧和流结束后检查，检出就给未执行的调用写占位并落 cancelled。流式期间每帧替换同一行（不进上下文）。收尾：拒绝或上下文装不下时丢弃响应、抛 WorkflowRunFailure；没有调用且拿不到结束原因时丢弃响应、投续写通知回 PREPARE_INPUT；否则把响应纳入上下文。路由：有调用 → TOOLS；没有调用时，委派子会话还有派生会话没了结就投 finish_reminder 回 PREPARE_INPUT；否则计算最终回复、Run 完成，声明了 structured_output 就进支线，否则 END。",
+      "en": "Reads load_message and request_tools and streams the model. Cancellation is checked before the request, on every frame and after the stream; if found, it writes placeholders for unexecuted calls and marks the run cancelled. While streaming each frame replaces the same row (not in context). On commit: refusal or context overflow abandons the response and raises WorkflowRunFailure; no calls and no stop reason abandons the response and posts a continuation notice back to PREPARE_INPUT; otherwise the response joins the context. Routing: calls → TOOLS; no calls and a delegated session with unfinished derived sessions → finish_reminder back to PREPARE_INPUT; otherwise compute the final reply and complete the run, entering structured output if declared, else END."
+     },
+     "prompts": [],
+     "table": {
+      "headers": [
+       {
+        "zh": "response.stop",
+        "en": "response.stop"
+       },
+       {
+        "zh": "有调用",
+        "en": "With calls"
+       },
+       {
+        "zh": "无调用",
+        "en": "Without calls"
+       }
+      ],
+      "rows": [
+       [
+        "refusal",
+        "失败 model_content_blocked",
+        "失败 model_content_blocked"
+       ],
+       [
+        "context_full",
+        "失败 model_context_window_exceeded",
+        "失败 model_context_window_exceeded"
+       ],
+       [
+        "None",
+        "TOOLS",
+        "丢弃响应 + Please continue the unfinished task. → PREPARE_INPUT"
+       ],
+       [
+        "truncated",
+        "TOOLS（残缺参数由门禁报错）",
+        "当作完成（半截回复）"
+       ],
+       [
+        "end / tool_use",
+        "TOOLS",
+        "finish_reminder 或 COMPLETE"
+       ]
+      ]
+     },
+     "source": [
+      "apps/backend/app/core/workflow/nodes/model_node.py:35-39",
+      "apps/backend/app/core/workflow/nodes/model_node.py:100-333"
+     ],
+     "see": [
+      "inj-model-continuation",
+      "inj-finish-reminder",
+      "br-structured-output",
+      "br-run-failure",
+      "res-unclosed-placeholder"
+     ],
+     "issues": [
+      "iss-flow-1",
+      "iss-flow-7"
+     ]
+    },
+    {
+     "id": "flow-tools",
+     "name": "TOOLS",
+     "title": {
+      "zh": "tools：逐个执行本批调用",
+      "en": "tools: run the batch one call at a time"
+     },
+     "when": {
+      "zh": "模型响应带工具调用时",
+      "en": "When the model response has tool calls"
+     },
+     "writer": "nodes/tools_node.py",
+     "tags": [
+      "per-step"
+     ],
+     "desc": {
+      "zh": "读：batch.calls。同批里有需要用户决定的工具（ask_user）且不止一个调用时，整批不执行、每个调用一条 error。否则整批共用一份准入与输出预算份额，按顺序在工作线程里执行；每个调用开始前检查是否要让位给新用户输入，一旦让位，本调用及之后全部记为取消。执行链本身出错收口成一条内部错误。不写上下文（结果由 observe 写），出口 OBSERVE。",
+      "en": "Reads batch.calls. If the batch contains a user-decision tool (ask_user) alongside other calls, nothing runs and each call gets an error. Otherwise the batch shares one admission set and per-call output budget and runs sequentially in a worker thread; before each call it checks whether to yield to new user input, and once it yields, this and all later calls are cancelled. Failures in the execution chain itself become one internal-error result. It writes nothing to the context (observe does); exit OBSERVE."
+     },
+     "prompts": [],
+     "source": [
+      "apps/backend/app/core/workflow/nodes/tools_node.py:60-264",
+      "apps/backend/app/core/tool/execute/tool_executor.py:60-155"
+     ],
+     "see": [
+      "res-tools-node-texts",
+      "res-gate",
+      "res-arguments",
+      "res-handler-crash",
+      "res-output-budget",
+      "res-stop-cause",
+      "res-hitl-awaiting"
+     ],
+     "issues": [
+      "iss-flow-11"
+     ]
+    },
+    {
+     "id": "flow-observe",
+     "name": "OBSERVE",
+     "title": {
+      "zh": "observe：把结果写进上下文",
+      "en": "observe: write results into the context"
+     },
+     "when": {
+      "zh": "每批工具执行之后",
+      "en": "After every tool batch"
+     },
+     "writer": "nodes/observation_node.py",
+     "tags": [
+      "per-step"
+     ],
+     "desc": {
+      "zh": "顺序：模型看不了图时把图换成说明 → 一批图片超出单次请求上限时扣下多余的 → 每个观察写一条 role=tool 消息（有新的等待用户决定时作废其他等待）→ 每个带图的成功观察再写一条 <tool_image> user 消息，排在整批 tool 消息之后（tool 消息只能是文本）。出口：PREPARE_INPUT，wait_for_input = 本批是否有挂起型等待。",
+      "en": "Order: replace images with a note when the model can't read images → drop images beyond the per-request limit → write one role=tool message per observation (a new awaiting-decision expires the others) → for each successful observation with images, write a <tool_image> user message after the whole batch of tool messages (tool messages can only be text). Exit: PREPARE_INPUT with wait_for_input = whether the batch has a suspending wait."
+     },
+     "prompts": [],
+     "source": [
+      "apps/backend/app/core/workflow/nodes/observation_node.py:18-43",
+      "apps/backend/app/core/workflow/nodes/tool_observation_projection.py:92-169"
+     ],
+     "see": [
+      "res-tool-message",
+      "res-images",
+      "inj-tool-image",
+      "res-hitl-awaiting",
+      "res-wait-messages"
+     ]
+    },
+    {
+     "id": "flow-structured-output",
+     "name": "STRUCTURED_OUTPUT",
+     "title": {
+      "zh": "structured_output：已完成 Run 的结构化支线",
+      "en": "structured_output: structured branch after completion"
+     },
+     "when": {
+      "zh": "Run 已完成且 Agent 声明了 structured_output",
+      "en": "Run completed and the agent declares structured_output"
+     },
+     "writer": "nodes/structured_output_node.py",
+     "tags": [
+      "branch"
+     ],
+     "desc": {
+      "zh": "读 load_message 副本，在末尾追加一条临时 user 指令，带同一批工具定义但禁止调用，最多请求 4 次。本地 Draft 2020-12 校验通过就把紧凑 JSON 替换为 final_output；全部失败只把 end_reason 记成 structured_output_failed，Run 状态不变。不写上下文，出口 END。",
+      "en": "Reads a copy of load_message, appends a temporary user instruction, sends the same tool definitions with calls forbidden, up to 4 attempts. On local Draft 2020-12 validation success the compact JSON replaces final_output; if all attempts fail only end_reason becomes structured_output_failed and the run status is unchanged. Nothing is written to the context; exit END."
+     },
+     "prompts": [],
+     "source": [
+      "apps/backend/app/core/workflow/nodes/structured_output_node.py:123-193",
+      "apps/backend/app/config/constant.py:170-172"
+     ],
+     "see": [
+      "br-structured-output"
+     ],
+     "issues": [
+      "iss-flow-4"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "flow-boundaries",
+   "title": {
+    "zh": "失败边界与调度",
+    "en": "Failure boundary and dispatch"
+   },
+   "items": [
+    {
+     "id": "flow-run-driver",
+     "name": "RunDriver.drive",
+     "title": {
+      "zh": "RunDriver：Run 失败的唯一异常边界",
+      "en": "RunDriver: the single failure boundary of a run"
+     },
+     "when": {
+      "zh": "驱动中任何未处理异常",
+      "en": "Any unhandled exception during a drive"
+     },
+     "writer": "run_driver.RunDriver._settle_failure",
+     "tags": [
+      "per-drive"
+     ],
+     "desc": {
+      "zh": "RunDriver 装配 RuntimeContext 并驱动 workflow，任何异常都在这里收口：归成一个失败 code，Run 迁移为 failed，final_output 写给用户的中文受控文案，error_message 写厂商原话；随后给没有结果的调用补占位 tool 行，已认领决定的提问占位按「中断」结算。取消（RunStopped）不走这里，由节点就地落定。",
+      "en": "RunDriver assembles the RuntimeContext and drives the workflow; every exception lands here: it is classified into a failure code, the run moves to failed with the controlled Chinese user message as final_output and the vendor's words as error_message; then calls without results get placeholder tool rows and claimed question placeholders are settled as interrupted. Cancellation (RunStopped) does not come here; nodes settle it in place."
+     },
+     "prompts": [],
+     "table": {
+      "headers": [
+       {
+        "zh": "异常",
+        "en": "Exception"
+       },
+       {
+        "zh": "code",
+        "en": "code"
+       }
+      ],
+      "rows": [
+       [
+        "ContextProtocolError",
+        "context_protocol_invalid"
+       ],
+       [
+        "WorkflowRunFailure",
+        "自带 code（如 model_content_blocked、model_context_window_exceeded）"
+       ],
+       [
+        "其他",
+        "classify_model_failure(exc) 或 workflow_graph_failed"
+       ]
+      ]
+     },
+     "source": [
+      "apps/backend/app/core/workflow/run_driver.py:49-177"
+     ],
+     "see": [
+      "br-run-failure",
+      "br-run-outcome-phrases",
+      "res-unclosed-placeholder"
+     ],
+     "issues": [
+      "iss-flow-2"
+     ]
+    },
+    {
+     "id": "flow-dispatch-policy",
+     "name": "Action.decide",
+     "title": {
+      "zh": "调度判定 dispatch_policy",
+      "en": "Dispatch decision (dispatch_policy)"
+     },
+     "when": {
+      "zh": "Session actor 醒来、在闸门内重读队列后",
+      "en": "When the session actor wakes and re-reads the queue under the gate"
+     },
+     "writer": "dispatch_policy.Action.decide",
+     "tags": [
+      "event"
+     ],
+     "desc": {
+      "zh": "纯规则，不产生给模型的文字，但决定消息何时、以什么方式进入 Run：运行中只把 immediate 消息投进 mailbox；挂起时只有能唤醒本 Run 的新消息才唤醒；空闲时挑一条带发起配置的输入开新 Run（没有就继承当前 Run 配置开续跑 Run），自动续跑额度用完且不是主人的输入就扣着不开。",
+      "en": "A pure rule that produces no model-facing text but decides when and how messages enter a run: while driving, only immediate messages are delivered to the mailbox; while suspended, only new messages that can wake this run wake it; when idle, it picks one input with launch config to start a new run (or inherits the current run's config for a continuation run), and holds messages when the auto-run budget is spent and the input isn't from the owner."
+     },
+     "prompts": [],
+     "table": {
+      "headers": [
+       {
+        "zh": "Session 状态",
+        "en": "Session state"
+       },
+       {
+        "zh": "判定",
+        "en": "Decision"
+       }
+      ],
+      "rows": [
+       [
+        "driving",
+        "Deliver(pending.immediate())"
+       ],
+       [
+        "suspended",
+        "新到达 immediate 中有 wakes(run_id) → Wake；否则 Stay"
+       ],
+       [
+        "idle，新消息都不能开 Run",
+        "Stay"
+       ],
+       [
+        "idle，额度用完且不是主人输入",
+        "Stay(held=True)"
+       ],
+       [
+        "idle，有带发起配置的输入",
+        "StartRun(launch, selected, …)"
+       ],
+       [
+        "idle，没有输入",
+        "继承当前 Run 配置开 CONTINUATION Run"
+       ]
+      ]
+     },
+     "source": [
+      "apps/backend/app/core/workflow/dispatch_policy.py:40-99"
+     ],
+     "issues": [
+      "iss-flow-5"
+     ]
+    }
+   ]
+  }
+ ]
 }

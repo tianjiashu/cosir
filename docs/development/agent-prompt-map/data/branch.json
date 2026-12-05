@@ -1,556 +1,550 @@
 {
-  "id": "branch",
-  "title": {
-    "zh": "支线与收尾",
-    "en": "Branches and endings"
-  },
-  "summary": {
-    "zh": "与主线并行或在 Run 落定后发出的临时请求（会话标题、结构化输出），以及 Run 怎样结束、结局分别怎样告诉模型与用户。支线指令只追加在上下文副本末尾，从不写回。",
-    "en": "Temporary requests sent alongside the mainline or after a run settles (session title, structured output), and how a run ends and how that ending is told to the model and to the user. Branch instructions are appended only to a context copy and never written back."
-  },
-  "groups": [
+ "id": "branch",
+ "title": {
+  "zh": "支线与收尾",
+  "en": "Branches and endings"
+ },
+ "summary": {
+  "zh": "与主线并行或在 Run 落定后发出的临时请求（会话标题、结构化输出），以及 Run 怎样结束、结局分别怎样告诉模型与用户。支线指令只追加在上下文副本末尾，从不写回。",
+  "en": "Temporary requests sent alongside the mainline or after a run settles (session title, structured output), and how a run ends and how that ending is told to the model and to the user. Branch instructions are appended only to a context copy and never written back."
+ },
+ "groups": [
+  {
+   "id": "br-branches",
+   "title": {
+    "zh": "模型支线",
+    "en": "Model branches"
+   },
+   "items": [
     {
-      "id": "br-branches",
-      "title": {
-        "zh": "模型支线",
-        "en": "Model branches"
+     "id": "br-session-title",
+     "name": "session_title._instruction",
+     "title": {
+      "zh": "会话标题支线",
+      "en": "Session title branch"
+     },
+     "when": {
+      "zh": "侧栏会话的 Run 首次并入用户输入后，与主线并行",
+      "en": "After a sidebar session's run first merges user input, in parallel with the mainline"
+     },
+     "writer": "core/workflow/branch/session_title.py",
+     "tags": [
+      "branch",
+      "user-facing-only"
+     ],
+     "desc": {
+      "zh": "复用本次 Run 的模型，用写入用户输入后的上下文副本加一条临时 user 指令请求一次 JSON，禁止工具调用，20 秒时限。指令与响应都不写回上下文，用量不计入 Run，成败不影响 Run。已有标题时把它带上，主题没变就原样返回，避免标题来回跳。解析出 title 后去引号、截到 20 字写库。子 Agent 不起标题。",
+      "en": "Reusing this run's model, it sends one JSON request with the context copy (after the user input is written) plus a temporary user instruction, tools forbidden, 20-second limit. Neither the instruction nor the response is written back, usage isn't counted toward the run, and success or failure doesn't affect it. When a title already exists it is included and returned unchanged if the topic hasn't changed, to keep titles from flapping. The parsed title is unquoted, capped at 20 characters and saved. Sub-agents don't get titles."
+     },
+     "prompts": [
+      {
+       "label": {
+        "zh": "还没有标题",
+        "en": "No title yet"
+       },
+       "text": "Do not answer or continue the conversation above. Your only job now is to name it.\n\nAttachment pointers such as <file ... />, <ref ... /> and <skill ... /> in the conversation are references the user attached; they are not the topic and must not appear in the title. A <quote> block is text the user quoted from an earlier reply; name the conversation after what the user asks about it, not after the quote.\n\nWrite a short title that summarizes what the user wants in this conversation, in the same language the user writes in, at most 20 characters, without quotes or trailing punctuation.\n\nReturn only JSON: {\"title\": \"...\"}. Do not call tools."
       },
-      "items": [
-        {
-          "id": "br-session-title",
-          "name": "session_title._instruction",
-          "title": {
-            "zh": "会话标题支线",
-            "en": "Session title branch"
-          },
-          "when": {
-            "zh": "侧栏会话的 Run 首次并入用户输入后，与主线并行",
-            "en": "After a sidebar session's run first merges user input, in parallel with the mainline"
-          },
-          "writer": "core/workflow/branch/session_title.py",
-          "tags": [
-            "branch",
-            "user-facing-only"
-          ],
-          "desc": {
-            "zh": "复用本次 Run 的模型，用写入用户输入后的上下文副本加一条临时 user 指令请求一次 JSON，禁止工具调用，20 秒时限。指令与响应都不写回上下文，用量不计入 Run，成败不影响 Run。已有标题时把它带上，主题没变就原样返回，避免标题来回跳。解析出 title 后去引号、截到 20 字写库。子 Agent 不起标题。",
-            "en": "Reusing this run's model, it sends one JSON request with the context copy (after the user input is written) plus a temporary user instruction, tools forbidden, 20-second limit. Neither the instruction nor the response is written back, usage isn't counted toward the run, and success or failure doesn't affect it. When a title already exists it is included and returned unchanged if the topic hasn't changed, to keep titles from flapping. The parsed title is unquoted, capped at 20 characters and saved. Sub-agents don't get titles."
-          },
-          "prompts": [
-            {
-              "label": {
-                "zh": "还没有标题",
-                "en": "No title yet"
-              },
-              "text": "Do not answer or continue the conversation above. Your only job now is to name it.\n\nAttachment pointers such as <file ... />, <ref ... /> and <skill ... /> in the conversation are references the user attached; they are not the topic and must not appear in the title. A <quote> block is text the user quoted from an earlier reply; name the conversation after what the user asks about it, not after the quote.\n\nWrite a short title that summarizes what the user wants in this conversation, in the same language the user writes in, at most 20 characters, without quotes or trailing punctuation.\n\nReturn only JSON: {\"title\": \"...\"}. Do not call tools."
-            },
-            {
-              "label": {
-                "zh": "已有标题",
-                "en": "Existing title"
-              },
-              "text": "Do not answer or continue the conversation above. Your only job now is to name it.\n\nAttachment pointers such as <file ... />, <ref ... /> and <skill ... /> in the conversation are references the user attached; they are not the topic and must not appear in the title. A <quote> block is text the user quoted from an earlier reply; name the conversation after what the user asks about it, not after the quote.\n\nWrite a short title that summarizes what the user wants in this conversation, in the same language the user writes in, at most 20 characters, without quotes or trailing punctuation.\n\nCurrent title: {current_title}\n\nIf the topic has not clearly changed, return the current title unchanged.\n\nReturn only JSON: {\"title\": \"...\"}. Do not call tools.",
-              "vars": {
-                "zh": "{current_title}：json.dumps(current_title, ensure_ascii=False)，带双引号",
-                "en": "{current_title}: json.dumps(current_title, ensure_ascii=False), including double quotes"
-              }
-            }
-          ],
-          "table": {
-            "headers": [
-              {
-                "zh": "项",
-                "en": "Item"
-              },
-              {
-                "zh": "值",
-                "en": "Value"
-              }
-            ],
-            "rows": [
-              [
-                "条件",
-                "not title_requested 且 Session 为侧栏会话（user / fork）"
-              ],
-              [
-                "SESSION_TITLE_TIMEOUT_SECONDS",
-                "20.0"
-              ],
-              [
-                "SESSION_TITLE_LIMIT",
-                "20"
-              ],
-              [
-                "收尾",
-                "workflow 关闭模型前 settle：有取消信号立即取消，否则等其时限"
-              ]
-            ]
-          },
-          "source": [
-            "apps/backend/app/core/workflow/branch/session_title.py:44-216",
-            "apps/backend/app/config/constant.py:174-175",
-            "apps/backend/app/utils/datetime_utils.py:10"
-          ],
-          "see": [
-            "flow-prepare-input",
-            "req-mainline-vs-branch",
-            "req-anthropic-cache",
-            "req-openai-branch"
-          ]
-        },
-        {
-          "id": "br-structured-output",
-          "name": "structured_output_node._request_instruction",
-          "title": {
-            "zh": "结构化输出支线",
-            "en": "Structured output branch"
-          },
-          "when": {
-            "zh": "Run 完成且 Agent 声明了 structured_output",
-            "en": "Run completed and the agent declares structured_output"
-          },
-          "writer": "nodes/structured_output_node.py",
-          "tags": [
-            "branch"
-          ],
-          "desc": {
-            "zh": "在已完成 Run 的上下文副本末尾追加一条临时 user 指令，要求按给定 JSON Schema 只输出 JSON，带同一批工具定义但禁止调用，最多 4 次。正文合规就直接采纳（即使附带了调用）；不合规时用受控文案拼出重试原因（不含模型原文）。全部失败只记 end_reason=structured_output_failed，Run 仍是 completed。",
-            "en": "A temporary user instruction is appended to a copy of the completed run's context, asking for JSON only per the given JSON Schema, with the same tool definitions but calls forbidden, up to 4 attempts. Valid content is accepted directly (even with stray calls); otherwise a retry reason is built from controlled phrases (never the model's text). If all fail, only end_reason=structured_output_failed is recorded and the run stays completed."
-          },
-          "prompts": [
-            {
-              "label": {
-                "zh": "首轮",
-                "en": "First attempt"
-              },
-              "text": "Produce the final structured output now. Do not continue the analysis or call tools.\n\nBased on the full conversation above, generate a JSON value that conforms to the specified JSON Schema.\n\nReturn only JSON. Do not include Markdown fences, explanations, or tool calls.\n\nSchema name: {schema_name}\n\nJSON Schema:\n\n{schema_json}\n\nDo not call tools. Use prior tool interactions in the conversation as context only.",
-              "vars": {
-                "zh": "{schema_json}：紧凑 JSON（separators=(\",\", \":\")）",
-                "en": "{schema_json}: compact JSON (separators=(\",\", \":\"))"
-              }
-            },
-            {
-              "label": {
-                "zh": "重试",
-                "en": "Retry"
-              },
-              "text": "The previous response did not pass JSON or schema validation. Generate a complete JSON value again and fix the following issue:\n\n{retry_feedback}",
-              "vars": {
-                "zh": "{retry_feedback}：以下若干句以空格相连",
-                "en": "{retry_feedback}: the phrases below joined by spaces"
-              }
-            }
-          ],
-          "table": {
-            "headers": [
-              {
-                "zh": "retry_feedback 片段",
-                "en": "retry_feedback phrase"
-              },
-              {
-                "zh": "条件",
-                "en": "When"
-              }
-            ],
-            "rows": [
-              [
-                "The response is empty.",
-                "正文为空"
-              ],
-              [
-                "The response is not valid JSON.",
-                "解析失败（含 NaN / Infinity）"
-              ],
-              [
-                "The JSON does not conform to the schema (path: {path}; keyword: {validator}).",
-                "Draft 2020-12 第一个错误；path 为 JSON Pointer"
-              ],
-              [
-                "don't call tool",
-                "响应附带了工具调用"
-              ]
-            ]
-          },
-          "source": [
-            "apps/backend/app/core/workflow/nodes/structured_output_node.py:22-193",
-            "apps/backend/app/config/constant.py:170-172"
-          ],
-          "see": [
-            "flow-structured-output",
-            "req-mainline-vs-branch",
-            "req-anthropic-cache",
-            "req-openai-branch"
-          ],
-          "issues": [
-            "iss-flow-4"
-          ]
-        }
+      {
+       "label": {
+        "zh": "已有标题",
+        "en": "Existing title"
+       },
+       "text": "Do not answer or continue the conversation above. Your only job now is to name it.\n\nAttachment pointers such as <file ... />, <ref ... /> and <skill ... /> in the conversation are references the user attached; they are not the topic and must not appear in the title. A <quote> block is text the user quoted from an earlier reply; name the conversation after what the user asks about it, not after the quote.\n\nWrite a short title that summarizes what the user wants in this conversation, in the same language the user writes in, at most 20 characters, without quotes or trailing punctuation.\n\nCurrent title: {current_title}\n\nIf the topic has not clearly changed, return the current title unchanged.\n\nReturn only JSON: {\"title\": \"...\"}. Do not call tools.",
+       "vars": {
+        "zh": "{current_title}：json.dumps(current_title, ensure_ascii=False)，带双引号",
+        "en": "{current_title}: json.dumps(current_title, ensure_ascii=False), including double quotes"
+       }
+      }
+     ],
+     "table": {
+      "headers": [
+       {
+        "zh": "项",
+        "en": "Item"
+       },
+       {
+        "zh": "值",
+        "en": "Value"
+       }
+      ],
+      "rows": [
+       [
+        "条件",
+        "not title_requested 且 Session 为侧栏会话（user / fork）"
+       ],
+       [
+        "SESSION_TITLE_TIMEOUT_SECONDS",
+        "20.0"
+       ],
+       [
+        "SESSION_TITLE_LIMIT",
+        "20"
+       ],
+       [
+        "收尾",
+        "workflow 关闭模型前 settle：有取消信号立即取消，否则等其时限"
+       ]
       ]
+     },
+     "source": [
+      "apps/backend/app/core/workflow/branch/session_title.py:44-216",
+      "apps/backend/app/config/constant.py:174-175",
+      "apps/backend/app/utils/datetime_utils.py:10"
+     ],
+     "see": [
+      "flow-prepare-input"
+     ]
     },
     {
-      "id": "br-endings",
-      "title": {
-        "zh": "Run 结局",
-        "en": "Run endings"
+     "id": "br-structured-output",
+     "name": "structured_output_node._request_instruction",
+     "title": {
+      "zh": "结构化输出支线",
+      "en": "Structured output branch"
+     },
+     "when": {
+      "zh": "Run 完成且 Agent 声明了 structured_output",
+      "en": "Run completed and the agent declares structured_output"
+     },
+     "writer": "nodes/structured_output_node.py",
+     "tags": [
+      "branch"
+     ],
+     "desc": {
+      "zh": "在已完成 Run 的上下文副本末尾追加一条临时 user 指令，要求按给定 JSON Schema 只输出 JSON，带同一批工具定义但禁止调用，最多 4 次。正文合规就直接采纳（即使附带了调用）；不合规时用受控文案拼出重试原因（不含模型原文）。全部失败只记 end_reason=structured_output_failed，Run 仍是 completed。",
+      "en": "A temporary user instruction is appended to a copy of the completed run's context, asking for JSON only per the given JSON Schema, with the same tool definitions but calls forbidden, up to 4 attempts. Valid content is accepted directly (even with stray calls); otherwise a retry reason is built from controlled phrases (never the model's text). If all fail, only end_reason=structured_output_failed is recorded and the run stays completed."
+     },
+     "prompts": [
+      {
+       "label": {
+        "zh": "首轮",
+        "en": "First attempt"
+       },
+       "text": "Produce the final structured output now. Do not continue the analysis or call tools.\n\nBased on the full conversation above, generate a JSON value that conforms to the specified JSON Schema.\n\nReturn only JSON. Do not include Markdown fences, explanations, or tool calls.\n\nSchema name: {schema_name}\n\nJSON Schema:\n\n{schema_json}\n\nDo not call tools. Use prior tool interactions in the conversation as context only.",
+       "vars": {
+        "zh": "{schema_json}：紧凑 JSON（separators=(\",\", \":\")）",
+        "en": "{schema_json}: compact JSON (separators=(\",\", \":\"))"
+       }
       },
-      "intro": {
-        "zh": "截断续写、finish_reminder、驱动开始通知归注入章节。",
-        "en": "Continuation, finish_reminder and drive-start notices belong to the injection chapter."
-      },
-      "items": [
-        {
-          "id": "br-max-steps",
-          "name": "finalize_max_steps",
-          "title": {
-            "zh": "步数上限",
-            "en": "Step limit"
-          },
-          "when": {
-            "zh": "prepare_input 发现 step_count+1 > step_limit",
-            "en": "prepare_input finds step_count+1 > step_limit"
-          },
-          "writer": "nodes/finalize_max_steps.py",
-          "tags": [
-            "per-request"
-          ],
-          "desc": {
-            "zh": "每次模型请求算一步，max_steps=N 允许 N 次请求，第 N+1 次进 prepare_input 时不再请求模型，Run 以 max_steps_reached 失败，final_output 写这段英文说明。之后模型通过 describe_run_end 读到 stopped at the step limit，用户看到的是中文受控文案。",
-            "en": "Each model request is one step; max_steps=N allows N requests, and on the (N+1)th entry to prepare_input the model is not called: the run fails with max_steps_reached and this English text as final_output. Models later read 'stopped at the step limit' via describe_run_end; users see the controlled Chinese message."
-          },
-          "prompts": [
-            {
-              "label": {
-                "zh": "final_output（MAX_STEPS_FINAL_TEXT）",
-                "en": "final_output (MAX_STEPS_FINAL_TEXT)"
-              },
-              "text": "The agent stopped after reaching the maximum number of steps before producing a final answer."
-            },
-            {
-              "label": {
-                "zh": "给用户",
-                "en": "To the user"
-              },
-              "text": "已达最大步数上限，已停止这次运行"
-            }
-          ],
-          "source": [
-            "apps/backend/app/core/workflow/nodes/finalize_max_steps.py:13-56",
-            "apps/backend/app/config/constant.py:180-183",
-            "apps/backend/app/core/workflow/run_failure.py:35"
-          ],
-          "see": [
-            "flow-prepare-input",
-            "br-run-outcome-phrases",
-            "br-run-failure"
-          ],
-          "issues": [
-            "iss-flow-2",
-            "iss-flow-6"
-          ]
-        },
-        {
-          "id": "br-run-outcome-phrases",
-          "name": "describe_run_end",
-          "title": {
-            "zh": "Run 结局给模型的短语",
-            "en": "Run-end phrases for the model"
-          },
-          "when": {
-            "zh": "读自己上一个 Run、派生会话汇报、读会话进度时",
-            "en": "When reading one's previous run, derived-session reports, or session progress"
-          },
-          "writer": "core/workflow/run_outcome_for_model.describe_run_end",
-          "tags": [],
-          "desc": {
-            "zh": "与给用户的中文失败文案同键（runs.end_reason）但受众不同：中文文案带「请检查 API Key」这类操作指引，交给模型会让它以为该自己去改配置；模型要知道的只是为什么停、重试有没有用。短语是不带主语的分词短语，由调用方接在主语之后。未登记的原因（含 None）一律按内部错误说，不把原始 code 交给模型。",
-            "en": "Same keys as the Chinese user failure messages (runs.end_reason) but a different audience: the Chinese text has instructions like 'check your API key' that would make the model think it should fix configuration itself; the model only needs why it stopped and whether retrying helps. Phrases are subjectless participles appended after the caller's subject. Unregistered reasons (including None) read as an internal error, never exposing raw codes."
-          },
-          "prompts": [
-            {
-              "label": {
-                "zh": "previous_run_ended 里",
-                "en": "In previous_run_ended"
-              },
-              "text": "Your previous run {phrase}."
-            },
-            {
-              "label": {
-                "zh": "派生会话汇报（失败）",
-                "en": "Derived-session report (failed)"
-              },
-              "text": "The run {phrase}."
-            },
-            {
-              "label": {
-                "zh": "派生会话汇报（完成但无回复）",
-                "en": "Derived-session report (completed, no reply)"
-              },
-              "text": "(finished without a final reply)"
-            }
-          ],
-          "table": {
-            "headers": [
-              {
-                "zh": "end_reason",
-                "en": "end_reason"
-              },
-              {
-                "zh": "phrase",
-                "en": "phrase"
-              }
-            ],
-            "rows": [
-              [
-                "user_cancelled",
-                "stopped by the user"
-              ],
-              [
-                "parent_cancelled",
-                "stopped from upstream (you or your deriver)"
-              ],
-              [
-                "yielded_to_user",
-                "paused because the user sent a new message while a terminal approval was pending"
-              ],
-              [
-                "runtime_restarted",
-                "interrupted by a backend restart"
-              ],
-              [
-                "max_steps_reached",
-                "stopped at the step limit"
-              ],
-              [
-                "invalid_model_output",
-                "failed: the model returned no usable output"
-              ],
-              [
-                "model_resolve_failed / model_not_configured / model_auth_failed / model_insufficient_quota / model_not_found",
-                "failed: the model settings were rejected; retrying will not help until the user fixes them"
-              ],
-              [
-                "model_rate_limited / model_timeout / model_network_error / model_service_error / model_unknown",
-                "failed: the model service was temporarily unavailable; a retry may work"
-              ],
-              [
-                "model_context_window_exceeded",
-                "failed: the conversation exceeded the model's context window"
-              ],
-              [
-                "model_invalid_request / model_content_blocked / model_invalid_response",
-                "failed: the model service rejected the request"
-              ],
-              [
-                "context_protocol_invalid / workflow_graph_failed / 其他 / None",
-                "failed: an internal error stopped it"
-              ]
-            ]
-          },
-          "source": [
-            "apps/backend/app/core/workflow/run_outcome_for_model.py:1-53",
-            "apps/backend/app/core/orchestration/reporting.py:302-308",
-            "apps/backend/app/core/tool/session_management/progress.py:155-163"
-          ],
-          "see": [
-            "inj-previous-run-ended",
-            "br-run-failure"
-          ],
-          "issues": [
-            "iss-flow-2"
-          ]
-        },
-        {
-          "id": "br-run-failure",
-          "name": "run_failure_message",
-          "title": {
-            "zh": "Run 失败给用户的文字",
-            "en": "Run failure text for the user"
-          },
-          "when": {
-            "zh": "Run 迁移到 failed / cancelled 时",
-            "en": "When a run moves to failed / cancelled"
-          },
-          "writer": "core/workflow/run_failure.run_terminal_error; RunDriver._settle_failure",
-          "tags": [],
-          "desc": {
-            "zh": "给用户看的中文受控文案：主语统一用「模型服务」这类通用说法，不出现厂商名、模型名、状态码或原始报文；有厂商原话时以全角括号附在后面。RunDriver 失败时把同一段中文写进 final_output，所以它也会经 session_read 的 final output 行到达模型（见疑点）。给模型的说法另见左表 describe_run_end。",
-            "en": "Controlled Chinese text for users: the subject is always generic ('the model service'), never vendor names, model names, status codes or raw payloads; the vendor's own words, if any, are appended in full-width parentheses. On failure RunDriver writes the same Chinese text into final_output, so it can also reach models through session_read's final output line (see issue). The model-facing wording is describe_run_end."
-          },
-          "prompts": [
-            {
-              "label": {
-                "zh": "RunError.message",
-                "en": "RunError.message"
-              },
-              "text": "{受控文案}（{厂商原话}）",
-              "vars": {
-                "zh": "厂商原话为空时只有受控文案",
-                "en": "Only the controlled text when there are no vendor words"
-              }
-            }
-          ],
-          "table": {
-            "headers": [
-              {
-                "zh": "code",
-                "en": "code"
-              },
-              {
-                "zh": "给用户（中文）",
-                "en": "To the user (Chinese)"
-              },
-              {
-                "zh": "给模型（describe_run_end）",
-                "en": "To the model (describe_run_end)"
-              }
-            ],
-            "rows": [
-              [
-                "run_failed",
-                "对话运行失败，请重试或查看日志",
-                "failed: an internal error stopped it"
-              ],
-              [
-                "run_cancelled",
-                "已停止这次运行",
-                "failed: an internal error stopped it"
-              ],
-              [
-                "model_resolve_failed",
-                "模型配置不可用，请检查模型设置后重试",
-                "failed: the model settings were rejected; retrying will not help until the user fixes them"
-              ],
-              [
-                "invalid_model_output",
-                "模型未返回可用内容，请重试",
-                "failed: the model returned no usable output"
-              ],
-              [
-                "max_steps_reached",
-                "已达最大步数上限，已停止这次运行",
-                "stopped at the step limit"
-              ],
-              [
-                "context_protocol_invalid",
-                "工具调用上下文不完整，已停止执行并保留原始记录，请查看日志排查",
-                "failed: an internal error stopped it"
-              ],
-              [
-                "workflow_graph_failed",
-                "对话运行中断，请重试",
-                "failed: an internal error stopped it"
-              ],
-              [
-                "graph_already_finished",
-                "这次运行已结束，无法继续，请新建会话",
-                "failed: an internal error stopped it"
-              ],
-              [
-                "backend_restarted",
-                "后端已重启，这次运行被中断，请重新发送",
-                "failed: an internal error stopped it"
-              ],
-              [
-                "runtime_restarted",
-                "对话运行失败，请重试或查看日志",
-                "interrupted by a backend restart"
-              ],
-              [
-                "user_cancelled",
-                "已停止这次运行",
-                "stopped by the user"
-              ],
-              [
-                "parent_cancelled",
-                "上游会话已停止，这次运行随之取消",
-                "stopped from upstream (you or your deriver)"
-              ],
-              [
-                "yielded_to_user",
-                "等待批准时用户在显示它的会话里发了新消息，这次运行已让位停下",
-                "paused because the user sent a new message while a terminal approval was pending"
-              ],
-              [
-                "model_not_configured",
-                "对话运行失败，请重试或查看日志",
-                "failed: the model settings were rejected; retrying will not help until the user fixes them"
-              ],
-              [
-                "model_auth_failed",
-                "模型服务鉴权失败，请检查 API Key 配置",
-                "failed: the model settings were rejected; retrying will not help until the user fixes them"
-              ],
-              [
-                "model_insufficient_quota",
-                "模型服务配额或余额不足，请充值或更换模型",
-                "failed: the model settings were rejected; retrying will not help until the user fixes them"
-              ],
-              [
-                "model_rate_limited",
-                "模型服务请求过于频繁，请稍后重试",
-                "failed: the model service was temporarily unavailable; a retry may work"
-              ],
-              [
-                "model_timeout",
-                "模型服务响应超时，请稍后重试",
-                "failed: the model service was temporarily unavailable; a retry may work"
-              ],
-              [
-                "model_network_error",
-                "无法连接模型服务，请检查网络或代理设置",
-                "failed: the model service was temporarily unavailable; a retry may work"
-              ],
-              [
-                "model_service_error",
-                "模型服务暂时不可用，请稍后重试",
-                "failed: the model service was temporarily unavailable; a retry may work"
-              ],
-              [
-                "model_not_found",
-                "所选模型当前不可用，请在模型设置中重新选择",
-                "failed: the model settings were rejected; retrying will not help until the user fixes them"
-              ],
-              [
-                "model_context_window_exceeded",
-                "上下文过长，请新建会话或精简内容后重试",
-                "failed: the conversation exceeded the model's context window"
-              ],
-              [
-                "model_invalid_request",
-                "请求被模型服务拒绝，请检查模型设置或精简输入后重试",
-                "failed: the model service rejected the request"
-              ],
-              [
-                "model_content_blocked",
-                "模型拒绝了这次请求，请调整输入后重试",
-                "failed: the model service rejected the request"
-              ],
-              [
-                "model_invalid_response",
-                "模型服务返回了无法识别的响应，请检查接口地址后重试",
-                "failed: the model service rejected the request"
-              ],
-              [
-                "model_unknown",
-                "模型服务返回未知错误，请重试",
-                "failed: the model service was temporarily unavailable; a retry may work"
-              ]
-            ]
-          },
-          "source": [
-            "apps/backend/app/core/workflow/run_failure.py:30-114",
-            "apps/backend/app/config/constant.py:125-150",
-            "apps/backend/app/core/workflow/run_driver.py:87-99"
-          ],
-          "see": [
-            "flow-run-driver",
-            "br-run-outcome-phrases"
-          ],
-          "issues": [
-            "iss-flow-2"
-          ]
-        }
+      {
+       "label": {
+        "zh": "重试",
+        "en": "Retry"
+       },
+       "text": "The previous response did not pass JSON or schema validation. Generate a complete JSON value again and fix the following issue:\n\n{retry_feedback}",
+       "vars": {
+        "zh": "{retry_feedback}：以下若干句以空格相连",
+        "en": "{retry_feedback}: the phrases below joined by spaces"
+       }
+      }
+     ],
+     "table": {
+      "headers": [
+       {
+        "zh": "retry_feedback 片段",
+        "en": "retry_feedback phrase"
+       },
+       {
+        "zh": "条件",
+        "en": "When"
+       }
+      ],
+      "rows": [
+       [
+        "The response is empty.",
+        "正文为空"
+       ],
+       [
+        "The response is not valid JSON.",
+        "解析失败（含 NaN / Infinity）"
+       ],
+       [
+        "The JSON does not conform to the schema (path: {path}; keyword: {validator}).",
+        "Draft 2020-12 第一个错误；path 为 JSON Pointer"
+       ],
+       [
+        "don't call tool",
+        "响应附带了工具调用"
+       ]
       ]
+     },
+     "source": [
+      "apps/backend/app/core/workflow/nodes/structured_output_node.py:22-193",
+      "apps/backend/app/config/constant.py:170-172"
+     ],
+     "see": [
+      "flow-structured-output"
+     ],
+     "issues": [
+      "iss-flow-4"
+     ]
     }
-  ]
+   ]
+  },
+  {
+   "id": "br-endings",
+   "title": {
+    "zh": "Run 结局",
+    "en": "Run endings"
+   },
+   "intro": {
+    "zh": "截断续写、finish_reminder、驱动开始通知归注入章节。",
+    "en": "Continuation, finish_reminder and drive-start notices belong to the injection chapter."
+   },
+   "items": [
+    {
+     "id": "br-max-steps",
+     "name": "finalize_max_steps",
+     "title": {
+      "zh": "步数上限",
+      "en": "Step limit"
+     },
+     "when": {
+      "zh": "prepare_input 发现 step_count+1 > step_limit",
+      "en": "prepare_input finds step_count+1 > step_limit"
+     },
+     "writer": "nodes/finalize_max_steps.py",
+     "tags": [
+      "per-request"
+     ],
+     "desc": {
+      "zh": "每次模型请求算一步，max_steps=N 允许 N 次请求，第 N+1 次进 prepare_input 时不再请求模型，Run 以 max_steps_reached 失败，final_output 写这段英文说明。之后模型通过 describe_run_end 读到 stopped at the step limit，用户看到的是中文受控文案。",
+      "en": "Each model request is one step; max_steps=N allows N requests, and on the (N+1)th entry to prepare_input the model is not called: the run fails with max_steps_reached and this English text as final_output. Models later read 'stopped at the step limit' via describe_run_end; users see the controlled Chinese message."
+     },
+     "prompts": [
+      {
+       "label": {
+        "zh": "final_output（MAX_STEPS_FINAL_TEXT）",
+        "en": "final_output (MAX_STEPS_FINAL_TEXT)"
+       },
+       "text": "The agent stopped after reaching the maximum number of steps before producing a final answer."
+      },
+      {
+       "label": {
+        "zh": "给用户",
+        "en": "To the user"
+       },
+       "text": "已达最大步数上限，已停止这次运行"
+      }
+     ],
+     "source": [
+      "apps/backend/app/core/workflow/nodes/finalize_max_steps.py:13-56",
+      "apps/backend/app/config/constant.py:180-183",
+      "apps/backend/app/core/workflow/run_failure.py:35"
+     ],
+     "see": [
+      "flow-prepare-input",
+      "br-run-outcome-phrases",
+      "br-run-failure"
+     ],
+     "issues": [
+      "iss-flow-2",
+      "iss-flow-6"
+     ]
+    },
+    {
+     "id": "br-run-outcome-phrases",
+     "name": "describe_run_end",
+     "title": {
+      "zh": "Run 结局给模型的短语",
+      "en": "Run-end phrases for the model"
+     },
+     "when": {
+      "zh": "读自己上一个 Run、派生会话汇报、读会话进度时",
+      "en": "When reading one's previous run, derived-session reports, or session progress"
+     },
+     "writer": "core/workflow/run_outcome_for_model.describe_run_end",
+     "tags": [],
+     "desc": {
+      "zh": "与给用户的中文失败文案同键（runs.end_reason）但受众不同：中文文案带「请检查 API Key」这类操作指引，交给模型会让它以为该自己去改配置；模型要知道的只是为什么停、重试有没有用。短语是不带主语的分词短语，由调用方接在主语之后。未登记的原因（含 None）一律按内部错误说，不把原始 code 交给模型。",
+      "en": "Same keys as the Chinese user failure messages (runs.end_reason) but a different audience: the Chinese text has instructions like 'check your API key' that would make the model think it should fix configuration itself; the model only needs why it stopped and whether retrying helps. Phrases are subjectless participles appended after the caller's subject. Unregistered reasons (including None) read as an internal error, never exposing raw codes."
+     },
+     "prompts": [
+      {
+       "label": {
+        "zh": "previous_run_ended 里",
+        "en": "In previous_run_ended"
+       },
+       "text": "Your previous run {phrase}."
+      },
+      {
+       "label": {
+        "zh": "派生会话汇报（失败）",
+        "en": "Derived-session report (failed)"
+       },
+       "text": "The run {phrase}."
+      },
+      {
+       "label": {
+        "zh": "派生会话汇报（完成但无回复）",
+        "en": "Derived-session report (completed, no reply)"
+       },
+       "text": "(finished without a final reply)"
+      }
+     ],
+     "table": {
+      "headers": [
+       {
+        "zh": "end_reason",
+        "en": "end_reason"
+       },
+       {
+        "zh": "phrase",
+        "en": "phrase"
+       }
+      ],
+      "rows": [
+       [
+        "user_cancelled",
+        "stopped by the user"
+       ],
+       [
+        "parent_cancelled",
+        "stopped from upstream (you or your deriver)"
+       ],
+       [
+        "yielded_to_user",
+        "paused because the user sent a new message while a terminal approval was pending"
+       ],
+       [
+        "runtime_restarted",
+        "interrupted by a backend restart"
+       ],
+       [
+        "max_steps_reached",
+        "stopped at the step limit"
+       ],
+       [
+        "invalid_model_output",
+        "failed: the model returned no usable output"
+       ],
+       [
+        "model_resolve_failed / model_not_configured / model_auth_failed / model_insufficient_quota / model_not_found",
+        "failed: the model settings were rejected; retrying will not help until the user fixes them"
+       ],
+       [
+        "model_rate_limited / model_timeout / model_network_error / model_service_error / model_unknown",
+        "failed: the model service was temporarily unavailable; a retry may work"
+       ],
+       [
+        "model_context_window_exceeded",
+        "failed: the conversation exceeded the model's context window"
+       ],
+       [
+        "model_invalid_request / model_content_blocked / model_invalid_response",
+        "failed: the model service rejected the request"
+       ],
+       [
+        "context_protocol_invalid / workflow_graph_failed / 其他 / None",
+        "failed: an internal error stopped it"
+       ]
+      ]
+     },
+     "source": [
+      "apps/backend/app/core/workflow/run_outcome_for_model.py:1-53",
+      "apps/backend/app/core/orchestration/reporting.py:302-308",
+      "apps/backend/app/core/tool/session_management/progress.py:155-163"
+     ],
+     "see": [
+      "inj-previous-run-ended",
+      "br-run-failure"
+     ],
+     "issues": [
+      "iss-flow-2"
+     ]
+    },
+    {
+     "id": "br-run-failure",
+     "name": "run_failure_message",
+     "title": {
+      "zh": "Run 失败给用户的文字",
+      "en": "Run failure text for the user"
+     },
+     "when": {
+      "zh": "Run 迁移到 failed / cancelled 时",
+      "en": "When a run moves to failed / cancelled"
+     },
+     "writer": "core/workflow/run_failure.run_terminal_error; RunDriver._settle_failure",
+     "tags": [],
+     "desc": {
+      "zh": "给用户看的中文受控文案：主语统一用「模型服务」这类通用说法，不出现厂商名、模型名、状态码或原始报文；有厂商原话时以全角括号附在后面。RunDriver 失败时把同一段中文写进 final_output，所以它也会经 session_read 的 final output 行到达模型（见疑点）。给模型的说法另见左表 describe_run_end。",
+      "en": "Controlled Chinese text for users: the subject is always generic ('the model service'), never vendor names, model names, status codes or raw payloads; the vendor's own words, if any, are appended in full-width parentheses. On failure RunDriver writes the same Chinese text into final_output, so it can also reach models through session_read's final output line (see issue). The model-facing wording is describe_run_end."
+     },
+     "prompts": [
+      {
+       "label": {
+        "zh": "RunError.message",
+        "en": "RunError.message"
+       },
+       "text": "{受控文案}（{厂商原话}）",
+       "vars": {
+        "zh": "厂商原话为空时只有受控文案",
+        "en": "Only the controlled text when there are no vendor words"
+       }
+      }
+     ],
+     "table": {
+      "headers": [
+       {
+        "zh": "code",
+        "en": "code"
+       },
+       {
+        "zh": "给用户（中文）",
+        "en": "To the user (Chinese)"
+       },
+       {
+        "zh": "给模型（describe_run_end）",
+        "en": "To the model (describe_run_end)"
+       }
+      ],
+      "rows": [
+       [
+        "run_failed",
+        "对话运行失败，请重试或查看日志",
+        "failed: an internal error stopped it"
+       ],
+       [
+        "run_cancelled",
+        "已停止这次运行",
+        "failed: an internal error stopped it"
+       ],
+       [
+        "model_resolve_failed",
+        "模型配置不可用，请检查模型设置后重试",
+        "failed: the model settings were rejected; retrying will not help until the user fixes them"
+       ],
+       [
+        "invalid_model_output",
+        "模型未返回可用内容，请重试",
+        "failed: the model returned no usable output"
+       ],
+       [
+        "max_steps_reached",
+        "已达最大步数上限，已停止这次运行",
+        "stopped at the step limit"
+       ],
+       [
+        "context_protocol_invalid",
+        "工具调用上下文不完整，已停止执行并保留原始记录，请查看日志排查",
+        "failed: an internal error stopped it"
+       ],
+       [
+        "workflow_graph_failed",
+        "对话运行中断，请重试",
+        "failed: an internal error stopped it"
+       ],
+       [
+        "graph_already_finished",
+        "这次运行已结束，无法继续，请新建会话",
+        "failed: an internal error stopped it"
+       ],
+       [
+        "backend_restarted",
+        "后端已重启，这次运行被中断，请重新发送",
+        "failed: an internal error stopped it"
+       ],
+       [
+        "runtime_restarted",
+        "对话运行失败，请重试或查看日志",
+        "interrupted by a backend restart"
+       ],
+       [
+        "user_cancelled",
+        "已停止这次运行",
+        "stopped by the user"
+       ],
+       [
+        "parent_cancelled",
+        "上游会话已停止，这次运行随之取消",
+        "stopped from upstream (you or your deriver)"
+       ],
+       [
+        "yielded_to_user",
+        "等待批准时用户在显示它的会话里发了新消息，这次运行已让位停下",
+        "paused because the user sent a new message while a terminal approval was pending"
+       ],
+       [
+        "model_not_configured",
+        "对话运行失败，请重试或查看日志",
+        "failed: the model settings were rejected; retrying will not help until the user fixes them"
+       ],
+       [
+        "model_auth_failed",
+        "模型服务鉴权失败，请检查 API Key 配置",
+        "failed: the model settings were rejected; retrying will not help until the user fixes them"
+       ],
+       [
+        "model_insufficient_quota",
+        "模型服务配额或余额不足，请充值或更换模型",
+        "failed: the model settings were rejected; retrying will not help until the user fixes them"
+       ],
+       [
+        "model_rate_limited",
+        "模型服务请求过于频繁，请稍后重试",
+        "failed: the model service was temporarily unavailable; a retry may work"
+       ],
+       [
+        "model_timeout",
+        "模型服务响应超时，请稍后重试",
+        "failed: the model service was temporarily unavailable; a retry may work"
+       ],
+       [
+        "model_network_error",
+        "无法连接模型服务，请检查网络或代理设置",
+        "failed: the model service was temporarily unavailable; a retry may work"
+       ],
+       [
+        "model_service_error",
+        "模型服务暂时不可用，请稍后重试",
+        "failed: the model service was temporarily unavailable; a retry may work"
+       ],
+       [
+        "model_not_found",
+        "所选模型当前不可用，请在模型设置中重新选择",
+        "failed: the model settings were rejected; retrying will not help until the user fixes them"
+       ],
+       [
+        "model_context_window_exceeded",
+        "上下文过长，请新建会话或精简内容后重试",
+        "failed: the conversation exceeded the model's context window"
+       ],
+       [
+        "model_invalid_request",
+        "请求被模型服务拒绝，请检查模型设置或精简输入后重试",
+        "failed: the model service rejected the request"
+       ],
+       [
+        "model_content_blocked",
+        "模型拒绝了这次请求，请调整输入后重试",
+        "failed: the model service rejected the request"
+       ],
+       [
+        "model_invalid_response",
+        "模型服务返回了无法识别的响应，请检查接口地址后重试",
+        "failed: the model service rejected the request"
+       ],
+       [
+        "model_unknown",
+        "模型服务返回未知错误，请重试",
+        "failed: the model service was temporarily unavailable; a retry may work"
+       ]
+      ]
+     },
+     "source": [
+      "apps/backend/app/core/workflow/run_failure.py:30-114",
+      "apps/backend/app/config/constant.py:125-150",
+      "apps/backend/app/core/workflow/run_driver.py:87-99"
+     ],
+     "see": [
+      "flow-run-driver",
+      "br-run-outcome-phrases"
+     ],
+     "issues": [
+      "iss-flow-2"
+     ]
+    }
+   ]
+  }
+ ]
 }

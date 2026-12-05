@@ -1,149 +1,105 @@
 [
-  {
-    "id": "iss-tool-1",
-    "title": {
-      "zh": "tool_search 描述里的结果格式与实际不符",
-      "en": "tool_search's described result format differs from reality"
-    },
-    "desc": {
-      "zh": "描述写每行是 {\"description\", \"name\", \"parameters\"}，但内置延迟工具实际是工具面固化的 {\"name\", \"description\", \"strict\": false, \"parameters\"}，只有外部工具才是描述里的键序。描述还举例 mcp__github__… 等不存在的工具。调提示词时可统一。",
-      "en": "The description says each line is {\"description\", \"name\", \"parameters\"}, but built-in deferred tools are emitted as the frozen {\"name\", \"description\", \"strict\": false, \"parameters\"}; only external tools use the described order. Its examples also name tools that do not exist here (mcp__github__…)."
-    },
-    "kind": "prompt",
-    "source": [
-      "apps/backend/app/core/tool/handler/tool_search.py:66-80",
-      "apps/backend/app/core/tool/schemas/tool_definition.py:97-102",
-      "apps/backend/app/core/tool/handler/deferred/deferred_catalog.py:54-65"
-    ],
-    "related": [
-      "tool-tool_search",
-      "res-tool-search"
-    ]
+ {
+  "id": "iss-tool-3",
+  "title": {
+   "zh": "tool_search 说延迟工具名出现在「来自系统的消息」里",
+   "en": "tool_search says deferred names appear 'in a message from the system'"
   },
-  {
-    "id": "iss-tool-2",
-    "title": {
-      "zh": "SessionToolSurface docstring 称定义都是 strict",
-      "en": "SessionToolSurface docstring claims all definitions are strict"
-    },
-    "desc": {
-      "zh": "docstring 说「定义都是 strict function 定义」，实际 35 个里只有 5 个 strict=True，其余只是带 strict: false 键。注释漂移，按约定只报告不改。",
-      "en": "The docstring says the definitions are all strict function definitions, but only 5 of 35 have strict=True; the rest merely carry strict: false. Docstring drift, reported only."
-    },
-    "kind": "docstring",
-    "source": [
-      "apps/backend/app/models/session/session_tool_surface.py:4"
-    ],
-    "related": [
-      "tool-mech-surface",
-      "tool-mech-strict"
-    ]
+  "desc": {
+   "zh": "首次目录其实在系统提示词 <tool_layer>，之后的增删改才走 <system_notice> 通知。语义大致成立，措辞可更准。",
+   "en": "The initial catalog actually lives in the system prompt's <tool_layer>; only later changes come as <system_notice> notices. Roughly right, but the wording could be more precise."
   },
-  {
-    "id": "iss-tool-3",
-    "title": {
-      "zh": "tool_search 说延迟工具名出现在「来自系统的消息」里",
-      "en": "tool_search says deferred names appear 'in a message from the system'"
-    },
-    "desc": {
-      "zh": "首次目录其实在系统提示词 <tool_layer>，之后的增删改才走 <system_notice> 通知。语义大致成立，措辞可更准。",
-      "en": "The initial catalog actually lives in the system prompt's <tool_layer>; only later changes come as <system_notice> notices. Roughly right, but the wording could be more precise."
-    },
-    "kind": "prompt",
-    "source": [
-      "apps/backend/app/core/tool/handler/tool_search.py:68",
-      "apps/backend/app/core/context/system_prompt_builder.py:345"
-    ],
-    "related": [
-      "tool-tool_search",
-      "sys-tl-deferred",
-      "inj-configuration-changed"
-    ]
+  "kind": "prompt",
+  "source": [
+   "apps/backend/app/core/tool/handler/tool_search.py:68",
+   "apps/backend/app/core/context/system_prompt_builder.py:345"
+  ],
+  "related": [
+   "tool-tool_search",
+   "sys-var-deferred_tools",
+   "inj-configuration-changed"
+  ]
+ },
+ {
+  "id": "iss-tool-4",
+  "title": {
+   "zh": "分叉出的子 Agent 看得到但调不了界面工具",
+   "en": "Forked child agents see UI tools they cannot call"
   },
-  {
-    "id": "iss-tool-4",
-    "title": {
-      "zh": "分叉出的子 Agent 看得到但调不了界面工具",
-      "en": "Forked child agents see UI tools they cannot call"
-    },
-    "desc": {
-      "zh": "分叉与 context=fork 委派原样复制工具面，ask_user、offer_next_step、present_deliverables、start_session、terminal_write、propose_configuration 的完整描述仍在其请求里，只靠准入拒绝与工具准入通知兜住。这是为保缓存的有意设计，但这些描述仍可能影响 fork 子 Agent 的行为。",
-      "en": "Forks and context=fork delegation copy the tool surface verbatim, so the full descriptions of ask_user, offer_next_step, present_deliverables, start_session, terminal_write and propose_configuration remain in the child's requests, held back only by admission denial and the availability notice. Deliberate (for caching), but the descriptions may still sway a forked child's behavior."
-    },
-    "kind": "behavior",
-    "source": [
-      "apps/backend/app/service/session/session_service.py:440",
-      "apps/backend/app/core/tool/multi_agent/session_tool_scope.py:7-10"
-    ],
-    "related": [
-      "tool-mech-surface",
-      "tool-ask_user",
-      "tool-offer_next_step",
-      "tool-present_deliverables",
-      "tool-start_session",
-      "tool-terminal_write"
-    ]
+  "desc": {
+   "zh": "分叉与 context=fork 委派原样复制工具面，ask_user、offer_next_step、present_deliverables、start_session、terminal_write、propose_configuration 的完整描述仍在其请求里，只靠准入拒绝与工具准入通知兜住。这是为保缓存的有意设计，但这些描述仍可能影响 fork 子 Agent 的行为。",
+   "en": "Forks and context=fork delegation copy the tool surface verbatim, so the full descriptions of ask_user, offer_next_step, present_deliverables, start_session, terminal_write and propose_configuration remain in the child's requests, held back only by admission denial and the availability notice. Deliberate (for caching), but the descriptions may still sway a forked child's behavior."
   },
-  {
-    "id": "iss-tool-5",
-    "title": {
-      "zh": "strict 工具的约束在描述里重复出现",
-      "en": "Strict tools repeat constraints in their descriptions"
-    },
-    "desc": {
-      "zh": "例如 ask_user.header 原文已写「max 12 chars」，导出又追加「(minLength: 1, maxLength: 12)」；questions 写「(1-4 questions)」又追加「(maxItems: 4)」。不是缺陷，但括号是自动生成的，改约束要改 pydantic Field 而不是描述。",
-      "en": "E.g. ask_user.header already says 'max 12 chars' and the export appends '(minLength: 1, maxLength: 12)'; questions says '(1-4 questions)' and gets '(maxItems: 4)'. Not a bug, but the parentheses are generated: change constraints in the pydantic Field, not the prose."
-    },
-    "kind": "prompt",
-    "source": [
-      "apps/backend/app/core/tool/schemas/model_tool_schema.py:27-37",
-      "apps/backend/app/core/tool/schemas/model_tool_schema.py:74-99"
-    ],
-    "related": [
-      "tool-mech-strict",
-      "tool-ask_user",
-      "tool-execute_terminal",
-      "tool-delegate_task"
-    ]
+  "kind": "behavior",
+  "source": [
+   "apps/backend/app/service/session/session_service.py:440",
+   "apps/backend/app/core/tool/multi_agent/session_tool_scope.py:7-10"
+  ],
+  "related": [
+   "tool-ask_user",
+   "tool-offer_next_step",
+   "tool-present_deliverables",
+   "tool-start_session",
+   "tool-terminal_write"
+  ]
+ },
+ {
+  "id": "iss-tool-5",
+  "title": {
+   "zh": "strict 工具的约束在描述里重复出现",
+   "en": "Strict tools repeat constraints in their descriptions"
   },
-  {
-    "id": "iss-tool-6",
-    "title": {
-      "zh": "default / examples 留在模型 schema 里而字段又全必填",
-      "en": "default / examples stay in the schema while all fields are required"
-    },
-    "desc": {
-      "zh": "如 apply_patch.patch.examples、read_file.limit.default=500 对模型可见，但全部字段 required，模型看得到默认值却必须显式填写。属设计（默认值只服务本地调用），但这些键是模型可见文本，调提示词时要算进去。",
-      "en": "E.g. apply_patch.patch.examples and read_file.limit.default=500 are model-visible, yet every field is required, so the model sees a default it must still fill in. By design (defaults serve local calls), but these keys are model-visible text and count when tuning prompts."
-    },
-    "kind": "prompt",
-    "source": [
-      "apps/backend/app/core/tool/schemas/model_tool_schema.py:47-50"
-    ],
-    "related": [
-      "tool-mech-strict",
-      "tool-read_file",
-      "tool-apply_patch"
-    ]
+  "desc": {
+   "zh": "例如 ask_user.header 原文已写「max 12 chars」，导出又追加「(minLength: 1, maxLength: 12)」；questions 写「(1-4 questions)」又追加「(maxItems: 4)」。不是缺陷，但括号是自动生成的，改约束要改 pydantic Field 而不是描述。",
+   "en": "E.g. ask_user.header already says 'max 12 chars' and the export appends '(minLength: 1, maxLength: 12)'; questions says '(1-4 questions)' and gets '(maxItems: 4)'. Not a bug, but the parentheses are generated: change constraints in the pydantic Field, not the prose."
   },
-  {
-    "id": "iss-tool-7",
-    "title": {
-      "zh": "Anthropic defer_loading 与自制 tool_search 的配合待实测",
-      "en": "Anthropic defer_loading with the home-grown tool_search needs a live test"
-    },
-    "desc": {
-      "zh": "全部内置延迟工具带 defer_loading: true，而 tool_search 只把定义以纯文本放进 tool_result，不返回 Anthropic 的 tool_reference 块。若服务端要求 defer_loading 工具须经 tool_reference 才能引用，调用可能出问题。代码注释所说的实测针对 MCP 追加，建议对内置延迟工具也用真实 Claude 跑一次。（低置信）",
-      "en": "All built-in deferred tools carry defer_loading: true, but tool_search returns definitions as plain text in tool_result, not Anthropic tool_reference blocks. If the API requires tool_reference before a defer_loading tool can be used, calls may fail. The code comment's live test covers MCP appends; built-ins deserve a real Claude run too. (Low confidence)"
-    },
-    "kind": "behavior",
-    "source": [
-      "apps/backend/app/core/llm_provider/anthropic/anthropic_messages.py:82-107",
-      "apps/backend/app/core/llm_provider/anthropic/anthropic_messages.py:122-125"
-    ],
-    "related": [
-      "req-protocol-tool-definitions",
-      "tool-tool_search"
-    ]
-  }
+  "kind": "prompt",
+  "source": [
+   "apps/backend/app/core/tool/schemas/model_tool_schema.py:27-37",
+   "apps/backend/app/core/tool/schemas/model_tool_schema.py:74-99"
+  ],
+  "related": [
+   "tool-ask_user",
+   "tool-execute_terminal",
+   "tool-delegate_task"
+  ]
+ },
+ {
+  "id": "iss-tool-6",
+  "title": {
+   "zh": "default / examples 留在模型 schema 里而字段又全必填",
+   "en": "default / examples stay in the schema while all fields are required"
+  },
+  "desc": {
+   "zh": "如 apply_patch.patch.examples、read_file.limit.default=500 对模型可见，但全部字段 required，模型看得到默认值却必须显式填写。属设计（默认值只服务本地调用），但这些键是模型可见文本，调提示词时要算进去。",
+   "en": "E.g. apply_patch.patch.examples and read_file.limit.default=500 are model-visible, yet every field is required, so the model sees a default it must still fill in. By design (defaults serve local calls), but these keys are model-visible text and count when tuning prompts."
+  },
+  "kind": "prompt",
+  "source": [
+   "apps/backend/app/core/tool/schemas/model_tool_schema.py:47-50"
+  ],
+  "related": [
+   "tool-read_file",
+   "tool-apply_patch"
+  ]
+ },
+ {
+  "id": "iss-tool-7",
+  "title": {
+   "zh": "Anthropic defer_loading 与自制 tool_search 的配合待实测",
+   "en": "Anthropic defer_loading with the home-grown tool_search needs a live test"
+  },
+  "desc": {
+   "zh": "全部内置延迟工具带 defer_loading: true，而 tool_search 只把定义以纯文本放进 tool_result，不返回 Anthropic 的 tool_reference 块。若服务端要求 defer_loading 工具须经 tool_reference 才能引用，调用可能出问题。代码注释所说的实测针对 MCP 追加，建议对内置延迟工具也用真实 Claude 跑一次。（低置信）",
+   "en": "All built-in deferred tools carry defer_loading: true, but tool_search returns definitions as plain text in tool_result, not Anthropic tool_reference blocks. If the API requires tool_reference before a defer_loading tool can be used, calls may fail. The code comment's live test covers MCP appends; built-ins deserve a real Claude run too. (Low confidence)"
+  },
+  "kind": "behavior",
+  "source": [
+   "apps/backend/app/core/llm_provider/anthropic/anthropic_messages.py:82-107",
+   "apps/backend/app/core/llm_provider/anthropic/anthropic_messages.py:122-125"
+  ],
+  "related": [
+   "tool-tool_search"
+  ]
+ }
 ]

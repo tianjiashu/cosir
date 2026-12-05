@@ -140,12 +140,28 @@
     "apps/backend/app/tools/tool_handler/file/read_file.py:48",
     "apps/backend/app/tools/tool_handler/file/read_file.py:199"
    ],
-   "dynamic": {
-    "zh": "description 插入两个常量：单次正文上限 {TextPageReader.content_chars(MAX_OUTPUT_CHARS)//1000}K（MAX_OUTPUT_CHARS=20000，当前渲染为「about 19K characters」）；图片最长边 {Constant.Attachment.MAX_IMAGE_SIDE_PX}=2576 px。",
-    "en": "The description interpolates two constants: per-call text cap {TextPageReader.content_chars(MAX_OUTPUT_CHARS)//1000}K (MAX_OUTPUT_CHARS=20000, rendered as 'about 19K characters'), and the image longest side {Constant.Attachment.MAX_IMAGE_SIDE_PX}=2576 px."
-   },
    "issues": [
     "iss-tool-6"
+   ],
+   "dynamics": [
+    {
+     "in": "description",
+     "match": "about 19K characters",
+     "value": "19K",
+     "note": {
+      "zh": "单次正文上限：`MAX_OUTPUT_CHARS`=20000 经 `TextPageReader.content_chars(…)//1000` 算出",
+      "en": "Per-call text limit: computed from `MAX_OUTPUT_CHARS`=20000 via `TextPageReader.content_chars(…)//1000`"
+     }
+    },
+    {
+     "in": "description",
+     "match": "over 2576 px",
+     "value": "2576",
+     "note": {
+      "zh": "图片最长边上限，常量 `Constant.Attachment.MAX_IMAGE_SIDE_PX`",
+      "en": "Longest image side, constant `Constant.Attachment.MAX_IMAGE_SIDE_PX`"
+     }
+    }
    ]
   },
   "write_file": {
@@ -242,10 +258,17 @@
     "apps/backend/app/tools/tool_handler/file/search_content.py:36",
     "apps/backend/app/tools/tool_handler/file/search_content.py:142"
    ],
-   "dynamic": {
-    "zh": "pattern 参数描述前缀取常量 RE2_REGEX（core/tool/validation/regex_argument.py:16），当前为「RE2 regex (no lookaround or backreferences; \\w is ASCII-only, use \\p{Han} for Chinese)」。",
-    "en": "The pattern parameter's description is prefixed with the constant RE2_REGEX (core/tool/validation/regex_argument.py:16), currently 'RE2 regex (no lookaround or backreferences; \\w is ASCII-only, use \\p{Han} for Chinese)'."
-   }
+   "dynamics": [
+    {
+     "in": "param:pattern",
+     "match": "RE2 regex (no lookaround or backreferences; \\w is ASCII-only, use \\p{Han} for Chinese)",
+     "value": "RE2 regex (no lookaround or backreferences; \\w is ASCII-only, use \\p{Han} for Chinese)",
+     "note": {
+      "zh": "所有正则参数共用的前缀，常量 `RE2_REGEX`（`core/tool/validation/regex_argument.py`）",
+      "en": "Prefix shared by every regex parameter, constant `RE2_REGEX` (`core/tool/validation/regex_argument.py`)"
+     }
+    }
+   ]
   },
   "find_files": {
    "title": {
@@ -293,12 +316,44 @@
     "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py:681",
     "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py:204-271"
    ],
-   "dynamic": {
-    "zh": "参数模型按 platform.system() 选 Mac/Windows 版本；shell.enum 换成本机探测到的 shell，描述末尾追加「Available on this host: …」（本机 macOS：'auto', 'sh', 'bash', 'zsh'；Windows 版见 tools.json.win.json，enum 上限 auto/cmd/powershell/pwsh）。timeout 描述插入 MAX_COMMAND_TIMEOUT_S=3600、DEFAULT_COMMAND_TIMEOUT_S=300；intent 描述 = 共用前缀（tools/tool_models/call_intent.py:22）+ 本工具 guidance。",
-    "en": "The args model is picked by platform.system() (Mac/Windows). shell.enum is replaced by the shells probed on this host and the description gets 'Available on this host: …' appended (this macOS host: 'auto', 'sh', 'bash', 'zsh'; for Windows see tools.json.win.json, enum up to auto/cmd/powershell/pwsh). timeout interpolates MAX_COMMAND_TIMEOUT_S=3600 and DEFAULT_COMMAND_TIMEOUT_S=300; intent = shared prefix (tools/tool_models/call_intent.py:22) + this tool's guidance."
-   },
    "issues": [
     "iss-tool-5"
+   ],
+   "dynamics": [
+    {
+     "in": "param:shell",
+     "match": "Available on this host: 'auto', 'sh', 'bash', 'zsh'.",
+     "value": "'auto', 'sh', 'bash', 'zsh'",
+     "note": {
+      "zh": "按本机探测到的 shell 生成（这里是 macOS）；Windows 上参数模型换成另一版，可选 auto / cmd / powershell / pwsh",
+      "en": "Generated from the shells detected on this host (macOS here); on Windows a different parameter model offers auto / cmd / powershell / pwsh"
+     }
+    },
+    {
+     "in": "param:timeout",
+     "match": "Capped at 3600",
+     "value": "3600",
+     "note": {
+      "zh": "常量 `MAX_COMMAND_TIMEOUT_S`（秒）",
+      "en": "Constant `MAX_COMMAND_TIMEOUT_S` (seconds)"
+     }
+    },
+    {
+     "in": "param:timeout",
+     "match": "Null means 300",
+     "value": "300",
+     "note": {
+      "zh": "常量 `DEFAULT_COMMAND_TIMEOUT_S`（秒），只管前台",
+      "en": "Constant `DEFAULT_COMMAND_TIMEOUT_S` (seconds), foreground only"
+     }
+    },
+    {
+     "in": "param:intent",
+     "note": {
+      "zh": "描述 = 各工具共用的前缀（`tools/tool_models/call_intent.py`）+ 本工具自己的说明",
+      "en": "Description = prefix shared by all tools (`tools/tool_models/call_intent.py`) + this tool's own guidance"
+     }
+    }
    ]
   },
   "terminal_list": {
@@ -346,10 +401,35 @@
     "apps/backend/app/tools/tool_handler/terminal/terminal_read.py:31",
     "apps/backend/app/tools/tool_handler/terminal/terminal_read.py:74"
    ],
-   "dynamic": {
-    "zh": "参数描述插入 Constant.Terminal.READ_DEFAULT_TAIL=40（terminal_read_args.py:37）与 RE2_REGEX 前缀（:45）。",
-    "en": "Parameter descriptions interpolate Constant.Terminal.READ_DEFAULT_TAIL=40 (terminal_read_args.py:37) and the RE2_REGEX prefix (:45)."
-   }
+   "dynamics": [
+    {
+     "in": "param:tail",
+     "match": "(default 40)",
+     "value": "40",
+     "note": {
+      "zh": "常量 `Constant.Terminal.READ_DEFAULT_TAIL`",
+      "en": "Constant `Constant.Terminal.READ_DEFAULT_TAIL`"
+     }
+    },
+    {
+     "in": "param:pattern",
+     "match": "RE2 regex (no lookaround or backreferences; \\w is ASCII-only, use \\p{Han} for Chinese)",
+     "value": "RE2 regex (no lookaround or backreferences; \\w is ASCII-only, use \\p{Han} for Chinese)",
+     "note": {
+      "zh": "所有正则参数共用的前缀，常量 `RE2_REGEX`（`core/tool/validation/regex_argument.py`）",
+      "en": "Prefix shared by every regex parameter, constant `RE2_REGEX` (`core/tool/validation/regex_argument.py`)"
+     }
+    },
+    {
+     "in": "param:wait.pattern",
+     "match": "RE2 regex (no lookaround or backreferences; \\w is ASCII-only, use \\p{Han} for Chinese)",
+     "value": "RE2 regex (no lookaround or backreferences; \\w is ASCII-only, use \\p{Han} for Chinese)",
+     "note": {
+      "zh": "所有正则参数共用的前缀，常量 `RE2_REGEX`（`core/tool/validation/regex_argument.py`）",
+      "en": "Prefix shared by every regex parameter, constant `RE2_REGEX` (`core/tool/validation/regex_argument.py`)"
+     }
+    }
+   ]
   },
   "terminal_stop": {
    "title": {
@@ -422,10 +502,26 @@
     "apps/backend/app/core/tool/handler/web_search.py:31",
     "apps/backend/app/core/tool/handler/web_search.py:74"
    ],
-   "dynamic": {
-    "zh": "description 插入 Constant.Web.SEARCH_LIMIT_DEFAULT=5（「up to 5 results by default」）。",
-    "en": "The description interpolates Constant.Web.SEARCH_LIMIT_DEFAULT=5 ('up to 5 results by default')."
-   }
+   "dynamics": [
+    {
+     "in": "description",
+     "match": "up to 5 results by default",
+     "value": "5",
+     "note": {
+      "zh": "常量 `Constant.Web.SEARCH_LIMIT_DEFAULT`",
+      "en": "Constant `Constant.Web.SEARCH_LIMIT_DEFAULT`"
+     }
+    },
+    {
+     "in": "param:limit",
+     "match": "Defaults to 5",
+     "value": "5",
+     "note": {
+      "zh": "常量 `Constant.Web.SEARCH_LIMIT_DEFAULT`",
+      "en": "Constant `Constant.Web.SEARCH_LIMIT_DEFAULT`"
+     }
+    }
+   ]
   },
   "web_fetch": {
    "title": {
@@ -518,10 +614,15 @@
     "apps/backend/app/tools/tool_handler/browser/act.py:33",
     "apps/backend/app/tools/tool_handler/browser/browser_tool.py:40"
    ],
-   "dynamic": {
-    "zh": "repeat 参数描述模板「{what} this many times in a row…」（tools/tool_models/browser_args/_shared.py:44，click / press 各填 what）；key_by_key 描述插入 _KEY_BY_KEY_MAX_CHARS=500（browser_args/actions/keyboard.py:50）。",
-    "en": "The repeat parameter uses the template '{what} this many times in a row…' (tools/tool_models/browser_args/_shared.py:44; click/press fill in what); key_by_key interpolates _KEY_BY_KEY_MAX_CHARS=500 (browser_args/actions/keyboard.py:50)."
-   }
+   "dynamics": [
+    {
+     "in": "param:actions",
+     "note": {
+      "zh": "各动作的参数在原始 schema 里：`repeat` 的描述按动作填入 click / press（模板在 `tools/tool_models/browser_args/_shared.py`）；`key_by_key` 上限 500 字符，常量 `_KEY_BY_KEY_MAX_CHARS`",
+      "en": "Per-action parameters are in the raw schema: `repeat`'s description is filled per action with click / press (template in `tools/tool_models/browser_args/_shared.py`); `key_by_key` caps at 500 characters, constant `_KEY_BY_KEY_MAX_CHARS`"
+     }
+    }
+   ]
   },
   "browser_screenshot": {
    "title": {
@@ -637,12 +738,28 @@
     "apps/backend/app/core/tool/multi_agent/delegate_task.py:54",
     "apps/backend/app/core/tool/multi_agent/delegate_task.py:351"
    ],
-   "dynamic": {
-    "zh": "参数描述插入 AGENT_NAME_MAX=10（delegate_task_args.py:44）与 MESSAGE_MAX=3000（:55）。子 Agent 列表经提示词来源 child_agents 渲染。子 Agent 列的 ✓ 只在深度 1 成立，深度 ≥2 被过滤。",
-    "en": "Parameter descriptions interpolate AGENT_NAME_MAX=10 (delegate_task_args.py:44) and MESSAGE_MAX=3000 (:55). The child-agent list renders via the child_agents prompt source. The child-agent checkmarks hold only at depth 1; depth ≥2 filters it out."
-   },
    "issues": [
     "iss-tool-5"
+   ],
+   "dynamics": [
+    {
+     "in": "param:agent_name",
+     "match": "At most 10 characters",
+     "value": "10",
+     "note": {
+      "zh": "常量 `AGENT_NAME_MAX`",
+      "en": "Constant `AGENT_NAME_MAX`"
+     }
+    },
+    {
+     "in": "param:message",
+     "match": "At most 3000 characters",
+     "value": "3000",
+     "note": {
+      "zh": "常量 `MESSAGE_MAX`",
+      "en": "Constant `MESSAGE_MAX`"
+     }
+    }
    ]
   },
   "wait_messages": {
@@ -690,12 +807,46 @@
     "apps/backend/app/core/tool/session_management/start_session.py:43",
     "apps/backend/app/core/tool/session_management/start_session.py:144"
    ],
-   "dynamic": {
-    "zh": "参数描述插入 SESSION_TITLE_LIMIT=20（start_session_args.py:28）、MESSAGE_MAX=3000（:36、:45，取自 delegate_task_args）、BACKGROUND_MIN=80（:42）。",
-    "en": "Parameter descriptions interpolate SESSION_TITLE_LIMIT=20 (start_session_args.py:28), MESSAGE_MAX=3000 (:36, :45, from delegate_task_args) and BACKGROUND_MIN=80 (:42)."
-   },
    "issues": [
     "iss-tool-4"
+   ],
+   "dynamics": [
+    {
+     "in": "param:title",
+     "match": "At most 20 characters",
+     "value": "20",
+     "note": {
+      "zh": "常量 `SESSION_TITLE_LIMIT`",
+      "en": "Constant `SESSION_TITLE_LIMIT`"
+     }
+    },
+    {
+     "in": "param:message",
+     "match": "At most 3000 characters",
+     "value": "3000",
+     "note": {
+      "zh": "常量 `MESSAGE_MAX`（与 delegate_task 共用）",
+      "en": "Constant `MESSAGE_MAX` (shared with delegate_task)"
+     }
+    },
+    {
+     "in": "param:background",
+     "match": "at least 80 characters",
+     "value": "80",
+     "note": {
+      "zh": "常量 `BACKGROUND_MIN`",
+      "en": "Constant `BACKGROUND_MIN`"
+     }
+    },
+    {
+     "in": "param:background",
+     "match": "At most 3000 characters",
+     "value": "3000",
+     "note": {
+      "zh": "常量 `MESSAGE_MAX`",
+      "en": "Constant `MESSAGE_MAX`"
+     }
+    }
    ]
   },
   "session_send": {
@@ -908,12 +1059,28 @@
     "apps/backend/app/tools/tool_handler/present_deliverables.py:45",
     "apps/backend/app/tools/tool_handler/present_deliverables.py:151"
    ],
-   "dynamic": {
-    "zh": "参数描述插入 PRESENT_DELIVERABLES_MAX=5（present_deliverables_args.py:47）与 PRESENT_DELIVERABLES_NOTE_MAX=120（:55）。",
-    "en": "Parameter descriptions interpolate PRESENT_DELIVERABLES_MAX=5 (present_deliverables_args.py:47) and PRESENT_DELIVERABLES_NOTE_MAX=120 (:55)."
-   },
    "issues": [
     "iss-tool-4"
+   ],
+   "dynamics": [
+    {
+     "in": "param:items",
+     "match": "(at most 5)",
+     "value": "5",
+     "note": {
+      "zh": "常量 `PRESENT_DELIVERABLES_MAX`",
+      "en": "Constant `PRESENT_DELIVERABLES_MAX`"
+     }
+    },
+    {
+     "in": "param:note",
+     "match": "At most 120 characters",
+     "value": "120",
+     "note": {
+      "zh": "常量 `PRESENT_DELIVERABLES_NOTE_MAX`",
+      "en": "Constant `PRESENT_DELIVERABLES_NOTE_MAX`"
+     }
+    }
    ]
   },
   "offer_next_step": {
@@ -938,12 +1105,37 @@
     "apps/backend/app/core/tool/handler/offer_next_step.py:36",
     "apps/backend/app/core/tool/handler/offer_next_step.py:90"
    ],
-   "dynamic": {
-    "zh": "参数描述插入 NEXT_STEP_ASK_MAX=100、NEXT_STEP_REPLY_MAX=24、NEXT_STEP_RECAP_MAX=300（next_step/offer_next_step_args.py:21、:30、:40）。",
-    "en": "Parameter descriptions interpolate NEXT_STEP_ASK_MAX=100, NEXT_STEP_REPLY_MAX=24 and NEXT_STEP_RECAP_MAX=300 (next_step/offer_next_step_args.py:21, :30, :40)."
-   },
    "issues": [
     "iss-tool-4"
+   ],
+   "dynamics": [
+    {
+     "in": "param:ask",
+     "match": "(at most 100 characters)",
+     "value": "100",
+     "note": {
+      "zh": "常量 `NEXT_STEP_ASK_MAX`",
+      "en": "Constant `NEXT_STEP_ASK_MAX`"
+     }
+    },
+    {
+     "in": "param:replies",
+     "match": "(at most 24 characters)",
+     "value": "24",
+     "note": {
+      "zh": "常量 `NEXT_STEP_REPLY_MAX`",
+      "en": "Constant `NEXT_STEP_REPLY_MAX`"
+     }
+    },
+    {
+     "in": "param:recap",
+     "match": "at most 300 characters",
+     "value": "300",
+     "note": {
+      "zh": "常量 `NEXT_STEP_RECAP_MAX`",
+      "en": "Constant `NEXT_STEP_RECAP_MAX`"
+     }
+    }
    ]
   },
   "skill": {
@@ -992,7 +1184,6 @@
     "apps/backend/app/core/tool/handler/tool_search.py:221"
    ],
    "issues": [
-    "iss-tool-1",
     "iss-tool-3",
     "iss-tool-7"
    ]
