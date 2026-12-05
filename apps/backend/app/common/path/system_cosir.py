@@ -14,24 +14,25 @@
 ``<DATA_DIR>/.cosir/config/mcp_machine_state.json``（两个作用域 MCP 服务的本机测试记录与 OAuth 凭据）
 ``<DATA_DIR>/.cosir/config/skills.json``
 ``<DATA_DIR>/.cosir/config/terminal_sandbox_grants.json``
-``<DATA_DIR>/.cosir/skills/``（cosir 专属 Skill；共享的 ``.agents/skills`` 见 ``app.utils.path.shared_skills``）
+``<DATA_DIR>/.cosir/config/file_browser_visibility.json``（文件浏览器隐藏的本机绝对路径）
+``<DATA_DIR>/.cosir/skills/``（cosir 专属 Skill；共享的 ``.agents/skills`` 见 ``app.common.path.shared_skills``）
 ``<DATA_DIR>/.cosir/scratch/<session_id>/``（会话临时目录，见 ``app.service.session.session_scratch``）
 
 本模块只做路径推导，不创建目录、不读写文件。目录创建由桌面宿主、日志配置和存储初始化
 各自负责；``Settings.load`` 在加载系统 ``.env`` 后调用 ``reset``，使环境变量与固定路径重新对齐。
 
-``.cosir`` 基名由 ``app.utils.path.workspace_cosir.COSIR_DIR_NAME`` 固定，不作为配置项。
+``.cosir`` 基名由 ``app.common.path.workspace_cosir.COSIR_DIR_NAME`` 固定，不作为配置项。
 """
 
 from __future__ import annotations
 
 import os
-import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Final
 
-from app.utils.path.workspace_cosir import (
+from app.common.host_platform import HostPlatform
+from app.common.path.workspace_cosir import (
     COSIR_AGENT_CONFIG_DIR_NAME,
     COSIR_CONFIG_DIR_NAME,
     COSIR_DIR_NAME,
@@ -49,6 +50,7 @@ _RUNTIME_DIR_NAME: Final[str] = "runtime"
 _MCP_MACHINE_STATE_FILE_NAME: Final[str] = "mcp_machine_state.json"
 _MODEL_CONFIG_FILE_NAME: Final[str] = "models.json"
 _TERMINAL_SANDBOX_GRANTS_FILE_NAME: Final[str] = "terminal_sandbox_grants.json"
+_FILE_BROWSER_VISIBILITY_FILE_NAME: Final[str] = "file_browser_visibility.json"
 _DATABASE_FILE_NAME: Final[str] = "app.sqlite3"
 _SCRATCH_DIR_NAME: Final[str] = "scratch"
 LOG_FILE_NAME: Final[str] = "backend.log"
@@ -70,16 +72,16 @@ def _env_path(name: str) -> Path | None:
 def _resolve_data_dir() -> Path:
     """解析系统应用数据根。
 
-    桌面模式使用宿主（Electron main 进程）注入的 ``CODING_AGENT_DATA_DIR``；直接运行后端时，macOS 与
-    Windows 使用当前用户主目录。其他平台不支持未注入数据根的运行方式：必须由桌面宿主注入
-    ``CODING_AGENT_DATA_DIR``，否则抛出异常。``.cosir`` 子目录由本模块统一追加，不允许
+    桌面模式使用宿主（Electron main 进程）注入的 ``CODING_AGENT_DATA_DIR``；直接运行后端时，平台允许
+    （``HostPlatform.data_root_in_home``：macOS 与 Windows）就用当前用户主目录，否则抛出异常、要求注入
+    ``CODING_AGENT_DATA_DIR``。``.cosir`` 子目录由本模块统一追加，不允许
     日志或数据库 各自选择根目录。
     """
 
     configured = _env_path("CODING_AGENT_DATA_DIR")
     if configured is not None:
         return configured
-    if sys.platform in {"darwin", "win32"}:
+    if HostPlatform.current().data_root_in_home:
         return Path.home()
     raise RuntimeError(
         "未设置 CODING_AGENT_DATA_DIR 且当前平台不是 macOS/Windows；"
@@ -202,6 +204,15 @@ def system_terminal_sandbox_grants_file() -> Path:
     """
 
     return system_cosir_dir() / COSIR_CONFIG_DIR_NAME / _TERMINAL_SANDBOX_GRANTS_FILE_NAME
+
+
+def system_file_browser_visibility_file() -> Path:
+    """返回文件浏览器隐藏设置文件路径（见 ``service/file_browser/file_browser_visibility``）。
+
+    只有系统级：隐藏的是这台电脑上的位置（本机绝对路径），工作区与本机标签共用，不随仓库共享。
+    """
+
+    return system_cosir_dir() / COSIR_CONFIG_DIR_NAME / _FILE_BROWSER_VISIBILITY_FILE_NAME
 
 
 def system_cosir_skills_dir() -> Path:

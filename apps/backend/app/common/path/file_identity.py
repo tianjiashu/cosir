@@ -12,7 +12,7 @@
   部分按字面保留），再从结果的叶子往上逐级 ``stat``，第一个身份等于根的祖先之下即在根内。必须先解析再比：
   对原始输入直接逐级比，根内指向外部的链接与 ``ws/../out/x`` 都会被误判在内。只 ``stat`` 不打开目录，
   没有读权限的目录也能判，也不会比现在更早触发 macOS 的目录授权弹框。
-- :func:`canonical_path` / :func:`canonical_path_of` 回答「这个对象在系统看来叫什么」，只用于显示与记录，
+- 「这个对象在系统看来叫什么」（显示与记录用的规范路径）是操作系统事实，归 ``HostPlatform.canonical_path``，
   不拿来做包含判定。
 
 信任边界上的包含判定一律用 :class:`RootDirectory`；纯展示的相对化（输入来自已校验的遍历）不必经过这里。
@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import errno
 import os
-import sys
 from dataclasses import dataclass
 from pathlib import Path, PurePath
 
@@ -101,63 +100,8 @@ class RootDirectory:
         return self.relative(path) is not None
 
 
-def canonical_path(path: str | Path) -> Path:
-    """已存在对象在系统看来的路径（大小写取磁盘上的、firmlink 与链接都已解开），只用于显示与记录。
-
-    macOS 打开后取 ``F_GETPATH``（``realpath`` 不统一大小写与 firmlink）；Windows 用
-    ``realpath(strict=True)``，它内部以 ``FILE_FLAG_BACKUP_SEMANTICS`` 打开并取 ``GetFinalPathNameByHandleW``，
-    目录同样适用（``os.open`` 在 Windows 上打不开目录）；其他平台 ``realpath(strict=True)``。
-
-    异常:
-        OSError: 对象不存在或无法打开（macOS 上目录需要读权限）。
-    """
-
-    if sys.platform != "darwin":
-        return Path(os.path.realpath(path, strict=True))
-    descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
-    try:
-        return canonical_path_of(descriptor)
-    finally:
-        os.close(descriptor)
-
-
-def canonical_path_of(descriptor: int) -> Path:
-    """从操作系统查询已打开对象的位置，不再沿用户提供的软链接重新寻址。"""
-
-    if sys.platform == "win32":
-        import ctypes
-        import msvcrt
-        from ctypes import wintypes
-
-        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        get_path = kernel.GetFinalPathNameByHandleW
-        get_path.argtypes = [wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD, wintypes.DWORD]
-        get_path.restype = wintypes.DWORD
-        handle = msvcrt.get_osfhandle(descriptor)
-        length = get_path(handle, None, 0, 0)
-        if not length:
-            raise ctypes.WinError(ctypes.get_last_error())
-        buffer = ctypes.create_unicode_buffer(length + 1)
-        if not get_path(handle, buffer, len(buffer), 0):
-            raise ctypes.WinError(ctypes.get_last_error())
-        value = buffer.value
-        if value.startswith("\\\\?\\UNC\\"):
-            value = "\\\\" + value[8:]
-        elif value.startswith("\\\\?\\"):
-            value = value[4:]
-        return Path(value)
-    if sys.platform == "darwin":
-        import fcntl
-
-        # Darwin F_GETPATH 返回该句柄的绝对路径，内核要求 MAXPATHLEN 缓冲区。
-        return Path(os.fsdecode(fcntl.fcntl(descriptor, 50, bytes(1024)).split(b"\0", 1)[0]))
-    return Path(os.readlink(f"/proc/self/fd/{descriptor}"))
-
-
 __all__ = [
     "FileIdentity",
     "RootDirectory",
     "UnsupportedFileSystemError",
-    "canonical_path",
-    "canonical_path_of",
 ]

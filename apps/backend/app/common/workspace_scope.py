@@ -14,6 +14,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from app.common.host_platform import HostPlatform
+
 SYSTEM_SCOPE: str = "system"
 """系统作用域哨兵：表示「不属于任何 workspace」的内置配置作用域。"""
 
@@ -21,9 +23,10 @@ SYSTEM_SCOPE: str = "system"
 def normalize_scope_path(workspace: str | Path) -> str:
     """把 workspace 路径归一化为作用域键。
 
-    归一化在 ``abspath`` + ``normpath`` 基础上再按平台 ``normcase``，使 Windows 下大小写
-    不同的同一路径归一到同一键；刻意不做 ``resolve``（不解析符号链接与挂载点），避免同一
-    workspace 因「传入的是原路径还是解析后路径」而在不同调用点产生两个键。
+    归一化在 ``abspath`` + ``normpath`` 基础上再按默认卷的大小写规则折叠（``HostPlatform.fold_case``：
+    macOS 与 Windows 不区分、Linux 区分），使大小写不同的同一路径归一到同一键；刻意不做 ``resolve``
+    （不解析符号链接与挂载点），避免同一 workspace 因「传入的是原路径还是解析后路径」而在不同调用点
+    产生两个键。键只用于比较，不拿来拼路径或展示（折叠后的大小写不是磁盘上的写法）。
 
     参数:
         workspace: workspace 根路径。
@@ -40,4 +43,4 @@ def normalize_scope_path(workspace: str | Path) -> str:
         无（纯字符串运算，不访问文件系统）。
     """
 
-    return os.path.normcase(os.path.abspath(os.path.normpath(workspace)))
+    return HostPlatform.current().fold_case(os.path.abspath(os.path.normpath(workspace)))

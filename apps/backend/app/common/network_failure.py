@@ -25,7 +25,7 @@ import httpcore
 import httpx
 import httpx2
 
-from app.utils.http_proxy import request_proxy
+from app.common.http_proxy import request_proxy
 
 
 class NetworkFailureKind(StrEnum):

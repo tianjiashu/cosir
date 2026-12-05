@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app.utils.path.file_identity import RootDirectory
+from app.common.path.file_identity import RootDirectory
 
 
 class ScopeDirectoryError(ValueError):

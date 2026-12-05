@@ -1,6 +1,6 @@
 """工作区相对路径的基础合法性原子校验。
 
-供浏览（``workspace_paths``）、工具安全（``PathResolver``）与文件改写
+供浏览（``WorkspaceLocation``）、工具安全（``PathResolver``）与文件改写
 （``file_operation_paths``）三处共享，避免同一段「NUL / 父目录分量」判定
 被反复手写而产生口径漂移。各调用方仍按自身边界组合这些原子谓词——
 例如浏览侧允许空串与 ``.`` 表示工作区根、macOS 下允许反斜杠作为文件名

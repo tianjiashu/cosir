@@ -5,8 +5,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from app.host_platform.host_platform import HostPlatform
-from app.host_platform.posix_platform import PosixPlatform
+from app.common.host_platform.host_platform import HostPlatform
+from app.common.host_platform.posix_platform import PosixPlatform
 
 
 class LinuxPlatform(PosixPlatform):

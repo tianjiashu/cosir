@@ -16,7 +16,9 @@ import tempfile
 from pathlib import Path
 
 from app.config.constant import Constant
-from app.utils.path.file_identity import RootDirectory
+from app.config.logging.logger import log
+from app.common.host_platform import HostPlatform
+from app.common.path.file_identity import RootDirectory
 
 
 def atomic_write_text(
@@ -83,14 +85,22 @@ def atomic_write_text(
             os.fsync(file.fileno())
         _assert_contained(target, containment_root)
         os.replace(temp_path, target)
-        # 目录项 fsync：POSIX 下应 fsync 父目录以保证替换持久化；Windows 不支持
-        # 对目录打开并 fsync，故跳过（标准行为，见 CPython 文档 os.fsync）。
-        # 临时文件本身的 fsync 已保证内容完整，替换目录项丢失的最坏结果是
-        # 恢复旧文件而非半写文件，仍满足原子性要求。
     except BaseException:
         if os.path.exists(temp_path):
             os.unlink(temp_path)
         raise
+    # 目录项持久化：临时文件本身的 fsync 已保证内容完整，替换目录项丢失的最坏结果是恢复旧文件而非半写文件；
+    # 同步失败时替换已经成功，不回滚、不报写入失败，只记日志（同 ``configuration.file_store``）。
+    try:
+        HostPlatform.current().sync_directory(directory)
+    except OSError as exc:
+        log.warning(
+            "atomic_write_directory_fsync_failed",
+            extra={
+                "msg": "文件已替换，但目录同步失败",
+                "data": {"directory": str(directory), "error_type": type(exc).__name__},
+            },
+        )
 
 
 def _assert_contained(path: Path, containment_root: Path | None) -> None:

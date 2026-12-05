@@ -1,14 +1,14 @@
 """路径工具子包：系统级 / workspace 级 ``.cosir`` 路径与路径校验。
 
-- 系统级固定路径与 ``.cosir`` 子目录：``app.utils.path.system_cosir``
-- workspace 级 ``.cosir`` 路径：``app.utils.path.workspace_cosir``
-- 共享 Skill 目录（``.agents/skills``，不在 ``.cosir`` 下）：``app.utils.path.shared_skills``
-- 路径校验（保留子树判定）：``app.utils.path.validation``
-- 相对路径基础校验：``app.utils.path.relative_path``
+- 系统级固定路径与 ``.cosir`` 子目录：``app.common.path.system_cosir``
+- workspace 级 ``.cosir`` 路径：``app.common.path.workspace_cosir``
+- 共享 Skill 目录（``.agents/skills``，不在 ``.cosir`` 下）：``app.common.path.shared_skills``
+- 路径校验（保留子树判定）：``app.common.path.validation``
+- 相对路径基础校验：``app.common.path.relative_path``
 """
 
-from app.utils.path.relative_path import has_nul, has_parent_segment
-from app.utils.path.system_cosir import (
+from app.common.path.relative_path import has_nul, has_parent_segment
+from app.common.path.system_cosir import (
     DATA_DIR,
     DATABASE_FILE,
     LOG_DIR,
@@ -27,7 +27,7 @@ from app.utils.path.system_cosir import (
     system_model_config_file,
     system_skills_config_file,
 )
-from app.utils.path.workspace_cosir import (
+from app.common.path.workspace_cosir import (
     COSIR_AGENT_CONFIG_DIR_NAME,
     COSIR_ATTACHMENT_DIR_NAME,
     COSIR_DIR_NAME,

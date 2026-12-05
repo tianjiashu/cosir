@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-from app.host_platform.posix_platform import PosixPlatform
+from app.common.host_platform.posix_platform import PosixPlatform
 
 
 class MacPlatform(PosixPlatform):

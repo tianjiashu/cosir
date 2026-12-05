@@ -1,14 +1,14 @@
 """Workspace 级 ``.cosir`` 目录路径计算（leaf 层纯路径工具）。
 
 单一职责：给出 workspace 内 ``.cosir`` 目录及其子目录与文件（附件、浏览器下载、工具产物、
-Agent 配置、cosir 专属 Skill、Skill 启停、MCP 配置、文件浏览器设置等）的路径；共享 Skill 目录见
+Agent 配置、cosir 专属 Skill、Skill 启停、MCP 配置等）的路径；共享 Skill 目录见
 ``shared_skills``。只做路径运算，**不创建目录、不读写文件、不依赖业务模型**。
 
 为什么集中：``.cosir`` 基名与子目录规则此前在 ``workspace_service``、``attachment_service`` 等
 多个模块各自拼接，口径容易漂移；本模块是唯一允许拼接 ``.cosir`` 基名的位置。
 
 不负责：目录创建（见 ``WorkspaceService``）、附件与工具产物 artifact 的实际读写、系统级
-路径落点（见 ``app.utils.path.system_cosir``）。
+路径落点（见 ``app.common.path.system_cosir``）。
 """
 
 from __future__ import annotations
@@ -27,7 +27,6 @@ COSIR_CONFIG_DIR_NAME: str = "config"
 COSIR_SKILLS_DIR_NAME: str = "skills"
 COSIR_SKILLS_CONFIG_FILE_NAME: str = "skills.json"
 COSIR_MCP_SERVERS_FILE_NAME: str = "mcp_servers.json"
-COSIR_FILE_BROWSER_SETTINGS_FILE_NAME: str = "file-browser.json"
 
 
 def is_in_workspace_cosir(relative: PurePath) -> bool:
@@ -77,12 +76,6 @@ def workspace_agent_config_dir(workspace_root: str | Path) -> Path:
     return workspace_cosir_dir(workspace_root) / COSIR_AGENT_CONFIG_DIR_NAME
 
 
-def workspace_file_browser_settings_file(workspace_root: str | Path) -> Path:
-    """返回文件浏览器显示设置文件路径（``<workspace>/.cosir/file-browser.json``）。"""
-
-    return workspace_cosir_dir(workspace_root) / COSIR_FILE_BROWSER_SETTINGS_FILE_NAME
-
-
 def workspace_cosir_skills_dir(workspace_root: str | Path) -> Path:
     """返回 workspace 的 cosir 专属 Skill 目录（``<workspace>/.cosir/skills``）：只有 cosir 读。"""
 
@@ -113,7 +106,6 @@ __all__ = [
     "COSIR_DIR_NAME",
     "COSIR_DOWNLOAD_DIR_NAME",
     "COSIR_ENV_FILE_NAME",
-    "COSIR_FILE_BROWSER_SETTINGS_FILE_NAME",
     "COSIR_INSTRUCTION_FILE_NAME",
     "COSIR_MAIN_AGENT_PROMPT_FILE_NAME",
     "COSIR_MCP_SERVERS_FILE_NAME",
@@ -124,7 +116,6 @@ __all__ = [
     "workspace_cosir_dir",
     "workspace_cosir_skills_dir",
     "workspace_download_dir",
-    "workspace_file_browser_settings_file",
     "workspace_mcp_servers_file",
     "workspace_skills_config_file",
 ]

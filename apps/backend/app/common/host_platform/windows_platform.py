@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from app.host_platform.host_platform import AbsolutePathText, HostPlatform
+from app.common.host_platform.host_platform import AbsolutePathText, HostPlatform
 
 # ``subprocess.CREATE_NO_WINDOW``；写成数值，任何宿主上都能问这条事实（标准库只在 Windows 上定义该常量）。
 _CREATE_NO_WINDOW = 0x08000000

@@ -11,7 +11,7 @@ import threading
 from collections.abc import Mapping
 from typing import Any
 
-from app.host_platform.host_platform import AbsolutePathText, HostPlatform
+from app.common.host_platform.host_platform import AbsolutePathText, HostPlatform
 
 _POSIX_SH = "/bin/sh"
 
