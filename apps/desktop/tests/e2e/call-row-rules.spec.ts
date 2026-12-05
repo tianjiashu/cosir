@@ -11,10 +11,10 @@ import type { TransportMessagePart, TransportState } from "../../lib/assistant/c
 const longPath = "src/scheduler/configuration/runtime/tick-settings/defaults/range-validated-tick-settings-loader.ts";
 const parts: TransportMessagePart[] = [
   { type: "text", text: "开始改。" },
-  toolCallPart("edit", "edit_file", { status: "failed", args: { path: longPath }, error: "原文未匹配", displayData: { status_hint: "原文未匹配" } }),
+  toolCallPart("edit", "edit_file", { status: "failed", args: { path: longPath } }),
   toolCallPart("patch", "apply_patch", {
-    status: "failed", error: "部分已写入",
-    displayData: { kind: "file-changes", status_hint: "部分已写入", changes: [{ path: "src/router.ts", status: "modified", patch: null, insertions: 12, deletions: 3 }] },
+    status: "failed",
+    displayData: { kind: "file-changes", changes: [{ workspacePath: "src/router.ts", absolutePath: "/w/src/router.ts", status: "modified", patch: null, insertions: 12, deletions: 3 }] },
   }),
   toolCallPart("cmd", "execute_terminal", { status: "completed", args: { command: "npm test --watch=false\necho done" }, displayData: { kind: "terminal-result", command: "npm test", workdir: "/w", output: "ok\n", end: "exited", exit_code: 0 } }),
   { type: "text", text: "告一段落。" },
@@ -33,11 +33,13 @@ async function open(page: Page, request: APIRequestContext, width: number) {
 }
 const call = (page: Page, id: string) => page.locator(`[data-tool-call-id="${id}"] [data-slot="call-row"]`);
 
-for (const width of [1100, 360]) test(`at ${width}px the failure reason survives a long target`, async ({ page, request }) => {
+// 失败只画标志、不写原因：长目标挤不掉标志。
+for (const width of [1100, 360]) test(`at ${width}px the failure mark survives a long target`, async ({ page, request }) => {
   await open(page, request, width);
   const row = call(page, "edit");
-  const problem = row.locator('[data-slot="call-problem"]');
-  await expect(problem).toHaveText("原文未匹配");
+  await expect(row.locator('[data-slot="call-problem"]')).toHaveCount(0);
+  const problem = row.locator('[data-call-status="failed"]');
+  await expect(problem).toBeVisible();
   const [p, r] = [(await problem.boundingBox())!, (await row.boundingBox())!];
   expect(p.x + p.width).toBeLessThanOrEqual(r.x + r.width + 1);
   expect(await problem.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
@@ -47,7 +49,7 @@ for (const width of [1100, 360]) test(`at ${width}px the failure reason survives
 test("a partly written patch shows its changes on the row and in the segment total", async ({ page, request }) => {
   await open(page, request, 1100);
   const row = call(page, "patch");
-  await expect(row.locator('[data-slot="call-problem"]')).toHaveText("部分已写入");
+  await expect(row.locator('[data-call-status="failed"]')).toBeVisible();
   await expect(row.locator('[data-slot="call-meta"]')).toContainText("+12");
   await expect(page.locator('[data-slot="activity-head"]').first()).toContainText("+12");
   // 没写意图的命令：目标露首行，分得清是哪条。

@@ -4,8 +4,8 @@ from datetime import UTC, datetime, timedelta
 
 from app.assistant_transport.projection.model_activity_projection import plan_model_activity
 from app.assistant_transport.state.conversation_state_snapshot import empty_snapshot
-from app.core.events import AssistantTextDeltaEvent, ModelActivityEvent
 from app.common.datetime_utils import to_text
+from app.core.events import AssistantTextDeltaEvent, ModelActivityEvent
 
 T0 = datetime(2026, 11, 18, 4, 0, tzinfo=UTC)
 

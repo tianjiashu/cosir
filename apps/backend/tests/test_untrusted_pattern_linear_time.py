@@ -24,13 +24,13 @@ from terminal_test_support import (
     wait_until,
 )
 
+from app.common.linear_regex import LinearRegex
 from app.core.tool.schemas import ToolExecutionContext
 from app.service import depends
 from app.tools.terminal_runtime.session.session_service import TerminalSessionService
 from app.tools.tool_handler.file.find_files import FindFilesTool
 from app.tools.tool_handler.file.search_content import SearchContentTool
 from app.tools.tool_handler.terminal.terminal_read import TerminalReadTool
-from app.common.linear_regex import LinearRegex
 
 BACKTRACKING = "(a+)+$"
 BOUND_SECONDS = 1.0
@@ -73,7 +73,7 @@ def test_linear_regex_is_linear_and_rejects_what_needs_backtracking() -> None:
 def test_search_content_with_a_backtracking_pattern_stays_bounded(tmp_path: Path) -> None:
     (tmp_path / "log.txt").write_text("a" * 28 + "b\n", encoding="utf-8")
     context = ToolExecutionContext(
-        step_id="s", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=1
+        step_id="s", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=1, turn=1
     )
 
     with _heartbeat() as longest_pause:
@@ -120,7 +120,7 @@ def test_terminal_read_with_a_backtracking_pattern_does_not_freeze_the_backend(
             session_id=1,
             workspace_id=1,
             workspace_root=tmp_path,
-            run_id=1,
+            run_id=1, turn=1,
             tool_call_id=f"call-{uuid.uuid4().hex}",
         )
 
@@ -148,7 +148,7 @@ def test_a_malicious_gitignore_rule_cannot_stall_file_search(tmp_path: Path) -> 
     (tmp_path / ".gitignore").write_text("*a" * 8 + "*b\n", encoding="utf-8")
     (tmp_path / ("a" * 52)).write_text("x", encoding="utf-8")
     context = ToolExecutionContext(
-        step_id="s", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=1
+        step_id="s", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=1, turn=1
     )
 
     with _heartbeat() as longest_pause:

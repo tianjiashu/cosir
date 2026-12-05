@@ -15,7 +15,7 @@ from tests.live_cold_support import LiveColdEnv, tool_call
 
 def _ctx(root: Path, session_id: int = 1) -> ToolExecutionContext:
     return ToolExecutionContext(
-        session_id=session_id, workspace_id=1, workspace_root=root, step_id="s", run_id=1
+        session_id=session_id, workspace_id=1, workspace_root=root, step_id="s", run_id=1, turn=1
     )
 
 
@@ -35,7 +35,8 @@ def test_read_in_same_model_batch_does_not_unlock_edit(tmp_path: Path) -> None:
     assert observed.facts
     context = in_batch(context, observed)
     edit = EditFileTool()
-    assert edit.execute(context, "a.txt", "old", "new").display_data == {"status_hint": "需先读取"}
+    refused = edit.execute(context, "a.txt", "old", "new")
+    assert refused.status == "error" and "You have not read" in (refused.content or "")
     context = seen(context, observed)
     assert edit.execute(context, "a.txt", "old", "new").status == "success"
 
@@ -48,7 +49,7 @@ def test_entire_file_required_for_overwrite_and_pages_can_be_combined(tmp_path: 
     assert first.facts
     context = seen(context, first)
     tool = WriteFileTool()
-    assert tool.execute("a.txt", "new", context).display_data == {"status_hint": "需读全文"}
+    assert tool.execute("a.txt", "new", context).display_data is None
     rest = read.execute("a.txt", context, offset=2)
     assert rest.facts
     context = seen(context, rest)
@@ -65,7 +66,7 @@ def test_edit_after_partial_read_still_cannot_overwrite(tmp_path: Path) -> None:
     assert edit.status == "success" and edit.facts
     context = in_batch(context, edit)
     overwrite = WriteFileTool().execute("a.txt", "replacement", context)
-    assert overwrite.display_data == {"status_hint": "需读全文"}
+    assert overwrite.display_data is None
 
 
 def test_a_change_after_reading_requires_a_new_read_and_does_not_share_sessions(
@@ -75,11 +76,10 @@ def test_a_change_after_reading_requires_a_new_read_and_does_not_share_sessions(
     target.write_text("old\n", encoding="utf-8")
     context = with_read_files(_ctx(tmp_path), "a.txt")
     tool = WriteFileTool()
-    assert tool.execute("a.txt", "other", _ctx(tmp_path, 2)).display_data == {
-        "status_hint": "需先读取"
-    }
+    unread = tool.execute("a.txt", "other", _ctx(tmp_path, 2))
+    assert unread.status == "error" and "You have not read" in (unread.content or "")
     target.write_text("changed by the user\n", encoding="utf-8")
-    assert tool.execute("a.txt", "new", context).display_data == {"status_hint": "文件已变化"}
+    assert tool.execute("a.txt", "new", context).display_data is None
     assert tool.execute("a.txt", "new", with_read_files(context, "a.txt")).status == "success"
 
 
@@ -143,7 +143,7 @@ def test_patch_error_retains_committed_changes(tmp_path, monkeypatch) -> None:
         for name in targets
     )
     result = ApplyPatchTool().execute(context, patch)
-    assert result.display_data["status_hint"] == "部分已写入"
+    assert result.display_data["kind"] == "file-changes"
     [mutation] = FileFacts.of_payload(result.facts.file_facts).mutations
     assert Path(mutation.path).name == "first.txt"
     assert (tmp_path / "second.txt").read_text() == "original\n"

@@ -28,7 +28,7 @@ test("面板关着时会话订阅工作区；文件更新后胶囊大小跟着�
   await request.post(`${API_ORIGIN}/__test__/seed-session`, { data: { sessionId: SESSION_ID, title: "交付物现读" } });
   const present: TransportMessagePart = {
     type: "tool-call", toolCallId: "call-present", toolName: "present_deliverables", presentation: "quiet",
-    args: { items: [{ target: "src/main.py" }] }, status: "completed", error: null, awaitingUser: false,
+    args: { items: [{ target: "src/main.py" }] }, status: "completed", awaitingUser: false,
     deliverables: [{ type: "file", key: "/w/src/main.py", caption: null, workspacePath: "src/main.py", absolutePath: "/w/src/main.py", kind: "text", size: 999, width: null, height: null }],
   };
   await seedState(request, SESSION_ID, completedState(1, { id: "u-1", parts: [{ type: "text", text: "交付", status: "completed" }] }, [
@@ -40,7 +40,7 @@ test("面板关着时会话订阅工作区；文件更新后胶囊大小跟着�
   // 交付时记的是 999 B；现读到的是夹具文件的真实大小。
   await expect(capsule).toContainText("23 B");
   await expect.poll(() => subscriptions()).toBe(1);
-  await expect(page.locator('[data-slot="aside-deliverable"]').filter({ hasText: "main.py" })).not.toHaveAttribute("data-unavailable", "true");
+  await expect(page.locator('[data-slot="aside-output"]').filter({ hasText: "main.py" })).not.toHaveAttribute("data-unavailable", "true");
 
   await backend.api.post("/__test__/files/update");
   await expect(capsule).toContainText("22 B", { timeout: 10_000 });
@@ -48,7 +48,7 @@ test("面板关着时会话订阅工作区；文件更新后胶囊大小跟着�
   await expect(capsule).toContainText("已不存在", { timeout: 10_000 });
   await expect(capsule).toHaveAttribute("data-unavailable", "true");
   // 侧栏「产出」读同一份现状：置灰、写明原因、不可点，点了也不弹「工作区里没有」。
-  const asideRow = page.locator('[data-slot="aside-deliverable"]').filter({ hasText: "main.py" });
+  const asideRow = page.locator('[data-slot="aside-output"]').filter({ hasText: "main.py" });
   await expect(asideRow).toHaveAttribute("data-unavailable", "true");
   await expect(asideRow).toContainText("已不存在");
   await expect(asideRow).toHaveAttribute("aria-disabled", "true");

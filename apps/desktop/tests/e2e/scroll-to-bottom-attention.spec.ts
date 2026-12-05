@@ -38,7 +38,7 @@ function conversation(status: "running" | "suspended" | "completed" | "failed", 
     } as TransportState["messages"][number]);
   }
   return {
-    title: "提醒", messages, messageOffset: 0, queuedMessages: [], deliverables: [], lineage: { startedSessions: [] },
+    title: "提醒", messages, messageOffset: 0, queuedMessages: [], outputs: [], lineage: { startedSessions: [] },
     activity: { modelActivity: null, turn: 12, status, resumable: status === "failed", endReason: null, error: null, usage: null, contextWindowTotal: null, launch: LAUNCH, startedAt: new Date().toISOString() },
     terminal: { permissionMode: "request_approval", sessions: [], approvals }, background: { tasks: [], foregroundWaits: [] },
   };
@@ -96,12 +96,18 @@ test("待回答：提问卡在可视区外时点名，待审批同时存在时�
   await expect(pillLabel(page)).toHaveText("待审批 · 2");
 });
 
-test("进行中是圆形外圈转动；落定时不在底部记为没看过，回到底部即清", async ({ page, request }) => {
+test("进行中是圆形右上角的呼吸点；落定时不在底部记为没看过，回到底部即清", async ({ page, request }) => {
   await seedState(request, SESSION_ID, conversation("running", RUNNING_TEXT));
   await page.goto(`/sessions/${SESSION_ID}`);
   await scrollAwayFromBottom(page);
   await expect(toBottom(page)).toHaveAttribute("data-attention", "working");
+  await expect(toBottom(page).locator("[data-activity-pulse]")).toHaveCount(1);
   await expect(pillLabel(page)).toHaveCount(0);
+
+  // 挂起等后台结果是等待中：下面不会冒出新东西，按钮上不压标记。
+  await seedState(request, SESSION_ID, conversation("suspended", RUNNING_TEXT));
+  await expect(toBottom(page)).toHaveAttribute("data-attention", "waiting");
+  await expect(toBottom(page).locator("[data-activity-pulse]")).toHaveCount(0);
 
   await seedState(request, SESSION_ID, conversation("completed", FINAL_TEXT));
   await expect(toBottom(page)).toHaveAttribute("data-attention", "unread");

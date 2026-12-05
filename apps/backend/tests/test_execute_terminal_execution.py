@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.common.config.constant import Constant
+from app.common.path.system_cosir import session_scratch_dir
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
 from app.core.workflow.cancel.stop_cause import StopCause
@@ -21,7 +22,7 @@ from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
 from app.tools.tool_handler.terminal.command_job import CommandJob
 from app.tools.tool_handler.terminal.command_results import command_results
 from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
-from app.common.path.system_cosir import session_scratch_dir
+from app.tools.tool_models.terminal.execute_terminal_args import LONG_FOREGROUND_S
 from tests.command_job_fakes import patch_enqueue
 from tests.live_cold_support import registered
 from tests.platform_marks import cross_platform
@@ -110,7 +111,7 @@ def _execute(tmp_path: Path, *, background=False, call_id="call-1", tool=None):
         background=background,
         execution_context=ToolExecutionContext(
             session_id=1,
-            run_id=2,
+            run_id=2, turn=1,
             workspace_id=1,
             workspace_root=tmp_path,
             step_id="step-1",
@@ -165,6 +166,53 @@ def test_foreground_returns_result_without_delivery(tmp_path, command, pool, del
     assert delivered == [] and not registered(command_results, 1, "call-1")
 
 
+# 目的：前台跑满门槛的命令在结果里提醒模型下次放后台，转到后台的不提醒；潜在缺陷：提醒跟着结论进了后台回投、
+# 用户转后台后模型被误说成「前台跑了很久」、提醒加在末尾被预算截掉。门槛压到 0，用真实等待走完两条路。
+@pytest.fixture
+def instant_threshold(monkeypatch):
+    from app.tools.tool_handler.terminal import command_conclusion
+
+    monkeypatch.setattr(command_conclusion, "LONG_FOREGROUND_S", 0.0)
+
+
+def test_long_foreground_command_reminds_the_model_to_use_background(
+    tmp_path, command, pool, delivered, instant_threshold
+):
+    result = pool.submit(_execute, tmp_path)
+    _wait_registered()
+    command.release.set()
+    content = result.result(timeout=2).content or ""
+    assert content.startswith("This ran ") and "background=true" in content.splitlines()[0]
+    assert content.splitlines()[1] == "[exit_code=0]"
+
+
+def test_detached_command_result_carries_no_foreground_reminder(
+    tmp_path, command, pool, delivered, instant_threshold
+):
+    result = pool.submit(_execute, tmp_path)
+    _wait_registered()
+    assert command_results.detach(1, "call-1") == "detached"
+    result.result(timeout=2)
+    command.release.set()
+    command.join()
+    _wait_delivered()
+    assert "foreground" not in delivered[0][1].to_background_result("call-1").tool_result
+
+
+# 前台提醒与停止说明共用正文开头那一格：被停下、超时的不提醒（各有自己的说明），门槛以下不提醒。
+@pytest.mark.parametrize("end", ["cancelled", "timed_out", "start_failed", "worker_failed"])
+def test_only_commands_that_ended_on_their_own_get_the_foreground_reminder(end) -> None:
+    conclusion = CommandConclusion(end, f"[{end}]")
+    assert conclusion.held_in_foreground(600) is conclusion
+
+
+def test_foreground_reminder_starts_at_the_threshold() -> None:
+    finished = CommandConclusion("exited", "[exit_code=0]\nok")
+    assert finished.held_in_foreground(LONG_FOREGROUND_S - 1) is finished
+    content = finished.held_in_foreground(LONG_FOREGROUND_S).to_observation().content or ""
+    assert content.endswith("\n[exit_code=0]\nok") and f"{LONG_FOREGROUND_S:.0f}s" in content
+
+
 def test_commands_get_the_session_scratch_dir_as_environment_variable(tmp_path, command, pool):
     """提示词让模型在命令里用 COSIR_SCRATCH_DIR，不必抄绝对路径；值只给这一条命令。"""
     result = pool.submit(_execute, tmp_path)
@@ -189,7 +237,7 @@ def test_commands_start_in_the_writable_root_unless_a_workdir_is_given(tmp_path,
             workdir=workdir,
             execution_context=ToolExecutionContext(
                 session_id=1,
-                run_id=2,
+                run_id=2, turn=1,
                 workspace_id=1,
                 workspace_root=tmp_path,
                 step_id="step-1",
@@ -422,7 +470,7 @@ def test_model_text_fits_the_channel_once_whatever_the_ending(
     monkeypatch.setattr(terminal_module.LiveOutputChannel, "open", lambda _: None)
     context = ToolExecutionContext(
         session_id=1,
-        run_id=2,
+        run_id=2, turn=1,
         workspace_id=1,
         workspace_root=tmp_path,
         step_id="step-1",

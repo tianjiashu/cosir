@@ -8,8 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from app.common.host_platform import AbsolutePathText, HostPlatform, PlatformId
-from app.common.host_platform import WindowsPlatform
+from app.common.host_platform import AbsolutePathText, HostPlatform, PlatformId, WindowsPlatform
 from tests.platform_marks import cross_platform, only_on
 
 pytestmark = cross_platform

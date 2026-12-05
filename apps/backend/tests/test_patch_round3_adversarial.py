@@ -118,7 +118,7 @@ def _run_tool(tmp_path: pathlib.Path, patch: str, content: str) -> tuple[str, by
     observation = ApplyPatchTool().execute(
         with_workspace_reads(
             ToolExecutionContext(
-                step_id="step-1", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=11
+                step_id="step-1", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=11, turn=1
             )
         ),
         patch=patch,
@@ -478,7 +478,7 @@ def test_copying_the_documented_sample_verbatim_succeeds(tmp_path: pathlib.Path)
     observation = ApplyPatchTool().execute(
         with_workspace_reads(
             ToolExecutionContext(
-                step_id="step-1", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=12
+                step_id="step-1", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=12, turn=1
             )
         ),
         patch=_documented_sample(),
@@ -645,7 +645,7 @@ def test_rejected_patch_writes_nothing(tmp_path: pathlib.Path) -> None:
                     session_id=1,
                     workspace_id=1,
                     workspace_root=tmp_path,
-                    run_id=13,
+                    run_id=13, turn=1,
                 )
             ),
             patch=patch,
@@ -667,7 +667,7 @@ def test_context_mismatch_fails_validation_without_writing(tmp_path: pathlib.Pat
     observation = ApplyPatchTool().execute(
         with_workspace_reads(
             ToolExecutionContext(
-                step_id="step-1", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=14
+                step_id="step-1", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=14, turn=1
             )
         ),
         patch=patch,
@@ -689,7 +689,7 @@ def test_successful_patch_emits_file_change_display_payload(tmp_path: pathlib.Pa
     observation = ApplyPatchTool().execute(
         with_workspace_reads(
             ToolExecutionContext(
-                step_id="step-1", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=15
+                step_id="step-1", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=15, turn=1
             )
         ),
         patch=patch,
@@ -697,7 +697,7 @@ def test_successful_patch_emits_file_change_display_payload(tmp_path: pathlib.Pa
 
     assert observation.status == "success"
     assert observation.display_data["kind"] == "file-changes"
-    assert observation.display_data["changes"][0]["path"] == "m.txt"
+    assert observation.display_data["changes"][0]["workspacePath"] == "m.txt"
     assert target.read_bytes() == b"A\n"
 
 

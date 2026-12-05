@@ -22,7 +22,7 @@ const parentState: TransportState = {
   ],
   messageOffset: 0,
   activity: null,
-  queuedMessages: [], deliverables: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
+  queuedMessages: [], outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
 };
 
 test.beforeEach(async ({ request }) => {
@@ -112,7 +112,7 @@ test("继承历史共用文件、终端和错误展示，展开状态跨虚拟�
       { type: "tool-call", presentation: "activity", toolCallId: "context-file", toolName: "read_file", status: "completed", awaitingUser: false,
         args: { path: "src/review.py" }, displayData: { kind: "read-file-meta", path: "src/review.py", file_size: 4096, line_range: { start: 12, end: 24 } } },
       { type: "tool-call", presentation: "activity", toolCallId: "context-terminal", toolName: "execute_terminal", status: "failed", awaitingUser: false,
-        error: "失败后仍保留输出", args: { intent: "执行验收命令", command: "printf review-output" }, displayData: { kind: "terminal-result", output: "review-output\nretained-output", command: "printf review-output", exit_code: 2 } },
+        args: { intent: "执行验收命令", command: "printf review-output" }, displayData: { kind: "terminal-result", output: "review-output\nretained-output", command: "printf review-output", exit_code: 2 } },
       { type: "tool-call", presentation: "standalone", toolCallId: "context-draft", toolName: "propose_configuration", status: "completed", awaitingUser: false, args: {},
         displayData: { kind: "configuration-proposal", title: "历史配置提议", secrets: [], items: [{ id: "i1", type: "skill_enabled", action: "enable", scope: "system", target: "historical-helper", payload: { name: "historical-helper", enabled: true }, preview: {}, secret_slots: [] }] } },
       { type: "tool-call", presentation: "quiet", toolCallId: "context-wait", toolName: "wait_messages", status: "completed", awaitingUser: false, args: {} },
@@ -129,7 +129,7 @@ test("继承历史共用文件、终端和错误展示，展开状态跨虚拟�
   await expect(fileRow.locator('[data-slot="call-target"]')).toContainText("review.py");
   await expect(fileRow.getByRole("button", { name: "在文件浏览器打开 src/review.py", exact: true })).toHaveCount(1);
   await expect(turn.getByText(/L12-L24/)).toBeVisible();
-  await expect(turn.getByText("失败后仍保留输出", { exact: true })).toBeVisible();
+  await expect(turn.locator('[data-tool-call-id="context-terminal"] [data-call-status="failed"]')).toBeVisible();
   await expect(turn.locator('[data-tool-call-id="context-wait"]')).toHaveCount(0);
   // 继承来的提议不是这个会话提的：只留一行「来自来源会话」的痕迹，不能应用、不能进配置提议审阅。
   await expect(turn.locator('[data-slot="configuration-proposal-trace"]')).toContainText("来自来源会话 · 历史配置提议");

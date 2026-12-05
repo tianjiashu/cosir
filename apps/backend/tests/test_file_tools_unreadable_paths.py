@@ -52,7 +52,7 @@ def _run(tool: Any, root: Path, **arguments: Any) -> ToolObservation:
     definition = tool.to_definition()
     executor = ToolExecutor(registry=ToolRegistry([definition]))
     context = ToolExecutionContext(
-        step_id="step-1", session_id=1, workspace_id=1, workspace_root=root, run_id=1
+        step_id="step-1", session_id=1, workspace_id=1, workspace_root=root, run_id=1, turn=1
     )
     return executor.execute(
         ToolCall(tool_name=definition.name, arguments=json.dumps(arguments), call_id="call-1"),

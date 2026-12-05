@@ -74,7 +74,7 @@ for (const theme of ["light", "dark"]) {
     await expect(selected).toHaveAttribute("aria-current", "page");
     await expect(workspace).toHaveAttribute("aria-selected", "false");
     await expect(page.locator("html")).toHaveCSS("color-scheme", theme);
-    await expect(other.getByRole("img", { name: "进行中，在等后台结果" })).toBeVisible();
+    await expect(other.getByRole("img", { name: "等待中：在等后台结果，到了会自动继续" })).toBeVisible();
     await expect(row(page, "分支会话").getByRole("img", { name: "进行中" })).toBeVisible();
 
     const title = selected.locator(".workspace-tree-title");

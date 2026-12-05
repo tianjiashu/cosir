@@ -206,19 +206,18 @@ describe("assistant transport converter", () => {
     const pending = toToolCallPart(tool("pending"));
     const running = toToolCallPart(tool("running"));
     const completed = toToolCallPart(tool("completed", { displayData: { kind: "terminal-result" } }));
-    const failed = toToolCallPart(tool("failed", { error: "权限不足", displayData: { status_hint: "权限不足" } }));
-    // 重启收尾的失败只带后端写入的 part.error，没有 status_hint，前端不得改写。
-    const settled = toToolCallPart(tool("failed", { error: "执行异常" }));
+    const failed = toToolCallPart(tool("failed"));
     const cancelled = toToolCallPart(tool("cancelled"));
+    const interrupted = toToolCallPart(tool("cancelled", { cancelReason: "已中断" }));
 
     expect(pending).toMatchObject({ type: "tool-call", argsText: '{"command":"npm test"}', artifact: {presentation: "activity",  backendStatus: "pending" } });
     expect(running).toMatchObject({ artifact: {presentation: "activity",  backendStatus: "running" } });
     expect(completed).toMatchObject({ isError: false, artifact: {presentation: "activity",  backendStatus: "completed", displayData: { kind: "terminal-result" } } });
-    expect(failed).toMatchObject({ isError: true, artifact: {presentation: "activity",  backendStatus: "failed", error: "权限不足" } });
-    expect(failed).toMatchObject({ artifact: { error: "权限不足" } });
-    expect(settled).toMatchObject({ artifact: { error: "执行异常" } });
+    // 失败只画标志，不带说明；取消原因照后端给的写，缺失时兜底「已取消」。
+    expect(failed).toMatchObject({ isError: true, artifact: {presentation: "activity",  backendStatus: "failed", cancelReason: null } });
+    expect(interrupted).toMatchObject({ artifact: { cancelReason: "已中断" } });
     expect(failed).toMatchObject({ result: { kind: "tool-terminal", status: "failed" } });
-    expect(cancelled).toMatchObject({ isError: false, artifact: {presentation: "activity",  backendStatus: "cancelled", error: "已取消" } });
+    expect(cancelled).toMatchObject({ isError: false, artifact: {presentation: "activity",  backendStatus: "cancelled", cancelReason: "已取消" } });
     expect(cancelled).toMatchObject({ result: { kind: "tool-terminal", status: "cancelled" } });
   });
 

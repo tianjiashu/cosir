@@ -28,7 +28,7 @@ describe("image-read display", () => {
   // 目的：读图片的行与读文本的行同一套信息：尺寸代替行范围，都能打开原文件。潜在缺陷：读图没有去文件浏览器的入口。
   it("shows the size on the row and opens the original file", () => {
     const artifact = (displayData: Record<string, unknown>): ToolArtifact => ({presentation: "activity",
-      backendStatus: "completed", awaitingUser: false, background: false, displayData, error: null,
+      backendStatus: "completed", awaitingUser: false, background: false, displayData, cancelReason: null,
     });
     const view = resolveCallView({ artifact: artifact(DISPLAY) } as CallViewContext);
     expect(view?.meta).toBe("1280×720");

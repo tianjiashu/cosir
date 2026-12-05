@@ -66,7 +66,7 @@ for (const surface of [
       await expect(input.locator(".is-editor-empty")).toHaveCount(0);
       await input.press("Backspace");
       await expectAlignedPlaceholder(input);
-      await input.press("Shift+Enter");
+      await input.press("Alt+Enter");
       await expect(input.locator(".is-editor-empty")).toHaveCount(0);
       await input.press("Backspace");
       await expectAlignedPlaceholder(input);

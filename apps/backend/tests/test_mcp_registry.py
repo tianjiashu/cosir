@@ -68,7 +68,7 @@ def _install(name: str, kind: str) -> InstallDraft:
 
 def _context(root: Path) -> ToolExecutionContext:
     return ToolExecutionContext(
-        step_id="s", session_id=1, workspace_id=1, workspace_root=root, run_id=1
+        step_id="s", session_id=1, workspace_id=1, workspace_root=root, run_id=1, turn=1
     )
 
 
@@ -154,7 +154,7 @@ def test_a_response_that_is_not_the_registry_api_is_a_clear_tool_error(
     result = SearchMCPRegistryTool(client).execute("github", 8, _context(Path("/w")))
     assert result.status == "error"
     assert "proxy or gateway page" in result.content
-    assert result.display_data["status_hint"] == "注册表出错"  # type: ignore[index]
+    assert result.status == "error"
 
 
 def test_a_broken_entry_is_skipped_and_the_rest_are_returned() -> None:

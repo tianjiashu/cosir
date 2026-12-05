@@ -12,6 +12,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import PlainTextResponse
 
 from app.common.config.constant import Constant
+from app.common.path import system_cosir
 from app.core.tool.handler.tool_search import ToolSearchTool
 from app.core.tool.schemas import ToolExecutionContext
 from app.models.external_tool import ExternalToolDefinition
@@ -32,7 +33,6 @@ from app.tools.mcp.client import _stdio_parameters, list_server_catalog
 from app.tools.mcp.connection_pool import MCPConnectionPool
 from app.tools.mcp.mcp_tools import MCPExternalTools
 from app.tools.tool_handler.skill_tool import SkillTool
-from app.common.path import system_cosir
 
 _BLOCK = re.compile(r'<(mcp_result|mcp_tools) source="[^"]*" untrusted>\n(.*?)\n</\1>', re.DOTALL)
 
@@ -79,7 +79,7 @@ def _write_mcp_servers(cosir_dir: Path, *servers: MCPServerConfig) -> None:
 
 def _context(workspace_root: Path) -> ToolExecutionContext:
     return ToolExecutionContext(
-        session_id=1, workspace_id=1, workspace_root=workspace_root, step_id="step", run_id=1
+        session_id=1, workspace_id=1, workspace_root=workspace_root, step_id="step", run_id=1, turn=1
     )
 
 

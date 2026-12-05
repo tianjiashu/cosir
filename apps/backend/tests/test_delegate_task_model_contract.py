@@ -136,7 +136,7 @@ def test_delegate_handler_rejects_unavailable_or_non_child_profile_before_sessio
         session_id=1,
         workspace_id=1,
         workspace_root=tmp_path,
-        run_id=2,
+        run_id=2, turn=1,
     )
 
     result = tool.execute(
@@ -200,7 +200,7 @@ def test_delegate_writes_the_child_depth(
         session_id=1,
         workspace_id=1,
         workspace_root=tmp_path,
-        run_id=2,
+        run_id=2, turn=1,
         event_loop=SimpleNamespace(is_closed=lambda: False),  # type: ignore[arg-type]
     )
 

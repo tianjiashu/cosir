@@ -43,7 +43,6 @@ from app.core.tool.execute import tool_terminal_projection as projection_module
 from app.core.tool.execute.tool_executor import ToolExecutor
 from app.core.tool.execute.tool_terminal_projection import (
     normalize_display_data,
-    terminal_error_hint,
     terminal_event,
     terminal_status,
 )
@@ -133,6 +132,7 @@ def _make_context(tmp_path: Path, **overrides: Any) -> ToolExecutionContext:
         "workspace_id": 1,
         "workspace_root": tmp_path,
         "run_id": 2,
+        "turn": 1,
         "step_id": "step-1",
     }
     base.update(overrides)
@@ -204,20 +204,11 @@ def test_terminal_status_maps_three_states() -> None:
     assert terminal_status("SUCCESS") == "failed"
 
 
-def test_terminal_error_hint_three_states() -> None:
-    """error 提示映射：completed→None / cancelled→已取消 / failed→status_hint 或回退。"""
-
-    assert terminal_error_hint("completed", {"status_hint": "x"}) is None
-    assert terminal_error_hint("cancelled", {"status_hint": "x"}) == "已取消"
-    assert terminal_error_hint("failed", {"status_hint": "命令失败"}) == "命令失败"
-    assert terminal_error_hint("failed", None) == "执行失败"
-
-
 def test_terminal_event_payload_matches_contract() -> None:
     """终态事件字段与契约一致：身份取调用方显式传入值，status/error/display_data 按映射。"""
 
     observation = _observation(
-        "error", display_data={"status_hint": "读取失败", "extra": 1}, tool_call_id="stale-id"
+        "error", display_data={"note": "读取失败", "extra": 1}, tool_call_id="stale-id"
     )
 
     event = terminal_event(
@@ -233,8 +224,8 @@ def test_terminal_event_payload_matches_contract() -> None:
         "call-x",
     )
     assert event.status == "failed"
-    assert event.result.error == "读取失败"
-    assert event.result.display_data == {"status_hint": "读取失败", "extra": 1}
+    assert event.result.cancel_reason is None
+    assert event.result.display_data == {"note": "读取失败", "extra": 1}
     # 深拷贝隔离：事件不得与 observation 共享同一 dict 对象。
     assert event.result.display_data is not observation.display_data
 
@@ -242,7 +233,7 @@ def test_terminal_event_payload_matches_contract() -> None:
 def test_terminal_event_display_data_is_deep_copied() -> None:
     """终态事件的 display_data 是深拷贝，改写事件不得影响源结构（防跨路径漂移）。"""
 
-    source = {"status_hint": "读取失败", "nested": {"k": [1, 2]}}
+    source = {"note": "读取失败", "nested": {"k": [1, 2]}}
     event = terminal_event(
         _observation("error", display_data=source),
         session_id=1,
@@ -256,13 +247,13 @@ def test_terminal_event_display_data_is_deep_copied() -> None:
 
 
 @pytest.mark.parametrize(
-    ("status", "expected_status", "expected_error"),
+    ("status", "expected_status", "expected_reason"),
     [("success", "completed", None), ("cancelled", "cancelled", "已取消")],
 )
 def test_terminal_event_success_and_cancelled(
-    status: str, expected_status: str, expected_error: str | None
+    status: str, expected_status: str, expected_reason: str | None
 ) -> None:
-    """成功与取消观察分别映射为 completed（无 error）与 cancelled（已取消）。"""
+    """成功与取消观察分别映射为 completed（无取消原因）与 cancelled（已取消）。"""
 
     event = terminal_event(
         _observation(status, display_data={"kind": "read-file-meta"}),
@@ -273,7 +264,7 @@ def test_terminal_event_success_and_cancelled(
     )
 
     assert event.status == expected_status
-    assert event.result.error == expected_error
+    assert event.result.cancel_reason == expected_reason
     assert event.result.display_data == {"kind": "read-file-meta"}
 
 
@@ -302,7 +293,7 @@ def test_terminal_event_keeps_status_when_display_data_is_not_a_mapping(
     assert event.status == "failed"
     assert event.result.display_data is None, "不可用展示数据必须跳过展示字段更新，而非伪造载荷"
     # error 短提示仍按无效 display_data 走失败兜底。
-    assert event.result.error == "执行失败"
+    assert event.result.cancel_reason is None
     dropped = _dropped_records(caplog)
     assert len(dropped) == 1
     assert dropped[0].data["display_data_type"] == "list"
@@ -324,7 +315,7 @@ def test_terminal_event_keeps_status_when_deepcopy_fails(
     observation = ToolObservation(
         tool_name="read_file",
         status="error",
-        display_data={"status_hint": "读取失败", "bad": _Undeepcopyable()},
+        display_data={"note": "读取失败", "bad": _Undeepcopyable()},
     )
 
     with caplog.at_level("WARNING", logger="coding_agent.backend"):
@@ -436,7 +427,7 @@ def test_double_projection_cancel_then_settle_is_stable() -> None:
             session_id=1,
             run_id=9,
             tool_call_id="call-1",
-            result=ToolMessageMetadata(status="cancelled", error="已取消"),
+            result=ToolMessageMetadata(status="cancelled", cancel_reason="已取消"),
         )
     )
     first = copy.deepcopy(_part(owner, 9, "call-1"))
@@ -445,71 +436,13 @@ def test_double_projection_cancel_then_settle_is_stable() -> None:
             session_id=1,
             run_id=9,
             tool_call_id="call-1",
-            result=ToolMessageMetadata(status="cancelled", error="已取消"),
+            result=ToolMessageMetadata(status="cancelled", cancel_reason="已取消"),
         )
     )
     second = copy.deepcopy(_part(owner, 9, "call-1"))
 
     assert first["status"] == second["status"] == "cancelled"
-    assert first["error"] == second["error"] == "已取消"
-
-
-# ---------------------------------------------------------------------------
-# F. terminal_error_hint 边界
-# ---------------------------------------------------------------------------
-
-
-def test_terminal_error_hint_empty_string_is_preserved() -> None:
-    """判据 F：status_hint 为空串时必须原样返回空串（不得回退为『执行失败』）。"""
-
-    assert terminal_error_hint("failed", {"status_hint": ""}) == ""
-
-
-def test_terminal_error_hint_non_string_hint_falls_back() -> None:
-    """判据 F：status_hint 非字符串（None/int/bytes/对象）时回退『执行失败』。"""
-
-    for hint in (None, 0, 1, b"x", ["a"], object()):
-        assert terminal_error_hint("failed", {"status_hint": hint}) == "执行失败"
-
-
-def test_terminal_error_hint_display_data_none_or_non_mapping() -> None:
-    """判据 F：display_data 为 None / 非映射（list/str/自定义对象）时回退『执行失败』。"""
-
-    assert terminal_error_hint("failed", None) == "执行失败"
-    for value in (["x"], "str", 42, object()):
-        assert terminal_error_hint("failed", value) == "执行失败"
-
-
-def test_terminal_error_hint_non_failed_status_returns_none() -> None:
-    """判据 F 补：非 failed / cancelled 的任意状态（含未知）一律返回 None。"""
-
-    assert terminal_error_hint("completed", {"status_hint": "x"}) is None
-    assert terminal_error_hint("running", {"status_hint": "x"}) is None
-    assert terminal_error_hint("pending", None) is None
-
-
-def test_terminal_error_hint_does_not_consume_mapping() -> None:
-    """判据 F 补：hint 选择不得消费调用方传入的映射（防副作用）。"""
-
-    class _SpyMapping(dict):
-        def __init__(self) -> None:
-            super().__init__(status_hint="读取失败")
-            self.get_calls = 0
-
-        def get(self, *args: Any, **kwargs: Any) -> Any:  # type: ignore[override]
-            self.get_calls += 1
-            return super().get(*args, **kwargs)
-
-    mapping = _SpyMapping()
-    assert terminal_error_hint("failed", mapping) == "读取失败"
-    assert mapping.get_calls == 1
-    assert dict(mapping) == {"status_hint": "读取失败"}, "映射被消费/改写"
-
-
-def test_terminal_error_hint_mapping_without_hint_key() -> None:
-    """判据 F 补：映射存在但无 status_hint 键时回退『执行失败』。"""
-
-    assert terminal_error_hint("failed", {"other": 1}) == "执行失败"
+    assert first["cancelReason"] == second["cancelReason"] == "已取消"
 
 
 # ---------------------------------------------------------------------------
@@ -536,6 +469,7 @@ def test_success_emits_running_then_completed(
         (),
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
+        1,
     )
 
     assert observation.status == "success"
@@ -543,7 +477,7 @@ def test_success_emits_running_then_completed(
     running, terminal = recorder.events
     # running 展示准入后的最终参数（含 schema 默认值）。
     assert (running.session_id, running.run_id, running.step_id) == (1, 2, "step-1")
-    assert terminal.result.error is None
+    assert terminal.result.cancel_reason is None
     assert terminal.step_id == "step-1"
     assert (
         isinstance(terminal.result.display_data, dict) and terminal.result.display_data
@@ -587,6 +521,7 @@ def test_running_is_emitted_only_after_admission(
         (),
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
+        1,
     )
 
     assert seen_during_handler == [["running"]]
@@ -612,12 +547,13 @@ def test_unknown_tool_emits_failed_without_running(
         (),
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
+        1,
     )
 
     assert observation.status == "error"
     assert recorder.statuses("call-unknown") == ["failed"]
     # 未知工具无工具名映射 → 执行失败。
-    assert recorder.events[0].result.error == "执行失败"
+    assert recorder.events[0].result.cancel_reason is None
 
 
 def test_profile_denied_tool_emits_failed_without_running(
@@ -642,11 +578,12 @@ def test_profile_denied_tool_emits_failed_without_running(
         (),
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
+        1,
     )
 
     assert observation.status == "error"
     assert recorder.statuses("call-denied") == ["failed"]
-    assert recorder.events[0].result.error == "读取失败"
+    assert recorder.events[0].result.cancel_reason is None
 
 
 def test_invalid_arguments_emit_failed_without_running(
@@ -668,6 +605,7 @@ def test_invalid_arguments_emit_failed_without_running(
         (),
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
+        1,
     )
 
     assert observation.status == "error"
@@ -698,6 +636,7 @@ def test_denied_calls_emit_failure_without_running(
             (),
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
+        1,
         )
 
     assert [(e.tool_call_id, e.status) for e in recorder.events] == [
@@ -741,6 +680,7 @@ def test_execute_call_specializes_context_per_call(
         (),
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
+        1,
     )
 
     assert received == ["call-a"]
@@ -784,6 +724,7 @@ def test_malformed_display_data_still_emits_failed_terminal(
         (),
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
+        1,
     )
 
     assert observation.status == "error"
@@ -820,6 +761,7 @@ def test_event_sink_failure_does_not_break_execute_call(tmp_path: Path) -> None:
             (),
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
+        1,
         )
 
     assert observation.status == "success"
@@ -871,6 +813,7 @@ def test_executor_exception_becomes_error_observation_and_failed_terminal(
             (),
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
+        1,
         )
 
     assert observation.status == "error"
@@ -882,7 +825,7 @@ def test_executor_exception_becomes_error_observation_and_failed_terminal(
     assert recorder.statuses("call-boom") == ["failed"]
     event = recorder.events[0]
     assert event.tool_call_id == "call-boom"
-    assert event.result.error == "读取失败"
+    assert event.result.cancel_reason is None
     assert "tool_call_internal_error" in {r.message for r in caplog.records}
 
 
@@ -907,6 +850,7 @@ def test_executor_exception_after_start_closes_running_card(
         (),
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
+        1,
     )
 
     assert observation.content.startswith(
@@ -930,6 +874,7 @@ def test_executor_exception_emits_failure(monkeypatch: pytest.MonkeyPatch, tmp_p
         (),
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
+        1,
     )
 
     assert observation.status == "error"
@@ -985,6 +930,7 @@ def test_suspending_tool_still_closes_its_call_in_the_same_step(
         (),
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
+        1,
     )
 
     assert observation.status == "success"
@@ -1117,6 +1063,7 @@ def test_concurrent_calls_project_each_call_independently(
             (),
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
+        1,
         )
 
     threads = [threading.Thread(target=run, args=(i,)) for i in range(4)]
@@ -1156,6 +1103,7 @@ def test_mixed_batch_distinct_statuses_do_not_cross_talk(
         (),
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
+        1,
     )
     tools_node._execute_call(
         rc,
@@ -1166,6 +1114,7 @@ def test_mixed_batch_distinct_statuses_do_not_cross_talk(
         (),
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
+        1,
     )
 
     assert recorder.statuses("call-good") == ["running", "completed"]
@@ -1220,7 +1169,7 @@ def test_real_storage_backed_terminal_event_updates_snapshot(
                     "toolCallId": "call-r",
                     "toolName": "read_file",
                     "status": "running",
-                    "error": None,
+                    "cancelReason": None,
                 }
             ],
             "turn": 5,
@@ -1306,9 +1255,9 @@ def test_normalize_display_data_mapping_subclass_is_accepted_and_copied() -> Non
     class _MyMapping(dict):
         pass
 
-    source = _MyMapping(status_hint="读取失败")
+    source = _MyMapping(note="读取失败")
     result = normalize_display_data(source)
-    assert result == {"status_hint": "读取失败"}
+    assert result == {"note": "读取失败"}
     assert isinstance(result, dict)
     # 归一结果必须是普通 dict 的深拷贝，不能仍是子类实例或共享引用。
     assert result is not source
@@ -1337,7 +1286,7 @@ def test_normalize_display_data_undeepcopyable_returns_none() -> None:
 def test_normalize_display_data_is_pure_and_does_not_mutate_input() -> None:
     """缺陷类型：归一时改写调用方入参（投影应是只读旁路）。"""
 
-    source = {"status_hint": "读取失败", "nested": {"k": [1]}}
+    source = {"note": "读取失败", "nested": {"k": [1]}}
     before = copy.deepcopy(source)
     normalize_display_data(source)
     assert source == before

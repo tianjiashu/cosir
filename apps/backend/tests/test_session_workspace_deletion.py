@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 
 from app.api.sessions_api import delete_session as delete_session_endpoint
 from app.api.workspaces_api import delete_workspace as delete_workspace_endpoint
+from app.common.path import system_cosir as paths
 from app.models.errors.deletion_errors import DeletionBusyError
 from app.models.message_context.message_metadata.user_message_metadata import (
     UserInputPresentation,
@@ -30,7 +31,6 @@ from app.storage.model.session_context_model import SessionContextModel
 from app.storage.model.session_model import SessionModel
 from app.storage.model.workspace_model import WorkspaceModel
 from app.storage.store_engines import init_storage, main_db_factory
-from app.common.path import system_cosir as paths
 from tests.command_job_fakes import FakeCommandJob
 from tests.session_extra_fixtures import fork_extra
 

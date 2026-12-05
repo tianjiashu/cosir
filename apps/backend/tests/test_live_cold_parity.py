@@ -105,7 +105,7 @@ async def test_a_deliverable_card_is_the_same_live_and_after_rebuild(backend_env
         await env.close()
 
 
-async def test_session_deliverables_list_is_the_same_live_and_after_rebuild(backend_env, tmp_path, monkeypatch):
+async def test_session_outputs_list_is_the_same_live_and_after_rebuild(backend_env, tmp_path, monkeypatch):
     """顶层交付清单随带记录的事件重算：同一文件再交付一次只留一条、排到最前，实时与冷重建一致。"""
     for name in ("a.txt", "b.txt"):
         (tmp_path / name).write_text(name)
@@ -121,7 +121,7 @@ async def test_session_deliverables_list_is_the_same_live_and_after_rebuild(back
         env.send()
         await env.parked()
         env.assert_parity()
-        assert [item["workspacePath"] for item in env.live()["deliverables"]] == ["a.txt", "b.txt"]
+        assert [item["workspacePath"] for item in env.live()["outputs"]] == ["a.txt", "b.txt"]
     finally:
         await env.close()
 

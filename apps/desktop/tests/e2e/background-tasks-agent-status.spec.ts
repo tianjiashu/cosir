@@ -6,7 +6,7 @@ import { openedSubscriptionCount } from "./frontend-logs";
 const terminal = (status: string) => ["completed", "failed", "cancelled"].includes(status);
 /** Session 视角 snapshot：一轮回复 + 当前活动；终态时结局写在回复上。 */
 function snapshot(turn: number | null, status = "completed", text = "阅读内容") {
-  if (turn === null) return { title: "子 Agent", messages: [], messageOffset: 0, activity: null, queuedMessages: [], deliverables: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] } };
+  if (turn === null) return { title: "子 Agent", messages: [], messageOffset: 0, activity: null, queuedMessages: [], outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] } };
   const ended = terminal(status);
   return {
     title: "子 Agent",
@@ -19,7 +19,7 @@ function snapshot(turn: number | null, status = "completed", text = "阅读内�
     messageOffset: 0,
     activity: {modelActivity: null, turn, resumable: status === "cancelled" || status === "failed", status, endReason: null, error: null, usage: null, contextWindowTotal: null,
       launch: { modelConfigId: "demo/demo-model", reasoningEffort: null }, startedAt: "2026-10-27T00:00:00.000Z" },
-    queuedMessages: [], deliverables: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
+    queuedMessages: [], outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
   };
 }
 type Snapshot = ReturnType<typeof snapshot>;

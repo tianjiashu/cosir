@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from app.core.tool.schemas import ToolExecutionContext
 from app.core.workflow.message_queue.message_bodies.notice import notices_to_context
 from app.models.message_context.message_metadata.tool_message_metadata import ToolResultFacts
 from app.tools.file_system import read_changes as notice_module
@@ -28,6 +29,12 @@ def attribution(monkeypatch) -> WriteAttribution:
     return registry
 
 
+# 只有读写证据、没有新建：``as_result`` 不读上下文里的工作区（新建即产出见 ``test_created_file_outputs``）。
+_CONTEXT = ToolExecutionContext(
+    session_id=1, workspace_id=1, workspace_root=Path("/unused"), step_id="s", run_id=1, turn=1
+)
+
+
 def _rewrite(path: Path, text: str) -> FileVersion:
     before = path.stat().st_mtime_ns
     path.write_text(text)
@@ -41,7 +48,7 @@ def _rewrite(path: Path, text: str) -> FileVersion:
 def _read(visible: list[ToolResultFacts], path: Path) -> None:
     version = FileVersion.of(path)
     assert version is not None
-    visible.append(FileFacts(reads=(FileRead(path=str(path), version=version, whole=True),)).as_result())
+    visible.append(FileFacts(reads=(FileRead(path=str(path), version=version, whole=True),)).as_result(_CONTEXT))
 
 
 def _modified(path: Path, before: FileVersion | None, after: FileVersion) -> FileFacts:
@@ -124,7 +131,7 @@ def test_confirmed_own_mutation_advances_the_baseline(tmp_path, attribution) -> 
     _read(visible, path)
     before = FileVersion.of(path)
     after = _rewrite(path, "two")
-    visible.append(_modified(path, before, after).as_result())
+    visible.append(_modified(path, before, after).as_result(_CONTEXT))
     assert FileKnowledge.from_facts(visible).latest_reads() == {str(path): after}
     assert _notice(visible) is None
 

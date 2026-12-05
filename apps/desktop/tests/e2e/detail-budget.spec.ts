@@ -15,8 +15,8 @@ const longLine = `${"x".repeat(50_000)}END_OF_OUTPUT`;
 const parts: TransportMessagePart[] = [
   { type: "text", text: "开始。" },
   toolCallPart("search", "search_content", { status: "completed", displayData: { kind: "content-search-results", pattern: "needle", path: ".", matches: rows, page: { offset: 0, total: 1000 }, match_count: 1000 } }),
-  toolCallPart("edit", "write_file", { status: "completed", displayData: { kind: "file-changes", changes: [{ path: "big.ts", status: "modified", patch: longPatch, insertions: 600, deletions: 0 }] } }),
-  toolCallPart("huge", "write_file", { status: "completed", displayData: { kind: "file-changes", changes: [{ path: "huge.ts", status: "modified", patch: null, insertions: 90000, deletions: 3 }] } }),
+  toolCallPart("edit", "write_file", { status: "completed", displayData: { kind: "file-changes", changes: [{ workspacePath: "big.ts", absolutePath: "/w/big.ts", status: "modified", patch: longPatch, insertions: 600, deletions: 0 }] } }),
+  toolCallPart("huge", "write_file", { status: "completed", displayData: { kind: "file-changes", changes: [{ workspacePath: "huge.ts", absolutePath: "/w/huge.ts", status: "modified", patch: null, insertions: 90000, deletions: 3 }] } }),
   toolCallPart("term", "execute_terminal", { status: "completed", args: { command: "cat big.json" }, displayData: { kind: "terminal-result", command: "cat big.json", workdir: "/work", output: `${longLine}\n`, end: "exited", exit_code: 0 } }),
   toolCallPart("few", "find_files", { status: "completed", displayData: { kind: "file-list", files: [{ path: "a.ts" }, { path: "b.ts" }], pattern: "*.ts", path: ".", page: { offset: 0, total: 2 }, match_count: 2 } }),
   { type: "text", text: "然后委派。" },

@@ -399,7 +399,7 @@ def test_get_state_returns_preinstalled_snapshot_without_rebuild() -> None:
             "messageOffset": 0,
             "activity": _activity(2, "running"),
             "queuedMessages": [],
-            "deliverables": [],
+            "outputs": [],
             "terminal": {
                 "permissionMode": "request_approval",
                 "sessions": [],

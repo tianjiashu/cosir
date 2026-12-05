@@ -13,7 +13,7 @@ import type { TerminalSessionEntry } from "@/lib/assistant/contract";
  * 行上出现没用的量、问题说法含糊、路径从尾部截掉文件名、终端只露 id。
  */
 const view = (displayData: Record<string, unknown>, args: Record<string, unknown> = {}) => {
-  const artifact: ToolArtifact = { presentation: "activity", backendStatus: "completed", awaitingUser: false, background: false, displayData, error: null };
+  const artifact: ToolArtifact = { presentation: "activity", backendStatus: "completed", awaitingUser: false, background: false, displayData, cancelReason: null };
   const context: CallViewContext = { artifact, sessionId: 1, toolCallId: "c", toolName: "probe", args, interactive: true, sessionCancelling: false };
   return resolveCallView(context);
 };
@@ -29,7 +29,7 @@ describe("meta says only what the target does not", () => {
 
   // 目标只是文字（行可能整行是按钮），打开文件放在行尾「打开」。
   it("marks a single new file and opens its path from the row actions", () => {
-    const presentation = view({ kind: "file-changes", changes: [{ path: "src/router.ts", status: "added", patch: null, insertions: 48, deletions: 0 }] });
+    const presentation = view({ kind: "file-changes", changes: [{ workspacePath: "src/router.ts", absolutePath: "/w/src/router.ts", status: "added", patch: null, insertions: 48, deletions: 0 }] });
     expect(html(presentation?.meta)).toContain("新建");
     expect(html(presentation?.meta)).toContain("+48");
     expect(presentation?.target).toBeUndefined();

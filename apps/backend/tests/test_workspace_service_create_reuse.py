@@ -11,6 +11,8 @@ from pathlib import Path
 import pytest
 from sqlalchemy import func, select
 
+from app.common.datetime_utils import utc_now
+from app.common.path import system_cosir as paths
 from app.models.session.session_kind import SessionType
 from app.models.session.session_record import SessionRecord
 from app.service.depends import (
@@ -24,8 +26,6 @@ from app.service.workspace.workspace_service import WorkspaceRootRejectedError
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
 from app.storage.model.workspace_model import WorkspaceModel
 from app.storage.store_engines import init_storage, main_db_factory
-from app.common.datetime_utils import utc_now
-from app.common.path import system_cosir as paths
 from tests.platform_marks import cross_platform
 
 

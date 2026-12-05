@@ -20,7 +20,7 @@ def _context(loop: asyncio.AbstractEventLoop, sink) -> ToolExecutionContext:
         session_id=7,
         workspace_id=1,
         workspace_root=Path("."),
-        run_id=9,
+        run_id=9, turn=1,
         event_loop=loop,
         event_sink=sink,
         tool_call_id="call-1",

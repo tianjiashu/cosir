@@ -71,7 +71,7 @@ def test_write_boundary_is_the_writable_root_but_paths_stay_workspace_relative(w
 
 def _context(workspace: Path, writable_subpath: str | None) -> ToolExecutionContext:
     return ToolExecutionContext(
-        session_id=1, workspace_id=1, workspace_root=workspace, step_id="s", run_id=1,
+        session_id=1, workspace_id=1, workspace_root=workspace, step_id="s", run_id=1, turn=1,
         tool_call_id="c", writable_subpath=writable_subpath,
     )
 

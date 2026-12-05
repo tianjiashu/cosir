@@ -11,7 +11,7 @@ import type { TransportMessagePart, TransportState } from "../../lib/assistant/c
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="teal"/></svg>';
 const asset = (i: number) => i.toString(16).padStart(64, "0");
 const edit = (id: string, insertions: number, deletions: number) => toolCallPart(id, "edit_file", {
-  status: "completed", displayData: { kind: "file-changes", changes: [{ path: `src/${id}.ts`, status: "modified", patch: null, insertions, deletions }] },
+  status: "completed", displayData: { kind: "file-changes", changes: [{ workspacePath: `src/${id}.ts`, absolutePath: `/w/src/${id}.ts`, status: "modified", patch: null, insertions, deletions }] },
 });
 const shot = (id: string, i: number) => toolCallPart(id, "browser_screenshot", {
   status: "completed", displayData: { kind: "browser-page", tab_id: "t1", url: "https://example.com", title: `截图 ${i}`, screenshot: asset(i) },

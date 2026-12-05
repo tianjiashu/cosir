@@ -32,9 +32,9 @@ from app.core.tool.schemas import (
     TOOL_BROWSER_NAVIGATE,
     TOOL_PROPOSE_CONFIGURATION,
     TOOL_READ_CONFIGURATION,
-    TOOL_SEARCH_MCP_REGISTRY,
     TOOL_READ_FILE,
     TOOL_SEARCH,
+    TOOL_SEARCH_MCP_REGISTRY,
     TOOL_SESSION_LIST,
     TOOL_SESSION_READ,
     TOOL_SESSION_SEND,
@@ -106,7 +106,7 @@ def _context(
         workspace_id=1,
         workspace_root=tmp_path,
         step_id="s",
-        run_id=1,
+        run_id=1, turn=1,
         tool_call_id="c1",
         request_tools=request_tools,
     )
@@ -226,7 +226,7 @@ def test_calling_an_unloaded_builtin_says_to_load_it_first(tmp_path: Path) -> No
     before = RequestTools.derive((), frozenset(), deferred_schemas=(schema,))
     denied = executor.execute(call, _context(tmp_path), before)
     assert denied.status == "error" and '"select:probe"' in denied.content
-    assert denied.display_data["status_hint"] == "工具未加载"
+    assert denied.status == "error"
 
     after = RequestTools.derive(
         (), frozenset(), deferred_schemas=(schema,), loaded_builtin={"probe"}

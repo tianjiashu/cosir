@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { JSONContent } from "@tiptap/core";
 import {
   resolveComposerInsertionPosition,
-  composerSubmitIntent,
+  composerEnterAction,
 } from "@/components/composer/composer-editor-policy";
 import {
   insertionCommandContent,
@@ -128,22 +128,31 @@ describe("composer Enter submission policy", () => {
   }
 
   it("普通 Enter 发送，未被输入法或其它处理器占用时才提交", () => {
-    expect(composerSubmitIntent(event(), false)).toBe("send");
-    expect(composerSubmitIntent(event({ shiftKey: true }), false)).toBeNull();
-    expect(composerSubmitIntent(event({ isComposing: true }), false)).toBeNull();
-    expect(composerSubmitIntent(event({ keyCode: 229 }), false)).toBeNull();
-    expect(composerSubmitIntent(event(), true)).toBeNull();
-    expect(composerSubmitIntent(event({ defaultPrevented: true }), false)).toBeNull();
+    expect(composerEnterAction(event(), false)).toBe("send");
+    expect(composerEnterAction(event({ isComposing: true }), false)).toBeNull();
+    expect(composerEnterAction(event({ keyCode: 229 }), false)).toBeNull();
+    expect(composerEnterAction(event(), true)).toBeNull();
+    expect(composerEnterAction(event({ defaultPrevented: true }), false)).toBeNull();
+  });
+
+  // 目的：换行入口只有 ⌥Enter 一个；潜在缺陷：Shift+Enter 交还给编辑器，Tiptap 自带的 HardBreak 绑定
+  // 又开出第二个换行入口。
+  it("Alt + Enter 换行，Shift + Enter 提示正确的键，都不交还给编辑器", () => {
+    expect(composerEnterAction(event({ altKey: true }), false)).toBe("newline");
+    // Shift+Enter 是跨产品的换行约定：按它的人就是想换行，这一刻告诉他键在哪。
+    expect(composerEnterAction(event({ shiftKey: true }), false)).toBe("newline-hint");
+    // 看不出意图的组合不打扰，也不能放行给编辑器自带的绑定。
+    expect(composerEnterAction(event({ altKey: true, shiftKey: true }), false)).toBe("ignore");
+    expect(composerEnterAction(event({ altKey: true, isComposing: true }), false)).toBeNull();
   });
 
   it("主修饰键 + Enter 加入队列，其余修饰组合不提交", () => {
     const mac = currentPlatform().primaryModifier === "meta";
     const primary = mac ? { metaKey: true } : { ctrlKey: true };
     const other = mac ? { ctrlKey: true } : { metaKey: true };
-    expect(composerSubmitIntent(event(primary), false)).toBe("queue");
-    expect(composerSubmitIntent(event({ ...primary, isComposing: true }), false)).toBeNull();
-    expect(composerSubmitIntent(event(other), false)).toBeNull();
-    expect(composerSubmitIntent(event({ altKey: true }), false)).toBeNull();
+    expect(composerEnterAction(event(primary), false)).toBe("queue");
+    expect(composerEnterAction(event({ ...primary, isComposing: true }), false)).toBeNull();
+    expect(composerEnterAction(event(other), false)).toBe("ignore");
   });
 });
 

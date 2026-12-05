@@ -139,6 +139,54 @@ for (const scheme of ["light", "dark"] as const) {
   });
 }
 
+// 目的：可点的行内代码与文字一样在行尾折行；潜在缺陷：包装成整块（按钮、inline-flex），长路径整块挤到下一行、把正文
+// 截断，按钮里的文字还居中；没有断点的长路径撑出列宽。路径写错也照样识别成可点，所以与文件是否存在无关。
+test("可点的行内代码在行尾折行、左对齐，不截断正文、不撑出列宽；键盘可以打开", async ({ page, request }) => {
+  await page.setViewportSize({ width: 900, height: 900 });
+  const text = [
+    "正文开头的一段文字 `node_modules/@assistant-ui/react/dist/primitives/thread/topAnchor/mountTopAnchorReserve.js`，后面的文字。",
+    "查找文件 `a-really-long-generated-file-name-used-only-to-check-inline-wrapping-of-mentions.ts` 之后的文字。",
+    "没有断点 `src/averyveryverylongdirectorynamewithoutanybreakopportunityatallxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/file.ts` 的路径。",
+  ].join("\n\n");
+  await seedState(request, 100, completedState(70, {
+    id: "markdown-user",
+    parts: [{ type: "text", text: "长路径", status: "completed" }],
+  }, [{ type: "text", text, status: "completed" }]));
+  await page.reload();
+  const answer = page.locator(".aui-md").last();
+  const codes = answer.locator('[data-slot="workspace-code-link"] code, [data-slot="workspace-file-mention"] code');
+  await expect(codes).toHaveCount(3);
+  // 有断点（连字符）的两个在原行就开始折；没有断点的按排版规则整体换到下一行，那里放不下才在词内断开。
+  for (const [index, code] of (await codes.all()).entries()) {
+    const breakable = index < 2;
+    const shape = await code.evaluate((element) => {
+      const paragraph = element.closest("p")!;
+      const lead = document.createRange();
+      lead.setStart(paragraph.firstChild!, 0);
+      lead.setEnd(paragraph.firstChild!, 1);
+      const rects = [...element.getClientRects()];
+      const box = paragraph.getBoundingClientRect();
+      return {
+        lines: rects.length,
+        // 第一段与段首文字同一行（没有被整块挤到下一行）。
+        sameLineAsLead: Math.abs(rects[0].bottom - lead.getBoundingClientRect().bottom) < 6,
+        // 折下来的部分从段落左边起（没有居中）。
+        continuationIndent: rects[1].left - box.left,
+        overflow: Math.max(...rects.map((rect) => rect.right)) - box.right,
+      };
+    });
+    expect(shape.lines).toBeGreaterThan(1);
+    expect(shape.sameLineAsLead).toBe(breakable);
+    expect(shape.continuationIndent).toBeLessThan(2);
+    expect(shape.overflow).toBeLessThan(1);
+  }
+
+  const pathLink = answer.getByRole("button", { name: /mountTopAnchorReserve\.js/ });
+  await pathLink.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("complementary", { name: "右侧面板" })).toBeVisible();
+});
+
 // 目的：代码块用全应用唯一的着色服务（GitHub 浅色 / 深色），深色只靠 CSS 切换；潜在缺陷：换插件后不着色或深色不生效。
 test("代码块按 GitHub 主题着色，深色模式切到深色配色", async ({ page }) => {
   const token = page.locator('.aui-md [data-streamdown="code-block-body"] span').filter({ hasText: /^print$/ }).first();
@@ -171,4 +219,18 @@ test("代码块：点过按钮再移开就隐藏", async ({ page }) => {
   await actions.getByRole("button").first().click();
   await page.mouse.move(0, 0);
   await expect.poll(() => style(actions, "opacity")).toBe("0");
+});
+
+// 目的：流式回复里的代码块随后续片段更新；潜在缺陷：不写语言（或写 text、不认识的语言）的代码块停在首次挂载时的片段，
+// 屏幕上只剩「- `」（着色插件返回 null 又不回调，Streamdown 沿用首次挂载时的原文）。
+test("流式输出的无语言代码块随后续片段更新到完整内容", async ({ page }) => {
+  const input = page.getByLabel("消息输入");
+  await input.click();
+  await page.keyboard.insertText("code-fence-stream 代码块");
+  await page.keyboard.press("Enter");
+
+  const code = page.locator('.aui-md [data-streamdown="code-block"] pre').last();
+  await expect(page.locator('[data-slot="prose-part"]').last()).toContainText("就这样。");
+  await expect(code).toContainText("- `old_string` must match the file exactly");
+  await expect(code).toContainText("- `replace_all: true` replaces every occurrence instead.");
 });

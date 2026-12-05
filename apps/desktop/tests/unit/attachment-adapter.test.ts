@@ -32,9 +32,13 @@ describe("assistant attachment adapter", () => {
     });
   });
 
-  it("rejects unsupported GIF image uploads before the HTTP request", async () => {
-    const file = new File(["image"], "animation.gif", { type: "image/gif" });
-    await expect(createAttachmentAdapter().add({ file })).rejects.toThrow("JPEG 和 PNG");
+  it("accepts the protocol image formats and rejects the rest before the HTTP request", async () => {
+    const adapter = createAttachmentAdapter();
+    for (const [name, type] of [["animation.gif", "image/gif"], ["photo.webp", "image/webp"]]) {
+      await expect(adapter.add({ file: new File(["image"], name, { type }) })).resolves.toMatchObject({ type: "image" });
+    }
+    await expect(adapter.add({ file: new File(["image"], "shot.heic", { type: "image/heic" }) }))
+      .rejects.toThrow("JPEG、PNG、GIF、WebP");
   });
 
   it("removes only the Composer reference without deleting the workspace asset", async () => {
@@ -52,7 +56,7 @@ describe("assistant attachment adapter", () => {
 
   it("普通文件不能重新进入图片附件集合", async () => {
     await expect(createAttachmentAdapter().add({ file: new File([], "notes.md", { type: "text/plain" }) }))
-      .rejects.toThrow("JPEG 和 PNG");
+      .rejects.toThrow("JPEG、PNG、GIF、WebP");
   });
 
   it("发送不上传：把文件登记为待上传图片，立即交出带同一 UI 身份的完整附件", async () => {

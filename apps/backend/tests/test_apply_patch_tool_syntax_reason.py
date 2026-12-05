@@ -213,7 +213,7 @@ def test_success_with_broken_python_reports_english_syntax_content(tmp_path: Pat
             "+def f(]",
         )
     )
-    context = ToolExecutionContext(step_id="step-1", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=1)
+    context = ToolExecutionContext(step_id="step-1", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=1, turn=1)
 
     observation = ApplyPatchTool().execute(with_workspace_reads(context), patch=patch)
 
@@ -245,7 +245,7 @@ def test_cancelled_run_returns_cancelled_without_writing(tmp_path: Path) -> None
     run_id = 7_700_777
     context = ToolExecutionContext(
         step_id="step-1",
-        session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=run_id
+        session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=run_id, turn=1
     )
     cancellation_registry.request_cancel(context.session_id)
     try:

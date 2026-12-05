@@ -23,7 +23,7 @@ from app.models.message_context.session_context import SessionContextRecord
             {"role": "system", "content": "system"},
             {
                 "prompt_sources": {
-                    "reply_language": {"language": {"fingerprint": "fp", "text": "rules"}}
+                    "reply_language": {"language": {"fingerprint": "fp"}}
                 }
             },
         ),
@@ -92,6 +92,8 @@ def test_role_metadata_round_trip_without_polluting_sdk_message(message, metadat
         ("system", {}),
         ("user", {"user_input": {"text": "old wrapper"}}),
         ("tool", {"status": "completed", "status_hint": "obsolete"}),
+        # 失败说明已删：旧的 ``error`` 键不再是工具结果的字段。
+        ("tool", {"status": "failed", "error": "执行失败"}),
         # 用量只收归一后的形状，厂商字段名不进存储；归一的结束原因不收厂商原值。
         ("assistant", {"usage": {"prompt_tokens": 10, "completion_tokens": 2}}),
         ("assistant", {"stop": "stop"}),
@@ -145,10 +147,8 @@ def _running_state(part: dict) -> dict:
                 "role": "saved role",
             },
         ),
-        ToolMessageMetadata(
-            status="failed", error="执行失败", display_data={"status_hint": "失败"}
-        ),
-        ToolMessageMetadata(status="cancelled", error="已取消"),
+        ToolMessageMetadata(status="failed"),
+        ToolMessageMetadata(status="cancelled", cancel_reason="已取消"),
     ],
 )
 def test_live_and_cold_tool_results_share_persisted_fields(metadata, monkeypatch):
@@ -186,14 +186,14 @@ def test_live_and_cold_tool_results_share_persisted_fields(metadata, monkeypatch
     initial["displayData"] = (
         {"kind": "read-file-meta", "path": "old.txt"} if metadata.display_data else None
     )
-    initial["error"] = "old error"
+    initial["cancelReason"] = "old reason"
     state = _running_state(initial)
     event = ToolCallStatusChangedEvent(
         session_id=1,
         run_id=1,
         tool_call_id="call-1",
         result=ToolMessageMetadata(
-            status=metadata.status, error=metadata.error, display_data=metadata.display_data
+            status=metadata.status, cancel_reason=metadata.cancel_reason, display_data=metadata.display_data
         ),
     )
     for mutation in plan_event(event, state, {}):
@@ -234,18 +234,18 @@ def test_final_tool_metadata_uses_authoritative_terminal_output():
 
 
 # 目的：结果行的更新规则全仓只此一处；潜在缺陷：只知道新状态的更新方（结算、作废）把卡片的展示数据与
-# 后台记录一并清掉，或者沿用了旧的状态与错误。
+# 后台记录一并清掉，或者沿用了旧的状态与取消原因。
 def test_merged_onto_takes_new_status_and_keeps_previous_payload() -> None:
     work = BackgroundWork(run_id=1, label="build", started_at="t0")
     previous = ToolMessageMetadata(
-        status="pending", error=None, display_data={"kind": "terminal-result"}, background=work
+        status="pending", display_data={"kind": "terminal-result"}, background=work
     )
 
-    merged = ToolMessageMetadata(status="cancelled", error="已取消").merged_onto(previous)
+    merged = ToolMessageMetadata(status="cancelled", cancel_reason="已取消").merged_onto(previous)
 
     assert merged == ToolMessageMetadata(
         status="cancelled",
-        error="已取消",
+        cancel_reason="已取消",
         display_data={"kind": "terminal-result"},
         background=work,
     )

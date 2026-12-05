@@ -160,7 +160,7 @@ async def test_attach_without_run_pushes_full_frame_and_stays_open() -> None:
         "messageOffset": 0,
         "activity": None,
         "queuedMessages": [],
-        "deliverables": [],
+        "outputs": [],
         "lineage": {"startedSessions": []},
         "terminal": {
             "permissionMode": "request_approval",
@@ -330,7 +330,7 @@ async def test_attach_envelopes_encode_session_view_frames_without_run_fields() 
         "messageOffset": 0,
         "activity": None,
         "queuedMessages": [],
-        "deliverables": [],
+        "outputs": [],
         "lineage": {"startedSessions": []},
         "terminal": {
             "permissionMode": "request_approval",

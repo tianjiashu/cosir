@@ -127,7 +127,7 @@ def context() -> ToolExecutionContext:
         workspace_id=1,
         workspace_root=Path("."),
         step_id="s",
-        run_id=1,
+        run_id=1, turn=1,
         tool_call_id="call-9",
     )
 
@@ -225,7 +225,7 @@ def test_host_errors_become_controlled_observations(
     )
 
     assert observation.status == "error"
-    assert observation.display_data == {"status_hint": hint}
+    assert observation.display_data is None
 
 
 @pytest.mark.parametrize(
@@ -363,7 +363,7 @@ def test_upload_sends_absolute_paths_of_existing_files(
     outside = tmp_path.parent / f"{tmp_path.name}-outside.txt"
     outside.write_text("x", encoding="utf-8")
     context = ToolExecutionContext(
-        session_id=42, workspace_id=1, workspace_root=tmp_path, step_id="s", run_id=1, tool_call_id="c"
+        session_id=42, workspace_id=1, workspace_root=tmp_path, step_id="s", run_id=1, turn=1, tool_call_id="c"
     )
     link = _install(
         monkeypatch,
@@ -1278,7 +1278,7 @@ def test_a_long_body_goes_through_the_output_budget_and_stays_retrievable(
     from app.core.tool.execute.tool_output_budget import ToolOutputBudget
 
     context = ToolExecutionContext(
-        session_id=42, workspace_id=1, workspace_root=tmp_path, step_id="s", run_id=1, tool_call_id="c"
+        session_id=42, workspace_id=1, workspace_root=tmp_path, step_id="s", run_id=1, turn=1, tool_call_id="c"
     )
 
     text = '{"rows":[' + ",".join(f'{{"id":{index}}}' for index in range(30000)) + "]}"

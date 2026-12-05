@@ -45,7 +45,7 @@ function artifact(overrides: Partial<ToolArtifact> = {}): ToolArtifact {
     awaitingUser: false,
     background: false,
     displayData: null,
-    error: null,
+    cancelReason: null,
     ...overrides,
   };
 }
@@ -110,8 +110,8 @@ describe("CallRow 状态位", () => {
     const running = render({presentation: "activity",  backendStatus: "running" });
     expect(running).toMatch(/data-slot="call-title"[^>]*shimmer/);
     expect(running).toContain('<span class="sr-only">执行中</span>');
-    expect(render({presentation: "activity",  backendStatus: "failed", error: "路径无效" })).toContain("lucide-circle-alert");
-    expect(render({presentation: "activity",  backendStatus: "cancelled", error: "已取消" })).toContain("lucide-circle-x");
+    expect(render({presentation: "activity",  backendStatus: "failed" })).toContain("lucide-circle-alert");
+    expect(render({presentation: "activity",  backendStatus: "cancelled", cancelReason: "已取消" })).toContain("lucide-circle-x");
     const done = render();
     expect(done).not.toContain("lucide-check");
     expect(done).not.toContain("animate-spin");
@@ -119,12 +119,13 @@ describe("CallRow 状态位", () => {
     expect(done).not.toContain("已完成");
   });
 
-  it("失败把后端短提示放在元信息、标题变红且不可展开；取消保持中性、不抹去操作记录", () => {
-    const failed = render({presentation: "activity",  backendStatus: "failed", error: "路径无效", displayData: { kind: "read-file-meta", path: "a.ts" } });
-    expect(failed).toContain("路径无效");
+  it("失败只画红色标志、不写原因且不可展开；取消照写原因、保持中性、不抹去操作记录", () => {
+    const failed = render({presentation: "activity",  backendStatus: "failed", displayData: { kind: "read-file-meta", path: "a.ts" } });
+    expect(failed).toContain("lucide-circle-alert");
     expect(failed).toContain("text-destructive");
+    expect(failed).not.toContain('data-slot="call-problem"');
     expect(failed).not.toContain("aria-expanded");
-    expect(render({presentation: "activity",  backendStatus: "cancelled", error: "已取消" })).not.toContain("line-through");
+    expect(render({presentation: "activity",  backendStatus: "cancelled", cancelReason: "已取消" })).not.toContain("line-through");
   });
 
 });
@@ -163,11 +164,13 @@ describe("CallRow kind 视图", () => {
   });
 
   it.each(["failed", "cancelled"] as const)("%s 保留实际终端输出的展开入口", (backendStatus) => {
-    const html = render({presentation: "activity",  backendStatus, error: "已停止", displayData: {
+    const html = render({presentation: "activity",  backendStatus, cancelReason: backendStatus === "cancelled" ? "已停止" : null, displayData: {
       kind: "terminal-result", command: "make", output: "partial", end: backendStatus === "failed" ? "timed_out" : "cancelled",
     } }, { toolName: "execute_terminal" });
     expect(html).not.toContain('data-terminal-viewport="true"');
-    expect(html).toContain("已停止");
+    // 取消写原因，失败只有标志。
+    if (backendStatus === "cancelled") expect(html).toContain("已停止");
+    else expect(html).not.toContain('data-slot="call-problem"');
     // 被停下的命令没有退出码：不再显示旧的 -1 占位。
     expect(html).not.toContain("exit -1");
   });
@@ -260,7 +263,7 @@ describe("CallRow kind 视图", () => {
 
   it("工具自身取消时不再叠子会话状态", () => {
     sessionStatuses.set(41, "cancelled");
-    const html = sessionRead({ backendStatus: "cancelled", error: "已取消" });
+    const html = sessionRead({ backendStatus: "cancelled", cancelReason: "已取消" });
     expect(html).toContain("已取消");
     expect(html).not.toContain("已停止");
   });

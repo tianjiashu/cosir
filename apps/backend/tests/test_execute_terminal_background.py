@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from app.common.path.system_cosir import session_scratch_dir
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.workflow.cancel.stop_cause import StopCause
 from app.tools.file_system.facts.file_version import FileVersion
@@ -24,7 +25,6 @@ from app.tools.tool_handler.file.write_file import WriteFileTool
 from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
 from app.tools.tool_handler.terminal.command_results import command_results
 from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
-from app.common.path.system_cosir import session_scratch_dir
 from tests.command_job_fakes import patch_enqueue
 from tests.file_knowledge_support import with_read_files
 from tests.live_cold_support import registered
@@ -57,7 +57,7 @@ def _context(tmp_path: Path, tool_call_id: str) -> ToolExecutionContext:
         session_id=_SESSION_ID,
         workspace_id=1,
         workspace_root=tmp_path,
-        run_id=1,
+        run_id=1, turn=1,
         tool_call_id=tool_call_id,
         read_terminal_mode=lambda: "full_access",
     )
@@ -288,5 +288,5 @@ def test_terminal_is_opaque_to_the_file_system(tmp_path) -> None:
 
     # 读过的版本已经不是磁盘上的了：文件工具照写前版本检查拒绝，模型要先重读；拒绝里说出是谁改的。
     refused = WriteFileTool().execute("file.txt", "new", context)
-    assert refused.display_data == {"status_hint": "文件已变化"}
+    assert refused.display_data is None
     assert "likely by one of your own commands" in refused.content

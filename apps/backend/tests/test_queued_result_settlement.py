@@ -148,7 +148,7 @@ async def test_restart_settles_the_cards_of_queued_results(stored) -> None:
 
     settled = _metadata(stored, "call-bg")
     assert depends.get_run_crud().get(run.id).status == "cancelled"
-    assert (settled.status, settled.error) == ("completed", None)
+    assert (settled.status, settled.cancel_reason) == ("completed", None)
     assert settled.display_data == {"kind": "terminal-result", "output": "built"}
 
 

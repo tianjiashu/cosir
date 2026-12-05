@@ -25,10 +25,14 @@ from pathlib import Path
 
 import pytest
 
+from app.common.host_platform import HostPlatform
+from app.common.path import system_cosir as paths
+from app.common.path.file_identity import RootDirectory
+from app.common.path.system_cosir import COSIR_DIR_NAME, session_scratch_dir, system_cosir_dir
+from app.common.path.workspace_cosir import is_in_workspace_cosir
 from app.core.tool.execute import full_output_file as full_output_file_module
 from app.core.tool.execute.full_output_file import FullOutputFile
 from app.core.tool.schemas import ToolExecutionContext, ToolObservation
-from app.common.host_platform import HostPlatform
 from app.tools.file_system.path_resolver import PathResolver
 from app.tools.tool_handler.file.apply_patch_tool import ApplyPatchTool
 from app.tools.tool_handler.file.edit_file import EditFileTool
@@ -36,10 +40,6 @@ from app.tools.tool_handler.file.find_files import FindFilesTool
 from app.tools.tool_handler.file.read_file import ReadFileTool
 from app.tools.tool_handler.file.search_content import SearchContentTool
 from app.tools.tool_handler.file.write_file import WriteFileTool
-from app.common.path import system_cosir as paths
-from app.common.path.file_identity import RootDirectory
-from app.common.path.system_cosir import COSIR_DIR_NAME, session_scratch_dir, system_cosir_dir
-from app.common.path.workspace_cosir import is_in_workspace_cosir
 from tests.platform_marks import cross_platform, only_on
 from tests.tool_output_support import BudgetAt, truncated_artifact_path
 
@@ -47,7 +47,7 @@ from tests.tool_output_support import BudgetAt, truncated_artifact_path
 def _ctx(root: Path) -> ToolExecutionContext:
     """构造绑定到给定 workspace 根的执行上下文。"""
 
-    return ToolExecutionContext(step_id="step-1", session_id=1, workspace_id=1, workspace_root=root, run_id=1)
+    return ToolExecutionContext(step_id="step-1", session_id=1, workspace_id=1, workspace_root=root, run_id=1, turn=1)
 
 
 def _symlinks_supported(base: Path) -> bool:

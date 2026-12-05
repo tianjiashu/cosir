@@ -375,7 +375,7 @@ def _tree_service(run: RunRecord | None = None) -> SessionService:
 def _context(caller: int = 1) -> ToolExecutionContext:
     return ToolExecutionContext(
         session_id=caller,
-        run_id=9,
+        run_id=9, turn=1,
         tool_call_id="call",
         workspace_id=1,
         workspace_root="/w",

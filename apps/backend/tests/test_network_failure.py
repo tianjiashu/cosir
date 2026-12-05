@@ -16,14 +16,14 @@ import httpx
 import openai
 import pytest
 
+from app.common import http_proxy
+from app.common.network_failure import NetworkFailure, NetworkFailureKind
 from app.core.llm_provider.model_failure import extract_model_response_message
 from app.core.tool.handler.search_mcp_registry import SearchMCPRegistryTool
 from app.core.tool.handler.web.firecrawl_client import FirecrawlClient
 from app.core.tool.handler.web_fetch import WebFetchTool
 from app.core.tool.handler.web_search import WebSearchTool
 from app.core.tool.schemas import ToolExecutionContext
-from app.common import http_proxy
-from app.common.network_failure import NetworkFailure, NetworkFailureKind
 
 PROXY = "http://user:pw@127.0.0.1:1082"
 
@@ -88,7 +88,6 @@ def test_the_service_answering_or_a_local_process_timing_out_is_not_a_network_fa
 def test_a_proxy_failure_is_blamed_on_the_proxy_not_the_remote_service() -> None:
     failure = NetworkFailure.from_exception(PROXY_ERROR)
     assert failure is not None
-    assert failure.status_hint() == "代理不通"
     assert (
         failure.for_user()
         == "本机代理 127.0.0.1:1082 连不到 api.firecrawl.dev，请检查代理软件是否正常"
@@ -130,7 +129,7 @@ def test_web_search_and_fetch_report_the_network_instead_of_asking_for_a_retry()
         assert "the local proxy 127.0.0.1:1082" in observation.content
         assert "Try the" not in observation.content
         assert "choose other sources" not in observation.content
-        assert observation.display_data["status_hint"] == "代理不通"  # type: ignore[index]
+        assert observation.status == "error"
 
 
 def test_one_slow_page_fails_alone_instead_of_the_whole_fetch() -> None:
@@ -156,11 +155,11 @@ def test_registry_search_reports_the_network() -> None:
         "playwright",
         8,
         ToolExecutionContext(
-            step_id="s", session_id=1, workspace_id=1, workspace_root=Path("/w"), run_id=1
+            step_id="s", session_id=1, workspace_id=1, workspace_root=Path("/w"), run_id=1, turn=1
         ),
     )
     assert failed.status == "error" and "MCP Registry search failed" in failed.content
-    assert failed.display_data["status_hint"] == "代理不通"  # type: ignore[index]
+    assert failed.status == "error"
 
 
 def test_model_failure_text_names_the_proxy_when_no_response_came_back() -> None:
@@ -183,7 +182,6 @@ def test_an_mcp_server_behind_a_broken_proxy_is_not_reported_as_down() -> None:
 
     failure = MCPFailure.from_exception(BaseExceptionGroup("connect", [PROXY_ERROR]), _REMOTE)
     assert failure.kind is MCPFailureKind.UNREACHABLE
-    assert failure.status_hint() == "代理不通"
     assert failure.for_user().startswith("本机代理 127.0.0.1:1082")
     assert "Check whether the server is running" not in failure.for_model()
     # 一时连不上不撤销测试记录：网络好了服务照旧可用。

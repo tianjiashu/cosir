@@ -45,7 +45,7 @@ def test_rebuild_empty_session_returns_valid_empty_snapshot() -> None:
         "messageOffset": 0,
         "activity": None,
         "queuedMessages": [],
-        "deliverables": [],
+        "outputs": [],
         "lineage": {"startedSessions": []},
         "terminal": {
             "permissionMode": "request_approval",
@@ -172,7 +172,7 @@ def test_validate_snapshot_rejects_outcome_of_non_terminal_status() -> None:
         "messageOffset": 0,
         "activity": None,
         "queuedMessages": [],
-        "deliverables": [],
+        "outputs": [],
         "lineage": {"startedSessions": []},
         "terminal": {
             "permissionMode": "request_approval",
@@ -211,7 +211,7 @@ def test_validate_snapshot_rejects_outcome_on_user_message() -> None:
         "messageOffset": 0,
         "activity": None,
         "queuedMessages": [],
-        "deliverables": [],
+        "outputs": [],
         "lineage": {"startedSessions": []},
         "terminal": {
             "permissionMode": "request_approval",

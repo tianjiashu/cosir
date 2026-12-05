@@ -22,7 +22,7 @@ export function completedState(
       { id: `assistant-turn-${turn}`, role: "assistant", parts: assistantParts, turn, inherited: false, clientMessageId: null, outcome, source: null },
     ],
     messageOffset: 0, activity: { modelActivity: null, turn, resumable: false, ...activityOutcome, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
-    queuedMessages: [], deliverables: [],
+    queuedMessages: [], outputs: [],
     lineage: { startedSessions: [] },
     terminal: { permissionMode: "request_approval", sessions: [], approvals: [] },
     background: { tasks: [], foregroundWaits: [] },
@@ -33,7 +33,7 @@ export function completedState(
  * 种子 state 可省略模拟后端会补上的事实：排队消息、交付清单与 `messageOffset`（按历史窗口裁剪），各组也可以只给
  * 要改的字段（终端会话、看板、前台等待始终由模拟后端注入，见 test-server.mjs 的 `wireState`）。
  */
-type SeedState = Omit<TransportState, "queuedMessages" | "deliverables" | "messageOffset" | "lineage" | "terminal" | "background"> & {
+type SeedState = Omit<TransportState, "queuedMessages" | "outputs" | "messageOffset" | "lineage" | "terminal" | "background"> & {
   queuedMessages?: TransportState["queuedMessages"];
   messageOffset?: number;
   lineage?: Partial<TransportState["lineage"]>;

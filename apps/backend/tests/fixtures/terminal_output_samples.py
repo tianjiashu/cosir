@@ -7,11 +7,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from app.app import app  # noqa: F401 — 与真实入口一致装配模块依赖，不启动 lifespan
+from app.common.path.system_cosir import system_cosir_dir
+from app.common.path.workspace_cosir import workspace_cosir_dir
 from app.core.tool.schemas import ToolExecutionContext
 from app.service.session.session_scratch import ensure_session_scratch
 from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
-from app.common.path.system_cosir import system_cosir_dir
-from app.common.path.workspace_cosir import workspace_cosir_dir
 
 SESSION_ID = 9042
 
@@ -36,7 +36,7 @@ def collect() -> dict[str, object]:
             result = ExecuteTerminalTool().execute(
                 command=command, timeout=timeout,
                 execution_context=ToolExecutionContext(
-                    session_id=SESSION_ID, run_id=1, workspace_id=1, workspace_root=Path(directory),
+                    session_id=SESSION_ID, run_id=1, turn=1, workspace_id=1, workspace_root=Path(directory),
                     step_id="fixture", tool_call_id=f"fixture-{name}",
                 ),
             )

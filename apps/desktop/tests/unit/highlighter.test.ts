@@ -62,16 +62,18 @@ describe("whole-code highlighting", () => {
   });
 });
 
-// 目的：引擎初始化失败时全应用按原文显示；潜在缺陷：Markdown 着色器同步抛错，配置编辑器与 ```md 代码块渲染坏掉。
+// 目的：引擎初始化失败时全应用按原文显示；潜在缺陷：Markdown 着色器同步抛错，配置编辑器渲染坏掉；代码块着色返回 null
+// 又永不回调，代码块停在首次挂载时的片段（引擎缺失与语法加载失败是同一条分支）。
 describe("without the engine", () => {
-  it("gives no markdown highlighter and the code block stays raw", async () => {
+  it.each(["md", "ts"])("gives no markdown highlighter and answers a %j code block as plain text", async (language) => {
     vi.resetModules();
     const service = await import("@/lib/syntax/highlighter");
     const { codeHighlightPlugin } = await import("@/components/markdown/code-highlight-plugin");
     expect(service.markdownHighlighter()).toBeNull();
     const callback = vi.fn();
-    expect(codeHighlightPlugin.highlight({ code: "# a", language: "md", themes: [HIGHLIGHT_THEMES.light, HIGHLIGHT_THEMES.dark] }, callback)).toBeNull();
-    expect(await service.languageHighlighter("markdown")).toBeNull();
+    const code = "# a\nconst b = 1;";
+    expect(codeHighlightPlugin.highlight({ code, language, themes: [HIGHLIGHT_THEMES.light, HIGHLIGHT_THEMES.dark] }, callback)).toEqual(service.plainTokens(code));
+    expect(await service.languageHighlighter(language === "md" ? "markdown" : "typescript")).toBeNull();
     expect(callback).not.toHaveBeenCalled();
   });
 });

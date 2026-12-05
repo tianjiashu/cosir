@@ -5,13 +5,11 @@ from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
 from PIL import Image
 from starlette.datastructures import UploadFile
 
 from app.common.config.constant import Constant
 from app.service.attachment.attachment_service import AttachmentService
-from app.service.attachment.image_normalizer import ImageNormalizationError
 
 
 def _image_upload(name: str = "image.png") -> UploadFile:
@@ -63,18 +61,23 @@ async def test_upload_resizes_image_before_publishing_final_attachment(tmp_path:
     assert not list((tmp_path / ".cosir" / "Attachment").glob(".*.part"))
 
 
-async def test_upload_rejects_gif_and_webp_inputs(tmp_path: Path) -> None:
+async def test_upload_keeps_gif_and_webp_inputs(tmp_path: Path) -> None:
     service = _service(tmp_path)
-    for image_format, suffix in (("GIF", ".gif"), ("WEBP", ".webp")):
+    for image_format, suffix, media_type in (
+        ("GIF", ".gif", "image/gif"),
+        ("WEBP", ".webp", "image/webp"),
+    ):
         stream = BytesIO()
         Image.new("RGB", (4, 3), (20, 40, 60)).save(stream, format=image_format)
         stream.seek(0)
-        upload = UploadFile(file=stream, filename=f"image{suffix}", headers=None)
 
-        with pytest.raises(ImageNormalizationError) as error:
-            service.upload(7, upload)
+        uploaded = service.upload(
+            7, UploadFile(file=stream, filename=f"image{suffix}", headers=None)
+        )
 
-        assert error.value.code == "ATTACHMENT_TYPE_UNSUPPORTED"
+        # 协议格式原样保存，存储扩展名与 content-type 都跟着源格式走。
+        assert uploaded.content_type == media_type
+        assert (tmp_path / ".cosir" / "Attachment" / f"{uploaded.asset_id}{suffix}").is_file()
 
 
 async def test_upload_rejects_non_image_bytes(tmp_path: Path) -> None:

@@ -15,12 +15,12 @@ from pathlib import Path
 
 import pytest
 
+from app.common.host_platform import HostPlatform, PlatformId
 from app.core.permission.device_files import (
     DeviceFiles,
     PosixDeviceFiles,
     WindowsDeviceFiles,
 )
-from app.common.host_platform import HostPlatform, PlatformId
 from app.service.configuration.skills.skill_import import SkillImporter
 from tests.platform_marks import cross_platform, skip_on
 

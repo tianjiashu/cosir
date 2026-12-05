@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from app.common.config import configuration
+from app.common.path import system_cosir as paths
 from app.core.agents.agent_profile import AgentProfile, AgentProfileType
 from app.core.agents.agent_profile_registry import AgentProfileRegistry
 from app.core.agents.define_agents import main_agent
@@ -22,7 +23,6 @@ from app.core.context.prompt_sources.source import SourceContext
 from app.core.context.prompt_sources.view import PromptSourceView
 from app.core.tool.schemas.tool_names import TOOL_SEARCH, TOOL_SKILL
 from app.service.configuration.mcp import configuration as mcp_configuration
-from app.common.path import system_cosir as paths
 from tests.static_agent_source import registry_with
 
 _DELEGATION_TOOLS = ("read_file", "delegate_task")

@@ -51,7 +51,7 @@ def _make_context(tmp_path: Path) -> ToolExecutionContext:
         session_id=1,
         workspace_id=1,
         workspace_root=tmp_path,
-        run_id=1,
+        run_id=1, turn=1,
     )
 
 

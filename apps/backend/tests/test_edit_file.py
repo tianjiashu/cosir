@@ -15,7 +15,7 @@ from tests.file_knowledge_support import with_workspace_reads
 
 def _ctx(root: Path) -> ToolExecutionContext:
     return ToolExecutionContext(
-        session_id=1, workspace_id=1, workspace_root=root, step_id="s", run_id=1, tool_call_id="c"
+        session_id=1, workspace_id=1, workspace_root=root, step_id="s", run_id=1, turn=1, tool_call_id="c"
     )
 
 

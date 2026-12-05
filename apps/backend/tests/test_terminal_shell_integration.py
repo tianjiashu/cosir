@@ -24,8 +24,8 @@ from terminal_test_support import (
 )
 
 from app.common.config.constant import Constant
-from app.core.tool.schemas import ToolExecutionContext
 from app.common.host_platform import HostPlatform
+from app.core.tool.schemas import ToolExecutionContext
 from app.service import depends
 from app.tools.terminal_runtime.errors import TerminalPrefillRejectedError
 from app.tools.terminal_runtime.observation.wait import TerminalWait
@@ -257,7 +257,7 @@ def test_write_right_after_a_command_returns_reuses_the_terminal(
         terminal_id=None,
         command="echo NEXT",
         execution_context=ToolExecutionContext(
-            step_id="s", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=1,
+            step_id="s", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=1, turn=1,
             tool_call_id="call-next",
         ),
     )

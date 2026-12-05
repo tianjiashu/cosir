@@ -4,7 +4,7 @@ import type { TransportState } from "../../lib/assistant/contract";
 import { readState, seedState } from "./transport-fixtures";
 import { API_ORIGIN, OUTPUT_DIR } from "./e2e-env";
 
-const emptyState = (): TransportState => ({ title: "测试对话", messages: [], messageOffset: 0, activity: null, queuedMessages: [], deliverables: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] } });
+const emptyState = (): TransportState => ({ title: "测试对话", messages: [], messageOffset: 0, activity: null, queuedMessages: [], outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] } });
 
 test.beforeEach(async ({ request }) => {
   await request.post(`${API_ORIGIN}/__test__/reset`);
@@ -13,7 +13,7 @@ test.beforeEach(async ({ request }) => {
 test("直接打开不存在的 Session 会显示错误而不是永久等待", async ({ page }) => {
   await page.goto("/sessions/9999");
 
-  await expect(page.getByText("session not found", { exact: true })).toBeVisible();
+  await expect(page.getByText("会话不存在", { exact: true })).toBeVisible();
   await expect(page.getByTestId("session-thread-skeleton")).toHaveCount(0);
 });
 
@@ -130,8 +130,7 @@ test("失败的工具在流结束后显示失败而不是执行中", async ({ pa
   const assistant = page.locator('[data-role="assistant"]').last();
   await expect(assistant.getByText("搜索内容", { exact: true })).toBeVisible();
   await assistant.locator('[data-slot="activity-head"]').click();
-  await expect(assistant.getByText("执行失败", { exact: true })).toBeVisible({ timeout: 3_000 });
-  await expect(assistant.locator('[data-call-status="failed"]')).toHaveCount(1);
+  await expect(assistant.locator('[data-call-status="failed"]')).toHaveCount(1, { timeout: 3_000 });
   await expect(assistant.locator('[data-call-status="running"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
 });
@@ -171,8 +170,9 @@ test("交替序列：结束后过程收起带计数，结论、改动卡与等�
   // 结论、改动卡与等待卡常显。
   await expect(assistant.getByText(/已把调度间隔改为读配置项/)).toBeVisible();
   const changes = assistant.locator('[data-slot="changes-card"]');
-  await expect(changes).toContainText("涉及 2 个路径");
-  await expect(changes).toContainText("1 次调用");
+  // 头部只报累计增删；路径数与调用次数不再出现。
+  await expect(changes).toContainText("文件操作");
+  await expect(changes).not.toContainText("个路径");
   const attention = assistant.locator('[data-slot="awaiting-card"]');
   await expect(attention).toContainText("默认间隔要改吗？");
   await expect(attention.getByRole("button", { name: "提交" })).toBeVisible();
@@ -186,7 +186,6 @@ test("交替序列：结束后过程收起带计数，结论、改动卡与等�
   await expect(rows.nth(0)).toContainText("搜索内容");
   await expect(rows.nth(0)).toContainText('"setInterval|tick" in src/');
   await expect(rows.nth(1)).toContainText("运行类型检查");
-  await expect(rows.nth(1)).toContainText("命令执行失败");
   await expect(rows.nth(1).locator('[data-call-status="failed"]')).toHaveCount(1);
   await expect(rows.nth(2)).toContainText("应用补丁");
   await expect(rows.nth(2)).toContainText("src/config.ts");

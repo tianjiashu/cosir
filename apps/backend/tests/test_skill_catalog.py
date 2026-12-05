@@ -15,6 +15,8 @@ from fastapi.testclient import TestClient
 
 from app.api.configuration import extensions
 from app.app import app
+from app.common.path import system_cosir as paths
+from app.common.token_estimator import TokenEstimator
 from app.core.agents.define_agents import main_agent
 from app.core.context.prompt_sources.registry import SKILLS
 from app.core.context.prompt_sources.source import SourceContext
@@ -23,8 +25,6 @@ from app.core.tool.schemas import TOOL_SKILL, ToolExecutionContext
 from app.service.configuration.skills.catalog import SkillCatalog
 from app.service.configuration.skills.configuration_view import SkillCatalogView
 from app.tools.tool_handler.skill_tool import SkillTool
-from app.common.path import system_cosir as paths
-from app.common.token_estimator import TokenEstimator
 from tests.http_test_support import TRUSTED_HEADERS
 
 
@@ -352,7 +352,7 @@ def test_manual_only_skills_stay_out_of_the_model_catalog_but_load(
     )
     _skill(system_shared / "review")
     context = ToolExecutionContext(
-        session_id=1, workspace_id=1, workspace_root=workspace, step_id="step", run_id=1
+        session_id=1, workspace_id=1, workspace_root=workspace, step_id="step", run_id=1, turn=1
     )
 
     listing = SkillTool().execute(action="list", execution_context=context)

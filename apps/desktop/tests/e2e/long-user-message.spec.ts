@@ -54,7 +54,7 @@ test("输入框只在还有内容的一侧渐隐", async ({ page, request }) => 
   await expect.poll(() => fadeEdges(editor)).toEqual(["0px", "0px"]);
 
   for (let line = 0; line < 20; line += 1) {
-    await page.keyboard.press("Shift+Enter");
+    await page.keyboard.press("Alt+Enter");
     await page.keyboard.insertText(`第 ${line} 行`);
   }
   // 光标在末尾、已滚到底：只有顶端渐隐。

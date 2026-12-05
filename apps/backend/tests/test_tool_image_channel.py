@@ -88,7 +88,7 @@ def test_gate_does_not_judge_image_capability() -> None:
     )
     agent = SimpleNamespace(model=SimpleNamespace(supports_image=False))
     context = ToolExecutionContext(
-        session_id=1, workspace_id=1, workspace_root=Path("."), step_id="s", run_id=1, agent=agent
+        session_id=1, workspace_id=1, workspace_root=Path("."), step_id="s", run_id=1, turn=1, agent=agent
     )
     gate = ToolAccessGate(ToolRegistry([definition]))
     outcome = gate.evaluate(

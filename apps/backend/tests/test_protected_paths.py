@@ -11,13 +11,13 @@ from pathlib import Path
 
 import pytest
 
+from app.common.path import system_cosir as paths
 from app.core.permission.protected_paths import ProtectedPaths
 from app.core.tool.schemas import ToolExecutionContext
 from app.tools.tool_handler.file.find_files import FindFilesTool
 from app.tools.tool_handler.file.read_file import ReadFileTool
 from app.tools.tool_handler.file.search_content import SearchContentTool
 from app.tools.tool_handler.file.write_file import WriteFileTool
-from app.common.path import system_cosir as paths
 from tests.platform_marks import cross_platform, only_on
 
 MARKER = "sk-protected-marker"
@@ -47,7 +47,7 @@ def home(tmp_path: Path) -> Iterator[Path]:
 
 def _ctx(workspace: Path) -> ToolExecutionContext:
     return ToolExecutionContext(
-        step_id="step-1", session_id=1, workspace_id=1, workspace_root=workspace, run_id=1
+        step_id="step-1", session_id=1, workspace_id=1, workspace_root=workspace, run_id=1, turn=1
     )
 
 

@@ -12,10 +12,10 @@ from pydantic import ValidationError
 from terminal_test_support import ReadyWorker, make_service, wait_until
 
 from app.common.config.constant import Constant
+from app.common.host_platform import HostPlatform
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.tool.schemas.model_tool_schema import strict_parameters_schema
 from app.core.tool.schemas.tool_grouping import TOOL_GROUP_TERMINAL, TOOL_GROUP_TERMINAL_SESSION
-from app.common.host_platform import HostPlatform
 from app.service import depends
 from app.tools.terminal_runtime.command.execution_result import ExecutionResult
 from app.tools.terminal_runtime.command.running_command_registry import running_commands
@@ -105,14 +105,14 @@ def _error_observation(tool_name: str, error: Exception) -> Any:
     return with_terminal_errors(tool_name, action)
 
 
-def test_error_observations_use_controlled_status_hints() -> None:
+def test_error_observations_are_controlled() -> None:
     rejected = _error_observation(
         "terminal_write", TerminalPrefillRejectedError("a command is running")
     )
-    assert rejected.display_data["status_hint"] == "无法填入"
+    assert rejected.status == "error"
     assert "Give the command in your reply" in (rejected.content or "")
     need = _error_observation("terminal_read", TerminalIntegrationRequiredError("x"))
-    assert need.display_data["status_hint"] == "缺少集成"
+    assert need.status == "error"
     assert "until=output_quiet" in (need.content or "")
     gone = _error_observation(
         "terminal_read", TerminalSessionNotFoundError("session s no longer exists")
@@ -120,7 +120,7 @@ def test_error_observations_use_controlled_status_hints() -> None:
     assert "terminal_list" in (gone.content or "")
     assert "running commands" in (gone.content or "")
     other = _error_observation("terminal_read", TerminalSessionStateError("x"))
-    assert other.display_data["status_hint"] == "终端失败"
+    assert other.status == "error"
     # 多因的 StateError 不追加类型级建议：message 已是完整事实；错误码给前端，不进正文。
     assert other.content == "x."
 
@@ -208,7 +208,7 @@ def _context(tmp_path: Path) -> Any:
         session_id=1,
         workspace_id=1,
         workspace_root=tmp_path,
-        run_id=5,
+        run_id=5, turn=1,
         tool_call_id=f"call-{uuid.uuid4().hex}",
     )
 
@@ -258,7 +258,7 @@ def test_tool_handlers_return_observation_text_and_display_data(tool_service, tm
         terminal_id=terminal_session_id, command="echo again", execution_context=_context(tmp_path)
     )
     assert again.status == "error" and "TERMINAL_PREFILL_REJECTED" not in (again.content or "")
-    assert again.display_data["status_hint"] == "无法填入"
+    assert again.status == "error"
 
     read = TerminalReadTool().execute(
         terminal_id=terminal_session_id, execution_context=_context(tmp_path)

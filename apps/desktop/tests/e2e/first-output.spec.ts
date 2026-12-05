@@ -57,7 +57,7 @@ test("dark quiet waiting and reduced motion preserve status without a tool card"
   await request.post(`${API_ORIGIN}/__test__/seed-background-tasks`, { data: { sessionId: 42, entries: [{ toolCallId: "bg", label: "验证", status: "running", startedAt: new Date().toISOString(), endedAt: null }] } });
   await page.goto("/sessions/42");
   const status = page.locator('[data-slot="current-activity"]');
-  await expect(status).toHaveText("后台执行：验证");
+  await expect(status).toHaveText("等待后台：验证");
   await expect(page.locator('[data-tool-call-id="wait"]')).toHaveCount(0);
   await request.post(`${API_ORIGIN}/__test__/seed-background-tasks`, { data: { sessionId: 42, entries: [] } });
   await seedState(request, 42, state("reasoning"));

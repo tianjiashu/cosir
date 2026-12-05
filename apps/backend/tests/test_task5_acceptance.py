@@ -128,7 +128,7 @@ def _append_user_ai_tool(store, run, call_id: str, result_status: str | None = N
     if result_status is None:
         return
     is_success = result_status == "success"
-    status_hint = None if is_success else ("已取消" if result_status == "cancelled" else "执行失败")
+    cancel_reason = "已取消" if result_status == "cancelled" else None
     _append(
         store,
         run.id,
@@ -139,12 +139,8 @@ def _append_user_ai_tool(store, run, call_id: str, result_status: str | None = N
         },
         metadata=ToolMessageMetadata(
             status=_TOOL_WIRE_STATUS[result_status],
-            display_data=(
-                {"kind": "read-file-meta", "path": "a.py"}
-                if is_success
-                else {"status_hint": status_hint}
-            ),
-            error=status_hint,
+            display_data={"kind": "read-file-meta", "path": "a.py"} if is_success else None,
+            cancel_reason=cancel_reason,
         ),
     )
 

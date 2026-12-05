@@ -28,13 +28,13 @@ const DELIVERABLES = [
 const FILES: TransportMessagePart = {
   type: "tool-call", toolCallId: "call-files", toolName: "present_deliverables", presentation: "quiet",
   args: { items: DELIVERABLES.map((item) => ({ target: item.key })) },
-  status: "completed", error: null, awaitingUser: false,
+  status: "completed", awaitingUser: false,
   deliverables: [...DELIVERABLES],
 };
 const OFFER: TransportMessagePart = {
   type: "tool-call", toolCallId: "call-offer", toolName: "offer_next_step", presentation: "quiet",
   args: { ask: "要把同样的修复应用到移动端吗？", replies: ["好，应用", "先不用"] },
-  status: "completed", error: null, awaitingUser: false,
+  status: "completed", awaitingUser: false,
   displayData: { kind: "next-step", ask: "要把同样的修复应用到移动端吗？", replies: ["好，应用", "先不用"], recap: "桌面端的修复已合入，测试通过；移动端还没改。" },
 };
 
@@ -344,13 +344,38 @@ test("侧栏「产出」卡列出整个会话的交付物：去重、最近在�
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(`/sessions/${SESSION_ID}`);
   const card = page.getByRole("region", { name: "产出" });
-  const rows = card.locator('[data-slot="aside-deliverable"]');
+  const rows = card.locator('[data-slot="aside-output"]');
   // a.md 交付了两次，只留一条、排在最近一次的位置；去重后共 7 条，先列 5 条。
   await expect(rows).toHaveText(["MDa.md", "MDreport.md", "MDf.md", "MDe.md", "MDd.md"]);
   await card.getByRole("button", { name: "显示更多（2）" }).click();
   await expect(rows).toHaveCount(7);
   await rows.filter({ hasText: "report.md" }).click();
   await expect(page.getByTestId("workspace-files-surface").getByRole("button", { name: /^文件路径 .*report\.md$/ })).toBeVisible();
+});
+
+// 目的：Agent 在工作区里新建的文件自动进侧栏「产出」，不出交付卡；工作区外（会话临时目录）的写入不进产出也不进改动卡。
+// 潜在缺陷：新建的报告只能在改动卡里翻到；或临时脚本混进产出与改动卡。
+test("工作区里新建的文件进侧栏「产出」、不出交付卡；临时目录里的写入只留在过程里", async ({ page, request }) => {
+  const write = (id: string, workspacePath: string | null, absolutePath: string): TransportMessagePart => ({
+    type: "tool-call", toolCallId: id, toolName: "write_file", presentation: "activity",
+    args: { path: absolutePath, content: "..." }, status: "completed", awaitingUser: false,
+    displayData: { kind: "file-changes", changes: [{ workspacePath, absolutePath, status: "added", patch: null, insertions: 3, deletions: 0 }] },
+    ...(workspacePath === null ? {} : { createdFiles: [file(workspacePath, absolutePath)] }),
+  });
+  const state = completedState(1, { id: "u-1", parts: [{ type: "text", text: "写份报告", status: "completed" }] }, [
+    write("w-report", "docs/new-report.md", `${ROOT}/docs/new-report.md`),
+    write("w-scratch", null, "/home/u/.cosir/scratch/42/overlap.py"),
+    { type: "text", text: "写好了。", status: "completed", finalReply: true },
+  ]);
+  await seedState(request, SESSION_ID, { ...state, activity: { ...state.activity!, launch: LAUNCH } });
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(`/sessions/${SESSION_ID}`);
+
+  await expect(page.getByRole("region", { name: "产出" }).locator('[data-slot="aside-output"]')).toHaveText(["MDnew-report.md"]);
+  await expect(page.locator('[data-slot="deliverables-card"]')).toHaveCount(0);
+  const changes = page.locator('[data-slot="changes-card"]');
+  await expect(changes).toContainText("docs/new-report.md");
+  await expect(changes).not.toContainText("overlap.py");
 });
 
 /** 一次交付：调用带这批的说明（展示数据 `note`），回合里还有一段过程。 */
@@ -360,7 +385,7 @@ const presentCall = (id: string, deliverables: TransportDeliverable[], note: str
 });
 const READ: TransportMessagePart = {
   type: "tool-call", toolCallId: "call-read", toolName: "read_file", presentation: "activity", args: { path: "docs/report.md" },
-  status: "completed", error: null, awaitingUser: false, displayData: null,
+  status: "completed", awaitingUser: false, displayData: null,
 };
 const slots = (page: Page) => page.locator('[data-role="assistant"] [data-slot="turn"] > div:not([hidden])').evaluateAll((nodes) =>
   nodes.map((node) => node.getAttribute("data-slot") ?? "").filter((slot) => ["prose-part", "deliverables-part", "process-part"].includes(slot)));

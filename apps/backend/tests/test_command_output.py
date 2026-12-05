@@ -8,12 +8,12 @@ from typing import Any
 import pytest
 
 from app.common.config.constant import Constant
+from app.common.path.system_cosir import session_scratch_dir
 from app.core.tool.execute import full_output_file as full_output_file_module
 from app.core.tool.execute.full_output_file import FullOutputFile
 from app.tools.terminal_runtime.command.command_output import CommandOutput
 from app.tools.terminal_runtime.command.execution_result import ExecutionResult
 from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
-from app.common.path.system_cosir import session_scratch_dir
 
 SESSION_ID = 7
 

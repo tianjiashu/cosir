@@ -134,7 +134,7 @@ def _make_context(
         session_id=_SESSION_ID,
         workspace_id=22,
         workspace_root=Path("."),
-        run_id=run_id,
+        run_id=run_id, turn=1,
         tool_call_id=tool_call_id,
     )
 
@@ -340,6 +340,7 @@ def test_terminal_projection_runs_only_after_pipeline_settles(
         (),
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
+        1,
     )
 
     assert observation.status == "cancelled"
@@ -433,7 +434,7 @@ def _running_tool_state(tool_call_id: str = "call-9") -> dict[str, Any]:
             "runId": 4,
             "status": "running",
             "endReason": None,
-            "error": None,
+            "cancelReason": None,
             "usage": None,
             "contextWindowTotal": None,
             "startedAt": "2026-01-01T00:00:00+00:00",
@@ -453,7 +454,7 @@ def test_cancelled_event_mutates_running_part_to_cancelled() -> None:
         session_id=11,
         run_id=_RUN_A,
         tool_call_id="call-1",
-        result=ToolMessageMetadata(status="cancelled", error="已取消"),
+        result=ToolMessageMetadata(status="cancelled", cancel_reason="已取消"),
     )
 
     mutations = {
@@ -463,7 +464,7 @@ def test_cancelled_event_mutates_running_part_to_cancelled() -> None:
     base = ("messages", 0, "parts", 0)
 
     assert mutations[(*base, "status")] == "cancelled"
-    assert mutations[(*base, "error")] == "已取消"
+    assert mutations[(*base, "cancelReason")] == "已取消"
 
 
 def test_cancelled_observation_plan_tolerates_missing_tool_part() -> None:
@@ -473,7 +474,7 @@ def test_cancelled_observation_plan_tolerates_missing_tool_part() -> None:
         session_id=11,
         run_id=_RUN_A,
         tool_call_id="call-absent",
-        result=ToolMessageMetadata(status="cancelled", error="已取消"),
+        result=ToolMessageMetadata(status="cancelled", cancel_reason="已取消"),
     )
 
     assert list(plan_event(event, {"messages": [], "activity": None}, {})) == []
@@ -523,7 +524,7 @@ def test_late_event_cannot_revive_a_completed_part_and_is_logged(caplog: Any) ->
         session_id=11,
         run_id=_RUN_A,
         tool_call_id="call-1",
-        result=ToolMessageMetadata(status="failed", error="迟到失败"),
+        result=ToolMessageMetadata(status="failed"),
     )
 
     with caplog.at_level("WARNING"):

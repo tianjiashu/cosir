@@ -53,7 +53,7 @@ def _context(
         session_id=session_id,
         workspace_id=1,
         workspace_root=tmp_path,
-        run_id=1,
+        run_id=1, turn=1,
         tool_call_id=tool_call_id,
         read_terminal_mode=lambda: "full_access",
     )

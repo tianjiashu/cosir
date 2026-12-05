@@ -10,7 +10,7 @@ from tests.file_knowledge_support import with_workspace_reads
 
 
 def _context(tmp_path: Path) -> ToolExecutionContext:
-    return ToolExecutionContext(step_id="step-1", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=917)
+    return ToolExecutionContext(step_id="step-1", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=917, turn=1)
 
 
 def _valid_patch() -> str:
@@ -52,7 +52,7 @@ def test_success_returns_success_without_repeating_the_patch(monkeypatch, tmp_pa
     )
     monkeypatch.setattr(
         "app.tools.tool_handler.file.apply_patch_tool.build_file_change_display_data",
-        lambda _results: {"kind": "file-changes"},
+        lambda _results, _context: {"kind": "file-changes"},
     )
     observation = ApplyPatchTool().execute(with_workspace_reads(_context(tmp_path)), patch=_valid_patch())
 
@@ -99,7 +99,15 @@ def test_partial_apply_failure_forbids_replaying_the_diff(monkeypatch, tmp_path:
         except OSError as cause:
             raise PatchApplyError(
                 "file is locked",
-                applied=[FileDiffResult(path="a.txt", status="modified", before="one\n", after="ONE\ntwo\n")],
+                applied=[
+                    FileDiffResult(
+                        path="a.txt",
+                        resolved=tmp_path / "a.txt",
+                        status="modified",
+                        before="one\n",
+                        after="ONE\ntwo\n",
+                    )
+                ],
             ) from cause
 
     monkeypatch.setattr(
@@ -112,10 +120,10 @@ def test_partial_apply_failure_forbids_replaying_the_diff(monkeypatch, tmp_path:
     assert "do not replay this diff unchanged" in observation.content
     assert "file is locked" not in observation.content
     # 已写入的那部分改动交给界面：调用行显示「部分已写入」并带上它的增删数。
-    assert observation.display_data["status_hint"] == "部分已写入"
+    assert observation.display_data["kind"] == "file-changes"
     assert observation.display_data["kind"] == "file-changes"
     changes = observation.display_data["changes"]
-    assert [(c["path"], c["insertions"], c["deletions"]) for c in changes] == [("a.txt", 2, 1)]
+    assert [(c["workspacePath"], c["insertions"], c["deletions"]) for c in changes] == [("a.txt", 2, 1)]
 
 
 def test_hunk_validation_failure_does_not_write_any_file(tmp_path: Path) -> None:
@@ -164,13 +172,14 @@ def test_hunk_count_mismatch_is_repaired_and_names_the_bad_header(tmp_path: Path
     assert target.read_text(encoding="utf-8") == "keep\nnew\ntail\n"
 
 
-# 目的：每类失败都给出可分辨的调用行短提示（≤8 字），不再一律「补丁失败」；潜在缺陷：原因只有模型看得到。
-def test_apply_patch_failures_carry_distinct_status_hints(monkeypatch, tmp_path: Path) -> None:
+# 目的：失败在调用行上只是标志（不带展示数据），原因交给模型：格式错与校验失败在正文里说法不同。
+def test_apply_patch_failures_report_their_cause(monkeypatch, tmp_path: Path) -> None:
     bad = ApplyPatchTool().execute(with_workspace_reads(_context(tmp_path)), patch="not a diff")
-    assert bad.display_data == {"status_hint": "补丁格式错误"}
+    assert bad.status == "error" and bad.display_data is None
     monkeypatch.setattr(
         "app.tools.tool_handler.file.apply_patch_tool.prepare_patch",
         lambda _operations, _resolver: ({}, [PatchProblem("a.txt: context does not match", in_target=False)]),
     )
     invalid = ApplyPatchTool().execute(with_workspace_reads(_context(tmp_path)), patch=_valid_patch())
-    assert invalid.display_data == {"status_hint": "补丁校验失败"}
+    assert invalid.status == "error" and invalid.display_data is None
+    assert "context does not match" in invalid.content and bad.content != invalid.content

@@ -202,7 +202,7 @@ for (const [name, lines] of CODE_ENDINGS) {
     const input = page.getByLabel("消息输入", { exact: true });
     await input.click();
     for (const [index, line] of lines.entries()) {
-      if (index) await page.keyboard.press("Shift+Enter");
+      if (index) await page.keyboard.press("Alt+Enter");
       if (line) await page.keyboard.insertText(line);
     }
     await select(page, "第一段说明文字", "第一段说明文字");
@@ -217,7 +217,7 @@ test("粘贴带摘录的文字进以代码结尾的正文：摘录进卡片区",
   const input = page.getByLabel("消息输入", { exact: true });
   await input.click();
   for (const [index, line] of ["```", "x", "```"].entries()) {
-    if (index) await page.keyboard.press("Shift+Enter");
+    if (index) await page.keyboard.press("Alt+Enter");
     await page.keyboard.insertText(line);
   }
   await input.evaluate((element) => {

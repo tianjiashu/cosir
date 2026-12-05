@@ -28,8 +28,7 @@ from app.core.events.event_sink import set_event_sink
 from app.core.orchestration import session_recall as recall_module
 from app.core.session_actor import SessionActor
 from app.core.tool import placeholder_settlement as placeholder_module
-from app.tools.tool_handler.terminal import background_result_delivery as delivery_module
-from app.core.tool.placeholder_settlement import USER_CANCELLED_HINT
+from app.core.tool.placeholder_settlement import USER_CANCELLED_REASON
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
 from app.core.workflow.cancel.tool_call_cancellation_registry import tool_call_cancellation_registry
 from app.core.workflow.execution_state.run_mailbox import RunMailbox
@@ -48,6 +47,7 @@ from app.models.session.session_command_errors import SessionCommandConflictErro
 from app.models.session.session_extra import SessionExtra
 from app.models.session.session_kind import SessionType
 from app.session_runtime import session_runtime_space_registry as registry_module
+from app.tools.tool_handler.terminal import background_result_delivery as delivery_module
 from tests.command_job_fakes import FakeCommandJob
 from tests.event_loop_quiescence import settle
 
@@ -502,7 +502,7 @@ async def test_cancel_background_work_while_idle_settles_now_and_tells_the_next_
     assert settled == [(_SESSION_ID, ["background_result"])]
     [receipt] = chain.queue.pending_nowait(_SESSION_ID)
     assert receipt.body.placeholder_status == "cancelled"
-    assert receipt.body.placeholder_error == USER_CANCELLED_HINT
+    assert receipt.body.placeholder_cancel_reason == USER_CANCELLED_REASON
     assert receipt.kind == "background_result" and not receipt.wakes(None)
     with pytest.raises(SessionCommandConflictError):
         chain.service.cancel_tool_call(_SESSION_ID, "call-bg")

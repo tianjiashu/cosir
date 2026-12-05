@@ -25,6 +25,7 @@ from app.assistant_transport.state.conversation_state_snapshot import (
 )
 from app.assistant_transport.stream import TransportFrame
 from app.common.config.constant import Constant
+from app.common.path.system_cosir import session_scratch_dir
 from app.core.events import (
     RunInitializedEvent,
     RunStatusChangedEvent,
@@ -49,7 +50,6 @@ from app.tools.terminal_runtime.permissions.sandbox_capability import SandboxCap
 from app.tools.tool_handler.terminal import execute_terminal as execute_terminal_module
 from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
 from app.tools.tool_handler.terminal.live_output_channel import LiveOutputChannel
-from app.common.path.system_cosir import session_scratch_dir
 from tests.platform_marks import cross_platform
 from tests.runtime_context_stub import admitting, run_batch, runtime_stub
 from tests.tool_output_support import BudgetAt, truncated_artifact_path
@@ -220,7 +220,7 @@ def test_execute_terminal_normalizes_model_output_and_keeps_raw_display(
             session_id=7,
             workspace_id=1,
             workspace_root=tmp_path,
-            run_id=1,
+            run_id=1, turn=1,
             tool_call_id="call-echo",
         ),
     )
@@ -238,7 +238,7 @@ def test_terminal_output_budget_preserves_raw_content_and_artifact(
 ) -> None:
     raw_output = "token=visible-secret\n" + ("x" * 1000)
     context = ToolExecutionContext(
-        step_id="step-1", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=1
+        step_id="step-1", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=1, turn=1
     )
     observation = ToolObservation(
         tool_name="execute_terminal",
@@ -301,7 +301,7 @@ async def test_output_channel_batches_thread_output_and_flushes_in_sequence() ->
             session_id=7,
             workspace_id=1,
             workspace_root=Path("."),
-            run_id=9,
+            run_id=9, turn=1,
             event_loop=loop,
             event_sink=capture,
             tool_call_id="call-1",
@@ -399,7 +399,7 @@ async def test_terminal_output_channel_is_built_from_worker_thread(tmp_path: Pat
         session_id=7,
         workspace_id=2,
         workspace_root=tmp_path,
-        run_id=9,
+        run_id=9, turn=1,
         event_loop=loop,
         event_sink=lambda _event: None,
     )
@@ -724,7 +724,7 @@ def _streamed_terminal_projector() -> (
 
 
 @pytest.mark.parametrize(
-    ("observation", "expected_status", "expected_error"),
+    ("observation", "expected_status", "expected_reason"),
     [
         (
             ToolObservation(
@@ -744,7 +744,6 @@ def _streamed_terminal_projector() -> (
             ToolObservation(
                 tool_name="execute_terminal",
                 status="cancelled",
-                display_data={"status_hint": "已取消"},
             ),
             "cancelled",
             "已取消",
@@ -754,16 +753,15 @@ def _streamed_terminal_projector() -> (
                 tool_name="execute_terminal",
                 status="error",
                 content="error: boom",
-                display_data={"status_hint": "命令失败"},
             ),
             "failed",
-            "命令失败",
+            None,
         ),
     ],
     ids=["completed", "cancelled", "failed"],
 )
 def test_terminal_replay_is_idempotent_for_streamed_part(
-    observation: ToolObservation, expected_status: str, expected_error: str | None
+    observation: ToolObservation, expected_status: str, expected_reason: str | None
 ) -> None:
     """同一观察的终态投两次（实时一次、结算一次）：第二次不改快照，已流出的输出不丢、不叠加。
 
@@ -786,7 +784,7 @@ def test_terminal_replay_is_idempotent_for_streamed_part(
     assert state == after_first
     part = state["messages"][1]["parts"][0]
     assert part["status"] == expected_status
-    assert part.get("error") == expected_error
+    assert part.get("cancelReason") == expected_reason
     assert part["displayData"]["kind"] == "terminal-result"
     assert part["displayData"]["output"] == (
         observation.display_data["output"] if expected_status == "completed" else streamed_output
@@ -804,7 +802,7 @@ async def test_output_channel_publishes_started_display_before_any_output() -> N
             session_id=7,
             workspace_id=1,
             workspace_root=Path("."),
-            run_id=9,
+            run_id=9, turn=1,
             event_loop=loop,
             event_sink=events.append,
             tool_call_id="call-1",

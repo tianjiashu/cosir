@@ -60,7 +60,7 @@ def _context(tool_call_id: str = "call-1") -> ToolExecutionContext:
         workspace_id=1,
         workspace_root=Path("."),
         step_id="step",
-        run_id=1,
+        run_id=1, turn=1,
         tool_call_id=tool_call_id,
     )
 
@@ -242,7 +242,7 @@ def test_host_error_observation(code: str, status: str, hint: str | None) -> Non
     assert observation.status == status
     assert observation.tool_call_id == "call-1"
     if hint is not None:
-        assert observation.display_data == {"status_hint": hint}
+        assert observation.display_data is None
     if code == CANCELLED:
         # 请求已经发给宿主（浏览器的修改操作可能已生效），停下不能说成「没有结果」。
         assert "may have taken effect" in observation.content

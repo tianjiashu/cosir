@@ -33,6 +33,7 @@ import pathlib
 
 import pytest
 
+from app.common import atomic_write
 from app.core.tool.schemas import ToolExecutionContext
 from app.tools.tool_handler.file.apply_patch_tool import ApplyPatchTool
 from app.tools.tool_handler.file.file_edit import (
@@ -40,7 +41,6 @@ from app.tools.tool_handler.file.file_edit import (
     parse_git_unified_diff_detailed,
 )
 from app.tools.tool_models.apply_patch_args import ApplyPatchArgs
-from app.common import atomic_write
 from tests.file_knowledge_support import with_workspace_reads
 
 PARAM_DESCRIPTION = ApplyPatchArgs.model_fields["patch"].description or ""
@@ -69,7 +69,7 @@ def _valid_patch(path: str = "m.txt") -> str:
 
 
 def _context(root: pathlib.Path, run_id: int = 5001) -> ToolExecutionContext:
-    return ToolExecutionContext(step_id="step-1", session_id=1, workspace_id=1, workspace_root=root, run_id=run_id)
+    return ToolExecutionContext(step_id="step-1", session_id=1, workspace_id=1, workspace_root=root, run_id=run_id, turn=1)
 
 
 def _execute(root: pathlib.Path, patch: str, run_id: int = 5001):
@@ -891,7 +891,7 @@ def test_success_path_emits_display_payload_and_exact_bytes(tmp_path: pathlib.Pa
     assert observation.status == "success", observation.content
     assert observation.display_data["kind"] == "file-changes"
     change = observation.display_data["changes"][0]
-    assert change["path"] == "m.txt"
+    assert change["workspacePath"] == "m.txt"
     assert change["status"] == "modified"
     assert (tmp_path / "m.txt").read_bytes() == b"a\nB\nc\n"
 

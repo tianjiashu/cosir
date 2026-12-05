@@ -39,7 +39,7 @@ function stateWith(proposals: Proposal[], startedSessions: TransportState["linea
     ],
     messageOffset: 0,
     activity: { modelActivity: null, turn: 1, resumable: false, status: "completed", endReason: "end", error: null, usage: null, contextWindowTotal: null, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
-    queuedMessages: [], deliverables: [], lineage: { startedSessions }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
+    queuedMessages: [], outputs: [], lineage: { startedSessions }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
   };
 }
 

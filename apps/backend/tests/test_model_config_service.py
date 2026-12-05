@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from app.api.configuration import models as models_api
 from app.app import app
+from app.common.path import system_cosir as paths
 from app.models.errors.input_errors import UserInputRejectedError
 from app.models.model_config_file import ModelEntry
 from app.service.depends import (
@@ -23,7 +24,6 @@ from app.service.depends import (
 )
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
 from app.storage.store_engines import init_storage
-from app.common.path import system_cosir as paths
 from tests.http_test_support import TRUSTED_HEADERS
 from tests.model_config_fixtures import create_model_config
 

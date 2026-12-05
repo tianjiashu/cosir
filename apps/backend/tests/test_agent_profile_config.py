@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from app.common.config.constant import Constant
+from app.common.token_estimator import TokenEstimator
 from app.core.agents import agent_profile_source
 from app.core.agents.agent_profile import AgentProfile
 from app.core.agents.agent_profile_config import ensure_system_agent_config_dir
@@ -15,7 +16,6 @@ from app.core.agents.agent_profile_source import AgentProfileScopeSource
 from app.core.agents.define_agents import main_agent
 from app.core.context.prompt_sources.registry import AGENT_PRESET
 from app.core.context.prompt_sources.source import SourceContext
-from app.common.token_estimator import TokenEstimator
 from tests.builtin_agent_fixtures import builtin_child_profile
 from tests.static_agent_source import registry_with
 

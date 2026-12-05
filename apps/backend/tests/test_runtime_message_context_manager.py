@@ -397,7 +397,7 @@ def test_add_message_replaces_paired_tool_result_row_in_place() -> None:
         metadata=ToolMessageMetadata(
             status="running",
             display_data={"kind": "read-file-meta", "path": "old.txt"},
-            error="old",
+            cancel_reason="old",
         ),
     )
 

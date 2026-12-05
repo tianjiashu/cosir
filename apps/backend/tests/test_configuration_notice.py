@@ -1,6 +1,6 @@
 """配置对账：Agent 看到的配置与当前配置不同时投净差异通知，基准随通知推进。
 
-覆盖：没变化不说；文档只发 diff（diff 不比全文短时发全文）；改回去不说；不适用的来源不比较；新来源告知一次；
+覆盖：没变化不说；文档发整份当前全文、替换先前那份；改回去不说；不适用的来源不比较；新来源告知一次；
 目录只报增删改（含从「不可用」恢复）；Skill 更新提醒重新加载；基准取上下文里最近一条通知（没有就取系统行），
 撤回移出通知后回退；工作区指令文件每次驱动定位一次；投影缓存按文件签名重读。对账经
 ``request_notices`` 的真实接线、替身 rc 与上下文。
@@ -15,11 +15,14 @@ from unittest import mock
 
 import pytest
 
+from app.common.file_signature import stat_signature
+from app.common.path import system_cosir as paths
+from app.common.workspace_instruction import find_workspace_instruction_file
 from app.core.agents.define_agents import main_agent
 from app.core.context.context_entry import ContextEntry
 from app.core.context.prompt_sources.cache import ProjectionCache, workspace_scope
 from app.core.context.prompt_sources.registry import DEFERRED_TOOLS, SKILLS
-from app.core.context.prompt_sources.source import ItemDiff, SourceItem, text_change
+from app.core.context.prompt_sources.source import ItemDiff, SourceItem
 from app.core.context.prompt_sources.sources.deferred_tools import UNAVAILABLE_KEY
 from app.core.context.runtime_message_context_manager import RuntimeMessageContextManager
 from app.core.context.system_prompt_builder import SystemPromptBuilder
@@ -31,9 +34,6 @@ from app.models.message_context.message_metadata.system_message_metadata import 
     PromptSourceEntry,
     SystemMessageMetadata,
 )
-from app.common.file_signature import stat_signature
-from app.common.path import system_cosir as paths
-from app.common.workspace_instruction import find_workspace_instruction_file
 from tests.platform_marks import cross_platform
 
 
@@ -119,33 +119,32 @@ def test_no_change_means_no_notice(workspace: Path) -> None:
     assert configuration_change_notice(workspace, baseline) is None
 
 
-def test_changed_workspace_rules_are_sent_as_a_diff(workspace: Path) -> None:
-    """文档只发 diff：没改的行不重复，Agent 结合已看到的旧版本还原新版本。"""
+def test_changed_workspace_rules_are_sent_in_full(workspace: Path) -> None:
+    """文档发整份当前全文、替换先前那份：Agent 不必回到旧版本上自己拼补丁。"""
 
     _write_agents_md(workspace, _LONG_RULES)
     baseline = _baseline_now(workspace)
-    _write_agents_md(workspace, _LONG_RULES.replace("rule 20: keep this", "rule 20: changed"))
+    changed = _LONG_RULES.replace("rule 20: keep this", "rule 20: changed")
+    _write_agents_md(workspace, changed)
 
     notice = configuration_change_notice(workspace, baseline)
 
     assert notice is not None
     assert notice.notice_kind == "configuration_changed"
-    assert "workspace AGENTS.md (<workspace_layer>) changed" in notice.content
-    assert "-rule 20: keep this" in notice.content
-    assert "+rule 20: changed" in notice.content
-    # diff 只带上下文两行，远处没改的行不出现。
-    assert "rule 1: keep this" not in notice.content
+    assert notice.content.startswith(
+        "Configuration changed since you last saw it. Each part below replaces its earlier copy; "
+        "everything not listed still applies:"
+    )
+    assert "workspace AGENTS.md (<workspace_layer>) changed. Full current text:\n" + changed in notice.content
+    # 不发补丁：没有删除行，没改的行也在全文里。
+    assert "-rule 20: keep this" not in notice.content
+    assert "rule 1: keep this" in notice.content
     # 只说变了的来源：语言、预设、全局指令没变，不出现。
     assert "language" not in notice.content
     assert "agent preset" not in notice.content
     # 告知后的基准对上当前配置：下一步不再重复。
     assert notice.prompt_sources is not None
     assert configuration_change_notice(workspace, notice.prompt_sources) is None
-
-
-def test_text_change_falls_back_to_full_text_when_shorter() -> None:
-    assert text_change("a", "b") == "It now reads:\nb"
-    assert text_change("", "new").startswith("It now reads:")
 
 
 def test_switching_to_another_agents_md_names_both_paths(workspace: Path) -> None:
@@ -158,7 +157,7 @@ def test_switching_to_another_agents_md_names_both_paths(workspace: Path) -> Non
 
     assert notice is not None
     assert "now loaded from ./AGENTS.md (was ./pkg/AGENTS.md)" in notice.content
-    assert "+root only" in notice.content
+    assert "Full current text:\n" + _LONG_RULES + "\nroot only" in notice.content
 
 
 def test_changed_and_reverted_says_nothing(workspace: Path) -> None:
@@ -207,7 +206,7 @@ def test_sources_outside_the_session_are_not_compared(workspace: Path) -> None:
     baseline = _baseline_now(workspace)
     stale = {
         **baseline,
-        "deferred_tools": {"mcp__old__x": PromptSourceEntry(fingerprint="fp", text="mcp__old__x")},
+        "deferred_tools": {"mcp__old__x": PromptSourceEntry(fingerprint="fp")},
     }
 
     assert configuration_change_notice(workspace, stale) is None
@@ -229,7 +228,7 @@ def test_deferred_catalog_change_lists_only_what_changed(workspace: Path) -> Non
     baseline = _baseline_now(workspace, (TOOL_SEARCH,))
     announced = {
         **baseline,
-        "deferred_tools": {"mcp__old__x": PromptSourceEntry(fingerprint="fp", text="mcp__old__x")},
+        "deferred_tools": {"mcp__old__x": PromptSourceEntry(fingerprint="fp")},
     }
 
     notice = configuration_change_notice(workspace, announced, (TOOL_SEARCH,))
@@ -243,7 +242,7 @@ def test_deferred_catalog_change_lists_only_what_changed(workspace: Path) -> Non
 def test_catalog_readable_again_but_empty_says_so() -> None:
     """之前看到「目录不可用」，现在修好了但没有条目：要说清目录现在为空，不能只说「变了」。"""
 
-    previous = {UNAVAILABLE_KEY: PromptSourceEntry(fingerprint="x", text="unavailable")}
+    previous = {UNAVAILABLE_KEY: PromptSourceEntry(fingerprint="x")}
 
     deferred = DEFERRED_TOOLS.describe(ItemDiff.between(previous, {}), {}, previous)
     skills = SKILLS.describe(ItemDiff.between(previous, {}), {}, previous)
@@ -252,13 +251,15 @@ def test_catalog_readable_again_but_empty_says_so() -> None:
     assert "readable again; no Skills are available." in skills
 
 
-def test_updated_skill_asks_to_reload_and_shows_new_description() -> None:
-    old = PromptSourceEntry(fingerprint="old", text="- review: d1")
+def test_updated_skill_asks_to_reload_and_shows_its_current_line() -> None:
+    """基准只有指纹：改了的 Skill 一律给出当前那一行，并提醒重新加载。"""
+
+    old = PromptSourceEntry(fingerprint="old")
     items = {"review": SourceItem("new", "- review: d2")}
 
     text = SKILLS.describe(ItemDiff.between({"review": old}, items), items, {"review": old})
 
-    assert "Description changed:\n    - review: d2" in text
+    assert "Updated:\n    - review: d2" in text
     assert "load it again" in text
 
 
@@ -275,7 +276,7 @@ def test_notice_entry_carries_the_baseline_into_context(workspace: Path) -> None
 
 
 def _entry(text: str) -> PromptSourceEntry:
-    return PromptSourceEntry(fingerprint=text, text=text)
+    return PromptSourceEntry(fingerprint=text)
 
 
 def _notice_entry(baseline: PromptSourceBaseline | None, sequence: int) -> ContextEntry:
@@ -407,7 +408,7 @@ def test_baseline_round_trips_and_withdrawal_reverts_it(canonical_store) -> None
 
     _write_agents_md(workspace, _LONG_RULES + "\nnew rule")
     notice = _reconcile(first, workspace)
-    assert notice is not None and "+new rule" in notice.content
+    assert notice is not None and notice.content.endswith("\nnew rule")
     other = NoticeBody(content="tools", notice_kind="tool_availability", banned_tools=[])
     message, metadata = notices_to_context([other, notice])
     first.add_message(message, metadata=metadata, project_to_transport=False)
@@ -420,4 +421,4 @@ def test_baseline_round_trips_and_withdrawal_reverts_it(canonical_store) -> None
     with store.factory.begin() as db:
         store.contexts.exclude_rows(store.session.id, frozenset({row_id}), db)
     again = _reconcile(_sqlite_manager(store, run), workspace)
-    assert again is not None and "+new rule" in again.content
+    assert again is not None and again.content.endswith("\nnew rule")

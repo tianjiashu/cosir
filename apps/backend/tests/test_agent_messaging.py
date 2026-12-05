@@ -123,7 +123,7 @@ def _context(session_id: int, tool_call_id: str, tmp_path: Path) -> ToolExecutio
         session_id=session_id,
         workspace_id=1,
         workspace_root=tmp_path,
-        run_id=session_id * 10,
+        run_id=session_id * 10, turn=1,
         event_loop=SimpleNamespace(is_closed=lambda: False),  # type: ignore[arg-type]
         tool_call_id=tool_call_id,
     )

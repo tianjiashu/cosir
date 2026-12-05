@@ -88,7 +88,6 @@ def test_user_input_rejection_hides_its_diagnostic() -> None:
         ("ATTACHMENT_NOT_OWNED", 409, False),
         ("ATTACHMENT_STORAGE_UNAVAILABLE", 503, True),
         ("IMAGE_CONVERSION_FAILED", 400, True),
-        ("ATTACHMENT_TYPE_UNSUPPORTED", 400, False),
     ],
 )
 def test_attachment_errors_take_their_kind_from_the_code(

@@ -451,7 +451,7 @@ async def test_session_shell_state_survives_run_completion_and_cancellation(
     wait_for_integration(runtime)
     terminal_session_id = runtime.terminal_session_id
     second = ToolExecutionContext(
-        step_id="step-1", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=2
+        step_id="step-1", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=2, turn=1
     )
 
     def run_as_user(text: str) -> None:

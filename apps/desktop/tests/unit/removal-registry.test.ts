@@ -17,7 +17,7 @@ import { useBackgroundTasksStore } from "@/lib/background-tasks/background-tasks
 import { useBoardViewStore } from "@/lib/background-tasks/board-view-store";
 import { setItemChecked, useProposalDraftStore } from "@/lib/configuration-proposal/proposal-draft-store";
 import { useProposalMirrorStore } from "@/lib/configuration-proposal/proposal-session-mirror";
-import { useDeliverablesStore } from "@/lib/deliverables/deliverables-store";
+import { useOutputsStore } from "@/lib/outputs/outputs-store";
 import { useDockStore } from "@/lib/dock/dock-store";
 import { WorkspaceFilesDockTab } from "@/lib/dock/dock-tab";
 import { useFileBrowserStore, workspaceBrowserKey } from "@/lib/files/file-browser-store";
@@ -42,7 +42,7 @@ function touchSession(sessionId: number): void {
     foregroundWaits: { ...state.foregroundWaits, [sessionId]: null },
     parts: { ...state.parts, [sessionId]: null },
   }));
-  useDeliverablesStore.getState().sync(sessionId, []);
+  useOutputsStore.getState().sync(sessionId, []);
   rememberMessageHeight(sessionId, 600, "m1", 120);
   beginCommand(sessionId, "session");
   reconcileCommands(sessionId, null);
@@ -65,7 +65,7 @@ function leftovers(sessionId: number): string[] {
     "board-view": sessionId in useBoardViewStore.getState().bySession,
     "background-tasks": [useBackgroundTasksStore.getState().sessions, useBackgroundTasksStore.getState().foregroundWaits, useBackgroundTasksStore.getState().parts]
       .some((table) => sessionId in table),
-    deliverables: sessionId in useDeliverablesStore.getState().sessions,
+    outputs: sessionId in useOutputsStore.getState().sessions,
     "message-heights": rememberedMessageHeight(sessionId, 600, "m1") !== undefined,
     "command-requests": sessionId in useCommandRequests.getState().sessions,
     "proposal-drafts": sessionId in useProposalDraftStore.getState().sessions,
@@ -81,7 +81,7 @@ function leftovers(sessionId: number): string[] {
 }
 
 const ALL_OWNERS = [
-  "terminal-panel", "dock", "board-view", "background-tasks", "deliverables", "message-heights", "command-requests",
+  "terminal-panel", "dock", "board-view", "background-tasks", "outputs", "message-heights", "command-requests",
   "proposal-drafts", "proposal-mirror", "question-drafts", "model-selection", "pinned-sessions", "disclosure",
   "composer-drafts", "session-status",
 ];

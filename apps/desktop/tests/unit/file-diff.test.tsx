@@ -4,7 +4,6 @@ import { parseDiff } from "react-diff-view";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { FileDiff, maxLineNumber } from "@/components/conversation/tools/file-diff";
-import { readFileChanges } from "@/lib/assistant/tools/file-changes";
 import { diffSyntaxRanges, diffTokens } from "@/lib/syntax/diff-tokens";
 import { initHighlighting, languageHighlighter } from "@/lib/syntax/highlighter";
 
@@ -49,8 +48,7 @@ describe("diff syntax ranges", () => {
 // 目的：两段改动之间看得出跳过了多少行、在哪段代码里；潜在缺陷：两段贴在一起读成连续代码。
 describe("file diff hunk gap", () => {
   it("separates hunks with the skipped line count and context", () => {
-    const change = readFileChanges([{ path: "a.ts", status: "modified", patch: PATCH, insertions: 3, deletions: 2 }])[0];
-    const html = renderToStaticMarkup(<FileDiff change={change} />);
+    const html = renderToStaticMarkup(<FileDiff patch={PATCH} path="a.ts" />);
     expect(html.match(/跳过/g)).toHaveLength(1);
     expect(html).toContain("⋯ 跳过 67 行");
     expect(html).toContain("class Store {");

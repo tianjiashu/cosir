@@ -49,7 +49,7 @@ test("large details build only on first open, freeze hidden input, and catch up 
 
 for (const source of ["call", "artifact"] as const) test(`${source}: Diff keeps DOM and full expansion across folding`, async ({ page, request }) => {
   const patch = ["diff --git a/a.ts b/a.ts", "--- a/a.ts", "+++ b/a.ts", "@@ -1 +1,80 @@", "-old", ...Array.from({ length: 80 }, (_, i) => `+line-${i}`), ""].join("\n");
-  const part = toolCallPart("write", "write_file", { status: "completed", displayData: { kind: "file-changes", changes: [{ path: "a.ts", status: "modified", patch, insertions: 80, deletions: 1 }] } });
+  const part = toolCallPart("write", "write_file", { status: "completed", displayData: { kind: "file-changes", changes: [{ workspacePath: "a.ts", absolutePath: "/w/a.ts", status: "modified", patch, insertions: 80, deletions: 1 }] } });
   await request.post(`${API_ORIGIN}/__test__/seed-state`, { data: { sessionId: 42, state: state([part]) } });
   await page.goto("/sessions/42");
   if (source === "call") await page.locator('[data-slot="activity-head"]').click();

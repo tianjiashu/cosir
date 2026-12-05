@@ -18,16 +18,16 @@ from pathlib import Path
 
 import pytest
 
+from app.common.path.system_cosir import session_scratch_dir
 from app.core.tool.execute.tool_output_budget import ToolOutputBudget, fit_head_tail
 from app.core.tool.schemas import ToolExecutionContext, ToolObservation
-from app.common.path.system_cosir import session_scratch_dir
 from tests.tool_output_support import BudgetAt, truncated_artifact_path
 
 
 def _ctx(root: Path) -> ToolExecutionContext:
     """构造绑定到给定 workspace 根的执行上下文（与既有对抗性测试同一口径）。"""
 
-    return ToolExecutionContext(step_id="step-1", session_id=1, workspace_id=1, workspace_root=root, run_id=1)
+    return ToolExecutionContext(step_id="step-1", session_id=1, workspace_id=1, workspace_root=root, run_id=1, turn=1)
 
 
 def _obs(content: str | None) -> ToolObservation:

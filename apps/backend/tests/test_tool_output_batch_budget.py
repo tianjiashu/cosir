@@ -70,7 +70,7 @@ def test_share_is_the_batch_limit_split_between_calls_within_bounds(
 def test_every_call_in_a_batch_runs_with_the_batch_share(monkeypatch: pytest.MonkeyPatch) -> None:
     budgets: list[int] = []
 
-    def run_call(_rc, call, _step_id, _loop, _admitted, _visible, _batch, budget):
+    def run_call(_rc, call, _step_id, _loop, _admitted, _visible, _batch, budget, _turn):
         budgets.append(budget)
         return ToolObservation(
             tool_name="read_file", status="success", tool_call_id=call.call_id, content="ok"
@@ -83,7 +83,7 @@ def test_every_call_in_a_batch_runs_with_the_batch_share(monkeypatch: pytest.Mon
     )
     monkeypatch.setattr(tools_node, "_runtime_context", lambda: runtime)
     monkeypatch.setattr(
-        tools_node, "_message_context", lambda: SimpleNamespace(visible_tool_facts=tuple)
+        tools_node, "_message_context", lambda: SimpleNamespace(visible_tool_facts=tuple, current_turn=1)
     )
     install_runtime_singletons(runtime)
     monkeypatch.setattr(tools_node, "_execute_call", run_call)
@@ -105,7 +105,7 @@ def _context(root: Path, budget: int) -> ToolExecutionContext:
         workspace_id=1,
         workspace_root=root,
         step_id="step-1",
-        run_id=1,
+        run_id=1, turn=1,
         output_budget_chars=budget,
     )
 
@@ -185,7 +185,7 @@ def test_calls_that_yield_to_new_input_do_not_enlarge_the_share_of_those_that_ra
         message_id=10,
     )
 
-    def run_call(_rc, call, _step_id, _loop, _admitted, _visible, _batch, budget):
+    def run_call(_rc, call, _step_id, _loop, _admitted, _visible, _batch, budget, _turn):
         budgets.append(budget)
         runtime.mailbox.post(message)
         return ToolObservation(tool_name="read_file", status="success", tool_call_id=call.call_id)
@@ -193,7 +193,7 @@ def test_calls_that_yield_to_new_input_do_not_enlarge_the_share_of_those_that_ra
     install_runtime_singletons(runtime)
     monkeypatch.setattr(tools_node, "_runtime_context", lambda: runtime)
     monkeypatch.setattr(
-        tools_node, "_message_context", lambda: SimpleNamespace(visible_tool_facts=tuple)
+        tools_node, "_message_context", lambda: SimpleNamespace(visible_tool_facts=tuple, current_turn=1)
     )
     monkeypatch.setattr(tools_node, "_execute_call", run_call)
     monkeypatch.setattr(tools_node, "emit", lambda _event: None)

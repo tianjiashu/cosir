@@ -94,3 +94,26 @@ def test_description_states_the_real_budget_and_paging_facts() -> None:
     assert "`lines a-b of N`" in description
     assert "`[end of file]`" in description
     assert TextPageReader.content_chars(Constant.Tools.MAX_OUTPUT_CHARS) < Constant.Tools.MAX_OUTPUT_CHARS
+
+
+# 目的：超长行只显示开头也算读到，否则这类文件（压缩过的 JS、单行 JSON）永远凑不齐全文、write_file 覆盖不了；
+# 潜在缺陷：截断的行被排除在已读之外、模型看不出这一行没显示完、只读了一页也被当成读过全文。
+def test_lines_shown_only_in_part_still_count_toward_the_whole_file(tmp_path: Path) -> None:
+    from app.tools.file_system.facts.file_version import FileVersion
+    from app.tools.file_system.knowledge import FileKnowledge
+
+    long_line = "x" * (TextPageReader.max_line_chars + 500)
+    path = tmp_path / "min.js"
+    path.write_text(f"a\n{long_line}\nb\n", "utf-8")
+    version = FileVersion.of(path)
+
+    observation = ReadFileTool().execute("min.js", _ctx(tmp_path))
+
+    assert observation.facts is not None
+    assert version is not None and FileKnowledge.from_facts([observation.facts]).has_read_whole(version)
+    shown = f"first {TextPageReader.max_line_chars} of {len(long_line)} chars shown"
+    assert f"[line truncated: {shown}]" in (observation.content or "")
+
+    first_page = ReadFileTool().execute("min.js", _ctx(tmp_path), limit=2)
+    assert first_page.facts is not None
+    assert not FileKnowledge.from_facts([first_page.facts]).has_read_whole(version)

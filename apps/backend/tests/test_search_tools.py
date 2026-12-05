@@ -23,7 +23,7 @@ def _context(root: Path, *, session_id: int = 1) -> ToolExecutionContext:
         session_id=session_id,
         workspace_id=1,
         workspace_root=root,
-        run_id=1,
+        run_id=1, turn=1,
     )
 
 
@@ -119,7 +119,7 @@ def test_search_content_has_cooperative_thread_timeout(tmp_path: Path, monkeypat
     )
 
     assert observation.status == "error"
-    assert observation.display_data["status_hint"] == "搜索超时"
+    assert observation.status == "error"
 
 
 @pytest.fixture
@@ -149,7 +149,7 @@ def test_search_interrupts_even_without_candidates(
 
     if interrupt == "timeout":
         assert observation.status == "error"
-        assert observation.display_data["status_hint"] == "搜索超时"
+        assert observation.status == "error"
     else:
         assert observation.status == "cancelled"
         assert observation.content.startswith("cancelled: ")
@@ -228,7 +228,7 @@ def test_find_files_has_cooperative_thread_timeout(tmp_path: Path, monkeypatch) 
     )
 
     assert observation.status == "error"
-    assert observation.display_data["status_hint"] == "搜索超时"
+    assert observation.status == "error"
 
 
 # 目的：列表结果数量有上限（卡片与模型共用），超出由 schema 拒绝而不是整份下发；潜在缺陷：limit=5000 时全量渲染。

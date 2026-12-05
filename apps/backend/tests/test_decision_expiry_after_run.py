@@ -74,11 +74,11 @@ def test_awaiting_decisions_expire_when_the_run_settles(asked: int) -> None:
     assert expire_decisions_after_run(asked, "已停止") == ["call-ask"]
 
     question = _placeholder(asked, "call-ask")
-    assert (question.status, question.error) == ("cancelled", "已停止")
+    assert (question.status, question.cancel_reason) == ("cancelled", "已停止")
     assert question.display_data == {"kind": "probe"}
     # 已结算的不再动：重复调用幂等。
     assert expire_decisions_after_run(asked, "未作答") == []
-    assert _placeholder(asked, "call-ask").error == "已停止"
+    assert _placeholder(asked, "call-ask").cancel_reason == "已停止"
 
 
 def test_expired_question_can_no_longer_be_answered(asked: int) -> None:

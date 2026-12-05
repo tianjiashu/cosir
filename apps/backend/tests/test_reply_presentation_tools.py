@@ -9,16 +9,16 @@ import pytest
 from pydantic import ValidationError
 
 from app.assistant_transport.projection.tool_result import project_tool_result
+from app.common.host_platform import HostPlatform
+from app.common.path.file_identity import UnsupportedFileSystemError
 from app.core.agents.define_agents import main_agent
 from app.core.tool.handler.offer_next_step import OfferNextStepTool
-from app.common.host_platform import HostPlatform
 from app.models.deliverable_file import DeliveredDirectory, DeliveredFile, DeliveredUrl
 from app.models.message_context.message_metadata.tool_message_metadata import (
     ToolMessageMetadata,
     ToolResultFacts,
 )
 from app.tools.tool_handler.present_deliverables import PresentDeliverablesTool
-from app.common.path.file_identity import UnsupportedFileSystemError
 
 
 def _context(root: Path) -> SimpleNamespace:
@@ -195,13 +195,13 @@ def test_images_record_their_upright_size_for_layout(workspace: Path) -> None:
 
 
 @pytest.mark.usefixtures("backend_env")
-def test_nothing_presentable_is_an_error_with_a_neutral_hint(workspace: Path) -> None:
+def test_nothing_presentable_is_an_error(workspace: Path) -> None:
     observation = _present(workspace, ("missing.md", None), ("/dev/null", None))
 
     assert observation.status == "error"
     assert observation.facts is None
     assert "nothing could be presented" in observation.content
-    assert (observation.display_data or {}).get("status_hint") == "无法呈现"
+    assert observation.display_data is None
 
 
 @pytest.mark.usefixtures("backend_env")

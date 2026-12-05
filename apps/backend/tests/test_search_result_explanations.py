@@ -20,7 +20,7 @@ from app.tools.tool_handler.file.search_content import SearchContentTool
 
 def _context(root: Path) -> ToolExecutionContext:
     return ToolExecutionContext(
-        step_id="step-1", session_id=1, workspace_id=1, workspace_root=root, run_id=1
+        step_id="step-1", session_id=1, workspace_id=1, workspace_root=root, run_id=1, turn=1
     )
 
 

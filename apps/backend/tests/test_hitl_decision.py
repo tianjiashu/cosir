@@ -492,7 +492,7 @@ async def test_new_user_message_expires_the_pending_question_and_tells_the_model
     await _prepare(rc, context)
 
     [(call_id, metadata)] = context.updated
-    assert (call_id, metadata.status, metadata.error) == ("call-hitl", "cancelled", "未作答")
+    assert (call_id, metadata.status, metadata.cancel_reason) == ("call-hitl", "cancelled", "未作答")
     [event] = expiry_events
     assert (event.tool_call_id, event.status) == ("call-hitl", "cancelled")
     notice, written = context.added

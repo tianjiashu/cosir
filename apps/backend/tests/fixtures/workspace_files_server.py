@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.app import app
 from app.common.host_platform import HostPlatform
+from app.common.path import system_cosir as paths
 from app.parent_watch import install_parent_watch_from_env
 from app.service.depends import (
     close_service_dependencies,
@@ -21,7 +22,6 @@ from app.service.depends import (
     get_workspace_crud,
 )
 from app.storage.store_engines import init_storage
-from app.common.path import system_cosir as paths
 
 
 @asynccontextmanager

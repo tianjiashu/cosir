@@ -8,13 +8,14 @@ import { messageText, RealConversationBackend, type ChatMessage, type ModelScrip
  * 真实集成：`read_file` 一个工具读文本也读图片，从页面一路走到真实后端与脚本模型。
  *
  * 守的是合并后的端到端事实，单测够不着的那一段：工具按文件内容判定类型；读到的图片经 observe 写成带图的
- * user 消息、在下一次模型请求里变成 data URL（模型真的拿到了图）；读不了的图片格式报出具体原因；页面上
+ * user 消息、在下一次模型请求里变成 data URL（模型真的拿到了图）；读不了的图片把原因告诉模型；页面上
  * 三种结果各是一行「读取文件」。截图存进测试输出目录，供人工检查调用行。
  */
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
-const GIF = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
-const READS = ["b.py", "shots/login.dat", "anim.gif"];
+/** 文件头完好、像素数据残缺：认得出是图片，规范化时才失败。 */
+const BROKEN_PNG = PNG.subarray(0, 45);
+const READS = ["b.py", "shots/login.dat", "broken.png"];
 
 function imageParts(message: ChatMessage): string[] {
   if (!Array.isArray(message.content)) return [];
@@ -46,7 +47,7 @@ test.beforeAll(async () => {
   const shots = path.join(backend.workspaceRoot, "shots");
   (await import("node:fs")).mkdirSync(shots);
   writeFileSync(path.join(shots, "login.dat"), PNG);
-  writeFileSync(path.join(backend.workspaceRoot, "anim.gif"), GIF);
+  writeFileSync(path.join(backend.workspaceRoot, "broken.png"), BROKEN_PNG);
 });
 
 test.afterAll(async () => {
@@ -76,7 +77,7 @@ test("read_file 读文本、读图片、读不了的图片：模型拿到图，�
   const results = last.messages.filter((message) => message.role === "tool").map(messageText);
   expect(results[0]).toContain("[lines 1-2 of 2]\n1| def side():");
   expect(results[1]).toBe("image, 1x1; it follows this result.");
-  expect(results[2]).toContain("only JPEG and PNG images can be read");
+  expect(results[2]).toContain("damaged or unsafe image");
   const carrier = last.messages.find((message) => imageParts(message).length > 0)!;
   expect(carrier.role).toBe("user");
   expect(messageText(carrier)).toContain("<tool_image");
@@ -84,7 +85,7 @@ test("read_file 读文本、读图片、读不了的图片：模型拿到图，�
   // 读到图片后的第一次请求就带着它：图片紧跟产生它的那批 tool 消息。
   expect(requests[2].messages.flatMap(imageParts)).toHaveLength(1);
 
-  // 页面侧：三行都是「读取文件」，图片行写尺寸、能打开原文件，读不了的那行写具体原因。
+  // 页面侧：三行都是「读取文件」，图片行写尺寸、能打开原文件，读不了的那行只画失败标志。
   await expandAll(page);
   // 三次读取是一个活动段：过程展开后还要点开这一段才看得到各调用行。
   await page.locator('[data-slot="activity-head"]').first().click();
@@ -94,7 +95,8 @@ test("read_file 读文本、读图片、读不了的图片：模型拿到图，�
   await expect(rows.nth(0).locator('[data-slot="call-target"]')).toContainText("b.py");
   await expect(rows.nth(1)).toContainText("1×1");
   await expect(rows.nth(1).getByRole("button", { name: "在文件浏览器打开 shots/login.dat", exact: true })).toHaveCount(1);
-  await expect(rows.nth(2)).toContainText("格式不支持");
+  // 读不了的图片：失败只画标志，原因给模型。
+  await expect(rows.nth(2).locator('[data-call-status="failed"]')).toBeVisible();
   await rows.nth(1).locator('[data-slot="call-row"]').click();
   await expect(rows.nth(1).locator('[data-slot="image-tile"]')).toHaveCount(1);
   await page.screenshot({ path: test.info().outputPath("read-file-rows.png"), animations: "disabled" });

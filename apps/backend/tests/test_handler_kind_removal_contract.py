@@ -154,7 +154,7 @@ def _operations_with_executor(
     return runtime_stub(
         tool_executor=executor,
         execution_context=execution_context
-        or ToolExecutionContext(step_id="step-1", session_id=1, workspace_id=1, workspace_root=Path("."), run_id=0),
+        or ToolExecutionContext(step_id="step-1", session_id=1, workspace_id=1, workspace_root=Path("."), run_id=0, turn=1),
         request_tools=admitting(frozenset(allowed or ())),
         tool_definitions={name: SimpleNamespace(user_decision=False) for name in tool_names},
         session=SimpleNamespace(id=1, extra=SessionExtra()),
@@ -436,7 +436,7 @@ def test_unknown_tool_name_yields_unknown_tool_observation_without_keyerror(
         [_make_definition(name="known_tool", parameters_schema={"type": "object"})]
     )
     executor = ToolExecutor(registry=registry)
-    context = ToolExecutionContext(step_id="step-1", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=0)
+    context = ToolExecutionContext(step_id="step-1", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=0, turn=1)
     operations = _operations_with_executor(
         executor,
         tool_names=("known_tool",),
@@ -467,7 +467,7 @@ def test_unknown_tool_alongside_known_serial_tool_keeps_order_and_count(
         [_make_definition(name="known_tool", parameters_schema={"type": "object"})]
     )
     executor = ToolExecutor(registry=registry)
-    context = ToolExecutionContext(step_id="step-1", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=0)
+    context = ToolExecutionContext(step_id="step-1", session_id=1, workspace_id=1, workspace_root=tmp_path, run_id=0, turn=1)
     operations = _operations_with_executor(
         executor,
         tool_names=("known_tool",),

@@ -19,15 +19,45 @@ from tests.transport_fixtures import consumed
 _RUN_CREATED_AT = datetime(2026, 1, 1, tzinfo=UTC)
 
 
-def test_normalize_rejects_unsupported_bmp(tmp_path: Path) -> None:
+def test_normalize_transcodes_bitmap_outside_protocol_formats(tmp_path: Path) -> None:
     source = tmp_path / "source.bmp"
     target = tmp_path / ".normalized.part"
     Image.new("RGB", (8, 6), (20, 40, 60)).save(source, format="BMP")
 
-    with pytest.raises(ImageNormalizationError) as error:
-        normalize_image(source, target)
+    result = normalize_image(source, target)
 
-    assert error.value.code == "ATTACHMENT_TYPE_UNSUPPORTED"
+    # BMP 不在协议格式里：无透明通道转 JPEG，模型不必先用终端自己转码。
+    assert result.target_format == "jpeg"
+    with Image.open(target) as output:
+        assert output.format == "JPEG"
+        assert output.size == (8, 6)
+
+
+def test_normalize_keeps_protocol_webp_bytes(tmp_path: Path) -> None:
+    source = tmp_path / "source.webp"
+    target = tmp_path / ".normalized.part"
+    Image.new("RGB", (4, 3), (20, 40, 60)).save(source, format="WEBP")
+
+    result = normalize_image(source, target)
+
+    assert result.target_format == "webp"
+    assert result.content_type == "image/webp"
+    assert target.read_bytes() == source.read_bytes()
+
+
+def test_normalize_takes_first_frame_of_animated_gif(tmp_path: Path) -> None:
+    source = tmp_path / "animated.gif"
+    target = tmp_path / ".normalized.part"
+    frames = [Image.new("RGB", (6, 4), (index * 120, 40, 60)).convert("P") for index in (0, 1)]
+    frames[0].save(source, format="GIF", save_all=True, append_images=frames[1:], duration=100)
+
+    result = normalize_image(source, target)
+
+    # 动图只留首帧：Anthropic 只用首帧、OpenAI 只收非动画 GIF，模型看到的本来就只有一帧。
+    assert result.target_format in {"png", "jpeg"}
+    with Image.open(target) as output:
+        assert getattr(output, "n_frames", 1) == 1
+        assert output.size == (6, 4)
 
 
 def test_normalize_resizes_image_by_longest_side(tmp_path: Path) -> None:
@@ -75,7 +105,17 @@ def test_normalize_uses_unified_image_policy_as_format_source() -> None:
     assert {
         "jpeg",
         "png",
+        "gif",
+        "webp",
     } == Constant.Attachment.IMAGE_FORMATS
+
+
+def test_asset_contract_derives_from_image_formats() -> None:
+    """文件名正则与 content-type 表由 ``IMAGE_FORMATS`` 派生，不能再各写一份格式名单。"""
+
+    for image_format in Constant.Attachment.IMAGE_FORMATS:
+        assert Constant.Attachment.ASSET_FILE.fullmatch(f"{'a' * 64}.{image_format}")
+        assert Constant.Attachment.CONTENT_TYPES[image_format] == f"image/{image_format}"
 
 
 def _apply_planned(event, snapshot):

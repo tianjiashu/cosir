@@ -17,7 +17,7 @@ APPLY_PATCH_DESCRIPTION = ApplyPatchTool.description
 
 
 def _context(root: Path) -> ToolExecutionContext:
-    return ToolExecutionContext(step_id="step-1", session_id=1, workspace_id=1, workspace_root=root, run_id=991)
+    return ToolExecutionContext(step_id="step-1", session_id=1, workspace_id=1, workspace_root=root, run_id=991, turn=1)
 
 
 def _patch(path: str = "existing.txt") -> str:
@@ -108,7 +108,7 @@ def test_apply_patch_modifies_existing_file_and_emits_file_changes(tmp_path: Pat
     assert observation.display_data["kind"] == "file-changes"
     change = observation.display_data["changes"][0]
     assert change["status"] == "modified"
-    assert change["path"] == "existing.txt"
+    assert change["workspacePath"] == "existing.txt"
 
 
 # 回归（2026-09-21 复审发现的误拒）：多文件补丁中间的空行分隔必须照常整体应用。

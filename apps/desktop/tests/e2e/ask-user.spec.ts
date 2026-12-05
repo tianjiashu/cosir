@@ -42,7 +42,7 @@ function askingState(): TransportState {
           { type: "text", text: "有三处需要你定。", status: "completed" },
           {
             type: "tool-call", toolCallId: CALL_ID, toolName: "ask_user", presentation: "standalone",
-            args: { questions: QUESTIONS }, status: "pending", error: null,
+            args: { questions: QUESTIONS }, status: "pending",
             awaitingUser: true, displayData: { kind: "user-question", questions: QUESTIONS },
           },
         ] },
@@ -52,7 +52,7 @@ function askingState(): TransportState {
       contextWindowTotal: null, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z",
     },
     queuedMessages: [],
-    deliverables: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
+    outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
   };
 }
 

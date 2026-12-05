@@ -11,7 +11,7 @@ import pytest
 from app.assistant_transport.projection.tool_result import project_tool_result
 from app.assistant_transport.state.conversation_state_snapshot import _validate_part
 from app.core.tool.execute.tool_terminal_projection import terminal_event
-from app.core.tool.placeholder_settlement import INTERRUPTED_HINT, cancel_placeholders
+from app.core.tool.placeholder_settlement import INTERRUPTED_REASON, cancel_placeholders
 from app.core.tool.schemas import RunInBackground, ToolObservation
 from app.core.workflow.execution_state.tool_batch import ToolBatch
 from app.core.workflow.message_queue.session_message import BackgroundResultBody
@@ -68,11 +68,11 @@ def test_only_pending_background_rows_are_settled(stored) -> None:
         "call-bg"
     ]
 
-    settled_sessions = cancel_placeholders(stored.session_id, None, INTERRUPTED_HINT)
+    settled_sessions = cancel_placeholders(stored.session_id, None, INTERRUPTED_REASON)
 
     assert settled_sessions == {stored.session_id: frozenset({"call-bg"})}
     settled = _metadata(stored, "call-bg")
-    assert (settled.status, settled.error) == ("cancelled", "已中断")
+    assert (settled.status, settled.cancel_reason) == ("cancelled", "已中断")
     assert settled.background.started_at == _WORK.started_at
     assert settled.background.ended_at is not None
     # HITL 等待占位与已完成的后台占位不动。
@@ -284,7 +284,7 @@ def test_restart_interrupts_hitl_calls_whose_decision_was_executing(stored) -> N
     }
 
     claimed = _metadata(stored, "call-claimed")
-    assert (claimed.status, claimed.error) == ("cancelled", "已中断")
+    assert (claimed.status, claimed.cancel_reason) == ("cancelled", "已中断")
     assert _metadata(stored, "call-hitl").status == "pending"
 
 
@@ -318,7 +318,7 @@ def test_real_parent_stop_persists_output_without_waking_agent(stored, tmp_path)
         background=True,
         execution_context=ToolExecutionContext(
             session_id=stored.session_id,
-            run_id=None,
+            run_id=None, turn=1,
             workspace_id=1,
             workspace_root=tmp_path,
             step_id="test",
@@ -365,7 +365,7 @@ def test_result_arriving_while_idle_settles_the_card_at_once(stored) -> None:
         command_results.drop_session(stored.session_id)
 
     settled = _metadata(stored, "call-bg")
-    assert (settled.status, settled.error, settled.display_data) == ("completed", None, display)
+    assert (settled.status, settled.cancel_reason, settled.display_data) == ("completed", None, display)
     assert settled.background is not None and settled.background.ended_at is not None
     assert [m.kind for m in depends.get_session_message_queue().pending_nowait(stored.session_id)] == [
         "background_result"

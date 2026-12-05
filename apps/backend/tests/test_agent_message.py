@@ -325,7 +325,7 @@ def test_snapshot_rejects_a_source_on_assistant_messages() -> None:
         "messageOffset": 0,
         "activity": None,
         "queuedMessages": [],
-        "deliverables": [],
+        "outputs": [],
         "lineage": {"startedSessions": []},
         "terminal": {
             "permissionMode": "request_approval",

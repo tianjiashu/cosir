@@ -55,35 +55,45 @@ for (const colorScheme of ["light", "dark"] as const) test(`I6–I9 ${colorSchem
   await page.screenshot({ path: test.info().outputPath(`intent-${colorScheme}-narrow.png`), animations: "disabled" });
 });
 
-// 目的：思考与执行来回切换时图标格恒在、换一步时旧图标上滑出新图标下滑入；潜在缺陷：文字横跳、旧图标残留、减少动态效果时两层叠着。
-test("activity icon slides between steps without shifting the label", async ({ page, request }) => {
-  const first = toolCallPart("ls", "execute_terminal", { status: "running", args: { intent: "查看目录", command: "ls" } });
+// 目的：换一步时旧内容立即消失、新图标与新文字一起淡入，宽度平滑过渡；潜在缺陷：旧图标残留叠层、文字硬切、计时横跳、
+// 减少动态效果时仍在动。
+test("activity row fades in the next step and eases its width", async ({ page, request }) => {
+  const first = toolCallPart("ls", "execute_terminal", { status: "running", args: { intent: "查看", command: "ls" } });
   await seed(request, model([first])); await page.goto("/sessions/42");
-  // 放慢到 10 秒，才能在滑动途中取证；时长之外的行为不变。
-  await page.addStyleTag({ content: '[data-slot="activity-icon"] > span { animation-duration: 10s !important; }' });
+  // 放慢到 10 秒，才能在过渡途中取证；时长之外的行为不变。
+  const slow = await page.addStyleTag({ content: '[data-slot="current-activity"] * { animation-duration: 10s !important; transition-duration: 10s !important; }' });
   const feedback = page.locator('[data-slot="current-activity"]');
   const label = feedback.locator('[data-slot="current-activity-label"]');
+  const text = feedback.locator('[data-slot="current-activity-text"]');
   const glyphs = feedback.locator('[data-slot="activity-icon"] > span');
-  await expect(feedback).toHaveText("查看目录");
-  await expect(glyphs).toHaveCount(1);
+  await expect(feedback).toHaveText("查看");
+  // 首次出现不动画。
+  expect(await label.evaluate(el => el.getAnimations().filter(a => (a as CSSAnimation).animationName === "activity-fade-in").length)).toBe(0);
   const labelX = await label.evaluate(el => el.getBoundingClientRect().left);
-  await seed(request, model([{ ...first, status: "completed" }], "reasoning"));
-  await expect(feedback).toHaveText("思考中");
-  // 滑动途中：旧图标与思考圆点两层都在，文字原地不动。
-  await expect(glyphs).toHaveCount(2);
-  expect(await label.evaluate(el => el.getBoundingClientRect().left)).toBe(labelX);
-  const iconAnimations = () => document.querySelectorAll('[data-slot="activity-icon"] > span').values().flatMap(el => el.getAnimations());
-  await page.evaluate(`(${iconAnimations})().forEach(a => { a.pause(); a.currentTime = 4000; })`);
-  await feedback.screenshot({ path: test.info().outputPath("icon-mid-slide.png") });
-  await page.evaluate(`(${iconAnimations})().forEach(a => a.finish())`);
-  await expect(glyphs).toHaveCount(1);
-  await expect(glyphs.locator("svg")).toHaveCount(0);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  const second = toolCallPart("cat", "execute_terminal", { status: "running", args: { intent: "读取配置", command: "cat a" } });
+  const before = await text.evaluate(el => el.getBoundingClientRect().width);
+  const second = toolCallPart("rg", "search_content", { status: "running", args: { pattern: "x", path: "src" } });
   await seed(request, model([{ ...first, status: "completed" }, second]));
-  await expect(feedback).toHaveText("读取配置");
-  await expect(glyphs.filter({ visible: true })).toHaveCount(1);
+  await expect(label).toHaveText("搜索内容");
+  // 过渡途中：图标只有一层（旧的已立即消失），新图标与新文字都在淡入，文字原地不动，宽度还在途中。
+  await expect(glyphs).toHaveCount(1);
+  const fading = (el: Element) => el.getAnimations().some(a => (a as CSSAnimation).animationName === "activity-fade-in");
+  expect(await glyphs.evaluate(fading)).toBe(true);
+  expect(await label.evaluate(fading)).toBe(true);
   expect(await label.evaluate(el => el.getBoundingClientRect().left)).toBe(labelX);
+  const target = await label.evaluate(el => el.scrollWidth);
+  const midway = await text.evaluate(el => el.getBoundingClientRect().width);
+  expect(midway).toBeGreaterThan(before - 1);
+  expect(midway).toBeLessThan(target);
+  await feedback.screenshot({ path: test.info().outputPath("activity-mid-fade.png") });
+  // 减少动态效果：不淡入、宽度直接到位（先撤掉放慢用的样式：它对所有属性都设了时长）。
+  await slow.evaluate(el => (el as Element).remove());
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const third = toolCallPart("cat", "execute_terminal", { status: "running", args: { intent: "读取一个很长的配置文件", command: "cat a" } });
+  await seed(request, model([{ ...first, status: "completed" }, { ...second, status: "completed" }, third]));
+  await expect(label).toHaveText("读取一个很长的配置文件");
+  await expect(glyphs).toHaveCount(1);
+  expect(await label.evaluate(fading)).toBe(false);
+  expect(await text.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(await label.evaluate(el => el.scrollWidth));
 });
 
 test("I5/I7/I8 background settling disables stop and updates the rail reader", async ({ page, request }) => {

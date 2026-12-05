@@ -44,10 +44,10 @@ test("wait does not render a card; suspended has a neutral heading and errors st
   // 隐藏的等待调用不构成可展开的工具记录：等待状态由这一段的那一行说，没有展开按钮。
   await expect(page.locator('[data-slot="activity-head"]')).toHaveCount(0);
   await expect(page.locator('[data-tool-call-id="wait"]')).toHaveCount(0);
-  await seedState(request, 42, state([text("等待结果回来。"), { ...wait, status: "failed", error: "没有可等待的会话" }], "suspended"));
+  await seedState(request, 42, state([text("等待结果回来。"), { ...wait, status: "failed" }], "suspended"));
   await expect(page.locator('[data-slot="activity-head"]')).toContainText("1 个失败");
   await page.locator('[data-slot="activity-head"]').click();
-  await expect(page.locator('[data-tool-call-id="wait"]')).toContainText("没有可等待的会话");
+  await expect(page.locator('[data-tool-call-id="wait"] [data-call-status="failed"]')).toBeVisible();
 });
 
 test("Agent messages are compact, explicitly expandable and never human edit targets", async ({ page, request }) => {

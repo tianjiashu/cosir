@@ -322,6 +322,30 @@ async def test_wait_messages_waits_for_an_active_child(derived):
     assert done.status == "error" and not done.suspend
 
 
+async def test_wait_messages_waits_when_a_result_already_arrived_unmerged(derived):
+    """转到后台的命令在模型调用 ``wait_messages`` 之前就结束了：结论已在队列里、还没并入上下文。此时有东西
+    可等（下一步就会看到），应当照常等待（prepare_input 见到可唤醒消息直接继续），而不是报「无可等待」。"""
+    from app.core.tool.handler.wait_messages import WaitMessagesTool
+    from app.core.workflow.message_queue.message_bodies.background_result import (
+        BackgroundResultBody,
+    )
+
+    depends.get_session_message_queue().put(
+        derived.parent.id,
+        SessionMessage.of(
+            BackgroundResultBody(
+                tool_call_id="call-bg",
+                tool_name="execute_terminal",
+                tool_result="[exit_code=0] done",
+                ended_at="2026-12-05T00:00:00+00:00",
+            )
+        ),
+    )
+    context = SimpleNamespace(session_id=derived.parent.id, run_id=1, tool_call_id="call-wait")
+    observation = await asyncio.to_thread(WaitMessagesTool().execute, execution_context=context)
+    assert observation.status == "success" and observation.suspend
+
+
 async def test_withdrawing_the_turn_recalls_its_child_and_drops_its_report(derived):
     """撤回发起委派的那一回合：这一回合派生的子 Session 以 ``parent`` 收回，不再汇报。"""
     derived.model = _Model("block")

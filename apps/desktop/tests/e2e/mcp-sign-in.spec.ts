@@ -14,7 +14,7 @@ const LAUNCH = { modelConfigId: null, reasoningEffort: null };
 function failedCall(id: string, server: string) {
   return {
     type: "tool-call" as const, presentation: "activity" as const, awaitingUser: false, toolCallId: id, toolName: `mcp__${server}__search`,
-    status: "failed" as const, args: { query: "周报" }, error: null, displayData: { status_hint: "需要登录" },
+    status: "failed" as const, args: { query: "周报" }, displayData: null,
     mcpSignIn: { scope: "workspace" as const, server },
   };
 }
@@ -35,7 +35,7 @@ function stateWith(...servers: string[]): TransportState {
     ],
     messageOffset: 0,
     activity: { modelActivity: null, turn: 1, resumable: false, status: "completed", endReason: "end", error: null, usage: null, contextWindowTotal: null, launch: LAUNCH, startedAt: "2026-12-02T00:00:00.000Z" },
-    queuedMessages: [], deliverables: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
+    queuedMessages: [], outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
   } as TransportState;
 }
 

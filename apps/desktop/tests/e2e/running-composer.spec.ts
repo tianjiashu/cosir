@@ -35,7 +35,7 @@ function activeState(queued: TransportState["queuedMessages"] = []): TransportSt
       contextWindowTotal: null, launch: RUN_LAUNCH, startedAt: "2026-10-27T00:00:00.000Z",
     },
     queuedMessages: queued,
-    deliverables: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
+    outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
   };
 }
 
@@ -90,9 +90,35 @@ test("插话消息是对话流末尾的气泡，可立即发送；排队消息�
   await expect(page.getByText("之后再做", { exact: true })).toHaveCount(1);
 
   const interjection = page.locator('[data-role="user"]').filter({ hasText: "顺便看下这个" });
+  const actions = interjection.getByRole("button", { name: "立即发送", exact: true }).locator("..");
+  // 动作行是次要操作：默认透明，悬停这条消息或键盘聚焦才出现（规则见 globals.css）。
+  await page.mouse.move(0, 0);
+  await expect(actions).toHaveCSS("opacity", "0");
+  await interjection.hover();
+  await expect(actions).toHaveCSS("opacity", "1");
   const sendNow = page.waitForRequest(isCommand(/^\/sessions\/42\/queued-messages\/i-1\/send-now$/, "POST"));
   await interjection.getByRole("button", { name: "立即发送", exact: true }).click();
   await sendNow;
+});
+
+test("插话动作行：执行中指针移开也保持可见，spinner 不随悬停消失", async ({ page, request }) => {
+  await openActiveSession(page, request, activeState([
+    { id: "i-1", role: "user", delivery: "immediate", clientMessageId: null, source: null,
+      parts: [{ type: "text", text: "顺便看下这个", status: "completed" }] },
+  ]));
+  const interjection = page.locator('[data-role="user"]').filter({ hasText: "顺便看下这个" });
+  const actions = interjection.getByRole("button", { name: "立即发送", exact: true }).locator("..");
+  // 挂起这条命令，停在执行中：此时悬停显隐让位给进度反馈（按钮里的 spinner 是唯一反馈）。
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(`${origin}/sessions/42/queued-messages/i-1/send-now`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await interjection.getByRole("button", { name: "立即发送", exact: true }).click();
+  await page.mouse.move(0, 0);
+  await expect(actions).toHaveCSS("opacity", "1");
+  release();
 });
 
 test("停止后留下的插话仍是气泡，可编辑放回输入框或删除", async ({ page, request }) => {
@@ -133,6 +159,8 @@ test("排队条：一行一条，可立即发送与删除", async ({ page, reque
   await expect(page.getByText("第一条排队", { exact: true })).toHaveCount(1);
 
   const first = queue.locator('[data-role="user"]').filter({ hasText: "第一条排队" });
+  // 排队条是待办清单：动作行常显（它不是 reveal 区域，只有对话流里的气泡才悬停出现）。
+  await expect(first.getByRole("button", { name: "立即发送", exact: true }).locator("..")).toHaveCSS("opacity", "1");
   const sendNow = page.waitForRequest(isCommand(/^\/sessions\/42\/queued-messages\/q-1\/send-now$/, "POST"));
   await first.getByRole("button", { name: "立即发送", exact: true }).click();
   await sendNow;

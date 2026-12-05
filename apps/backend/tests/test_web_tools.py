@@ -92,7 +92,7 @@ def test_unconfigured_tools_tell_the_agent_how_to_set_up(monkeypatch: pytest.Mon
         assert "https://www.firecrawl.dev" in observation.content
         assert _SETUP_PATH in observation.content
         assert "Try" not in observation.content
-        assert observation.display_data == {"status_hint": "未配置网页工具"}
+        assert observation.display_data is None
 
 
 @pytest.mark.parametrize("status", [401, 403])
@@ -105,7 +105,7 @@ def test_rejected_key_gives_the_setup_steps_not_a_retry(status: int) -> None:
     assert f"rejected (HTTP {status})" in observation.content
     assert _SETUP_PATH in observation.content
     assert "Try" not in observation.content
-    assert observation.display_data == {"status_hint": "Key 无效"}
+    assert observation.display_data is None
 
 
 def test_configuration_is_read_on_every_request(monkeypatch: pytest.MonkeyPatch) -> None:

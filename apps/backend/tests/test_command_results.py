@@ -15,9 +15,9 @@ from typing import Any
 import pytest
 
 from app.core.tool.handler.wait_messages import WaitMessagesTool
+from app.core.tool.placeholder_settlement import RUN_STOPPED_REASON, USER_CANCELLED_REASON
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
-from app.core.tool.placeholder_settlement import RUN_STOPPED_HINT, USER_CANCELLED_HINT
 from app.core.workflow.cancel.stop_cause import StopCause, StopPhase
 from app.core.workflow.message_queue.session_message import BackgroundResultBody
 from app.service import depends
@@ -237,7 +237,7 @@ def test_deliver_enqueues_background_result(enqueued: list[tuple[int, Any]]) -> 
     assert message.body.tool_call_id == "call-5"
     assert message.body.ended_at
     assert message.body.tool_result == conclusion.to_observation().content == "[exit_code=0]\nok\n"
-    assert (message.body.placeholder_status, message.body.placeholder_error) == ("completed", None)
+    assert (message.body.placeholder_status, message.body.placeholder_cancel_reason) == ("completed", None)
     assert message.body.placeholder_display_data == {"kind": "terminal-result"}
     assert message.body.wake_scope() == "new_or_active"
     rendered, _ = message.body.render()
@@ -247,16 +247,16 @@ def test_deliver_enqueues_background_result(enqueued: list[tuple[int, Any]]) -> 
 @pytest.mark.parametrize(
     ("cause", "hint"),
     [
-        (StopCause.USER_STOPPED_CALL, USER_CANCELLED_HINT),
-        (StopCause.USER_MESSAGE, USER_CANCELLED_HINT),
-        (StopCause.AGENT_STOPPED, RUN_STOPPED_HINT),
+        (StopCause.USER_STOPPED_CALL, USER_CANCELLED_REASON),
+        (StopCause.USER_MESSAGE, USER_CANCELLED_REASON),
+        (StopCause.AGENT_STOPPED, RUN_STOPPED_REASON),
     ],
 )
 def test_a_stopped_result_says_who_stopped_it_on_the_card_and_to_the_model(cause, hint) -> None:
     """单停的回执：卡片提示按停止原因写，模型读到的与前台被停下时同一段（停止说明 + 正文），唤醒范围 ``owed``。"""
     conclusion = CANCELLED.stopped(cause)
     body = conclusion.to_background_result("call-s")
-    assert (body.placeholder_status, body.placeholder_error) == ("cancelled", hint)
+    assert (body.placeholder_status, body.placeholder_cancel_reason) == ("cancelled", hint)
     assert body.wake_scope() == "owed"
     assert body.tool_result == conclusion.to_observation().content
     assert cause.describe(StopPhase.PARTIAL) in body.tool_result and body.tool_result.endswith(CANCELLED.content)
@@ -307,7 +307,7 @@ def test_wait_messages_errors_when_idle_and_suspends_on_pending_entry(tmp_path: 
         workspace_id=workspace.id,
         workspace_root=tmp_path,
         step_id="step-1",
-        run_id=1,
+        run_id=1, turn=1,
     )
     tool = WaitMessagesTool()
 

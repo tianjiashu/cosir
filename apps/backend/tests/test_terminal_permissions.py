@@ -10,12 +10,12 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.common.host_platform import HostPlatform
 from app.core.session_actor import SessionActor
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.tool.terminal_approval.terminal_approval_registry import terminal_approvals
 from app.core.workflow.cancel.stop_cause import StopCause
 from app.core.workflow.execution_state.run_mailbox import RunMailbox
-from app.common.host_platform import HostPlatform
 from app.models.session.session_command_errors import SessionCommandConflictError
 from app.models.session.session_kind import SessionType
 from app.models.terminal_sandbox_grants import TerminalSandboxGrants
@@ -80,7 +80,7 @@ def terminal(tmp_path, monkeypatch):
         workspace_id=1,
         workspace_root=workspace,
         step_id="step-1",
-        run_id=1,
+        run_id=1, turn=1,
         tool_call_id="original-call",
     )
     terminal_approvals.close()
@@ -331,7 +331,7 @@ def test_session_send_refuses_a_broader_session_outside_its_tree(isolated_storag
         workspace_id=workspace.id,
         workspace_root=tmp_path,
         step_id="s",
-        run_id=1,
+        run_id=1, turn=1,
         read_terminal_mode=lambda: "request_approval",
     )
     tool = SessionSendTool()
@@ -498,5 +498,5 @@ def test_admission_refusals_start_nothing_and_say_why(terminal, monkeypatch, ref
     )
     assert result.status == "error"
     assert expected in result.content
-    assert result.display_data["status_hint"] == "终端权限"
+    assert result.status == "error"
     assert calls == [] and terminal_approvals.views(1) == []

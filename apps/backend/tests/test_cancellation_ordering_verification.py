@@ -190,6 +190,7 @@ def _project_cancelled_via_real_path(
         (),
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
+        1,
     )
     assert len(captured) == 1
     return captured[0]
@@ -234,11 +235,11 @@ def test_real_cancel_projection_keeps_streamed_output(
 
     # 取消事件本身不带成功态展示；保留输出是投影侧的职责。
     assert event.status == "cancelled"
-    assert event.result.error == "已取消"
+    assert event.result.cancel_reason == "已取消"
     assert event.result.display_data is None
 
     part = owner.state["messages"][1]["parts"][0]
     assert part["status"] == "cancelled"
-    assert part["error"] == "已取消"
+    assert part["cancelReason"] == "已取消"
     assert part["displayData"]["kind"] == "terminal-result"
     assert part["displayData"]["output"] == streamed

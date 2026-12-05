@@ -17,7 +17,7 @@ from app.tools.cancellable_wait import CallDeadlineExceeded, ToolCallStopped, wa
 
 def _context() -> ToolExecutionContext:
     return ToolExecutionContext(
-        session_id=3, workspace_id=1, workspace_root=Path("."), step_id="s", run_id=1, tool_call_id="c"
+        session_id=3, workspace_id=1, workspace_root=Path("."), step_id="s", run_id=1, turn=1, tool_call_id="c"
     )
 
 

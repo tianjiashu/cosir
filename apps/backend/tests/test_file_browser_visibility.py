@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.app import app
+from app.common.path.system_cosir import system_file_browser_visibility_file
 from app.core.tool.schemas import ToolExecutionContext
 from app.service.depends import get_file_browser_service, get_workspace_crud
 from app.service.file_browser import FileBrowserService
@@ -17,7 +18,6 @@ from app.service.file_browser.location.local_location import LocalLocation
 from app.service.file_browser.location.workspace_location import WorkspaceLocation
 from app.tools.tool_handler.file.find_files import FindFilesTool
 from app.tools.tool_handler.file.search_content import SearchContentTool
-from app.common.path.system_cosir import system_file_browser_visibility_file
 from tests.file_browser_support import name_search
 from tests.http_test_support import TRUSTED_HEADERS
 from tests.platform_marks import cross_platform, skip_on
@@ -222,7 +222,7 @@ def test_browser_settings_never_change_agent_tools(files, root):
     hide(root / "src")
     assert search_paths(WorkspaceLocation(1), "*.py") == set()
     context = ToolExecutionContext(
-        step_id="step-1", session_id=1, workspace_id=1, workspace_root=root, run_id=1
+        step_id="step-1", session_id=1, workspace_id=1, workspace_root=root, run_id=1, turn=1
     )
     found = FindFilesTool().execute(pattern="*.py", path=".", execution_context=context)
     content = SearchContentTool().execute(

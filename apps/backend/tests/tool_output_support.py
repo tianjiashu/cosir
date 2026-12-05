@@ -27,7 +27,7 @@ class BudgetAt:
         self, observation: ToolObservation, context: ToolExecutionContext | None
     ) -> ToolObservation:
         context = context or ToolExecutionContext(
-            session_id=1, workspace_id=1, workspace_root=Path("."), step_id="step-1", run_id=1
+            session_id=1, workspace_id=1, workspace_root=Path("."), step_id="step-1", run_id=1, turn=1
         )
         return ToolOutputBudget().apply(
             observation, replace(context, output_budget_chars=self._max_chars)

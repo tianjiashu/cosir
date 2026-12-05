@@ -18,6 +18,7 @@ import pytest
 
 from app.assistant_transport.request import ApplyConfigurationRequest
 from app.assistant_transport.request.configuration_proposal_request import ProposalItemSelection
+from app.common.path.system_cosir import system_cosir_dir
 from app.models.errors.input_errors import UserInputRejectedError
 from app.models.session.session_command_errors import SessionCommandConflictError
 from app.service import depends
@@ -32,7 +33,6 @@ from app.service.configuration.mcp.configuration import MCPConfiguration
 from app.service.configuration.proposal.configuration_proposal_service import (
     ConfigurationProposalService,
 )
-from app.common.path.system_cosir import system_cosir_dir
 from tests.model_fixtures import stream_frames
 from tests.test_reporting import (
     _call,

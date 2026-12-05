@@ -1,12 +1,12 @@
-"""会话交付清单（snapshot 顶层 ``deliverables``）：按 key 去重留最后一次、最近在前、继承计入、窗口外仍在。"""
+"""会话产出清单（snapshot 顶层 ``outputs``）：按 key 去重留最后一次、最近在前、继承计入、窗口外仍在。"""
 
 from typing import Any
 
 import pytest
 
-from app.assistant_transport.state.conversation_state_deliverable import (
-    project_session_deliverables,
-    validate_session_deliverables,
+from app.assistant_transport.state.conversation_state_output import (
+    project_session_outputs,
+    validate_session_outputs,
 )
 from app.assistant_transport.state.snapshot_window import window_snapshot
 from app.common.config.constant import Constant
@@ -49,15 +49,15 @@ def test_dedupes_by_key_keeps_the_latest_and_lists_newest_first() -> None:
         message(2, []),
         message(3, ["/w/c", "/w/a"]),
     ]
-    assert [item["key"] for item in project_session_deliverables(messages)] == [
+    assert [item["key"] for item in project_session_outputs(messages)] == [
         "/w/a",
         "/w/c",
         "/w/b",
     ]  # type: ignore[arg-type]
-    assert project_session_deliverables([]) == []
+    assert project_session_outputs([]) == []
 
 
-def test_window_cut_keeps_deliverables_from_messages_outside_the_window() -> None:
+def test_window_cut_keeps_outputs_from_messages_outside_the_window() -> None:
     """完整快照只按窗口裁剪 messages：早期回合的交付物不在窗口里，清单仍完整。"""
     count = Constant.Transport.HISTORY_WINDOW_MESSAGES + 4
     messages = [message(0, ["/w/early"])] + [
@@ -66,16 +66,16 @@ def test_window_cut_keeps_deliverables_from_messages_outside_the_window() -> Non
     state: dict[str, Any] = {
         "messages": messages,
         "messageOffset": 0,
-        "deliverables": project_session_deliverables(messages),
+        "outputs": project_session_outputs(messages),
     }  # type: ignore[arg-type]
     windowed = window_snapshot(state)  # type: ignore[arg-type]
     assert windowed["messageOffset"] > 0
-    assert [item["key"] for item in windowed["deliverables"]] == ["/w/early"]
+    assert [item["key"] for item in windowed["outputs"]] == ["/w/early"]
 
 
 def test_validation_rejects_duplicate_keys_and_bad_entries() -> None:
-    validate_session_deliverables([deliverable("/w/a"), deliverable("/w/b")])
+    validate_session_outputs([deliverable("/w/a"), deliverable("/w/b")])
     with pytest.raises(ValueError, match="unique"):
-        validate_session_deliverables([deliverable("/w/a"), deliverable("/w/a")])
+        validate_session_outputs([deliverable("/w/a"), deliverable("/w/a")])
     with pytest.raises(ValueError):
-        validate_session_deliverables([{**deliverable("/w/a"), "kind": "spreadsheet"}])
+        validate_session_outputs([{**deliverable("/w/a"), "kind": "spreadsheet"}])

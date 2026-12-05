@@ -131,7 +131,7 @@ def test_call_observation_stores_images_and_reports_rejected_ones(
     monkeypatch.setattr(result_images, "AttachmentService", lambda: _attachments(tmp_path))
     server = ScopedMCPServer(ExtensionScope.system(), MCPServerConfig(name="shots", command="x"))
     context = ToolExecutionContext(
-        session_id=1, workspace_id=7, workspace_root=tmp_path, step_id="s", run_id=1
+        session_id=1, workspace_id=7, workspace_root=tmp_path, step_id="s", run_id=1, turn=1
     )
     result = MCPCallResult(
         is_error=False,

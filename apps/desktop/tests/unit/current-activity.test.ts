@@ -25,12 +25,12 @@ describe("unowned activity", () => {
     expect(unownedActivity(activity(1, "running"))).toEqual({ icon: null, label: "思考中", animated: true, since: undefined });
     expect(unownedActivity(activity(1, "cancelled"))).toBeNull();
     expect(unownedActivity(activity(1, "suspended"))).toEqual({ icon: "clock", label: "等待继续", animated: false });
-    expect(unownedActivity(activity(1, "suspended"), [job])).toEqual({ icon: "clock", label: "后台执行：检查导出", animated: false });
+    expect(unownedActivity(activity(1, "suspended"), [job])).toEqual({ icon: "clock", label: "等待后台：检查导出", animated: false });
     expect(unownedActivity(activity(1, "suspended"), [{ ...job, status: "settling" }])).toEqual({ icon: "clock", label: "后台已结束：检查导出", animated: false });
-    expect(unownedActivity(activity(1, "suspended"), [job, { ...job, toolCallId: "bg2" }])).toMatchObject({ label: "后台执行：2 项" });
+    expect(unownedActivity(activity(1, "suspended"), [job, { ...job, toolCallId: "bg2" }])).toMatchObject({ label: "等待后台：2 项" });
     // 没有在跑的命令时挂起等的是子 Agent：说在等子 Agent，不点名（谁还在跑不在快照里，在看板上）。
     expect(unownedActivity(activity(1, "suspended"), [child])).toMatchObject({ label: "等待子 Agent" });
-    expect(unownedActivity(activity(1, "suspended"), [child, job])).toMatchObject({ label: "后台执行：检查导出" });
+    expect(unownedActivity(activity(1, "suspended"), [child, job])).toMatchObject({ label: "等待后台：检查导出" });
   });
 });
 

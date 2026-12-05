@@ -76,7 +76,7 @@ test("quiet successful tools do not create a heading, but quiet failures remain 
   await page.goto("/sessions/42");
   await expect(page.getByText(reply, { exact: true })).toBeVisible();
   await expect(page.locator('[data-slot="turn-status"]')).toHaveCount(0);
-  await seedState(request, 42, done([{ ...quiet, status: "failed", error: "等待失败" }, text(reply, true)]));
+  await seedState(request, 42, done([{ ...quiet, status: "failed" }, text(reply, true)]));
   const button = page.locator('[data-slot="process-head"]');
   await button.click();
   await expect(page.locator('[data-slot="activity-head"]')).toContainText("1 个失败");
@@ -118,7 +118,7 @@ test("streaming prose preserves manual scrolling and settles at the bottom witho
   const suffix = "\n\n追加的末尾内容。";
   await request.post(`${API_ORIGIN}/__test__/append-text`, { data: { sessionId: 42, messageIndex: 1, partIndex: 0, text: suffix } });
   await expect(prose).toContainText("追加的末尾内容。");
-  // 项目显式 autoScroll=false；追加不追底，仍由用户选择何时回到底部。
+  // 没有发送：库的自动跟随关闭、发送后跟随不介入，追加不追底，仍由用户选择何时回到底部。
   await expect.poll(() => viewport.evaluate(el => el.scrollTop)).toBeCloseTo(beforeAppend, 0);
   await expect(toBottom).toBeEnabled();
   await toBottom.click({ scroll: "none" });
@@ -133,7 +133,7 @@ test("streaming prose preserves manual scrolling and settles at the bottom witho
 });
 
 test("zero duration remains explicit and tool failures stay visible", async ({ page, request }) => {
-  await seedState(request, 42, done([toolCallPart("read", "read_file", { status: "failed", error: "读取失败" }), text(reply, true)], 0));
+  await seedState(request, 42, done([toolCallPart("read", "read_file", { status: "failed" }), text(reply, true)], 0));
   await page.goto("/sessions/42");
   const button = page.locator('[data-slot="process-head"]');
   await expect(button).toHaveText("用时 0秒");

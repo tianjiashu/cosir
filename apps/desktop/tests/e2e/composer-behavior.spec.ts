@@ -187,13 +187,19 @@ test("Session 草稿离开后恢复普通文件，原生选择迟到结果不会
   await expect(input.locator('[data-capsule-token][data-capsule-kind="file"]')).toHaveCount(1);
 });
 
-test("Shift+Enter 换行，组合输入 Enter 不提交，普通 Enter 只发送一次", async ({ page }) => {
+test("Alt+Enter 换行，Shift+Enter 不换行也不提交，组合输入 Enter 不提交，普通 Enter 只发送一次", async ({ page }) => {
   const { input } = await openComposer(page);
   let sends = 0;
   page.on("request", req => { if (req.url() === `${api}/sessions/100/messages` && req.method() === "POST") sends++; });
   await input.fill("第一行");
   await input.press("End");
+  // 换行入口只有一个：Shift+Enter 不落到编辑器自带的 HardBreak 绑定上，改成当场告诉用户键在哪。
   await input.press("Shift+Enter");
+  await expect(input).toHaveText("第一行");
+  await expect(page.getByRole("status")).toContainText("换行请按");
+  // 提醒说完就走，不占着输入框下方那一行。
+  await expect(page.getByRole("status")).toBeHidden({ timeout: 5000 });
+  await input.press("Alt+Enter");
   await input.pressSequentially("second");
   expect(sends).toBe(0);
   await input.evaluate(element => {

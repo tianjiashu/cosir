@@ -497,7 +497,9 @@ def test_a_call_that_needs_sign_in_names_the_server_and_agent_is_told_once_after
     from app.core.tool.schemas import ToolExecutionContext
     from app.core.workflow.notices import request_notices
     from app.models.mcp_sign_in_target import MCPSignInTarget
-    from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
+    from app.models.message_context.message_metadata.tool_message_metadata import (
+        ToolMessageMetadata,
+    )
     from app.tools.mcp.mcp_tools import MCPExternalTools
 
     workspace = tmp_path / "workspace"
@@ -514,7 +516,7 @@ def test_a_call_that_needs_sign_in_names_the_server_and_agent_is_told_once_after
     monkeypatch.setattr("app.service.depends.get_mcp_connection_pool", lambda: pools[-1])
     tools = MCPExternalTools()
     call_context = ToolExecutionContext(
-        session_id=1, workspace_id=1, workspace_root=workspace, step_id="step", run_id=1
+        session_id=1, workspace_id=1, workspace_root=workspace, step_id="step", run_id=1, turn=1
     )
 
     async def reconnect() -> None:
@@ -538,7 +540,7 @@ def test_a_call_that_needs_sign_in_names_the_server_and_agent_is_told_once_after
             await reconnect()
             failed = await call()
             assert failed.status == "error"
-            assert failed.display_data == {"status_hint": "需要登录"}
+            assert failed.display_data is None
             assert "sign-in button" in failed.content
             target = MCPSignInTarget(scope="system", server="remote")
             assert failed.facts is not None and failed.facts.mcp_sign_in == target
@@ -584,7 +586,7 @@ def test_failures_that_are_not_about_sign_in_carry_no_sign_in_fact(tmp_path, mon
     monkeypatch.setattr("app.service.depends.get_mcp_connection_pool", lambda: pools[-1])
     tools = MCPExternalTools()
     call_context = ToolExecutionContext(
-        session_id=1, workspace_id=1, workspace_root=workspace, step_id="step", run_id=1
+        session_id=1, workspace_id=1, workspace_root=workspace, step_id="step", run_id=1, turn=1
     )
 
     async def scenario() -> None:

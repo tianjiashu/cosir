@@ -1,4 +1,4 @@
-"""协作取消只在模型读取边界生效；真实 SDK stream 仍由执行者关闭。"""
+"""Session 停止当场打断模型请求（建连、等响应头、两帧之间）；真实 SDK stream 的读取与关闭都在驱动 task 里。"""
 
 import asyncio
 import json
@@ -10,6 +10,8 @@ from openai import APITimeoutError, AsyncOpenAI
 
 from app.common.config.constant import Constant
 from app.core.llm_provider.openai.openai_model import OpenAIChatModel
+from app.core.workflow.cancel import drive_stop_scope
+from app.core.workflow.cancel.drive_stop_scope import DriveStopScope
 from app.core.workflow.cancel.run_cancellation_registry import (
     RunCancellationRegistry,
 )
@@ -165,6 +167,8 @@ def bind_node(monkeypatch, model):
         session_space=SimpleNamespace(take_runtime_notices=lambda **kw: None),
     )
     runtime.is_cancelled = lambda: registry.is_cancelled(7)
+    monkeypatch.setattr(drive_stop_scope, "cancellation_registry", registry)
+    runtime.stop_scope = lambda waiting: DriveStopScope(7, waiting)
     for module in (model_node, structured_output_node):
         monkeypatch.setattr(module, "_runtime_context", lambda: runtime)
     monkeypatch.setattr(model_node, "_message_context", lambda: context)
@@ -190,32 +194,32 @@ def bind_node(monkeypatch, model):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("first_chunk", [False, True])
-@pytest.mark.parametrize("boundary", ["chunk", "end", "timeout"])
-async def test_user_cancel_waits_for_sdk_boundary_without_masking_errors(
-    monkeypatch, first_chunk, boundary
+@pytest.mark.parametrize("from_thread", [False, True])
+async def test_user_cancel_interrupts_the_waiting_read_and_closes_the_stream(
+    monkeypatch, first_chunk, from_thread
 ):
-    body = BlockingBody(first_chunk=first_chunk, boundary=boundary, hold_close=True)
+    """模型迟迟不出下一帧时停止当场生效：不等 SDK 返回，关流仍在驱动 task 里、关完才落定。"""
+    body = BlockingBody(first_chunk=first_chunk, hold_close=True)
     model = sdk_model(body)
     bound = bind_node(monkeypatch, model)
     driver = asyncio.create_task(model_node._model_node(bound.state))
     try:
         await asyncio.wait_for(body.reading.wait(), 1)
-        await asyncio.to_thread(bound.registry.request_cancel, 7)
-        assert not driver.done()
-        assert len(bound.snapshots) == int(first_chunk)
-        assert not body.closed.is_set()
-        assert not bound.cancellations
-        body.resume_read.set()
+        if from_thread:
+            await asyncio.to_thread(bound.registry.request_cancel, 7)
+        else:
+            bound.registry.request_cancel(7)
+        # 读取一直没有恢复：打断来自信号本身，不是下一帧。
         await asyncio.wait_for(body.closing.wait(), 1)
-        bound.registry.request_cancel(7)
+        assert not body.resume_read.is_set()
         assert not driver.done()
         assert not bound.cancellations
         body.release_close.set()
-        with pytest.raises(httpx.ReadTimeout if boundary == "timeout" else RunStopped):
+        with pytest.raises(RunStopped):
             await asyncio.wait_for(driver, 1)
         assert body.closed.is_set()
         assert body.read_task is body.close_task is driver
-        assert len(bound.cancellations) == (0 if boundary == "timeout" else 1)
+        assert len(bound.cancellations) == 1
         assert [s.message["content"] for s in bound.snapshots] == (["{}"] if first_chunk else [])
         assert bound.memberships == [False] * len(bound.snapshots)
     finally:
@@ -228,10 +232,13 @@ async def test_user_cancel_waits_for_sdk_boundary_without_masking_errors(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("cancel_at", ["reading", "closing"])
-@pytest.mark.parametrize("boundary", ["complete", "end", "timeout"])
-async def test_cancel_settles_after_stream_close_and_part_flush(monkeypatch, cancel_at, boundary):
-    """清理顺序不变：显式取消才收口 cancelled，超时原样上抛，均不提升草稿。"""
-    body = BlockingBody(first_chunk=True, boundary=boundary, hold_close=True)
+async def test_cancel_settles_after_part_flush(monkeypatch, cancel_at):
+    """落定顺序不变：先刷出正文并收口，再收口工具预览，最后迁移 Run；不提升草稿。
+
+    停在读取时关流由打断触发、照常关完；停在 SDK 收尾关流时打断落在关流上，截断它（连接被丢弃，不放回
+    连接池），不再等它关完。
+    """
+    body = BlockingBody(first_chunk=True, boundary="complete", hold_close=True)
     model = sdk_model(body)
     bound = bind_node(monkeypatch, model)
     order = []
@@ -241,14 +248,14 @@ async def test_cancel_settles_after_stream_close_and_part_flush(monkeypatch, can
     def project(event):
         if event.type == "model_activity":
             return
-        assert body.closed.is_set()
+        if cancel_at == "reading":
+            assert body.closed.is_set()
         order.append(type(event).__name__)
 
     original_cancel_tools = streaming_module.ModelStreamStateMachine.cancel
 
     def cancel_tools(self):
-        # 取消在流收口内落定；异常上抛时流已收口，正文先刷出。
-        assert order == ([] if boundary != "timeout" else ["AssistantTextDeltaEvent", "AssistantPartClosedEvent"])
+        assert order == []
         result = original_cancel_tools(self)
         assert order == ["AssistantTextDeltaEvent", "AssistantPartClosedEvent"]
         order.append("cancel_tools")
@@ -270,20 +277,23 @@ async def test_cancel_settles_after_stream_close_and_part_flush(monkeypatch, can
         await asyncio.wait_for(body.reading.wait(), 1)
         if cancel_at == "reading":
             bound.registry.request_cancel(7)
-        body.resume_read.set()
-        await asyncio.wait_for(body.closing.wait(), 1)
-        if cancel_at == "closing":
+            await asyncio.wait_for(body.closing.wait(), 1)
+            assert not driver.done()
+            assert order == []
+            body.release_close.set()
+        else:
+            body.resume_read.set()
+            await asyncio.wait_for(body.closing.wait(), 1)
             bound.registry.request_cancel(7)
-        assert not driver.done()
-        assert order == []
-        assert not bound.cancellations
-        body.release_close.set()
-        with pytest.raises(httpx.ReadTimeout if boundary == "timeout" else RunStopped):
+        with pytest.raises(RunStopped):
             await asyncio.wait_for(driver, 1)
-        assert order == ["AssistantTextDeltaEvent", "AssistantPartClosedEvent"] + (
-            ["cancel_tools"] if boundary == "timeout" else ["cancel_tools", "cancel_run"]
-        )
-        assert len(bound.cancellations) == (0 if boundary == "timeout" else 1)
+        assert order == [
+            "AssistantTextDeltaEvent",
+            "AssistantPartClosedEvent",
+            "cancel_tools",
+            "cancel_run",
+        ]
+        assert len(bound.cancellations) == 1
         assert bound.snapshots
         assert bound.memberships == [False] * len(bound.snapshots)
     finally:
@@ -296,7 +306,8 @@ async def test_cancel_settles_after_stream_close_and_part_flush(monkeypatch, can
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("cancelled", [False, True])
-async def test_timeout_before_headers_is_failure_even_when_cancel_requested(monkeypatch, cancelled):
+async def test_waiting_for_headers_ends_by_whichever_comes_first(monkeypatch, cancelled):
+    """等响应头时：停止先到就当场停下、不再等超时；没有停止时超时照常是失败。"""
     reading, resume_read = asyncio.Event(), asyncio.Event()
 
     async def handler(request):
@@ -319,11 +330,15 @@ async def test_timeout_before_headers_is_failure_even_when_cancel_requested(monk
         await asyncio.wait_for(reading.wait(), 1)
         if cancelled:
             await asyncio.to_thread(bound.registry.request_cancel, 7)
-        assert not driver.done()
-        resume_read.set()
-        with pytest.raises(APITimeoutError):
-            await asyncio.wait_for(driver, 1)
-        assert not bound.cancellations
+            with pytest.raises(RunStopped):
+                await asyncio.wait_for(driver, 1)
+            assert len(bound.cancellations) == 1
+        else:
+            assert not driver.done()
+            resume_read.set()
+            with pytest.raises(APITimeoutError):
+                await asyncio.wait_for(driver, 1)
+            assert not bound.cancellations
         assert bound.memberships == [False] * len(bound.snapshots)
     finally:
         await model.close()

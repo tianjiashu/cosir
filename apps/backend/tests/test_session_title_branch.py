@@ -14,8 +14,12 @@ from app.assistant_transport.state.conversation_state_snapshot import (
     empty_snapshot,
     validate_snapshot,
 )
+from app.common.datetime_utils import SESSION_TITLE_LIMIT
 from app.core.events import SessionTitleUpdatedEvent
 from app.core.workflow.branch import session_title
+from app.core.workflow.cancel import drive_stop_scope
+from app.core.workflow.cancel.drive_stop_scope import DriveStopScope
+from app.core.workflow.cancel.run_cancellation_registry import RunCancellationRegistry
 from app.core.workflow.execution_state.execution_scope import execution_scope
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.message_queue.session_message import (
@@ -27,7 +31,6 @@ from app.core.workflow.message_queue.session_message import (
 from app.core.workflow.nodes import prepare_input_node
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
 from app.service import depends as service_depends
-from app.common.datetime_utils import SESSION_TITLE_LIMIT
 from tests.model_fixtures import model_response
 from tests.runtime_context_stub import runtime_stub
 
@@ -252,6 +255,21 @@ async def test_settle_cancels_the_branch_on_stop_signal() -> None:
 
     await asyncio.wait_for(session_title.settle(rc), timeout=1)
 
+    assert rc.title_branch.cancelled()
+
+
+async def test_stop_signal_interrupts_settle_while_it_waits(monkeypatch) -> None:
+    registry = RunCancellationRegistry()
+    monkeypatch.setattr(drive_stop_scope, "cancellation_registry", registry)
+    rc = _titled_rc()
+    rc.stop_scope = lambda waiting: DriveStopScope(rc.session.id, waiting)
+    rc.title_branch = asyncio.create_task(asyncio.sleep(60))
+    settling = asyncio.create_task(session_title.settle(rc))
+    await asyncio.sleep(0)
+
+    registry.request_cancel(rc.session.id)
+
+    await asyncio.wait_for(settling, timeout=1)
     assert rc.title_branch.cancelled()
 
 

@@ -32,12 +32,12 @@ const OUTSIDE: TransportDeliverable[] = [
 function state(deliverables: TransportDeliverable[], withOffer = false): TransportState {
   const present: TransportMessagePart = {
     type: "tool-call", toolCallId: "call-present", toolName: "present_deliverables", presentation: "quiet",
-    args: { items: deliverables.map((item) => ({ target: item.key })) }, status: "completed", error: null, awaitingUser: false,
+    args: { items: deliverables.map((item) => ({ target: item.key })) }, status: "completed", awaitingUser: false,
     deliverables,
   };
   const offer: TransportMessagePart = {
     type: "tool-call", toolCallId: "call-offer", toolName: "offer_next_step", presentation: "quiet",
-    args: { ask: "要导出成 PDF 吗？", replies: ["好，导出", "先不用"] }, status: "completed", error: null, awaitingUser: false,
+    args: { ask: "要导出成 PDF 吗？", replies: ["好，导出", "先不用"] }, status: "completed", awaitingUser: false,
     displayData: { kind: "next-step", ask: "要导出成 PDF 吗？", replies: ["好，导出", "先不用"], recap: "报告已写好并交付，还没导出 PDF。" },
   };
   const base = completedState(1, { id: "u-1", parts: [{ type: "text", text: "整理成报告", status: "completed" }] }, [
@@ -71,7 +71,7 @@ async function open(page: Page, theme: "light" | "dark", snapshot: TransportStat
     localStorage.clear();
     localStorage.setItem("cosir:theme", JSON.stringify({ state: { preference }, version: 0 }));
     // 胶囊与方块的基线固定对话列宽：会话有交付物时侧栏「产出」卡会出现并占右列，这些用例先关掉侧栏，侧栏卡由 V13 单独录。
-    if (!asideOpen) localStorage.setItem("cosir:conversation-aside", JSON.stringify({ state: { open: false, order: ["background-tasks", "deliverables"], collapsed: {} }, version: 0 }));
+    if (!asideOpen) localStorage.setItem("cosir:conversation-aside", JSON.stringify({ state: { open: false, order: ["background-tasks", "outputs"], collapsed: {} }, version: 0 }));
   }, [theme, options.aside ?? false] as const);
   if (options.host ?? true) await installFakeDesktopHost(page);
   await stubWorkspaceFiles(page, { files: STUB_FILES, images: IMAGES });
@@ -157,7 +157,7 @@ for (const theme of ["light", "dark"] as const) {
     test("V14 交付说明与多次交付：每次一张卡、说明在卡片顶部，叠在最终回复之上", async ({ page }) => {
       const noted = (id: string, deliverables: TransportDeliverable[], note: string): TransportMessagePart => ({
         type: "tool-call", toolCallId: id, toolName: "present_deliverables", presentation: "quiet",
-        args: { items: deliverables.map((item) => ({ target: item.key })), note }, status: "completed", error: null, awaitingUser: false,
+        args: { items: deliverables.map((item) => ({ target: item.key })), note }, status: "completed", awaitingUser: false,
         displayData: { kind: "deliverables", note }, deliverables,
       });
       const base = completedState(1, { id: "u-1", parts: [{ type: "text", text: "整理成报告", status: "completed" }] }, [
@@ -199,7 +199,7 @@ for (const theme of ["light", "dark"] as const) {
       const many = [...COMMON, ...OUTSIDE, file("notes/2026Q3_投放复盘_最终版_含附录与数据口径说明.md", `${ROOT}/notes/2026Q3_投放复盘_最终版_含附录与数据口径说明.md`, 900)];
       await open(page, theme, state(many), { width: 1600, aside: true });
       const card = page.getByRole("region", { name: "产出" });
-      await expect(card.locator('[data-slot="aside-deliverable"]')).toHaveCount(5);
+      await expect(card.locator('[data-slot="aside-output"]')).toHaveCount(5);
       await page.mouse.move(0, 0);
       await expect(card).toHaveScreenshot(`aside-${theme}.png`);
     });

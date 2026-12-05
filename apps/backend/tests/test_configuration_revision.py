@@ -16,11 +16,11 @@ from app.api.configuration import workspace as workspace_api
 from app.app import app
 from app.common.config import configuration
 from app.common.config.configuration import build_agent_registry
+from app.common.path.system_cosir import system_instruction_file
 from app.core.tool.schemas.tool_definition import ToolDefinition
 from app.core.tool.tool_registry import ToolRegistry
 from app.service.configuration import file_store
 from app.service.configuration.file_store import ConfigurationRevisionConflict
-from app.common.path.system_cosir import system_instruction_file
 from tests.http_test_support import TRUSTED_HEADERS
 
 WORKSPACE_ID = 7

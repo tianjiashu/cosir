@@ -44,7 +44,7 @@ from app.session_runtime.workspace_operation_registry import workspace_operation
 from app.storage.model.session_model import SessionModel
 
 # 分叉前 Agent 已看到的一份工作区规则（系统行上的初始基准）。
-_SEEN = PromptSourceEntry(fingerprint="fp", text="rules")
+_SEEN = PromptSourceEntry(fingerprint="fp")
 
 
 @pytest.fixture
@@ -889,7 +889,7 @@ def _expired_question(s, run, call_id="ask"):
             "tool_call_id": call_id,
             "content": "This tool call is awaiting the user's decision.",
         },
-        metadata=ToolMessageMetadata(status="cancelled", error="未作答"),
+        metadata=ToolMessageMetadata(status="cancelled", cancel_reason="未作答"),
     )
 
 
@@ -993,8 +993,8 @@ def test_manual_fork_of_a_conversation_with_a_handover_restates_identity(fork_st
 def test_plain_manual_fork_is_told_its_own_id_and_scratch_dir(fork_store):
     """分叉原样沿用来源的系统提示词，里面的临时目录是来源的、写不进去：手动分叉每次都发身份更正，写明自己的
     会话 id 与临时目录；没复制到交接通知时措辞也成立。"""
-    from app.service import depends
     from app.common.path.system_cosir import session_scratch_dir
+    from app.service import depends
 
     s = fork_store
     run = append_run(s, "completed")
@@ -1014,8 +1014,8 @@ def test_plain_manual_fork_is_told_its_own_id_and_scratch_dir(fork_store):
 def test_agent_copy_is_written_with_its_handover_in_the_same_transaction(fork_store):
     """带上下文的委派的身份声明归分叉层：副本一建好，队列里就有交接通知（身份、派生方、自己的临时目录），排在
     任务说明之前；收窄了可写根时附上范围。与副本同一事务写入，不会留下不知道自己是谁的副本。"""
-    from app.service import depends
     from app.common.path.system_cosir import session_scratch_dir
+    from app.service import depends
 
     s = fork_store
     run = append_run(s, "running")
@@ -1171,7 +1171,7 @@ def test_an_awaiting_question_keeps_its_card_data_but_settles_as_not_inherited(f
     input_message(s, run, "later")
     child = fork(s, run.input_id)
     copied = s.contexts.get(child.id)[-1]
-    assert copied.metadata.status == "cancelled" and copied.metadata.error == "此分叉未继承调用结果"
+    assert copied.metadata.status == "cancelled" and copied.metadata.cancel_reason == "此分叉未继承调用结果"
     assert copied.metadata.display_data == {"kind": "question", "question": "Q?"}
 
 

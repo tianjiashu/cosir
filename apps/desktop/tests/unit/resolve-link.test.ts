@@ -10,7 +10,7 @@ vi.mock("@/lib/host-platform/current-platform", async () => {
 });
 vi.mock("@/lib/desktop-host", () => ({ desktopHost: { homeDir: "/home/u" } }));
 
-import { inlineCodeLink, resolvePathText, resolveLink, toWorkspacePath } from "@/lib/links/resolve-link";
+import { inlineCodeLink, resolvePathText, resolveLink, resolveToolPath, toWorkspacePath } from "@/lib/links/resolve-link";
 
 afterEach(() => {
   host.platform = "linux";
@@ -265,5 +265,24 @@ describe("workspace ownership after normalizing", () => {
     const unc = { workspaceRoot: String.raw`\\server\share\repo` };
     expect(resolveLink(String.raw`\\server\share\repo\a.ts`, unc)).toEqual({ kind: "workspace", path: "a.ts", directory: false });
     expect(toWorkspacePath(unc.workspaceRoot, "//SERVER/share/repo/b.ts")).toBe("b.ts");
+  });
+});
+
+// 目的：工具读写的文件在行尾能打开，工作区外的进本机标签；潜在缺陷：读工作区外文件的调用行没有「打开」、
+// 字面路径里的 `#`、`:12` 被当成行号或片段、`.html` 被送进浏览器而不是文件浏览器。
+describe("resolveToolPath", () => {
+  it("opens workspace files in the file browser and the rest in the local tab", () => {
+    const lines = { start: 3, end: 5 };
+    expect(resolveToolPath("src/a.ts", "/home/u/repo", lines)).toEqual({ kind: "workspace", path: "src/a.ts", directory: false, lines });
+    expect(resolveToolPath("/etc/hosts", "/home/u/repo", lines)).toEqual({ kind: "local-path", path: "/etc/hosts", lines });
+    expect(resolveToolPath("~/notes/a.md", "/home/u/repo")).toEqual({ kind: "local-path", path: "/home/u/notes/a.md" });
+    expect(resolveToolPath("~/repo/b.ts", "/home/u/repo")).toEqual({ kind: "workspace", path: "b.ts", directory: false });
+  });
+
+  it("treats the path literally and has no place for a relative path outside the workspace", () => {
+    expect(resolveToolPath("docs/page.html", "/home/u/repo")).toEqual({ kind: "workspace", path: "docs/page.html", directory: false });
+    expect(resolveToolPath("a#b:12.txt", "/home/u/repo")).toEqual({ kind: "workspace", path: "a#b:12.txt", directory: false });
+    expect(resolveToolPath("../outside.ts", "/home/u/repo")).toBeNull();
+    expect(resolveToolPath("  ", "/home/u/repo")).toBeNull();
   });
 });

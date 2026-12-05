@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from app.common.path import system_cosir
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.workflow.cancel.stop_cause import StopCause
 from app.core.workflow.cancel.tool_call_cancellation_registry import tool_call_cancellation_registry
@@ -25,7 +26,6 @@ from app.tools.mcp.call_result import MCPCallResult
 from app.tools.mcp.client import MCPToolNotFoundError, is_connection_failure
 from app.tools.mcp.connection_pool import MCPConnectionPool
 from app.tools.mcp.mcp_tools import MCPExternalTools
-from app.common.path import system_cosir
 from tests.platform_marks import cross_platform
 
 pytestmark = cross_platform
@@ -151,7 +151,7 @@ def _tool_context(tool_call_id: str) -> ToolExecutionContext:
         workspace_id=1,
         workspace_root=Path("."),
         step_id="step-1",
-        run_id=1,
+        run_id=1, turn=1,
         tool_call_id=tool_call_id,
     )
 
@@ -203,7 +203,7 @@ def test_connect_timeout_is_reported_as_not_sent(pool, tmp_path, monkeypatch):
     assert observation.status == "error"
     assert "did not respond in time" in observation.content
     assert "may still have acted" not in observation.content
-    assert observation.display_data == {"status_hint": "连接超时"}
+    assert observation.display_data is None
 
 
 # 潜在缺陷：列目录给「建连 + 列目录」整体的时限比建连时限短，冷启动慢的服务永远列不出目录。

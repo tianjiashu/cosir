@@ -2,7 +2,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { listDetail, pageRange } from "@/components/conversation/tools/call-views/detail-parts";
 import { FileDiff, parseFileDiff } from "@/components/conversation/tools/file-diff";
-import { readFileChanges } from "@/lib/assistant/tools/file-changes";
 
 // 目的：列表只是其中一页时如实说明范围与总数；潜在缺陷：把「这一页」当「全部」，或第一页且已全部时多一句废话。
 describe("list page range", () => {
@@ -23,11 +22,10 @@ describe("list page range", () => {
 
 // 目的：超出展示上限没下发的 patch 与「内容没变」是两回事；潜在缺陷：把相同内容写入说成改动过大。
 describe("file diff without a patch", () => {
-  const change = (patch: unknown) => readFileChanges([{ path: "a.ts", status: "modified", patch, insertions: 9000, deletions: 1 }])[0];
   it("tells omitted apart from unchanged", () => {
-    expect(parseFileDiff(change(null))).toEqual({ kind: "unavailable", reason: "omitted" });
-    expect(parseFileDiff(change(""))).toEqual({ kind: "empty" });
-    expect(renderToStaticMarkup(<FileDiff change={change(null)} />)).toContain("改动过大");
-    expect(renderToStaticMarkup(<FileDiff change={change("")} />)).toContain("没有文本差异");
+    expect(parseFileDiff(null)).toEqual({ kind: "unavailable", reason: "omitted" });
+    expect(parseFileDiff("")).toEqual({ kind: "empty" });
+    expect(renderToStaticMarkup(<FileDiff patch={null} path="a.ts" />)).toContain("改动过大");
+    expect(renderToStaticMarkup(<FileDiff patch="" path="a.ts" />)).toContain("没有文本差异");
   });
 });

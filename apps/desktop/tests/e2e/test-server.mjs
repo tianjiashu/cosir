@@ -154,7 +154,7 @@ function settle(state, status, overrides = {}) {
   // 与后端一致：Run 被停下或失败时，还在等回答的提问一并作废（用户停止标「已停止」，失败标「未作答」）；
   // 正常完成不作废，提问照常等回答。
   const next = structuredClone(status === "completed" ? state : settleAwaiting(state, (part) => part.displayData?.kind === "user-question", (part) => ({
-    ...part, status: "cancelled", awaitingUser: false, error: status === "cancelled" ? "已停止" : "未作答",
+    ...part, status: "cancelled", awaitingUser: false, cancelReason: status === "cancelled" ? "已停止" : "未作答",
   })));
   next.activity = { ...next.activity, ...activityOf(next.activity.turn, status), usage: next.activity.usage, contextWindowTotal: next.activity.contextWindowTotal, ...overrides };
   const last = [...next.messages].reverse().find((message) => message.role === "assistant" && message.turn === next.activity.turn);
@@ -173,7 +173,6 @@ function toolLifecycleParts(turn, status, toolStatus) {
       toolName: "search_content",
       args: { pattern: "lifecycle" },
       status: toolStatus,
-      error: null,
       displayData: toolStatus === "completed"
         ? {
             kind: "content-search-results",
@@ -227,7 +226,6 @@ function toolTraceState() {
       toolName: "read_file",
       args: { path: "README.md" },
       status: "completed",
-      error: null,
       displayData: null,
     },
     {presentation: "activity",
@@ -236,7 +234,6 @@ function toolTraceState() {
       toolName: "search_content",
       args: { pattern: "assistant-ui" },
       status: "completed",
-      error: null,
       displayData: null,
     },
     { type: "text", text: "检查完成", status: "completed", finalReply: true },
@@ -251,7 +248,7 @@ function alternatingSequenceState(phase) {
   const turn = 79;
   // 图标、动词与标题由前端工具目录按工具名 + 参数算出，夹具只给真实形状的参数。
   const call = (toolCallId, toolName, args, status, extra = {}) => ({presentation: ["delegate_task", "ask_user"].includes(toolName) ? "standalone" : ["wait_messages", "start_session"].includes(toolName) ? "quiet" : "activity",
-    type: "tool-call", awaitingUser: false, toolCallId, toolName, args, status, error: null,
+    type: "tool-call", awaitingUser: false, toolCallId, toolName, args, status,
     displayData: null, ...extra,
   });
   const parts = [
@@ -264,14 +261,14 @@ function alternatingSequenceState(phase) {
     }),
     { type: "text", text: "tick 是写死的常量，配置模块已有校验工具，可以直接加字段。", status: "completed" },
     call("alt-typecheck", "execute_terminal", { intent: "运行类型检查", command: "bun run typecheck" }, "failed", {
-      error: "命令执行失败", displayData: { status_hint: "命令执行失败" },
+      displayData: null,
     }),
     call("alt-patch", "apply_patch", { patch: "diff --git a/src/config.ts b/src/config.ts\n" }, "completed", {
       displayData: {
         kind: "file-changes",
         changes: [
-          { path: "src/config.ts", status: "modified", insertions: 9, deletions: 2, patch: "diff --git a/src/config.ts b/src/config.ts\n--- a/src/config.ts\n+++ b/src/config.ts\n@@ -31 +31,2 @@\n-export const tick = 250\n+export const tickMs = read('scheduler.tickMs', 250)\n+export const tickRange = [50, 5000]\n" },
-          { path: "src/session.ts", status: "modified", insertions: 21, deletions: 4, patch: null },
+          { workspacePath: "src/config.ts", absolutePath: "/w/src/config.ts", status: "modified", insertions: 9, deletions: 2, patch: "diff --git a/src/config.ts b/src/config.ts\n--- a/src/config.ts\n+++ b/src/config.ts\n@@ -31 +31,2 @@\n-export const tick = 250\n+export const tickMs = read('scheduler.tickMs', 250)\n+export const tickRange = [50, 5000]\n" },
+          { workspacePath: "src/session.ts", absolutePath: "/w/src/session.ts", status: "modified", insertions: 21, deletions: 4, patch: null },
         ],
       },
     }),
@@ -318,7 +315,6 @@ function webSearchState() {
       toolName: "web_search",
       args: { query: "assistant-ui" },
       status: "completed",
-      error: null,
       displayData: {
         kind: "web-search-results",
         query: "assistant-ui",
@@ -401,12 +397,12 @@ function turnStart(messages, start) {
   return start;
 }
 
-/** 会话交付清单：与后端 `project_session_deliverables` 同一规则（按 key 去重、留最后一次、最近在前，继承的也算）。 */
-function sessionDeliverables(messages) {
+/** 产出清单：与后端 `project_session_outputs` 同一规则（交付与新建两个来源，按 key 去重、留最后一次、最近在前，继承的也算）。 */
+function sessionOutputs(messages) {
   const latest = new Map();
   for (const message of messages)
     for (const part of message.parts)
-      for (const item of part.type === "tool-call" ? part.deliverables ?? [] : []) {
+      for (const item of part.type === "tool-call" ? [...part.deliverables ?? [], ...part.createdFiles ?? []] : []) {
         latest.delete(item.key);
         latest.set(item.key, item);
       }
@@ -434,8 +430,8 @@ function delegatedSessions(messages) {
 }
 
 /**
- * wire 上的 Session state：模拟后端把进程内终端会话、后台工作看板与会话交付清单投影进 snapshot（与后端同一分组），并像后端
- * 一样只带最近一段消息（`messageOffset` 为前面没带的条数）。这里保存的始终是完整历史，交付清单按完整历史算。
+ * wire 上的 Session state：模拟后端把进程内终端会话、后台工作看板与产出清单投影进 snapshot（与后端同一分组），并像后端
+ * 一样只带最近一段消息（`messageOffset` 为前面没带的条数）。这里保存的始终是完整历史，产出清单按完整历史算。
  */
 function wireState(sessionId, state = states.get(sessionId)) {
   const start = turnStart(state.messages, state.messages.length - HISTORY_WINDOW_MESSAGES);
@@ -444,7 +440,7 @@ function wireState(sessionId, state = states.get(sessionId)) {
     messages: state.messages.slice(start),
     messageOffset: start,
     queuedMessages: state.queuedMessages ?? [],
-    deliverables: sessionDeliverables(state.messages),
+    outputs: sessionOutputs(state.messages),
     // 来源关系（后端投影自 SessionExtra）；提议开出的会话（投影自被开出一方的 started_by）种子没写时为空。
     lineage: { ...state.lineage, startedSessions: state.lineage?.startedSessions ?? [] },
     terminal: {
@@ -676,7 +672,7 @@ function handleMessage(res, body, sessionId) {
   };
   // 与后端一致：用户发了新消息，等用户回应的等待（提问）作废为「未作答」。
   const base = settleAwaiting(states.get(sessionId) ?? emptyState(), (part) => part.displayData?.kind === "user-question", (part) => ({
-    ...part, status: "cancelled", awaitingUser: false, error: "未作答",
+    ...part, status: "cancelled", awaitingUser: false, cancelReason: "未作答",
   }));
   accepted(res);
   // 与后端一致：未开始的会话有了第一个 Run 就成为普通会话，以首条输入命名并进侧栏。
@@ -697,6 +693,26 @@ function handleMessage(res, body, sessionId) {
     finalState.messages.at(-1).parts = toolLifecycleParts(turn, finalStatus, finalStatus);
     for (const state of [initialState, finalState]) state.activity.launch = launch;
     void executeToolLifecycle(sessionId, initialState, finalState);
+    return;
+  }
+
+  if (text.startsWith("code-fence-stream")) {
+    // 分块推出的代码块，切点落在围栏里：首块只到第一行的前两个字，验证代码块随后续片段更新，而不是停在首次挂载时的内容。
+    const chunks = ["看这两条：\n\n```\n- `", "old_string` must match the file exactly\n", "- `replace_all: true` replaces every occurrence instead.\n```\n\n就这样。"];
+    const initialState = stateWithExchange(base, text, turn, "", "running", body.clientMessageId);
+    const finalState = stateWithExchange(base, text, turn, chunks.join(""), "completed", body.clientMessageId);
+    for (const state of [initialState, finalState]) state.activity.launch = launch;
+    void execute(sessionId, { initialState, chunks, finalState });
+    return;
+  }
+
+  if (text.startsWith("long-reply")) {
+    // 分块推出的长回复（8 块、每块 6 段）：发送后跟随要依次经过「贴底增长」与「消息顶到上方就停」。
+    const chunks = Array.from({ length: 8 }, (_, block) => Array.from({ length: 6 }, (_, line) => `第 ${block * 6 + line} 段：持续生成的长回复。\n\n`).join(""));
+    const initialState = stateWithExchange(base, text, turn, "", "running", body.clientMessageId);
+    const finalState = stateWithExchange(base, text, turn, chunks.join(""), "completed", body.clientMessageId);
+    for (const state of [initialState, finalState]) state.activity.launch = launch;
+    void execute(sessionId, { initialState, chunks, finalState });
     return;
   }
 
@@ -1321,7 +1337,7 @@ const server = createServer(async (req, res) => {
       const messages = state.messages.map((message) => ({
         ...message,
         parts: message.parts.map((part) => part.type === "tool-call" && part.toolCallId === toolCallId && part.background
-          ? { ...part, status: "cancelled", error: "已取消" } : part),
+          ? { ...part, status: "cancelled", cancelReason: "已取消" } : part),
       }));
       states.set(sessionId, { ...state, messages });
       publishSessionStatus(sessionId);

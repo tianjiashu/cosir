@@ -5,7 +5,7 @@ import pytest
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.results.tool_success import tool_success
 from app.core.tool.schemas import AwaitDecision, AwaitMessages, RunInBackground, ToolObservation
-from app.core.tool.schemas.tool_names import TOOL_EDIT_FILE, TOOL_READ_FILE
+from app.core.tool.schemas.tool_names import TOOL_EDIT_FILE
 from app.core.workflow.execution_state.tool_batch import ToolBatch
 from app.models.message_context.message_metadata.tool_message_metadata import BackgroundWork
 
@@ -27,32 +27,16 @@ def test_success_keeps_ui_and_internal_data_separate() -> None:
     assert "status" not in observation.display_data
 
 
-def test_error_does_not_merge_observation_fields_into_ui_data() -> None:
-    """失败观察的 UI display_data 不应被模型可见的 content 污染。"""
+def test_error_carries_no_ui_text() -> None:
+    """失败在调用行上只是一个标志：展示数据里没有失败说明，原因只进模型通道；只有真实发生的部分结果才有展示数据。"""
 
-    observation = tool_error(
-        "execute_terminal",
-        "command failed. Fix the command.",
-        status_hint="命令失败",
+    failed = tool_error("execute_terminal", "command failed. Fix the command.")
+    assert failed.display_data is None
+    assert failed.content == "command failed. Fix the command."
+    partial = tool_error(
+        TOOL_EDIT_FILE, "partly applied.", partial_display={"kind": "file-changes", "changes": []}
     )
-
-    assert observation.display_data == {"status_hint": "命令失败"}
-    assert set(observation.display_data) == {"status_hint"}
-    assert "content" not in observation.display_data
-
-
-def test_error_uses_short_tool_default_and_rejects_long_ui_text() -> None:
-    """错误省略提示时按工具默认值，过长提示不应把诊断泄漏到 UI。"""
-
-    defaulted = tool_error(TOOL_READ_FILE, "missing. Fix it.")
-    assert defaulted.display_data == {"status_hint": "读取失败"}
-
-    # edit_file 的失败短提示。
-    replace_defaulted = tool_error(TOOL_EDIT_FILE, "missing. Fix it.")
-    assert replace_defaulted.display_data == {"status_hint": "编辑失败"}
-
-    long_hint = tool_error(TOOL_READ_FILE, "missing. Fix it.", status_hint="完整错误原因泄漏到前端")
-    assert long_hint.display_data == {"status_hint": "读取失败"}
+    assert partial.display_data == {"kind": "file-changes", "changes": []}
 
 
 # 目的：三种等待互斥，挂起与否由它推导；批次随执行状态落库，读回必须还原成同一种。潜在缺陷：判别键丢了，

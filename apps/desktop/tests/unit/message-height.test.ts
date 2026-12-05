@@ -135,12 +135,12 @@ describe("estimateMessageHeight", () => {
     expect(estimateMessageHeight(running(text("进展".repeat(100)), ...calls))).toBeGreaterThan(estimateMessageHeight(running(...calls)) + 100);
   });
 
-  it("artifact and decision heights are independent of folded history", () => {
+  it("report and decision heights are independent of folded history", () => {
     // 等你操作的独立调用就地画成卡片：比同一位置的一行调用高。
     const settled = assistant(call("c", "completed", { presentation: "standalone" }));
     const waiting = assistant(call("c", "pending", { presentation: "standalone", awaitingUser: true }));
     expect(estimateMessageHeight(waiting)).toBeGreaterThan(estimateMessageHeight(settled) + 60);
-    const changes = (paths: string[]) => assistant(call("w", "completed", { displayData: { kind: "file-changes", changes: paths.map((path) => ({ path, status: "modified" })) } }));
+    const changes = (paths: string[]) => assistant(call("w", "completed", { displayData: { kind: "file-changes", changes: paths.map((path) => ({ workspacePath: path, absolutePath: `/w/${path}`, status: "modified" })) } }));
     expect(estimateMessageHeight(changes(["a", "b", "c"])) - estimateMessageHeight(changes(["a"]))).toBe(56);
   });
 
@@ -151,7 +151,7 @@ describe("estimateMessageHeight", () => {
     expect(estimateMessageHeight(assistant(text("完"), present(1))) - base).toBe(36 + 12);
     expect(estimateMessageHeight(assistant(text("完"), present(3)))).toBe(estimateMessageHeight(assistant(text("完"), present(1))));
     expect(estimateMessageHeight(assistant(text("完"), present(4))) - estimateMessageHeight(assistant(text("完"), present(3)))).toBe(44);
-    const change = call("w", "completed", { displayData: { kind: "file-changes", changes: [{ path: "a", status: "added" }] } });
+    const change = call("w", "completed", { displayData: { kind: "file-changes", changes: [{ workspacePath: "a", absolutePath: "/w/a", status: "added" }] } });
     expect(estimateMessageHeight(assistant(text("完"), change, present(1))) - estimateMessageHeight(assistant(text("完"), change))).toBe(36 + 12);
     const noted = (note: string) => ({ ...present(1), displayData: { kind: "deliverables", note } });
     // 说明一行 24、与胶囊之间 gap-2；长说明按每行约 52 个汉字折行。

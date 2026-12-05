@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from app.common.path import system_cosir as paths
 from app.core.tool.handler.wait.wait_messages_args import WaitMessagesArgs
 from app.core.tool.handler.wait_messages import (
     WaitMessagesTool,
@@ -44,7 +45,6 @@ from app.core.tool.session_management.session_send import (
 from app.service.depends import close_service_dependencies
 from app.storage.store_engines import init_storage
 from app.tools.tool_registration import build_tool_registry
-from app.common.path import system_cosir as paths
 
 # 被删除的工具名（唯一事实源：本测试的待验证目标）。
 _REMOVED_TOOL_NAME = "child_agent_close"

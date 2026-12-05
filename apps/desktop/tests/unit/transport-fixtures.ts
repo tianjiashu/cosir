@@ -31,7 +31,7 @@ export type TransportStateOverrides = Partial<Omit<TransportState, "lineage" | "
 export function transportState(overrides: TransportStateOverrides = {}): TransportState {
   const { lineage, terminal, background, ...rest } = overrides;
   return {
-    title: "测试对话", messages: [], messageOffset: 0, queuedMessages: [], activity: null, deliverables: [], ...rest,
+    title: "测试对话", messages: [], messageOffset: 0, queuedMessages: [], activity: null, outputs: [], ...rest,
     lineage: { startedSessions: [], ...lineage },
     terminal: { permissionMode: "request_approval", sessions: [], approvals: [], ...terminal },
     background: { tasks: [], foregroundWaits: [], ...background },

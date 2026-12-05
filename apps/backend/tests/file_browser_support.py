@@ -2,11 +2,11 @@
 
 import threading
 
+from app.common.path.file_identity import RootDirectory
 from app.service.file_browser.file_browser_visibility import FileBrowserVisibility
 from app.service.file_browser.file_models import SearchBatch
 from app.service.file_browser.location.file_location import FileLocation
 from app.service.file_browser.search.name_search import search_names
-from app.common.path.file_identity import RootDirectory
 
 
 def name_search(

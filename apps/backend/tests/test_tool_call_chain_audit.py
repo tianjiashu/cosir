@@ -93,7 +93,7 @@ def _execution_context(tmp_path: Any) -> ToolExecutionContext:
         session_id=11,
         workspace_id=1,
         workspace_root=tmp_path,
-        run_id=200,
+        run_id=200, turn=1,
         tool_call_id="call-1",
     )
 
@@ -255,7 +255,7 @@ def test_t4_cold_rebuild_retains_disabled_call_failure(
             2,
             "normal-1",
             "file body",
-            {"status": "completed", "display_data": None, "error": None},
+            {"status": "completed", "display_data": None},
             sequence=2,
         ),
         _tool_row(
@@ -264,8 +264,7 @@ def test_t4_cold_rebuild_retains_disabled_call_failure(
             "This tool is disabled for the current run. Do not call again",
             {
                 "status": "failed",
-                "display_data": {"status_hint": "禁用"},
-                "error": "本轮禁用",
+                "display_data": None,
             },
             sequence=3,
         ),
@@ -301,7 +300,7 @@ def test_t4_cold_rebuild_unfinished_call_stays_cancelled(
             2,
             "normal-1",
             "file body",
-            {"status": "completed", "display_data": None, "error": None},
+            {"status": "completed", "display_data": None},
             sequence=2,
         ),
     ]
@@ -310,7 +309,7 @@ def test_t4_cold_rebuild_unfinished_call_stays_cancelled(
 
     assert len(parts) == 2
     assert parts["hidden-1"]["status"] == "cancelled"
-    assert "error" not in parts["hidden-1"]
+    assert "cancelReason" not in parts["hidden-1"]
 
 
 def test_t4_rebuild_snapshot_materializes_all_tool_results(
@@ -363,7 +362,7 @@ def test_t4_rebuild_snapshot_materializes_all_tool_results(
             2,
             "normal-1",
             "file body",
-            {"status": "completed", "display_data": None, "error": None},
+            {"status": "completed", "display_data": None},
             sequence=2,
         ),
         _tool_row(
@@ -372,8 +371,7 @@ def test_t4_rebuild_snapshot_materializes_all_tool_results(
             "This tool is disabled for the current run. Do not call again",
             {
                 "status": "failed",
-                "display_data": {"status_hint": "禁用"},
-                "error": "本轮禁用",
+                "display_data": None,
             },
             sequence=3,
         ),
@@ -410,7 +408,7 @@ def test_t4_orphan_tool_message_raises_runtime_error(
             2,
             "orphan-9",
             "no matching ai tool call",
-            {"status": "completed", "display_data": None, "error": None},
+            {"status": "completed", "display_data": None},
             sequence=2,
         ),
     ]
@@ -484,7 +482,6 @@ def test_t4_delegation_display_data_backfills_child_locators(
                     "child_agent_id": "reviewer",
                     "role": "workspace-reviewer",
                 },
-                "error": None,
             },
             sequence=2,
         ),

@@ -2,10 +2,10 @@
 
 from pathlib import Path
 
+from app.common.workspace_instruction import find_workspace_instruction_file
 from app.core.agents.define_agents import main_agent
 from app.core.context.prompt_sources.registry import WORKSPACE_INSTRUCTIONS
 from app.core.context.prompt_sources.source import SourceContext
-from app.common.workspace_instruction import find_workspace_instruction_file
 
 # 候选文件名硬编码在被测模块内（不再经 Settings 配置注入），故用例不再传文件名。
 INSTRUCTION_FILE_NAME = "AGENTS.md"

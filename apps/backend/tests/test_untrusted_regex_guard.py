@@ -12,9 +12,22 @@ import ast
 from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1] / "app"
-_RE_FUNCTIONS = {"compile", "search", "match", "fullmatch", "findall", "finditer", "sub", "subn", "split"}
+_RE_FUNCTIONS = {
+    "compile",
+    "search",
+    "match",
+    "fullmatch",
+    "findall",
+    "finditer",
+    "sub",
+    "subn",
+    "split",
+}
 # (文件, 所在函数) → 理由
 _ALLOWED = {
+    ("app/common/config/constant.py", "<module>"): (
+        "附件文件名正则的扩展名分支由常量 IMAGE_FORMATS 拼成，不是外部输入"
+    ),
     ("app/core/workflow/message_queue/message_bodies/rendering.py", "escape_tags"): (
         "标签名来自本仓常量，逐个 re.escape 后拼成分支"
     ),

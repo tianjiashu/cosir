@@ -120,10 +120,10 @@ def test_a_reused_client_follows_a_proxy_change_without_breaking_requests_in_fli
 def test_an_mcp_long_connection_follows_the_switch(lab: ProxyLab, tmp_path, monkeypatch) -> None:
     from mcp.server.fastmcp import FastMCP
 
+    from app.common.path import system_cosir
     from app.service.configuration.extension_scope import ExtensionScope
     from app.service.configuration.mcp.configuration import MCPServerConfig, ScopedMCPServer
     from app.tools.mcp.connection_pool import MCPConnectionPool
-    from app.common.path import system_cosir
 
     mcp = FastMCP("repro", stateless_http=True, json_response=True)
 

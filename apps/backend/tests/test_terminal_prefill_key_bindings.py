@@ -59,7 +59,7 @@ def test_a_filled_command_never_runs_through_user_key_bindings(
             session_id=session_id,
             workspace_id=1,
             workspace_root=tmp_path,
-            run_id=1,
+            run_id=1, turn=1,
             tool_call_id=f"call-{uuid.uuid4().hex}",
         )
         try:

@@ -102,6 +102,7 @@ class _ModelHarness:
         self.runtime_context = SimpleNamespace(
             load_message=lambda: [],
             visible_tool_facts=tuple,
+            current_turn=1,
             add_message=add_message,
             save_model_response=save_model_response,
             abandon_model_response=lambda: self.abandoned.append(True),

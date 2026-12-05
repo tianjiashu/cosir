@@ -31,7 +31,7 @@ def _context(tmp_path: Path) -> ToolExecutionContext:
         session_id=7,
         workspace_id=1,
         workspace_root=tmp_path,
-        run_id=70,
+        run_id=70, turn=1,
         event_loop=SimpleNamespace(is_closed=lambda: False),  # type: ignore[arg-type]
         tool_call_id="call-copy",
     )
@@ -176,7 +176,7 @@ def test_copy_conflicts_become_tool_errors(env, tmp_path, retryable, advice) -> 
 
     assert observation.status == "error"
     assert advice in (observation.content or "")
-    assert observation.display_data == {"status_hint": "委派失败"}
+    assert observation.display_data is None
     assert env.enqueued == []
 
 

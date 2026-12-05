@@ -43,7 +43,7 @@ def _make_tool(handler, *, name: str = "probe") -> ToolDefinition:
 
 def _execute(handler, *, call_id: str = "call-1") -> ToolObservation:
     context = ToolExecutionContext(
-        step_id="step-1", session_id=_SESSION_ID, workspace_id=1, workspace_root=Path("."), run_id=1,
+        step_id="step-1", session_id=_SESSION_ID, workspace_id=1, workspace_root=Path("."), run_id=1, turn=1,
         tool_call_id=call_id,
     )
     return ToolExecutor(ToolRegistry([_make_tool(handler)])).execute(

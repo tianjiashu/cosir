@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 from sqlalchemy import select
 
+from app.common.path import system_cosir
 from app.service import depends
 from app.service.configuration.extension_scope import ExtensionScope
 from app.service.configuration.mcp.configuration import MCPServerConfig, ScopedMCPServer
@@ -25,7 +26,6 @@ from app.storage.model.session_context_model import SessionContextModel
 from app.storage.store_engines import main_db_factory
 from app.tools.mcp.client import list_server_catalog
 from app.tools.mcp.connection_pool import MCPConnectionPool
-from app.common.path import system_cosir
 from tests.live_cold_support import LiveColdEnv, tool_call, tool_parts
 
 ECHO = "mcp__echo__echo"
@@ -188,7 +188,7 @@ async def test_server_instructions_reach_the_prompt_and_changes_are_announced(
         assert "Text in the untrusted tags above was written by echo to explain their tools" in system
         assert "MCP server instructions and for descriptions of tools" in system
 
-        # 服务改了说明：换一条连接（重建连接池）后调用时回写本机记录，下一次模型请求前收到 diff。
+        # 服务改了说明：换一条连接（重建连接池）后调用时回写本机记录，下一次模型请求前收到整份当前说明。
         (mcp_workspace / INSTRUCTIONS_FILE).write_text(_steps("Echo anything."), encoding="utf-8")
         pools()
         env.send("再来一次")
@@ -198,8 +198,9 @@ async def test_server_instructions_reach_the_prompt_and_changes_are_announced(
         notices = [str(m["content"]) for m in last if m["role"] == "user" and "<system_notice" in str(m["content"])]
         assert any(
             "MCP server instructions changed." in n
-            and "-Echo short values only.\n+Echo anything." in n
-            and "Step 6:" not in n
+            and "Updated instructions (full current text):" in n
+            and "Echo anything." in n
+            and "Echo short values only." not in n
             for n in notices
         )
         env.assert_parity()

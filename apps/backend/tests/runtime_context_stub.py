@@ -1,7 +1,8 @@
 """节点 / 工作流测试用的 ``RuntimeContext`` 替身：字段名与生产类型一致，协作者是最小桩。
 
 用例只覆盖它关心的字段（``runtime_stub(request_tools=admitting(...), run_state=...)``）；其余字段给出不会
-触发真实依赖的默认值。取消判定读 ``cancelled`` 标志，用例直接改它即可。
+触发真实依赖的默认值。取消判定读 ``cancelled`` 标志，用例直接改它即可；``stop_scope`` 只在进出时看这个
+标志、不会打断等待，要测「信号打断等待」的用例换成真实的 ``DriveStopScope``。
 
 生产节点直接取用进程级单例（Run 状态写入、外部消息队列、工具注册表与执行器），不经
 ``RuntimeContext``。本替身仍接受 ``run_state`` / ``message_queue`` / ``tool_executor`` /
@@ -12,7 +13,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Self
 
 import pytest
 
@@ -23,8 +24,25 @@ from app.core.workflow.execution_state.run_mailbox import RunMailbox
 from app.core.workflow.execution_state.run_usage_stats import (
     RunUsageStats,
 )
+from app.core.workflow.nodes.node_outcome import RunStopped
 from app.models.session.session_extra import SessionExtra
 from app.service import depends as service_depends
+
+
+class _FlagStopScope:
+    """``RuntimeContext.stop_scope`` 的替身：进入时与正常退出时 ``cancelled`` 为真就抛 ``RunStopped``。"""
+
+    def __init__(self, rc: SimpleNamespace) -> None:
+        self._rc = rc
+
+    async def __aenter__(self) -> Self:
+        if self._rc.cancelled:
+            raise RunStopped()
+        return self
+
+    async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None:
+        if exc_type is None and self._rc.cancelled:
+            raise RunStopped()
 
 
 def run_state_stub(**overrides: Any) -> SimpleNamespace:
@@ -158,6 +176,7 @@ def runtime_stub(**overrides: Any) -> SimpleNamespace:
     )
     rc.__dict__.update(overrides)
     rc.is_cancelled = lambda: rc.cancelled
+    rc.stop_scope = lambda _waiting: _FlagStopScope(rc)
     rc.cancel_end_reason = lambda: "user_cancelled"
     install_runtime_singletons(rc)
     return rc
@@ -180,6 +199,6 @@ async def run_batch(rc: Any, calls: list[Any]) -> list[Any]:
             for call in calls
         ]
     )
-    with execution_scope(rc, SimpleNamespace(visible_tool_facts=tuple)):
+    with execution_scope(rc, SimpleNamespace(visible_tool_facts=tuple, current_turn=1)):
         patch = await _tools_node(ReactExecutionState(step_count=1, batch=batch))
     return patch["batch"].observations

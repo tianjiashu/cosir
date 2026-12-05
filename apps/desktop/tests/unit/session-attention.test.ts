@@ -14,9 +14,10 @@ describe("sessionAttention", () => {
     expect(sessionAttention(status({ executionStatus: "completed", awaitingDecisions: 1, unread: true }))).toBe("answer");
   });
 
-  it("运行与挂起等后台结果都是进行中", () => {
+  it("在干活是进行中，挂起等后台结果是等待中：两者分开说，等待不会看上去像卡住", () => {
     expect(sessionAttention(status({ executionStatus: "running" }))).toBe("working");
-    expect(sessionAttention(status({ executionStatus: "suspended", unread: true }))).toBe("working");
+    expect(sessionAttention(status({ executionStatus: "suspended", unread: true }))).toBe("waiting");
+    expect(sessionAttention(status({ executionStatus: "suspended" }), true)).toBe("waiting");
   });
 
   it("没看过的结果按结局分失败与完成；正开着这个会话时不提醒", () => {

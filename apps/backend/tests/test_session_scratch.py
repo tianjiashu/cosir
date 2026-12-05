@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from app.common.path import system_cosir as paths
 from app.core.context import system_prompt_builder as spb
 from app.core.permission.protected_paths import ProtectedPaths
 from app.core.tool.schemas import ToolExecutionContext
@@ -19,7 +20,6 @@ from app.service.session import session_scratch
 from app.tools.file_system.path_resolver import PathResolver
 from app.tools.tool_handler.file.read_file import ReadFileTool
 from app.tools.tool_handler.file.write_file import WriteFileTool
-from app.common.path import system_cosir as paths
 from tests.platform_marks import cross_platform, only_on
 
 pytestmark = cross_platform
@@ -61,7 +61,7 @@ def synchronous_removal(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _ctx(workspace: Path, session_id: int = 1) -> ToolExecutionContext:
     return ToolExecutionContext(
-        step_id="step-1", session_id=session_id, workspace_id=1, workspace_root=workspace, run_id=1
+        step_id="step-1", session_id=session_id, workspace_id=1, workspace_root=workspace, run_id=1, turn=1
     )
 
 

@@ -33,7 +33,8 @@ async function routeDocument<T extends { content: string }>(page: Page, path: st
       await expect.poll(() => pending).not.toBeNull();
       const { route } = pending!;
       pending = null;
-      await route.fulfill({ status: 400, json: { detail: message } });
+      // 后端错误体只有结构化一种形状（`app/api/errors/`）。
+      await route.fulfill({ status: 400, json: { detail: { code: "configuration_invalid", message } } });
     },
   };
 }

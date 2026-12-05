@@ -85,7 +85,7 @@ async def test_session_send_rejects_main_profile_before_creating_run(
         session_id=7,
         workspace_id=3,
         workspace_root=tmp_path,
-        run_id=12,
+        run_id=12, turn=1,
         event_loop=SimpleNamespace(is_closed=lambda: False),  # type: ignore[arg-type]
     )
 
@@ -152,7 +152,7 @@ def test_session_send_to_a_context_copy_reuses_its_own_launch_without_profiles(
         session_id=7,
         workspace_id=3,
         workspace_root=tmp_path,
-        run_id=12,
+        run_id=12, turn=1,
         event_loop=SimpleNamespace(is_closed=lambda: False),  # type: ignore[arg-type]
     )
 

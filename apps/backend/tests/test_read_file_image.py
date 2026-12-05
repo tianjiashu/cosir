@@ -48,7 +48,7 @@ def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def _context(root: Path) -> ToolExecutionContext:
     return ToolExecutionContext(
-        session_id=7, workspace_id=1, workspace_root=root, step_id="s", run_id=1, tool_call_id="c1"
+        session_id=7, workspace_id=1, workspace_root=root, step_id="s", run_id=1, turn=1, tool_call_id="c1"
     )
 
 
@@ -71,6 +71,18 @@ def test_image_is_published_and_handed_to_the_model(workspace: Path) -> None:
     }
 
 
+
+def test_downscaled_image_reports_its_original_size(workspace: Path) -> None:
+    """模型看到的是缩小后的图；原尺寸不说，问到分辨率时它会拿缩小后的作答。"""
+    from app.common.config.constant import Constant
+
+    side = Constant.Attachment.MAX_IMAGE_SIDE_PX
+    _png(workspace / "big.png", size=(side * 2, side))
+
+    observation = ReadFileTool().execute("big.png", _context(workspace))
+
+    assert observation.content == f"image, {side}x{side // 2} (from {side * 2}x{side}); it follows this result."
+
 def test_type_follows_content_not_the_file_name(workspace: Path, tmp_path: Path) -> None:
     # 图片叫 .txt 仍是图片；工作区外的绝对路径可以读。
     disguised = _png(tmp_path / "outside" / "shot.txt")
@@ -85,22 +97,33 @@ def test_type_follows_content_not_the_file_name(workspace: Path, tmp_path: Path)
     assert text.content == "[lines 1-2 of 2]\n1| alpha\n2| beta\n[end of file]"
 
 
-def test_unsupported_and_damaged_images_say_so(workspace: Path) -> None:
-    Image.new("RGB", (4, 4)).save(workspace / "pic.gif", format="GIF")
+def test_gif_and_bitmap_images_are_converted_and_read(workspace: Path) -> None:
+    Image.new("RGB", (4, 4), (10, 120, 200)).save(workspace / "pic.gif", format="GIF")
+    Image.new("RGB", (5, 3), (10, 120, 200)).save(workspace / "pic.bmp", format="BMP")
+
+    gif = ReadFileTool().execute("pic.gif", _context(workspace))
+    bmp = ReadFileTool().execute("pic.bmp", _context(workspace))
+
+    # 协议格式原样入库并以原格式发给模型。
+    assert gif.status == "success" and gif.content == "image, 4x4; it follows this result."
+    assert Path(workspace / gif.images[0]).suffix == ".gif"
+    # 协议外的位图在规范化时转码，模型拿到的不是原始 BMP。
+    assert bmp.status == "success" and bmp.content == "image, 5x3; it follows this result."
+    assert Path(workspace / bmp.images[0]).suffix in {".jpeg", ".png"}
+
+
+def test_damaged_images_say_so(workspace: Path) -> None:
     # 文件头完好、像素数据残缺：认得出是图片，规范化时才失败。
     noise = Image.frombytes("RGB", (64, 64), os.urandom(64 * 64 * 3))
     noise.save(workspace / "ok.png", format="PNG")
     whole = (workspace / "ok.png").read_bytes()
     (workspace / "broken.png").write_bytes(whole[: len(whole) // 2])
 
-    gif = ReadFileTool().execute("pic.gif", _context(workspace))
     broken = ReadFileTool().execute("broken.png", _context(workspace))
 
-    assert gif.status == "error" and gif.display_data == {"status_hint": "格式不支持"}
-    assert "only JPEG and PNG images can be read" in gif.content
-    assert "Binary file" not in gif.content
-    assert broken.status == "error" and broken.display_data == {"status_hint": "不是有效图片"}
-    assert not gif.images and not broken.images
+    assert broken.status == "error" and broken.display_data is None
+    assert "Binary file" not in broken.content
+    assert not broken.images
 
 
 def test_missing_file_and_directory_are_reported_before_type_detection(workspace: Path) -> None:
@@ -109,9 +132,9 @@ def test_missing_file_and_directory_are_reported_before_type_detection(workspace
     missing = ReadFileTool().execute("missing.png", _context(workspace))
     folder = ReadFileTool().execute("folder", _context(workspace))
 
-    assert missing.display_data == {"status_hint": "文件不存在"}
+    assert missing.display_data is None
     assert "no such file" in missing.content
-    assert folder.display_data == {"status_hint": "不是文件"}
+    assert folder.display_data is None
     assert "use find_files" in folder.content
 
 
@@ -152,6 +175,10 @@ def test_import_is_idempotent_and_leaves_the_source_untouched(tmp_path: Path) ->
 
 def test_read_image_is_gone_and_read_file_is_everywhere() -> None:
     assert "read_image" not in ALL_TOOL_NAMES
-    for profile in (main_agent(), builtin_child_profile("general-purpose"), builtin_child_profile("Explore")):
+    for profile in (
+        main_agent(),
+        builtin_child_profile("general-purpose"),
+        builtin_child_profile("Explore"),
+    ):
         assert TOOL_READ_FILE in profile.allowed_tools
         assert "read_image" not in profile.allowed_tools
