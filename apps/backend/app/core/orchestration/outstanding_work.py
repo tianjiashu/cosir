@@ -64,7 +64,7 @@ class OutstandingWork:
         """还有没有会回到这个会话的工作；「最终」汇报承诺的就是它为假。
 
         比 :meth:`of` 多算一种：命令已出队、结论正写入队列的那一刻（``has_work``），名单里已经没有它。结论已投进
-        发起方队列、发起方还没推进的空档不在这里，由发起方自己的推进判定兜住。
+        发起方队列、发起方还没推进的空档不在这里，由发起方自己的推进判定（:meth:`session_open`）兜住。
         """
         if background_commands().has_work(session_id):
             return True

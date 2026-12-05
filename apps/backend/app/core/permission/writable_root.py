@@ -3,7 +3,7 @@
 事实存在 ``SessionExtra.writable_root``（相对工作区根的 POSIX 路径，``None`` 表示整个工作区），创建
 Session 时定、之后不变，所以「在上级之内」只在派生那一刻校验一次（:func:`narrow`），不沿派生链现算。
 它只收窄可写区与终端的缺省工作目录：相对路径仍按工作区根解析，读不受它限制——Session 树与界面
-（链接、文件面板）共用一套坐标，可写根不是另一个工作区。
+（链接、文件浏览器）共用一套坐标，可写根不是另一个工作区。
 
 消费方：``PathResolver.resolve_for_write``（写类文件工具）、``execute_terminal`` 的缺省工作目录、
 系统提示词与分叉交接通知。命令本身还没有沙箱，终端里写到可写根之外目前拦不住（AGENTS 待办
@@ -15,8 +15,8 @@ from __future__ import annotations
 from pathlib import Path, PurePath
 
 from app.core.permission.protected_paths import ProtectedPaths
-from app.utils.path.file_identity import RootDirectory
-from app.utils.path.workspace_cosir import is_in_workspace_cosir
+from app.common.path.file_identity import RootDirectory
+from app.common.path.workspace_cosir import is_in_workspace_cosir
 
 
 class WritableRootError(ValueError):

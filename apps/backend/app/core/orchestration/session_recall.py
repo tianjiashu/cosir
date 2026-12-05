@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import cast
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.tool.background_commands import background_commands
 from app.core.tool.placeholder_settlement import RUN_STOPPED_HINT, cancel_placeholders
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry

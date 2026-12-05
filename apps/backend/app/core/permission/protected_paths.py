@@ -11,8 +11,10 @@
 根目录来自路径变量（``system_cosir_dir()`` 随 ``CODING_AGENT_DATA_DIR`` 与测试 ``override`` 变化），每次
 :meth:`ProtectedPaths.current` 现取，不写死、不缓存。终端一侧的对应规则见 ``docs/development/terminal-permissions.md``。
 
-消费方：``PathResolver`` 的读入口（读一份文件、读一个范围）与写入口，搜索遍历的剪枝，以及 Skill 文件
-读取（外部软链可能指进这里）。工作区 ``.cosir`` 不在这里：它可读（下载、超长输出日志），拒写由
+消费方：``PathResolver`` 的读入口（读一份文件、读一个范围）与写入口，搜索遍历的剪枝，Skill 文件
+读取（外部软链可能指进这里；Skill 文件同时供 Agent 加载与配置页预览）。只挡 Agent，不挡用户：界面的文件
+面板（工作区文件与本机文件接口）不经这里，用户看自己的数据不受限，只拒设备与伪文件（``device_files``）。
+工作区 ``.cosir`` 不在这里：它可读（下载、超长输出日志），拒写由
 ``PathResolver`` 的保留区规则负责。终端、浏览器的 ``file://`` 不经这里，要等命令沙箱与浏览器权限
 （AGENTS 待办「安全与权限」）。
 """
@@ -23,8 +25,8 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.utils.path.file_identity import FileIdentity, RootDirectory
-from app.utils.path.system_cosir import (
+from app.common.path.file_identity import FileIdentity, RootDirectory
+from app.common.path.system_cosir import (
     system_cosir_dir,
     system_cosir_skills_dir,
     system_scratch_dir,

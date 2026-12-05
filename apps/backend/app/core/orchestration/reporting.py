@@ -14,7 +14,7 @@
 关系只朝上走，天然收敛。用户手动 fork 两者都没有，不汇报。
 
 不汇报的情形：
-- Run 由用户输入开启（用户在工作台或侧栏直接和它对话）：那是用户与它之间的事；
+- Run 由用户输入开启（用户在侧栏里直接和它对话）：那是用户与它之间的事；
 - 上游收回，两种情形各管一半：
   - Run 被上游停下（``parent_cancelled``）：连「被停止」的通知也不留，发起方要的就是它停；
   - Run 在收回截止（``SessionExtra.recalled_through_run_id``）之内：收回只发停止请求，赶不上已写完成、
@@ -43,11 +43,10 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session as DbSession
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.core.context.context_store import ContextStore
 from app.core.orchestration.outstanding_work import OutstandingWork
-from app.core.workflow.auto_run_budget import AutoRunBudget
 from app.core.workflow.message_queue.session_message import (
     AgentMessageBody,
     NoticeBody,
@@ -294,10 +293,15 @@ class DerivedReport:
 
     @staticmethod
     def _ending(session_id: int) -> ReportEnding:
-        """刚落定的 Run 之后还会怎样。额度只在开新 Run 时变化，此刻读到的就是之后调度的判定（``AutoRunBudget``）。"""
-        if not OutstandingWork.exists(session_id):
-            return "final"
-        return "interim" if AutoRunBudget.read(session_id).resumes else "paused"
+        """刚落定的 Run 之后还会怎样：与派生方看它的「没了结」同一口径（``OutstandingWork.session_open``）。
+
+        不能只问下游（``exists``）：后台命令的结论可能在 Run 落定之后、这里判定之前投进它自己的队列，作业登记已移除，
+        它却马上会再跑、再汇报，按下游判成「最终」会让派生方收到两份「最终」。额度只在开新 Run 时变化，此刻读到的
+        就是之后调度的判定（``AutoRunBudget``）。
+        """
+        if OutstandingWork.session_open(session_id):
+            return "interim"
+        return "paused" if OutstandingWork.exists(session_id) else "final"
 
     @staticmethod
     def _report_text(run: RunRecord) -> str:
