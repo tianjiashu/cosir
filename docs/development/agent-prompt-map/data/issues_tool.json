@@ -67,12 +67,12 @@
  {
   "id": "iss-tool-6",
   "title": {
-   "zh": "default / examples 留在模型 schema 里而字段又全必填",
-   "en": "default / examples stay in the schema while all fields are required"
+   "zh": "全部字段标必填：模型按 schema 每次多写带默认值的字段",
+   "en": "Every field is required: the model re-sends defaulted fields on every call"
   },
   "desc": {
-   "zh": "如 apply_patch.patch.examples、read_file.limit.default=500 对模型可见，但全部字段 required，模型看得到默认值却必须显式填写。属设计（默认值只服务本地调用），但这些键是模型可见文本，调提示词时要算进去。",
-   "en": "E.g. apply_patch.patch.examples and read_file.limit.default=500 are model-visible, yet every field is required, so the model sees a default it must still fill in. By design (defaults serve local calls), but these keys are model-visible text and count when tuning prompts."
+   "zh": "`read_file` 的 `offset`/`limit` 带 `default`，`apply_patch.patch` 带 `examples`，而 schema 把全部字段列进 `required`。实际校验走 pydantic 模型，漏填就落默认值（`{'path': 'a.py'}` 归一化为 `offset=1, limit=500`），所以模型不必显式填写、也不会因此失败；默认值本身对模型是有用的取值提示。代价只是模型按 schema 每次都写这两个字段、随每个调用占用 token——这是「参数形状统一、没有可选字段」换来的，调提示词时算进预算即可。",
+   "en": "`read_file`'s `offset`/`limit` carry `default`, `apply_patch.patch` carries `examples`, and the schema lists every field as `required`. Validation runs through the pydantic model, so an omitted field falls back to its default (`{'path': 'a.py'}` normalizes to `offset=1, limit=500`): the model need not spell them out and never fails for omitting them, and the default is a useful hint for choosing a value. The only cost is that the model writes those fields on every call, spending tokens per call — traded for one uniform parameter shape with no optional fields. Count it in the prompt budget."
   },
   "kind": "prompt",
   "source": [

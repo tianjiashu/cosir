@@ -124,12 +124,12 @@
     "en": "Read file"
    },
    "when": {
-    "zh": "需要看某个文件的内容（文本或 JPEG/PNG 图片）时，一次一个文件。",
-    "en": "When it needs a file's contents (text or a JPEG/PNG image), one file per call."
+    "zh": "需要看某个文件的内容（文本或常见图片，如 PNG/JPEG/WebP/GIF）时，一次一个文件。",
+    "en": "When it needs a file's contents (text or a common image such as PNG, JPEG, WebP or GIF), one file per call."
    },
    "desc": {
-    "zh": "按内容判定文本还是图片；文本带行号分页返回，首行给总行数、末行给续读偏移，省得模型自己数行。读过的文本才算「已读」，是后续 edit_file / write_file 覆盖的前提；正文被截断的结果不算已读。",
-    "en": "Decides text vs. image by content. Text comes back as numbered, paged lines whose first line gives the total and whose last line gives the continue offset, so the model never counts lines. Only a full read counts as 'read', which later edit_file / write_file overwrites require; a truncated result does not count."
+    "zh": "按内容判定文本还是图片；文本带行号分页返回，首行给总行数、末行给续读偏移，省得模型自己数行。JPEG/PNG/GIF/WebP 原样入库、原样发给模型；BMP/TIFF/ICO/MPO 与动图（取首帧）在入库时转成 PNG 或 JPEG。读过的文本才算「已读」，是后续 edit_file / write_file 覆盖的前提；正文被截断的结果不算已读。",
+    "en": "Decides text vs. image by content. Text comes back as numbered, paged lines whose first line gives the total and whose last line gives the continue offset, so the model never counts lines. JPEG/PNG/GIF/WebP are stored and sent as they are; BMP/TIFF/ICO/MPO and animated images (first frame) are converted to PNG or JPEG on the way in. Only a full read counts as 'read', which later edit_file / write_file overwrites require; a truncated result does not count."
    },
    "sessions": {
     "sidebar": true,
@@ -149,8 +149,8 @@
      "match": "about 19K characters",
      "value": "19K",
      "note": {
-      "zh": "单次正文上限：`MAX_OUTPUT_CHARS`=20000 经 `TextPageReader.content_chars(…)//1000` 算出",
-      "en": "Per-call text limit: computed from `MAX_OUTPUT_CHARS`=20000 via `TextPageReader.content_chars(…)//1000`"
+      "zh": "单次正文上限：`MAX_OUTPUT_CHARS`=20000 经 `TextPageReader.content_chars(…)//1000` 算出；同一步多个调用按 `MAX_BATCH_OUTPUT_CHARS`=80000 均分，19K 是独占一批时的值",
+      "en": "Per-call text limit: computed from `MAX_OUTPUT_CHARS`=20000 via `TextPageReader.content_chars(…)//1000`; several calls in one step split `MAX_BATCH_OUTPUT_CHARS`=80000, so 19K is the solo-call value"
      }
     },
     {

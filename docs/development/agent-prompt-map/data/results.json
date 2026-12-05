@@ -1110,8 +1110,8 @@
       "per-step"
      ],
      "desc": {
-      "zh": "正文以结局标记打头，模型据它区分「成功但无输出」与「失败但无 stderr」；读过的文件被命令改了就紧跟一行提醒；然后是去掉控制序列的输出（溢出时头 + 截断标记 + 尾），最后按结局附下一步提示。被停下时前面再加一句停止原因。后台命令的结论与前台观察逐字相同，只是包进 <background_result> user 消息送达。退出与被信号结束算 success，超时、启动失败与结果未知算 error。",
-      "en": "The body starts with an end marker so the model can tell 'succeeded with no output' from 'failed with no stderr'; if the command changed files read earlier, a reminder line follows; then the output with control sequences stripped (head + marker + tail on overflow), and finally a next-step hint by outcome. When stopped, a stop-cause sentence is prepended. A background command's conclusion is word-for-word identical to the foreground observation, just delivered inside a <background_result> user message. Exit or signal counts as success; timeout, start failure and unknown outcome count as error."
+      "zh": "正文以结局标记打头，模型据它区分「成功但无输出」与「失败但无 stderr」；读过的文件被命令改了就紧跟一行提醒；然后是去掉控制序列的输出（溢出时头 + 截断标记 + 尾），最后按结局附下一步提示。被停下时前面再加一句停止原因；从头到尾在前台、跑满 60 秒且命令自己结束（退出或被信号结束）时，前面加一句建议下次放后台。除这句提醒外，后台命令的结论与前台观察逐字相同，只是包进 <background_result> user 消息送达。退出与被信号结束算 success，超时、启动失败与结果未知算 error。",
+      "en": "The body starts with an end marker so the model can tell 'succeeded with no output' from 'failed with no stderr'; if the command changed files read earlier, a reminder line follows; then the output with control sequences stripped (head + marker + tail on overflow), and finally a next-step hint by outcome. When stopped, a stop-cause sentence is prepended; when the command stayed in the foreground for 60s or more and ended on its own (exit or signal), a sentence suggesting background next time is prepended. Apart from that reminder, a background command's conclusion is word-for-word identical to the foreground observation, just delivered inside a <background_result> user message. Exit or signal counts as success; timeout, start failure and unknown outcome count as error."
      },
      "prompts": [
       {
@@ -1134,6 +1134,17 @@
        "vars": {
         "zh": "列前 8 个（repr），整句截到 800 字",
         "en": "First 8 listed (repr), whole sentence capped at 800 chars"
+       }
+      },
+      {
+       "label": {
+        "zh": "前台跑满 60 秒",
+        "en": "Held the foreground 60s+"
+       },
+       "text": "This ran {n}s in the foreground. For commands this long, set background=true if you have other work to do meanwhile.",
+       "vars": {
+        "zh": "{n}：前台等待的秒数；门槛 LONG_FOREGROUND_S 与工具描述共用，加在正文开头",
+        "en": "{n}: seconds spent waiting in the foreground; the LONG_FOREGROUND_S threshold is shared with the tool description; prepended to the body"
        }
       },
       {

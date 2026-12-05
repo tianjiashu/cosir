@@ -672,7 +672,7 @@
    ],
    "zh_sha": "c949a66f77cdc9a4"
   },
-  "dbe44a2ad13b69db": {
+  "7ca7720706bafffb": {
    "entries": [
     "inj-configuration-changed"
    ],
@@ -695,16 +695,20 @@
    "anchors": [
     [
      "apps/backend/app/core/context/prompt_sources/view.py",
-     "Configuration changed since you last saw it;"
+     "Configuration changed since you last saw it."
     ],
     [
      "apps/backend/app/core/context/prompt_sources/view.py",
-     "apply these changes from now on:"
+     "Each part below replaces its earlier copy;"
+    ],
+    [
+     "apps/backend/app/core/context/prompt_sources/view.py",
+     "everything not listed still applies:"
     ]
    ],
-   "zh_sha": "6df7cc2f2459a5c1"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
-  "0ca930fba45b1a9d": {
+  "e7f9bfe76519ae8a": {
    "entries": [
     "inj-configuration-changed",
     "inj-configuration-baseline"
@@ -729,39 +733,7 @@
     "apps/backend/app/core/workflow/message_queue/message_bodies/notice.py"
    ],
    "anchors": [],
-   "zh_sha": "3e35a3fc913e51d6"
-  },
-  "a1adda50a9e13c54": {
-   "entries": [
-    "inj-configuration-changed",
-    "inj-configuration-baseline"
-   ],
-   "sources": [
-    "apps/backend/app/core/workflow/notices/request_notices.py",
-    "apps/backend/app/core/context/prompt_sources/view.py",
-    "apps/backend/app/core/context/prompt_sources/source.py",
-    "apps/backend/app/core/context/prompt_sources/registry.py",
-    "apps/backend/app/core/context/prompt_sources/sources/agent_preset.py",
-    "apps/backend/app/core/context/prompt_sources/sources/child_agents.py",
-    "apps/backend/app/core/context/prompt_sources/sources/deferred_tools.py",
-    "apps/backend/app/core/context/prompt_sources/sources/server_instructions.py",
-    "apps/backend/app/core/context/prompt_sources/sources/skills.py",
-    "apps/backend/app/core/context/prompt_sources/sources/global_instructions.py",
-    "apps/backend/app/core/context/prompt_sources/sources/workspace_instructions.py",
-    "apps/backend/app/core/context/prompt_sources/sources/reply_language.py",
-    "apps/backend/app/tools/mcp/mcp_tools.py",
-    "apps/backend/app/core/tool/results/external_content.py",
-    "apps/backend/app/core/context/prompt_sources/cache.py",
-    "apps/backend/app/core/context/runtime_message_context_manager.py",
-    "apps/backend/app/core/workflow/message_queue/message_bodies/notice.py"
-   ],
-   "anchors": [
-    [
-     "apps/backend/app/core/context/prompt_sources/source.py",
-     "Changes (unified diff against the version you saw):"
-    ]
-   ],
-   "zh_sha": "c5c9cf30fd5a327f"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
   "42826ea2197b25af": {
    "entries": [
@@ -824,7 +796,7 @@
    ],
    "zh_sha": "461a3d5b324e7e71"
   },
-  "a2e511b9f12b9ae9": {
+  "224ecd3d6bbee159": {
    "entries": [
     "inj-configuration-changed"
    ],
@@ -850,7 +822,7 @@
      "Your agent preset (<agent_layer>) changed."
     ]
    ],
-   "zh_sha": "221e612c8e22db08"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
   "9ce731b8093e0208": {
    "entries": [
@@ -1038,7 +1010,7 @@
    ],
    "zh_sha": "01658087edb0ef5e"
   },
-  "f96bb74f56c79c72": {
+  "703b229ee05f80a8": {
    "entries": [
     "inj-configuration-changed"
    ],
@@ -1069,10 +1041,10 @@
     ],
     [
      "apps/backend/app/core/context/prompt_sources/sources/server_instructions.py",
-     "MCP server instructions changed."
+     "Updated instructions (full current text):"
     ]
    ],
-   "zh_sha": "07d0b9782c179947"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
   "a3350c10ff6a7a48": {
    "entries": [
@@ -1140,7 +1112,7 @@
    ],
    "zh_sha": "c3e2dfe282d51c4c"
   },
-  "4daf18500465a433": {
+  "c462c723e346bfc2": {
    "entries": [
     "inj-configuration-changed",
     "inj-configuration-skills"
@@ -1171,11 +1143,11 @@
      "Instructions updated:"
     ],
     [
-     "apps/backend/app/core/context/prompt_sources/sources/skills.py",
-     "Description changed:"
+     "apps/backend/app/core/context/prompt_sources/sources/child_agents.py",
+     "No longer available:"
     ]
    ],
-   "zh_sha": "57d6aa0cdbb1978d"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
   "78f51089b6c7a749": {
    "entries": [
@@ -1271,7 +1243,7 @@
    ],
    "zh_sha": "5288c65883fd8d8e"
   },
-  "da7b9abf028a85ae": {
+  "3b661ad757479dd2": {
    "entries": [
     "inj-configuration-changed"
    ],
@@ -1297,7 +1269,7 @@
      "The global AGENTS.md (<global_layer>) changed."
     ]
    ],
-   "zh_sha": "fd27d85b3351831c"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
   "52b40235b619b76e": {
    "entries": [
@@ -1328,7 +1300,7 @@
    ],
    "zh_sha": "c3c92e450e854be8"
   },
-  "6b0ed299e0050f4d": {
+  "e1282a00e86343f1": {
    "entries": [
     "inj-configuration-changed"
    ],
@@ -1349,9 +1321,9 @@
     "apps/backend/app/core/tool/results/external_content.py"
    ],
    "anchors": [],
-   "zh_sha": "65b0b296fa9e10c4"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
-  "382d2ff56291463b": {
+  "4707f7fa94bf7a01": {
    "entries": [
     "inj-configuration-changed"
    ],
@@ -1372,7 +1344,7 @@
     "apps/backend/app/core/tool/results/external_content.py"
    ],
    "anchors": [],
-   "zh_sha": "8507ecb75c72f51c"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
   "fd592e53ccffbc56": {
    "entries": [
@@ -1516,7 +1488,7 @@
    "anchors": [],
    "zh_sha": "c7c913bc05ff86ce"
   },
-  "11980453c40325c8": {
+  "0575294d661053bf": {
    "entries": [
     "inj-configuration-agent-preset"
    ],
@@ -1529,7 +1501,7 @@
      "Your agent preset (<agent_layer>) changed."
     ]
    ],
-   "zh_sha": "93d67fee74810265"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
   "439f37e24d925798": {
    "entries": [
@@ -1622,7 +1594,7 @@
    ],
    "zh_sha": "300e092579244b37"
   },
-  "a28ccb40724fe2f9": {
+  "10a44f1da0675d3d": {
    "entries": [
     "inj-configuration-server-instructions"
    ],
@@ -1640,10 +1612,10 @@
     ],
     [
      "apps/backend/app/core/context/prompt_sources/sources/server_instructions.py",
-     "MCP server instructions changed."
+     "Updated instructions (full current text):"
     ]
    ],
-   "zh_sha": "c4a86404d960ff87"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
   "6405e36f7a8a91ea": {
    "entries": [
@@ -1679,7 +1651,7 @@
    ],
    "zh_sha": "520fe6f8180b547e"
   },
-  "46992647f04353e6": {
+  "e8068a3f2e5a2683": {
    "entries": [
     "inj-configuration-global-instructions"
    ],
@@ -1692,9 +1664,9 @@
      "The global AGENTS.md (<global_layer>) changed."
     ]
    ],
-   "zh_sha": "444212575bd61ba0"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
-  "f395a734d990b89c": {
+  "4facd5686ff1ca04": {
    "entries": [
     "inj-configuration-workspace-instructions"
    ],
@@ -1702,9 +1674,9 @@
     "apps/backend/app/core/context/prompt_sources/sources/workspace_instructions.py"
    ],
    "anchors": [],
-   "zh_sha": "a88593cc3a67b171"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
-  "7a7802ad7a20f120": {
+  "79b730923893108a": {
    "entries": [
     "inj-configuration-workspace-instructions"
    ],
@@ -1712,7 +1684,7 @@
     "apps/backend/app/core/context/prompt_sources/sources/workspace_instructions.py"
    ],
    "anchors": [],
-   "zh_sha": "95895f3bf9f8117b"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
   "91a5f9f18bd7de86": {
    "entries": [
@@ -3191,6 +3163,24 @@
    ],
    "zh_sha": "920dbed964219ab7"
   },
+  "8cfb96bb7c7b8b84": {
+   "entries": [
+    "res-terminal-result"
+   ],
+   "sources": [
+    "apps/backend/app/tools/tool_handler/terminal/command_conclusion.py",
+    "apps/backend/app/tools/terminal_runtime/command/execution_result.py",
+    "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py",
+    "apps/backend/app/core/workflow/message_queue/message_bodies/background_result.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/tool_handler/terminal/command_conclusion.py",
+     "For commands this long,"
+    ]
+   ],
+   "zh_sha": "da39a3ee5e6b4b0d"
+  },
   "943105e177d23811": {
    "entries": [
     "res-terminal-result"
@@ -4521,7 +4511,7 @@
    ],
    "zh_sha": "92712aec93b79d85"
   },
-  "103d6829eea396cb": {
+  "dc35399a0b3a0cbe": {
    "entries": [
     "tool-read_file"
    ],
@@ -4536,14 +4526,14 @@
     ],
     [
      "apps/backend/app/tools/tool_handler/file/read_file.py",
-     "so there is no need to count lines or page by other means."
+     "Text** comes back as numbered lines (`LINE_NUM| CONTENT`)."
     ],
     [
      "apps/backend/app/tools/tool_handler/file/read_file.py",
-     "Text comes back as numbered lines ('LINE_NUM| CONTENT'):"
+     "call this tool once per file in the same step."
     ]
    ],
-   "zh_sha": "10cc68b0e0a4c9c6"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
   "4e8bccade0619942": {
    "entries": [
@@ -4796,7 +4786,7 @@
    ],
    "zh_sha": "24bf948534033337"
   },
-  "61a8535e46986a5b": {
+  "41f2d2299039eec7": {
    "entries": [
     "tool-search_content"
    ],
@@ -4807,18 +4797,18 @@
    "anchors": [
     [
      "apps/backend/app/tools/tool_handler/file/search_content.py",
+     "Use `read_file` instead when you already know the file and need its full contents."
+    ],
+    [
+     "apps/backend/app/tools/tool_handler/file/search_content.py",
+     "Not** for semantic or conceptual search over content you have not seen."
+    ],
+    [
+     "apps/backend/app/tools/tool_handler/file/search_content.py",
      "Search text inside one file or recursively inside a directory."
-    ],
-    [
-     "apps/backend/app/tools/tool_handler/file/search_content.py",
-     "Use it to locate text you already know:"
-    ],
-    [
-     "apps/backend/app/tools/tool_handler/file/search_content.py",
-     "Use a regular expression in pattern;"
     ]
    ],
-   "zh_sha": "57295b6dc669e44a"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
   "612ec3327c0a1f43": {
    "entries": [
@@ -5016,7 +5006,7 @@
    ],
    "zh_sha": "a10412a943c7e4fa"
   },
-  "fa079812afe270de": {
+  "cf8a701691d6d33b": {
    "entries": [
     "tool-execute_terminal"
    ],
@@ -5038,7 +5028,7 @@
      "interactive flags such as git rebase -i or git add -i) cannot run."
     ]
    ],
-   "zh_sha": "f7c470613588d3a7"
+   "zh_sha": "eff9b0c4cb542384"
   },
   "0b1c0bd62e1b1f7c": {
    "entries": [
@@ -7797,26 +7787,26 @@
   "apps/backend/app/assistant_transport/service/assistant_transport_service.py": "2df79a142f8b8441",
   "apps/backend/app/core/context/prompt_sources/cache.py": "03f04de24413d4b6",
   "apps/backend/app/core/context/prompt_sources/registry.py": "73151e4a54defc57",
-  "apps/backend/app/core/context/prompt_sources/source.py": "257cd614325ba052",
-  "apps/backend/app/core/context/prompt_sources/sources/agent_preset.py": "e8bc80a9d03681dc",
+  "apps/backend/app/core/context/prompt_sources/source.py": "6732ce49ab817852",
+  "apps/backend/app/core/context/prompt_sources/sources/agent_preset.py": "c727114de4632e8d",
   "apps/backend/app/core/context/prompt_sources/sources/child_agents.py": "710e5714cd9a2577",
   "apps/backend/app/core/context/prompt_sources/sources/deferred_tools.py": "4c3ef36c0aafd64f",
-  "apps/backend/app/core/context/prompt_sources/sources/global_instructions.py": "c0300abc89476a55",
+  "apps/backend/app/core/context/prompt_sources/sources/global_instructions.py": "7c53cf1e98b5bf1c",
   "apps/backend/app/core/context/prompt_sources/sources/reply_language.py": "fe5dd54b55b793c9",
-  "apps/backend/app/core/context/prompt_sources/sources/server_instructions.py": "774afa859067da1c",
-  "apps/backend/app/core/context/prompt_sources/sources/skills.py": "05e7a57ba3320b6d",
-  "apps/backend/app/core/context/prompt_sources/sources/workspace_instructions.py": "7167b563c49ee494",
-  "apps/backend/app/core/context/prompt_sources/view.py": "2bd94eda8ca84107",
+  "apps/backend/app/core/context/prompt_sources/sources/server_instructions.py": "21080216da07c500",
+  "apps/backend/app/core/context/prompt_sources/sources/skills.py": "0891613f8f094b14",
+  "apps/backend/app/core/context/prompt_sources/sources/workspace_instructions.py": "06df2eadd888ae9c",
+  "apps/backend/app/core/context/prompt_sources/view.py": "d365161d27cab7a7",
   "apps/backend/app/core/context/runtime_message_context_manager.py": "077d8fbb0153a11f",
   "apps/backend/app/core/context/system_prompt_builder.py": "a5ba6e0df6a63460",
   "apps/backend/app/core/context/tool_call_closure.py": "6ce3bce77d77844e",
   "apps/backend/app/core/llm_provider/anthropic/anthropic_messages.py": "e71b88242b9b2eb7",
   "apps/backend/app/core/orchestration/reporting.py": "c91a889e41c01c05",
   "apps/backend/app/core/orchestration/stop_policy.py": "4ec0c964a21e9836",
-  "apps/backend/app/core/session_actor.py": "8b06d19a026e6709",
+  "apps/backend/app/core/session_actor.py": "f1a5ced07ab298de",
   "apps/backend/app/core/session_execution.py": "d83ee74471fc4b1c",
   "apps/backend/app/core/tool/execute/full_output_file.py": "89a55b97439a17f5",
-  "apps/backend/app/core/tool/execute/tool_access_gate.py": "ce70f919973f5627",
+  "apps/backend/app/core/tool/execute/tool_access_gate.py": "a1809410b71e1115",
   "apps/backend/app/core/tool/execute/tool_executor.py": "0b8d35064f0cbb2b",
   "apps/backend/app/core/tool/execute/tool_output_budget.py": "874377b77548b95e",
   "apps/backend/app/core/tool/handler/ask_user.py": "93276c87ac3020b8",
@@ -7825,24 +7815,24 @@
   "apps/backend/app/core/tool/handler/deferred/tool_search_args.py": "7dae4f29f4c03277",
   "apps/backend/app/core/tool/handler/mcp_registry/search_mcp_registry_args.py": "afa20a045351c76a",
   "apps/backend/app/core/tool/handler/next_step/offer_next_step_args.py": "1e8c8f2b54ecb5de",
-  "apps/backend/app/core/tool/handler/offer_next_step.py": "10f73295daf48b47",
+  "apps/backend/app/core/tool/handler/offer_next_step.py": "a51a6cc87a2928a7",
   "apps/backend/app/core/tool/handler/question/ask_user_answers.py": "bfbc8c3b94cc1f93",
   "apps/backend/app/core/tool/handler/question/ask_user_args.py": "20abbcb63ffb9267",
-  "apps/backend/app/core/tool/handler/search_mcp_registry.py": "721453f0080ec0e6",
-  "apps/backend/app/core/tool/handler/tool_search.py": "7534a186e6624622",
+  "apps/backend/app/core/tool/handler/search_mcp_registry.py": "8e2bb52ba3e100d3",
+  "apps/backend/app/core/tool/handler/tool_search.py": "3b2c6935f15dacc6",
   "apps/backend/app/core/tool/handler/wait/wait_messages_args.py": "3b590a946c74cb6c",
-  "apps/backend/app/core/tool/handler/wait_messages.py": "d426962c4097db77",
-  "apps/backend/app/core/tool/handler/web/firecrawl_client.py": "2604cee264f35cb2",
+  "apps/backend/app/core/tool/handler/wait_messages.py": "c7f0af9faa6d30ef",
+  "apps/backend/app/core/tool/handler/web/firecrawl_client.py": "2c0b090bd6fee73c",
   "apps/backend/app/core/tool/handler/web/web_fetch_args.py": "bb75cb962d5f7fc7",
   "apps/backend/app/core/tool/handler/web/web_search_args.py": "3d19dcf7b0ecd87a",
-  "apps/backend/app/core/tool/handler/web_fetch.py": "5a8674016806c058",
-  "apps/backend/app/core/tool/handler/web_search.py": "3715b207e229c8f9",
+  "apps/backend/app/core/tool/handler/web_fetch.py": "2857f60917ed64cb",
+  "apps/backend/app/core/tool/handler/web_search.py": "6f696ed18577fb8c",
   "apps/backend/app/core/tool/multi_agent/args/delegate_task_args.py": "556745c2fa83e587",
   "apps/backend/app/core/tool/multi_agent/delegate_task.py": "903129703947b4e8",
   "apps/backend/app/core/tool/results/external_content.py": "45100b5e405cf154",
   "apps/backend/app/core/tool/results/tool_awaiting_decision.py": "bb038d557de35cb0",
   "apps/backend/app/core/tool/results/tool_cancelled.py": "7bac37859172b23f",
-  "apps/backend/app/core/tool/results/tool_error.py": "4cdc155887eb1fc5",
+  "apps/backend/app/core/tool/results/tool_error.py": "307cd2cd20bb370b",
   "apps/backend/app/core/tool/results/tool_success.py": "fee82ddb8eff8bd0",
   "apps/backend/app/core/tool/session_management/args/session_list_args.py": "fc2cad54861c2d01",
   "apps/backend/app/core/tool/session_management/args/session_read_args.py": "3fe6f4be6c400136",
@@ -7864,7 +7854,7 @@
   "apps/backend/app/core/workflow/execution_state/react_route.py": "81bf0ef38b87fd9d",
   "apps/backend/app/core/workflow/message_queue/message_bodies/__init__.py": "8b306e4afbf71411",
   "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py": "692aa3f003e73e96",
-  "apps/backend/app/core/workflow/message_queue/message_bodies/background_result.py": "70778e37116cc627",
+  "apps/backend/app/core/workflow/message_queue/message_bodies/background_result.py": "3aecb236c577f3f7",
   "apps/backend/app/core/workflow/message_queue/message_bodies/decision.py": "7caeccb705e82386",
   "apps/backend/app/core/workflow/message_queue/message_bodies/notice.py": "d45f5ec5d628f2c5",
   "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py": "6a4518ef0a9c3fc6",
@@ -7875,54 +7865,54 @@
   "apps/backend/app/core/workflow/nodes/prepare_input_node.py": "fa7765e85659a557",
   "apps/backend/app/core/workflow/nodes/structured_output_node.py": "112f583301c525fa",
   "apps/backend/app/core/workflow/nodes/tool_observation_projection.py": "c0379d26801a3c3c",
-  "apps/backend/app/core/workflow/nodes/tools_node.py": "b65d897f0fcdd162",
+  "apps/backend/app/core/workflow/nodes/tools_node.py": "a6fd30fa62672e1b",
   "apps/backend/app/core/workflow/notices/drive_notices.py": "2b4d0d310ad90af0",
   "apps/backend/app/core/workflow/notices/finish_reminder.py": "054cb29cd0af6783",
   "apps/backend/app/core/workflow/notices/request_notices.py": "9e651a4408375e18",
-  "apps/backend/app/core/workflow/run_driver.py": "e1142d2d9fe4da1f",
+  "apps/backend/app/core/workflow/run_driver.py": "b533fd35e87f6341",
   "apps/backend/app/core/workflow/run_failure.py": "dd7307b36a90710b",
   "apps/backend/app/core/workflow/run_outcome_for_model.py": "fe9a17c062df4bd9",
-  "apps/backend/app/core/workflow/user_decision/decision_expiry.py": "7745bedcf8feec23",
+  "apps/backend/app/core/workflow/user_decision/decision_expiry.py": "23c3b44658bc7209",
   "apps/backend/app/core/workflow/workflow.py": "4e2dbcca9b7124cf",
   "apps/backend/app/models/configuration_proposal.py": "09613e3d8b45fcaa",
   "apps/backend/app/models/message_context/capsules/grammar/capsule.py": "2450d62ef17f3d29",
   "apps/backend/app/models/session/session_proposal.py": "2144f9b2a79a7130",
   "apps/backend/app/service/configuration/proposal/configuration_proposal_service.py": "2effd7918fab96c0",
-  "apps/backend/app/service/conversation/session_context_service.py": "f85e97f73d8822d2",
+  "apps/backend/app/service/conversation/session_context_service.py": "2659f20bb8fc8175",
   "apps/backend/app/service/conversation/tool_decision_service.py": "6b42e777b0ad4a01",
-  "apps/backend/app/service/recover_service.py": "74ef047c6973b84e",
-  "apps/backend/app/service/session/fork_source.py": "78c6e4f9d5093d45",
+  "apps/backend/app/service/recover_service.py": "2fa5787684302647",
+  "apps/backend/app/service/session/fork_source.py": "9b7096e2d9036a01",
   "apps/backend/app/service/session/session_proposal_service.py": "c83db4e7ddc71272",
   "apps/backend/app/service/session/started_session_identity.py": "a5422182dbe3d0f3",
   "apps/backend/app/tools/file_system/read_changes.py": "c4e19c5baebf9c8a",
   "apps/backend/app/tools/file_system/write_attribution.py": "af952fa87762b40d",
-  "apps/backend/app/tools/host/host_call.py": "b5d45433e35505c7",
-  "apps/backend/app/tools/mcp/failure.py": "b25961457f5c7058",
-  "apps/backend/app/tools/mcp/mcp_tools.py": "9166de12d3366f93",
+  "apps/backend/app/tools/host/host_call.py": "254896d50b7b31b4",
+  "apps/backend/app/tools/mcp/failure.py": "1dd13fbd6e137d50",
+  "apps/backend/app/tools/mcp/mcp_tools.py": "0134ff7a490351a9",
   "apps/backend/app/tools/terminal_runtime/command/execution_result.py": "4164227571ebff7f",
   "apps/backend/app/tools/terminal_runtime/observation/wait.py": "50fe355818ab6246",
   "apps/backend/app/tools/terminal_runtime/permissions/sandbox_capability.py": "05bacaad15c2a62e",
-  "apps/backend/app/tools/tool_handler/browser/act.py": "c3d2791667364769",
+  "apps/backend/app/tools/tool_handler/browser/act.py": "02669e73e7ce3891",
   "apps/backend/app/tools/tool_handler/browser/browser_tool.py": "aa71479f5439878f",
   "apps/backend/app/tools/tool_handler/browser/evaluate.py": "8de0c820e04de83c",
   "apps/backend/app/tools/tool_handler/browser/logs.py": "1087bbe27086a475",
   "apps/backend/app/tools/tool_handler/browser/navigate.py": "37727cfb1aae4797",
   "apps/backend/app/tools/tool_handler/browser/rendering.py": "aa5e34c6d2b66e9a",
-  "apps/backend/app/tools/tool_handler/browser/screenshot.py": "1cfa4fefc34082ab",
+  "apps/backend/app/tools/tool_handler/browser/screenshot.py": "9e6e32dbf41d4fd6",
   "apps/backend/app/tools/tool_handler/browser/snapshot.py": "f9e8edb06ecaaa83",
   "apps/backend/app/tools/tool_handler/browser/tabs.py": "8b9c05fb0ce64ae0",
   "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py": "4d7a5e504e55c4ed",
   "apps/backend/app/tools/tool_handler/configuration/read_configuration.py": "65748b6efac6e5f9",
-  "apps/backend/app/tools/tool_handler/file/apply_patch_tool.py": "9e5f89351f3206bb",
-  "apps/backend/app/tools/tool_handler/file/edit_file.py": "082a4cd976b339de",
-  "apps/backend/app/tools/tool_handler/file/find_files.py": "827334d38a521e28",
-  "apps/backend/app/tools/tool_handler/file/read_file.py": "f18c38cf3c5a64f5",
-  "apps/backend/app/tools/tool_handler/file/search_content.py": "f9946efb54aca6ae",
-  "apps/backend/app/tools/tool_handler/file/write_file.py": "a9c87fec796b4301",
-  "apps/backend/app/tools/tool_handler/present_deliverables.py": "5f9bcd00c642ecf3",
+  "apps/backend/app/tools/tool_handler/file/apply_patch_tool.py": "eda6d38471547773",
+  "apps/backend/app/tools/tool_handler/file/edit_file.py": "9a900d48a02c07ba",
+  "apps/backend/app/tools/tool_handler/file/find_files.py": "4ffc795fb8d7bb79",
+  "apps/backend/app/tools/tool_handler/file/read_file.py": "7569ddff086a1b09",
+  "apps/backend/app/tools/tool_handler/file/search_content.py": "acedbafddabf2226",
+  "apps/backend/app/tools/tool_handler/file/write_file.py": "9ed5ab5138c80557",
+  "apps/backend/app/tools/tool_handler/present_deliverables.py": "01826ee8f3e91349",
   "apps/backend/app/tools/tool_handler/skill_tool.py": "68caf820f60305c3",
-  "apps/backend/app/tools/tool_handler/terminal/command_conclusion.py": "1b4985ab4c35527d",
-  "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py": "7f3224398ab152ba",
+  "apps/backend/app/tools/tool_handler/terminal/command_conclusion.py": "18f732ef734beb7a",
+  "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py": "a69d885315b0bd94",
   "apps/backend/app/tools/tool_handler/terminal/terminal_list.py": "755054eb862bc685",
   "apps/backend/app/tools/tool_handler/terminal/terminal_read.py": "b17c03b39324ab2c",
   "apps/backend/app/tools/tool_handler/terminal/terminal_stop.py": "39dfe4741a9e3146",
@@ -7944,7 +7934,7 @@
   "apps/backend/app/tools/tool_models/read_file_args.py": "0c9a2a52d8e097d2",
   "apps/backend/app/tools/tool_models/search_content_args.py": "2acc3035cf3c08e7",
   "apps/backend/app/tools/tool_models/skill_args.py": "ad089cb7f08f9e10",
-  "apps/backend/app/tools/tool_models/terminal/execute_terminal_args.py": "8e9a0790bacac21e",
+  "apps/backend/app/tools/tool_models/terminal/execute_terminal_args.py": "a8f553670202bb11",
   "apps/backend/app/tools/tool_models/terminal/terminal_list_args.py": "49c2cfb2215119f3",
   "apps/backend/app/tools/tool_models/terminal/terminal_read_args.py": "801c21aeac0c5f7f",
   "apps/backend/app/tools/tool_models/terminal/terminal_stop_args.py": "cfd588e070e4b21b",
@@ -8229,6 +8219,7 @@
   ],
   "apps/backend/app/tools/file_system": [
    "__init__.py",
+   "delivered_file_observation.py",
    "knowledge.py",
    "path_resolver.py",
    "read_changes.py",
@@ -8354,5 +8345,5 @@
    "terminal_write_args.py"
   ]
  },
- "tools_sha": "a2212afdca11be05"
+ "tools_sha": "e33f16fa30f749a6"
 }
