@@ -25,7 +25,6 @@ from app.assistant_transport.projection.tool_result import project_tool_result
 from app.assistant_transport.projection.user_input_projection import (
     build_agent_message_part,
     build_turn_input,
-    wire_configuration_applied,
 )
 from app.assistant_transport.state.conversation_state_activity import (
     ConversationStateActivity,
@@ -328,7 +327,6 @@ def _turn_messages(
                     source=source,
                     client_message_id=presentation.client_message_id,
                     task=task,
-                    configuration_applied=wire_configuration_applied(presentation.configuration_applied),
                 )
             )
         reply = message(reply_id(turn), "assistant", [], turn=turn, inherited=inherited)

@@ -2,19 +2,19 @@
 
 命令只对 Session（或消息）寻址，不携带 run_id。本模块只做 HTTP 形状与错误映射，用例编排全部在
 ``AssistantTransportService``，wire schema 在 ``assistant_transport.request`` / ``state``。用户命令
-等后端处理完这次命令再返回：输入问题 400、Session 不存在 404、状态冲突 409，成功 200 且响应体为
-``{}``；只有取消是纯投递（202），是否停下以 snapshot 的 ``activity`` 为准。Run 输出与状态只经
-snapshot 交给前端。attach 是跟随 Session 的长订阅，首帧即完整 snapshot（前端不另读），不触发业务执行。
+等后端处理完这次命令再返回：Session 不存在 404；领域被拒（输入问题 400、状态冲突 409 等）是
+``RequestRejected``，由全局处理器映射；成功 200 且响应体为 ``{}``；只有取消是纯投递（202），是否停下
+以 snapshot 的 ``activity`` 为准。Run 输出与状态只经 snapshot 交给前端。attach 是跟随 Session 的长订阅，
+首帧即完整 snapshot（前端不另读），不触发业务执行。
 """
 
 import asyncio
-from collections.abc import Awaitable, Iterator
-from contextlib import contextmanager
+from collections.abc import Awaitable
 
-from fastapi import Depends, HTTPException, Query
+from fastapi import Depends, Query
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from app.api.error_response import api_error
+from app.api.errors.not_found import session_not_found
 from app.app import app
 from app.assistant_transport.request import (
     ApplyConfigurationRequest,
@@ -27,21 +27,8 @@ from app.assistant_transport.request import (
 from app.assistant_transport.service.assistant_transport_service import AssistantTransportService
 from app.assistant_transport.state.snapshot_window import HistoryPage
 from app.config.logging.logger import log
-from app.models.errors.input_errors import UserInputRejectedError
-from app.models.session.session_command_errors import SessionCommandConflictError
 from app.server_stopping import server_stopping
-from app.service.attachment.image_normalizer import ImageNormalizationError
 from app.service.depends import get_assistant_transport_service
-
-
-@contextmanager
-def _session_addressed() -> Iterator[None]:
-    """「Session 不存在」的唯一映射：service 抛 ``KeyError``，这里收成 404。"""
-
-    try:
-        yield
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail="session not found") from exc
 
 
 async def _accept(
@@ -50,47 +37,10 @@ async def _accept(
     call: Awaitable[object],
     status_code: int = 200,
 ) -> JSONResponse:
-    """执行一次 Session 命令，并把输入错误、状态冲突映射为 Transport 错误。"""
+    """执行一次 Session 命令。领域被拒（``RequestRejected``）上浮给全局处理器；其余异常是缺陷，照常 500。"""
 
-    try:
-        with _session_addressed():
-            await call
-    except SessionCommandConflictError as exc:
-        raise api_error(409, exc.code, str(exc), retryable=exc.retryable) from exc
-    except ImageNormalizationError as exc:
-        raise api_error(
-            503 if exc.code == "ATTACHMENT_STORAGE_UNAVAILABLE" else 400,
-            exc.code,
-            exc.message,
-            retryable=exc.code in {"IMAGE_CONVERSION_FAILED", "ATTACHMENT_STORAGE_UNAVAILABLE"},
-        ) from exc
-    except UserInputRejectedError as exc:
-        # 输入问题要用户自己改：400 + 具体原因，不要复用「状态冲突、刷新重试」那种误导文案。
-        # ``str(exc)`` 是只进日志的诊断细节（胶囊路径、缺失资源），线上只回 ``message``。
-        log.warning(
-            "session_command_input_rejected",
-            extra={
-                "msg": "用户输入在投递前被拒",
-                "data": {
-                    "session_id": session_id,
-                    "operation": operation,
-                    "code": exc.code,
-                    "detail": str(exc),
-                },
-            },
-        )
-        raise api_error(400, exc.code, exc.message, retryable=False) from exc
-    except ValueError as exc:
-        log.warning(
-            "session_command_rejected",
-            extra={
-                "msg": "Session 命令领域校验失败，已使用安全错误文案",
-                "data": {"session_id": session_id, "operation": operation, "error": str(exc)},
-            },
-        )
-        raise api_error(
-            409, "SESSION_STATE_CONFLICT", "当前会话状态不允许执行该操作，请刷新后重试", retryable=True
-        ) from exc
+    with session_not_found():
+        await call
     log.info(
         "session_command_accepted",
         extra={
@@ -266,7 +216,7 @@ async def assistant_transport_attach(
 ) -> StreamingResponse:
     """订阅 Session 的 snapshot（长订阅），不触发业务 resume。"""
 
-    with _session_addressed():
+    with session_not_found():
         records = await asyncio.to_thread(service.attach, session_id)
     # 长连接：后端关闭时随通告结束，不等关闭时限（见 app.server_stopping）。
     return StreamingResponse(
@@ -288,11 +238,8 @@ def assistant_history_page(
 ) -> HistoryPage:
     """完整历史中位置 ``end`` 之前的一页，前端往上翻时取；``end`` 失效（快照已被替换）时 409。"""
 
-    try:
-        with _session_addressed():
-            return service.get_history_page(session_id, end)
-    except ValueError as exc:
-        raise api_error(409, "HISTORY_STALE", "对话已更新，请重新加载更早的消息", retryable=False) from exc
+    with session_not_found():
+        return service.get_history_page(session_id, end)
 
 
 @app.post("/sessions/{session_id}/cancel")

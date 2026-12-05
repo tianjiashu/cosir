@@ -4,7 +4,6 @@ from collections.abc import Iterator
 from typing import Literal
 
 from app.assistant_transport.state.conversation_state_message import (
-    ConversationStateConfigurationApplied,
     ConversationStateMessage,
     ConversationStateTask,
 )
@@ -32,7 +31,6 @@ def message(
     source: ConversationStateMessageSource | None = None,
     client_message_id: str | None = None,
     task: ConversationStateTask | None = None,
-    configuration_applied: ConversationStateConfigurationApplied | None = None,
 ) -> ConversationStateMessage:
     """构造消息骨架；结局只在 Run 终态时由 Run 事件投影写入，来源只给 Agent 消息，客户端 id 只给
     用户从界面发送的输入。"""
@@ -49,8 +47,6 @@ def message(
     }
     if task is not None:
         built["task"] = task
-    if configuration_applied is not None:
-        built["configurationApplied"] = configuration_applied
     return built
 
 

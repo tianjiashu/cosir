@@ -10,7 +10,6 @@ from app.assistant_transport.projection.snapshot_navigation import (
     track_turn,
 )
 from app.assistant_transport.state.conversation_state_message import (
-    ConversationStateConfigurationApplied,
     ConversationStateTask,
 )
 from app.assistant_transport.state.conversation_state_mutation import ConversationStateMutation
@@ -24,7 +23,6 @@ from app.assistant_transport.state.conversation_state_part import (
 from app.assistant_transport.state.conversation_state_snapshot import ConversationStateSnapshot
 from app.assistant_transport.state.message_identity import reply_id, user_message_id
 from app.core.events import InputConsumedEvent
-from app.models.configuration_proposal import ConfigurationApplied
 from app.models.message_context.conversation_input import MessageSource
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
 from app.models.session.session_proposal import SessionProposal
@@ -73,21 +71,6 @@ def build_turn_input(
         ConversationStateTextPart(type="text", text=presentation.text, status="completed")
     ]
     return parts, wire_source(source), wire_task(presentation.task)
-
-
-def wire_configuration_applied(
-    applied: ConfigurationApplied | None,
-) -> ConversationStateConfigurationApplied | None:
-    """应用配置提议时发出的用户输入 → wire 一行小卡；不是这种消息时为 ``None``。"""
-    if applied is None:
-        return None
-    return ConversationStateConfigurationApplied(
-        toolCallId=applied.tool_call_id,
-        title=applied.title,
-        applied=applied.applied,
-        failed=applied.failed,
-        needsLogin=applied.needs_login,
-    )
 
 
 def wire_task(task: SessionProposal | None) -> ConversationStateTask | None:
@@ -181,7 +164,6 @@ def plan_input_consumed(
                 source=source,
                 client_message_id=event.presentation.client_message_id,
                 task=task,
-                configuration_applied=wire_configuration_applied(event.presentation.configuration_applied),
             ),
         ),
         ConversationStateMutation(

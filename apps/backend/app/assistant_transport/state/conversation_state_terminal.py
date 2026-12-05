@@ -4,7 +4,7 @@
 - ``sessions`` 的事实源是进程内的 ``TerminalSessionService``（``session_runtimes`` 各会话的 ``snapshot()``，由
   :func:`to_terminal_session` 映射成 camelCase 条目）：会话不持久化、不跨后端重启，所以列表不从 canonical
   记录重建，只在 snapshot 物化与会话变化通知时整表读取。终端画面与输入标记的实时细节走每会话 WebSocket，
-  这里只给工作台标签栏与生命周期所需的摘要。
+  这里只给终端面板的标签栏与生命周期所需的摘要。
 - ``approvals`` 是进程内的单次批准登记（``core/tool/terminal_approval``）：等用户裁决的原终端调用，不携带可跨
   重启执行的作业，重启即空。
 """

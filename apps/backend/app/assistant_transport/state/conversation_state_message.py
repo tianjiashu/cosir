@@ -25,17 +25,6 @@ class ConversationStateTask(TypedDict):
     background: NotRequired[str]
 
 
-class ConversationStateConfigurationApplied(TypedDict):
-    """应用配置提议时发出的那条用户输入：前端画成一行「你应用了配置」，点它定位到提议卡。投影自展示绑定
-    ``UserInputPresentation.configuration_applied``，不解析正文。"""
-
-    toolCallId: str
-    title: str
-    applied: int
-    failed: int
-    needsLogin: int
-
-
 class ConversationStateOutcome(TypedDict):
     """Run 的结局：Run 进入终态时写到它最后一个可见回合的回复上，属于整个 Run、不拆到回合。
 
@@ -73,8 +62,6 @@ class ConversationStateMessage(TypedDict):
     clientMessageId: str | None
     # 只有带任务说明的 Agent 消息才有（见 :class:`ConversationStateTask`）。
     task: NotRequired[ConversationStateTask]
-    # 只有应用配置提议时发出的用户输入才有（见 :class:`ConversationStateConfigurationApplied`）。
-    configurationApplied: NotRequired[ConversationStateConfigurationApplied]
 
 
 class ConversationQueuedMessage(TypedDict):

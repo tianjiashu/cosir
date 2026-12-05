@@ -129,6 +129,7 @@ class AssistantTransportService:
         self, session_id: int, tool_call_id: str, request: ProposalHereRequest
     ) -> None:
         """「在这里做」一张提议卡：记下结局并在本会话发出一条「在这里做：「标题」」的用户消息，二者同一事务。
+        消息不投影：去向只由卡片显示（``proposalOutcome``），界面不再画一个气泡。
 
         不分两步（前端先发消息、再标记）：那是两个事实，中间失败会留下发了消息却还能开始、或标记了却没发出的卡。
         投递时机同普通发送（不排队）；模型据它上下文里的这次提议在本会话接着做。
@@ -169,7 +170,9 @@ class AssistantTransportService:
                 agent_id,
             )
             session_runtime_spaces.enqueue(
-                session_id, SessionMessage.of(body, delivery=delivery), db=db
+                session_id,
+                SessionMessage.of(body, delivery=delivery, project_to_transport=False),
+                db=db,
             )
         return record
 
@@ -252,7 +255,8 @@ class AssistantTransportService:
         reasoning_effort: ReasoningEffort | None,
         agent_id: str,
     ) -> None:
-        """写下结局；已应用（没有服务在等登录）时与「你应用了配置」的用户消息同一事务，投递时机同普通发送。
+        """写下结局；已应用（没有服务在等登录）时与交给模型的应用消息同一事务，投递时机同普通发送。
+        应用消息不投影：结局只由卡片显示（``configurationOutcome``），界面不再画一遍。
 
         不分两步的理由同「在这里做」：结局写了消息却没发出，Agent 永远不知道配置变了。还在等登录时只写结局、
         不发消息，等 :meth:`finish_configuration`。调用方已持 ``space`` 的闸门。
@@ -271,9 +275,7 @@ class AssistantTransportService:
             def write_applied(delivery: Delivery) -> SessionContextRecord:
                 with begin_immediate(main_db_factory()) as db:
                     record = proposals.settle(session_id, tool_call_id, outcome, db)
-                    text, applied = proposals.applied_input(
-                        proposals.proposal_of(record), outcome, tool_call_id
-                    )
+                    text = proposals.applied_input(proposals.proposal_of(record), outcome, tool_call_id)
                     body = self._inputs.prepare(
                         session_id,
                         RunCommand(text=text),
@@ -281,15 +283,10 @@ class AssistantTransportService:
                         reasoning_effort,
                         agent_id,
                     )
-                    body = body.model_copy(
-                        update={
-                            "presentation": body.presentation.model_copy(
-                                update={"configuration_applied": applied}
-                            )
-                        }
-                    )
                     session_runtime_spaces.enqueue(
-                        session_id, SessionMessage.of(body, delivery=delivery), db=db
+                        session_id,
+                        SessionMessage.of(body, delivery=delivery, project_to_transport=False),
+                        db=db,
                     )
                 return record
 

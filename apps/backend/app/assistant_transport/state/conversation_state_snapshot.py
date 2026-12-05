@@ -29,7 +29,6 @@ from app.assistant_transport.state.conversation_state_lineage import (
 )
 from app.assistant_transport.state.conversation_state_message import (
     ConversationQueuedMessage,
-    ConversationStateConfigurationApplied,
     ConversationStateMessage,
     ConversationStateOutcome,
     ConversationStateTask,
@@ -279,18 +278,6 @@ def _validate_message(value: object, seen_message_ids: set[str]) -> None:
         if message["role"] != "user":
             raise ValueError("only user messages carry a clientMessageId")
         require_non_empty_str(message["clientMessageId"], "snapshot message clientMessageId")
-    if "configurationApplied" in message:
-        if message["role"] != "user" or message["source"] is not None:
-            raise ValueError("only user input carries configurationApplied")
-        applied = as_shape(
-            message["configurationApplied"],
-            ConversationStateConfigurationApplied,
-            "snapshot message configurationApplied",
-        )
-        require_non_empty_str(applied["toolCallId"], "snapshot configurationApplied toolCallId")
-        require_str(applied["title"], "snapshot configurationApplied title")
-        for key in ("applied", "failed", "needsLogin"):
-            require_int(applied[key], f"snapshot configurationApplied {key}", minimum=0)  # type: ignore[literal-required]
     if "task" in message:
         if message["source"] is None:
             raise ValueError("only agent messages carry a task")

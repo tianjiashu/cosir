@@ -6,7 +6,7 @@ HTTP 发送使用；Agent 之间的输入走 ``agent_message``。只读 Session�
 
 正文里的 ``<file>`` / ``<ref>`` / ``<skill>`` 是用户给的指针：这里校验指针可用、把 Skill 的
 ``SKILL.md`` 绝对路径补回标签，正文本身不替换成文件或 Skill 内容——模型自己按指针去读。``<quote>``
-摘录自带原文：校验原文长度，来自工作区文件时按 ``ref`` 同样校验路径。
+摘录自带原文：校验原文长度，来自文件时校验路径——工作区文件（相对路径）按 ``ref``，本机文件（绝对路径）按 ``file``。
 """
 
 import os
@@ -124,7 +124,11 @@ class UserInputService:
                 name=capsule.name, path=cls._skill_file(capsule.name, workspace_root)
             )
         if isinstance(capsule, QuoteCapsule):
-            if capsule.path is not None:
+            # 来自工作区文件的摘录带相对路径，按 ref 校验；
+            # 来自本机文件（面板读工作区外的文件）的带绝对路径，按 file 校验。
+            if capsule.path is not None and Path(capsule.path).is_absolute():
+                cls._check_local_file(capsule.path)
+            elif capsule.path is not None:
                 cls._check_workspace_ref(capsule.path, workspace_root)
             if len(capsule.text) > QuoteCapsule.MAX_TEXT_LENGTH:
                 raise UserInputRejectedError(
@@ -233,4 +237,4 @@ class UserInputService:
 
         if not image_asset_ids:
             return []
-        return AttachmentService().resolve_image_assets_for_run(workspace_id, image_asset_ids)
+        return AttachmentService().resolve_input_images(workspace_id, image_asset_ids)

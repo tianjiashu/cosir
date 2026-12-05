@@ -15,6 +15,20 @@ from typing_extensions import TypedDict
 from app.assistant_transport.state.conversation_state_message import ConversationStateMessage
 from app.assistant_transport.state.conversation_state_snapshot import ConversationStateSnapshot
 from app.config.constant import Constant
+from app.models.errors.request_rejected import RejectionKind, RequestRejected
+
+
+class HistoryPageStale(RequestRejected):
+    """要的那一页已经不在：客户端的窗口来自已被替换的完整快照（如撤回），页位置失效，前端整体重读。"""
+
+    code = "HISTORY_STALE"
+    kind = RejectionKind.CONFLICT
+
+    def __init__(self, end: int, length: int) -> None:
+        super().__init__(
+            "对话已更新，请重新加载更早的消息",
+            diagnostic=f"history page end {end} is beyond the current history ({length})",
+        )
 
 
 class HistoryPage(TypedDict):
@@ -44,12 +58,11 @@ def history_page(
     """完整历史中 ``end`` 之前的一页。
 
     异常:
-        ValueError: ``end`` 超出当前历史——客户端的窗口来自已被替换的完整快照（如撤回），
-            页位置已经失效。
+        HistoryPageStale: ``end`` 超出当前历史。
     """
 
     if end > len(messages):
-        raise ValueError("history page end is beyond the current history")
+        raise HistoryPageStale(end, len(messages))
     start = _turn_start(messages, end - Constant.Transport.HISTORY_WINDOW_MESSAGES)
     return HistoryPage(messages=messages[start:end], messageOffset=start, revision=revision)
 
