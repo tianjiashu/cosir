@@ -6,7 +6,7 @@
 改了步数，下一次读取就生效。
 
 不负责：注册表索引、重复/冲突裁决、配置文件写入。
-目录级读取与符号链接策略复用 ``app.utils.scope_config_directory``（见该模块说明）。
+目录级读取与符号链接策略复用 ``app.common.scope_config_directory``（见该模块说明）。
 
 失败策略（本模块是「坏配置不影响运行」的落点之一）：目录不存在视为「没有配置」；目录级问题
 （失效符号链接、目录本身是符号链接、路径不是目录、读取失败）与单个文件无效一律降级为空/跳过
@@ -19,21 +19,21 @@ from __future__ import annotations
 from collections.abc import Hashable
 from pathlib import Path
 
-from app.config.logging.logger import log
-from app.config.settings import Settings
+from app.common.config.logging.logger import log
+from app.common.config.settings import Settings
 from app.core.agents.agent_profile import AgentProfile
-from app.utils.file_signature import directory_entries, stat_signature
-from app.utils.path.system_cosir import system_agent_config_dir, system_main_agent_prompt_file
-from app.utils.path.workspace_cosir import workspace_agent_config_dir
-from app.utils.scope_config_directory import ScopeDirectoryError, read_scope_json_files
-from app.utils.workspace_scope import SYSTEM_SCOPE
+from app.common.file_signature import directory_entries, stat_signature
+from app.common.path.system_cosir import system_agent_config_dir, system_main_agent_prompt_file
+from app.common.path.workspace_cosir import workspace_agent_config_dir
+from app.common.scope_config_directory import ScopeDirectoryError, read_scope_json_files
+from app.common.workspace_scope import SYSTEM_SCOPE
 
 
 class AgentProfileScopeSource:
     """系统级与 workspace 级 Agent JSON 配置的来源。
 
     目录映射是唯一口径：系统作用域固定取 ``system_agent_config_dir()``，workspace 作用域
-    取 ``<workspace>/.cosir/agents``（``app.utils.path`` 是拼接 ``.cosir`` 的唯一位置）。
+    取 ``<workspace>/.cosir/agents``（``app.common.path`` 是拼接 ``.cosir`` 的唯一位置）。
     """
 
     def directory(self, scope: str) -> Path:

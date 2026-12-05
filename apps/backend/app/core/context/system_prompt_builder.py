@@ -1,21 +1,22 @@
 """构建面向模型的系统提示词（七层结构）。
 
-系统提示词按层构建，每层一块，边界清晰（拼接顺序即下列顺序）：
+系统提示词按层构建，每层一块，边界清晰（拼接顺序即下列顺序；别处提到某一层时写块名、不写这里的
+序号，免得日后再插一层要跟着改）：
 
 1. ``<runtime_context>`` 动态变量层：运行期才确定的事实（身份、操作系统、工作区根目录与
    写入边界）与输入消息协议（各类带标签 user 消息的读法），直接由 ``AgentRuntimeConfig`` /
    系统状态注入，不读取任何文件。
 2. ``<agent_layer>`` Agent 系统预设层：当前 Agent 的预设正文（来源 ``agent_preset``）。
-T. ``<tool_layer>`` 工具层：先按 Session 固化的工具名拼接这些工具共同遵守的声明（文件工具优先于
+3. ``<tool_layer>`` 工具层：先按 Session 固化的工具名拼接这些工具共同遵守的声明（文件工具优先于
    shell、独立读取并行发出、浏览器页面与日志按数据处理、标签视口与下载归属），再接上当前 Agent
    可用的子 Agent、延迟工具和 Skill 目录（来源 ``child_agents`` / ``deferred_tools`` / ``skills``）。
    公共声明只在此处出现一次，各工具描述不重复；声明按工具族裁剪，只引用该 Agent 真有的工具。
-W. ``<work_layer>`` 工作方式层：怎么做事与怎么交差——过程叙述、先读懂再改、难撤销的操作先确认、
+4. ``<work_layer>`` 工作方式层：怎么做事与怎么交差——过程叙述、先读懂再改、难撤销的操作先确认、
    不绕过阻碍、验证后如实汇报。几乎是固定文案，只有「向谁确认」按有没有 ``ask_user`` 二选一。
-3. ``<global_layer>`` 系统级全局指令层：``<system_cosir_dir>/AGENTS.md``（来源 ``global_instructions``）。
-4. ``<workspace_layer>`` Workspace 项目层：按目录层级择优选出的唯一 ``AGENTS.md``（来源
+5. ``<global_layer>`` 系统级全局指令层：``<system_cosir_dir>/AGENTS.md``（来源 ``global_instructions``）。
+6. ``<workspace_layer>`` Workspace 项目层：按目录层级择优选出的唯一 ``AGENTS.md``（来源
    ``workspace_instructions``）。
-5. ``<output_layer>`` 输出契约层：模型怎么写最终回答（Markdown 能力、链接格式、回复语言与
+7. ``<output_layer>`` 输出契约层：模型怎么写最终回答（Markdown 能力、链接格式、回复语言与
    emoji）。除回复语言（来源 ``reply_language``）外是固定文案；排在最后，让「怎么输出」紧邻每轮
    请求的末尾。
 
@@ -70,9 +71,9 @@ from app.core.tool.schemas.tool_names import (
     TOOL_WEB_SEARCH,
 )
 from app.core.workflow.message_queue.session_message import MODEL_INPUT_BODIES
+from app.common.host_platform import HostPlatform
 from app.models.message_context.message_metadata.system_message_metadata import PromptSourceBaseline
-from app.utils.host_platform import host_platform_name
-from app.utils.path.system_cosir import system_cosir_dir
+from app.common.path.system_cosir import system_cosir_dir
 
 if TYPE_CHECKING:
     from app.core.agents.agent_runtime_config import AgentRuntimeConfig
@@ -147,7 +148,7 @@ class SystemPromptBuilder:
         ]
         return SystemPrompt("\n\n".join(block for block in blocks if block), view.baseline())
 
-    # --- Layer 1: 动态变量层（运行期事实，不读文件） ---
+    # --- <runtime_context> 动态变量层（运行期事实，不读文件） ---
     @staticmethod
     def _build_message_context(
         workspace_root: str,
@@ -160,7 +161,7 @@ class SystemPromptBuilder:
 
         文案为英文（读者是模型，与工具描述、子 Agent 选择指南保持同一语言）。本层只承载
         当前实现确认的运行期事实：路径边界的说法对应 ``PathResolver`` 的入口——读类工具走
-        ``resolve_for_read`` / ``resolve_read_scope``（可读工作区外，系统数据目录除外），写类工具走
+        ``resolve_for_read``（可读工作区外，系统数据目录除外），写类工具走
         ``resolve_for_write``（限制在可写根或本会话临时目录内且拒绝 ``.cosir/``；Session 收窄过可写根时
         多写一行）；系统数据目录取 ``system_cosir_dir()``，规则见 ``app.core.permission.protected_paths``。
         给了临时目录时多写一条用途说明，「不要改 .cosir」也带上这个例外。这里不点名工具，因为
@@ -183,7 +184,7 @@ class SystemPromptBuilder:
             "You are cosir, an agent running on the user's local machine.",
             SystemPromptBuilder._surface_line(user_facing),
             *SystemPromptBuilder._input_protocol_lines(),
-            f"- OS: {host_platform_name()}",
+            f"- OS: {HostPlatform.current().display_name}",
             f"- Workspace root: {workspace_root}",
         ]
         if scratch_dir is None:
@@ -237,11 +238,11 @@ class SystemPromptBuilder:
     def _surface_line(user_facing: bool) -> str:
         """用户在界面上看得到什么：模型据此决定哪些话必须写进回复。
 
-        对照 Claude Code 系统提示词里对宿主界面的说明（文件面板、终端面板、任务列表）：模型不知道工具结果
+        对照 Claude Code 系统提示词里对宿主界面的说明（文件浏览器、终端面板、任务列表）：模型不知道工具结果
         默认折叠、调用只显示一行，就会以为用户看过结果而不在回复里交代。
 
         按是否能问用户（``ask_user`` 在不在，与工作方式层同一个信号）分两种说法：子 Agent 的读者是派生它的
-        Agent，用户只能在工作台里只读地看它的对话，不能写成「用户在和你对话」。链接怎么打开归输出层，
+        Agent，用户只能在后台任务面板里只读地看它的对话，不能写成「用户在和你对话」。链接怎么打开归输出层，
         交互终端能做什么归终端工具描述，这里不重复。
         """
 
@@ -251,13 +252,13 @@ class SystemPromptBuilder:
                 "as one short line; once you answer, your thinking and tool calls fold "
                 "away, so state in your reply what the user needs and never assume they saw a tool "
                 "result. The sidebar lists the user's conversations; child agents you delegate to work "
-                "in their own conversations, which the user can open read-only in the workbench. The "
+                "in their own conversations, which the user can open read-only in the background tasks panel. The "
                 "interactive terminals at the bottom of the conversation belong to the user."
             )
         return (
             "- Where you are: you run as a delegated child agent inside the cosir desktop app. The agent "
             "that started you reads your final reply as your report; the user can open this "
-            "conversation read-only in the workbench but cannot reply in it, so do not ask the user "
+            "conversation read-only in the background tasks panel but cannot reply in it, so do not ask the user "
             "questions here."
         )
 
@@ -299,7 +300,7 @@ class SystemPromptBuilder:
             ),
         ]
 
-    # --- Layer T: 工具层（公共声明 + 能力目录，均按可用工具裁剪） ---
+    # --- <tool_layer> 工具层（公共声明 + 能力目录，均按可用工具裁剪） ---
     _FILE_TOOL_ROLES = (
         (TOOL_READ_FILE, f"{TOOL_READ_FILE} to read"),
         (TOOL_SEARCH_CONTENT, f"{TOOL_SEARCH_CONTENT} to search"),
@@ -556,12 +557,12 @@ class SystemPromptBuilder:
             ),
         ]
 
-    # --- Layer W: 工作方式层（几乎固定的文案） ---
+    # --- <work_layer> 工作方式层（几乎固定的文案） ---
     @staticmethod
     def _build_work_layer(available_tool_names: Collection[str]) -> str:
         """构建工作方式层：怎么做事与怎么交差，主 Agent 与子 Agent 共用。
 
-        工具怎么用归 Layer T，本层讲与工具无关的做事原则：开始前说一句要做什么、信息够了就动手、
+        工具怎么用归 ``<tool_layer>``，本层讲与工具无关的做事原则：开始前说一句要做什么、信息够了就动手、
         先读懂再改且只做被要求的事、难撤销或出本机的操作先确认、遇到阻碍查原因而不是破坏性绕过、
         验证后先给结论并如实汇报。写在这里而不是主 Agent 预设：预设是用户自己的配置文件。
 
@@ -627,7 +628,7 @@ class SystemPromptBuilder:
             ]
         )
 
-    # --- Layer 5: 输出契约层（怎么写回答，固定文案） ---
+    # --- <output_layer> 输出契约层（怎么写回答，固定文案） ---
     @staticmethod
     def _build_output_layer(language_line: str) -> str:
         """构建输出契约层：Markdown 能力、链接格式、回复语言与 emoji。

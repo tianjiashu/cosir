@@ -9,8 +9,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.core.context.prompt_sources.cache import projection_cache
 from app.core.context.prompt_sources.source import (
     ItemDiff,
@@ -23,10 +23,10 @@ from app.core.context.prompt_sources.source import (
 )
 from app.models.message_context.message_metadata.system_message_metadata import PromptSourceEntry
 from app.service.configuration import file_store
-from app.utils.file_signature import stat_signature
-from app.utils.file_utils import read_text_file
-from app.utils.path.system_cosir import system_instruction_file
-from app.utils.token_estimator import TokenEstimator
+from app.common.file_signature import stat_signature
+from app.common.file_utils import read_text_file
+from app.common.path.system_cosir import system_instruction_file
+from app.common.token_estimator import TokenEstimator
 
 _ITEM_KEY = "AGENTS.md"
 

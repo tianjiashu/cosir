@@ -5,7 +5,7 @@
 与目录的修改时间、大小），签名没变就复用上次的投影，变了当场重读。手动编辑、外部工具改文件与配置页写入
 都在下一次读取时被看到，不需要文件监听，也没有失效通知要维护。
 
-签名规则见 ``app.utils.file_signature``。只缓存要读盘的来源；内存里的事实（Agent 预设、注册表、
+签名规则见 ``app.common.file_signature``。只缓存要读盘的来源；内存里的事实（Agent 预设、注册表、
 ``Settings``）由来源每次现读。
 """
 
@@ -16,7 +16,7 @@ from collections.abc import Callable, Hashable
 from dataclasses import dataclass
 
 from app.core.context.prompt_sources.source import SourceItem
-from app.utils.workspace_scope import normalize_scope_path
+from app.common.workspace_scope import normalize_scope_path
 
 
 @dataclass(frozen=True)

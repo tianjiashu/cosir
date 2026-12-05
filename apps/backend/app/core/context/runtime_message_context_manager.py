@@ -18,7 +18,7 @@ from openai.types.chat import (
 )
 from sqlalchemy.orm import Session as DbSession
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.context.context_entry import ContextEntry
 from app.core.context.context_store import (
     SESSION_SYSTEM_PROMPT_SEQUENCE,
@@ -56,7 +56,7 @@ from app.models.message_context.session_context import (
     SessionContextRecord,
 )
 from app.models.run.run_record import RunRecord
-from app.utils.message_content import content_to_text
+from app.common.message_content import content_to_text
 
 
 @dataclass

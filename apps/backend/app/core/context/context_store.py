@@ -16,7 +16,7 @@ from openai.types.chat import (
 )
 from sqlalchemy.orm import Session as DbSession
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.context.context_entry import ContextEntry
 from app.models.message_context.message_metadata.base.message_metadata_base import MessageMetadata
 from app.models.message_context.message_metadata.system_message_metadata import (

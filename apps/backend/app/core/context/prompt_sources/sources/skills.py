@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.context.prompt_sources.cache import projection_cache, workspace_scope
 from app.core.context.prompt_sources.source import (
     ItemDiff,
@@ -23,7 +23,7 @@ from app.core.context.prompt_sources.source import (
 from app.core.context.prompt_sources.sources.metadata_encoding import prompt_line
 from app.core.tool.schemas.tool_names import TOOL_SKILL
 from app.models.message_context.message_metadata.system_message_metadata import PromptSourceEntry
-from app.utils.file_signature import directory_entries, stat_signature
+from app.common.file_signature import directory_entries, stat_signature
 
 # 配置读取失败时的唯一条目键：空串，Skill 名至少一个字符（``catalog._SKILL_NAME_PATTERN``），不会撞上。
 UNAVAILABLE_KEY = ""

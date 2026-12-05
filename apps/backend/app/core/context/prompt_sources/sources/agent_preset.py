@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.core.context.prompt_sources.cache import projection_cache
 from app.core.context.prompt_sources.source import (
     ItemDiff,
@@ -21,7 +21,7 @@ from app.core.context.prompt_sources.source import (
     text_change,
 )
 from app.models.message_context.message_metadata.system_message_metadata import PromptSourceEntry
-from app.utils.token_estimator import TokenEstimator
+from app.common.token_estimator import TokenEstimator
 
 
 class AgentPresetSource(PromptSource):

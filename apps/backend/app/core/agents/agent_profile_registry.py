@@ -9,7 +9,7 @@
 
 作用域键：系统级 profile 使用哨兵 ``AgentProfileRegistry.SYSTEM_WORKSPACE``；workspace
 profile 使用其根路径经 ``normalize_workspace`` 规范化后的字符串（口径见
-``app.utils.workspace_scope``），同一 workspace 的不同写法（大小写、相对路径）必须归一到同一键。
+``app.common.workspace_scope``），同一 workspace 的不同写法（大小写、相对路径）必须归一到同一键。
 
 为什么在读取时校验而不在启动期装载：workspace 可以在进程运行期间创建，配置也随时可能被改；校验收口在
 索引读原语内部，调用方无需也不应显式装载。
@@ -27,14 +27,14 @@ from collections.abc import Hashable
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.agents.agent_profile import (
     AgentProfile,
     AgentProfileType,
 )
 from app.core.agents.agent_profile_source import AgentProfileScopeSource
-from app.utils.workspace_scope import SYSTEM_SCOPE as _SYSTEM_SCOPE
-from app.utils.workspace_scope import normalize_scope_path
+from app.common.workspace_scope import SYSTEM_SCOPE as _SYSTEM_SCOPE
+from app.common.workspace_scope import normalize_scope_path
 
 
 @dataclass(frozen=True)
@@ -65,7 +65,7 @@ class AgentProfileRegistry:
     读到同一个变化只读一次盘。``AgentProfile`` 是不可变值对象，读路径返回共享实例。
     """
 
-    # 哨兵值来自 app.utils.workspace_scope 的唯一来源，与其他作用域匹配方共用。
+    # 哨兵值来自 app.common.workspace_scope 的唯一来源，与其他作用域匹配方共用。
     SYSTEM_WORKSPACE = _SYSTEM_SCOPE
 
     def __init__(self, source: AgentProfileScopeSource) -> None:

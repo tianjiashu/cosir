@@ -14,7 +14,7 @@ from pathlib import Path
 
 from app.core.agents.agent_profile import AgentProfileConfigError
 from app.core.agents.agent_profile_source import AgentProfileScopeSource
-from app.utils.workspace_scope import SYSTEM_SCOPE
+from app.common.workspace_scope import SYSTEM_SCOPE
 
 
 def ensure_system_agent_config_dir() -> Path:

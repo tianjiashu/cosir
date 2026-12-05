@@ -39,7 +39,7 @@ class ChildAgentsSource(PromptSource):
 
         # 函数内延迟导入：``app.config.configuration`` 模块级导入 ``app.tools``，而工具装配链会反向
         # 导入 ``app.core.context``，顶层导入会形成环（见 ``app/tools/__init__.py`` 的惰性导出说明）。
-        from app.config.configuration import get_agent_registry
+        from app.common.config.configuration import get_agent_registry
 
         items: dict[str, SourceItem] = {}
         for profile in get_agent_registry().list(context.workspace_root):

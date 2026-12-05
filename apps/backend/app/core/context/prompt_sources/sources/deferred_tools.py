@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.context.prompt_sources.source import (
     ItemDiff,
     PromptSource,

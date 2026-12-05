@@ -3,12 +3,12 @@
 本模块持有两类紧邻的事实：``AgentProfile`` 运行时值对象，以及
 ``.cosir/agents/*.json`` 的严格输入契约。``AgentProfile.vaild_agent_profile`` 是
 「JSON 文件 → CHILD profile」的唯一入口，文档字段契约只在本模块维护；文件读取与 JSON
-顶层解析复用 ``app.utils.json_utils.read_json_object``，``model_settings`` 覆盖项的类型
+顶层解析复用 ``app.common.json_utils.read_json_object``，``model_settings`` 覆盖项的类型
 契约由 ``ModelSettings.from_json`` 持有。其他模块不得再实现第二套校验。
 
 失败语义：单个配置文件无效只影响该文件——``vaild_agent_profile`` 捕获校验异常、以
 ``agent_profile_config_invalid`` 事件写 error 日志后返回 ``None``，由调用方决定跳过或降级；
-目录级问题由 ``app.utils.scope_config_directory.read_scope_json_files`` 以
+目录级问题由 ``app.common.scope_config_directory.read_scope_json_files`` 以
 ``ScopeDirectoryError`` 表达，经 ``AgentProfileScopeSource`` 记为
 ``agent_profile_scope_load_failed`` warning 后按「该作用域没有配置」降级，**不向读取方抛异常**
 （读取路径遍布运行期热点，坏配置不得打断 Run）。
@@ -22,13 +22,13 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.agents.model_settings import ModelSettings
 from app.core.agents.structured_output_spec import StructuredOutputSpec
 from app.core.tool.schemas.tool_names import ALL_TOOL_NAMES
 from app.service.depends import get_model_config_service
 from app.service.model_config.model_config_service import ModelConfigFileError
-from app.utils.json_utils import read_json_object
+from app.common.json_utils import read_json_object
 
 if TYPE_CHECKING:
     from app.core.tool.schemas.tool_definition import ToolDefinition
@@ -55,7 +55,7 @@ class AgentProfileConfigError(ValueError):
     ``max_steps`` 非正、模型配置引用无效等（见 ``parse_agent_profile_document``），以及
     ``ensure_system_agent_config_dir`` 创建系统配置目录失败。消息中始终带有文件路径。
 
-    目录级**读取**失败不属于本异常：它由 ``app.utils.scope_config_directory.ScopeDirectoryError``
+    目录级**读取**失败不属于本异常：它由 ``app.common.scope_config_directory.ScopeDirectoryError``
     表达，并由各配置来源捕获后降级为「该作用域没有配置」+ 日志，因此读取方看不到异常
     （见模块 docstring 的失败语义）。``AgentProfile.vaild_agent_profile`` 也使用本异常标记单个
     文件的校验失败，但会捕获全部异常、写 error 日志后返回 ``None``，不向外抛出。

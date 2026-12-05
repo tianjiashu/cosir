@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from app.config.settings import Settings
+from app.common.config.settings import Settings
 from app.core.context.prompt_sources.source import (
     ItemDiff,
     PromptSource,

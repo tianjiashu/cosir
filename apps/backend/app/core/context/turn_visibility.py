@@ -5,7 +5,7 @@ from openai.types.chat import ChatCompletionMessageParam
 from app.models.message_context.message_metadata.base.message_kinds import TURN_INPUT_KINDS
 from app.models.message_context.message_metadata.base.message_metadata_base import MessageMetadata
 from app.models.message_context.message_metadata.user_message_metadata import UserMessageMetadata
-from app.utils.message_content import content_to_text
+from app.common.message_content import content_to_text
 
 
 def is_turn_input(
