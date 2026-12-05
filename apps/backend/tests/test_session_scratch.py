@@ -19,7 +19,7 @@ from app.service.session import session_scratch
 from app.tools.file_system.path_resolver import PathResolver
 from app.tools.tool_handler.file.read_file import ReadFileTool
 from app.tools.tool_handler.file.write_file import WriteFileTool
-from app.utils.path import system_cosir as paths
+from app.common.path import system_cosir as paths
 from tests.platform_marks import cross_platform, only_on
 
 pytestmark = cross_platform

@@ -30,7 +30,7 @@ from app.storage.model.session_context_model import SessionContextModel
 from app.storage.model.session_model import SessionModel
 from app.storage.model.workspace_model import WorkspaceModel
 from app.storage.store_engines import init_storage, main_db_factory
-from app.utils.path import system_cosir as paths
+from app.common.path import system_cosir as paths
 from tests.command_job_fakes import FakeCommandJob
 from tests.session_extra_fixtures import fork_extra
 
@@ -280,7 +280,7 @@ def test_workspace_delete_serializes_session_creation(
 
 
 @pytest.mark.asyncio
-async def test_delete_endpoints_return_404_and_busy_409() -> None:
+async def test_delete_endpoints_return_404_and_let_busy_through() -> None:
     def failing(error: Exception):
         async def fail(_id: int, **_options: object) -> None:
             raise error
@@ -300,16 +300,17 @@ async def test_delete_endpoints_return_404_and_busy_409() -> None:
     with pytest.raises(HTTPException) as workspace_404:
         await delete_workspace_endpoint(1, FakeWorkspaces(KeyError(1)))
     assert session_404.value.status_code == 404
+    assert session_404.value.detail["code"] == "SESSION_NOT_FOUND"
     assert workspace_404.value.status_code == 404
+    assert workspace_404.value.detail["code"] == "WORKSPACE_NOT_FOUND"
 
-    with pytest.raises(HTTPException) as session_409:
+    # 忙碌是领域被拒，路由不捕获，原样上浮给全局处理器（映射为 409，见 test_request_rejected_handler）。
+    with pytest.raises(DeletionBusyError) as session_busy:
         await delete_session_endpoint(1, FakeSessions(DeletionBusyError("session", 1)), False)
-    with pytest.raises(HTTPException) as workspace_409:
+    with pytest.raises(DeletionBusyError) as workspace_busy:
         await delete_workspace_endpoint(1, FakeWorkspaces(DeletionBusyError("workspace", 1)))
-    assert session_409.value.status_code == 409
-    assert session_409.value.detail["code"] == "SESSION_BUSY"
-    assert workspace_409.value.status_code == 409
-    assert workspace_409.value.detail["code"] == "WORKSPACE_BUSY"
+    assert (session_busy.value.code, session_busy.value.retryable) == ("SESSION_BUSY", True)
+    assert workspace_busy.value.code == "WORKSPACE_BUSY"
 
 
 class _ActorLog:

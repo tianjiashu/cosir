@@ -23,8 +23,8 @@ from app.core.tool.schemas import TOOL_SKILL, ToolExecutionContext
 from app.service.configuration.skills.catalog import SkillCatalog
 from app.service.configuration.skills.configuration_view import SkillCatalogView
 from app.tools.tool_handler.skill_tool import SkillTool
-from app.utils.path import system_cosir as paths
-from app.utils.token_estimator import TokenEstimator
+from app.common.path import system_cosir as paths
+from app.common.token_estimator import TokenEstimator
 from tests.http_test_support import TRUSTED_HEADERS
 
 

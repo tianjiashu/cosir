@@ -11,7 +11,7 @@ from app.app import app
 from app.models.terminal_sandbox_grants import TerminalSandboxGrants
 from app.service.configuration import terminal_sandbox_grants as grants_service
 from app.tools.terminal_runtime.permissions.sandbox_capability import SandboxCapability
-from app.utils.path.system_cosir import system_terminal_sandbox_grants_file
+from app.common.path.system_cosir import system_terminal_sandbox_grants_file
 from tests.http_test_support import TRUSTED_HEADERS
 from tests.platform_marks import cross_platform, switch_platform
 

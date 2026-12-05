@@ -24,7 +24,7 @@ from app.tools.tool_handler.file.write_file import WriteFileTool
 from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
 from app.tools.tool_handler.terminal.command_results import command_results
 from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
-from app.utils.path.system_cosir import session_scratch_dir
+from app.common.path.system_cosir import session_scratch_dir
 from tests.command_job_fakes import patch_enqueue
 from tests.file_knowledge_support import with_read_files
 from tests.live_cold_support import registered

@@ -15,7 +15,7 @@ from app.core.agents.agent_profile_source import AgentProfileScopeSource
 from app.core.agents.define_agents import main_agent
 from app.core.context.prompt_sources.registry import AGENT_PRESET
 from app.core.context.prompt_sources.source import SourceContext
-from app.utils.token_estimator import TokenEstimator
+from app.common.token_estimator import TokenEstimator
 from tests.builtin_agent_fixtures import builtin_child_profile
 from tests.static_agent_source import registry_with
 

@@ -7,7 +7,7 @@ from pathlib import Path, PurePath
 import pytest
 
 from app.host_platform.host_platform import HostPlatform
-from app.utils.path.file_identity import (
+from app.common.path.file_identity import (
     FileIdentity,
     RootDirectory,
     UnsupportedFileSystemError,

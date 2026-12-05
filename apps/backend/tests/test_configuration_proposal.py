@@ -32,7 +32,7 @@ from app.service.configuration.mcp.configuration import MCPConfiguration
 from app.service.configuration.proposal.configuration_proposal_service import (
     ConfigurationProposalService,
 )
-from app.utils.path.system_cosir import system_cosir_dir
+from app.common.path.system_cosir import system_cosir_dir
 from tests.model_fixtures import stream_frames
 from tests.test_reporting import (
     _call,

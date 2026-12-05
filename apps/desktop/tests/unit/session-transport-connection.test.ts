@@ -155,7 +155,7 @@ describe("SessionTransportConnection 断开与重连", () => {
 
   it("attach 404：Session 已不存在，进入 missing，不再重连", async () => {
     const context = setup();
-    context.fetchImpl.mockResolvedValue(new Response(JSON.stringify({ detail: "session not found" }), { status: 404 }));
+    context.fetchImpl.mockResolvedValue(new Response(JSON.stringify({ detail: { code: "SESSION_NOT_FOUND", message: "会话不存在" } }), { status: 404 }));
     context.connection.start();
     await flush();
     await flush();

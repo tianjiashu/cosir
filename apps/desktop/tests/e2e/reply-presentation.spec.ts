@@ -178,7 +178,7 @@ test("胶囊现读：大小随文件变化，已不存在与无法访问置灰�
   const stub = await stubWorkspaceFiles(page, {
     files: { "docs/report.md": { size: 2048, kind: "markdown" }, "gone.md": "missing", "secret.md": "denied" },
   });
-  await page.route(/\/files\/info\?.*broken\.md/, (route) => route.fulfill({ status: 500, json: { detail: "读取出错" } }));
+  await page.route(/\/files\/info\?.*broken\.md/, (route) => route.fulfill({ status: 500, json: { detail: { code: "INTERNAL_ERROR", message: "读取出错" } } }));
   await open(page, request, deliverablesOnly([
     file("docs/report.md", `${ROOT}/docs/report.md`), file("gone.md", `${ROOT}/gone.md`),
     file("secret.md", `${ROOT}/secret.md`), file("broken.md", `${ROOT}/broken.md`),

@@ -10,8 +10,8 @@ from app.app import app  # noqa: F401 — 与真实入口一致装配模块依�
 from app.core.tool.schemas import ToolExecutionContext
 from app.service.session.session_scratch import ensure_session_scratch
 from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
-from app.utils.path.system_cosir import system_cosir_dir
-from app.utils.path.workspace_cosir import workspace_cosir_dir
+from app.common.path.system_cosir import system_cosir_dir
+from app.common.path.workspace_cosir import workspace_cosir_dir
 
 SESSION_ID = 9042
 

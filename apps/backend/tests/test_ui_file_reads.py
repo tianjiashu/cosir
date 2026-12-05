@@ -19,7 +19,7 @@ from app.service.depends import get_file_browser_service, get_workspace_crud
 from app.service.file_browser.file_watch import WatchedPaths
 from app.service.file_browser.location.local_location import LocalLocation
 from app.tools.file_system.path_resolver import PathResolver
-from app.utils.path import system_cosir as paths
+from app.common.path import system_cosir as paths
 from tests.http_test_support import TRUSTED_HEADERS
 from tests.platform_marks import cross_platform, requires_posix_permissions, skip_on
 

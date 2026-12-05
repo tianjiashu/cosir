@@ -31,9 +31,9 @@ from app.models.message_context.message_metadata.system_message_metadata import 
     PromptSourceEntry,
     SystemMessageMetadata,
 )
-from app.utils.file_signature import stat_signature
-from app.utils.path import system_cosir as paths
-from app.utils.workspace_instruction import find_workspace_instruction_file
+from app.common.file_signature import stat_signature
+from app.common.path import system_cosir as paths
+from app.common.workspace_instruction import find_workspace_instruction_file
 from tests.platform_marks import cross_platform
 
 

@@ -18,6 +18,7 @@ from app.assistant_transport.projection.snapshot_rebuild import (
 from app.assistant_transport.state.conversation_state_snapshot import validate_snapshot
 from app.config.settings import Settings
 from app.core.context.tool_call_closure import ContextProtocolError, plan_tool_call_closures
+from app.models.errors.request_rejected import RejectionKind
 from app.models.message_context.conversation_input import MessageSource
 from app.models.message_context.message_metadata.base.message_kinds import TURN_INPUT_KINDS
 from app.models.message_context.message_metadata.system_message_metadata import (
@@ -33,6 +34,7 @@ from app.models.message_context.message_metadata.user_message_metadata import (
     UserMessageMetadata,
 )
 from app.models.session.session_extra import SessionExtra
+from app.models.session.session_fork_errors import SessionForkConflictError
 from app.models.session.session_kind import SessionType
 from app.service.session.fork_source import _NOT_INHERITED_CONTENT as NOT_INHERITED_CONTENT
 from app.service.session.fork_source import ForkSource
@@ -263,10 +265,10 @@ def test_latest_reply_is_inherited_once_its_run_settled(fork_store, status):
 def test_a_reply_still_in_progress_cannot_fork(fork_store, status):
     s = fork_store
     run = append_run(s, status)
-    with pytest.raises(HTTPException) as caught:
+    with pytest.raises(SessionForkConflictError) as caught:
         fork_api(s, reply_of(s, run.input_id))
-    assert caught.value.status_code == 409
-    assert caught.value.detail["code"] == "FORK_TURN_UNSETTLED"
+    assert caught.value.kind is RejectionKind.CONFLICT
+    assert caught.value.code == "FORK_TURN_UNSETTLED"
 
 
 def conversation(state):
@@ -748,7 +750,7 @@ def test_unknown_reply_returns_404(fork_store):
     assert caught.value.status_code == 404
 
 
-def test_workspace_busy_is_mapped_to_retryable_409(fork_store, monkeypatch):
+def test_workspace_busy_is_a_retryable_conflict(fork_store, monkeypatch):
     store = fork_store
     run = append_run(store, "completed")
 
@@ -760,11 +762,11 @@ def test_workspace_busy_is_mapped_to_retryable_409(fork_store, monkeypatch):
         yield  # pragma: no cover
 
     monkeypatch.setattr(workspace_operations, "operation", busy)
-    with pytest.raises(HTTPException) as caught:
+    with pytest.raises(SessionForkConflictError) as caught:
         fork_api(store, reply_of(store, run.input_id))
-    assert caught.value.status_code == 409
-    assert caught.value.detail["code"] == "WORKSPACE_BUSY"
-    assert caught.value.detail["retryable"] is True
+    assert caught.value.kind is RejectionKind.CONFLICT
+    assert caught.value.code == "WORKSPACE_BUSY"
+    assert caught.value.retryable is True
 
 
 def test_success_response_does_not_read_database_after_commit(fork_store, monkeypatch):
@@ -992,7 +994,7 @@ def test_plain_manual_fork_is_told_its_own_id_and_scratch_dir(fork_store):
     """分叉原样沿用来源的系统提示词，里面的临时目录是来源的、写不进去：手动分叉每次都发身份更正，写明自己的
     会话 id 与临时目录；没复制到交接通知时措辞也成立。"""
     from app.service import depends
-    from app.utils.path.system_cosir import session_scratch_dir
+    from app.common.path.system_cosir import session_scratch_dir
 
     s = fork_store
     run = append_run(s, "completed")
@@ -1013,7 +1015,7 @@ def test_agent_copy_is_written_with_its_handover_in_the_same_transaction(fork_st
     """带上下文的委派的身份声明归分叉层：副本一建好，队列里就有交接通知（身份、派生方、自己的临时目录），排在
     任务说明之前；收窄了可写根时附上范围。与副本同一事务写入，不会留下不知道自己是谁的副本。"""
     from app.service import depends
-    from app.utils.path.system_cosir import session_scratch_dir
+    from app.common.path.system_cosir import session_scratch_dir
 
     s = fork_store
     run = append_run(s, "running")
@@ -1095,11 +1097,11 @@ def test_a_running_background_command_before_the_cut_blocks_the_fork(fork_store)
     first = append_run(s, "completed")
     run = append_run(s, "completed")
     background_placeholder(s, run, "bg", "pending")
-    with pytest.raises(HTTPException) as caught:
+    with pytest.raises(SessionForkConflictError) as caught:
         fork_api(s, reply_of(s, run.input_id))
-    assert caught.value.status_code == 409
-    assert caught.value.detail["code"] == "FORK_TURN_UNSETTLED"
-    assert "work" in caught.value.detail["message"]
+    assert caught.value.kind is RejectionKind.CONFLICT
+    assert caught.value.code == "FORK_TURN_UNSETTLED"
+    assert "work" in caught.value.message
     assert fork(s, first.input_id).session_type == SessionType.USER_FORK
 
 
@@ -1112,10 +1114,10 @@ def test_an_open_child_before_the_cut_blocks_every_kind_of_fork(fork_store, monk
     child = _delegated_child(s, run, "dlg")
     _open(monkeypatch, child.id)
     input_message(s, run, "next")
-    with pytest.raises(HTTPException) as caught:
+    with pytest.raises(SessionForkConflictError) as caught:
         fork_api(s, reply_of(s, run.input_id))
-    assert caught.value.detail["code"] == "FORK_TURN_UNSETTLED"
-    assert "Scout" in caught.value.detail["message"]
+    assert caught.value.code == "FORK_TURN_UNSETTLED"
+    assert "Scout" in caught.value.message
     call(s, run, "copy")
     with pytest.raises(SessionForkConflictError) as agent:
         agent_copy(s, run, "copy")

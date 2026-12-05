@@ -20,7 +20,7 @@ import pytest
 
 from app.core.tool.execute.tool_output_budget import ToolOutputBudget, fit_head_tail
 from app.core.tool.schemas import ToolExecutionContext, ToolObservation
-from app.utils.path.system_cosir import session_scratch_dir
+from app.common.path.system_cosir import session_scratch_dir
 from tests.tool_output_support import BudgetAt, truncated_artifact_path
 
 

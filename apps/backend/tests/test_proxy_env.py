@@ -1,4 +1,4 @@
-"""后端对外请求的代理决定（``app.utils.http_proxy``）：开关、系统代理、不走代理的例外、直连真的直连。
+"""后端对外请求的代理决定（``app.common.http_proxy``）：开关、系统代理、不走代理的例外、直连真的直连。
 
 不读真实系统代理：``urllib.request.getproxies`` / ``proxy_bypass`` 都打桩。守住的事实：
 
@@ -22,7 +22,7 @@ import httpx
 import pytest
 
 from app.config.settings import Settings
-from app.utils.http_proxy import (
+from app.common.http_proxy import (
     proxied_async_client,
     proxied_client,
     proxy_for,
@@ -123,7 +123,7 @@ def test_an_mcp_long_connection_follows_the_switch(lab: ProxyLab, tmp_path, monk
     from app.service.configuration.extension_scope import ExtensionScope
     from app.service.configuration.mcp.configuration import MCPServerConfig, ScopedMCPServer
     from app.tools.mcp.connection_pool import MCPConnectionPool
-    from app.utils.path import system_cosir
+    from app.common.path import system_cosir
 
     mcp = FastMCP("repro", stateless_http=True, json_response=True)
 

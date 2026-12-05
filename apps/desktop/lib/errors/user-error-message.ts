@@ -1,5 +1,5 @@
 import { UserFacingError } from "@/lib/errors/user-facing-error";
-import { HttpError } from "@/lib/http/http-error";
+import { HttpError, UNSTRUCTURED_PREFIX } from "@/lib/http/http-error";
 
 /**
  * 把任意错误转换为可以展示给用户的中文文案——界面展示错误的唯一入口。
@@ -7,8 +7,8 @@ import { HttpError } from "@/lib/http/http-error";
  * 不要在界面直接显示 `error.message`（会透出库与网络层的英文原文）。规则按
  * 「用户能否据此纠正」排列：
  * 1. UserFacingError：前端主动写给用户的文案，原样展示。
- * 2. HttpError：后端给出可读原因（结构化错误或业务 detail）时展示原因；
- *    框架默认的英文状态短语（如 FastAPI 的 "Not Found"）按状态码换成中文。
+ * 2. HttpError：后端结构化错误的 `message` 面向用户，原样展示；没有结构化错误体（代理、崩溃、
+ *    框架自带的路由 404）时按状态码换成中文。
  * 3. 超时 / 取消 / 网络不可达：固定文案（附件失效等前端错误已是 UserFacingError）。
  * 4. 其余一律使用调用方的兜底文案，不透出库或运行时的原始英文与堆栈。
  * 不复述响应体原文（AGENTS.md 错误通道约束）；诊断细节由调用方写入结构化日志。
@@ -27,28 +27,9 @@ export function userErrorMessage(error: unknown, fallback: string): string {
   }
 }
 
-/** 框架默认的状态短语（小写比较：不同框架 / 代理的大小写不一致）。 */
-const FRAMEWORK_STATUS_PHRASES = new Set([
-  "bad request",
-  "unauthorized",
-  "forbidden",
-  "not found",
-  "method not allowed",
-  "conflict",
-  "unprocessable entity",
-  "unprocessable content",
-  "too many requests",
-  "internal server error",
-  "bad gateway",
-  "service unavailable",
-]);
-
 function httpMessage(error: HttpError): string | null {
   const message = error.message.trim();
-  const generic = !message
-    || FRAMEWORK_STATUS_PHRASES.has(message.toLowerCase())
-    || message.startsWith("HTTP request failed with status");
-  if (!generic) return message;
+  if (message && !message.startsWith(UNSTRUCTURED_PREFIX)) return message;
   if (error.status === 404) return "请求的内容不存在或已被删除";
   if (error.status === 409) return "当前状态不允许该操作，请刷新后重试";
   if (error.status === 422 || error.status === 400) return "提交的内容不符合要求，请检查后重试";

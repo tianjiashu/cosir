@@ -21,7 +21,7 @@ from app.service.depends import (
     get_workspace_crud,
 )
 from app.storage.store_engines import init_storage
-from app.utils.path import system_cosir as paths
+from app.common.path import system_cosir as paths
 
 
 @asynccontextmanager

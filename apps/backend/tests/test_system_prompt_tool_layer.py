@@ -22,7 +22,7 @@ from app.core.context.prompt_sources.source import SourceContext
 from app.core.context.prompt_sources.view import PromptSourceView
 from app.core.tool.schemas.tool_names import TOOL_SEARCH, TOOL_SKILL
 from app.service.configuration.mcp import configuration as mcp_configuration
-from app.utils.path import system_cosir as paths
+from app.common.path import system_cosir as paths
 from tests.static_agent_source import registry_with
 
 _DELEGATION_TOOLS = ("read_file", "delegate_task")

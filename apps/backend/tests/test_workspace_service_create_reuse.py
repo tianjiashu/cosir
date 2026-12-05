@@ -20,11 +20,12 @@ from app.service.depends import (
     get_workspace_crud,
     get_workspace_service,
 )
+from app.service.workspace.workspace_service import WorkspaceRootRejectedError
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
 from app.storage.model.workspace_model import WorkspaceModel
 from app.storage.store_engines import init_storage, main_db_factory
-from app.utils.datetime_utils import utc_now
-from app.utils.path import system_cosir as paths
+from app.common.datetime_utils import utc_now
+from app.common.path import system_cosir as paths
 from tests.platform_marks import cross_platform
 
 
@@ -148,13 +149,17 @@ def test_registration_stores_disk_spelling(storage, tmp_path) -> None:
 
 def test_disk_without_file_identities_is_rejected(storage, tmp_path, monkeypatch) -> None:
     """磁盘不提供文件号时添加即拒绝，原因写给用户看，不留到之后读写时才失败。"""
-    from app.utils.path.file_identity import FileIdentity
+    from app.common.path.file_identity import FileIdentity
 
     project = _make_dir(tmp_path, "project")
     monkeypatch.setattr(FileIdentity, "of", classmethod(lambda cls, path: cls(1, 0)))
 
-    with pytest.raises(ValueError, match="本机磁盘"):
+    from app.service.workspace.workspace_service import WorkspaceRootRejectedError
+
+    with pytest.raises(WorkspaceRootRejectedError) as rejected:
         get_workspace_service().create_workspace("p", str(project))
+    assert rejected.value.code == "WORKSPACE_ROOT_INVALID"
+    assert "本机磁盘" in rejected.value.message
     assert _count() == 0
 
 
@@ -213,25 +218,25 @@ def test_cosir_init_failure_downgrades(storage, tmp_path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 7. 非法 root_path 抛 ValueError
+# 7. 非法 root_path 被拒
 # ---------------------------------------------------------------------------
-def test_invalid_root_path_raises_value_error(storage, tmp_path) -> None:
-    # 目的：验证相对路径 / 不存在目录 / 已存在文件三种非法 root_path 均抛
-    # ValueError。潜在缺陷：校验缺失或类型不符。
+def test_invalid_root_path_is_rejected(storage, tmp_path) -> None:
+    # 目的：验证相对路径 / 不存在目录 / 已存在文件三种非法 root_path 均被拒
+    # （WorkspaceRootRejectedError）。潜在缺陷：校验缺失或类型不符。
     service = get_workspace_service()
 
     # (a) 相对路径
-    with pytest.raises(ValueError):
+    with pytest.raises(WorkspaceRootRejectedError):
         service.create_workspace("a", "relative/path")
 
     # (b) 不存在的目录
-    with pytest.raises(ValueError):
+    with pytest.raises(WorkspaceRootRejectedError):
         service.create_workspace("b", str(tmp_path / "does_not_exist"))
 
     # (c) 已存在的文件路径（非目录）
     a_file = tmp_path / "afile.txt"
     a_file.write_text("x")
-    with pytest.raises(ValueError):
+    with pytest.raises(WorkspaceRootRejectedError):
         service.create_workspace("c", str(a_file))
 
 

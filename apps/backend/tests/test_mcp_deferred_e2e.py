@@ -25,7 +25,7 @@ from app.storage.model.session_context_model import SessionContextModel
 from app.storage.store_engines import main_db_factory
 from app.tools.mcp.client import list_server_catalog
 from app.tools.mcp.connection_pool import MCPConnectionPool
-from app.utils.path import system_cosir
+from app.common.path import system_cosir
 from tests.live_cold_support import LiveColdEnv, tool_call, tool_parts
 
 ECHO = "mcp__echo__echo"

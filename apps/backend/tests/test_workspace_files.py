@@ -21,7 +21,7 @@ from app.service.file_browser.file_models import FileConflictError, FileEntry
 from app.service.file_browser.file_watch import WatchedPaths
 from app.service.file_browser.location.workspace_location import WorkspaceLocation
 from app.service.file_browser.search.text_search import search_text
-from app.utils.path.system_cosir import system_file_browser_visibility_file
+from app.common.path.system_cosir import system_file_browser_visibility_file
 from tests.file_browser_support import name_search
 from tests.http_test_support import TRUSTED_HEADERS
 from tests.platform_marks import cross_platform, skip_on

@@ -1,11 +1,11 @@
-"""``app.utils.json_utils.read_json_object`` 的契约测试。"""
+"""``app.common.json_utils.read_json_object`` 的契约测试。"""
 
 import json
 from pathlib import Path
 
 import pytest
 
-from app.utils.json_utils import JsonFileError, read_json_object
+from app.common.json_utils import JsonFileError, read_json_object
 
 
 def test_reads_top_level_object(tmp_path: Path) -> None:

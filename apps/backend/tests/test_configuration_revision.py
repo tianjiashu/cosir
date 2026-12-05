@@ -20,7 +20,7 @@ from app.core.tool.schemas.tool_definition import ToolDefinition
 from app.core.tool.tool_registry import ToolRegistry
 from app.service.configuration import file_store
 from app.service.configuration.file_store import ConfigurationRevisionConflict
-from app.utils.path.system_cosir import system_instruction_file
+from app.common.path.system_cosir import system_instruction_file
 from tests.http_test_support import TRUSTED_HEADERS
 
 WORKSPACE_ID = 7

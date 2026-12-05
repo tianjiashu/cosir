@@ -1,6 +1,6 @@
 """守卫：外部给的模式串只经 ``LinearRegex``（RE2）编译，Python ``re`` 只编译本仓写死的模式。
 
-``re`` 会回溯，一次匹配期间不让出 GIL（理由见 ``app/utils/linear_regex.py``）。这里按 AST 检查 ``app/`` 里
+``re`` 会回溯，一次匹配期间不让出 GIL（理由见 ``app/common/linear_regex.py``）。这里按 AST 检查 ``app/`` 里
 每次调用 ``re`` 编译或匹配函数的第一个参数：只放行字符串字面量、由字面量拼成的串、模块级常量名与
 ``re.escape(...)``。pathspec 自己用 ``re`` 匹配，所以也不许直接用它的 ``PathSpec`` 匹配。
 语法上看不出安全、实际安全的调用登记在 ``_ALLOWED``，写明理由。

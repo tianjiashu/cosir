@@ -25,7 +25,7 @@ from app.tools.mcp.call_result import MCPCallResult
 from app.tools.mcp.client import MCPToolNotFoundError, is_connection_failure
 from app.tools.mcp.connection_pool import MCPConnectionPool
 from app.tools.mcp.mcp_tools import MCPExternalTools
-from app.utils.path import system_cosir
+from app.common.path import system_cosir
 from tests.platform_marks import cross_platform
 
 pytestmark = cross_platform

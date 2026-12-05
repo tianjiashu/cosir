@@ -49,7 +49,7 @@ from app.tools.terminal_runtime.permissions.sandbox_capability import SandboxCap
 from app.tools.tool_handler.terminal import execute_terminal as execute_terminal_module
 from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
 from app.tools.tool_handler.terminal.live_output_channel import LiveOutputChannel
-from app.utils.path.system_cosir import session_scratch_dir
+from app.common.path.system_cosir import session_scratch_dir
 from tests.platform_marks import cross_platform
 from tests.runtime_context_stub import admitting, run_batch, runtime_stub
 from tests.tool_output_support import BudgetAt, truncated_artifact_path

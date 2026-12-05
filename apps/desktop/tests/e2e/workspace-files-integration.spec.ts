@@ -555,7 +555,7 @@ test("浏览器忽略：多选、失败保留、空目录和旧搜索取消", as
   await expect(src).toBeVisible();
   await page.route("**/file-browser/visibility", async (route) => {
     if (route.request().method() === "PATCH")
-      return route.fulfill({ status: 422, json: { detail: "写入失败" } });
+      return route.fulfill({ status: 422, json: { detail: { code: "FILE_READ_FAILED", message: "写入失败" } } });
     return route.fallback();
   });
   await src.click();

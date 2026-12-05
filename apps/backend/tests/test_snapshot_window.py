@@ -11,7 +11,11 @@ from app.assistant_transport.state.conversation_state_snapshot import (
     empty_snapshot,
     validate_snapshot,
 )
-from app.assistant_transport.state.snapshot_window import history_page, window_snapshot
+from app.assistant_transport.state.snapshot_window import (
+    HistoryPageStale,
+    history_page,
+    window_snapshot,
+)
 from app.config.constant import Constant
 
 
@@ -67,8 +71,9 @@ def test_history_page_returns_the_turns_before_end() -> None:
 
 
 def test_history_page_rejects_positions_from_a_replaced_snapshot() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(HistoryPageStale) as caught:
         history_page(cast(Any, _messages(1)), 3, 0)
+    assert caught.value.code == "HISTORY_STALE" and not caught.value.retryable
 
 
 def test_without_any_user_message_the_window_keeps_its_raw_start() -> None:

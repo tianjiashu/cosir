@@ -12,8 +12,9 @@ describe("userErrorMessage", () => {
     expect(userErrorMessage(new HttpError("模型配置名称已存在", { status: 409 }), FALLBACK)).toBe("模型配置名称已存在");
   });
 
-  it("translates framework default status phrases instead of leaking English", () => {
-    expect(userErrorMessage(new HttpError("Not Found", { status: 404 }), FALLBACK)).toBe("请求的内容不存在或已被删除");
+  it("maps responses without a structured body by status code", () => {
+    expect(userErrorMessage(new HttpError("HTTP request failed with status 404", { status: 404 }), FALLBACK))
+      .toBe("请求的内容不存在或已被删除");
     expect(userErrorMessage(new HttpError("HTTP request failed with status 500", { status: 500 }), FALLBACK))
       .toBe("本机后端处理失败，请查看后端日志");
   });

@@ -23,9 +23,9 @@ export class HttpError extends Error {
 /**
  * 解析本机后端的 HTTP 错误响应。
  *
- * 后端错误体只有两类（形状的唯一构造点是后端 `app/api/error_response.py`）：结构化错误
- * `{detail: {code, message, ...}}`，与不带 code 的 `{detail: "..."}`。这里统一转换为 HttpError，
- * 调用方无需理解响应包装层。
+ * 后端错误体只有一种形状 `{detail: {code, message, retryable?, ...}}`（唯一构造点是后端 `app/api/errors/`），
+ * 这里统一转换为 HttpError，调用方无需理解响应包装层。不是这种形状的响应（代理、崩溃、框架自带的
+ * 路由 404 / 405、请求校验 422）不复述响应体，只带状态码，由 `userErrorMessage` 按状态码给文案。
  */
 export async function parseHttpError(response: Response): Promise<HttpError> {
   const body = await response.text();
@@ -40,18 +40,17 @@ export async function parseHttpError(response: Response): Promise<HttpError> {
         detail,
       });
     }
-
-    if (typeof detail === "string") {
-      return new HttpError(detail, { status: response.status });
-    }
   } catch {
     // 非 JSON 响应使用状态码作为安全的默认错误信息。
   }
 
-  return new HttpError(`HTTP request failed with status ${response.status}`, {
+  return new HttpError(`${UNSTRUCTURED_PREFIX}${response.status}`, {
     status: response.status,
   });
 }
+
+/** 没有结构化错误体时 HttpError 的 message 前缀；`userErrorMessage` 据此改用按状态码的文案。 */
+export const UNSTRUCTURED_PREFIX = "HTTP request failed with status ";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;

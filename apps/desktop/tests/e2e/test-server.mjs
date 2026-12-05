@@ -770,7 +770,7 @@ function handleCancel(res, sessionId) {
 /** Session 长订阅：先推 full 帧，之后持续推送；没有 Run 也保持连接，只在客户端断开时结束。 */
 function handleAttach(res, sessionId) {
   if (!states.has(sessionId)) {
-    jsonResponse(res, 404, { detail: "session not found" });
+    jsonResponse(res, 404, { detail: { code: "SESSION_NOT_FOUND", message: "会话不存在" } });
     return;
   }
   res.writeHead(200, {
@@ -1040,7 +1040,7 @@ const server = createServer(async (req, res) => {
     // 测试读取模拟后端此刻的 canonical state（即 attach 首帧会带的那份）；真实后端没有单独的读取接口。
     const sessionId = Number(url.searchParams.get("sessionId"));
     if (!states.has(sessionId)) {
-      jsonResponse(res, 404, { detail: "session not found" });
+      jsonResponse(res, 404, { detail: { code: "SESSION_NOT_FOUND", message: "会话不存在" } });
       return;
     }
     jsonResponse(res, 200, wireState(sessionId));
@@ -1505,7 +1505,7 @@ const server = createServer(async (req, res) => {
     const sessionId = Number(url.pathname.split("/")[2]);
     const session = sessions.get(sessionId);
     if (!session) {
-      jsonResponse(res, 404, { detail: "session not found" });
+      jsonResponse(res, 404, { detail: { code: "SESSION_NOT_FOUND", message: "会话不存在" } });
       return;
     }
     jsonResponse(res, 200, sessionResponse(session));

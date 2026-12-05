@@ -17,7 +17,7 @@ from app.tools.tool_handler.file.find_files import FindFilesTool
 from app.tools.tool_handler.file.read_file import ReadFileTool
 from app.tools.tool_handler.file.search_content import SearchContentTool
 from app.tools.tool_handler.file.write_file import WriteFileTool
-from app.utils.path import system_cosir as paths
+from app.common.path import system_cosir as paths
 from tests.platform_marks import cross_platform, only_on
 
 MARKER = "sk-protected-marker"

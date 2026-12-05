@@ -73,7 +73,7 @@ describe("HTTP timeout ownership", () => {
     await vi.advanceTimersByTimeAsync(200);
     expect(vi.getTimerCount()).toBe(0);
     expect(signal.aborted).toBe(false);
-    finish(JSON.stringify({ detail: "conflict" }));
+    finish(JSON.stringify({ detail: { code: "RUN_NOT_RESUMABLE", message: "conflict" } }));
     await result;
   });
 });

@@ -44,7 +44,7 @@ export async function stubWorkspaceFiles(
     const file = files[path];
     if (operation === "info") {
       if (file === undefined || file === "missing") return route.fulfill({ status: 404, json: { detail: { code: "FILE_NOT_FOUND", message: "文件不存在" } } });
-      if (file === "denied") return route.fulfill({ status: 403, json: { detail: "无法访问文件，或链接目标位于工作区之外" } });
+      if (file === "denied") return route.fulfill({ status: 403, json: { detail: { code: "FILE_ACCESS_DENIED", message: "无法访问文件：系统拒绝读取" } } });
       const kind = file.kind ?? "text";
       return route.fulfill({
         json: {

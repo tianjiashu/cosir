@@ -47,8 +47,8 @@ from app.storage.crud.workspace_crud import WorkspaceCrud
 from app.storage.engine_cache import create_sqlite_engine
 from app.storage.store_engines import init_storage, initialize_app_schema
 from app.tools.tool_registration import build_tool_registry
-from app.utils.path import shared_skills
-from app.utils.path import system_cosir as paths
+from app.common.path import shared_skills
+from app.common.path import system_cosir as paths
 from tests.http_test_support import TEST_CAPABILITY
 from tests.terminal_test_support import terminal_worker_path
 

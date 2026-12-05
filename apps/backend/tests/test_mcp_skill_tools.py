@@ -32,7 +32,7 @@ from app.tools.mcp.client import _stdio_parameters, list_server_catalog
 from app.tools.mcp.connection_pool import MCPConnectionPool
 from app.tools.mcp.mcp_tools import MCPExternalTools
 from app.tools.tool_handler.skill_tool import SkillTool
-from app.utils.path import system_cosir
+from app.common.path import system_cosir
 
 _BLOCK = re.compile(r'<(mcp_result|mcp_tools) source="[^"]*" untrusted>\n(.*?)\n</\1>', re.DOTALL)
 

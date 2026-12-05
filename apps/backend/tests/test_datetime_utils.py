@@ -1,4 +1,4 @@
-from app.utils.datetime_utils import SESSION_TITLE_LIMIT, preview
+from app.common.datetime_utils import SESSION_TITLE_LIMIT, preview
 
 
 def test_session_title_limit_keeps_preview_within_sidebar_budget() -> None:

@@ -36,10 +36,10 @@ from app.tools.tool_handler.file.find_files import FindFilesTool
 from app.tools.tool_handler.file.read_file import ReadFileTool
 from app.tools.tool_handler.file.search_content import SearchContentTool
 from app.tools.tool_handler.file.write_file import WriteFileTool
-from app.utils.path import system_cosir as paths
-from app.utils.path.file_identity import RootDirectory
-from app.utils.path.system_cosir import COSIR_DIR_NAME, session_scratch_dir, system_cosir_dir
-from app.utils.path.workspace_cosir import is_in_workspace_cosir
+from app.common.path import system_cosir as paths
+from app.common.path.file_identity import RootDirectory
+from app.common.path.system_cosir import COSIR_DIR_NAME, session_scratch_dir, system_cosir_dir
+from app.common.path.workspace_cosir import is_in_workspace_cosir
 from tests.platform_marks import cross_platform, only_on
 from tests.tool_output_support import BudgetAt, truncated_artifact_path
 

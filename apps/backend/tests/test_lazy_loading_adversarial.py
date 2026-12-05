@@ -36,8 +36,8 @@ from app.service.configuration.agents.configuration import AgentConfiguration
 from app.service.configuration.agents.configuration_service import (
     AgentConfigurationService,
 )
-from app.utils.scope_config_directory import ScopeDirectoryError, read_scope_json_files
-from app.utils.workspace_scope import SYSTEM_SCOPE, normalize_scope_path
+from app.common.scope_config_directory import ScopeDirectoryError, read_scope_json_files
+from app.common.workspace_scope import SYSTEM_SCOPE, normalize_scope_path
 
 # 与 conftest 的 ``isolate_scope_config_dirs`` 保持一致：系统作用域被隔离到用例临时目录。
 _SYSTEM_AGENTS = "system-agents"

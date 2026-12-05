@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""log-triage 的落盘路径推导（与后端 ``app/utils/path/system_cosir.py`` 同一事实）。
+"""log-triage 的落盘路径推导（与后端 ``app/common/path/system_cosir.py`` 同一事实）。
 
 单一职责：把「数据根 → ``.cosir`` 下固定路径」的推导集中在一处，供 ``query_logs.py`` 与
 ``query_app_db.py`` 共用，避免两个脚本各自手写一份、随后端布局漂移而查错目录。
@@ -10,7 +10,7 @@
 - 不负责：读写文件、打开数据库、渲染输出（见各脚本与 ``appdb_*`` 模块）。
 
 设计边界：**不导入 ``app.*``**——本 skill 必须能在后端未启动、启动失败或 UI 打不开时运行，
-因此这里复制后端的推导规则而非复用其代码。事实源：``apps/backend/app/utils/path/system_cosir.py``
+因此这里复制后端的推导规则而非复用其代码。事实源：``apps/backend/app/common/path/system_cosir.py``
 （``DATA_DIR`` 取 ``CODING_AGENT_DATA_DIR``，未设置时 macOS / Windows 回落用户主目录；其余路径统一落在
 ``<DATA_DIR>/.cosir/`` 下）与
 ``apps/desktop/electron/main/paths.ts::systemDataRoot``（决定桌面宿主注入哪个目录）；

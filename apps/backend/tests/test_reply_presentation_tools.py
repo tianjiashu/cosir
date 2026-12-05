@@ -18,7 +18,7 @@ from app.models.message_context.message_metadata.tool_message_metadata import (
     ToolResultFacts,
 )
 from app.tools.tool_handler.present_deliverables import PresentDeliverablesTool
-from app.utils.path.file_identity import UnsupportedFileSystemError
+from app.common.path.file_identity import UnsupportedFileSystemError
 
 
 def _context(root: Path) -> SimpleNamespace:

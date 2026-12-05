@@ -22,8 +22,8 @@ from app.core.tool.handler.web.firecrawl_client import FirecrawlClient
 from app.core.tool.handler.web_fetch import WebFetchTool
 from app.core.tool.handler.web_search import WebSearchTool
 from app.core.tool.schemas import ToolExecutionContext
-from app.utils import http_proxy
-from app.utils.network_failure import NetworkFailure, NetworkFailureKind
+from app.common import http_proxy
+from app.common.network_failure import NetworkFailure, NetworkFailureKind
 
 PROXY = "http://user:pw@127.0.0.1:1082"
 
@@ -195,7 +195,7 @@ def test_the_proxy_named_is_the_one_the_request_took_not_the_current_switch(
 ) -> None:
     """真实请求经一个连不上的代理失败；之后开关关掉，同一个失败仍说经过了那个代理（不事后重算）。"""
     from app.config.settings import Settings
-    from app.utils.http_proxy import proxied_client
+    from app.common.http_proxy import proxied_client
     from tests.proxy_lab import free_port
 
     dead = f"http://127.0.0.1:{free_port()}"

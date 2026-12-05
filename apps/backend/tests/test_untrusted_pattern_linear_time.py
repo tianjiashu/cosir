@@ -1,4 +1,4 @@
-"""外部给的模式串只用线性时间引擎匹配（``app/utils/linear_regex.py``）。
+"""外部给的模式串只用线性时间引擎匹配（``app/common/linear_regex.py``）。
 
 每条用例都用会让 Python ``re`` 回溯爆炸的模式：旧实现下 ``(a+)+$`` 对一行 27 个字符要 5 秒，期间不让出 GIL，
 整个后端停住（心跳也停）；一行 ``.gitignore`` 规则 ``*a*a*a*a*a*a*a*a*b`` 匹配一个路径要 26 秒。
@@ -30,7 +30,7 @@ from app.tools.terminal_runtime.session.session_service import TerminalSessionSe
 from app.tools.tool_handler.file.find_files import FindFilesTool
 from app.tools.tool_handler.file.search_content import SearchContentTool
 from app.tools.tool_handler.terminal.terminal_read import TerminalReadTool
-from app.utils.linear_regex import LinearRegex
+from app.common.linear_regex import LinearRegex
 
 BACKTRACKING = "(a+)+$"
 BOUND_SECONDS = 1.0

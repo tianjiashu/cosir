@@ -512,7 +512,7 @@ def test_reloading_settings_never_hides_a_variable_from_other_threads(
     import os
     import threading
 
-    from app.utils.path import system_cosir as paths
+    from app.common.path import system_cosir as paths
 
     env_file = paths.env_file()
     env_file.parent.mkdir(parents=True, exist_ok=True)

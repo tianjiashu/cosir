@@ -80,7 +80,7 @@ async function mock(page: Page) {
     if (fail)
       return route.fulfill({
         status: 404,
-        json: { detail: "session or turn not found" },
+        json: { detail: { code: "SESSION_NOT_FOUND", message: "会话不存在" } },
       });
     // 按回合查询时只有这一回合的行与它所属运行的节点；不带回合时是整个 Session 的记录。
     const scope = { session_title: "排查登录失败", last_turn: 2 };

@@ -137,8 +137,7 @@ def test_create_for_missing_session_is_404(client: TestClient, terminals: _FakeT
     assert response.status_code == 404
     assert response.json()["detail"] == {
         "code": "SESSION_NOT_FOUND",
-        "message": "session not found",
-        "retryable": False,
+        "message": "会话不存在",
     }
 
 

@@ -40,7 +40,7 @@ from app.tools.tool_handler.file.file_edit import (
     parse_git_unified_diff_detailed,
 )
 from app.tools.tool_models.apply_patch_args import ApplyPatchArgs
-from app.utils import atomic_write
+from app.common import atomic_write
 from tests.file_knowledge_support import with_workspace_reads
 
 PARAM_DESCRIPTION = ApplyPatchArgs.model_fields["patch"].description or ""
@@ -1057,7 +1057,7 @@ def test_unmatched_hunk_is_reported_and_nothing_is_written(tmp_path: pathlib.Pat
 def test_atomic_write_refuses_a_path_outside_the_containment_root(
     tmp_path: pathlib.Path,
 ) -> None:
-    from app.utils.atomic_write import atomic_write_text
+    from app.common.atomic_write import atomic_write_text
 
     root = tmp_path / "root"
     root.mkdir()
@@ -1116,7 +1116,7 @@ def test_line_number_pollution_guard_flags_numbered_content() -> None:
     [("a\r\nb\r\n", "\r\n"), ("a\nb\n", "\n"), ("", "\n"), ("a\rb", "\n")],
 )
 def test_line_ending_detector_matches_the_writer(text: str, eol: str) -> None:
-    from app.utils.atomic_write import detect_line_ending
+    from app.common.atomic_write import detect_line_ending
 
     assert detect_line_ending(text) == eol
 
@@ -1292,7 +1292,7 @@ def test_failed_replace_leaves_the_original_file_intact(
     tmp_path: pathlib.Path,
     monkeypatch,
 ) -> None:
-    from app.utils import atomic_write
+    from app.common import atomic_write
 
     (tmp_path / "m.txt").write_bytes(b"a\nb\n")
     patch = _section("m.txt", "@@ -1,2 +1,2 @@", "-a", "+A", " b") + "\n"

@@ -27,7 +27,7 @@ from app.core.workflow.message_queue.session_message import (
 from app.core.workflow.nodes import prepare_input_node
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
 from app.service import depends as service_depends
-from app.utils.datetime_utils import SESSION_TITLE_LIMIT
+from app.common.datetime_utils import SESSION_TITLE_LIMIT
 from tests.model_fixtures import model_response
 from tests.runtime_context_stub import runtime_stub
 

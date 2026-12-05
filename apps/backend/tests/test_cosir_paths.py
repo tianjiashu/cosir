@@ -1,4 +1,4 @@
-"""``app.utils.path`` 与系统级 ``.cosir`` 锚点的单元测试。
+"""``app.common.path`` 与系统级 ``.cosir`` 锚点的单元测试。
 
 覆盖：workspace 级子路径拼接、``.cosir`` 保留子树判定（含同前缀兄弟目录误匹配与指向保留区的
 符号链接）、系统级路径的「固定目录名 + 数据根」组合，以及 ``paths.reset`` 按
@@ -9,14 +9,14 @@ from pathlib import Path
 
 import pytest
 
-from app.utils.path import system_cosir as paths
-from app.utils.path.file_identity import RootDirectory
-from app.utils.path.system_cosir import (
+from app.common.path import system_cosir as paths
+from app.common.path.file_identity import RootDirectory
+from app.common.path.system_cosir import (
     COSIR_DIR_NAME,
     system_cosir_dir,
     system_skills_config_file,
 )
-from app.utils.path.workspace_cosir import (
+from app.common.path.workspace_cosir import (
     is_in_workspace_cosir,
     workspace_attachment_dir,
     workspace_cosir_dir,

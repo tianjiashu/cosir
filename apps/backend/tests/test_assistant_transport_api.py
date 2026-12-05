@@ -5,7 +5,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from fastapi import HTTPException
 from fastapi.routing import APIRoute
 
 from app.api.sessions_api import get_session
@@ -14,6 +13,7 @@ from app.assistant_transport.api import (
     assistant_history_page,
     assistant_transport_attach,
 )
+from app.assistant_transport.state.snapshot_window import HistoryPageStale
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.models.run.run_status import RunTransition
 from app.models.session.session_extra import SessionExtra
@@ -181,21 +181,21 @@ def test_restart_recovery_cancels_run_and_closes_tool_calls() -> None:
 
 
 @pytest.mark.asyncio
-async def test_history_page_maps_a_stale_position_to_409() -> None:
+async def test_history_page_lets_a_stale_position_reach_the_global_handler() -> None:
+    """页位置失效是领域被拒（``HistoryPageStale``），路由不自己映射，交给全局处理器出 409。"""
+
     class _TransportService:
         def get_history_page(self, _session_id: int, end: int) -> dict[str, object]:
             if end > 3:
-                raise ValueError("stale")
+                raise HistoryPageStale(end, 3)
             return {"messages": [], "messageOffset": 0}
 
     assert assistant_history_page(1, 3, _TransportService()) == {
         "messages": [],
         "messageOffset": 0,
     }
-    with pytest.raises(HTTPException) as caught:
+    with pytest.raises(HistoryPageStale):
         assistant_history_page(1, 9, _TransportService())
-    assert caught.value.status_code == 409
-    assert caught.value.detail["code"] == "HISTORY_STALE"
 
 
 async def test_session_gate_waits_without_blocking_event_loop(tmp_path: Path) -> None:

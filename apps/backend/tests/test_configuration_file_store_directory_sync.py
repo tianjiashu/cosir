@@ -13,7 +13,7 @@ import pytest
 
 from app.host_platform.host_platform import HostPlatform
 from app.service.configuration import file_store
-from app.utils.atomic_write import atomic_write_text
+from app.common.atomic_write import atomic_write_text
 from tests.platform_marks import cross_platform
 
 pytestmark = cross_platform

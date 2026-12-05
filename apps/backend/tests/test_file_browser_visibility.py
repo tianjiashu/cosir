@@ -17,7 +17,7 @@ from app.service.file_browser.location.local_location import LocalLocation
 from app.service.file_browser.location.workspace_location import WorkspaceLocation
 from app.tools.tool_handler.file.find_files import FindFilesTool
 from app.tools.tool_handler.file.search_content import SearchContentTool
-from app.utils.path.system_cosir import system_file_browser_visibility_file
+from app.common.path.system_cosir import system_file_browser_visibility_file
 from tests.file_browser_support import name_search
 from tests.http_test_support import TRUSTED_HEADERS
 from tests.platform_marks import cross_platform, skip_on

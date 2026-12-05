@@ -44,7 +44,7 @@ __all__ = [
 def default_db_path() -> Path:
     """推导默认业务数据库路径。
 
-    路径规则与后端 ``app/utils/paths.py`` 一致：``<数据根>/.cosir/storage/app.sqlite3``，
+    路径规则与后端 ``app/common/paths.py`` 一致：``<数据根>/.cosir/storage/app.sqlite3``，
     数据根按 :func:`triage_paths.data_root` 解析（显式 ``CODING_AGENT_DATA_DIR`` → 已存在的
     桌面数据根 → 仓库根）。桌面应用在跑时，真实业务库在桌面数据根下，不在仓库内。
 
