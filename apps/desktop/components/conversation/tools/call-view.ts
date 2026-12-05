@@ -26,7 +26,7 @@ export type CallViewContext = {
 
 /**
  * 这次调用的详情是否在看板：交出去的工作（后台命令、派生的子 Agent，含分叉继承来的）在时间线只留一行，详情与操作
- * 只在工作台的「后台任务」标签，点行进去（`resolveCallView` 一处裁剪，视图不用判断）。在不在看板只认看板本身
+ * 只在停靠区的「后台任务」，点行进去（`resolveCallView` 一处裁剪，视图不用判断）。在不在看板只认看板本身
  * （`onBoard`），不按工具分辨；只读阅读器看的是别的 Session，不查看板（`CallRow`），仍就地展开。
  */
 export function detailsLiveOnBoard({ onBoard = false, surface = "timeline" }: CallViewContext): boolean {

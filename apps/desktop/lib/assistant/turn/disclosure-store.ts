@@ -1,6 +1,8 @@
 import { forgetDisclosureHeight } from "./message-height-cache";
 import { create } from "zustand";
 
+import { RemovalRegistry, sessionRemoval } from "@/lib/removal/removal-registry";
+
 /**
  * 回合内各区的开合状态，按 Session 分桶、不持久化。
  *
@@ -10,8 +12,7 @@ import { create } from "zustand";
  *
  * 键：`process:{messageId}`（过程区）、`call:{toolCallId}`（调用行与后台看板条目：同一次调用的详情）、
  * `activity:{messageId}:{intervalKey}`（工具区间）、`user:{messageId}`（长用户消息的「显示全部」）、
- * `next-step:{toolCallId}`（过期的下一步建议）。Session 删除时
- * `clearSession` 整桶丢掉。
+ * `next-step:{toolCallId}`（过期的下一步建议）。Session 删除时整桶丢掉（`sessionRemoval`）。
  */
 export type DisclosureKey = "fork-history" | `terminal-reader:${string}` | `terminal-command:${string}` | `process:${string}` | `call:${string}` | `activity:${string}:${string}` | `agent:${string}` | `file:${string}:${string}` | `user:${string}` | `next-step:${string}`;
 
@@ -36,7 +37,6 @@ type DisclosureState = {
   set: (sessionId: number, key: DisclosureKey, open: boolean) => void;
   /** 清掉某个键的覆盖，之后回到默认规则。 */
   reset: (sessionId: number, key: DisclosureKey) => void;
-  clearSession: (sessionId: number) => void;
 };
 
 export const useDisclosureStore = create<DisclosureState>()((set) => ({
@@ -57,8 +57,16 @@ export const useDisclosureStore = create<DisclosureState>()((set) => ({
     if (!bucket || !(key in bucket)) return state;
     return { sessions: { ...state.sessions, [sessionId]: without(bucket, key) } };
   }),
-  clearSession: (sessionId) => set((state) => !(sessionId in state.sessions) && !(sessionId in state.terminalPositions) ? state : ({ sessions: without(state.sessions, sessionId), terminalPositions: without(state.terminalPositions, sessionId) })),
 }));
+
+sessionRemoval.register("disclosure", (isGone) => {
+  const state = useDisclosureStore.getState();
+  const sessions = RemovalRegistry.partition(state.sessions, isGone);
+  const terminalPositions = RemovalRegistry.partition(state.terminalPositions, isGone);
+  const released = [...new Set([...sessions.released, ...terminalPositions.released])];
+  if (released.length) useDisclosureStore.setState({ sessions: sessions.kept, terminalPositions: terminalPositions.kept });
+  return released;
+});
 
 function without<T>(record: Readonly<Record<PropertyKey, T>>, key: PropertyKey): Record<PropertyKey, T> {
   const copy: Record<PropertyKey, T> = { ...record };

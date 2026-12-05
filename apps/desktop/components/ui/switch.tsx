@@ -37,7 +37,7 @@ export function Switch({ checked, size = "default", className, ...props }: Switc
       <span
         aria-hidden="true"
         className={cn(
-          "pointer-events-none block rounded-full bg-background shadow-sm transition-transform",
+          "pointer-events-none block rounded-full bg-background shadow-raised transition-transform",
           sizing.thumb,
           checked ? sizing.on : "translate-x-0.5",
         )}

@@ -3,6 +3,7 @@ import { app, BrowserWindow, nativeTheme, session, shell } from "electron";
 
 import { HOME_DIR_ARGUMENT } from "../shared/host-contract";
 import { iconPath } from "./app-icon";
+import { currentPlatform } from "./host-platform";
 import { APP_ORIGIN } from "./app-protocol";
 import { logDesktopEvent } from "./desktop-log";
 
@@ -22,9 +23,9 @@ let quitting = false;
  * 窗口先显示，后端在后台启动；前端经启动门禁呈现后端状态，不假定页面出现时后端已可用。
  * 关闭窗口只隐藏，宿主、后端与正在运行的 Agent 继续工作；只有走退出流程（`markQuitting` 之后）才真正关闭。
  *
- * 标题栏：macOS 隐藏标题栏、保留原生红绿灯；Windows 隐藏标题栏、系统窗口按钮叠在右上角
- * （`titleBarOverlay`，按钮颜色随原生外观切换）。页面让位的宽度由 `lib/platform.ts` 按同一规则推断，
- * 改这里必须同步那里。开发期由 `COSIR_RENDERER_URL` 指向 Vite；否则加载 `app://` 下的构建产物。
+ * 标题栏按平台的 `titleBar` 事实配置：macOS 隐藏标题栏、保留原生红绿灯；Windows 隐藏标题栏、系统窗口按钮叠在右上角
+ * （`titleBarOverlay`，按钮颜色随原生外观切换）；其余平台没有替代的窗口按钮，保留原生标题栏。页面按同一份事实让位
+ * （`src/main.tsx` 的 `data-titlebar`）。开发期由 `COSIR_RENDERER_URL` 指向 Vite；否则加载 `app://` 下的构建产物。
  */
 export function createMainWindow(): BrowserWindow {
   const window = new BrowserWindow({
@@ -34,12 +35,9 @@ export function createMainWindow(): BrowserWindow {
     minWidth: 960,
     minHeight: 640,
     show: true,
-    // 只有 macOS（原生红绿灯）与 Windows（titleBarOverlay 系统按钮）隐藏标题栏；其余平台没有替代的窗口按钮，
-    // 保留原生标题栏（与 lib/platform.ts 的 native 形态一致）。
-    ...(process.platform === "darwin" ? { titleBarStyle: "hidden", trafficLightPosition: { x: 20, y: 22 } } : {}),
-    ...(process.platform === "win32" ? { titleBarStyle: "hidden", titleBarOverlay: titleBarOverlay() } : {}),
-    // macOS 窗口没有自己的图标（用 Dock 图标，见 app-icon.ts）；其余平台的会话栏与 Alt+Tab 取这里。
-    ...(process.platform !== "darwin" ? { icon: iconPath("icon.png") } : {}),
+    ...titleBarOptions(),
+    // 有 Dock 的平台窗口没有自己的图标（用 Dock 图标，见 app-icon.ts）；其余平台的会话栏与 Alt+Tab 取这里。
+    ...(currentPlatform().hasDock ? {} : { icon: iconPath("icon.png") }),
     webPreferences: {
       session: rendererSession(),
       preload: path.join(__dirname, "preload.cjs"),
@@ -96,10 +94,25 @@ export function restrictSessionPermissions(): void {
   rendererSession().setPermissionCheckHandler((_webContents, permission) => ALLOWED_PERMISSIONS.has(permission));
 }
 
-/** Windows 窗口按钮的颜色跟随原生外观（`nativeTheme.themeSource` 由页面的外观偏好设置）。 */
+/** 叠在页面上的系统窗口按钮（Windows）颜色跟随原生外观（`nativeTheme.themeSource` 由页面的外观偏好设置）。 */
 export function followNativeThemeInTitleBar(): void {
-  if (process.platform !== "win32") return;
+  if (currentPlatform().titleBar !== "windows-overlay") return;
   nativeTheme.on("updated", () => mainWindow?.setTitleBarOverlay(titleBarOverlay()));
+}
+
+function titleBarOptions(): Electron.BrowserWindowConstructorOptions {
+  const platform = currentPlatform();
+  switch (platform.titleBar) {
+    case "mac-overlay": {
+      // mac-overlay 的平台必有红绿灯事实（`HostPlatform.trafficLights`）；页面按同一份让出左侧安全区。
+      const { x, y } = platform.trafficLights!;
+      return { titleBarStyle: "hidden", trafficLightPosition: { x, y } };
+    }
+    case "windows-overlay":
+      return { titleBarStyle: "hidden", titleBarOverlay: titleBarOverlay() };
+    case "native":
+      return {};
+  }
 }
 
 function titleBarOverlay(): Electron.TitleBarOverlayOptions {

@@ -1,8 +1,9 @@
-import type { HostPlatform } from "./host-contract";
+import type { HostPlatform } from "./host-platform";
 
 /**
- * 宿主应用菜单的条目与快捷键、以及系统占用的按键：宿主装菜单（`electron/main/app-menu.ts`）与渲染侧快捷键
- * 登记表的守卫测试共读这一份，菜单改了键，登记表的保留键跟着变，不再手抄。
+ * 宿主应用菜单的条目与快捷键、以及应用快捷键不能用的保留键：宿主装菜单（`electron/main/app-menu.ts`）与渲染侧快捷键
+ * 登记表的守卫测试共读这一份，菜单改了键，登记表的保留键跟着变，不再手抄。条目按平台分写（`HostPlatform.pick`）；
+ * 系统占用的键与有没有菜单助记键是操作系统事实，取自 `HostPlatform`。
  *
  * 菜单快捷键在整个窗口生效，焦点在哪个网页里都可能触发（各平台先给页面还是先给菜单不尽相同），应用快捷键
  * 与它同键时两边互相抢，所以登记表里任何作用范围都不能用这些键。键位写法与登记表相同（`mod` = macOS ⌘ /
@@ -34,56 +35,52 @@ export type AppMenuKeys = {
 const separator = { separator: true } as const;
 
 export function appMenuKeys(platform: HostPlatform): AppMenuKeys {
-  const mac = platform === "darwin";
   return {
-    app: mac
-      ? [
+    app: platform.pick<MenuKeyItem[]>({
+      mac: [
         { role: "about" }, separator, { role: "services" }, separator,
         { role: "hide", keys: "mod+h" }, { role: "hideOthers", keys: "mod+alt+h" }, { role: "unhide" }, separator,
         { role: "quit", keys: "mod+q" },
-      ]
-      : [{ role: "quit", keys: platform === "linux" ? "mod+q" : undefined }],
+      ],
+      other: [{ role: "quit" }],
+      linux: [{ role: "quit", keys: "mod+q" }],
+    }),
     edit: [
       { role: "undo", keys: "mod+z" },
-      { role: "redo", keys: platform === "win32" ? "ctrl+y" : "mod+shift+z" },
+      { role: "redo", keys: platform.pick({ mac: "mod+shift+z", other: "ctrl+y", linux: "mod+shift+z" }) },
       separator,
       { role: "cut", keys: "mod+x" },
       { role: "copy", keys: "mod+c" },
       { role: "paste", keys: "mod+v" },
-      ...(mac ? [{ role: "pasteAndMatchStyle", keys: "mod+alt+shift+v" } as const] : []),
+      ...platform.pick<MenuKeyItem[]>({ mac: [{ role: "pasteAndMatchStyle", keys: "mod+alt+shift+v" }], other: [] }),
       { role: "delete" },
-      ...(mac ? [] : [separator]),
+      ...platform.pick<MenuKeyItem[]>({ mac: [], other: [separator] }),
       { role: "selectAll", keys: "mod+a" },
-      ...(mac ? [separator, { label: "Speech", submenu: [{ role: "startSpeaking" }, { role: "stopSpeaking" }] } satisfies MenuKeyItem] : []),
+      ...platform.pick<MenuKeyItem[]>({
+        mac: [separator, { label: "Speech", submenu: [{ role: "startSpeaking" }, { role: "stopSpeaking" }] }],
+        other: [],
+      }),
     ],
     view: [
       { role: "reload", keys: "mod+r" },
       { role: "forceReload", keys: "mod+shift+r" },
-      { role: "toggleDevTools", keys: mac ? "mod+alt+i" : "ctrl+shift+i" },
+      { role: "toggleDevTools", keys: platform.pick({ mac: "mod+alt+i", other: "ctrl+shift+i" }) },
       separator,
       { role: "resetZoom", keys: "mod+0" },
       { role: "zoomIn", keys: "mod+equal" },
       { role: "zoomOut", keys: "mod+minus" },
       separator,
-      { role: "togglefullscreen", keys: mac ? "ctrl+meta+f" : "f11" },
+      { role: "togglefullscreen", keys: platform.pick({ mac: "ctrl+meta+f", other: "f11" }) },
     ],
-    window: mac
-      ? [{ role: "minimize", keys: "mod+m" }, { role: "zoom" }, separator, { role: "front" }]
-      : [{ role: "minimize", keys: "mod+m" }, { role: "close", keys: "mod+w" }],
+    window: platform.pick<MenuKeyItem[]>({
+      mac: [{ role: "minimize", keys: "mod+m" }, { role: "zoom" }, separator, { role: "front" }],
+      other: [{ role: "minimize", keys: "mod+m" }, { role: "close", keys: "mod+w" }],
+    }),
   };
 }
 
-/**
- * 系统与桌面环境占用、应用拿不到或不该抢的按键（菜单之外的）。Windows 与 Linux 的菜单栏标题带助记键
- * （File / Edit / View / Window），Alt+首字母会打开菜单。
- */
-const SYSTEM_KEYS: Record<HostPlatform, readonly string[]> = {
-  darwin: ["meta+w", "meta+tab", "meta+space", "ctrl+space", "meta+backquote", "meta+shift+3", "meta+shift+4", "meta+shift+5",
-    "ctrl+arrowleft", "ctrl+arrowright", "ctrl+arrowup", "ctrl+arrowdown"],
-  win32: ["alt+f4", "alt+tab", "ctrl+escape", "alt+f", "alt+e", "alt+v", "alt+w"],
-  linux: ["alt+f4", "alt+tab", "ctrl+alt+t", "ctrl+alt+delete", "ctrl+alt+arrowleft", "ctrl+alt+arrowright",
-    "ctrl+alt+arrowup", "ctrl+alt+arrowdown", "alt+f", "alt+e", "alt+v", "alt+w"],
-};
+/** 菜单栏标题（File / Edit / View / Window）的助记键：有助记键的平台上 Alt+首字母会打开菜单。 */
+const MENU_MNEMONIC_KEYS = ["alt+f", "alt+e", "alt+v", "alt+w"] as const;
 
 function menuItemKeys(items: MenuKeyItem[]): string[] {
   return items.flatMap((item) => "submenu" in item ? menuItemKeys(item.submenu) : "role" in item && item.keys ? [item.keys] : []);
@@ -95,7 +92,11 @@ function menuItemKeys(items: MenuKeyItem[]): string[] {
  */
 export function reservedKeys(platform: HostPlatform): string[] {
   const menu = appMenuKeys(platform);
-  return [...menuItemKeys([...menu.app, ...menu.view, ...menu.window]), ...SYSTEM_KEYS[platform]];
+  return [
+    ...menuItemKeys([...menu.app, ...menu.view, ...menu.window]),
+    ...(platform.menuMnemonics ? MENU_MNEMONIC_KEYS : []),
+    ...platform.systemKeys,
+  ];
 }
 
 /** 文字编辑键（编辑菜单的快捷键）：全局快捷键不能占，控件内可以有意接管。 */

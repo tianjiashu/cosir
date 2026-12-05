@@ -5,9 +5,9 @@ import { useProposalMirrorStore } from "@/lib/configuration-proposal/proposal-se
 import { Assistant } from "@/components/conversation-runtime/assistant";
 import { getSession, type WorkspaceSession } from "@/lib/api/sessions";
 import { frontendLog } from "@/lib/logging/frontend-log";
-import { TerminalWorkbench } from "@/components/terminal/terminal-workbench";
+import { TerminalPanel } from "@/components/terminal/terminal-panel";
 import { useBackgroundTasksStore } from "@/lib/background-tasks/background-tasks-store";
-import { useTerminalWorkbenchStore } from "@/lib/terminal/terminal-workbench-store";
+import { useTerminalPanelStore } from "@/lib/terminal/terminal-panel-store";
 import { IsolatedRegion } from "@/components/render-isolation/isolated-region";
 import { userErrorMessage } from "@/lib/errors/user-error-message";
 import { SessionWorkspaceLayout } from "@/components/session/session-workspace-layout";
@@ -108,7 +108,7 @@ export function SessionPage({
 
   // 终端会话镜像只在本 Session 页存在期间有效：离开时清空，回来时等新 snapshot 再挂载窗格（见 store 说明）。
   useEffect(() => () => {
-    useTerminalWorkbenchStore.getState().syncSessions(sessionId, null);
+    useTerminalPanelStore.getState().syncSessions(sessionId, null);
     useBackgroundTasksStore.getState().sync(sessionId, null);
     useDeliverablesStore.getState().sync(sessionId, null);
     useProposalMirrorStore.getState().sync(sessionId, null, null);
@@ -130,12 +130,12 @@ export function SessionPage({
         label="终端面板"
         resetKey={`terminal:${sessionId}`}
         metadata={{ sessionId }}
-        fallbackClassName="dock-panel bg-background mx-2 mb-2 shrink-0 p-3"
+        fallbackClassName="panel-card bg-background mx-2 mb-2 shrink-0 p-3"
         layout="row"
         // 先关闭再重置边界：重新挂载的 Host 因面板已关闭而不渲染，不会再次触发同一崩溃。
-        escape={{ label: "收起终端", onClick: (reset) => { useTerminalWorkbenchStore.getState().setOpen(sessionId, false); reset(); } }}
+        escape={{ label: "收起终端", onClick: (reset) => { useTerminalPanelStore.getState().setOpen(sessionId, false); reset(); } }}
       >
-        <TerminalWorkbench sessionId={sessionId} />
+        <TerminalPanel sessionId={sessionId} />
       </IsolatedRegion>
     )}>
       <div className="h-full min-h-0 min-w-0 w-full">

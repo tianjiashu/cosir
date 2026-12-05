@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { desktopHost } from "@/lib/desktop-host";
-import { fileCapabilities } from "@/electron/shared/file-capabilities";
-import { platform } from "@/lib/platform";
+import { currentPlatform } from "@/lib/host-platform/current-platform";
 
-/** 当前环境能否取系统缩略图：桌面宿主里，且平台支持（`fileCapabilities`；浏览器开发模式没有宿主）。 */
-export const SYSTEM_THUMBNAILS = desktopHost !== null && fileCapabilities(platform).thumbnail;
+/** 当前环境能否取系统缩略图：桌面宿主里，且平台支持（平台的 `fileCapabilities`；浏览器开发模式没有宿主）。 */
+export function systemThumbnails(): boolean {
+  return desktopHost !== null && currentPlatform().fileCapabilities.thumbnail;
+}
 
 /**
  * 系统缩略图（宿主 `files.thumbnail`，PNG 的 data URL）。按路径、版本与边长缓存且不过期：同一版本的文件缩略图不变，
@@ -16,7 +17,7 @@ export function useSystemThumbnail(absolutePath: string | null, version: string,
   const query = useQuery({
     queryKey: ["cosir", "system-thumbnail", absolutePath, version, edge] as const,
     queryFn: () => desktopHost!.files.thumbnail(absolutePath!, edge),
-    enabled: SYSTEM_THUMBNAILS && absolutePath !== null,
+    enabled: systemThumbnails() && absolutePath !== null,
     staleTime: Infinity,
     retry: false,
   });

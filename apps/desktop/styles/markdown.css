@@ -253,17 +253,12 @@
 }
 
 /*
- * 缩放控件与按钮行一样按需出现。控件是 pan-zoom 容器的首个子元素，没有数据
- * 标记，按结构定位（:not(:last-child) 防止关闭控件后误选图表本身）；升级
- * Streamdown 时由 e2e markdown-blocks 回归。
+ * 缩放控件与按钮行一样按需出现（显隐规则在 globals.css 的「悬停才出现」一处，这里只给过渡）。控件是 pan-zoom
+ * 容器的首个子元素，没有数据标记，按结构定位（:not(:last-child) 防止关闭控件后误选图表本身）；升级 Streamdown
+ * 时由 e2e markdown-blocks 回归。
  */
 .aui-md [data-streamdown="mermaid"] > div > div:first-child:not(:last-child) {
-  opacity: 0;
   transition: opacity 120ms ease;
-}
-
-.aui-md [data-streamdown="mermaid-block"]:is(:hover, :focus-within) [data-streamdown="mermaid"] > div > div:first-child:not(:last-child) {
-  opacity: 1;
 }
 
 .aui-md [data-streamdown="code-block-actions"],
@@ -289,22 +284,11 @@
   color: var(--accent-foreground);
 }
 
-/*
- * 块级按钮按需出现：:focus-within 保证键盘 Tab 进入时同样可见。
- * 只用 opacity 隐藏、不禁用指针：指针落到按钮上时必然已悬停在块内，
- * 按钮此时已显示，不存在误点不可见按钮的情形。
- */
+/* 块级按钮悬停或键盘聚焦才出现：显隐规则在 globals.css 的「悬停才出现」一处（这里只给过渡）。 */
 .aui-md [data-streamdown="code-block-actions"],
 .aui-md [data-streamdown="mermaid-block-actions"],
 .aui-md [data-streamdown="table-wrapper"] > div:first-child:not(:last-child) {
-  opacity: 0;
   transition: opacity 120ms ease;
-}
-
-.aui-md [data-streamdown="code-block"]:is(:hover, :focus-within) [data-streamdown="code-block-actions"],
-.aui-md [data-streamdown="mermaid-block"]:is(:hover, :focus-within) [data-streamdown="mermaid-block-actions"],
-.aui-md [data-streamdown="table-wrapper"]:is(:hover, :focus-within) > div:first-child:not(:last-child) {
-  opacity: 1;
 }
 
 /*

@@ -7,13 +7,13 @@ import {
 } from "@codemirror/commands";
 import { foldAll, foldCode, unfoldAll, unfoldCode } from "@codemirror/language";
 import { gotoLine, selectNextOccurrence, selectSelectionMatches } from "@codemirror/search";
-import { Prec } from "@codemirror/state";
+import { Prec, type Extension } from "@codemirror/state";
 import { keymap, type Command, type KeyBinding } from "@codemirror/view";
 
 import { codeMirrorKey } from "@/electron/shared/key-names";
-import type { HostPlatform } from "@/electron/shared/host-contract";
+import type { HostPlatform } from "@/electron/shared/host-platform";
+import { currentPlatform } from "@/lib/host-platform/current-platform";
 import { resolveShortcutKeys, type ShortcutId } from "@/lib/keyboard/shortcuts";
-import { platform as currentPlatform } from "@/lib/platform";
 
 /**
  * 代码编辑器（CodeMirror）的功能键：每个命令的键位只取快捷键登记表（`lib/keyboard/shortcuts.ts`，作用范围
@@ -72,7 +72,7 @@ const EDITING_HISTORY = new Set<Command>([undo, redo]);
 export const POPUP_BINDINGS: readonly KeyBinding[] = completionKeymap.filter((binding) => binding.run !== startCompletion);
 
 /** 第二层：登记表里代码编辑器范围的功能键，按平台取具体键位。 */
-export function commandBindings(target: HostPlatform = currentPlatform): KeyBinding[] {
+export function commandBindings(target: HostPlatform = currentPlatform()): KeyBinding[] {
   return EDITOR_COMMAND_IDS.map((id) => ({ key: codeMirrorKey(resolveShortcutKeys(id, target)), run: COMMANDS[id] }));
 }
 
@@ -84,8 +84,11 @@ export const EDITING_BINDINGS: readonly KeyBinding[] = [
   ...historyKeymap.filter((binding) => binding.run && EDITING_HISTORY.has(binding.run)),
 ];
 
-export const editorKeymap = [
-  Prec.highest(keymap.of(POPUP_BINDINGS)),
-  Prec.high(keymap.of(commandBindings())),
-  keymap.of(EDITING_BINDINGS),
-];
+/** 三层装配；按当前平台取键位，建编辑器时现取（模块加载时平台可能还没定，测试也要能切平台）。 */
+export function editorKeymap(): Extension[] {
+  return [
+    Prec.highest(keymap.of(POPUP_BINDINGS)),
+    Prec.high(keymap.of(commandBindings())),
+    keymap.of(EDITING_BINDINGS),
+  ];
+}

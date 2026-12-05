@@ -41,7 +41,7 @@ export const ProcessBlock = memo(function ProcessBlock({ sessionId, messageId, g
       {/* 按钮与缩略图并列而不是嵌套：缩略图自己能点开大图，按钮里不能再有按钮。 */}
       <div data-slot="activity-row" className="@container flex min-h-6 min-w-0 items-center gap-2">
         <button type="button" data-slot="activity-head" aria-expanded={open} title={open ? "收起工具记录" : "展开工具记录与操作"} onClick={() => { lockScroll(); setOpen(!open); }}
-          className="group/disclosure text-muted-foreground hover:text-foreground flex min-w-0 min-h-6 flex-1 items-center gap-1.5 text-left text-2sm">
+          className="text-muted-foreground hover:text-foreground flex min-w-0 min-h-6 flex-1 items-center gap-1.5 text-left text-2sm">
           {/* 窄时谁先让位：摘要先截断，改动量与问题不收缩（问题永远可见）。 */}
           {status || <><ActivityIcon name={summary.verbs[0]?.icon} /><span data-slot="activity-counts" className="min-w-0 truncate" title={counts || undefined}>{counts || "执行记录"}</span></>}
           <DiffStat insertions={summary.diff.insertions} deletions={summary.diff.deletions} />

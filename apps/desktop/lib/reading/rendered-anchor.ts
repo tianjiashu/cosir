@@ -52,10 +52,13 @@ export function useRenderedAnchor(
     const element = host.current;
     if (!element) return;
     let frame = 0;
-    // 按帧合并：滚动事件很密，换算要遍历块。
+    // 按帧合并：滚动事件很密，换算要遍历块。写回前自检可见性：到这一帧时容器可能已被隐藏（停靠区切走、窄模式
+    // 让给目录），此时读到的 scrollTop 与块位置都是 0，会把阅读位置冲成开头。
     const onScroll = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => latest.current(renderedAnchorOf(element)));
+      frame = requestAnimationFrame(() => {
+        if (element.checkVisibility()) latest.current(renderedAnchorOf(element));
+      });
     };
     element.addEventListener("scroll", onScroll, { passive: true });
     return () => {

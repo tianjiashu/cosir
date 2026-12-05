@@ -100,21 +100,13 @@
   grid-area: 1 / 1;
 }
 
+/* 分组行悬停或键盘聚焦时，文件夹图标换成开合箭头（`data-reveal` / `data-reveal-conceal`，规则见 globals.css）。 */
 .workspace-tree-group-chevron {
-  visibility: hidden;
   transition: transform 150ms;
 }
 
 .workspace-tree-group-chevron[data-open] {
   transform: rotate(90deg);
-}
-
-.workspace-tree-row:is(:hover, :focus-within) .workspace-tree-group-glyph {
-  visibility: hidden;
-}
-
-.workspace-tree-row:is(:hover, :focus-within) .workspace-tree-group-chevron {
-  visibility: visible;
 }
 
 /* 「显示更多 / 收起」是可激活的行，悬停时文字提亮。 */
@@ -131,12 +123,11 @@
   justify-content: flex-end;
 }
 
+/* 行内操作悬停或键盘聚焦时才出现、与时间叠在同一格互换（`data-reveal` / `data-reveal-conceal`）。 */
 .workspace-tree-actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  opacity: 0;
-  pointer-events: none;
 }
 
 /* 会话行的时间与行内操作叠在同一格，宽度取二者较宽者：悬停换成操作时标题不跳动，
@@ -151,15 +142,6 @@
 
 .workspace-tree-session-tail > * {
   grid-area: 1 / 1;
-}
-
-.workspace-tree-row:is(:hover, :focus-within) .workspace-tree-actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.workspace-tree-row:is(:hover, :focus-within) .workspace-tree-time {
-  visibility: hidden;
 }
 
 @media (prefers-reduced-motion: reduce) {

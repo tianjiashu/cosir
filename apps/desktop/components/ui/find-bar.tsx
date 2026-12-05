@@ -62,7 +62,7 @@ export function FindBar({ label, result, onSearch, onClose, onReplace, focusKey,
   return (
     <div
       role="search"
-      className={cn("bg-popover text-popover-foreground flex flex-col gap-1 rounded-md border p-1 shadow-md", className)}
+      className={cn("bg-popover text-popover-foreground flex flex-col gap-1 rounded-md p-1 shadow-floating", className)}
     >
       <div className="flex items-center gap-1">
         {onReplace && (

@@ -1,5 +1,5 @@
-import type { HostPlatform } from "@/electron/shared/host-contract";
-import { isMacKeyboard, matchesShortcut } from "@/lib/keyboard/shortcuts";
+import type { HostPlatform } from "@/electron/shared/host-platform";
+import { matchesShortcut } from "@/lib/keyboard/shortcuts";
 
 /**
  * 交互终端的按键归属规则（纯函数，沿用 VS Code 约定）。
@@ -40,7 +40,7 @@ export function resolveTerminalKeyAction(
   const key = event.key.toLowerCase();
   if (matchesShortcut(event, "toggleTerminal", platform)) return "app";
   if (matchesShortcut(event, "terminalSearch", platform)) return "search";
-  if (isMacKeyboard(platform)) {
+  if (platform.primaryModifier === "meta") {
     if (!event.ctrlKey && !event.shiftKey) {
       const sequence = event.altKey && !event.metaKey
         ? MAC_OPTION_SEQUENCES[event.key]

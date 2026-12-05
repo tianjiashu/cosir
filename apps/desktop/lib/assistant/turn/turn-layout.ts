@@ -1,4 +1,4 @@
-import { executingInForeground, segmentActivity, unownedActivity, type ActivityFeedback } from "./current-activity";
+import { executingInForeground, NO_APPROVALS, segmentActivity, unownedActivity, type ActivityFeedback } from "./current-activity";
 import type { BackgroundTaskEntry } from "../contract";
 import { callImages, type CallImage } from "../tools/call-images";
 import { readFileChanges, type FileChange } from "../tools/file-changes";
@@ -102,6 +102,8 @@ export type TurnLayout = {
   defaultProcessOpen: boolean;
   /** Run 没有正常完成的结局：回复后有一行未完成提示，失败时还有错误条。渲染与估高共用，不各自判断结局。 */
   stopped: "failed" | "cancelled" | null;
+  /** 这一回合里在等终端批准的调用 id（`approvalCallIds`）：活动段据此说「待审批」，调用行据此标「待审批」。 */
+  approvals: ReadonlySet<string>;
 };
 
 export function callTitle(part: TransportToolCallPart): string { return toolHeading(part.toolName, part.args).title; }
@@ -171,7 +173,7 @@ export function summarizeCalls(calls: readonly CallItem[]): CallSummary {
  * Stable ordered slots are independent of outcome and subsequent tools; no text ever migrates between parents.
  * 正文是否属于过程取决于 Run 结局（见 `NarrationItem.inProcess`）：结局到达时只改变它随不随过程开合，槽位不动。
  */
-export function projectTurn(parts: readonly TransportMessagePart[], phase: TurnPhase, outcome?: TransportOutcome | null, previous?: TurnLayout | null, activity: TransportActivity | null = null, background: readonly BackgroundTaskEntry[] = []): TurnLayout {
+export function projectTurn(parts: readonly TransportMessagePart[], phase: TurnPhase, outcome?: TransportOutcome | null, previous?: TurnLayout | null, activity: TransportActivity | null = null, background: readonly BackgroundTaskEntry[] = [], approvals: ReadonlySet<string> = NO_APPROVALS): TurnLayout {
   const hasFinalReply = outcome?.status === "completed" && parts.some((part) => part.type === "text" && part.finalReply && part.text.trim());
   const blocks: TurnBlock[] = [], items: ProcessItem[] = [];
   const answer: AnswerItem[] = [], artifacts: ArtifactCard[] = [];
@@ -246,7 +248,7 @@ export function projectTurn(parts: readonly TransportMessagePart[], phase: TurnP
   const board = new Set(background.map(entry => entry.toolCallId));
   const active = phase !== "settled";
   // 独立工具在执行、或有等你操作的卡片时，它们自己那一行说状态，活动段不再说无归属的状态。
-  const owned = blocks.some(block => block.kind === "standalone" && (block.part.awaitingUser || active && executingInForeground(block.part, board)));
+  const owned = blocks.some(block => block.kind === "standalone" && (block.part.awaitingUser || active && executingInForeground(block.part, board, approvals)));
   // 正文真的在流：末尾是一段输出中的非空正文（不看块，块尾的旁白可能是上一步说完的）。
   const tail = parts.at(-1);
   const proseStreaming = tail?.type === "text" && tail.status === "running" && tail.text.trim() !== "";
@@ -261,11 +263,11 @@ export function projectTurn(parts: readonly TransportMessagePart[], phase: TurnP
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i];
     if (block.kind === "standalone") {
-      block.live = active && executingInForeground(block.part, board);
+      block.live = active && executingInForeground(block.part, board, approvals);
       continue;
     }
     if (block.kind !== "activity") continue;
-    block.live = active ? segmentActivity(block.calls.map(call => call.part), board, block === last ? unowned : null) : null;
+    block.live = active ? segmentActivity(block.calls.map(call => call.part), board, block === last ? unowned : null, approvals) : null;
     const old = previousGroups.get(block.key);
     if (old && old.index === block.index && sameLive(old.live, block.live) && old.calls.length === block.calls.length && old.calls.every((call, j) => call.index === block.calls[j].index && call.part === block.calls[j].part)) {
       blocks[i] = old;
@@ -286,7 +288,7 @@ export function projectTurn(parts: readonly TransportMessagePart[], phase: TurnP
   const proposals = previous?.proposals.length === collected.length && collected.every((entry, i) => entry === previous.proposals[i]) ? previous.proposals : collected;
   const signIns = collectMCPSignIns(parts, previous?.signIns);
   return { parts, phase, intro, blocks, process: { items }, artifacts: reported, nextStep, proposals, signIns, answer, hasFinalReply,
-    defaultProcessOpen: !hasFinalReply, stopped: outcome?.status === "failed" || outcome?.status === "cancelled" ? outcome.status : null };
+    defaultProcessOpen: !hasFinalReply, stopped: outcome?.status === "failed" || outcome?.status === "cancelled" ? outcome.status : null, approvals };
 }
 
 /**

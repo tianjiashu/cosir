@@ -219,12 +219,7 @@ export type TransportMessage = {
   clientMessageId: string | null;
   /** 按提议开出的会话收到的任务说明（只在那条 Agent 消息上）：画成任务卡，不解析正文。 */
   task?: TransportSessionTask;
-  /** 用户应用配置提议后发出的那条用户输入（只在它上面）：画成用户侧一行小卡，不解析正文。 */
-  configurationApplied?: TransportConfigurationApplied;
 };
-
-/** 应用配置提议的消息绑定：对应哪次提议、标题与逐项结局的计数。 */
-export type TransportConfigurationApplied = { toolCallId: string; title: string; applied: number; failed: number; needsLogin: number };
 
 /** 配置提议一项的结局：`result` 是写入结果，`verification` 是写入后的验证（没验证的为 null）。 */
 export type TransportConfigurationItemOutcome = {
@@ -323,7 +318,7 @@ export type TerminalSessionEntry = {
   integration: "starting" | "ready" | "unavailable" | "off";
   /** 集成跟踪到有命令正在执行；无集成（integration 非 ready）时恒为 false，不代表空闲。 */
   commandRunning: boolean;
-  /** Agent 填入的命令还停在提示符上、用户没碰过：工作台据此展开面板，页头提示「等你回车」。 */
+  /** Agent 填入的命令还停在提示符上、用户没碰过：终端面板据此展开，页头提示「等你回车」。 */
   prefillPending: boolean;
   createdAt: string;
 };

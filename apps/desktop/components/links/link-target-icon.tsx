@@ -30,7 +30,7 @@ export function LinkTargetIcon({ target, className }: { target: LinkTarget; clas
       {target.kind === "web"
         ? <WebIcon target={target} />
         : target.kind === "page" ? <FileIcon />
-          : target.directory ? <FolderIcon /> : IMAGE_FILE.test(target.path) ? <ImageIcon /> : <FileIcon />}
+          : target.kind === "workspace" && target.directory ? <FolderIcon /> : IMAGE_FILE.test(target.path) ? <ImageIcon /> : <FileIcon />}
     </span>
   );
 }

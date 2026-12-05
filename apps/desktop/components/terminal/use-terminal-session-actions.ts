@@ -7,12 +7,12 @@ import { frontendLog } from "@/lib/logging/frontend-log";
 import { closeTerminalSession, createTerminalSession } from "@/lib/terminal/terminal-api";
 import type { TerminalNotice } from "@/lib/terminal/terminal-pane-status";
 import { isActiveTerminalSession, type TerminalTab } from "@/lib/terminal/terminal-sessions";
-import { useTerminalWorkbenchStore } from "@/lib/terminal/terminal-workbench-store";
+import { useTerminalPanelStore } from "@/lib/terminal/terminal-panel-store";
 
 const NOTICE_MS = 4000;
 
 /**
- * 用户新建 / 关闭终端会话：HTTP 命令、失败短提示与日志；之后的选中 / 收起交给工作台 store。
+ * 用户新建 / 关闭终端会话：HTTP 命令、失败短提示与日志；之后的选中 / 收起交给终端面板 store。
  *
  * 会话列表只读 snapshot：命令成功后不改本地列表，等 snapshot 回推；这里只调整选中与面板开合。
  */
@@ -44,7 +44,7 @@ export function useTerminalSessionActions(
     try {
       const { terminalSessionId } = await createTerminalSession(sessionId, shell);
       void frontendLog("INFO", "terminal_session_created", "用户新建终端会话", { data: { sessionId, terminalSessionId, shell } });
-      useTerminalWorkbenchStore.getState().select(sessionId, terminalSessionId);
+      useTerminalPanelStore.getState().select(sessionId, terminalSessionId);
     } catch (error) {
       void frontendLog("WARNING", "terminal_session_create_failed", "新建终端会话失败", { data: { sessionId, shell }, error });
       flashNotice({ text: userErrorMessage(error, "新建终端失败"), tone: "destructive" });
@@ -59,7 +59,7 @@ export function useTerminalSessionActions(
     if (!isActiveTerminalSession(session)) {
       // 已结束会话只是从标签栏收回「已结束」菜单，不再发请求。
       const next = (sessions ?? []).find((candidate) => isActiveTerminalSession(candidate))?.terminalSessionId ?? null;
-      useTerminalWorkbenchStore.getState().select(sessionId, next);
+      useTerminalPanelStore.getState().select(sessionId, next);
       return;
     }
     // 只有确知空闲（集成就绪且没有执行中的命令）才直接关；无集成时无法判断，仍按有程序运行确认。
@@ -90,7 +90,7 @@ export function useTerminalSessionActions(
     }
     void frontendLog("INFO", "terminal_session_closed", "用户关闭终端会话", { data: { sessionId, terminalSessionId: session.terminalSessionId } });
     // 用户主动关闭的会话不留在标签栏（与「正在看的会话自己退出」不同）；之后选谁、要不要收起面板由 store 按此刻状态定。
-    useTerminalWorkbenchStore.getState().closedByUser(sessionId, session.terminalSessionId);
+    useTerminalPanelStore.getState().closedByUser(sessionId, session.terminalSessionId);
   };
 
   return { creating, notice, createSession, closeTab };

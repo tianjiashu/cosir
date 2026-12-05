@@ -47,7 +47,7 @@ export type NavigateRequest = TabRequest & {
 };
 export type SnapshotRequest = TabRequest & { view: SnapshotView };
 /** 截哪里：视口、整页（`fullPage`），或单个元素（`ref`，与 `fullPage` 互斥，后端校验过）。 */
-/** 截哪里：视口、整页（`fullPage`）、一个元素（`ref`），或视口里的一块（`region`，视口 CSS 坐标）；后端已保证至多一种。 */
+/** 截哪里：视口、整页（`fullPage`）、一个元素（`ref`），或视口里的一块（`region`，视口截图上的像素）；后端已保证至多一种。 */
 export type ScreenshotRequest = TabRequest & { fullPage: boolean; ref?: string; region?: Box };
 export type TabsRequest = TabRequest & { action: "list" | "select" | "close" };
 /** 列一页日志，或按序号读一条网络请求的响应体（`body`，后端已保证其余过滤条件为空）。 */
@@ -58,7 +58,7 @@ export type EvaluateRequest = TabRequest & { expression: string; ref?: string };
 /** `ControlOrMeta` 在 macOS 上是 Meta、其他平台是 Control（与 Playwright 同名约定），模型不必知道宿主平台。 */
 export type Modifier = "Alt" | "Control" | "Meta" | "Shift" | "ControlOrMeta";
 
-/** 鼠标落点：快照里的元素（取中心），或视口坐标（CSS 像素，与视口截图的像素一致）。 */
+/** 鼠标落点：快照里的元素（取中心），或此刻视口截图上的像素（落点前由 `page-geometry.ts` 换回 CSS 像素）。 */
 export type PointerTarget = { ref: string } | { x: number; y: number };
 
 export type ScrollDirection = "up" | "down" | "left" | "right";

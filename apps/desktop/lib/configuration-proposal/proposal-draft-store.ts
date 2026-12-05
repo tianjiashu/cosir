@@ -1,12 +1,14 @@
 import { create } from "zustand";
 
+import { RemovalRegistry, sessionRemoval } from "@/lib/removal/removal-registry";
+
 /**
- * 一次配置提议在界面上的编辑态：勾选、每个条目改过的 payload、密钥值、选择替换的已有密钥、跳过登录的条目、工作台选中的条目，
+ * 一次配置提议在界面上的编辑态：勾选、每个条目改过的 payload、密钥值、选择替换的已有密钥、跳过登录的条目、审阅时选中的条目，
  * 以及上一次命令被拒的原因。
  *
- * 对话卡与工作台「配置变更」标签读写同一份，所以在卡片里填的密钥、在工作台里改的字段两边一致。按 Session 与调用分桶，只在内存里：
+ * 对话卡与停靠区的「配置变更」审阅读写同一份，所以在卡片里填的密钥、在审阅里改的字段两边一致。按 Session 与调用分桶，只在内存里：
  * 密钥值不能落进 localStorage（设计 3.3），刷新即清空；草稿也不是偏好，不跨重启。不放组件局部 state：对话是虚拟列表，
- * 卡片随滚动卸载，工作台标签切换也会卸载面板。提议有了结局（应用、放弃）后草稿不再有人读，由命令成功时清掉密钥。
+ * 卡片随滚动卸载，审阅标签关掉也会卸载。提议有了结局（应用、放弃）后草稿不再有人读，由命令成功时清掉密钥。
  */
 export type ProposalDraft = {
   /** 取消勾选的条目（默认全选，所以只记例外）。 */
@@ -19,7 +21,7 @@ export type ProposalDraft = {
   replacing: readonly string[];
   /** 待登录条目里，用户选了「跳过」的那些。 */
   skipped: readonly string[];
-  /** 工作台右栏正在看的条目。 */
+  /** 审阅右栏正在看的条目。 */
   selectedItemId: string | null;
   /** 上一次命令被后端拒绝的原因（如条目校验失败），下一次命令发出时清掉。 */
   problem: string | null;
@@ -100,11 +102,9 @@ export function forgetProposalSecrets(sessionId: number, toolCallId: string): vo
   update(sessionId, toolCallId, (draft) => ({ ...draft, secrets: {}, replacing: [] }));
 }
 
-/** Session 删除后它的提议不再显示，草稿（含密钥）随之丢弃。 */
-export function forgetProposalDrafts(sessionIds: readonly number[]): void {
-  useProposalDraftStore.setState((state) => {
-    const sessions = { ...state.sessions };
-    for (const id of sessionIds) delete sessions[id];
-    return { sessions };
-  });
-}
+// Session 删除后它的提议不再显示，草稿（含密钥）随之丢弃。
+sessionRemoval.register("proposal-drafts", (isGone) => {
+  const { kept, released } = RemovalRegistry.partition(useProposalDraftStore.getState().sessions, isGone);
+  if (released.length) useProposalDraftStore.setState({ sessions: kept });
+  return released;
+});

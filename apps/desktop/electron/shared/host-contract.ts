@@ -74,7 +74,11 @@ export type OpenDirectoryOptions = {
   defaultPath?: string;
 };
 
-export type HostPlatform = "darwin" | "win32" | "linux";
+/**
+ * 线上平台标识（IPC 传字符串）：preload 经 `HostPlatform.of(process.platform).id` 归一，未知平台报 linux。
+ * 平台事实与行为只在 `electron/shared/host-platform/`，这里只是线上形状。
+ */
+export type HostPlatformId = "darwin" | "win32" | "linux";
 
 /** 谁开的标签：用户与 Agent 都能在 Session 里新开（与交互终端一致）。 */
 export type BrowserTabCreator = "agent" | "user";
@@ -82,7 +86,7 @@ export type BrowserTabCreator = "agent" | "user";
 export const BROWSER_DIALOG_TYPES = ["alert", "confirm", "prompt"] as const;
 
 /**
- * 页面弹出、尚未作答的 JS 弹窗。页面在作答前一直停着；用户（面板提示条）与 Agent（`browser_act` 的 `dialog`
+ * 页面弹出、尚未作答的 JS 弹窗。页面在作答前一直停着；用户（网页上方的提示条）与 Agent（`browser_act` 的 `dialog`
  * 动作）都能作答，作答按 `id` 指明是哪一个，不是当前那个就不生效（防止过时的点击答给紧接着弹出的新弹窗）。
  */
 export type BrowserDialog = {
@@ -104,6 +108,8 @@ export type BrowserDialogAnswer = { accept: boolean; text?: string };
 export type BrowserDownload = {
   id: string;
   sessionId: number;
+  /** 触发下载的标签的显示会话（见 `BrowserTabSummary.displaySessionId`）：下载条显示在这个会话页的网页下方。 */
+  displaySessionId: number;
   /** 触发下载的标签（之后可能已关闭）。 */
   tabId: string;
   filename: string;
@@ -126,7 +132,7 @@ export type BrowserTabSummary = {
   sessionId: number;
   /**
    * 标签显示在哪个会话页上（后端按所有权解析，随标签上下文带来）：子 Agent 的标签是最近的面向用户的会话，其余是
-   * `sessionId` 自己。只用于页头提醒把子 Agent 在用浏览器算作这个会话在用；操作权限与面板显示仍按 `sessionId`。
+   * `sessionId` 自己。停靠区标签条、页头提醒与下载条都按它；操作权限仍按 `sessionId`。
    */
   displaySessionId: number;
   createdBy: BrowserTabCreator;
@@ -150,7 +156,7 @@ export type BrowserState = {
   downloads: BrowserDownload[];
 };
 
-/** 浏览器面板占位区域的矩形：CSS 像素、相对窗口内容区（即 `getBoundingClientRect`）。 */
+/** 停靠区里网页占位区域的矩形：CSS 像素、相对窗口内容区（即 `getBoundingClientRect`）。 */
 export type BrowserPlacement = { x: number; y: number; width: number; height: number };
 
 export const BROWSER_NAVIGATION_ACTIONS = ["back", "forward", "reload"] as const;
@@ -175,7 +181,7 @@ type ThemeSource = (typeof THEME_SOURCES)[number];
 export const HOME_DIR_ARGUMENT = "--cosir-home-dir=";
 
 export type CosirHost = {
-  platform: HostPlatform;
+  platform: HostPlatformId;
   /** 用户主目录的绝对路径：链接里的 `~` 按它展开（`lib/links/resolve-link.ts`），与后端文件工具同一约定。 */
   homeDir: string;
   backend: {

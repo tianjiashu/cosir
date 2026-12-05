@@ -6,6 +6,7 @@ import type { WorkspaceSession } from "@/lib/api/sessions";
 import { userErrorMessage } from "@/lib/errors/user-error-message";
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { useLastWorkspaceStore } from "@/lib/last-workspace-store";
+import { workspaceRemoval } from "@/lib/removal/removal-registry";
 
 /** 目录里的工作区：`sessions` 只含侧栏会话，未开始的会话单独给出（它就是这个工作区的新会话页）。 */
 export type WorkspaceWithSessions = WorkspaceTreeSource & { unstartedSession: WorkspaceSession | null };
@@ -29,7 +30,8 @@ function findCatalogSession(workspaces: readonly WorkspaceWithSessions[], sessio
 }
 
 /**
- * 侧栏工作区 / 会话目录与「当前会话、当前工作区」选择状态的唯一 owner。
+ * 侧栏工作区 / 会话目录与「当前会话、当前工作区」选择状态的唯一 owner；每次全量加载成功后，按工作区列表
+ * 对账释放已删除工作区的前端状态（`workspaceRemoval`）。
  *
  * 何时重读只由后端决定：目录的写入方提交后经 Session 推送发出失效（`useSessionFeed`），工作区列表变了走
  * `load`、某个工作区的侧栏 Session 变了走 `refreshWorkspaceSessions`；此外只有挂载时的首次加载与推送重连
@@ -113,6 +115,9 @@ export function useWorkspaceCatalog(routeSessionId: number | null, workspaceConf
         return next;
       });
       knownWorkspaceIdsRef.current = receivedWorkspaceIds;
+      // 工作区列表是「全部现存」的清单（单个工作区的会话加载失败不影响它）：按它释放已删除工作区的前端状态。
+      // 加载失败、被新一次加载取代时不到这里，不清理。
+      workspaceRemoval.reconcile(receivedWorkspaceIds, "catalog");
       setStatus("ready");
       void frontendLog("DEBUG", "workspace_catalog_loaded", "Workspace catalog 加载完成", {
         data: { generation, workspaceCount: withSessions.length, sessionCount: withSessions.reduce((count, workspace) => count + workspace.sessions.length, 0) },

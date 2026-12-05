@@ -1,14 +1,15 @@
-import { useBrowserVisibility } from "@/lib/workspace-files/visibility";
+import { useBrowserVisibility } from "@/lib/files/file-visibility";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { parseSearchBatch, type SearchBatch, type FileEntry } from "@/lib/api/workspace-files";
 import { frontendLog } from "@/lib/logging/frontend-log";
-import { useStreamedSearch } from "@/lib/workspace-files/use-streamed-search";
+import { WorkspaceFileScope } from "@/lib/files/file-scope";
+import { useStreamedSearch } from "@/lib/files/use-streamed-search";
 import { useReferenceBridge } from "./reference-bridge";
 import { workspaceDirectoryRef, workspaceFileRef } from "@/lib/workspace-references/ref-capsule";
 import { WorkspaceFileIcon } from "@/components/workspace-files/file-icon";
 import { Popover, PopoverContent } from "@/components/ui/popover";
-import { parentPath } from "@/lib/workspace-files/workspace-files-store";
+import { parentPath } from "@/lib/files/file-tree-paths";
 
 /**
  * 输入框里的 @ 引用：用编辑器的真实选区识别 @；输入法组合输入期间不提交候选，也不抢 Enter 发送。
@@ -18,7 +19,7 @@ import { parentPath } from "@/lib/workspace-files/workspace-files-store";
  * 这里焦点必须留在编辑器里继续打字，键盘由下面挂在编辑器上的捕获监听处理。
  * 一行只有图标、名称与淡色的所在目录；没有说明行，空结果、搜索中、失败各只占一行淡色文字。
  *
- * 搜索走与文件面板同一个 `useStreamedSearch`（阶段明确：进行中 / 完成 / 失败），候选边搜边显示。页面上能选的
+ * 搜索走与文件浏览器同一个 `useStreamedSearch`（阶段明确：进行中 / 完成 / 失败），候选边搜边显示。页面上能选的
  * 候选只在 `visible` 算一次，渲染与键盘都读它：曾经用一个状态字符串同时表示「正在搜」与「没东西可显示」，
  * 搜索未完成时候选被藏起来、回车却选中了看不见的文件。
  */
@@ -74,19 +75,17 @@ export function ReferenceMention({
     };
   }, [editor]);
   const query = mention?.query;
-  const visibility = useBrowserVisibility(
-    bridge?.workspaceId ?? 0,
-    query !== undefined && !!bridge?.workspaceId,
-  );
+  const visibility = useBrowserVisibility(query !== undefined && !!bridge?.workspaceId);
   const revision = visibility.data?.revision;
   const workspaceId = bridge?.workspaceId ?? null;
   const searching = query !== undefined && workspaceId !== null && bridge?.target === target;
+  const scope = WorkspaceFileScope.of(workspaceId ?? 0, bridge?.workspaceRoot ?? "");
   const search = useStreamedSearch({
-    workspaceId: workspaceId ?? 0,
+    scope,
     operation: "search",
     // 浏览可见性配置变了（忽略或恢复了文件）就重新搜一次。
     // 请求就是当前输入：打字停稳 200ms 才发出，期间上一个查询的结果已经作废（hook 只交出当前请求的结果）。
-    request: searching ? { body: { query: query || "*", include_directories: true }, generation: revision } : null,
+    request: searching ? { body: scope.filenameSearchBody("", query || "*", true), generation: revision } : null,
     delayMs: 200,
     decode: parseSearchBatch,
     items: (batch: SearchBatch) => batch.entries,
@@ -160,7 +159,7 @@ export function ReferenceMention({
         sideOffset={6}
         initialFocus={false}
         finalFocus={false}
-        className="w-(--anchor-width) gap-0 rounded-xl p-1 shadow-lg"
+        className="w-(--anchor-width) gap-0 rounded-xl p-1"
       >
         <div className="max-h-80 overflow-y-auto" role="listbox" aria-label="工作区引用候选">
           {placeholder ? (

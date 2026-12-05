@@ -7,7 +7,7 @@ import type { FileInfo } from "@/lib/api/workspace-files";
 import { userErrorMessage } from "@/lib/errors/user-error-message";
 import { useReadingCommand } from "@/lib/workspace-files/reading-commands";
 import { useTextPage } from "@/lib/workspace-files/use-text-page";
-import { useFilesStore } from "@/lib/workspace-files/workspace-files-store";
+import { useReadingStateStore } from "@/lib/files/reading-state-store";
 import { AddToChatButton } from "./add-to-chat-button";
 import { EncodingControl } from "./encoding-control";
 import { ReadingToolbar, type ReadingNavigation } from "./reading-toolbar";
@@ -21,21 +21,19 @@ import { TablePreview } from "./table-preview";
  * 筛选框。表格只认文件开头那一段：停在中间分段时（从源码视图切回来）表头不在，提示回到开头。
  */
 export function TableReader({
-  workspaceId,
   info,
   navigation,
   view,
   onUnviewable,
 }: {
-  workspaceId: number;
   info: FileInfo;
   navigation: ReadingNavigation;
   view?: ReactNode;
   /** 表格解析抛错时上报，由 `FilePreview` 降级到「看不了的文件」。 */
   onUnviewable: (reason: string) => void;
 }) {
-  const { page, encoding, manualEncoding, go, setEncoding, resetEncoding } = useTextPage(workspaceId, info);
-  const setPreference = useFilesStore((s) => s.preference);
+  const { page, encoding, manualEncoding, go, setEncoding, resetEncoding } = useTextPage(navigation.source, info);
+  const setPreference = useReadingStateStore((s) => s.preference);
   const filter = useRef<HTMLInputElement>(null);
   useReadingCommand("find", () => {
     filter.current?.focus();
@@ -44,7 +42,7 @@ export function TableReader({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <ReadingToolbar navigation={navigation} info={info} view={view}
-        actions={<AddToChatButton workspaceId={workspaceId} path={info.path} />}
+        actions={<AddToChatButton source={navigation.source} />}
         details={<EncodingControl encoding={encoding} detected={info.encoding} manual={manualEncoding} onChange={setEncoding} onReset={resetEncoding} />}
       />
       <div className="min-h-0 min-w-0 flex-1">
@@ -65,7 +63,7 @@ export function TableReader({
               tsv={info.name.toLowerCase().endsWith(".tsv")}
               truncated={page.data.next_offset !== null}
               fileSize={info.size}
-              onShowSource={() => setPreference(workspaceId, info.path, { view: "source" })}
+              onShowSource={() => setPreference(navigation.source, { view: "source" })}
             />
           </RenderIsolationBoundary>
         ) : (

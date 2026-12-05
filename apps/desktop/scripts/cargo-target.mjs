@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
+import { executableName } from "./platform-facts.mjs";
 import { repositoryRoot, targetDirectory } from "./project-paths.mjs";
 
 /**
@@ -26,8 +27,15 @@ export function projectCargoEnvironment(extraEnvironment = {}) {
  * 提供目标 triple 时才回退到当前宿主平台。
  */
 export function terminalWorkerExecutableName(targetTriple = "") {
-  const windows = targetTriple ? targetTriple.toLowerCase().includes("windows") : process.platform === "win32";
-  return windows ? "terminal-worker.exe" : "terminal-worker";
+  return executableName("terminal-worker", targetTriple ? tripleOs(targetTriple) : process.platform);
+}
+
+/** Rust 目标 triple → `process.platform` 写法的平台 id（只认可执行文件名有差别的那几种，其余按 linux）。 */
+function tripleOs(targetTriple) {
+  const triple = targetTriple.toLowerCase();
+  if (triple.includes("windows")) return "win32";
+  if (triple.includes("apple-darwin")) return "darwin";
+  return "linux";
 }
 
 /**
@@ -37,7 +45,7 @@ export function terminalWorkerExecutableName(targetTriple = "") {
  * `CODING_AGENT_TERMINAL_WORKER` 注入。构建失败或产物缺失时抛出，避免宿主进入半可用状态。
  */
 export function buildDevelopmentTerminalWorker() {
-  const build = spawnSync(process.platform === "win32" ? "cargo.exe" : "cargo", [
+  const build = spawnSync(executableName("cargo"), [
     "build", "--package", "cosir-terminal-worker", "--locked",
   ], { cwd: repositoryRoot, env: projectCargoEnvironment(), stdio: "inherit", windowsHide: true });
   if (build.error) throw new Error(`无法启动 Terminal Worker 构建：${build.error.message}`);

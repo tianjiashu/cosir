@@ -4,6 +4,8 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { app } from "electron";
 
+import { currentPlatform } from "../host-platform";
+
 const execFileAsync = promisify(execFile);
 
 /**
@@ -28,8 +30,8 @@ export type BackendRuntime = {
 export async function resolveBackendRuntime(runtimeDir: string): Promise<BackendRuntime> {
   if (app.isPackaged) {
     const backendDir = path.join(process.resourcesPath, "backend");
-    const launcher = path.join(backendDir, process.platform === "win32" ? "cosir-backend.exe" : "cosir-backend");
-    const terminalWorker = path.join(process.resourcesPath, "terminal-worker", terminalWorkerName());
+    const launcher = path.join(backendDir, `cosir-backend${currentPlatform().executableSuffix}`);
+    const terminalWorker = path.join(process.resourcesPath, "terminal-worker", `terminal-worker${currentPlatform().executableSuffix}`);
     requireFile(launcher, "随应用交付的本地后端可执行文件不存在");
     requireFile(terminalWorker, "随应用交付的 Terminal Worker 不存在");
     return { mode: "frozen-executable", launcher, backendDir, terminalWorker };
@@ -66,10 +68,6 @@ async function resolveUvInterpreter(backendDir: string, cacheDir: string): Promi
   const launcher = stdout.trim();
   requireFile(launcher, "uv 返回的后端解释器路径不可用");
   return launcher;
-}
-
-function terminalWorkerName(): string {
-  return process.platform === "win32" ? "terminal-worker.exe" : "terminal-worker";
 }
 
 function requireFile(file: string, message: string): void {

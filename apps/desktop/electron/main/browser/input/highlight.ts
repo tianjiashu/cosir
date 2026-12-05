@@ -1,6 +1,7 @@
 import type { PageAction } from "../params";
 import { box, type Box } from "./element";
 import type { BrowserOperation } from "../operation";
+import { shotPointToViewport } from "../page-geometry";
 import { targetOf } from "./targets";
 
 /** 坐标落点画成以它为中心的小方块（CSS 像素）。 */
@@ -14,7 +15,7 @@ const POINT_SIZE = 24;
 export async function highlightTarget(session: BrowserOperation, action: PageAction): Promise<void> {
   const target = targetOf(action);
   if (!target) return;
-  await session.highlight(async () => ("ref" in target ? box(session, session.resolveRef(target.ref)) : around(target)));
+  await session.highlight(async () => ("ref" in target ? box(session, session.resolveRef(target.ref)) : around(shotPointToViewport(target, await session.geometry()))));
 }
 
 function around({ x, y }: { x: number; y: number }): Box {

@@ -1,9 +1,9 @@
 import { useRef } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 
-import type { HostPlatform } from "@/electron/shared/host-contract";
+import type { HostPlatform, PlatformVariants } from "@/electron/shared/host-platform";
 import { keyLabel } from "@/electron/shared/key-names";
-import { platform as currentPlatform } from "@/lib/platform";
+import { currentPlatform } from "@/lib/host-platform/current-platform";
 
 /**
  * 全应用快捷键的唯一事实源：按键、作用范围、展示文案都只在这里写，绑定与展示经下面三个出口取用——
@@ -25,7 +25,7 @@ import { platform as currentPlatform } from "@/lib/platform";
  * 要用应用快捷键，先把焦点移出网页。
  *
  * 键位语法是 react-hotkeys-hook 的：`mod` = macOS ⌘ / 其他平台 Ctrl，键名取 `KeyboardEvent.code` 去掉
- * Key / Digit 前缀后的小写（按物理键位匹配，与全局监听一致）。平台只经 `lib/platform` 判断。
+ * Key / Digit 前缀后的小写（按物理键位匹配，与全局监听一致）。平台只经 `currentPlatform` 判断。
  *
  * 三个平台各自成立：macOS、Windows、Linux 的按键习惯不同，键位按 `{ mac, other, linux? }` 分写，守卫测试
  * 对三个平台逐一检查保留键（宿主菜单与系统占用的，事实源在 `electron/shared/app-menu-keys.ts`）与输入冲突。
@@ -78,7 +78,7 @@ export function scopeAncestry(scope: ShortcutScope): ReadonlySet<ShortcutScope> 
 }
 
 /** 键位：三个平台相同时写一个字符串；不同时分写，`other` 是 Windows 与 Linux 共用，`linux` 只在 Linux 不同时给。 */
-type ShortcutKeys = string | { mac: string; other: string; linux?: string };
+type ShortcutKeys = string | PlatformVariants<string>;
 
 type ShortcutDefinition = {
   keys: ShortcutKeys;
@@ -101,7 +101,10 @@ export const SHORTCUTS = {
   // 与 VS Code 一致：所有平台都是 Ctrl+`（macOS 的 ⌘` 是系统切换窗口）。终端把它让给应用，不送入 shell。
   toggleTerminal: { keys: "ctrl+backquote", label: "切换终端", scope: "global" },
   // macOS 与 VS Code 的辅助侧栏一致；Windows 与 Linux 不用 Ctrl+Alt（Windows 上即 AltGr，Linux 桌面环境占用）。
-  toggleWorkbench: { keys: { mac: "mod+alt+b", other: "ctrl+shift+b" }, label: "切换工作台", scope: "global" },
+  toggleDock: { keys: { mac: "mod+alt+b", other: "ctrl+shift+b" }, label: "切换右侧面板", scope: "global" },
+  // macOS 与 Claude 桌面版一致（⇧⌘F 文件、⇧⌘B 新网页）；Windows 与 Linux 的 Ctrl+Shift+B 已给右侧面板，新网页另取 Ctrl+Shift+O。
+  openWorkspaceFiles: { keys: "mod+shift+f", label: "打开文件", scope: "global" },
+  newBrowserTab: { keys: { mac: "mod+shift+b", other: "ctrl+shift+o" }, label: "新网页", scope: "global" },
   // Windows 不用 Ctrl+Shift+R：开发期视图菜单的强制刷新占着它。
   toggleConversationAside: { keys: { mac: "mod+alt+r", other: "ctrl+shift+period" }, label: "切换会话侧栏", scope: "global" },
 
@@ -187,26 +190,18 @@ export const SHORTCUTS = {
 
 export type ShortcutId = keyof typeof SHORTCUTS;
 
-/** 主修饰键：macOS 用 ⌘，Windows 与 Linux 用 Ctrl。 */
-export function isMacKeyboard(target: HostPlatform): boolean {
-  return target === "darwin";
-}
-
 /** 条目在指定平台的键位语法（仍含 `mod`）：分平台的取对应一份。 */
-export function shortcutCombo(id: ShortcutId, target: HostPlatform = currentPlatform): string {
+export function shortcutCombo(id: ShortcutId, target: HostPlatform = currentPlatform()): string {
   const keys: ShortcutKeys = SHORTCUTS[id].keys;
-  if (typeof keys === "string") return keys;
-  if (isMacKeyboard(target)) return keys.mac;
-  return target === "linux" ? keys.linux ?? keys.other : keys.other;
+  return typeof keys === "string" ? keys : target.pick(keys);
 }
 
 /**
  * 条目在指定平台的具体键位：`mod` 换成 `meta` / `ctrl`。
- * 交给 react-hotkeys-hook 的也是这个结果，所以 `mod` 的含义只由 `lib/platform` 决定（库自己按 UA 判断）。
+ * 交给 react-hotkeys-hook 的也是这个结果，所以 `mod` 的含义只由 `currentPlatform` 决定（库自己按 UA 判断）。
  */
-export function resolveShortcutKeys(id: ShortcutId, target: HostPlatform = currentPlatform): string {
-  const mac = isMacKeyboard(target);
-  return shortcutCombo(id, target).split("+").map((part) => (part === "mod" ? (mac ? "meta" : "ctrl") : part)).join("+");
+export function resolveShortcutKeys(id: ShortcutId, target: HostPlatform = currentPlatform()): string {
+  return shortcutCombo(id, target).split("+").map((part) => (part === "mod" ? target.primaryModifier : part)).join("+");
 }
 
 type ShortcutKeyEvent = Pick<KeyboardEvent, "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey"> & {
@@ -222,7 +217,7 @@ function codeName(code: string): string {
  * 内层快捷键的判断：修饰键精确匹配（macOS 只认 ⌘、其他平台只认 Ctrl），主键按物理键位。
  * AltGr 输入的字符不算快捷键：Windows 上它同时带 Ctrl 与 Alt，不拦会吞掉字符。
  */
-export function matchesShortcut(event: ShortcutKeyEvent, id: ShortcutId, target: HostPlatform = currentPlatform): boolean {
+export function matchesShortcut(event: ShortcutKeyEvent, id: ShortcutId, target: HostPlatform = currentPlatform()): boolean {
   if (event.getModifierState?.("AltGraph")) return false;
   const parts = resolveShortcutKeys(id, target).split("+");
   const key = parts.at(-1);
@@ -238,13 +233,12 @@ export function matchesShortcut(event: ShortcutKeyEvent, id: ShortcutId, target:
  * `electron/shared/key-names.ts`。
  * 不在登记表里的按键（如输入框的回车发送，规则在 `components/composer/composer-editor-policy.ts`）也经这里展示。
  */
-export function formatKeys(keys: string, target: HostPlatform = currentPlatform): string {
-  const parts = keys.split("+").map((part) => keyLabel(part, target));
-  return isMacKeyboard(target) ? parts.join("") : parts.join("+");
+export function formatKeys(keys: string, target: HostPlatform = currentPlatform()): string {
+  return keys.split("+").map((part) => keyLabel(part, target)).join(target.shortcutJoiner);
 }
 
 /** 登记的快捷键在当前平台的展示形式，例如 macOS 上的「⌘N」、Windows 上的「Ctrl+N」。 */
-export function shortcutLabel(id: ShortcutId, target: HostPlatform = currentPlatform): string {
+export function shortcutLabel(id: ShortcutId, target: HostPlatform = currentPlatform()): string {
   return formatKeys(resolveShortcutKeys(id, target), target);
 }
 

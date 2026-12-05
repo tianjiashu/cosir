@@ -1,6 +1,8 @@
 import { dequal } from "dequal";
 import { create } from "zustand";
 
+import { RemovalRegistry, sessionRemoval } from "@/lib/removal/removal-registry";
+
 /**
  * 一个 Session 的状态：几项正交的事实，都由后端推送。`executionStatus` 是当前 Run 的状态（没有 Run 时为 null）；
  * 在等你的调用分两类计数：`awaitingDecisions` 是等你回答的提问（HITL），`awaitingApprovals` 是等你批准的终端命令，
@@ -15,11 +17,11 @@ export type SessionStatus = {
 };
 
 /**
- * 全部 Session 状态的前端镜像，侧栏、命令面板与工作台标签只从这里读。
+ * 全部 Session 状态的前端镜像，侧栏、命令面板与后台任务看板只从这里读。
  *
- * 唯一的写入方是 Session 推送连接（`useSessionFeed`）：整表帧替换、变化帧合并。不在别处写入，
+ * 唯一的写入方是 Session 推送连接（`useSessionFeed`）：整表帧替换、变化帧合并、删除帧经 `sessionRemoval` 移除。不在别处写入，
  * 也不从会话目录接口或对话 snapshot 补值——混用会让同一状态有两个来源。`connected` 为 false 时
- * 保留上次的值；目前只有工作台标签据此标出「未同步」，侧栏与命令面板照常显示上次的值。
+ * 保留上次的值，读方照常显示上次的值。
  */
 type SessionStatusState = {
   sessions: Readonly<Record<number, SessionStatus>>;
@@ -51,6 +53,9 @@ export function useSessionExecutionStatus(sessionId: number | null | undefined):
   return useSessionStatusStore((state) => (sessionId == null ? null : state.sessions[sessionId]?.executionStatus ?? null));
 }
 
-export function useSessionStatusConnected(): boolean {
-  return useSessionStatusStore((state) => state.connected);
-}
+// 删除帧移除条目；整表帧已经整表替换，到这里时没有可移除的。
+sessionRemoval.register("session-status", (isGone) => {
+  const { kept, released } = RemovalRegistry.partition(useSessionStatusStore.getState().sessions, isGone);
+  if (released.length) useSessionStatusStore.setState({ sessions: kept });
+  return released;
+});

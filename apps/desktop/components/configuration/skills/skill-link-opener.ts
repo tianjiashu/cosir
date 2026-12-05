@@ -24,7 +24,8 @@ export function useSkillLinkOpener(skill: SkillDetail, openFile: (path: string) 
         const matches = readable.filter((path) => baseName(path) === target.query);
         return matches.length === 1 ? { kind: "workspace", path: matches[0], directory: false } : null;
       }
-      return target?.kind === "page" ? null : target;
+      // Skill 目录外的本机网页与本机文件不属于这个 Skill：配置页没有右侧面板，按纯文本显示。
+      return target?.kind === "page" || target?.kind === "local-path" ? null : target;
     };
     return {
       workspaceRoot: skill.directory,

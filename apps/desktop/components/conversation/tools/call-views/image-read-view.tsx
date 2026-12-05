@@ -19,7 +19,7 @@ function ImageReadThumbnail({ image }: { image: ImageReadDisplay; }) {
 /**
  * `image-read`：`read_file` 读到的是图片。行上写尺寸（规范化后的，即模型看到的），展开是缩略图（点开放大）。
  *
- * 缩略图是附件目录里的规范化副本；看原文件走行尾的「打开」，进文件面板的图片预览。读不成时后端返回错误
+ * 缩略图是附件目录里的规范化副本；看原文件走行尾的「打开」，进文件浏览器的图片预览。读不成时后端返回错误
  * 观察、不带 `image-read`，由外壳显示原因。
  */
 export const imageReadView: CallView = (data) => {

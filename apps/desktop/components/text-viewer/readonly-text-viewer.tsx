@@ -112,7 +112,7 @@ export function ReadonlyTextViewer({
       state: EditorState.create({
         doc: text,
         extensions: [
-          editorSetup,
+          editorSetup(),
           lineNumbers({
             formatNumber: (line) => String(line + firstLine - 1),
             domEventHandlers: selectLines
@@ -161,7 +161,11 @@ export function ReadonlyTextViewer({
           highlighting.of([]),
           ...(wrap ? [EditorView.lineWrapping] : []),
           EditorView.domEventHandlers({
-            scroll: (_event, editor) => latest.current.onAnchorChange?.(anchorOf(editor)),
+            // 隐藏（停靠区没激活、窄模式让给目录）时 CodeMirror 的可见性观察也会派发 scroll，此刻读到的是 0 高布局，
+            // 记下来就成了第 1 行；不可见时不记，沿用上次的阅读位置。
+            scroll: (_event, editor) => {
+              if (editor.scrollDOM.checkVisibility()) latest.current.onAnchorChange?.(anchorOf(editor));
+            },
           }),
         ],
       }),
@@ -203,8 +207,9 @@ export function ReadonlyTextViewer({
     const changes = instance ? minimalChange(instance.state, text) : null;
     if (!instance || !changes) return;
     // 文件被改：只替换变了的那段（没变的部分保留着色），再按行号回到原来那段，而不是同一个像素（内容变了，像素指向别处）。
-    const kept = anchorOf(instance);
-    instance.dispatch({ changes, effects: scrollToAnchor(instance.state.update({ changes }).state, kept) });
+    // 不可见时布局读不出位置，沿用调用方存着的阅读位置。
+    const kept = instance.scrollDOM.checkVisibility() ? anchorOf(instance) : latest.current.anchor;
+    instance.dispatch({ changes, effects: kept && scrollToAnchor(instance.state.update({ changes }).state, kept) });
   }, [text]);
   // 排在建 view 的 effect 之后：首次挂载时先恢复阅读位置，再由这里覆盖为目标行。
   useEffect(() => {

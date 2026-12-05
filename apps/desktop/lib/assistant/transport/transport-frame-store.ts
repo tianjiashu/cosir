@@ -1,4 +1,5 @@
 import { ToolCallIndex, type ToolCalls } from "../tools/tool-call-index";
+import { approvalCallIds } from "@/lib/assistant/tools/terminal-approval-calls";
 import { projectTurn, turnPhaseOf, type TurnLayout } from "../turn/turn-layout";
 import type { ThreadMessage } from "@assistant-ui/react";
 import { dequal } from "dequal";
@@ -473,10 +474,10 @@ export class TransportFrameStore {
       inherited: message.inherited,
       source: message.source,
       task: message.task,
-      configurationApplied: message.configurationApplied,
       outcome: message.outcome,
       activity: isCurrentReply(message, activity) ? activity : null,
       backgroundTasks: isLastReply ? this.state.background.tasks : undefined,
+      approvalCallIds: isLastReply ? approvalCallIds(this.state.terminal.approvals) : undefined,
     };
   }
 
@@ -613,7 +614,8 @@ function sameContext(left: TransportMessageRenderContext, right: TransportMessag
     && left.inherited === right.inherited
     && left.outcome === right.outcome
     && left.activity === right.activity
-    && left.backgroundTasks === right.backgroundTasks;
+    && left.backgroundTasks === right.backgroundTasks
+    && left.approvalCallIds === right.approvalCallIds;
 }
 
 function scheduleAnimationFrameCommit(callback: (frameTimestamp?: number) => void): ScheduledCommit {
@@ -628,7 +630,7 @@ function scheduleAnimationFrameCommit(callback: (frameTimestamp?: number) => voi
 /** canonical → 展示的唯一装配点；只携带当前布局，不保留历史版本链。 */
 function canonicalItem(message: TransportMessage | TransportQueuedMessage, context: TransportMessageRenderContext, previous?: TurnLayout | null): Extract<FrameStoreItem, { kind: "canonical" }> {
   return { kind: "canonical", message, context,
-    turnLayout: message.role === "assistant" ? projectTurn(message.parts, turnPhaseOf(context.activity), context.outcome, previous, context.activity, context.backgroundTasks) : null };
+    turnLayout: message.role === "assistant" ? projectTurn(message.parts, turnPhaseOf(context.activity), context.outcome, previous, context.activity, context.backgroundTasks, context.approvalCallIds) : null };
 }
 
 export function convertFrameStoreItem(item: FrameStoreItem): ThreadMessage {

@@ -61,7 +61,7 @@ function SourceEditor({ value, onChange, placeholder, ariaLabel, ref }: {
     const state = EditorState.create({
       doc: value,
       extensions: [
-        editorSetup,
+        editorSetup(),
         markdown(),
         ...(highlighter ? [editorHighlighting(highlighter)] : []),
         editorTheme,
@@ -106,7 +106,7 @@ function SourceEditor({ value, onChange, placeholder, ariaLabel, ref }: {
  *
  * 源码编辑器始终挂载，看预览时只是隐藏（`visibility` 而非卸载或 `display: none`），所以切回来光标、
  * 撤销历史和滚动位置都在；预览只在显示时渲染。切到预览时按源码视口顶部的行，滚到它所在的那一块
- * （与文件面板同一条规则，`lib/reading/rendered-anchor.ts`）。
+ * （与文件浏览器同一条规则，`lib/reading/rendered-anchor.ts`）。
  * 组件不负责保存、请求或业务校验。
  */
 export function MarkdownEditor({

@@ -13,6 +13,9 @@ import { toolHeading, toolIconName } from "../tools/tool-catalog";
 export type ActivityFeedback = { icon: string | null | undefined; label: string; animated: boolean; since?: string };
 export const STOPPING_FEEDBACK: ActivityFeedback = { icon: "x", label: "正在停止…", animated: false };
 const WAITING_ICON = "clock";
+const APPROVAL_ICON = "shield-alert";
+/** 没有在等批准的调用（多数时候），给参数默认值用，免得每次新建空集合。 */
+export const NO_APPROVALS: ReadonlySet<string> = new Set();
 
 /**
  * 「Agent 此刻在做什么」的唯一推导。用户感知的单位是活动段：两次中断（旁白、独立工具、Agent 来信）之间的
@@ -20,9 +23,12 @@ const WAITING_ICON = "clock";
  * 等你操作的卡片由它们自己那一行说；正在输出旁白时旁白本身就是反馈。
  */
 
-/** 调用是否正由前台执行（含模型正在写它的参数）：后台归属以看板为准，等你操作的由卡片自己表达。 */
-export function executingInForeground(call: TransportToolCallPart, board: ReadonlySet<string>): boolean {
-  return (call.status === "running" || call.status === "pending") && !board.has(call.toolCallId) && !call.background && !call.awaitingUser;
+/**
+ * 调用是否正由前台执行（含模型正在写它的参数）：后台归属以看板为准，等你操作的由卡片自己表达。
+ * 在等终端批准的（`approvals`，见 `approvalCallIds`）命令还没开始跑，也不算：它在等你，不是在干活。
+ */
+export function executingInForeground(call: TransportToolCallPart, board: ReadonlySet<string>, approvals: ReadonlySet<string> = NO_APPROVALS): boolean {
+  return (call.status === "running" || call.status === "pending") && !board.has(call.toolCallId) && !call.background && !call.awaitingUser && !approvals.has(call.toolCallId);
 }
 
 /**
@@ -34,9 +40,14 @@ export function executingInForeground(call: TransportToolCallPart, board: Readon
  * 前台；看板只随会话最后一条回复下发，拿不到看板时才只剩 part 自己的记录。
  *
  * 否则只有回合的最后一段说无归属的状态（`unowned`，见 {@link unownedActivity}）。
+ *
+ * 段内有在等终端批准的调用时先说它（「待审批：标题」，与侧栏同一说法，不扫光）：命令串行执行，它不放行，
+ * 后面的调用都不会开始。批准卡画在对话底部、离调用很远，所以这一行要替它说出来。计时照常从调用的 `startedAt` 算。
  */
-export function segmentActivity(calls: readonly TransportToolCallPart[], board: ReadonlySet<string>, unowned: ActivityFeedback | null): ActivityFeedback | null {
-  const executing = calls.filter(call => executingInForeground(call, board));
+export function segmentActivity(calls: readonly TransportToolCallPart[], board: ReadonlySet<string>, unowned: ActivityFeedback | null, approvals: ReadonlySet<string> = NO_APPROVALS): ActivityFeedback | null {
+  const awaiting = approvals.size ? calls.find(call => approvals.has(call.toolCallId)) : undefined;
+  if (awaiting) return { icon: APPROVAL_ICON, label: `待审批：${toolHeading(awaiting.toolName, awaiting.args).title}`, animated: false, since: awaiting.startedAt ?? undefined };
+  const executing = calls.filter(call => executingInForeground(call, board, approvals));
   if (!executing.length) return unowned;
   const lead = executing.find(call => call.status === "running") ?? executing[0];
   const more = executing.length > 1 ? ` · 另 ${executing.length - 1} 项` : "";

@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * 大纲跳转：两种阅读视图都按源码行号定位。渲染视图滚到带 `data-source-line` 的块，源码视图交给只读查看器。
- * 文件面板与 Skill 详情的阅读区共用这条规则。
+ * 文件浏览器与 Skill 详情的阅读区共用这条规则。
  */
 export function revealSourceLine(
   line: number,

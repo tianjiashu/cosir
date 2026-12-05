@@ -49,7 +49,7 @@ function OpenDelegatedSession({ sessionId, title }: { sessionId: number; title: 
   return <CallOpenButton label={`打开子 Agent：${title}`} onClick={() => void openSession(sessionId, title)} />;
 }
 
-/** 打开对方（按 Session 类型跳路由或进工作台）；停止只在看板上。 */
+/** 打开对方（按 Session 类型跳路由或进看板）；停止只在看板上。 */
 function AgentSessionActions({ display }: { display: AgentSessionResultDisplay; }) {
   const openSession = useOpenSession();
   const title = display.agentName ?? "会话";

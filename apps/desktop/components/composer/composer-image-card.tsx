@@ -13,7 +13,7 @@ export function ComposerImageCard({ src, name, onOpen, onRemove, ref }: {
   ref: Ref<HTMLButtonElement>;
 }) {
   return (
-    <li data-slot="composer-image-card" className="group/composer-image relative size-28 shrink-0">
+    <li data-slot="composer-image-card" data-reveal-scope className="relative size-28 shrink-0">
       <Tooltip>
         <TooltipTrigger render={
           <button
@@ -42,7 +42,8 @@ export function ComposerImageCard({ src, name, onOpen, onRemove, ref }: {
         type="button"
         aria-label={`移除附件 ${name}`}
         onClick={onRemove}
-        className="bg-background text-foreground border-border focus-ring pointer-events-none absolute top-1 right-1 flex size-6 items-center justify-center rounded-full border opacity-0 shadow-sm transition-opacity group-hover/composer-image:pointer-events-auto group-hover/composer-image:opacity-100 group-focus-within/composer-image:pointer-events-auto group-focus-within/composer-image:opacity-100 motion-reduce:transition-none [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:size-11"
+        data-reveal
+        className="bg-background text-foreground border-border focus-ring absolute top-1 right-1 flex size-6 items-center justify-center rounded-full border shadow-sm transition-opacity motion-reduce:transition-none [@media(pointer:coarse)]:size-11"
       >
         <XIcon className="size-3.5" />
       </button>

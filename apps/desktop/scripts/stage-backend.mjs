@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { projectCargoEnvironment } from "./cargo-target.mjs";
+import { executableName as platformExecutableName } from "./platform-facts.mjs";
 import { repositoryRoot, targetDirectory as buildArtifactsRoot } from "./project-paths.mjs";
 
 const backendRoot = path.join(repositoryRoot, "apps", "backend");
@@ -11,9 +12,9 @@ const buildRoot = path.join(buildArtifactsRoot, "pyinstaller");
 const appName = "cosir-backend";
 const sourceRoot = path.join(distributionRoot, appName);
 const stagingRoot = path.join(buildArtifactsRoot, "resources", "backend");
-const executableName = process.platform === "win32" ? `${appName}.exe` : appName;
-const pyinstallerExecutable = process.platform === "win32" ? "pyinstaller.exe" : "pyinstaller";
-const uvExecutable = process.platform === "win32" ? "uv.exe" : "uv";
+const executableName = platformExecutableName(appName);
+const pyinstallerExecutable = platformExecutableName("pyinstaller");
+const uvExecutable = platformExecutableName("uv");
 function assertWithin(parent, candidate, label) {
   const relative = path.relative(parent, candidate);
   if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) {

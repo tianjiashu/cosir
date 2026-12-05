@@ -13,12 +13,12 @@ import { forgetProposalSecrets, readProposalDraft, setProposalProblem } from "./
  * 配置提议三个用户命令（apply / finish / dismiss）的编排；寻址与请求只经 `session-commands.ts`
  * 的 `postConfigurationProposalCommand`。结局随快照推回（part 的 `configurationOutcome`），这里不乐观改卡片。
  *
- * 进行中的暂态在 command-request-store 的 `proposal-*` 槽位：对话卡与工作台标签看到同一个「应用中」，切换视图不丢。三个命令
+ * 进行中的暂态在 command-request-store 的 `proposal-*` 槽位：对话卡与审阅看到同一个「应用中」，切换视图不丢。三个命令
  * 互斥（同一提议任一在途时不发下一个）：后端同样会以 409 拒绝，但前端先挡住，免得「应用」与「不用了」同时在途。
  *
  * 应用与完成要写配置并当场验证（MCP 连接），可能要几十秒，时限放宽；它们不是幂等的，但后端对已有结局的提议回 409
  * `PROPOSAL_UNAVAILABLE`，超时后重试不会写两次。被拒（409 / 400 `CONFIGURATION_INVALID`）的原因记进草稿的 `problem`，卡片与
- * 工作台底栏都读它；结果未知（网络、超时）同样记下，槽位转为可重试。
+ * 审阅底栏都读它；结果未知（网络、超时）同样记下，槽位转为可重试。
  *
  * 密钥值只在请求体里，日志只记条目数与密钥槽数（`requestOk` 也不记请求体）。
  */

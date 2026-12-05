@@ -7,7 +7,7 @@ import { AddToChatButton } from "./add-to-chat-button";
 import { userErrorMessage } from "@/lib/errors/user-error-message";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { FileInfo } from "@/lib/api/workspace-files";
-import { workspaceFiles, useFilesStore } from "@/lib/workspace-files/workspace-files-store";
+import { useReadingPreference, useReadingStateStore } from "@/lib/files/reading-state-store";
 import { useTextPage } from "@/lib/workspace-files/use-text-page";
 import { ErrorState, LoadingState } from "@/components/ui/state-panel";
 import { Button } from "@/components/ui/button";
@@ -30,13 +30,11 @@ import { mermaidDocument } from "@/lib/workspace-files/mermaid-document";
  * 只有 Markdown 有大纲。
  */
 export function TextPreview({
-  workspaceId,
   info,
   navigation,
   rendered,
   view,
 }: {
-  workspaceId: number;
   info: FileInfo;
   navigation: ReadingNavigation;
   rendered: boolean;
@@ -45,11 +43,10 @@ export function TextPreview({
   // 选区 → 摘录（带文件位置），交给选区浮条与「添加到对话」（见 `components/text-selection`）。
   const selection = useTextSelection();
   const sourceSelection = useRef<TextSelection | null>(null);
-  const { page, position, offset, encoding, manualEncoding, tail, before, go, setEncoding, resetEncoding, setPosition } = useTextPage(workspaceId, info);
-  const preference = useFilesStore(
-    (s) => workspaceFiles(s.byWorkspace, workspaceId).preferences[info.path],
-  );
-  const setPreference = useFilesStore((s) => s.preference);
+  const { source } = navigation;
+  const { page, position, offset, encoding, manualEncoding, tail, before, go, setEncoding, resetEncoding, setPosition } = useTextPage(source, info);
+  const preference = useReadingPreference(source);
+  const setPreference = useReadingStateStore((s) => s.preference);
   const wrap = preference?.wrap ?? false;
   const searchTrigger = useRef<HTMLButtonElement>(null);
   const editor = useRef<TextViewerHandle>(null);
@@ -69,9 +66,9 @@ export function TextPreview({
       setRevealSkipped(true);
       setPosition({ reveal: undefined });
     }
-  }, [reveal, page.data, wholeFile, workspaceId, info.path, setPosition]);
+  }, [reveal, page.data, wholeFile, setPosition]);
   const find = useTextFind({
-    workspaceId,
+    source,
     info,
     encoding,
     rendered,
@@ -82,7 +79,7 @@ export function TextPreview({
     trigger: searchTrigger,
     // 整文件查找的结果在别的分段里：切到源码、从命中处读起（只有分段读取的大文件会走到这里）。
     onJump: (next) => {
-      if (rendered) setPreference(workspaceId, info.path, { view: "source" });
+      if (rendered) setPreference(source, { view: "source" });
       go(next);
     },
   });
@@ -91,14 +88,14 @@ export function TextPreview({
     const value = sourceSelection.current;
     if (rendered || !value || !page.data) return;
     const lines = value.startLine !== undefined && value.endLine !== undefined ? { start: value.startLine, end: value.endLine } : null;
-    const quote = fileSelectionQuote(info.path, sourceExcerpt(info.path, value.text), wholeFileLines(page.data.offset, lines));
+    const quote = fileSelectionQuote(source.path, sourceExcerpt(info.path, value.text), wholeFileLines(page.data.offset, lines));
     selection.report(quote && {
       quote,
       range: null,
       anchor: { getBoundingClientRect: () => editor.current?.selectionRect() ?? new DOMRect() },
     });
   };
-  const source = page.data && (
+  const code = page.data && (
     <CodePreview
       ref={editor}
       key={`${info.path}:${page.data.offset}`}
@@ -128,11 +125,10 @@ export function TextPreview({
       resolveSelection={(range, host) =>
         // Mermaid 的渲染结果是一张图，没有与源码行对应的块：只取选中的文字、不给行号。
         info.kind === "markdown"
-          ? fileSelectionQuote(info.path, renderedMarkdownExcerpt(range, host, page.data.text), wholeFileLines(page.data.offset, sourceLinesOfRange(range, host)))
-          : fileSelectionQuote(info.path, range.toString(), {})
+          ? fileSelectionQuote(source.path, renderedMarkdownExcerpt(range, host, page.data.text), wholeFileLines(page.data.offset, sourceLinesOfRange(range, host)))
+          : fileSelectionQuote(source.path, range.toString(), {})
       }
-      workspaceId={workspaceId}
-      path={info.path}
+      source={source}
       anchor={position?.anchor}
       onAnchorChange={(anchor) => setPosition({ anchor })}
     />
@@ -165,10 +161,10 @@ export function TextPreview({
         actions={<>
           <TooltipIconButton ref={searchTrigger} tooltip={withShortcut("查找文件内容", "findInFile")} aria-label="查找文件内容" className="size-8 shrink-0" aria-expanded={find.open}
             onClick={find.toggle}><SearchIcon /></TooltipIconButton>
-          <AddToChatButton workspaceId={workspaceId} path={info.path} />
+          <AddToChatButton source={source} />
         </>}
         options={rendered ? undefined : <>
-          <ReadingMenuItem checked={wrap} onClick={() => setPreference(workspaceId, info.path, { wrap: !wrap })}>自动换行</ReadingMenuItem>
+          <ReadingMenuItem checked={wrap} onClick={() => setPreference(source, { wrap: !wrap })}>自动换行</ReadingMenuItem>
           <ReadingMenuItem shortcut={shortcutLabel("goToLine")} onClick={() => editor.current?.goToLine()}>跳转到行…</ReadingMenuItem>
         </>}
         details={<EncodingControl encoding={encoding} detected={info.encoding} manual={manualEncoding} onChange={setEncoding} onReset={resetEncoding} />}
@@ -186,7 +182,7 @@ export function TextPreview({
           <LoadingState label="正在读取文件…" />
         ) : (
           <div className="min-h-0 min-w-0 flex-1" onMouseUp={settleSource} onKeyUp={settleSource}>
-            {rendered ? markdown : source}
+            {rendered ? markdown : code}
           </div>
         )}
       </div>
@@ -228,7 +224,7 @@ export function TextPreview({
           </Button>
         </div>
       )}
-      <SelectionToolbar state={selection} workspaceId={workspaceId} source="file" />
+      <SelectionToolbar state={selection} workspaceId={source.scope.composerWorkspaceId} source="file" />
     </div>
     </TextSelectionContext.Provider>
   );

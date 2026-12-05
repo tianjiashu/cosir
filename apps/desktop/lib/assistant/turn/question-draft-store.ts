@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
 import { EMPTY_QUESTION_DRAFT, type QuestionDraft } from "@/lib/assistant/tools/user-question";
+import { RemovalRegistry, sessionRemoval } from "@/lib/removal/removal-registry";
 
 /** 一次提问的作答进度：翻到第几题、各题草稿（以问题原文为键）。 */
 export type QuestionProgress = { index: number; drafts: Readonly<Record<string, QuestionDraft>> };
@@ -17,9 +18,15 @@ type QuestionDraftState = {
  *
  * 为什么不放组件局部 state：对话是虚拟列表，用户往上翻去核对上下文时卡片会被卸载，答到一半的内容就丢了；
  * 切到别的会话再回来也一样。不进 localStorage：草稿不是偏好，也不该跨重启。提交成功后清掉；被作废的提问
- * 留下的草稿不再有人读，随页面生命周期释放。
+ * 留下的草稿不再有人读，留到会话删除时随整桶释放（`sessionRemoval`），或刷新页面时消失。
  */
 export const useQuestionDraftStore = create<QuestionDraftState>(() => ({ sessions: {} }));
+
+sessionRemoval.register("question-drafts", (isGone) => {
+  const { kept, released } = RemovalRegistry.partition(useQuestionDraftStore.getState().sessions, isGone);
+  if (released.length) useQuestionDraftStore.setState({ sessions: kept });
+  return released;
+});
 
 export function useQuestionProgress(sessionId: number, toolCallId: string): QuestionProgress {
   return useQuestionDraftStore((state) => state.sessions[sessionId]?.[toolCallId] ?? EMPTY_PROGRESS);

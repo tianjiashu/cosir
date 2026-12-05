@@ -95,12 +95,12 @@ export function ModelConnectionCard({
         {connection.models.map((model) => {
           const editing = editor?.kind === "edit-model" && editor.configId === model.config_id;
           return (
-            <li key={model.config_id} className={cn("group/model px-3 py-2", editing && "bg-muted/30")}>
+            <li key={model.config_id} data-reveal-scope className={cn("px-3 py-2", editing && "bg-muted/30")}>
               <div className="flex min-h-7 min-w-0 items-center gap-3">
                 <span className="min-w-0 truncate text-sm" title={model.model_name}>{model.model_name}</span>
                 <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">{capabilitySummary(model)}</span>
                 {!editing && (
-                  <div className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover/model:opacity-100 group-focus-within/model:opacity-100 [@media(hover:none)]:opacity-100">
+                  <div data-reveal className="flex shrink-0 items-center gap-0.5">
                     <TooltipIconButton variant="ghost" size="icon-xs" tooltip="编辑模型" aria-label={`编辑模型 ${model.model_name}`} onClick={() => onEdit({ kind: "edit-model", configId: model.config_id })}>
                       <PencilIcon />
                     </TooltipIconButton>

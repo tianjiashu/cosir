@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { dialog, nativeImage, shell, type MessageBoxOptions } from "electron";
 
-import { fileCapabilities } from "../../shared/file-capabilities";
 import { logDesktopEvent } from "../desktop-log";
+import { currentPlatform } from "../host-platform";
 import { HostUserError } from "../host-user-error";
 import { showMainWindow, getMainWindow } from "../window";
 import { isLaunchable } from "./launchable-file";
@@ -57,7 +57,7 @@ export async function openExternally(target: string): Promise<void> {
  * 打开、显示空白——入参校验已确认存在；主窗口隐藏时窗口开在其他应用后面——先显示并聚焦主窗口。
  */
 export function quickLook(target: string): void {
-  if (!fileCapabilities(process.platform).quickLook) throw new HostUserError("快速查看只在 macOS 上可用");
+  if (!currentPlatform().fileCapabilities.quickLook) throw new HostUserError("快速查看只在 macOS 上可用");
   showMainWindow();
   getMainWindow()?.previewFile(target);
 }
@@ -67,7 +67,7 @@ export function quickLook(target: string): void {
  * 而是给一张通用图标，所以只对后端判为系统可预览（`FileInfo.system_preview`）的文件调用，由渲染进程负责。
  */
 export async function thumbnail(target: string, edge: number): Promise<string> {
-  if (!fileCapabilities(process.platform).thumbnail) throw new HostUserError("当前系统不提供缩略图");
+  if (!currentPlatform().fileCapabilities.thumbnail) throw new HostUserError("当前系统不提供缩略图");
   const image = await nativeImage.createThumbnailFromPath(target, { width: edge, height: edge });
   if (image.isEmpty()) throw new HostUserError("系统没有给出这个文件的缩略图");
   return image.toDataURL();

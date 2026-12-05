@@ -11,7 +11,7 @@ import { MCP_TRANSPORT_LABELS } from "@/lib/mcp/transport-labels";
 
 /**
  * 一个 MCP 服务的表单字段（名称、传输方式、命令与参数、环境变量或地址、请求头、OAuth、启用），受控：草稿归调用方。
- * 配置页的编辑弹窗与工作台「配置变更」里的 MCP 条目共用这一份，所以两处的字段、校验提示与按行编辑参数的规则一致。
+ * 配置页的编辑弹窗与配置提议审阅里的 MCP 条目共用这一份，所以两处的字段、校验提示与按行编辑参数的规则一致。
  * `nameLocked`：名称是身份时不可改（配置提议里改名会被后端拒绝，见 `ProposalItem.identity`）。
  */
 export function MCPServerFields({ draft, onDraftChange, nameLocked = false }: {

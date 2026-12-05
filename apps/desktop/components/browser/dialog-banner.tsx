@@ -45,7 +45,7 @@ export function BrowserDialogBanner({ host, tabId, dialog }: { host: CosirHost; 
       role="alert"
       aria-label={TITLES[dialog.type]}
       data-testid="browser-dialog-banner"
-      className="bg-info/10 text-foreground mx-2 mb-1 flex flex-col gap-1.5 rounded-md px-3 py-1.5 text-xs"
+      className="bg-info/10 text-foreground mx-2 my-1 flex flex-col gap-1.5 rounded-md px-3 py-1.5 text-xs"
       onSubmit={submit}
     >
       <div className="flex min-w-0 items-start gap-2">

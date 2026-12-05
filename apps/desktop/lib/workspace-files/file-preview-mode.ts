@@ -1,7 +1,7 @@
 import type { FileKind } from "@/lib/api/workspace-files";
-import type { ReadingView } from "./workspace-files-store";
+import type { ReadingView } from "@/lib/files/reading-state-store";
 
-/** 文件面板用哪个预览器：`text` 读文本（源码，或 Markdown、Mermaid 的渲染视图），`table` 是表格的渲染视图，其余按类型。 */
+/** 文件浏览器用哪个预览器：`text` 读文本（源码，或 Markdown、Mermaid 的渲染视图），`table` 是表格的渲染视图，其余按类型。 */
 export type PreviewSurface = "text" | "table" | "binary" | "image" | "media" | "pdf";
 
 export type FilePreviewMode = {
@@ -21,7 +21,7 @@ export function opensLinesInSource(kind: FileKind): boolean {
 }
 
 /**
- * 文件面板的预览分发：由类型、视图偏好与当前版本「显示不了」的原因三个事实决定，规则只在这里（`FilePreview` 只按结果
+ * 文件浏览器的预览分发：由类型、视图偏好与当前版本「显示不了」的原因三个事实决定，规则只在这里（`FilePreview` 只按结果
  * 挂组件）。两条容易漏的：
  *
  * - 渲染视图里「显示不了」优先于一切渲染器，包括由文本渲染的表格：否则表格的兜底只能渲染成空白。

@@ -11,6 +11,7 @@ import { useBackendRuntime } from "@/lib/backend/use-backend-runtime";
 import { baseName } from "@/lib/files/file-name";
 import { cn } from "@/lib/utils";
 import { confirmResourceFailure, fileResourceUrl, useResourceLoadFailure } from "@/lib/workspace-files/resources";
+import type { WorkspaceFileScope } from "@/lib/files/file-scope";
 import { unavailableReason, useDeliverableFile, useDeliverableFiles, type DeliverableFileState } from "@/components/deliverables/use-deliverable-file";
 
 type FileDeliverable = Extract<TransportDeliverable, { type: "file" }>;
@@ -19,14 +20,15 @@ type FileDeliverable = Extract<TransportDeliverable, { type: "file" }>;
 function stripImage(
   deliverable: FileDeliverable,
   state: DeliverableFileState,
-  workspaceId: number | null,
+  scope: WorkspaceFileScope | null,
   onStale: (path: string, src: string) => void,
 ): StripImage {
   const path = deliverable.workspacePath!;
   const version = state.info?.version;
-  const src = version !== undefined && workspaceId !== null ? fileResourceUrl(workspaceId, path, version) : undefined;
+  const source = scope?.source(path);
+  const src = version !== undefined && source ? fileResourceUrl(source, version) : undefined;
   // SVG 不经 Pillow：方块与灯箱都用原始地址。
-  const previewSrc = src && deliverable.kind === "image" ? fileResourceUrl(workspaceId!, path, version!, "tile") : undefined;
+  const previewSrc = src && source && deliverable.kind === "image" ? fileResourceUrl(source, version!, "tile") : undefined;
   const unreadable = state.info !== null && isUnreadableImage(state.info);
   const unavailable = unavailableReason(state) ?? (unreadable ? "无法预览" : undefined);
   return {
@@ -55,12 +57,12 @@ export function DeliverableImageCard({ card }: { card: DeliverableImageCardData 
   useBackendRuntime();
   const deliverable = card.entry.deliverable as FileDeliverable;
   const path = deliverable.workspacePath!;
-  const workspaceId = useReferenceBridge()?.workspaceId ?? null;
+  const source = (useReferenceBridge()?.fileScope ?? null)?.source(path) ?? null;
   const state = useDeliverableFile(deliverable);
   const version = state.info?.version;
-  const src = version !== undefined && workspaceId !== null ? fileResourceUrl(workspaceId, path, version) : undefined;
-  const cardSrc = version !== undefined && workspaceId !== null ? fileResourceUrl(workspaceId, path, version, "card") : undefined;
-  const failure = useResourceLoadFailure(workspaceId ?? 0, path, cardSrc);
+  const src = version !== undefined && source ? fileResourceUrl(source, version) : undefined;
+  const cardSrc = version !== undefined && source ? fileResourceUrl(source, version, "card") : undefined;
+  const failure = useResourceLoadFailure(source, cardSrc);
   const problem = cardProblem(state, failure.failed);
   const image: StripImage = { src, alt: baseName(path), title: deliverable.caption ? `${deliverable.caption}\n${path}` : path };
   const gallery = useImageGallery([image]);
@@ -103,10 +105,10 @@ export function DeliverableTileRow({ entries }: { entries: readonly DeliverableE
   useBackendRuntime();
   const client = useQueryClient();
   const deliverables = entries.map((entry) => entry.deliverable as FileDeliverable);
-  const { workspaceId, states } = useDeliverableFiles(deliverables);
+  const { scope, states } = useDeliverableFiles(deliverables);
   const onStale = (path: string, src: string) => {
-    if (workspaceId !== null) void confirmResourceFailure(client, workspaceId, path, src);
+    if (scope !== null) void confirmResourceFailure(client, scope.source(path), src);
   };
-  const images = deliverables.map((deliverable, index) => stripImage(deliverable, states[index], workspaceId, onStale));
+  const images = deliverables.map((deliverable, index) => stripImage(deliverable, states[index], scope, onStale));
   return <ImageStrip images={images} label="交付的图片" />;
 }

@@ -24,7 +24,7 @@ import { SelectionToolbar } from "@/components/text-selection/selection-toolbar"
 import { TextSelectionContext, useDomSelectionSource, useTextSelection } from "@/components/text-selection/use-text-selection";
 import { pdfPageOfRange } from "@/lib/workspace-files/dom-selection-locator";
 import { fileSelectionQuote } from "@/lib/workspace-files/file-selection-quote";
-import { workspaceFiles, useFilesStore } from "@/lib/workspace-files/workspace-files-store";
+import { useReadingPosition, useReadingStateStore } from "@/lib/files/reading-state-store";
 import { AddToChatButton } from "./add-to-chat-button";
 import { useBackendRuntime } from "@/lib/backend/use-backend-runtime";
 import { useReadingCommand } from "@/lib/workspace-files/reading-commands";
@@ -41,17 +41,16 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
  * `FindBar`，命中位置来自控制器的 `updatefindmatchescount` 事件。
  */
 export default function PdfPreview({
-  workspaceId,
   info,
   navigation,
   onUnviewable,
 }: {
-  workspaceId: number;
   info: FileInfo;
   navigation: ReadingNavigation;
   /** 内容不是有效 PDF 时上报；读取失败（网络、版本过期）仍在这里显示可重试的错误。 */
   onUnviewable: (reason: string) => void;
 }) {
+  const { source } = navigation;
   const backend = useBackendRuntime();
   const container = useRef<HTMLDivElement>(null);
   const viewerElement = useRef<HTMLDivElement>(null);
@@ -69,18 +68,18 @@ export default function PdfPreview({
   }, []);
   const resolveSelection = useCallback((range: Range) => {
     const page = containerElement && pdfPageOfRange(range, containerElement);
-    return fileSelectionQuote(info.path, range.toString(), page ? { page: String(page) } : {});
-  }, [containerElement, info.path]);
+    return fileSelectionQuote(source.path, range.toString(), page ? { page: String(page) } : {});
+  }, [containerElement, source]);
   useDomSelectionSource(containerElement, selection, resolveSelection);
   // 引用带页码打开时跳到该页；跳完清除，之后照常按滚动位置恢复。
-  const revealPage = useFilesStore((s) => workspaceFiles(s.byWorkspace, workspaceId).positions[info.path]?.revealPage);
+  const revealPage = useReadingPosition(source)?.revealPage;
   useEffect(() => {
     if (revealPage === undefined) return;
     const viewer = viewerRef.current;
     if (!viewer || !pages) return;
     viewer.currentPageNumber = Math.min(Math.max(revealPage, 1), pages);
-    useFilesStore.getState().position(workspaceId, info.path, { revealPage: undefined });
-  }, [revealPage, pages, workspaceId, info.path]);
+    useReadingStateStore.getState().position(source, { revealPage: undefined });
+  }, [revealPage, pages, source]);
   // 换文件或文件变了，旧选区作废。
   const closeSelection = selection.close;
   useEffect(() => closeSelection(), [closeSelection, info.path, info.version]);
@@ -131,9 +130,13 @@ export default function PdfPreview({
     viewerRef.current = viewer;
     busRef.current = eventBus;
     linkService.setViewer(viewer);
-    eventBus.on("pagesinit", () => {
-      viewer.currentScaleValue = "page-width";
-    });
+    // 按宽度适配只在容器有宽度时做：隐藏（右侧面板切走、收起）时宽为 0，pdf.js 会算出负比例；重新显示时
+    // ResizeObserver 再触发一次，那时补上。
+    const host = container.current;
+    const fitWidth = () => {
+      if (viewer.pagesCount && host.clientWidth > 0) viewer.currentScaleValue = "page-width";
+    };
+    eventBus.on("pagesinit", fitWidth);
     eventBus.on("pagechanging", (event: { pageNumber: number }) =>
       setPage(event.pageNumber),
     );
@@ -143,7 +146,7 @@ export default function PdfPreview({
     eventBus.on("updatefindcontrolstate", onMatches);
     const assets = `${import.meta.env.BASE_URL}pdf-assets/`;
     const loading = pdfjs.getDocument({
-      ...pdfResource(workspaceId, info),
+      ...pdfResource(source, info),
       cMapUrl: `${assets}cmaps/`,
       cMapPacked: true,
       standardFontDataUrl: `${assets}standard_fonts/`,
@@ -167,10 +170,8 @@ export default function PdfPreview({
         if (cause instanceof pdfjs.InvalidPDFException) onUnviewable("PDF 内容已损坏，无法显示");
         else setError(userErrorMessage(cause, "PDF 无法读取"));
       });
-    const resize = new ResizeObserver(() => {
-      if (viewer.pagesCount) viewer.currentScaleValue = "page-width";
-    });
-    resize.observe(container.current);
+    const resize = new ResizeObserver(fitWidth);
+    resize.observe(host);
     return () => {
       disposed = true;
       passwordCallback.current = null;
@@ -181,7 +182,7 @@ export default function PdfPreview({
       viewerRef.current = null;
       busRef.current = null;
     };
-  }, [workspaceId, info.path, info.version, backend, onUnviewable]);
+  }, [source, info.version, backend, onUnviewable]);
   // 换了词是一次新查找（type ""），同一个词是「再找一处」（type "again"）。
   const find = (query: string, direction: FindDirection) => {
     const again = query === lastQuery.current;
@@ -214,7 +215,7 @@ export default function PdfPreview({
             aria-expanded={showSearch} onClick={() => showSearch ? closeSearch() : setShowSearch(true)}>
             <SearchIcon />
           </TooltipIconButton>
-          <AddToChatButton workspaceId={workspaceId} path={info.path} />
+          <AddToChatButton source={source} />
         </>}
         // 页面默认随面板宽度适配，缩放是少用操作，放进「更多」让窄面板的工具栏保持一行。
         options={<>
@@ -255,7 +256,7 @@ export default function PdfPreview({
         <div ref={attachContainer} className="absolute inset-0 overflow-auto">
           <div ref={viewerElement} className="pdfViewer" />
         </div>
-        <SelectionToolbar state={selection} workspaceId={workspaceId} source="file" />
+        <SelectionToolbar state={selection} workspaceId={source.scope.composerWorkspaceId} source="file" />
       </div>
     </div>
     </TextSelectionContext.Provider>

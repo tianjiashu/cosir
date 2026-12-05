@@ -28,7 +28,7 @@ export function OutcomeItemList({ proposal, outcome }: { proposal: Configuration
 /**
  * 已应用：收成一行普通卡（不再用信息蓝，不需要你再做什么），「✓ 已应用 · 标题 · 2 项 · 已验证」，有失败或过期时用警示色计数
  * 并默认展开逐项结局。操作：让 Cosir 修复 / 重新提议（把预填消息放进输入框，不发送）、展开。没有一键还原：要撤回由用户在
- * 配置页改，或让 Cosir 再提一次反向的修改。对话卡与工作台结局视图共用。
+ * 配置页改，或让 Cosir 再提一次反向的修改。对话卡与审阅结局视图共用。
  */
 export function AppliedProposal({ proposal, outcome, sessionId, toolCallId, interactive }: {
   proposal: ConfigurationProposal;

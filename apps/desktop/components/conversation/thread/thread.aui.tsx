@@ -1,5 +1,5 @@
 import { moveMessageToComposer } from "@/lib/assistant/composer/move-to-composer";
-import { GitForkIcon, ArrowDownIcon, ArrowUpIcon, CheckIcon, CopyIcon, Loader2Icon, PlayIcon, Undo2Icon } from "lucide-react";
+import { GitForkIcon, ArrowUpIcon, CheckIcon, CopyIcon, Loader2Icon, PlayIcon, Undo2Icon } from "lucide-react";
 import { useContext, createContext, memo, Profiler, useEffect, useMemo, useRef, useState, type FC } from "react";
 import {
   AuiIf,
@@ -33,7 +33,7 @@ import {
   messageDelivery,
 } from "@/lib/assistant/composer/action-policy";
 import { readRuntimeTransportState } from "@/lib/assistant/transport/transport-state-operations";
-import { isActiveRunStatus, type TransportActivity, type TransportMessageSource, type TransportSessionTask, type TransportConfigurationApplied } from "@/lib/assistant/contract";
+import { isActiveRunStatus, type TransportActivity, type TransportMessageSource, type TransportSessionTask } from "@/lib/assistant/contract";
 import { shortcutLabel } from "@/lib/keyboard/shortcuts";
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { cn } from "@/lib/utils";
@@ -41,7 +41,6 @@ import { COMPOSER_LAUNCH_BLOCKER_TEXT, useComposerLaunch, type ComposerLaunchBlo
 import { AttachmentWorkspaceContext } from "@/components/conversation/thread/attachment-context";
 import { SessionOrigin } from "@/components/conversation/thread/session-origin";
 import { FORK_BLOCKER_TEXT, useForkBlocker } from "@/lib/session-fork/fork-readiness";
-import { ConfigurationAppliedRow } from "@/components/conversation/thread/configuration-applied-row";
 import { SessionTaskCard } from "@/components/conversation/thread/session-task-card";
 import { VirtualizedThreadMessages } from "@/components/conversation/thread/virtualized-thread-messages";
 import { ConversationAsideSlot } from "@/components/conversation/thread/conversation-aside";
@@ -54,7 +53,6 @@ import type { AssistantPerformanceProbe } from "@/lib/assistant/assistant-perfor
 import { UserMessageContent, useHasUserMessageContent } from "@/components/conversation/thread/user-message-content";
 import { UserMessageImages } from "@/components/conversation/thread/user-message-images";
 import { UserMessageBubble } from "@/components/conversation/thread/user-message-bubble";
-import { REVEAL_ON_MESSAGE_HOVER } from "@/components/ui/reveal-on-hover";
 import {
   ComposerSendButton,
   InlineComposerInput,
@@ -70,6 +68,7 @@ import { notify } from "@/lib/notify";
 import { LinkSessionContext, useOpenLink } from "@/components/links/use-open-link";
 import { MarkdownLinkScope } from "@/components/links/markdown-links";
 import { ReplySelection } from "@/components/conversation/quotes/reply-selection";
+import { ScrollToBottomButton } from "@/components/conversation/thread/scroll-to-bottom-button";
 
 export type ThreadProps = {
   /** 只渲染 canonical message UI，不提供写入操作。 */
@@ -128,7 +127,7 @@ export const Thread: FC<ThreadProps> = memo(function Thread({ readonly = false, 
             <ReplySelection workspaceId={workspaceId} />
             {/* 内容列与对话附注同处一个网格，附注在滚动容器里、滚动条在最外侧（见 ConversationAsideSlot）。 */}
             <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto]">
-              <div className={cn("col-start-1 row-start-1 mx-auto flex min-w-0 w-full max-w-conversation flex-col px-4 pt-6", isEmpty && "justify-center")}>
+              <div className={cn("col-start-1 row-start-1 mx-auto flex min-w-0 w-full max-w-conversation flex-col pt-6", readonly ? "px-3" : "px-4", isEmpty && "justify-center")}>
                 <div className="mb-14">
                 <VirtualizedThreadMessages
                   sessionId={sessionId}
@@ -161,28 +160,6 @@ export const Thread: FC<ThreadProps> = memo(function Thread({ readonly = false, 
     </ThreadContext.Provider>
   );
 });
-
-/**
- * 「回到底部」按钮：仅在视口未贴底时可见（primitive 在贴底时禁用，样式上淡出）。
- * 刻意保持克制：不加运行中提示点，流式状态已由 composer 的停止按钮表达。
- * 轮廓用低透明度 ring 而非实色边框：浅色下靠柔和阴影浮起，深色下阴影不可见，靠 ring 保留轮廓。
- * 必须显式覆盖 TooltipIconButton 默认的 size-6 p-1，否则内边距会挤掉图标空间。
- * 不用平滑滚动：它要逐行穿过未测量的行，总高度一路在变，库每次变化都重发滚动、动画从头开始，长对话几秒
- * 都到不了底；运行中库又因顶部锚点取消重发，停在旧目标。即时跳过中间，只测量底部几行，一步到位。
- */
-const ScrollToBottomButton: FC = () => (
-  <ThreadPrimitive.ScrollToBottom
-    render={
-      <TooltipIconButton
-        tooltip="回到底部"
-        variant="ghost"
-        className="text-muted-foreground hover:text-foreground bg-background hover:bg-muted/60 ring-foreground/[0.06] absolute -top-11 size-8 self-center rounded-full p-0 shadow-[0_1px_2px_rgb(0_0_0/0.04),0_4px_12px_rgb(0_0_0/0.08)] ring-1 transition-[opacity,translate] duration-150 disabled:translate-y-1 disabled:opacity-0 dark:ring-white/10 [&_svg]:size-4"
-      />
-    }
-  >
-    <ArrowDownIcon />
-  </ThreadPrimitive.ScrollToBottom>
-);
 
 const ComposerBoundary = memo(function ComposerBoundary({
   performanceProbe,
@@ -362,11 +339,8 @@ const ThreadMessage: FC = () => {
   const role = useAuiState((state) => state.message.role);
   const source = useAuiState((state) => messageSource(state.message.metadata.custom));
   const task = useAuiState((state) => state.message.metadata.custom?.task as TransportSessionTask | undefined);
-  const configurationApplied = useAuiState((state) => state.message.metadata.custom?.configurationApplied as TransportConfigurationApplied | undefined);
   // Agent 消息在这里就分流：它不能进入 UserMessage 的编辑态恢复与排队判定。按提议开出的会话收到的任务说明画成任务卡。
   if (source !== null) return task ? <SessionTaskCard task={task} source={source} /> : <AgentInboundMessage source={source} sessionId={sessionId} />;
-  // 应用配置提议发出的用户输入画成一行小卡，不进气泡的编辑、撤回与排队判定。
-  if (configurationApplied) return <ConfigurationAppliedRow applied={configurationApplied} />;
   return role === "user" ? <UserMessage /> : <AssistantMessage />;
 };
 
@@ -446,7 +420,8 @@ const UserMessageView: FC = () => {
   return (
     <MessagePrimitive.Root
       data-role="user"
-      className="group/message flex flex-col items-end px-2"
+      data-reveal-scope
+      className="flex flex-col items-end px-2"
     >
       <div className="flex max-w-[85%] flex-col items-end gap-2">
         <UserMessageImages />
@@ -474,7 +449,8 @@ const UserMessageView: FC = () => {
       <div className="mt-1 h-6 shrink-0">
         {pending ? <span role="status" className="text-muted-foreground text-xs leading-6">正在发送</span>
           : interjection ? <QueuedMessageActions sessionId={sessionId} /> : <ActionBarPrimitive.Root
-          className={cn("flex h-6 gap-1 transition-opacity", REVEAL_ON_MESSAGE_HOVER)}
+          data-reveal
+          className="flex h-6 gap-1 transition-opacity"
         >
           {canWithdraw && <WithdrawMessageButton />}
           <ActionBarPrimitive.Copy render={<TooltipIconButton tooltip="复制" aria-label="复制" size="sm" />}>
@@ -495,7 +471,7 @@ const UserMessageView: FC = () => {
 const AssistantMessage: FC = () => {
   const { cancelling = false, sessionId, readonly = false } = useThreadContext();
   return (
-    <MessagePrimitive.Root data-role="assistant" className="group/message relative -mb-6 px-2 pb-6">
+    <MessagePrimitive.Root data-role="assistant" data-reveal-scope className="relative -mb-6 px-2 pb-6">
       <div className="text-foreground wrap-break-word">
         <Turn sessionId={sessionId} readonly={readonly} cancelling={cancelling} footerAction={<ForkReplyAction />} />
       </div>

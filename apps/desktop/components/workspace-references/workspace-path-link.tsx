@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { useOpenWorkspacePath } from "./use-open-workspace-path";
 
 /**
- * 可在工作台文件面板打开的路径文本（工具卡片共用）。
+ * 可在文件浏览器打开的路径文本（工具卡片共用）。
  *
  * 路径不在当前工作区内或没有活动工作区时退化为同样样式的纯文本，不给出点了没反应的入口。
  * `children` 缺省时显示路径（`PathText`：放不下时省略中间目录、保住文件名）；`line` 给出时打开后定位到该行
@@ -44,7 +44,7 @@ export function WorkspacePathLink({
   return (
     <button
       type="button"
-      title={`在文件面板打开 ${target}`}
+      title={`在文件浏览器打开 ${target || "."}`}
       onClick={() => links.open({ kind: "workspace", path: target, directory, lines })}
       className={cn(
         "min-w-0 truncate text-left underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring",

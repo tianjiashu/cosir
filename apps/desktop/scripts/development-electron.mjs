@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { platformFacts } from "./platform-facts.mjs";
 import { targetDirectory } from "./project-paths.mjs";
 
 const require = createRequire(import.meta.url);
@@ -19,9 +20,11 @@ const require = createRequire(import.meta.url);
  */
 export function developmentElectronExecutable() {
   const executable = require("electron");
-  if (process.platform !== "darwin") return executable;
+  // 可执行文件就在程序包根目录里（层级 1）的平台没有应用包可复制；macOS 的 `.app` 在 `Contents/MacOS/` 往上三级。
+  const { appBundleDepth } = platformFacts();
+  if (appBundleDepth === 1) return executable;
 
-  const sourceBundle = path.resolve(executable, "..", "..", "..");
+  const sourceBundle = path.resolve(executable, ...Array(appBundleDepth).fill(".."));
   const sourcePlist = path.join(sourceBundle, "Contents", "Info.plist");
   const fingerprint = createHash("sha256")
     .update(fs.readFileSync(sourcePlist))

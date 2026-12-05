@@ -6,6 +6,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { TooltipIconButton } from "@/components/ui/tooltip-icon-button";
 import { useReferenceBridge } from "@/components/workspace-references/reference-bridge";
+import { useDockContentVisible } from "@/lib/dock/dock-content-visibility";
 import { quoteHeadline } from "@/lib/assistant/capsules";
 import { isImeComposing } from "@/lib/keyboard/ime";
 import { shortcutLabel, useAppHotkey } from "@/lib/keyboard/shortcuts";
@@ -24,10 +25,14 @@ const PENDING_HIGHLIGHT = "cosir-selection-pending";
  *
  * 显隐只看 `state.pending`：按钮状态下弹层的「点到外面」不关它（拖选结束的那次 click 也算点到外面，曾让按钮
  * 一出现就被关掉），选区折叠才消失。评论框里写了字时点到别处不关，空着就关。
+ *
+ * 来源在右侧面板里被切走或收起（`useDockContentVisible` 为假）时关掉浮条与评论框、停用热键：选区仍留在隐藏的
+ * DOM 里，否则 Cmd+L 会把用户看不见的内容加进输入框。
  */
 export function SelectionToolbar({ state, workspaceId, source }: {
   state: TextSelectionState;
-  workspaceId: number;
+  /** 摘录要求输入框属于哪个工作区（`FileScope.composerWorkspaceId`）；不绑工作区（本机文件、对话回复）为 null。 */
+  workspaceId: number | null;
   /** 日志里区分来源界面。 */
   source: "conversation" | "file";
 }) {
@@ -36,6 +41,12 @@ export function SelectionToolbar({ state, workspaceId, source }: {
   const composing = useRef(false);
   const { pending, commenting } = state;
   const canAdd = !!bridge?.canAdd(workspaceId);
+  const visible = useDockContentVisible();
+  const { close } = state;
+
+  useEffect(() => {
+    if (!visible) close();
+  }, [visible, close]);
 
   useEffect(() => {
     if (!commenting || !pending?.range) return;
@@ -49,7 +60,7 @@ export function SelectionToolbar({ state, workspaceId, source }: {
     setNote("");
     state.startComment();
   };
-  useAppHotkey("addToChat", startComment, { enabled: !!pending && !commenting && canAdd });
+  useAppHotkey("addToChat", startComment, { enabled: visible && !!pending && !commenting && canAdd });
 
   const submit = () => {
     if (!pending || !bridge) return;
@@ -67,7 +78,7 @@ export function SelectionToolbar({ state, workspaceId, source }: {
     submit();
   };
 
-  if (!pending || !canAdd) return null;
+  if (!visible || !pending || !canAdd) return null;
   return (
     <Popover
       open
@@ -84,7 +95,7 @@ export function SelectionToolbar({ state, workspaceId, source }: {
         sideOffset={8}
         initialFocus={commenting}
         finalFocus={false}
-        className={commenting ? "w-96 gap-2.5 rounded-2xl p-3 shadow-lg" : "w-auto flex-row items-center gap-0.5 rounded-2xl p-1 shadow-lg"}
+        className={commenting ? "w-96 gap-2.5 rounded-2xl p-3" : "w-auto flex-row items-center gap-0.5 rounded-2xl p-1"}
         data-slot="selection-toolbar"
       >
         {commenting ? (

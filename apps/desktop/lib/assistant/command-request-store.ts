@@ -1,11 +1,12 @@
 import { create } from "zustand";
 import type { TransportActivity } from "./contract";
+import { RemovalRegistry, sessionRemoval } from "@/lib/removal/removal-registry";
 import type { SessionStatus } from "@/lib/session-status/session-status-store";
 
 /**
  * 一种操作一个槽位：同一调用的停止、转后台和决定是三件事，互不占用，后端的并发裁决不靠前端串行。
  * 终端批准按批准请求 id 寻址（`approval:`）：它显示在页面所属会话上，调用 id 只在来源会话内唯一。
- * 配置提议的三个命令（应用、完成、放弃）各一个槽位，对话卡与工作台标签共用（见 `configuration-proposal/proposal-commands`）。
+ * 配置提议的三个命令（应用、完成、放弃）各一个槽位，对话卡与停靠区的审阅共用（见 `configuration-proposal/proposal-commands`）。
  */
 export type ProposalCommand = "apply" | "finish" | "dismiss";
 export type CommandTarget = "session" | `stop:${string}` | `background:${string}` | `decision:${string}` | `approval:${string}` | `proposal-${ProposalCommand}:${string}`;
@@ -116,10 +117,10 @@ export function reconcileCommands(sessionId: number, activity: TransportActivity
 export function releaseCommandObservation(sessionId: number): void {
   observed.delete(sessionId);
 }
-export function forgetCommands(sessionIds: readonly number[]): void {
-  useCommandRequests.setState((state) => {
-    const sessions = { ...state.sessions };
-    for (const id of sessionIds) { delete sessions[id]; observed.delete(id); }
-    return { sessions };
-  });
-}
+sessionRemoval.register("command-requests", (isGone) => {
+  const { kept, released } = RemovalRegistry.partition(useCommandRequests.getState().sessions, isGone);
+  if (released.length) useCommandRequests.setState({ sessions: kept });
+  const unobserved = [...observed.keys()].filter(isGone);
+  for (const id of unobserved) observed.delete(id);
+  return [...new Set([...released, ...unobserved])];
+});

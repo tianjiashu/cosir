@@ -3,7 +3,7 @@ import type { TerminalConnectionState } from "@/lib/terminal/terminal-connection
 import { isActiveTerminalSession } from "@/lib/terminal/terminal-sessions";
 
 /**
- * 终端工作台的提示规则（纯函数）。提示分两类，各占一处位置：
+ * 终端面板的提示规则（纯函数）。提示分两类，各占一处位置：
  *
  * - 短提示（`TerminalNotice`）：输入被拒、复制失败、新建失败等，几秒后消失，显示在页头右侧。页头
  *   高度固定，短提示出现 / 消失不改变终端行数——若放进面板主体，每次闪现都会触发一次 resize 发往

@@ -21,22 +21,22 @@ import { AwaitingFooter, AwaitingFrame, AwaitingHeader } from "./awaiting-frame"
 
 const EMPTY_APPROVALS: TerminalApproval[] = [];
 
-/** 每一档意味着什么：底栏只留一句摘要，全文在提示里（同一档每次都一样，读过一次就不必占版面）。 */
-const ESCALATIONS: Record<TerminalEscalation, { summary: string; detail: string; tone: string }> = {
+/**
+ * 每一档要多给什么权限：页头只写多出来的权限，全文在提示里（同一档每次都一样，读过一次就不必占版面）。
+ * 「只这一次」由「允许一次」按钮表达，这里不重复。每张批准卡都带一档提权，所以沙箱内一档跟页头同色、
+ * 不报警，只有不进沙箱用警示色——天天出现的橙色会让真正危险的那档也被无视。
+ */
+const ESCALATIONS: Record<TerminalEscalation, { summary: string; detail: string; tone?: string }> = {
   in_sandbox: {
-    summary: "升级运行：可联网、可写工作区外 · 仅此一次",
+    summary: "联网 · 写工作区外",
     detail: "这条命令将升级运行：可联网（含 localhost 与监听端口），可写你有权限的任何位置（包括启动项与其他程序）；只有 Cosir 的数据与程序受保护。只对这一次有效。",
-    tone: "text-warning",
   },
   no_sandbox: {
-    summary: "不进沙箱运行：等同完全访问 · 仅此一次",
+    summary: "完全访问（不进沙箱）",
     detail: "这条命令将不受任何沙箱限制，和你自己在终端里运行一样：可以操作其他 App、本机服务与钥匙串，也能改写 Cosir 的数据与配置（包括终端沙箱放行）。只对这一次有效。经常需要的目标可以在「配置 → 终端沙箱」里长期放行。",
     tone: "text-destructive",
   },
 };
-
-/** 命令块悬停才出现复制：分组只在本文件用，按 `reveal-on-hover.ts` 的约定就地写。 */
-const REVEAL_ON_COMMAND_HOVER = "opacity-0 group-hover/approval-command:opacity-100 group-has-[:focus-visible]/approval-command:opacity-100 [@media(hover:none)]:opacity-100";
 
 /**
  * 页面上等用户决定的终端批准（snapshot `terminal.approvals`），画在对话底部：批准是进程内状态，
@@ -48,7 +48,8 @@ export function TerminalApprovalCards({ sessionId }: { sessionId: number }) {
 }
 
 /**
- * 一条批准：意图是标题，命令与 Shell、工作目录照原始参数展示（批准界面不得改写参数），风险摘要在底栏。
+ * 一条批准：页头小字说要多给什么权限，意图是标题，命令与 Shell、工作目录照原始参数展示（批准界面不得改写参数），
+ * 底栏只放决定。
  * `sessionId` 是显示批准的会话；来源是别的会话（子 Agent）时页头带可打开的来源名。
  */
 function TerminalApprovalCard({ sessionId, request }: { sessionId: number; request: TerminalApproval }) {
@@ -75,12 +76,25 @@ function TerminalApprovalCard({ sessionId, request }: { sessionId: number; reque
   const label = (decision: "approve" | "reject", text: string) => (submitting && chosen === decision ? "提交中…" : text);
 
   return (
-    <AwaitingFrame title="终端执行批准">
+    <AwaitingFrame title="终端执行批准" attention="approval">
       <AwaitingHeader
         icon={<ToolIcon name="terminal" className="size-3.5" aria-hidden="true" />}
         eyebrow={(
           <>
-            <span className="shrink-0">终端请求批准</span>
+            {/* 前缀紧贴权限摘要（不吃外层 gap），只有摘要跟档位变色。 */}
+            <span className="flex min-w-0 items-center">
+              <span className="shrink-0">终端请求：</span>
+              <span className={cn("flex min-w-0 items-center gap-1", escalation.tone)}>
+                {request.escalation === "no_sandbox" && <ShieldAlertIcon className="size-3.5 shrink-0" aria-hidden="true" />}
+                <span className="truncate">{escalation.summary}</span>
+                <Tooltip>
+                  <TooltipTrigger aria-label="这次要给的权限的完整说明" className="hover:text-foreground focus-ring shrink-0 rounded-sm opacity-70 hover:opacity-100">
+                    <InfoIcon className="size-3.5" />
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-80">{escalation.detail}</TooltipContent>
+                </Tooltip>
+              </span>
+            </span>
             {foreign && (
               <>
                 <span className="text-muted-foreground shrink-0" aria-hidden="true">·</span>
@@ -99,13 +113,14 @@ function TerminalApprovalCard({ sessionId, request }: { sessionId: number; reque
         title={request.intent || "运行一条命令"}
       />
       <div className="space-y-1.5 px-4 py-3">
-        <div className="group/approval-command relative flex items-start gap-2 rounded-md border border-border/60 px-2.5 py-1.5 font-mono text-xs">
+        <div data-reveal-scope className="relative flex items-start gap-2 rounded-md border border-border/60 px-2.5 py-1.5 font-mono text-xs">
           <span className="text-muted-foreground select-none" aria-hidden="true">$</span>
           <pre className="max-h-56 min-w-0 flex-1 overflow-auto font-mono break-all whitespace-pre-wrap">{request.command}</pre>
           <CopyIconButton
             label="复制命令"
             size="xs"
-            className={cn("bg-background absolute top-1 right-1", REVEAL_ON_COMMAND_HOVER)}
+            data-reveal
+            className="bg-background absolute top-1 right-1"
             getText={() => request.command}
             logEvent="terminal_approval_command_copy_failed"
             logData={{ sessionId, requestId: request.id }}
@@ -118,16 +133,7 @@ function TerminalApprovalCard({ sessionId, request }: { sessionId: number; reque
         </div>
       </div>
       <AwaitingFooter>
-        <span className={cn("flex min-w-0 flex-1 items-center gap-1.5 text-xs", escalation.tone)}>
-          <ShieldAlertIcon className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">{escalation.summary}</span>
-          <Tooltip>
-            <TooltipTrigger aria-label="提权运行的完整说明" className="text-muted-foreground hover:text-foreground focus-ring shrink-0 rounded-sm">
-              <InfoIcon className="size-3.5" />
-            </TooltipTrigger>
-            <TooltipContent className="max-w-80">{escalation.detail}</TooltipContent>
-          </Tooltip>
-        </span>
+        <span className="flex-1" aria-hidden="true" />
         <Button type="button" size="sm" variant="outline" disabled={submitting} onClick={() => void decide("reject")}>{label("reject", "拒绝")}</Button>
         <Button type="button" size="sm" disabled={submitting} className={cn(submitting && "cursor-progress")} onClick={() => void decide("approve")}>{label("approve", "允许一次")}</Button>
       </AwaitingFooter>

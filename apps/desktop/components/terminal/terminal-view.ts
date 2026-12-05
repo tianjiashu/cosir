@@ -5,8 +5,8 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { Terminal, type IDisposable, type ITheme } from "@xterm/xterm";
 
 import { requestConfirmation } from "@/lib/confirm/confirm-store";
+import { currentPlatform } from "@/lib/host-platform/current-platform";
 import { frontendLog } from "@/lib/logging/frontend-log";
-import { isWindows, platform } from "@/lib/platform";
 import {
   TerminalConnection,
   type TerminalConnectionState,
@@ -36,7 +36,7 @@ export type TerminalViewOptions = {
   theme: ITheme;
   /**
    * 读取当前工作区根目录：终端里落在工作区内的绝对路径（可带 `:行[:列]`，规则见 `terminal-links`）可点击，
-   * 在文件面板打开。每次识别链接时读取，视图因此只按会话身份创建一次，根目录到达或变化不重建 xterm 与连接。
+   * 在文件浏览器打开。每次识别链接时读取，视图因此只按会话身份创建一次，根目录到达或变化不重建 xterm 与连接。
    */
   getWorkspaceRoot: () => string | undefined;
   onRuntime: (runtime: TerminalViewRuntime) => void;
@@ -66,7 +66,7 @@ const SEARCH_DECORATIONS: ISearchOptions["decorations"] = {
  *
  * 活跃会话在 SessionPage 存活期间常驻：后端预览环形缓冲有上限，卸载后重新 attach 会丢掉超出缓冲的
  * 历史，所以切换标签、收起面板只隐藏容器；只在断线重连时按 seq 续传，resync 才清屏重放。已结束
- * 会话只在被查看时存在（何时创建 / 释放由 `terminal-workbench` 决定）。
+ * 会话只在被查看时存在（何时创建 / 释放由 `terminal-panel` 决定）。
  *
  * 键盘：按键归属由 `resolveTerminalKeyAction` 判定（复制 / 粘贴 / 搜索 / 交给应用快捷键 / 送入
  * 终端 / 改发行编辑序列）；IME 组合期间一律交给 xterm。粘贴（右键菜单、Ctrl+Shift+V、原生 paste 事件）
@@ -104,7 +104,7 @@ export class TerminalView {
       scrollback: 10_000,
       macOptionIsMeta: false,
       // ConPTY 自己重绘屏幕：面板变高时 xterm 不再从滚动区拉回旧行，免得同一段输出出现两次。
-      ...(isWindows ? { windowsPty: { backend: "conpty" as const } } : {}),
+      ...(currentPlatform().conPty ? { windowsPty: { backend: "conpty" as const } } : {}),
     });
     this.terminal.loadAddon(this.fitAddon);
     this.terminal.loadAddon(this.searchAddon);
@@ -342,7 +342,7 @@ export class TerminalView {
   }
 
   private handleKey(event: KeyboardEvent): boolean {
-    const action = resolveTerminalKeyAction(event, { platform, hasSelection: this.terminal.hasSelection() });
+    const action = resolveTerminalKeyAction(event, { platform: currentPlatform(), hasSelection: this.terminal.hasSelection() });
     // keyup / keypress 跟随 keydown 的归属：被拦截的组合键不应再以 keypress 漏进终端。
     if (event.type !== "keydown") return action === "terminal";
     if (typeof action === "object") {

@@ -4,15 +4,22 @@ import "@/styles/globals.css";
 import { RootErrorBoundary } from "@/components/render-isolation/root-error-boundary";
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { installGlobalFrontendErrorHandlers } from "@/lib/logging/global-error-handlers";
-import { titlebarMode } from "@/lib/platform";
+import { desktopHost } from "@/lib/desktop-host";
+import { currentPlatform } from "@/lib/host-platform/current-platform";
 import { initHighlighting } from "@/lib/syntax/highlighter";
 import { installThemePreferenceSync } from "@/lib/theme/theme-preference";
 import { App } from "./App";
 
 installGlobalFrontendErrorHandlers();
 installThemePreferenceSync();
-// 首帧前打上标题栏形态，globals.css 据此给出左右安全区，避免先按无安全区渲染再跳动。
-document.documentElement.dataset.titlebar = titlebarMode;
+// 首帧前打上标题栏形态，globals.css 据此给出左右安全区，避免先按无安全区渲染再跳动。形态是平台事实，宿主按同一份配窗口
+// （`electron/main/window.ts`）；没有宿主（浏览器开发、E2E）时页面在浏览器的原生外框里。
+document.documentElement.dataset.titlebar = desktopHost === null ? "native" : currentPlatform().titleBar;
+// 红绿灯的右缘：与宿主摆放红绿灯（`trafficLightPosition`）同一份事实，globals.css 在它之后再留间距。
+const trafficLights = currentPlatform().trafficLights;
+if (trafficLights) document.documentElement.style.setProperty("--traffic-lights-end", `${trafficLights.x + trafficLights.width}px`);
+// 应用此刻认定的平台，供 E2E 按应用的口径选键位，不在测试里另写一套平台推断。
+document.documentElement.dataset.platform = currentPlatform().id;
 
 const root = ReactDOM.createRoot(document.getElementById("root")!, {
   onRecoverableError(error, errorInfo) {

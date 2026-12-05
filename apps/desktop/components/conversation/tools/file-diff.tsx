@@ -44,7 +44,7 @@ export function FileDiff({ change }: { change: FileChange; }) {
   const parsed = useMemo(() => parseFileDiff(change), [change]);
   if (parsed.kind === "empty") return <p className="text-muted-foreground px-3 py-2 text-xs">没有文本差异</p>;
   if (parsed.kind === "unavailable") {
-    return <p className="text-muted-foreground px-3 py-2 text-xs">{parsed.reason === "omitted" ? "改动过大，卡片里不保留 diff，可在文件面板查看" : "Diff 解析失败"}</p>;
+    return <p className="text-muted-foreground px-3 py-2 text-xs">{parsed.reason === "omitted" ? "改动过大，卡片里不保留 diff，可在文件浏览器查看" : "Diff 解析失败"}</p>;
   }
   return <ParsedDiff file={parsed.file} path={change.path} />;
 }

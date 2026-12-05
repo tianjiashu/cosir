@@ -1,6 +1,6 @@
 import { PathText } from "@/components/workspace-references/workspace-path-link";
 import { DeferredDetail } from "./deferred-detail";
-import { projectCallStatus } from "@/lib/assistant/tools/call-status";
+import { projectCallStatus, type CallAwaiting } from "@/lib/assistant/tools/call-status";
 import { toolResultSignal } from "@/lib/assistant/tools/tool-result-signals";
 import { memo, useRef, type ReactNode } from "react";
 import { useScrollLock } from "@assistant-ui/react";
@@ -14,7 +14,7 @@ import type { ToolArtifact } from "@/lib/assistant/tools/tool-artifact";
 import { cn } from "@/lib/utils";
 import { useBackgroundTasksStore } from "@/lib/background-tasks/background-tasks-store";
 import type { BackgroundTaskEntry } from "@/lib/assistant/contract";
-import { useWorkbenchActions } from "@/lib/workbench/workbench-context";
+import { useDockActions } from "@/lib/dock/dock-actions-context";
 import { ThinkingLabel } from "../turn/thinking-label";
 import { CallStatus } from "./call-status-badge";
 import { detailsLiveOnBoard, type CallViewContext } from "./call-view";
@@ -39,6 +39,11 @@ export type CallRowProps = {
   interactive?: boolean;
   /** 用户已请求停止整个 Session 的当前活动，工具级停止入口随之收起。 */
   sessionCancelling?: boolean;
+  /**
+   * 这条命令在等你批准（回合布局的 `approvals`）。批准卡画在对话底部、离调用很远，行要自己说「待审批」，
+   * 否则看起来像卡在执行中。
+   */
+  awaitingApproval?: boolean;
 };
 
 const ROW_CLASS = "flex min-h-7 w-full min-w-0 items-center gap-2 rounded-md px-1.5 -mx-1.5 py-0.5 text-left text-2sm";
@@ -56,7 +61,7 @@ const ROW_HOVER_TEXT = "group-hover/row:text-foreground";
  *
  * 等你操作时例外：视图给了等待卡片（`CallPresentation.awaiting`，如提问）就原地画成卡片，决定之后变回这一行。
  * 元信息与展开体由 kind 视图注册表按 `displayData.kind` 给出（没有 kind 时只有标题与状态）；已有结构化部分
- * 结果仍可展开。在看板上的工作没有详情与操作，整行是进工作台看板的按钮（子 Agent 进它的子会话视图，命令定位并展开）。
+ * 结果仍可展开。在看板上的工作没有详情与操作，整行是进停靠区看板的按钮（子 Agent 进它的子会话详情，命令定位并展开）。
  * 可展开时整行是折叠按钮，视图给的行尾动作渲染在按钮之外（避免按钮嵌套），悬停范围因此放在外层；开合记在
  * disclosure store，虚拟列表卸载再挂载不丢，时间线详情默认折叠，显式开合跨状态保留。
  */
@@ -70,15 +75,15 @@ function BoardCallRow(props: CallRowProps) {
   return <CallRowContent {...props} onBoard={entry !== undefined} boardEntry={entry} workStatus={entry?.kind === "command" ? entry.status : undefined} />;
 }
 
-function CallRowContent({ sessionId, toolCallId, toolName, args, artifact, interactive = true, inherited = false, sessionCancelling = false, visible = true, workStatus, onBoard = false, boardEntry }: CallRowProps & Pick<CallViewContext, "workStatus" | "onBoard"> & { boardEntry?: BackgroundTaskEntry }) {
+function CallRowContent({ sessionId, toolCallId, toolName, args, artifact, interactive = true, inherited = false, sessionCancelling = false, visible = true, workStatus, onBoard = false, boardEntry, awaitingApproval = false }: CallRowProps & Pick<CallViewContext, "workStatus" | "onBoard"> & { boardEntry?: BackgroundTaskEntry }) {
   const status = artifact.backendStatus;
   const failed = status === "failed";
   const cancelled = status === "cancelled";
   const context: CallViewContext = { sessionId, toolCallId, toolName, artifact, args, interactive, inherited, sessionCancelling, workStatus, onBoard };
   const resolved = resolveCallView(context);
-  // 在看板上的调用点击进工作台「后台任务」标签（看板就是这个会话的：时间线只在聚焦会话里可交互）；工作台还没绑定
-  // 工作区（归属加载中）时按钮禁用，不静默无效。
-  const openBoardEntry = useWorkbenchActions()?.openBoardEntry;
+  // 在看板上的调用点击进停靠区「后台任务」（看板就是这个会话的：时间线只在聚焦会话里可交互）；没有聚焦会话时
+  // 按钮禁用，不静默无效。
+  const openBoardEntry = useDockActions()?.openBoardEntry;
   const detail = resolved?.detail;
   const expandable = detail !== undefined;
   const defaultOpen = detail?.defaultOpen ?? false;
@@ -93,16 +98,19 @@ function CallRowContent({ sessionId, toolCallId, toolName, args, artifact, inter
 
   // 标题与 `turn-layout.callTitle` 同源：都按工具目录从参数算出。
   const { title, target, targetIsPath } = toolHeading(toolName, args);
-  const feedback = projectCallStatus(status, artifact.awaitingUser, artifact.background, workStatus);
+  const awaiting: CallAwaiting = artifact.awaitingUser ? "decision" : awaitingApproval ? "approval" : null;
+  const feedback = projectCallStatus(status, awaiting, artifact.background, workStatus);
   const kindMeta = resolved?.meta;
   const signal = failed || cancelled ? null : toolResultSignal(artifact.displayData);
   const stateMeta: ReactNode = failed
     ? <span className="text-destructive">{artifact.error ?? "执行失败"}</span>
     : cancelled
       ? artifact.error ?? "已取消"
-      : artifact.awaitingUser
+      : awaiting === "decision"
         ? <span className="text-info">等你操作</span>
-        : resolved?.status;
+        : awaiting === "approval"
+          ? <span className="text-warning">待审批</span>
+          : resolved?.status;
   const actions = resolved?.actions;
 
   const contents = (
@@ -125,7 +133,7 @@ function CallRowContent({ sessionId, toolCallId, toolName, args, artifact, inter
           {signal && <span className="text-warning">{stateMeta ? "· " : ""}{signal}</span>}
         </span>
       )}
-      <CallStatus status={status} awaitingUser={artifact.awaitingUser} label={feedback.label} />
+      <CallStatus status={status} awaiting={awaiting} label={feedback.label} />
     </>
   );
 
@@ -149,7 +157,7 @@ function CallRowContent({ sessionId, toolCallId, toolName, args, artifact, inter
   );
 
   const line = (
-    <div className="group/disclosure flex min-w-0 items-center gap-1">
+    <div data-reveal-scope className="flex min-w-0 items-center gap-1">
       <div className="min-w-0 flex-1">{row}</div>
       {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
     </div>

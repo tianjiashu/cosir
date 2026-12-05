@@ -1,0 +1,8 @@
+{
+  "$comment": "跨语言的平台事实：构建脚本（scripts/*.mjs）、TypeScript 的 HostPlatform（electron/shared/host-platform/）与 Python 的 HostPlatform（apps/backend/app/host_platform/）共用的那几项，只写在这里。键是 process.platform / sys.platform 写法的平台 id，未知平台按 linux 取。TS 直接读本文件；Python 一侧由 apps/backend/tests/test_platform_facts_contract.py 核对一致。只放两边或脚本真正共用的事实，其余各留在自己语言的 HostPlatform 里。",
+  "platforms": {
+    "darwin": { "executableSuffix": "", "pathCaseSensitive": false, "appBundleDepth": 3 },
+    "linux": { "executableSuffix": "", "pathCaseSensitive": true, "appBundleDepth": 1 },
+    "win32": { "executableSuffix": ".exe", "pathCaseSensitive": false, "appBundleDepth": 1 }
+  }
+}

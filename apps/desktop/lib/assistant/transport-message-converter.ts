@@ -15,7 +15,6 @@ import type {
   TransportImagePart,
   TransportMessage,
   TransportSessionTask,
-  TransportConfigurationApplied,
   TransportMessagePart,
   TransportMessageSource,
   TransportOutcome,
@@ -56,11 +55,11 @@ export type TransportMessageRenderContext = {
   source: TransportMessageSource | null;
   /** 按提议开出的会话收到的任务说明（见 `TransportMessage.task`）；其余消息没有。 */
   task?: TransportSessionTask;
-  /** 应用配置提议后发出的用户输入（见 `TransportMessage.configurationApplied`）；其余消息没有。 */
-  configurationApplied?: TransportConfigurationApplied;
   outcome: TransportOutcome | null;
   activity: TransportActivity | null;
   backgroundTasks?: readonly BackgroundTaskEntry[];
+  /** 在等终端批准的调用 id（`approvalCallIds`）；与看板一样只挂在最后一条回复上。 */
+  approvalCallIds?: ReadonlySet<string>;
 };
 
 const optimisticCommandIds = new WeakMap<object, string>();
@@ -259,7 +258,7 @@ export function toAssistantMessageStatus(context: TransportMessageRenderContext)
 export function toThreadMessageWithRenderContext(
   message: Pick<TransportMessage, "id" | "role" | "parts">,
   context: TransportMessageRenderContext,
-  turnLayout: TurnLayout | null = message.role === "assistant" ? projectTurn(message.parts, turnPhaseOf(context.activity), context.outcome, null, context.activity, context.backgroundTasks) : null,
+  turnLayout: TurnLayout | null = message.role === "assistant" ? projectTurn(message.parts, turnPhaseOf(context.activity), context.outcome, null, context.activity, context.backgroundTasks, context.approvalCallIds) : null,
 ): ThreadMessage {
   const content = message.parts
     .map((part) => {
@@ -298,7 +297,7 @@ export function toThreadMessageWithRenderContext(
         timing: undefined,
         // 还没并入的消息带上去向（见 `messageDelivery`）：排队的画在输入框上方，插话的留在对话流里。
         // 继承标记供对话列表在分叉切点处收起复制来的历史（`virtualized-thread-messages`）。
-        custom: "delivery" in message ? { source: context.source, delivery: message.delivery } : { source: context.source, task: context.task, configurationApplied: context.configurationApplied, inherited: context.inherited },
+        custom: "delivery" in message ? { source: context.source, delivery: message.delivery } : { source: context.source, task: context.task, inherited: context.inherited },
       },
     };
     return userMessage;

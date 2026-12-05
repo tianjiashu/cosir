@@ -243,15 +243,16 @@ const MARKDOWN_COMMANDS: readonly (readonly [ShortcutId, (state: EditorState) =>
 export function handleMarkdownKeydown(view: EditorView, event: KeyboardEvent): boolean {
   if (isImeComposing(event, view.composing)) return false;
 
-  const modifier = event.metaKey || event.ctrlKey;
+  // 带任何修饰键的 Enter / Tab 都不是续写列表与缩进（⌘ / Ctrl / ⌥ 组合各有其主），不只是主修饰键。
+  const modified = event.metaKey || event.ctrlKey || event.altKey;
   const command = MARKDOWN_COMMANDS.find(([id]) => matchesShortcut(event, id));
   let transaction: TransactionSpec | null = null;
 
   if (command) {
     transaction = command[1](view.state);
-  } else if (!modifier && !event.altKey && event.key === "Enter") {
+  } else if (!modified && event.key === "Enter") {
     transaction = continueMarkdownList(view.state);
-  } else if (!modifier && !event.altKey && event.key === "Tab") {
+  } else if (!modified && event.key === "Tab") {
     transaction = indentMarkdownList(view.state, event.shiftKey);
   }
 

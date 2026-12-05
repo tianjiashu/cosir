@@ -1,5 +1,6 @@
 import type { Attachment, CreateAttachment } from "@assistant-ui/core";
 import { frontendLog } from "@/lib/logging/frontend-log";
+import { sessionRemoval } from "@/lib/removal/removal-registry";
 import { extractUserAddMessageAttachments, extractUserAddMessageText, type UserAddMessageCommand } from "../transport-message-converter";
 import { editableDraftAttachments, mergeDraftText, type RecoveredDraft, type ApplyEditDraftResult } from "./edit-composer-draft";
 
@@ -12,7 +13,8 @@ export type ComposerDraft = { text: string; attachments: readonly (Attachment | 
 const drafts = new Map<string, ComposerDraft>();
 const bindings = new Map<string, (draft: RecoveredDraft) => Promise<ApplyEditDraftResult>>();
 
-export const sessionDraftKey = (sessionId: number): string => `session:${sessionId}`;
+const SESSION_KEY_PREFIX = "session:";
+export const sessionDraftKey = (sessionId: number): string => `${SESSION_KEY_PREFIX}${sessionId}`;
 
 export const readComposerDraft = (key: string): ComposerDraft | undefined => drafts.get(key);
 
@@ -29,10 +31,17 @@ export function forgetComposerDraft(key: string): void {
   drafts.delete(key);
 }
 
-/** Session 删除后迟到的恢复不再有去处，它的草稿随之丢弃。 */
-export function forgetSessionComposerDrafts(sessionId: number): void {
-  forgetComposerDraft(sessionDraftKey(sessionId));
-}
+// Session 删除后迟到的恢复不再有去处，它的草稿随之丢弃。键都由 `sessionDraftKey` 构造。绑定随输入框卸载自行解除，不在这里管。
+sessionRemoval.register("composer-drafts", (isGone) => {
+  const released: number[] = [];
+  for (const key of drafts.keys()) {
+    const sessionId = Number(key.slice(SESSION_KEY_PREFIX.length));
+    if (!isGone(sessionId)) continue;
+    drafts.delete(key);
+    released.push(sessionId);
+  }
+  return released;
+});
 
 /** 绑定只随输入框存活，不随排队消息行存活；旧绑定的清理不删除新绑定。 */
 export function bindComposerDraft(key: string, recover: (draft: RecoveredDraft) => Promise<ApplyEditDraftResult>): () => void {

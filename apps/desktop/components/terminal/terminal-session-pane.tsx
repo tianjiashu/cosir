@@ -28,7 +28,7 @@ type TerminalSessionPaneProps = {
  * `mountedTerminalSessionIds` 决定）。
  *
  * 两种隐藏：面板内未选中的标签用 `invisible`，容器仍占同样的布局尺寸，切回时无需重新测量；面板
- * 收起时外层工作台是 `hidden`（display:none），容器量到 0×0——`TerminalResizeController` 遇到零尺寸
+ * 收起时外层终端面板是 `hidden`（display:none），容器量到 0×0——`TerminalResizeController` 遇到零尺寸
  * 直接跳过 fit，不会把 0 行列发给后端，重新可见时由 `refresh` 补一次 fit。
  */
 export function TerminalSessionPane({

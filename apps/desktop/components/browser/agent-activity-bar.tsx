@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
  */
 export function AgentActivityBar({ busy }: { busy: boolean }) {
   return (
-    <div role="status" aria-live="polite" className={cn("mx-2 mb-1 flex items-center gap-2 rounded-md px-3 py-1.5 text-xs", busy ? "bg-info/10 text-foreground" : "bg-muted/60 text-muted-foreground")}>
+    <div role="status" aria-live="polite" className={cn("mx-2 my-1 flex items-center gap-2 rounded-md px-3 py-1.5 text-xs", busy ? "bg-info/10 text-foreground" : "bg-muted/60 text-muted-foreground")}>
       <BotIcon className={cn("size-3.5 shrink-0", busy && "text-info animate-pulse")} aria-hidden="true" />
       <span className="truncate">{busy ? "Agent 正在操作这个页面" : "Agent 正在运行，可能会操作这个页面"}</span>
     </div>

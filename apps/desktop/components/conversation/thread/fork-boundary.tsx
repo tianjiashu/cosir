@@ -23,7 +23,7 @@ export function ForkBoundary({ open, onToggle }: { open: boolean; onToggle: () =
           {open ? "以上复制自" : "复制自"}「<button type="button" className="hover:text-foreground underline-offset-2 hover:underline"
             onClick={() => void openSession(fork.sourceSessionId, title)}>{title}</button>」的对话
         </span>
-        <button type="button" className="group/disclosure hover:text-foreground flex items-center gap-0.5 outline-none" aria-expanded={open} onClick={onToggle}>
+        <button type="button" className="hover:text-foreground flex items-center gap-0.5 outline-none" aria-expanded={open} onClick={onToggle}>
           {open ? "收起" : "展开"}
           <DisclosureChevron open={open} />
         </button>

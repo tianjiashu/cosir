@@ -6,7 +6,7 @@ import { HostMethodError } from "../host-link/method-registry";
  * 码在这里有、后端没有对应文案就失败——不让新码悄悄退化成通用提示。
  *
  * `INVALID_PARAMS`、`CANCELLED`、`UNAVAILABLE` 与链路层同名：后端由 `host_error_observation` 统一解释。
- * 用户在浏览器面板里的操作与 Agent 共用这些码：经 IPC 失败时按 `BROWSER_USER_WORDING` 换成给用户看的中文（`ipc.ts`）。
+ * 用户在停靠区里的操作与 Agent 共用这些码：经 IPC 失败时按 `BROWSER_USER_WORDING` 换成给用户看的中文（`ipc.ts`）。
  */
 export type BrowserErrorCode =
   | "INVALID_PARAMS"
@@ -57,7 +57,7 @@ export async function repeated(total: number, once: () => Promise<void>): Promis
 }
 
 /**
- * 每个码给用户看的说法（浏览器面板里的操作失败时显示）。按码写全：新增错误码时编译期就要求补上文案；具体原因
+ * 每个码给用户看的说法（停靠区里的操作失败时显示）。按码写全：新增错误码时编译期就要求补上文案；具体原因
  * （英文的消息正文）只给 Agent 与日志。
  */
 export const BROWSER_USER_WORDING: Record<BrowserErrorCode, string> = {

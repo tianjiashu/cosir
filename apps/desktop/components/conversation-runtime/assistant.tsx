@@ -13,7 +13,7 @@ import { useSessionTransportConnection } from "@/lib/assistant/transport/use-ses
 import { useBackgroundTasksStore } from "@/lib/background-tasks/background-tasks-store";
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { newTraceId } from "@/lib/logging/trace-id";
-import { useTerminalWorkbenchStore } from "@/lib/terminal/terminal-workbench-store";
+import { useTerminalPanelStore } from "@/lib/terminal/terminal-panel-store";
 
 /**
  * 对话页外壳：持有这个 Session 的连接，按连接的生命周期渲染——首帧到达前是骨架，Session 已不存在时说明，
@@ -56,8 +56,8 @@ export const Assistant = ({
     surface: "conversation",
     performanceProbe,
     onStateCommit: (state: TransportState, toolCalls: ToolCalls) => {
-      // 终端会话、后台工作与交付清单是 snapshot 投影；镜像给 runtime 之外的页头按钮、终端工作台与侧栏。
-      useTerminalWorkbenchStore.getState().syncSessions(sessionId, state.terminal.sessions);
+      // 终端会话、后台工作与交付清单是 snapshot 投影；镜像给 runtime 之外的页头按钮、终端面板与侧栏。
+      useTerminalPanelStore.getState().syncSessions(sessionId, state.terminal.sessions);
       useBackgroundTasksStore.getState().sync(sessionId, { ...state.background, toolCalls });
       useDeliverablesStore.getState().sync(sessionId, state.deliverables);
       useProposalMirrorStore.getState().sync(sessionId, state, toolCalls);

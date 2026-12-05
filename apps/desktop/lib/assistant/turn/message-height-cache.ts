@@ -1,6 +1,8 @@
 import type { ThreadMessage } from "@assistant-ui/react";
 import { dequal } from "dequal";
 
+import { sessionRemoval } from "@/lib/removal/removal-registry";
+
 /**
  * 对话虚拟列表按消息 id 记下的实测行高，跨虚拟列表挂载保留（切到别的 Session 再回来、SessionPage 重建）。
  *
@@ -39,9 +41,11 @@ export function rememberedMessageHeight(sessionId: number, width: number | null,
   return entry.size;
 }
 
-export function forgetMessageHeights(sessionIds: readonly number[]): void {
-  for (const sessionId of sessionIds) heightsBySession.delete(sessionId);
-}
+sessionRemoval.register("message-heights", (isGone) => {
+  const released = [...heightsBySession.keys()].filter(isGone);
+  for (const sessionId of released) heightsBySession.delete(sessionId);
+  return released;
+});
 
 /** Invalidate only rows whose disclosure changed; late content invalidates through message identity at lookup. */
 export function forgetDisclosureHeight(sessionId: number, key: string): void {

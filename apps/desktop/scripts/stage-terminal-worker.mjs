@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { projectCargoEnvironment, terminalWorkerExecutableName } from "./cargo-target.mjs";
+import { executableName as platformExecutableName } from "./platform-facts.mjs";
 import { repositoryRoot, targetDirectory as buildArtifactsRoot } from "./project-paths.mjs";
 
 const workspaceManifestPath = path.join(repositoryRoot, "Cargo.toml");
@@ -29,7 +30,7 @@ function runCargoBuild() {
   if (targetTriple) {
     args.push("--target", targetTriple);
   }
-  const result = spawnSync(process.platform === "win32" ? "cargo.exe" : "cargo", args, {
+  const result = spawnSync(platformExecutableName("cargo"), args, {
     cwd: repositoryRoot,
     env: projectCargoEnvironment(),
     stdio: "inherit",

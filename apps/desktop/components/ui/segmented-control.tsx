@@ -48,7 +48,7 @@ function SegmentedControl<T extends string>({
     >
       <span
         aria-hidden="true"
-        className="bg-background absolute inset-y-0.5 left-0.5 rounded-md shadow-sm transition-transform duration-200 motion-reduce:transition-none dark:bg-input/60"
+        className="bg-background absolute inset-y-0.5 left-0.5 rounded-md shadow-raised transition-transform duration-200 motion-reduce:transition-none dark:bg-input/60"
         style={{
           width: `calc((100% - 0.25rem) / ${options.length})`,
           transform: `translateX(${selectedIndex * 100}%)`,

@@ -31,8 +31,7 @@ export function estimateMessageHeight(message: ThreadMessage | undefined, sessio
   // 内容计算按不可变消息版本与列宽缓存；开合仍实时读取，不能缓存依赖 Session 偏好的最终高度。
   return Math.round(message.role !== "user" ? assistantHeight(message, scale, sessionId)
     : isAgentMessage(message) ? ROW_GAP + agentRowHeight(message.id, message.content.map((part) => part.type === "text" ? part.text : "").join("\n"), scale, sessionId)
-      : (message.metadata?.custom as { configurationApplied?: unknown } | undefined)?.configurationApplied ? ROW_GAP + CONFIGURATION_APPLIED_ROW
-        : userHeight(message, scale, sessionId));
+      : userHeight(message, scale, sessionId));
 }
 
 /** 正文常量标定时的行宽（`max-w-3xl` 对话列的内容宽度）。 */
@@ -101,7 +100,6 @@ function userHeight(message: ThreadMessage, scale: number, sessionId?: number): 
 // 样式类推算，未单独实测。
 const AGENT_LABEL = 22;
 // 应用配置的消息只画成一行小卡（`configuration-applied-row`），不按正文排版。
-const CONFIGURATION_APPLIED_ROW = 36;
 const AGENT_PANEL_PADDING = 20;
 
 function isAgentMessage(message: ThreadMessage): boolean {

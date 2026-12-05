@@ -12,6 +12,7 @@ import {
   PuzzleIcon,
   SearchIcon,
   SendIcon,
+  ShieldAlertIcon,
   SlidersHorizontalIcon,
   TerminalIcon,
   type LucideIcon,
@@ -23,7 +24,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * 图标名（lucide）的取值表：工具目录（`lib/assistant/tools/tool-catalog.ts`）的 `icon`，以及活动行里不属于调用的
- * 状态图标（`ActivityFeedback.icon`：等待、停止）。没登记的名字回落到扳手。
+ * 状态图标（`ActivityFeedback.icon`：等待、停止、待审批）。没登记的名字回落到扳手。
  */
 const TOOL_ICON_MAP: Record<string, LucideIcon> = {
   "circle-help": CircleHelpIcon,
@@ -38,6 +39,7 @@ const TOOL_ICON_MAP: Record<string, LucideIcon> = {
   puzzle: PuzzleIcon,
   search: SearchIcon,
   send: SendIcon,
+  "shield-alert": ShieldAlertIcon,
   "sliders-horizontal": SlidersHorizontalIcon,
   terminal: TerminalIcon,
   users: UsersIcon,

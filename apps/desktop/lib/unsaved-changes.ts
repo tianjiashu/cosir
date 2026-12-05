@@ -7,8 +7,8 @@ import { confirmDiscard } from "@/lib/confirm/confirm-store";
  * 配置页未保存修改的统一守卫。
  *
  * 配置页编辑器用 `useUnsavedChanges` 登记；离开路由（`use-unsaved-route-guard`）或页内放弃编辑时先确认。
- * 卸载只注销登记；工作台草稿由独立 store/session 持有，使用 workbench/drafts 的销毁确认，
- * 不参与本模块，避免把面板隐藏误当成丢弃。
+ * 卸载只注销登记；配置提议的审阅草稿由 `proposal-draft-store` 持有、随会话删除丢弃，
+ * 不参与本模块，避免把停靠区隐藏误当成丢弃。
  */
 const useUnsavedStore = create<{ sources: Record<string, string> }>(() => ({ sources: {} }));
 

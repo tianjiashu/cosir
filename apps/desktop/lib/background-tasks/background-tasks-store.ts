@@ -1,6 +1,8 @@
 import type { ToolCalls } from "@/lib/assistant/tools/tool-call-index";
 import { create } from "zustand";
 
+import { RemovalRegistry, sessionRemoval } from "@/lib/removal/removal-registry";
+
 import type { BackgroundTaskEntry, TransportBackground, TransportToolCallPart } from "@/lib/assistant/contract";
 
 type BackgroundResults = TransportBackground & { toolCalls: ToolCalls };
@@ -21,8 +23,6 @@ type BackgroundTasksStore = {
   foregroundWaits: Record<number, string[] | null>;
   parts: Record<number, ToolParts | null>;
   sync: (sessionId: number, results: BackgroundResults | null) => void;
-  /** Session（或其所在工作区）删除成功后丢弃该 Session 的桶。 */
-  forget: (sessionIds: readonly number[]) => void;
 };
 
 export const useBackgroundTasksStore = create<BackgroundTasksStore>()((set) => ({
@@ -41,19 +41,20 @@ export const useBackgroundTasksStore = create<BackgroundTasksStore>()((set) => (
       parts: { ...state.parts, [sessionId]: parts },
     };
   }),
-  forget: (sessionIds) => set((state) => {
-    if (!sessionIds.some((sessionId) => sessionId in state.sessions)) return state;
-    const sessions = { ...state.sessions };
-    const foregroundWaits = { ...state.foregroundWaits };
-    const parts = { ...state.parts };
-    for (const sessionId of sessionIds) {
-      delete sessions[sessionId];
-      delete foregroundWaits[sessionId];
-      delete parts[sessionId];
-    }
-    return { sessions, foregroundWaits, parts };
-  }),
 }));
+
+// 三张表由 `sync` 一起写入，键集相同；删除后整桶丢掉（`sync(null)` 不会把它写回来）。
+sessionRemoval.register("background-tasks", (isGone) => {
+  const state = useBackgroundTasksStore.getState();
+  const sessions = RemovalRegistry.partition(state.sessions, isGone);
+  if (!sessions.released.length) return [];
+  useBackgroundTasksStore.setState({
+    sessions: sessions.kept,
+    foregroundWaits: RemovalRegistry.partition(state.foregroundWaits, isGone).kept,
+    parts: RemovalRegistry.partition(state.parts, isGone).kept,
+  });
+  return sessions.released;
+});
 
 const NO_ENTRIES: readonly BackgroundTaskEntry[] = [];
 const NO_WAITS: readonly string[] = [];

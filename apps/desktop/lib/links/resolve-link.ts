@@ -2,6 +2,7 @@ import { isLocalNetworkHost } from "@/electron/shared/local-network-host";
 import type { TransportDeliverable } from "@/lib/assistant/contract";
 import { desktopHost } from "@/lib/desktop-host";
 import { fileExtension } from "@/lib/files/file-name";
+import { LocalPath } from "@/lib/files/local-path";
 
 /** 行范围，1 起算、闭区间。 */
 export type LineRange = { start: number; end: number };
@@ -19,26 +20,32 @@ export type WebLink = { kind: "web"; url: string; reach: "public" | "local" | "m
 
 /**
  * 本机网页文件（`.html` / `.htm`，不带行号）：要看的是渲染结果，在所属 Session 的内置浏览器打开。`url` 是 file 地址、
- * `path` 是本机绝对路径；`workspace` 是文件在工作区内时的文件面板退路（打不开内置浏览器的界面用它），工作区外为 null。
- * 带行号说明要看的是代码，仍是工作区路径。
+ * `path` 是本机绝对路径的原生写法（只用于提示与日志）；`workspace` 是文件在工作区内时的文件浏览器退路（打不开内置浏览器
+ * 的界面用它），工作区外为 null。带行号说明要看的是代码，仍是工作区路径。
  */
 type PageLink = { kind: "page"; url: string; path: string; workspace: WorkspaceLink | null };
 
 /** 同一篇 Markdown 里的位置（脚注引用与返回、标题锚点）；`id` 是已解码的目标元素 id。 */
 export type AnchorLink = { kind: "anchor"; id: string };
 
-/** 在系统文件管理器里显示的本机对象（`path` 为绝对路径）：只由交付记录得出，用于工作区外没有界面可打开的条目。 */
+/** 在系统文件管理器里显示的本机对象（`path` 为绝对路径）：不经链接解析，由要把文件交给系统的入口直接构造（终端完整输出）。 */
 export type RevealLink = { kind: "reveal"; path: string };
 
-export type LinkTarget = WorkspaceLink | WebLink | PageLink | AnchorLink | FilenameSearch | RevealLink;
+/**
+ * 工作区外的本机路径（`path` 为本机绝对路径的唯一写法，见 `LocalPath.text`）：文件还是文件夹不看写法（末尾带不带
+ * `/` 都一样），由右侧面板的本机标签按读取结果决定显示文件还是文件夹列表。这里只做字符串换算。
+ */
+export type LocalPathLink = { kind: "local-path"; path: string; lines?: LineRange };
+
+export type LinkTarget = WorkspaceLink | WebLink | PageLink | AnchorLink | FilenameSearch | RevealLink | LocalPathLink;
 
 /**
  * 解析基准。`workspaceRoot` 为 null 时（配置页等没有工作区的界面）只认网页链接；`documentDir` 只在
- * 工作区文档里给出（文件面板的 Markdown 预览），相对路径按文档所在目录解析，`/` 开头视为工作区根。
+ * 文档预览里给出（文件浏览器与本机标签的 Markdown 预览），相对路径按文档所在目录解析：工作区文档给相对目录，
+ * `/` 开头视为工作区根；本机文档给绝对目录。
  */
 export type LinkBase = { workspaceRoot: string | null; documentDir?: string };
 
-const WINDOWS_DRIVE = /^[A-Za-z]:[\\/]/;
 const SCHEME = /^[a-z][a-z\d+.-]*:/i;
 const LINE_FRAGMENT = /^L([1-9]\d*)(?:-L?([1-9]\d*))?$/;
 const LINE_SUFFIX = /:([1-9]\d*)(?::\d+)?$/;
@@ -48,17 +55,19 @@ const HOME_PREFIX = /^~(?:$|[\\/])/;
 const HOME_DIR = desktopHost?.homeDir ?? null;
 
 /**
- * 把链接地址换算成可打开的目标；所有界面（对话正文、文件面板 Markdown、终端、工具卡片）共用这一套规则。
+ * 把链接地址换算成可打开的目标；所有界面（对话正文、文件浏览器 Markdown、终端、工具卡片）共用这一套规则。
  *
  * - 网页只认 http(s) 与 mailto；其余协议、协议相对地址返回 null，调用方渲染为纯文本。
  * - `#…` 是同一篇 Markdown 里的位置（脚注等），在原文里滚动过去，不离开页面。
- * - 工作区路径：相对路径、工作区内绝对路径；越出工作区返回 null。
+ * - 路径先按 `LocalPath` 的平台规则规范成一个本机位置，再判归属：落在工作区内（含工作区根本身，`path` 为 `""` 的目录）
+ *   就是工作区路径，换种写法（`..`、`//`、`.`、大小写不敏感平台上的大小写、本机文档里经 `..` 走回工作区）都一样；
+ *   工作区外的绝对路径（文件或目录）是本机路径（`LocalPathLink`）；相对路径越出工作区返回 null。
  * - 开头的 `~` 是用户主目录（与后端文件工具同一约定，见 `PathResolver`），先展开再按绝对路径判定。
  * - 本机网页文件（`.html` / `.htm` 且不带行号）：工作区内外的绝对路径都认，见 `PageLink`。
  * - 行号：规范写法是片段 `#L42` / `#L42-L60`（GitHub、VS Code 同款，也是提示词约定的写法）；同时容忍
  *   模型与编译器习惯的 `:42` / `:42:7` 后缀（列号不用）。以 `/` 结尾的是目录。
  *
- * 只做字符串换算，不检查文件是否存在——打开后由文件面板按实际读取结果展示。
+ * 只做字符串换算，不检查文件是否存在——打开后由文件浏览器按实际读取结果展示。
  */
 export function resolveLink(href: string, base: LinkBase): LinkTarget | null {
   const raw = href.trim();
@@ -76,39 +85,96 @@ export function resolveLink(href: string, base: LinkBase): LinkTarget | null {
     location = location.slice(0, suffix.index);
     lines = lineRange(suffix[1]);
   }
-  if (SCHEME.test(location) && !WINDOWS_DRIVE.test(location)) return null;
+  // 盘符写法只在 Windows 上是路径，别处与 `vscode:` 一样是不认的协议。
+  if (SCHEME.test(location) && !LocalPath.parse(location)) return null;
 
   const path = expandHome(decodePath(location));
   if (path === null) return null;
-  const workspace = workspaceTarget(path, base, lines);
-  if (lines || !PAGE_FILE.test(path)) return workspace;
-  const absolute = workspace ? `${base.workspaceRoot!.replace(/[\\/]+$/, "")}/${workspace.path}` : isAbsolute(path) ? path : null;
-  return absolute ? { kind: "page", url: fileUrl(absolute), path: absolute, workspace } : null;
+  const place = PathPlace.locate(path, base);
+  const workspace = place.workspaceLink(path, lines);
+  if (lines || !PAGE_FILE.test(path))
+    return workspace ?? (place.outside ? { kind: "local-path", path: place.outside.text, ...(lines ? { lines } : {}) } : null);
+  const absolute = place.absolute;
+  return absolute ? { kind: "page", url: absolute.fileUrl, path: absolute.native, workspace } : null;
 }
 
 /**
- * 交付记录的打开目标：记录是工具观察过的事实（规范路径、是否在工作区内），所以不经字符串解析，直接按字段得出。
- * 与 `resolveLink` 同一套去向：工作区内文件进文件面板（`.html` 进内置浏览器）、目录在文件树里展开、网址按网页规则；
- * 工作区外的 `.html` 进内置浏览器，其余工作区外条目只能「在文件夹中显示」。没有工作区的界面不认工作区路径。
+ * 一段路径文字落在哪：工作区内的相对路径（`workspace`，根本身为 `""`），以及它的本机绝对位置。归属只按规范化后的
+ * 位置判一次（`LocalPath.relativeTo`），`resolveLink`、`resolvePathText`、`toWorkspacePath` 共用。
+ */
+class PathPlace {
+  private constructor(
+    private readonly root: LocalPath,
+    /** 工作区相对路径；不在工作区内为 null。 */
+    readonly workspace: string | null,
+    /** 工作区外的绝对位置；在工作区内、或是越界的相对路径时为 null。 */
+    readonly outside: LocalPath | null,
+  ) {}
+
+  /**
+   * 解析基准见 `LinkBase`：
+   * - 绝对路径按自身位置判归属。
+   * - 没有文档目录时相对路径相对工作区根。
+   * - 工作区文档（`documentDir` 是相对目录）：相对路径相对文档目录；`/` 开头而又不落在工作区内的，按仓库文档惯例
+   *   指工作区根（`/docs/a.md`），所以这类文档里不会出现本机路径。
+   * - 本机文档（`documentDir` 是绝对目录）：相对路径按文档所在目录拼成绝对位置，再判是否落回工作区。
+   */
+  static locate(path: string, base: LinkBase): PathPlace {
+    const root = LocalPath.of(base.workspaceRoot!);
+    const absolute = LocalPath.parse(path);
+    const documentDir = base.documentDir === undefined ? null : LocalPath.parse(base.documentDir);
+    const inWorkspaceDocument = base.documentDir !== undefined && documentDir === null;
+    const rooted = LocalPath.startsWithSingleSeparator(path, root.platform);
+    if (absolute) {
+      const inside = absolute.relativeTo(root);
+      if (inside !== null) return new PathPlace(root, inside, null);
+      if (inWorkspaceDocument && rooted) return PathPlace.under(root, root.join(path));
+      return new PathPlace(root, null, absolute);
+    }
+    if (rooted) return inWorkspaceDocument ? PathPlace.under(root, root.join(path)) : new PathPlace(root, null, null);
+    if (documentDir) {
+      const joined = documentDir.join(path);
+      const inside = joined.relativeTo(root);
+      return new PathPlace(root, inside, inside === null ? joined : null);
+    }
+    return PathPlace.under(root, root.join(base.documentDir ? `${base.documentDir}/${path}` : path));
+  }
+
+  /** 相对写法走到的位置：越出工作区的没有去处（不当成本机路径）。 */
+  private static under(root: LocalPath, joined: LocalPath): PathPlace {
+    return new PathPlace(root, joined.relativeTo(root), null);
+  }
+
+  /** 本机绝对位置（工作区内的按工作区根拼出）；越界的相对路径为 null。 */
+  get absolute(): LocalPath | null {
+    return this.workspace !== null ? this.root.join(this.workspace) : this.outside;
+  }
+
+  /** 工作区路径链接；`text` 末尾的分隔符与工作区根本身表示目录，目录不带行号。 */
+  workspaceLink(text: string, lines?: LineRange): WorkspaceLink | null {
+    if (this.workspace === null) return null;
+    const directory = this.workspace === "" || /[\\/]$/.test(text);
+    return { kind: "workspace", path: this.workspace, directory, ...(lines && !directory ? { lines } : {}) };
+  }
+}
+
+/**
+ * 交付记录的打开目标：记录是工具观察过的事实（规范路径、是否在工作区内），归属直接用后端给的 `workspacePath`，
+ * 不再按字符串判定；绝对路径（后端的原生写法）只换成本机唯一写法（`LocalPath.text`）供本机标签使用。
+ * 与 `resolveLink` 同一套去向：工作区内文件进文件浏览器（`.html` 进内置浏览器）、目录在文件树里展开、网址按网页规则；
+ * 工作区外的 `.html` 进内置浏览器，其余工作区外的文件与目录进本机标签。
+ * 没有工作区的界面不认工作区路径。
  */
 export function resolveDeliverable(deliverable: TransportDeliverable, base: LinkBase): LinkTarget | null {
   if (deliverable.type === "url") return webLink(deliverable.url);
   const { absolutePath } = deliverable;
+  const location = LocalPath.of(absolutePath);
   const isPage = deliverable.type === "file" && PAGE_FILE.test(absolutePath);
-  if (deliverable.workspacePath !== null && base.workspaceRoot !== null) {
-    const path = deliverable.workspacePath === "." ? "" : deliverable.workspacePath;
-    const workspace: WorkspaceLink = { kind: "workspace", path, directory: deliverable.type === "directory" };
-    return isPage ? { kind: "page", url: fileUrl(absolutePath), path: absolutePath, workspace } : workspace;
-  }
-  return isPage ? { kind: "page", url: fileUrl(absolutePath), path: absolutePath, workspace: null } : { kind: "reveal", path: absolutePath };
-}
-
-/** 本机绝对路径 → file 地址；`pathname` 赋值负责百分号编码（空格、中文、`#`、`?`），Windows 盘符补前导 `/`。 */
-function fileUrl(absolute: string): string {
-  const url = new URL("file:///");
-  const path = absolute.replace(/\\/g, "/");
-  url.pathname = path.startsWith("/") ? path : `/${path}`;
-  return url.href;
+  const workspace: WorkspaceLink | null = deliverable.workspacePath !== null && base.workspaceRoot !== null
+    ? { kind: "workspace", path: deliverable.workspacePath === "." ? "" : deliverable.workspacePath, directory: deliverable.type === "directory" }
+    : null;
+  if (isPage) return { kind: "page", url: location.fileUrl, path: absolutePath, workspace };
+  return workspace ?? { kind: "local-path", path: location.text };
 }
 
 /** 原始路径按字面处理，仅识别 :行[:列] 后缀，不进行 URL 解码。 */
@@ -117,14 +183,7 @@ export function resolvePathText(text: string, base: LinkBase): WorkspaceLink | n
   const raw = text.trim();
   const suffix = LINE_SUFFIX.exec(raw);
   const path = expandHome(suffix ? raw.slice(0, suffix.index) : raw);
-  return path === null ? null : workspaceTarget(path, base, suffix ? lineRange(suffix[1]) : undefined);
-}
-
-function workspaceTarget(decoded: string, base: LinkBase, lines?: LineRange): WorkspaceLink | null {
-  const directory = /[\\/]$/.test(decoded);
-  const path = workspacePathOf(base, decoded);
-  if (path === null) return null;
-  return { kind: "workspace", path, directory, ...(lines && !directory ? { lines } : {}) };
+  return path === null ? null : PathPlace.locate(path, base).workspaceLink(path, suffix ? lineRange(suffix[1]) : undefined);
 }
 
 /**
@@ -151,48 +210,15 @@ export function inlineCodeLink(text: string, base: LinkBase): WorkspaceLink | Fi
 }
 
 /**
- * 工作区根目录出现在纯文本里的匹配式（正则源码，调用方带 `i` 标志使用）：与 `toWorkspacePath` 同一比较口径
- * ——大小写不敏感、`/` 与 `\` 等价、末尾分隔符不计。终端这类纯文本界面据此找出工作区路径的起点（根目录可能
- * 含空格，通用的「绝对路径形态」认不全）；找到的路径是否属于工作区仍交给 `resolveLink` 判定。
- */
-export function workspaceRootPattern(workspaceRoot: string): string {
-  return workspaceRoot
-    .replace(/[\\/]+$/, "")
-    .split(/[\\/]/)
-    .map((segment) => segment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-    .join(String.raw`[\\/]`);
-}
-
-/**
- * 把模型或工具给出的路径换算成文件面板使用的工作区相对路径（POSIX 分隔符、无前导 `./`）。
+ * 把模型或工具给出的路径换算成文件浏览器使用的工作区相对路径（`/` 分隔、无前导 `./`；工作区根本身为 `""`）。
  *
- * 工具展示数据里的路径是模型调用时传入的原值，可能是相对路径，也可能是工作区内的
- * 绝对路径；指向工作区外的绝对路径、`..` 越界或空路径返回 null，调用方据此不提供打开入口。
+ * 工具展示数据里的路径是模型调用时传入的原值，可能是相对路径，也可能是工作区内的绝对路径；归属口径同
+ * `resolveLink`。指向工作区外的绝对路径、`..` 越界或空路径返回 null，调用方据此不提供打开入口。
  */
 export function toWorkspacePath(workspaceRoot: string, rawPath: string): string | null {
-  const path = expandHome(rawPath.trim())?.replace(/\\/g, "/");
+  const path = expandHome(rawPath.trim());
   if (!path) return null;
-  const root = workspaceRoot.replace(/\\/g, "/").replace(/\/+$/, "");
-  let relative: string;
-  if (isAbsolute(path)) {
-    // 前缀整条按小写比较：Windows 与 macOS 默认文件系统都不区分大小写，盘符与目录名的大小写写法因工具而异。
-    const sameRoot = root !== "" && (path === root || path.toLowerCase().startsWith(`${root.toLowerCase()}/`));
-    if (!sameRoot) return null;
-    relative = path.slice(root.length + 1);
-  } else {
-    relative = path;
-  }
-  const segments: string[] = [];
-  for (const segment of relative.split("/")) {
-    if (segment === "" || segment === ".") continue;
-    if (segment === "..") {
-      if (segments.length === 0) return null;
-      segments.pop();
-      continue;
-    }
-    segments.push(segment);
-  }
-  return segments.length > 0 ? segments.join("/") : null;
+  return PathPlace.locate(path, { workspaceRoot }).workspace;
 }
 
 /**
@@ -202,18 +228,6 @@ export function toWorkspacePath(workspaceRoot: string, rawPath: string): string 
 function expandHome(path: string): string | null {
   if (!HOME_PREFIX.test(path)) return path;
   return HOME_DIR === null ? null : `${HOME_DIR.replace(/[\\/]+$/, "")}/${path.slice(2)}`;
-}
-
-function isAbsolute(path: string): boolean {
-  return path.startsWith("/") || WINDOWS_DRIVE.test(path);
-}
-
-function workspacePathOf(base: LinkBase, path: string): string | null {
-  const root = base.workspaceRoot!;
-  if (base.documentDir === undefined) return toWorkspacePath(root, path);
-  if (!isAbsolute(path)) return toWorkspacePath(root, base.documentDir ? `${base.documentDir}/${path}` : path);
-  // 文档里 `/docs/a.md` 按仓库文档惯例指工作区根；真正落在工作区内的绝对路径也照常认。
-  return toWorkspacePath(root, path) ?? (path.startsWith("/") ? toWorkspacePath(root, path.slice(1)) : null);
 }
 
 function lineRange(start: string, end?: string): LineRange {

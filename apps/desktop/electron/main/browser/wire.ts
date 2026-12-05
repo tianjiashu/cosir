@@ -77,7 +77,7 @@ export function evaluateWire(result: EvaluateResult) {
 
 export function screenshotWire(shot: ScreenshotResult) {
   const cut = shot.fullPageCut;
-  return { ...pageHeadWire(shot), image: shot.image, full_page_cut: cut && { page_height: cut.pageHeight, shown_height: cut.shownHeight } };
+  return { ...pageHeadWire(shot), image: shot.image, fit_scale: shot.fitScale, full_page_cut: cut && { page_height: cut.pageHeight, shown_height: cut.shownHeight } };
 }
 
 export function tabsWire(tabs: SessionTab[]) {

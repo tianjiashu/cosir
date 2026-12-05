@@ -1,3 +1,4 @@
+import { currentPlatform } from "../../host-platform";
 import type { Modifier } from "../params";
 
 /**
@@ -14,8 +15,8 @@ export function modifierBits(modifiers: readonly Modifier[]): number {
   return modifiers.reduce((sum, item) => sum | MODIFIER_BITS[resolve(item)], 0);
 }
 
-/** `ControlOrMeta` 在 macOS 上是 Meta、其他平台是 Control。 */
+/** `ControlOrMeta` 是平台的主修饰键：macOS 上是 Meta、其他平台是 Control。 */
 function resolve(modifier: Modifier): keyof typeof MODIFIER_BITS {
   if (modifier !== "ControlOrMeta") return modifier;
-  return process.platform === "darwin" ? "Meta" : "Control";
+  return currentPlatform().primaryModifier === "meta" ? "Meta" : "Control";
 }

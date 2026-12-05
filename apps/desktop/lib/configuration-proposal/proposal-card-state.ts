@@ -3,7 +3,7 @@ import { slotsOf, type ConfigurationProposal, type ProposalItem, type SecretSlot
 import type { ProposalDraft } from "./proposal-draft-store";
 
 /**
- * 提议卡此刻的形态，卡片与工作台结局视图共用。全部由后端事实（`configurationOutcome`、是否继承）加上命令进行中的暂态推出，
+ * 提议卡此刻的形态，卡片与审阅结局视图共用。全部由后端事实（`configurationOutcome`、是否继承）加上命令进行中的暂态推出，
  * 不从条目内容或按钮状态猜测：
  *
  * - `pending`：没有结局，等用户决定（等用户卡，信息蓝）；

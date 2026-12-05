@@ -2,7 +2,6 @@ import type { ReactNode, Ref } from "react";
 import { BotIcon, ChevronRightIcon, CircleMinusIcon, SquareIcon, TerminalIcon, XCircleIcon } from "lucide-react";
 
 import { DisclosureChevron } from "@/components/ui/disclosure-chevron";
-import { REVEAL_ON_DISCLOSURE_HOVER } from "@/components/ui/reveal-on-hover";
 import { TooltipIconButton } from "@/components/ui/tooltip-icon-button";
 import { useElapsedSince } from "@/hooks/use-elapsed-since";
 import { commandPending, stopTarget, useCommandRequest } from "@/lib/assistant/command-request-store";
@@ -11,10 +10,9 @@ import type { BoardRowModel } from "@/lib/background-tasks/board-items";
 import { formatDuration } from "@/lib/format/duration";
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { notify } from "@/lib/notify";
-import { cn } from "@/lib/utils";
 
 /**
- * 看板的一行外壳：图标 · 名字 ·（子项的）所属会话 · 附注 · 耗时 · 停止或结局。会话侧栏的摘要卡与工作台「后台任务」
+ * 看板的一行外壳：图标 · 名字 ·（子项的）所属会话 · 附注 · 耗时 · 停止或结局。会话侧栏的摘要卡与停靠区「后台任务」
  * 标签共用，顶层条目与子 Agent 名下的子项同一形状；点名字做什么由调用方给（侧栏进标签定位，标签里命令就地展开、
  * 会话进子会话视图），详情（`children`）只有标签传入。状态与停止只发命令、不乐观改状态，等 snapshot 或会话状态
  * 推送回推。命令按所属会话单停（子项可能属于孙会话）。
@@ -33,14 +31,14 @@ export function BoardRow({ row, onOpen, opens, expanded = false, extra, rowRef, 
   return (
     <li ref={rowRef} className="flex flex-col" data-background-task={row.toolCallId ?? row.key} data-kind={row.kind}
       data-session-id={row.sessionId} data-status={row.status}>
-      <div className="group/disclosure hover:bg-muted/60 flex h-[31px] items-center gap-2 rounded-md px-1">
+      <div data-reveal-scope className="hover:bg-muted/60 flex h-[31px] items-center gap-2 rounded-md px-1">
         <Icon className="text-muted-foreground size-[17px] shrink-0" aria-hidden="true" />
         {onOpen ? (
           <button type="button" className="flex min-w-0 flex-1 items-center gap-1 text-left outline-none" title={row.label}
             aria-expanded={opens === "expand" ? expanded : undefined} onClick={onOpen}>
             <span className="truncate">{row.label}</span>
             {opens === "expand" && <DisclosureChevron open={expanded} reveal className="text-muted-foreground" />}
-            {opens === "drill" && <ChevronRightIcon className={cn("text-muted-foreground size-3.5 shrink-0", REVEAL_ON_DISCLOSURE_HOVER)} aria-hidden="true" />}
+            {opens === "drill" && <ChevronRightIcon data-reveal className="text-muted-foreground size-3.5 shrink-0" aria-hidden="true" />}
           </button>
         ) : (
           <span className="min-w-0 flex-1 truncate" title={row.label}>{row.label}</span>

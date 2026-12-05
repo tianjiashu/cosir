@@ -1,5 +1,6 @@
 import { requestJson, requestOk, jsonRequestInit } from "@/lib/http/client";
 import { readNdjson } from "@/lib/http/ndjson";
+import type { FileScope } from "@/lib/files/file-scope";
 
 export type FileEntry = {
   path: string;
@@ -16,16 +17,16 @@ export type DirectoryPage = {
   next_cursor: string | null;
 };
 /**
- * 文件类型词表：与后端 `models/file_kind.py` 一一对应（判定只在后端 `file_classification`），文件面板与
+ * 文件类型词表：与后端 `models/file_kind.py` 一一对应（判定只在后端 `file_classification`），文件浏览器与
  * 交付记录共用；快照校验也从这里取，前端只此一份。
  */
 export const FILE_KINDS = ["text", "markdown", "table", "mermaid", "image", "svg", "pdf", "audio", "video", "binary"] as const;
 export type FileKind = (typeof FILE_KINDS)[number];
 
 export type FileInfo = {
+  /** 请求里的路径：工作区来源为相对路径，本机来源为绝对路径。 */
   path: string;
   name: string;
-  root_path: string;
   size: number;
   modified_ns: number;
   version: string;
@@ -40,7 +41,7 @@ export type FileInfo = {
 };
 
 /**
- * 位图读不出：后端只读文件头取宽高，像素超限或文件损坏时宽高为空（`image_size`）。文件面板、Markdown 内嵌图与交付物
+ * 位图读不出：后端只读文件头取宽高，像素超限或文件损坏时宽高为空（`image_size`）。文件浏览器、Markdown 内嵌图与交付物
  * 方块都在请求资源前据此判定「无法预览」，不发一个注定失败的资源请求；规则只在这里。
  */
 export function isUnreadableImage(info: Pick<FileInfo, "kind" | "width">): boolean {
@@ -139,31 +140,17 @@ export function parseFindTextBatch(value: unknown): FindTextBatch {
 }
 /** 文件变化推送：连上先来 `ready`，之后登记的路径每有变化来一次 `changed`；两者都让前端整体重读。 */
 export type WatchEvent = { type: "ready" | "changed" };
-const filesPath = (id: number, operation: string) =>
-  `/workspaces/${id}/files/${operation}`;
-export function fileUrlPath(
-  id: number,
-  operation: string,
-  params: Record<string, string | number | boolean | undefined>,
-) {
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(params))
-    if (value !== undefined) query.set(key, String(value));
-  return `${filesPath(id, operation)}?${query}`;
-}
-export const getDirectory = (
-  id: number,
-  path: string,
-  cursor: string | undefined,
-  signal?: AbortSignal,
-) =>
-  requestJson<DirectoryPage>(fileUrlPath(id, "directory", { path, cursor }), {
-    signal,
-  });
-export const getFileInfo = (id: number, path: string, signal?: AbortSignal) =>
-  requestJson<FileInfo>(fileUrlPath(id, "info", { path }), { signal });
+/**
+ * 树根 `root` 下一个目录的一页；条目路径是来源自己的写法（工作区为相对路径，本机为绝对路径）。
+ * 目录链接是否成环按树根判定，所以同一目录换了根，结果可能不同。
+ */
+export const getDirectory = (scope: FileScope, root: string, path: string, cursor: string | undefined, signal?: AbortSignal) =>
+  requestJson<DirectoryPage>(scope.directoryUrl(root, path, cursor), { signal });
+/** 文件信息（存在性、类型、版本）；两种来源同一形状，`path` 是请求里的路径。 */
+export const getFileInfo = (scope: FileScope, path: string, signal?: AbortSignal) =>
+  requestJson<FileInfo>(scope.url("info", { path }), { signal });
 export const getText = (
-  id: number,
+  scope: FileScope,
   path: string,
   offset: number,
   encoding: string,
@@ -173,13 +160,13 @@ export const getText = (
   signal?: AbortSignal,
 ) =>
   requestJson<TextPage>(
-    fileUrlPath(id, "text", { path, offset, encoding, version, tail, before }),
+    scope.url("text", { path, offset, encoding, version, tail, before }),
     { signal },
   );
 
 /** JSON 行流仅传输查询结果与失效通知；decoder 在消费前验证协议，终止订阅会释放 reader。 */
 export async function readFileStream<T>(
-  id: number,
+  scope: FileScope,
   operation: string,
   body: unknown,
   signal: AbortSignal,
@@ -187,7 +174,7 @@ export async function readFileStream<T>(
   decode: (value: unknown) => T = (value) => value as T,
 ): Promise<void> {
   const response = await requestOk(
-    filesPath(id, operation),
+    scope.url(operation),
     jsonRequestInit(body, {
       method: "POST",
       signal,
@@ -196,20 +183,3 @@ export async function readFileStream<T>(
   );
   await readNdjson(response, onValue, decode);
 }
-
-export type BrowserVisibility = { ignored_paths: string[]; revision: string };
-export type VisibilityChange = {
-  settings: BrowserVisibility;
-  changed_paths: string[];
-};
-export const getBrowserVisibility = (id: number, signal?: AbortSignal) =>
-  requestJson<BrowserVisibility>(filesPath(id, "visibility"), { signal });
-export const changeBrowserVisibility = (
-  id: number,
-  paths: string[],
-  ignored: boolean,
-) =>
-  requestJson<VisibilityChange>(
-    filesPath(id, "visibility"),
-    jsonRequestInit({ paths, ignored }, { method: "PATCH" }),
-  );

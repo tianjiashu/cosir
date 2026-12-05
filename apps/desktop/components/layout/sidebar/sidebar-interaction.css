@@ -32,16 +32,20 @@
   outline-offset: -2px;
 }
 
-.sidebar-nav-item:hover,
-.sidebar-icon-button:hover {
+.sidebar-nav-item:hover {
   background: color-mix(in oklab, var(--foreground) 4%, transparent);
 }
 
-/* 当前项只靠底色标出，不加粗：中文加粗会变宽，切换时标题的截断位置会跳。
-   图标按钮只在它弹出的菜单开着时加深：侧栏开关也带 aria-expanded（表示侧栏展开），不算。 */
-.sidebar-nav-item[aria-current],
+/* 图标按钮与标题栏一行的按钮同一个强度（`--icon-button-hover`）：侧栏收起后开关就挂在页头那一行。
+   菜单开着时保持悬停底色；侧栏开关也带 aria-expanded（表示侧栏展开），不算菜单开着。 */
+.sidebar-icon-button:hover,
 .sidebar-icon-button[aria-haspopup][aria-expanded="true"],
 .sidebar-icon-button:active {
+  background: var(--icon-button-hover);
+}
+
+/* 当前项只靠底色标出，不加粗：中文加粗会变宽，切换时标题的截断位置会跳。 */
+.sidebar-nav-item[aria-current] {
   background: color-mix(in oklab, var(--foreground) 8%, transparent);
 }
 

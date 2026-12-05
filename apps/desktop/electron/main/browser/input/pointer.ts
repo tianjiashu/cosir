@@ -1,4 +1,5 @@
-import { browserError, repeated } from "../errors";
+import { repeated } from "../errors";
+import { shotPointToViewport } from "../page-geometry";
 import type { Modifier, PointerTarget } from "../params";
 import { actionable, element } from "./element";
 import { modifierBits } from "./modifiers";
@@ -76,12 +77,11 @@ export async function drag(session: BrowserOperation, start: PointerTarget, end:
   }
 }
 
-/** 落点（可视视口里的 CSS 像素，与视口截图的像素一致）：元素取中心（先滚入视野），坐标须在可视视口之内。 */
+/**
+ * 落点（可视视口里的 CSS 像素）：元素取中心（先滚入视野）；坐标是此刻视口截图上的像素，须落在截图之内，换回 CSS
+ * 像素（`page-geometry.ts` 的 `shotPointToViewport`）。
+ */
 async function point(session: BrowserOperation, target: PointerTarget): Promise<{ x: number; y: number }> {
   if ("ref" in target) return actionable(session, await element(session, target.ref));
-  const { width, height } = (await session.geometry()).visual;
-  if (target.x >= width || target.y >= height) {
-    throw browserError("OUT_OF_VIEWPORT", `(${target.x}, ${target.y}) is outside the ${Math.round(width)}×${Math.round(height)} viewport`);
-  }
-  return target;
+  return shotPointToViewport(target, await session.geometry());
 }

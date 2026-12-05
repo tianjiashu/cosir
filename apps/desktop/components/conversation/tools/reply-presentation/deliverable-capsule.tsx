@@ -7,14 +7,14 @@ import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import type { TransportDeliverable } from "@/lib/assistant/contract";
 import { MENU_CONTENT_CLASS, MENU_ITEM_CLASS } from "@/components/ui/menu-tokens";
 import { CAPSULE_HEIGHT } from "@/lib/assistant/turn/deliverable-layout";
-import { FILE_EXITS } from "@/lib/desktop-host/file-exits";
+import { fileExits } from "@/lib/desktop-host/file-exits";
 import { formatByteSize } from "@/lib/format/byte-size";
 import { cn } from "@/lib/utils";
 import { DeliverableBadge, describeDeliverable } from "@/components/deliverables/deliverable-label";
 import { unavailableReason, useDeliverableFile } from "@/components/deliverables/use-deliverable-file";
 
 /** 高度取 `CAPSULE_HEIGHT`（与估高同一个数），不写在类名里。 */
-const CAPSULE_CLASS = "group/capsule bg-card relative inline-flex min-w-0 max-w-full items-center rounded-lg border shadow-xs hover:bg-muted focus-within:bg-muted";
+const CAPSULE_CLASS = "bg-card relative inline-flex min-w-0 max-w-full items-center rounded-lg border shadow-xs hover:bg-muted has-[:focus-visible]:bg-muted";
 /** 已不存在、无法访问：虚线边框、没有投影与底色，悬停也不变灰（不可点）。 */
 const UNAVAILABLE_CLASS = "border-dashed bg-transparent shadow-none hover:bg-transparent";
 const FOCUS_CLASS = "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
@@ -24,7 +24,7 @@ const FOCUS_CLASS = "outline-none focus-visible:ring-2 focus-visible:ring-ring f
  * 工作区内的文件现读信息：大小随文件变化更新；文件被删、无法访问时虚线边框、名称划线、不可点（不用警示色，
  * 文件被移走是正常事）。目录、网址与工作区外的条目沿用交付时的记录。
  * 主按钮的去向只来自打开器（`resolveDeliverable`）；打不开的条目（浏览器开发模式下的工作区外文件）不可点。
- * 次按钮是把文件交给系统的菜单（`FILE_EXITS`：快速查看、用系统应用打开、在文件夹中显示），给文件与目录，工作区外的
+ * 次按钮是把文件交给系统的菜单（`fileExits`：快速查看、用系统应用打开、在文件夹中显示），给文件与目录，工作区外的
  * 也给（主操作是「在文件夹中显示」，菜单多出另外两项）；网址没有，没有桌面宿主时也没有。次按钮悬停、取得焦点或菜单
  * 开着时出现，叠在大小那一格上，胶囊宽度不变；Tab 先到主按钮再到次按钮。
  */
@@ -38,10 +38,10 @@ export function DeliverableCapsule({ deliverable, links }: { deliverable: Transp
   // 大小一格：打不开写原因，其余读取故障写「—」。
   const meta = reason ?? (file.problem ? "—" : file.info ? formatByteSize(file.info.size) : recorded.meta);
   const target = unavailable ? null : links.resolveDeliverable(deliverable);
-  const exits = !unavailable && deliverable.type !== "url" ? FILE_EXITS : [];
+  const exits = !unavailable && deliverable.type !== "url" ? fileExits() : [];
   const revealable = exits.length > 0;
   return (
-    <div data-slot="deliverable-capsule" data-unavailable={unavailable || undefined} style={{ height: CAPSULE_HEIGHT }} className={cn(CAPSULE_CLASS, unavailable && UNAVAILABLE_CLASS)}>
+    <div data-slot="deliverable-capsule" data-reveal-scope data-unavailable={unavailable || undefined} style={{ height: CAPSULE_HEIGHT }} className={cn(CAPSULE_CLASS, unavailable && UNAVAILABLE_CLASS)}>
       <Tooltip>
         <TooltipTrigger
           render={
@@ -57,7 +57,7 @@ export function DeliverableCapsule({ deliverable, links }: { deliverable: Transp
         >
           <DeliverableBadge>{badge}</DeliverableBadge>
           <MiddleTruncate text={name} className={cn("max-w-[260px] text-sm", unavailable && "text-muted-foreground line-through")} />
-          <span className={cn("text-muted-foreground inline-flex min-w-7 shrink-0 items-center gap-0.5 text-xs tabular-nums", revealable && "group-hover/capsule:invisible group-focus-within/capsule:invisible group-has-[[data-state=open]]/capsule:invisible")}>
+          <span data-reveal-conceal={revealable || undefined} className="text-muted-foreground inline-flex min-w-7 shrink-0 items-center gap-0.5 text-xs tabular-nums">
             {meta}
             {deliverable.type === "url" && <ArrowUpRightIcon className="size-3" aria-hidden="true" />}
           </span>
@@ -76,7 +76,8 @@ export function DeliverableCapsule({ deliverable, links }: { deliverable: Transp
               type="button"
               aria-label={`更多操作 ${name}`}
               title="更多操作"
-              className={cn("text-muted-foreground hover:text-foreground hover:bg-foreground/8 data-[state=open]:bg-foreground/8 invisible absolute right-1 grid size-7 place-items-center rounded-md group-hover/capsule:visible group-focus-within/capsule:visible data-[state=open]:visible", FOCUS_CLASS)}
+              data-reveal
+              className={cn("text-muted-foreground hover:text-foreground hover:bg-foreground/8 data-[state=open]:bg-foreground/8 absolute right-1 grid size-7 place-items-center rounded-md", FOCUS_CLASS)}
             >
               <MoreHorizontalIcon className="size-3.5" />
             </button>

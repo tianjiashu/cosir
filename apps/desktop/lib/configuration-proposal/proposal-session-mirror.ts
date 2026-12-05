@@ -6,6 +6,7 @@ import { activeRunLaunch } from "@/lib/assistant/run-launch";
 import type { ToolCalls } from "@/lib/assistant/tools/tool-call-index";
 import { useModelCatalog } from "@/lib/model/catalog";
 import { useModelSelectionStore, type SessionLaunchFacts } from "@/lib/model/model-selection-store";
+import { RemovalRegistry, sessionRemoval } from "@/lib/removal/removal-registry";
 import { CONFIGURATION_PROPOSAL_KIND } from "./proposal-display";
 
 type ProposalParts = Readonly<Record<string, TransportToolCallPart>>;
@@ -18,11 +19,12 @@ type SessionMirror = {
 };
 
 /**
- * 每个 Session 的配置提议镜像：工作台「配置变更」标签在 Assistant runtime 之外，读这里拿到提议内容与结局
+ * 每个 Session 的配置提议镜像：停靠区的「配置变更」审阅在 Assistant runtime 之外，读这里拿到提议内容与结局
  * （`configurationOutcome`），与对话卡读同一个 canonical part，不另存展示数据；应用与完成要带「这次发送用的发起配置」，
- * 卡片与工作台都经 {@link useProposalLaunch} 按同一套回落链算（与输入框同源，见 `composer-launch`）。
+ * 卡片与审阅都经 {@link useProposalLaunch} 按同一套回落链算（与输入框同源，见 `composer-launch`）。
  *
- * 与后台任务镜像同一时机：会话的 Assistant 每次提交 state 时写入，离开会话页时置回 null（标签提示回到会话继续审阅）。
+ * 与后台任务镜像同一时机：会话的 Assistant 每次提交 state 时写入，离开会话页时置回 null（审阅读到 null 当作正在载入），
+ * 会话删除后整桶释放；置回 null 不新建键，否则已释放的会话会因为随后卸载的会话页留下一个空键。
  * 它不是事实源：不改 part，命令发出后等快照回推。
  */
 type ProposalMirrorStore = {
@@ -33,12 +35,19 @@ type ProposalMirrorStore = {
 export const useProposalMirrorStore = create<ProposalMirrorStore>()((set) => ({
   sessions: {},
   sync: (sessionId, state, toolCalls) => set((current) => {
+    if ((state === null || toolCalls === null) && !(sessionId in current.sessions)) return current;
     const previous = current.sessions[sessionId] ?? null;
     const next = state === null || toolCalls === null ? null : mirror(state, toolCalls, previous);
     if (next === previous) return current;
     return { sessions: { ...current.sessions, [sessionId]: next } };
   }),
 }));
+
+sessionRemoval.register("proposal-mirror", (isGone) => {
+  const { kept, released } = RemovalRegistry.partition(useProposalMirrorStore.getState().sessions, isGone);
+  if (released.length) useProposalMirrorStore.setState({ sessions: kept });
+  return released;
+});
 
 export function useProposalPart(sessionId: number, toolCallId: string): TransportToolCallPart | null {
   return useProposalMirrorStore((state) => state.sessions[sessionId]?.parts[toolCallId] ?? null);
@@ -62,7 +71,7 @@ export function useProposalLaunch(sessionId: number, workspaceId: number): Compo
   });
 }
 
-/** 未变的部分沿用上一份：正文帧不通知卡片与工作台。 */
+/** 未变的部分沿用上一份：正文帧不通知卡片与审阅。 */
 function mirror(state: TransportState, toolCalls: ToolCalls, previous: SessionMirror | null): SessionMirror {
   const found: Record<string, TransportToolCallPart> = {};
   for (const [id, part] of toolCalls) if (part.displayData?.kind === CONFIGURATION_PROPOSAL_KIND) found[id] = part;

@@ -6,7 +6,7 @@ import type { DownloadItem } from "electron";
 import { logDesktopEvent } from "../desktop-log";
 import type { BrowserDownload } from "../../shared/host-contract";
 
-/** 每个 Session 留几次已结束的下载（面板下载条与回答「下到哪了」够用）；进行中的从不挤掉。 */
+/** 每个 Session 留几次已结束的下载（网页下方的下载条与回答「下到哪了」够用）；进行中的从不挤掉。 */
 const KEPT_FINISHED_PER_SESSION = 5;
 /** 进度推送的最小间隔：`updated` 事件很密，每次都推送会刷屏 IPC。状态变化不受它限制。 */
 const PROGRESS_PUBLISH_MS = 500;
@@ -24,7 +24,7 @@ type DownloadEvents = {
  * （弹出页下载后自己 `window.close()` 很常见）不取消下载；只有 Session 删除与宿主退出才取消。
  *
  * 落盘到 Session 所在工作区的下载目录（标签创建时由后端给出），同名按「名字 (n).扩展名」避让，占用判断跨全部
- * 登记（不同标签、不同 Session 可能写同一个目录）与磁盘。状态投影进 `BrowserState.downloads`（面板下载条），
+ * 登记（不同标签、不同 Session 可能写同一个目录）与磁盘。状态投影进 `BrowserState.downloads`（网页下方的下载条，按 `displaySessionId` 显示在会话页上），
  * 开始与结束各给 Agent 一条带绝对路径的备注。
  */
 export class BrowserDownloads {
@@ -38,7 +38,7 @@ export class BrowserDownloads {
    * 必须在 `will-download` 里同步调用：保存路径只能在事件处理期间设定，否则 Chromium 会弹保存框。
    * 目录建不出来等外部 IO 失败在这里收住：取消下载并告诉 Agent，不让异常漏出事件处理。
    */
-  accept(item: DownloadItem, source: { sessionId: number; tabId: string; directory: string }): void {
+  accept(item: DownloadItem, source: { sessionId: number; displaySessionId: number; tabId: string; directory: string }): void {
     let target: string;
     try {
       fs.mkdirSync(source.directory, { recursive: true });
@@ -54,6 +54,7 @@ export class BrowserDownloads {
     const download: BrowserDownload = {
       id: `d${++this.sequence}`,
       sessionId: source.sessionId,
+      displaySessionId: source.displaySessionId,
       tabId: source.tabId,
       filename: path.basename(target),
       path: target,

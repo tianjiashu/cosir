@@ -8,8 +8,9 @@ import { parseFindTextBatch, type FileInfo, type FindTextBatch } from "@/lib/api
 import { userErrorMessage } from "@/lib/errors/user-error-message";
 import type { FindDirection, FindResult } from "@/lib/find/next-match";
 import { useDomFind } from "@/lib/find/use-dom-find";
+import type { FileSource } from "@/lib/files/file-scope";
 import { useReadingCommand } from "@/lib/workspace-files/reading-commands";
-import { useStreamedSearch } from "@/lib/workspace-files/use-streamed-search";
+import { useStreamedSearch } from "@/lib/files/use-streamed-search";
 
 /**
  * 文本阅读器的查找：就地查当前显示的内容，源码视图交给只读编辑器（`TextViewerHandle.find`），Markdown 渲染
@@ -18,8 +19,8 @@ import { useStreamedSearch } from "@/lib/workspace-files/use-streamed-search";
  * 只有分段读取的大文件（`wholeFile` 为假）才需要后端：查找条多一个「在整个文件中查找」，结果列表点开对应
  * 分段（`onJump`）。整份加载的文件从不请求后端，也就不会出现「从匹配处截断、行号从 1 重新计」的跳转。
  */
-export function useTextFind({ workspaceId, info, encoding, rendered, wholeFile, contentKey, editor, markdownHost, trigger, onJump }: {
-  workspaceId: number;
+export function useTextFind({ source, info, encoding, rendered, wholeFile, contentKey, editor, markdownHost, trigger, onJump }: {
+  source: FileSource;
   info: FileInfo;
   encoding: string;
   rendered: boolean;
@@ -44,10 +45,10 @@ export function useTextFind({ workspaceId, info, encoding, rendered, wholeFile, 
   // 提交到后端的整文件查找；`generation` 让同一个词再查一次也从第一页开始。
   const [submitted, setSubmitted] = useState<{ query: string; generation: number } | null>(null);
   const search = useStreamedSearch({
-    workspaceId,
+    scope: source.scope,
     operation: "find-text",
     request: submitted && {
-      body: { path: info.path, query: submitted.query, encoding, version: info.version },
+      body: { path: source.path, query: submitted.query, encoding, version: info.version },
       generation: submitted.generation,
     },
     decode: parseFindTextBatch,
@@ -97,7 +98,7 @@ export function useTextFind({ workspaceId, info, encoding, rendered, wholeFile, 
         )}
       </FindBar>
       {submitted && (
-        <div className="bg-popover text-popover-foreground w-80 max-w-full rounded-md border p-1 text-xs shadow-md" aria-label="整个文件的查找结果">
+        <div className="bg-popover text-popover-foreground w-80 max-w-full rounded-md p-1 text-xs shadow-floating" aria-label="整个文件的查找结果">
           <div className="flex items-center gap-1 px-1">
             <span role="status" className="text-muted-foreground min-w-0 flex-1 truncate">{status} · {search.items.length} 处</span>
             {search.phase === "running" && (

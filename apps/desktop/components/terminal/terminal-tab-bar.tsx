@@ -35,7 +35,8 @@ export function TerminalTabBar({
   const defaultShell = shells?.find((shell) => shell.isDefault)?.kind ?? null;
   return (
     <>
-      <div role="tablist" aria-label="终端会话" className="flex min-w-0 items-center gap-1 overflow-x-auto">
+      {/* 横向滚动的容器会裁掉溢出的阴影：四周留 4px（-m-1 p-1 不改变布局），选中标签的浮起阴影才完整。 */}
+      <div role="tablist" aria-label="终端会话" className="-m-1 flex min-w-0 items-center gap-1 overflow-x-auto p-1">
         {tabs.map((tab) => (
           <TerminalTabButton
             key={tab.session.terminalSessionId}

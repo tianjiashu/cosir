@@ -1,5 +1,5 @@
 import { terminalTitle } from "@/lib/terminal/terminal-sessions";
-import { useTerminalWorkbenchStore } from "@/lib/terminal/terminal-workbench-store";
+import { useTerminalPanelStore } from "@/lib/terminal/terminal-panel-store";
 import { CallOpenButton } from "../call-open-button";
 import type { CallView } from "../call-view";
 import { asRecord, readText as text } from "../display-data-readers";
@@ -54,11 +54,11 @@ function TerminalMeta({ data }: { data: Record<string, unknown> }) {
  */
 function RevealTerminalAction({ data, sessionId }: { data: Record<string, unknown>; sessionId: number; }) {
   const terminalId = text(data.terminal_id);
-  const live = useTerminalWorkbenchStore((state) => (
+  const live = useTerminalPanelStore((state) => (
     terminalId !== undefined && (state.bySession[sessionId]?.sessions?.some((session) => session.terminalSessionId === terminalId) ?? false)
   ));
   if (terminalId === undefined || !live) return null;
-  return <CallOpenButton label="在终端中打开" onClick={() => useTerminalWorkbenchStore.getState().reveal(sessionId, terminalId)} />;
+  return <CallOpenButton label="在终端中打开" onClick={() => useTerminalPanelStore.getState().reveal(sessionId, terminalId)} />;
 }
 
 /**
@@ -66,7 +66,7 @@ function RevealTerminalAction({ data, sessionId }: { data: Record<string, unknow
  * 填入时带上填入的那行命令。
  */
 function TerminalTarget({ sessionId, terminalId, command }: { sessionId: number; terminalId: string; command: string | undefined; }) {
-  const name = useTerminalWorkbenchStore((state) => terminalTitle(state.bySession[sessionId]?.sessions ?? [], terminalId)) ?? "运行中的命令";
+  const name = useTerminalPanelStore((state) => terminalTitle(state.bySession[sessionId]?.sessions ?? [], terminalId)) ?? "运行中的命令";
   return <>{command === undefined ? name : `${name} · ${command}`}</>;
 }
 

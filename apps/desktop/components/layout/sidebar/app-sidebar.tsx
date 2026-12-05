@@ -185,7 +185,8 @@ function SidebarLink({ active, icon, label, shortcut, onClick }: {
   return (
     <button
       type="button"
-      className="sidebar-nav-item group/nav flex h-8 w-full shrink-0 items-center pr-2 text-sm"
+      className="sidebar-nav-item flex h-8 w-full shrink-0 items-center pr-2 text-sm"
+      data-reveal-scope
       style={{ gap: SESSION_MARKER_GAP }}
       onClick={onClick}
       aria-label={label}
@@ -193,7 +194,7 @@ function SidebarLink({ active, icon, label, shortcut, onClick }: {
     >
       <span className="flex shrink-0 justify-center" style={{ width: SESSION_MARKER_WIDTH }}>{icon}</span>
       <span className="min-w-0 flex-1 truncate text-left">{label}</span>
-      {shortcut ? <kbd className="text-muted-foreground shrink-0 font-sans text-xs tracking-wide opacity-0 transition-opacity group-hover/nav:opacity-100 group-focus-visible/nav:opacity-100">{shortcutLabel(shortcut)}</kbd> : null}
+      {shortcut ? <kbd data-reveal className="text-muted-foreground shrink-0 font-sans text-xs tracking-wide transition-opacity">{shortcutLabel(shortcut)}</kbd> : null}
     </button>
   );
 }

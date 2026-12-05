@@ -25,7 +25,7 @@ import { notify } from "@/lib/notify";
 import { queryKeys } from "@/lib/query/query-keys";
 import { SKILL_ENTRY_FILE } from "@/lib/skills/skill-file-tree";
 import { cn } from "@/lib/utils";
-import { parentPath } from "@/lib/workspace-files/workspace-files-store";
+import { parentPath } from "@/lib/files/file-tree-paths";
 import { TooltipIconButton } from "@/components/ui/tooltip-icon-button";
 
 const LONG_DESCRIPTION_CHARS = 160;

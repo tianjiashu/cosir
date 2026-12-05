@@ -37,7 +37,7 @@ export function collectDeliverableBatches(calls: ReadonlyArray<{ index: number; 
 export const TILES_PER_ROW = 5;
 
 /**
- * 排版类别：工作区内的位图与 SVG 是方块（有画面可看），其余是胶囊。工作区外的图片也是胶囊：文件面板读不了工作区外
+ * 排版类别：工作区内的位图与 SVG 是方块（有画面可看），其余是胶囊。工作区外的图片也是胶囊：文件浏览器读不了工作区外
  * 的文件，没有图源。类别只看交付时的记录，不等现读，回合布局与估高都不必先读文件信息。
  */
 export function isTile(deliverable: TransportDeliverable): boolean {

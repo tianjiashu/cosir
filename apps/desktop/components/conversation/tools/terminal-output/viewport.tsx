@@ -27,7 +27,7 @@ type TerminalViewportProps = {
  *
  * React 只负责承载 backend snapshot；TerminalOutputView 负责把一个 xterm
  * 实例与该实例的输出游标、尺寸监听和清理绑定在一起。组件不创建进程、不发送
- * 输入，也不把终端屏幕状态写回 Assistant Transport。配色跟随应用主题（与终端工作台同一套），
+ * 输入，也不把终端屏幕状态写回 Assistant Transport。配色跟随应用主题（与终端面板同一套），
  * 主题切换时只换色、不重建实例；链接打开回调与丢行回调经 ref 现读，同理不重建。
  */
 export function TerminalViewport({ output, links, onTruncatedChange, initialLine, onPositionChange, ref }: TerminalViewportProps) {

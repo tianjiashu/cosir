@@ -23,6 +23,8 @@
   --color-foreground: var(--foreground);
   --color-canvas: var(--canvas);
   --shadow-panel: var(--panel-shadow);
+  --shadow-raised: var(--raised-shadow);
+  --shadow-floating: var(--floating-shadow);
   --font-sans: var(--app-font-sans);
   --font-mono: var(--app-font-mono);
   --font-heading: var(--app-font-sans);
@@ -159,15 +161,29 @@
   --corner-shape: superellipse(1.5);
   /* 窗口底色：侧栏所在的下沉层。区域之间靠它与 --background 的明度差分隔，不画结构分割线。 */
   --canvas: oklch(0.97 0.002 90);
-  /* 停靠卡片（工作台、终端）浮在主区之上的投影。 */
+  /* 停靠卡片（停靠区、终端面板）浮在主区之上的投影。 */
   --panel-shadow: 0 1px 2px oklch(0 0 0 / 0.04), 0 6px 20px oklch(0 0 0 / 0.06);
+  /*
+   * 两级浮起（工具类 `shadow-raised` / `shadow-floating`），各自自带一圈 1px 淡描边，使用方不再写 border / ring：
+   * - 浮起：底色上被选中、被托起的小块（停靠区与终端的选中标签、分段切换滑块、开关圆钮、「回到底部」）。描边加
+   *   两层向下 1px 的软阴影，上淡下深，下边外缘 2～3px 淡出（对照 Claude 桌面版的选中标签量出）。
+   * - 悬浮：盖在内容上的弹层（菜单、弹出框、查找浮层）。描边加贴身阴影与大而散的环境阴影。
+   * 跟随 --corner-shape 的连续曲率圆角；改浮起的观感只改这里。
+   */
+  --raised-shadow: 0 0 0 1px oklch(0 0 0 / 0.06), 0 1px 2px oklch(0 0 0 / 0.06), 0 1px 3px oklch(0 0 0 / 0.04);
+  --floating-shadow: 0 0 0 1px oklch(0 0 0 / 0.06), 0 2px 6px oklch(0 0 0 / 0.08), 0 8px 24px oklch(0 0 0 / 0.12);
   /*
    * 对话流里的底色面：产物卡、调用行展开体（命令输出、搜索结果、diff）都落在它上面，不画边框。
    * 浅色下是 muted 的 70% 透明，深色下换成 card（比背景高一档，纯透明的 muted 在深底上几乎看不见）。
    * 等待用户卡与结局卡用 info / destructive 的 6–7% 着色面，不另设 token。
    */
   --surface: color-mix(in oklab, var(--muted) 70%, transparent);
-  /* 终端（工作台与对话里的命令输出）跟随应用主题；xterm 读不了 oklch，这几个必须是十六进制。 */
+  /*
+   * 图标按钮的悬停与菜单展开底色：标题栏一行（`TitlebarAction`）与侧栏图标按钮共用。前景色叠加，任何底色上强弱一致，
+   * 深色下随 --foreground 自动变成叠白；.dark 与 :root 同在 <html> 上，所以不必在 .dark 里重复。
+   */
+  --icon-button-hover: color-mix(in oklab, var(--foreground) 9%, transparent);
+  /* 终端（终端面板与对话里的命令输出）跟随应用主题；xterm 读不了 oklch，这几个必须是十六进制。 */
   --terminal-pane-background: #ffffff;
   --terminal-pane-foreground: #27272a;
   --terminal-pane-cursor: #52525b;
@@ -214,6 +230,8 @@
   --ring: oklch(0.556 0 0);
   --canvas: oklch(0.115 0 0);
   --panel-shadow: 0 1px 2px oklch(0 0 0 / 0.3), 0 6px 20px oklch(0 0 0 / 0.35);
+  --raised-shadow: 0 0 0 1px oklch(1 0 0 / 0.1), 0 1px 2px oklch(0 0 0 / 0.4), 0 1px 3px oklch(0 0 0 / 0.3);
+  --floating-shadow: 0 0 0 1px oklch(1 0 0 / 0.1), 0 2px 6px oklch(0 0 0 / 0.35), 0 8px 24px oklch(0 0 0 / 0.5);
   --surface: var(--card);
   --terminal-pane-background: #0a0a0a;
   --terminal-pane-foreground: #e4e4e7;
@@ -223,6 +241,41 @@
   --skill-foreground: oklch(0.84 0.08 295);
   --skill-background: oklch(0.29 0.04 295);
   --skill-border: oklch(0.46 0.07 295);
+}
+
+/*
+ * 悬停才出现的次要操作（唯一实现）：外层区域标 `data-reveal-scope`，悬停才出现的元素标 `data-reveal`，按钮出现时
+ * 要让位的元素（大小、时间、图标）标 `data-reveal-conceal`。各处只声明，显隐规则只在这里：
+ *
+ * - 区域「激活」= 鼠标悬停，或里面有键盘焦点（`:focus-visible`，鼠标点过不算——点过的按钮会留着焦点，按
+ *   `:focus-within` 判会让它一直显示），或里面有打开的菜单 / 弹层（菜单开着时触发按钮不能消失）。
+ * - 只在有悬停能力的设备上隐藏（`hover: hover`）：触屏没有悬停，按钮一直显示，让位的元素一直让位。
+ * - `@scope … to (…)`：每个元素只听离它最近的区域；区域嵌套（消息里嵌调用行）时外层悬停不会让内层的按钮冒出来。
+ * - 只改透明度 / 可见性，不占版面：显隐不推动文字，也不改变虚拟列表的行高。
+ *
+ * 第三方渲染的 Markdown 块（streamdown 的代码块、图表、表格）加不了属性，在下面的选择器里登记成同一种区域与按钮，
+ * 规则仍只在这一处。
+ *
+ * 不进 @layer：Tailwind 的工具类在 layer 里，未分层的规则总是胜出，元素上原有的 opacity 类在激活时照常生效。
+ * 守卫：`tests/unit/reveal-on-hover-guard.test.ts` 禁止在别处手写这条规则。
+ */
+@media (hover: hover) {
+  @scope (:is([data-reveal-scope], .aui-md [data-streamdown="code-block"], .aui-md [data-streamdown="mermaid-block"], .aui-md [data-streamdown="table-wrapper"])) to (:is([data-reveal-scope], [data-streamdown="code-block"], [data-streamdown="mermaid-block"], [data-streamdown="table-wrapper"])) {
+    :scope:not(:hover, :focus-visible, :has(:focus-visible), :has([aria-haspopup][aria-expanded="true"]), :has([data-popup-open])) :is([data-reveal], [data-streamdown="code-block-actions"], [data-streamdown="mermaid-block-actions"], [data-streamdown="table-wrapper"] > div:first-child:not(:last-child), [data-streamdown="mermaid"] > div > div:first-child:not(:last-child)) {
+      opacity: 0;
+    }
+
+    :scope:is(:hover, :focus-visible, :has(:focus-visible), :has([aria-haspopup][aria-expanded="true"]), :has([data-popup-open])) [data-reveal-conceal] {
+      visibility: hidden;
+    }
+  }
+}
+
+/* 触屏上按钮一直显示，让位的元素也就一直让位（否则两者叠在一起）。 */
+@media (hover: none) {
+  [data-reveal-conceal] {
+    visibility: hidden;
+  }
 }
 
 /*
@@ -245,12 +298,12 @@
 }
 
 /*
- * 停靠面板卡片（工作台、终端面板及其崩溃降级）：只定义外观，留白与调整手柄归
- * PanelDock。背景不在这里给出——终端面板用自己的 bg-terminal-pane，与 bg-* 同层工具类比较
+ * 浮动卡片（终端面板、会话侧栏及它们的崩溃降级）：只定义外观，留白与调整手柄由使用方给（终端面板是
+ * TerminalPanelSlot）。右侧停靠区贴边、不是卡片，不用它。背景不在这里给出——终端面板用自己的 bg-terminal-pane，与 bg-* 同层工具类比较
  * 先后顺序不可靠，由调用方显式设置。overflow-hidden 让子元素背景不越过圆角。
  * 外框单独采用 1.7；不覆盖 --corner-shape，内部控件继续使用通用的 1.5。
  */
-@utility dock-panel {
+@utility panel-card {
   @apply overflow-hidden border shadow-panel;
   border-radius: var(--radius-xl);
   corner-shape: superellipse(1.7);
@@ -306,23 +359,25 @@
 
 /*
  * 标题栏安全区：窗口最上方一行里被系统或自绘窗口按钮占用的宽度，形态由
- * lib/platform.ts 在首帧前写入 data-titlebar。业务组件只读这两个变量让位，不判断平台。
- * mac-overlay：左上角原生红绿灯（位置见 electron/main/window.ts 的 trafficLightPosition）；
- * windows-overlay：右上角系统窗口按钮（titleBarOverlay，3 × 46px）。
+ * src/main.tsx 在首帧前按平台的 titleBar 事实写入 data-titlebar。业务组件只读这两个变量让位，不判断平台。
+ * mac-overlay：左上角原生红绿灯，右缘 --traffic-lights-end 由 src/main.tsx 按平台事实 trafficLights 写入（宿主按同一份
+ * 摆放红绿灯），之后留 12px 间距；
+ * windows-overlay：右上角系统窗口按钮（titleBarOverlay），宽度取 Window Controls Overlay 报告的标题栏可用区域
+ * （env(titlebar-area-*)，随系统缩放与按钮尺寸变化）；拿不到时回退为 3 × 46px。
  */
 :root {
   --titlebar-inset-left: 0px;
   --titlebar-inset-right: 0px;
 }
 :root[data-titlebar="mac-overlay"] {
-  --titlebar-inset-left: 84px;
+  --titlebar-inset-left: calc(var(--traffic-lights-end) + 12px);
 }
 :root[data-titlebar="windows-overlay"] {
-  --titlebar-inset-right: 138px;
+  --titlebar-inset-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px)));
 }
 
 /*
- * 窗口拖动区：标题栏一行（页面头部、侧栏顶部、工作台标签行等）按住即可拖动窗口。
+ * 窗口拖动区：标题栏一行（页面头部、侧栏顶部、停靠区头部等）按住即可拖动窗口。
  * Chromium 里拖动区内的元素默认不响应点击，所以这里统一把可交互元素排除出去，
  * 业务组件只需在容器上加 app-drag-region，不必逐个标注按钮。
  */
@@ -646,7 +701,7 @@ body > :not(#root) > * {
   text-decoration: var(--shiki-dark-text-decoration, inherit);
 }
 
-/* 终端工作台里 Agent 填入行的来源标记：xterm 装饰元素占首个单元格，画左侧色条；只在 Agent 把一行命令填进提示符时出现。 */
+/* 终端面板里 Agent 填入行的来源标记：xterm 装饰元素占首个单元格，画左侧色条；只在 Agent 把一行命令填进提示符时出现。 */
 .terminal-agent-input-mark {
   box-shadow: inset 2px 0 0 var(--info);
   pointer-events: none;

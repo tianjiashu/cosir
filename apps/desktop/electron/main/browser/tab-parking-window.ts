@@ -1,7 +1,7 @@
 import { BrowserWindow, type WebContentsView } from "electron";
 
 /**
- * 没摆上浏览器面板的标签视图停在这里：宿主自己的一个隐藏窗口，从不显示、不进任务栏、不可聚焦。
+ * 没摆上停靠区的标签视图停在这里：宿主自己的一个隐藏窗口，从不显示、不进任务栏、不可聚焦。
  *
  * 为什么不能让视图不挂任何窗口：Windows / Linux 上网页的合成器属于它所在的窗口，脱离窗口的视图不出帧，凡是要等一帧的
  * CDP 命令都不返回——截图（`PAGE_UNRESPONSIVE`）、滚轮、跨进程 iframe 里的点击与输入（实测；macOS 不受影响）。挂在

@@ -35,6 +35,7 @@ export type TurnProps = {
 /** 调用行按 part 下标订阅 assistant-ui 的 part：拿到 args 与 artifact，同一调用从排队到终态始终是这一行。 */
 const CallRowByIndex = memo(function CallRowByIndex({ index, sessionId, interactive, readonly, sessionCancelling, visible, inherited }: { index: number; sessionId: number; interactive: boolean; readonly: boolean; sessionCancelling: boolean; visible: boolean; inherited: boolean }) {
   const part = useAuiState((state) => state.message.parts[index]);
+  const awaitingApproval = useAuiState((state) => part?.type === "tool-call" && (state.message.metadata.custom?.turnLayout as TurnLayout | undefined)?.approvals.has(part.toolCallId) === true);
   const [mounted, setMounted] = useState(visible);
   if (visible && !mounted) setMounted(true);
   if (!mounted) return null;
@@ -57,6 +58,7 @@ const CallRowByIndex = memo(function CallRowByIndex({ index, sessionId, interact
         artifact={readToolArtifact(part.artifact)}
         interactive={interactive}
         sessionCancelling={sessionCancelling}
+        awaitingApproval={awaitingApproval}
       />
     </RenderIsolationBoundary>
   );

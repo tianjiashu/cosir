@@ -1,30 +1,35 @@
-import { createContext, useContext, useRef, useState, type ReactNode } from "react";
-import { FILE_EXITS } from "@/lib/desktop-host/file-exits";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { fileExits } from "@/lib/desktop-host/file-exits";
 import { CheckIcon, MoreHorizontalIcon } from "lucide-react";
 import { formatByteSize } from "@/lib/format/byte-size";
 import { formatRelativeTime } from "@/lib/format/relative-time";
-import { copyText } from "@/lib/clipboard";
-import { workspacePathText } from "@/lib/workspace-files/workspace-files-store";
+import type { FileSource } from "@/lib/files/file-scope";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { FileInfo } from "@/lib/api/workspace-files";
 
 /**
- * 文件面板正文的第一行：目录栏的文件名搜索与阅读栏的工具栏共用同一行高，左右两栏因此对齐。
- * 与面板头部一样不画分割线，靠留白分隔。
+ * 文件浏览器的第一行：目录栏的文件名搜索与阅读栏的工具栏共用同一行高，左右两栏因此对齐。
+ * 不画分割线，靠留白分隔。
  */
 export const READING_ROW_CLASS = "flex h-11 shrink-0 items-center gap-1 px-2";
 
+/**
+ * 预览器从外层拿到的东西：看的是哪个文件（`source`），以及外层给的控件——路径行（工作区是目录开关加可点的路径，
+ * 本机文件是完整路径）与读不到文件时能做的事。预览器只把它们放到位，不关心文件来自工作区还是本机。
+ */
 export type ReadingNavigation = {
-  path: string;
-  rootPath: string;
-  revealPath: () => void;
+  source: FileSource;
+  pathBar: ReactNode;
+  /** 关掉这个文件（「文件不存在」时给用户的出口）。 */
+  close: () => void;
+  /** 在所在浏览器里按文件名查找（「文件不存在」时的另一个出口）。 */
+  searchByName: (name: string) => void;
 };
 
 /**
- * 阅读器共用的唯一一条操作栏：左侧路径（点开可复制或在目录中定位），右侧依次是视图切换、预览器自身的操作
- * 与「更多」弹层。各预览器（文本、图片、PDF）自己渲染它并只往槽位里放自身控件，不再另起一行工具栏；
- * 目录开关在面板头部，不在这里。
+ * 阅读器共用的唯一一条操作栏：左边是外层给的路径行（`navigation.pathBar`），右侧依次是视图切换、
+ * 预览器自身的操作与「更多」弹层。各预览器（文本、图片、PDF）自己渲染它并只往槽位里放自身控件，不再另起一行工具栏。
  *
  * 「更多」从上到下三组，各组为空就不出现：怎么看（`options`，用 `ReadingMenuItem`）、把文件交给系统、
  * 文件信息（大小与修改时间，`details` 接在后面：编码、图片尺寸这类关于文件本身的事实）。快捷键不写成说明文字，
@@ -38,28 +43,10 @@ export function ReadingToolbar({ navigation, info, view, actions, options, detai
   options?: ReactNode;
   details?: ReactNode;
 }) {
-  const [pathOpen, setPathOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const pathTrigger = useRef<HTMLButtonElement>(null);
-  const copy = (absolute: boolean) => copyText(workspacePathText(navigation.rootPath, navigation.path, absolute), {
-    success: "路径已复制",
-    logEvent: "workspace_path_copy_failed",
-    logData: { absolute, source: "reading_toolbar" },
-  });
   return (
     <div className={READING_ROW_CLASS} aria-label="文件阅读工具栏">
-      <Popover open={pathOpen} onOpenChange={setPathOpen}>
-        <PopoverTrigger render={<button ref={pathTrigger} type="button" className="min-w-0 flex-1 truncate rounded px-1 py-1.5 text-left text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" />}
-          title={navigation.path} aria-label={`文件路径 ${navigation.path}`}>
-          {navigation.path}
-        </PopoverTrigger>
-        <PopoverContent align="start" finalFocus={() => pathTrigger.current?.getClientRects().length ? pathTrigger.current : false}>
-          <PopoverTitle className="break-all">{navigation.path}</PopoverTitle>
-          <Button size="sm" variant="ghost" onClick={() => void copy(false)}>复制相对路径</Button>
-          <Button size="sm" variant="ghost" onClick={() => void copy(true)}>复制绝对路径</Button>
-          <Button size="sm" variant="ghost" onClick={() => { setPathOpen(false); navigation.revealPath(); }}>在目录中定位当前文件</Button>
-        </PopoverContent>
-      </Popover>
+      <div className="flex min-w-0 flex-1 items-center gap-1">{navigation.pathBar}</div>
       <div className="flex shrink-0 items-center gap-0.5 text-xs">{view}{actions}</div>
       {info && (
         <Popover open={moreOpen} onOpenChange={setMoreOpen}>
@@ -70,11 +57,11 @@ export function ReadingToolbar({ navigation, info, view, actions, options, detai
             <CloseMenuContext.Provider value={() => setMoreOpen(false)}>
               {options && <div className={MENU_GROUP_CLASS}>{options}</div>}
               {/* 任何文件都能交给系统：想用 Excel 打开一个 CSV，不必先去访达里找。 */}
-              {FILE_EXITS.length > 0 && (
+              {fileExits().length > 0 && (
                 <div className={MENU_GROUP_CLASS}>
-                  {FILE_EXITS.map((exit) => (
+                  {fileExits().map((exit) => (
                     <ReadingMenuItem key={exit.id}
-                      onClick={() => exit.run(workspacePathText(navigation.rootPath, navigation.path, true))}>{exit.label}</ReadingMenuItem>
+                      onClick={() => exit.run(navigation.source.absolutePath)}>{exit.label}</ReadingMenuItem>
                   ))}
                 </div>
               )}

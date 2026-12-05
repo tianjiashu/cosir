@@ -470,26 +470,13 @@ function validateSessionTask(message: Record<string, unknown>, path: string): vo
   requireOptionalNonEmptyString(task.background, `${path}.background`);
 }
 
-/** 应用配置的消息绑定只在用户自己的输入上（没有 `source`）；字段同后端 `ConversationStateConfigurationApplied`。 */
-function validateConfigurationApplied(message: Record<string, unknown>, path: string): void {
-  if (message.role !== "user" || message.source !== null) throw new TransportSnapshotValidationError(path, "只在用户输入上");
-  const applied = requireRecord(message.configurationApplied, path);
-  requireExactKeys(applied, ["toolCallId", "title", "applied", "failed", "needsLogin"], path);
-  if (requireString(applied.toolCallId, `${path}.toolCallId`) === "") throw new TransportSnapshotValidationError(`${path}.toolCallId`, "非空字符串");
-  requireString(applied.title, `${path}.title`);
-  for (const field of ["applied", "failed", "needsLogin"] as const) {
-    if (requireNullableNonNegativeInteger(applied[field], `${path}.${field}`) === null) throw new TransportSnapshotValidationError(`${path}.${field}`, "非负整数");
-  }
-}
-
 function validateMessage(rawMessage: unknown, messagePath: string, ids: Set<string>): void {
   const message = requireRecord(rawMessage, messagePath);
   requireExactKeys(message, [
     "id", "role", "parts", "turn", "inherited", "outcome", "source", "clientMessageId",
-    ...("task" in message ? ["task"] : []), ...("configurationApplied" in message ? ["configurationApplied"] : []),
+    ...("task" in message ? ["task"] : []),
   ], messagePath);
   if ("task" in message) validateSessionTask(message, `${messagePath}.task`);
-  if ("configurationApplied" in message) validateConfigurationApplied(message, `${messagePath}.configurationApplied`);
   validateMessageBody(message, messagePath, ids);
   if (requireNullableNonNegativeInteger(message.turn, `${messagePath}.turn`) === null) {
     throw new TransportSnapshotValidationError(`${messagePath}.turn`, "非负整数");

@@ -60,7 +60,7 @@ function inputFromForm(form: AgentEditorForm): AgentConfigurationInput {
 
 /**
  * 一次子 Agent 配置编辑的唯一 working copy owner：
- * 配置页持有到离开编辑器；工作台「配置变更」里的子 Agent 条目只把它当表单状态用、不保存（见 `proposal-item-editor`）。
+ * 配置页持有到离开编辑器；配置提议审阅里的子 Agent 条目只把它当表单状态用、不保存（见 `proposal-item-editor`）。
  *
  * - `initial` 为已有配置时 `saved` 带它的文件版本：以它为基线，首存即 update，版本作为前置条件。
  * - 工具生成的草稿（`saved: false` 且有 `initial`）从一开始就是未保存内容；空白新建在真正修改前不算未保存。

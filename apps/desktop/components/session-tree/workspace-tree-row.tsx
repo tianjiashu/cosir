@@ -24,6 +24,7 @@ export function WorkspaceTreeRow({ node, innerRef, attrs, children }: RowRendere
       ref={innerRef}
       style={{ ...attrs.style, minWidth: 0 }}
       className="sidebar-nav-item workspace-tree-row"
+      data-reveal-scope
       aria-label={sidebarNodeLabel(item)}
       aria-selected={current}
       aria-current={current ? (item.kind === "session" ? "page" : "true") : undefined}
@@ -136,7 +137,7 @@ export function WorkspaceTreeNode({ node, style }: NodeRendererProps<WorkspaceSi
         toggleLabel={`工作区 ${workspace.name}，${node.isOpen ? "点击收起" : "点击展开"}`}
       >
         {workspace.sessionLoadError && <span className="shrink-0 text-xs text-destructive" title={workspace.sessionLoadError}>加载失败</span>}
-        <div className="workspace-tree-actions" onClick={(event) => event.stopPropagation()}>{renderWorkspaceActions(workspace, tabIndex)}</div>
+        <div className="workspace-tree-actions" data-reveal onClick={(event) => event.stopPropagation()}>{renderWorkspaceActions(workspace, tabIndex)}</div>
       </GroupRow>
     );
   }
@@ -165,8 +166,8 @@ function GroupRow({ node, style, tabIndex, icon, label, toggleLabel, children }:
         onClick={(event) => { event.stopPropagation(); node.toggle(); }}
       >
         <span className="workspace-tree-group-icon text-muted-foreground" style={{ width: SESSION_MARKER_WIDTH }} aria-hidden="true">
-          <span className="workspace-tree-group-glyph">{icon}</span>
-          <ChevronRightIcon className="workspace-tree-group-chevron size-3.5" data-open={node.isOpen || undefined} />
+          <span className="workspace-tree-group-glyph" data-reveal-conceal>{icon}</span>
+          <ChevronRightIcon className="workspace-tree-group-chevron size-3.5" data-open={node.isOpen || undefined} data-reveal />
         </span>
         <span className="workspace-tree-title truncate">{label}</span>
       </button>
@@ -251,9 +252,9 @@ function WorkspaceSessionRow({ node, style, item, actions }: Pick<NodeRendererPr
       {/* 元信息与操作叠在同一尾栏格内，宽度取较宽者；操作显示时隐藏时间，标题不跳动。 */}
       <div className="workspace-tree-session-tail">
         {tail
-          ? <span className={cn("workspace-tree-time whitespace-nowrap text-2xs", toneTextClass(tail.tone))}>{tail.label}</span>
-          : <time className="workspace-tree-time whitespace-nowrap text-2xs tabular-nums text-muted-foreground" dateTime={session.updated_at}>{formatRelativeTime(session.updated_at)}</time>}
-        <div className="workspace-tree-actions" onClick={(event) => event.stopPropagation()}>{actions}</div>
+          ? <span data-reveal-conceal className={cn("workspace-tree-time whitespace-nowrap text-2xs", toneTextClass(tail.tone))}>{tail.label}</span>
+          : <time data-reveal-conceal className="workspace-tree-time whitespace-nowrap text-2xs tabular-nums text-muted-foreground" dateTime={session.updated_at}>{formatRelativeTime(session.updated_at)}</time>}
+        <div className="workspace-tree-actions" data-reveal onClick={(event) => event.stopPropagation()}>{actions}</div>
       </div>
     </div>
   );

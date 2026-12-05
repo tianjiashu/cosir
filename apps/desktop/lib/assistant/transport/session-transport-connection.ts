@@ -34,8 +34,8 @@ export type SessionTransportConnectionOptions = {
   sessionId: number;
   /** 长订阅与命令共用的链路 id（经 `X-Trace-Id` 传给后端）。 */
   traceId: TraceId;
-  /** 日志里区分主对话与 Workbench 阅读页。 */
-  surface: "conversation" | "workbench";
+  /** 日志里区分主对话与看板的子会话详情。 */
+  surface: "conversation" | "background-tasks";
   performanceProbe?: AssistantPerformanceProbe | null;
   /** canonical state 每次提交时调用（含首帧建 store 那一次）：主对话据此同步页面级镜像 store。 */
   onStateCommit?: (state: TransportState, toolCalls: ToolCalls) => void;
@@ -51,7 +51,7 @@ type StreamHandle = { controller: AbortController };
 
 /**
  * 一个 Session 的 Transport 连接：Session 长订阅、投影 store、命令提交、有限重连与后端实例变化，全部在这里，
- * 不依赖 React。主对话与 Workbench 阅读页共用；外壳（React）只按快照渲染，启停由登记表按有没有页面在看调用。
+ * 不依赖 React。主对话与看板的子会话详情共用；外壳（React）只按快照渲染，启停由登记表按有没有页面在看调用。
  *
  * - **首帧即初始状态**：不另读快照。attach 首帧总是完整快照（后端在锁内原子地挂订阅、取快照），store
  *   在它到达时才创建，之后的帧交给 store；首帧不是 full 是协议错误，按断开处理。重连、背压重同步与后端

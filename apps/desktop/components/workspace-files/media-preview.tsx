@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { LoadingState } from "@/components/ui/state-panel";
+import { useDockContentVisible } from "@/lib/dock/dock-content-visibility";
 import type { FileInfo } from "@/lib/api/workspace-files";
 import { useFileResourceSrc, useResourceLoadFailure } from "@/lib/workspace-files/resources";
 import { AddToChatButton } from "./add-to-chat-button";
@@ -23,23 +24,28 @@ function failureReason(code: number | undefined, started: boolean): string {
  *
  * `.webm` 既可能是视频也可能只有声音，后缀分不出：一律用 `<video>` 播，读到元数据后没有画面就换成音频的版式，
  * 不留一块黑底。
+ *
+ * 右侧面板切走或收起时（内容仍挂着）暂停播放：看不见的视频不该接着出声。回来不自动续播，由用户决定。
  */
 export function MediaPreview({
-  workspaceId,
   info,
   navigation,
   onUnviewable,
 }: {
-  workspaceId: number;
   info: FileInfo;
   navigation: ReadingNavigation;
   onUnviewable: (reason: string) => void;
 }) {
-  const src = useFileResourceSrc(workspaceId, info.path, info.version);
-  const failure = useResourceLoadFailure(workspaceId, info.path, src);
+  const src = useFileResourceSrc(navigation.source, info.version);
+  const failure = useResourceLoadFailure(navigation.source, src);
   const lastError = useRef<{ code: number | undefined; started: boolean }>({ code: undefined, started: false });
   const started = useRef(false);
   const [soundOnly, setSoundOnly] = useState(false);
+  const player = useRef<HTMLMediaElement | null>(null);
+  const visible = useDockContentVisible();
+  useEffect(() => {
+    if (!visible) player.current?.pause();
+  }, [visible]);
   useEffect(() => {
     if (failure.failed) onUnviewable(failureReason(lastError.current.code, lastError.current.started));
   }, [failure.failed, onUnviewable]);
@@ -60,14 +66,14 @@ export function MediaPreview({
   };
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <ReadingToolbar navigation={navigation} info={info} actions={<AddToChatButton workspaceId={workspaceId} path={info.path} />} />
+      <ReadingToolbar navigation={navigation} info={info} actions={<AddToChatButton source={navigation.source} />} />
       <div data-slot="media-preview" className={info.kind === "video" && !soundOnly ? "flex min-h-0 flex-1 items-center justify-center bg-black" : "flex flex-1 items-start justify-center p-6"}>
         {!src ? (
           <LoadingState className="m-auto" label="正在准备播放…" />
         ) : info.kind === "video" ? (
-          <video {...events} aria-label={info.name} className={soundOnly ? "h-12 w-full max-w-xl" : "h-full w-full object-contain"} />
+          <video ref={(element) => { player.current = element; }} {...events} aria-label={info.name} className={soundOnly ? "h-12 w-full max-w-xl" : "h-full w-full object-contain"} />
         ) : (
-          <audio {...events} aria-label={info.name} className="w-full max-w-xl" />
+          <audio ref={(element) => { player.current = element; }} {...events} aria-label={info.name} className="w-full max-w-xl" />
         )}
       </div>
     </div>

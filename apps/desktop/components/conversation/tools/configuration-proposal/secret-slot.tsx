@@ -14,7 +14,7 @@ const SECRET_PRIVACY_NOTE = "只保存在这台电脑上，Cosir 和模型都看
  * 一个密钥槽：标签、提示、「去哪里获取」、密码框与显示切换。值只进内存里的提议草稿（`proposal-draft-store`），随「应用」一起
  * 交给后端写入，不进对话、日志或 localStorage。已有同名变量时默认「使用已有的值」，点「替换」才出现输入框。
  *
- * 对话卡与工作台共用；`onSubmit` 是焦点在输入框里按回车（等于点主按钮），调用方决定此刻能不能提交。
+ * 对话卡与审阅共用；`onSubmit` 是焦点在输入框里按回车（等于点主按钮），调用方决定此刻能不能提交。
  */
 export function SecretSlotField({ sessionId, toolCallId, slot, disabled = false, onSubmit }: {
   sessionId: number;

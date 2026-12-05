@@ -4,7 +4,6 @@ import { GripVerticalIcon } from "lucide-react";
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DisclosureChevron } from "@/components/ui/disclosure-chevron";
-import { REVEAL_ON_DISCLOSURE_HOVER } from "@/components/ui/reveal-on-hover";
 import { useConversationAsideStore, type AsideCardId } from "@/lib/conversation-aside/conversation-aside-store";
 import { cn } from "@/lib/utils";
 
@@ -33,7 +32,7 @@ export function AsideCard({ id, sessionId }: { id: AsideCardId; sessionId: numbe
       className={cn("rounded-xl px-2 py-1.5 text-sm", isDragging && "bg-background relative z-10 shadow-panel")}
     >
       <Collapsible open={!collapsed} onOpenChange={(open) => setCollapsed(id, !open)}>
-        <div className="group/disclosure flex items-center gap-1">
+        <div data-reveal-scope className="flex items-center gap-1">
           <CollapsibleTrigger className="text-muted-foreground hover:text-foreground flex min-w-0 flex-1 items-center gap-1.5 font-medium outline-none focus-visible:underline">
             {title}
             <DisclosureChevron open={!collapsed} reveal />
@@ -44,7 +43,8 @@ export function AsideCard({ id, sessionId }: { id: AsideCardId; sessionId: numbe
             ref={setActivatorNodeRef}
             type="button"
             aria-label={`拖动排序：${title}`}
-            className={cn("text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 -mr-1 flex size-6 shrink-0 cursor-grab items-center justify-center rounded-sm outline-none focus-visible:ring-2 active:cursor-grabbing", REVEAL_ON_DISCLOSURE_HOVER)}
+            data-reveal
+            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 -mr-1 flex size-6 shrink-0 cursor-grab items-center justify-center rounded-sm outline-none focus-visible:ring-2 active:cursor-grabbing"
             {...attributes}
             {...listeners}
           >

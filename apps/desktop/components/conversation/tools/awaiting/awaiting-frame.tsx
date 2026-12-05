@@ -1,6 +1,10 @@
 import type { ReactNode } from "react";
 
+import type { SessionAttention } from "@/lib/session-status/session-attention";
 import { cn } from "@/lib/utils";
+
+/** 挡住 Run、在等你的两类卡片，取值与 `sessionAttention` 的类别同名。 */
+export type AwaitingAttention = Extract<SessionAttention, "approval" | "answer">;
 
 /**
  * 等用户卡：对话流里唯一带边框、唯一用信息蓝的容器（设计 §5.8：需要人动作、可能停留很久，深浅主题都要
@@ -9,11 +13,13 @@ import { cn } from "@/lib/utils";
  *
  * 版式固定为三段：`AwaitingHeader`（信息蓝色带：小字来由 + 标题）、正文、`AwaitingFooter`（操作靠右）。
  * 外框只管外观，不带调用 id：调用行的外层已经标了 `data-tool-call-id`，批准卡的调用 id 只在来源会话内唯一。
+ * `attention` 只给挡住 Run 的两类卡（批准、提问）：会话页「回到底部」按提醒类别找到它们闪一下（配置提议卡不挡 Run，不带）。
  */
-export function AwaitingFrame({ title, className, children }: { title: string; className?: string; children: ReactNode }) {
+export function AwaitingFrame({ title, attention, className, children }: { title: string; attention?: AwaitingAttention; className?: string; children: ReactNode }) {
   return (
     <section
       data-slot="awaiting-card"
+      data-attention={attention}
       aria-label={`等你操作：${title}`}
       className={cn(
         "bg-background min-w-0 max-w-flow-card overflow-hidden rounded-lg text-2sm",

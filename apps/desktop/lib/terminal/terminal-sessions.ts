@@ -63,7 +63,7 @@ function isAbnormalTerminalEnd(session: Pick<TerminalSessionEntry, "status" | "e
 }
 
 /**
- * 镜像从 `previous` 换成 `next` 时，新变成「Agent 填入、等你回车」的终端（多个取最后一个）；工作台据此展开面板。
+ * 镜像从 `previous` 换成 `next` 时，新变成「Agent 填入、等你回车」的终端（多个取最后一个）；终端面板据此展开。
  *
  * 只认这一刻的翻转：`previous` 为 null（页面刚拿到首帧、刷新后重连）时不算，免得每次进页面都弹一次；
  * 新出现就带着待回车的终端（Agent 刚为填入新开的）算翻转。

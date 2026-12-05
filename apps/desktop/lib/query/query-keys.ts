@@ -5,13 +5,24 @@
  * 例如保存工作区级 Agent 只失效 `agents(workspaceId)`，而 `all` 用于后端换代后全部重拉。
  * 新增查询必须在这里登记键，禁止在组件里手写字符串数组。
  */
+import type { FileScope } from "@/lib/files/file-scope";
+
 export const queryKeys = {
   all: ["cosir"] as const,
   files: (id: number) => ["cosir", "files", id] as const,
-  browserVisibility: (id: number) => ["cosir", "files", id, "visibility"] as const,
-  fileDirectory: (id: number, path: string, revision: string) => ["cosir", "files", id, "directory", path, revision] as const,
-  fileInfo: (id: number, path: string) => ["cosir", "files", id, "info", path] as const,
-  fileText: (id: number, path: string, version: string, encoding: string, offset: number, tail: boolean, before?: number) => ["cosir", "files", id, "text", path, version, encoding, offset, tail, before] as const,
+  /** 文件浏览器的隐藏规则：系统级、与来源无关的一份（`lib/files/file-visibility`）。 */
+  browserVisibility: () => ["cosir", "file-browser", "visibility"] as const,
+  /** 本机文件（工作区外）的查询范围；工作区文件的范围是 `files(id)`。两者经 `FileScope.queryKey` 取用。 */
+  localFiles: () => ["cosir", "local-files"] as const,
+  localEntry: (path: string) => ["cosir", "local-files", "entry", path] as const,
+  /**
+   * 树根 `root` 下一个目录的内容（成环按树根判定，换根即换一份缓存）；`revision` 是隐藏规则的版本（系统级一份，
+   * 两种来源共用）。
+   */
+  fileDirectory: (scope: FileScope, root: string, path: string, revision: string) =>
+    [...scope.queryKey, "directory", root, path, revision] as const,
+  fileInfo: (scope: FileScope, path: string) => [...scope.queryKey, "info", path] as const,
+  fileText: (scope: FileScope, path: string, version: string, encoding: string, offset: number, tail: boolean, before?: number) => [...scope.queryKey, "text", path, version, encoding, offset, tail, before] as const,
   agents: (workspaceId: number | null) => ["cosir", "agents", workspaceId ?? "system"] as const,
   instruction: (kind: "global" | "main-agent-prompt" | "workspace", workspaceId?: number) =>
     ["cosir", "instruction", kind, workspaceId ?? null] as const,

@@ -7,7 +7,8 @@ export function AddReferenceButton({
   capsules,
   label,
 }: {
-  workspaceId: number;
+  /** 要求输入框属于哪个工作区；任何对话都能加（本机文件）为 null。 */
+  workspaceId: number | null;
   capsules: Capsule[];
   label: string;
 }) {

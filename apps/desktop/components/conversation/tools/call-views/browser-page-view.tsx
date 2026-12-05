@@ -7,7 +7,7 @@ import { attachmentContentUrl } from "@/lib/assistant/attachments/image-src";
 import { browserActionVerb } from "@/lib/assistant/tools/tool-catalog";
 import { tabLabel } from "@/lib/browser/browser-tab-label";
 import { useBrowserTab } from "@/lib/browser/host-state-store";
-import { revealBrowserTab } from "@/lib/browser/panel-store";
+import { useDockActions } from "@/lib/dock/dock-actions-context";
 import { cn } from "@/lib/utils";
 import { readBrowserPageDisplay, type BrowserActStep, type BrowserPageDisplay } from "@/lib/assistant/tools/browser-page-display";
 import { CallOpenButton } from "../call-open-button";
@@ -27,11 +27,15 @@ function BrowserPageMeta({ display }: { display: BrowserPageDisplay; }) {
   );
 }
 
-/** 浏览器是独立面板、不进工作台：有没有工作区都能打开。 */
+/**
+ * 只在网页还开着、且显示在聚焦会话的标签条上时给「打开」：分叉继承来的卡片可能指向来源会话的网页，不能悄悄把
+ * 停靠区切到别的会话去。
+ */
 function OpenTabAction({ display }: { display: BrowserPageDisplay; }) {
   const liveTab = useBrowserTab(display.tabId);
-  if (liveTab === undefined) return null;
-  return <CallOpenButton label={`在浏览器面板打开：${display.title || display.url}`} onClick={() => revealBrowserTab(liveTab.sessionId, display.tabId)} />;
+  const dock = useDockActions();
+  if (liveTab === undefined || dock === null || liveTab.displaySessionId !== dock.sessionId) return null;
+  return <CallOpenButton label={`打开网页：${display.title || display.url}`} onClick={() => dock.revealBrowserTab(display.tabId)} />;
 }
 
 /** 截图按对话图片的统一外观显示缩略图，地址按消息附件同一规则解析。 */

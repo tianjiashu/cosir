@@ -2,6 +2,7 @@ import { Menu, nativeImage, Tray } from "electron";
 
 import { iconPath } from "./app-icon";
 import { logDesktopEvent } from "./desktop-log";
+import { currentPlatform } from "./host-platform";
 
 /** 托盘对象必须一直被引用，否则被垃圾回收后图标会从系统托盘消失。 */
 let tray: Tray | null = null;
@@ -13,11 +14,10 @@ let tray: Tray | null = null;
  * 菜单名称明确说明退出会停止运行，避免用户以为只是关掉窗口。
  */
 export function installTray({ show, quit }: { show: () => void; quit: () => void }): void {
-  const iconName = process.platform === "darwin" ? "tray-macos.png" : "tray-windows.png";
-  // 同目录的 `@2x` 由 nativeImage 按屏幕倍率自动选用。
-  const icon = nativeImage.createFromPath(iconPath(iconName));
-  // macOS 菜单栏图标用模板图，跟随系统明暗自动着色。
-  if (process.platform === "darwin") icon.setTemplateImage(true);
+  // macOS 菜单栏图标用模板图（单色，跟随系统明暗自动着色）；其他平台用彩色图。同目录的 `@2x` 由 nativeImage 按屏幕倍率自动选用。
+  const template = currentPlatform().trayTemplateImage;
+  const icon = nativeImage.createFromPath(iconPath(template ? "tray-macos.png" : "tray-windows.png"));
+  if (template) icon.setTemplateImage(true);
   tray = new Tray(icon);
   tray.setToolTip("Cosir");
   tray.setContextMenu(Menu.buildFromTemplate([

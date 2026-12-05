@@ -1,6 +1,6 @@
 import { ReferenceBridgeProvider, ReferenceTargetScope } from "@/components/workspace-references/reference-bridge";
 
-import { WorkspaceFileWatches } from "@/components/workspace-files/workspace-file-watches";
+import { FileWatches } from "@/components/files/file-watches";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
   Outlet,
@@ -9,7 +9,7 @@ import {
   useNavigate,
   useOutletContext,
 } from "react-router-dom";
-import { FolderIcon, GlobeIcon, LayoutListIcon, PanelRightIcon, TerminalIcon } from "lucide-react";
+import { LayoutListIcon, TerminalIcon } from "lucide-react";
 import { useHotkeys } from "react-hotkeys-hook";
 
 import { ConversationAsideContext, type ConversationAside } from "@/components/conversation/thread/conversation-aside";
@@ -25,29 +25,27 @@ import { confirmBackendRestart } from "@/components/backend/backend-restart";
 import { canRestartBackendRuntime } from "@/lib/backend/runtime-config";
 import { AppSidebar, type SidebarSection } from "@/components/layout/sidebar/app-sidebar";
 import { SidebarControls } from "@/components/layout/sidebar/sidebar-controls";
-import { PageHeader, PageHeaderAction, type Crumb } from "@/components/layout/page-header";
+import { PageHeader, type Crumb } from "@/components/layout/page-header";
+import { TitlebarAction } from "@/components/layout/titlebar-action";
 import { useWorkspaceActions } from "@/components/layout/use-workspace-actions";
 import { useWorkspaceCatalog, type WorkspaceCatalog } from "@/components/layout/use-workspace-catalog";
 import { IsolatedRegion } from "@/components/render-isolation/isolated-region";
 import { configurationPath, resolveConfigurationTab, SYSTEM_CONFIGURATION_TABS, WORKSPACE_CONFIGURATION_TABS } from "@/components/configuration/configuration-tabs";
 import { SessionPage } from "@/components/session/session-page";
 import { StatusDot } from "@/components/ui/status-dot";
-import { StatusLine } from "@/components/ui/status-line";
 import { PanelResizeHandle } from "@/components/ui/panel-resize-handle";
-import { Workbench } from "@/components/workbench/workbench";
-import { BrowserPanel } from "@/components/browser/browser-panel";
-import { FilesPanel } from "@/components/workspace-files/workspace-files-panel";
-import { desktopHost } from "@/lib/desktop-host";
-import { useDockPanels } from "./use-dock-panels";
+import { Dock } from "@/components/dock/dock";
+import { DockToggleButton } from "@/components/dock/dock-toggle-button";
+import { useDockLayout } from "@/components/dock/use-dock-layout";
 import { useUnsavedRouteGuard } from "./use-unsaved-route-guard";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useAppHotkey, withShortcut } from "@/lib/keyboard/shortcuts";
 import {
   selectTerminalSession,
   useTerminalBadge,
-  useTerminalWorkbenchStore,
-} from "@/lib/terminal/terminal-workbench-store";
-import { WorkbenchProvider } from "@/lib/workbench/workbench-context";
+  useTerminalPanelStore,
+} from "@/lib/terminal/terminal-panel-store";
+import { DockActionsProvider } from "@/lib/dock/dock-actions-context";
 import { SIDEBAR_WIDTH, useLayoutPreferences } from "@/lib/layout/preferences";
 import { cn } from "@/lib/utils";
 import { useSessionFeed } from "@/lib/session-feed/use-session-feed";
@@ -76,7 +74,7 @@ export function parseRouteId(value: string | undefined): number | null {
 }
 
 /**
- * 应用的唯一页面骨架（布局路由）：侧栏 + 页面头部 + 主区域 + 工作台。
+ * 应用的唯一页面骨架（布局路由）：侧栏 + 页面头部 + 主区域 + 右侧停靠区。
  *
  * 关键约束：
  * - 会话保活。离开对话去看配置或会话观测时，最近的会话页保持挂载（被内容层覆盖并设为
@@ -115,9 +113,9 @@ export function AppLayout() {
   const focusedSession = catalog.activeSession ?? (arrived?.session_id === focusedSessionId ? arrived : undefined);
   useSessionFeed({ onWorkspacesChanged: catalog.load, onWorkspaceSessionsChanged: catalog.refreshWorkspaceSessions });
   useUnsavedRouteGuard();
-  // 工作台显示聚焦会话所在工作区的桶（无会话时为选中工作区）；归属尚在加载时暂不显示，不销毁任何内容。
-  const workbenchWorkspace = catalog.workspaces.find((workspace) => workspace.workspace_id === catalog.activeSessionWorkspaceId);
-  const workbenchWorkspaceId = workbenchWorkspace?.workspace_id ?? null;
+  // 聚焦会话所在的工作区（无会话时为选中工作区）：文件、引用跳转与停靠区都按它；归属尚在加载时为空，不销毁任何内容。
+  const sessionWorkspace = catalog.workspaces.find((workspace) => workspace.workspace_id === catalog.activeSessionWorkspaceId);
+  const sessionWorkspaceId = sessionWorkspace?.workspace_id ?? null;
   const actions = useWorkspaceActions(catalog, focusedSessionId);
 
   // ---- 侧栏：宽屏停靠（可收起并记住），窄屏抽屉 ----
@@ -145,19 +143,19 @@ export function AppLayout() {
   }, [location.pathname]);
   useHotkeys("escape", () => setDrawerOpen(false), { enabled: drawerOpen, enableOnFormTags: true });
 
-  // ---- 应用级快捷键（登记见 lib/keyboard/shortcuts.ts）；新会话在导航意图处、工作台与会话侧栏由各自的 hook 注册 ----
+  // ---- 应用级快捷键（登记见 lib/keyboard/shortcuts.ts）；新会话在导航意图处、停靠区与会话侧栏由各自的 hook 注册 ----
   useAppHotkey("toggleSidebar", toggleSidebar);
   useAppHotkey("openConfiguration", () => navigate(configurationPath(null)));
 
-  // ---- 终端工作台：入口在页头，面板在 SessionPage 内，二者经按 sessionId 分桶的 store 协作 ----
+  // ---- 终端面板：入口在页头，面板在 SessionPage 内，二者经按 sessionId 分桶的 store 协作 ----
   // 对话页的 Session：终端与会话侧栏都只属于对话区，配置 / 观测页不显示。
   const conversationSessionId = section === "conversation" ? routeSessionId : null;
-  // 右侧停靠区：文件、内置浏览器、工作台三选一，各自独立（见 useDockPanels / lib/layout/dock-store）。
-  const dock = useDockPanels({ workspaceId: workbenchWorkspaceId, filesVisible, conversationSessionId });
-  const terminalPanelOpen = useTerminalWorkbenchStore((state) => conversationSessionId === null ? false : selectTerminalSession(conversationSessionId)(state).open);
+  // 右侧停靠区：按会话的顶层标签条（网页、文件、后台任务、配置提议），只在对话页显示（见 lib/dock/dock-store）。
+  const dock = useDockLayout({ sessionId: focusedSessionId, conversation: conversationSessionId !== null });
+  const terminalPanelOpen = useTerminalPanelStore((state) => conversationSessionId === null ? false : selectTerminalSession(conversationSessionId)(state).open);
   const terminalBadge = useTerminalBadge(conversationSessionId);
   const toggleTerminal = useCallback(() => {
-    if (conversationSessionId !== null) useTerminalWorkbenchStore.getState().toggle(conversationSessionId);
+    if (conversationSessionId !== null) useTerminalPanelStore.getState().toggle(conversationSessionId);
   }, [conversationSessionId]);
   useAppHotkey("toggleTerminal", toggleTerminal, { enabled: conversationSessionId !== null });
 
@@ -170,7 +168,7 @@ export function AppLayout() {
         region="conversation-aside"
         label="会话侧栏"
         resetKey={`conversation-aside:${conversationSessionId}`}
-        fallbackClassName="dock-panel bg-background col-start-2 row-start-1 m-2 w-(--conversation-aside-width) self-start p-3"
+        fallbackClassName="panel-card bg-background col-start-2 row-start-1 m-2 w-(--conversation-aside-width) self-start p-3"
         escape={{ label: "收起会话侧栏", onClick: (reset) => { rail.close(); reset(); } }}
       >
         <ConversationAsidePanel sessionId={conversationSessionId} viewport={viewport} onClose={rail.close} />
@@ -271,14 +269,14 @@ export function AppLayout() {
     />
   );
 
-  // 引用跳转与工作台共用同一个工作区来源：文件标签总是打开到当前显示的那个工作台桶里。
+  // 引用跳转与停靠区共用同一个工作区来源：文件总是打开到聚焦会话所在的工作区。
   return (
-    <ReferenceBridgeProvider workspaceRoot={workbenchWorkspace?.root_path ?? ""} workspaceName={workbenchWorkspace?.name ?? "工作区"} target={filesVisible && routeSessionId ? `session:${routeSessionId}` : null} workspaceId={workbenchWorkspaceId}>
-    <WorkbenchProvider workspaceId={workbenchWorkspaceId} boardSessionId={focusedSessionId}>
+    <ReferenceBridgeProvider workspaceRoot={sessionWorkspace?.root_path ?? ""} workspaceName={sessionWorkspace?.name ?? "工作区"} target={filesVisible && routeSessionId ? `session:${routeSessionId}` : null} workspaceId={sessionWorkspaceId}>
+    <DockActionsProvider sessionId={focusedSessionId}>
       {/* 根是下沉的窗口底色，侧栏直接铺在上面；主区与停靠卡片在 bg-background 上，二者靠明度差分隔，不画线。 */}
       <div className="bg-canvas relative flex h-dvh min-h-0 overflow-hidden">
         <BackendStatusBanner />
-        <WorkspaceFileWatches />
+        <FileWatches />
         {/* 收起时宽度过渡到 0 而不是卸载：有收起动画，侧栏滚动位置与展开状态也保留；inert 让它不可聚焦。 */}
         {!narrow && (
           <aside
@@ -313,8 +311,8 @@ export function AppLayout() {
         )}
 
         {/*
-          页面头部让位：右上角有工作台卡片时由卡片标签行让位，否则头部让位（以 DOM 中是否
-          渲染了工作台为准，工作台自身还有多种不渲染的情形）；侧栏不停靠时头部就是左上角那一行，
+          页面头部让位：停靠区显示时右上角归它的头部，页头不再给窗口按钮让位（以 DOM 中是否有显示着的
+          停靠区为准，`data-dock-panel` 只在显示时出现）；侧栏不停靠时头部就是左上角那一行，
           左侧让出红绿灯（与侧栏头部同一内边距，侧栏开关因此不移位）。
         */}
         <div
@@ -324,15 +322,15 @@ export function AppLayout() {
             !sidebarDocked && "[--header-inset-left:var(--titlebar-inset-left)]",
           )}
         >
-        {/* 浏览器铺满时对话区让出整行；用 hidden 而不是卸载：会话页与 Assistant runtime 保持挂载。 */}
+        {/* 停靠区铺满时对话区让出整行；用 hidden 而不是卸载：会话页与 Assistant runtime 保持挂载。 */}
         <main className={cn("flex min-h-0 min-w-0 flex-1 flex-col", dock.maximized && "hidden")}>
           <PageHeader
-            leading={sidebarOpen ? undefined : sidebarControls}
+            leading={sidebarOpen || dock.maximized ? undefined : sidebarControls}
             crumbs={crumbs}
             actions={(
               <>
                 {conversationSessionId !== null && (
-                  <PageHeaderAction
+                  <TitlebarAction
                     icon={TerminalIcon}
                     tooltip={withShortcut(
                       [terminalPanelOpen ? "收起终端" : "打开终端", terminalBadge.count > 0 && `${terminalBadge.count} 个会话`, terminalBadge.hint].filter(Boolean).join(" · "),
@@ -343,30 +341,10 @@ export function AppLayout() {
                     onClick={toggleTerminal}
                   >
                     {terminalBadge.tone !== null && <StatusDot tone={terminalBadge.tone} />}
-                  </PageHeaderAction>
-                )}
-                {conversationSessionId !== null && desktopHost !== null && (
-                  <PageHeaderAction
-                    icon={GlobeIcon}
-                    tooltip={[dock.panel === "browser" ? "收起浏览器" : "打开浏览器", dock.browserBadge.count > 0 && `${dock.browserBadge.count} 个标签页`, dock.browserBadge.hint].filter(Boolean).join(" · ")}
-                    aria-label={`浏览器，${dock.browserBadge.count} 个标签页${dock.browserBadge.hint ? `，${dock.browserBadge.hint}` : ""}，${dock.panel === "browser" ? "点击收起" : "点击打开"}`}
-                    aria-pressed={dock.panel === "browser"}
-                    onClick={() => dock.toggle("browser")}
-                  >
-                    {dock.browserBadge.tone !== null && <StatusLine tone={dock.browserBadge.tone === "browsing" ? "breathing" : "static"} />}
-                  </PageHeaderAction>
-                )}
-                {dock.available.files && (
-                  <PageHeaderAction
-                    icon={FolderIcon}
-                    tooltip="浏览工作区文件"
-                    aria-label="浏览工作区文件"
-                    aria-pressed={dock.panel === "files"}
-                    onClick={() => dock.toggle("files")}
-                  />
+                  </TitlebarAction>
                 )}
                 {conversationSessionId !== null && rail.hasContent && (
-                  <PageHeaderAction
+                  <TitlebarAction
                     icon={LayoutListIcon}
                     ref={rail.buttonRef}
                     tooltip={withShortcut([rail.visible ? "收起会话侧栏" : "打开会话侧栏", rail.runningCount > 0 && `${rail.runningCount} 个后台任务运行中`].filter(Boolean).join(" · "), "toggleConversationAside")}
@@ -375,17 +353,9 @@ export function AppLayout() {
                     onClick={rail.toggle}
                   >
                     {rail.runningCount > 0 && <StatusDot tone="activity" />}
-                  </PageHeaderAction>
+                  </TitlebarAction>
                 )}
-                {dock.available.workbench && (
-                  <PageHeaderAction
-                    icon={PanelRightIcon}
-                    tooltip={withShortcut(`${dock.panel === "workbench" ? "收起工作台" : "打开工作台"} · ${dock.workbenchTabs.length} 个标签`, "toggleWorkbench")}
-                    aria-label={`工作台，${dock.workbenchTabs.length} 个标签，${dock.panel === "workbench" ? "点击收起" : "点击打开"}`}
-                    aria-pressed={dock.panel === "workbench"}
-                    onClick={() => dock.toggle("workbench")}
-                  />
-                )}
+                {conversationSessionId !== null && !dock.shown && <DockToggleButton />}
               </>
             )}
           />
@@ -428,27 +398,16 @@ export function AppLayout() {
           </div>
         </main>
 
-        <IsolatedRegion
-          region="dock"
-          label="右侧面板"
-          // 换面板或收起会改变 resetKey，从而清除崩溃状态；下次打开重新挂载。
-          resetKey={`dock:${dock.panel ?? "none"}:${workbenchWorkspaceId ?? "none"}`}
-          fallbackClassName="dock-panel bg-background m-2 w-80 shrink-0 p-3"
-          escape={{ label: "收起面板", onClick: dock.close }}
-        >
-          {dock.sizing && dock.panel === "workbench" && workbenchWorkspace && (
-            <Workbench workspace={workbenchWorkspace} boardSessionId={focusedSessionId} tabs={dock.workbenchTabs} activeTabId={dock.workbenchActiveTabId}
-              sizing={dock.sizing} maximized={dock.maximized} onToggleMaximized={dock.toggleMaximized} onRequestClose={dock.close} />
-          )}
-          {dock.sizing && dock.panel === "files" && workbenchWorkspace && (
-            <FilesPanel workspace={workbenchWorkspace} sizing={dock.sizing}
-              maximized={dock.maximized} onToggleMaximized={dock.toggleMaximized} onClose={dock.close} />
-          )}
-          {dock.sizing && dock.panel === "browser" && (
-            <BrowserPanel sessionId={dock.browserSessionId} sizing={dock.sizing}
-              maximized={dock.maximized} onToggleMaximized={dock.toggleMaximized} onClose={dock.close} />
-          )}
-        </IsolatedRegion>
+        {focusedSessionId !== null && (
+          <Dock
+            sessionId={focusedSessionId}
+            workspace={sessionWorkspace}
+            shown={dock.shown}
+            maximized={dock.maximized}
+            sizing={dock.sizing}
+            leading={dock.maximized && !sidebarOpen ? sidebarControls : undefined}
+          />
+        )}
         </div>
       </div>
       <CommandPalette
@@ -460,6 +419,6 @@ export function AppLayout() {
         onNavigate={navigate}
         onRestartBackend={canRestartBackendRuntime() ? () => confirmBackendRestart("command_palette") : undefined}
       />
-    </WorkbenchProvider></ReferenceBridgeProvider>
+    </DockActionsProvider></ReferenceBridgeProvider>
   );
 }

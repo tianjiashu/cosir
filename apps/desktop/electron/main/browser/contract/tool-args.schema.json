@@ -29,7 +29,7 @@
               }
             ],
             "default": null,
-            "description": "Viewport x in CSS pixels, same as viewport screenshot pixels.",
+            "description": "x in pixels of a current viewport screenshot.",
             "title": "X"
           },
           "y": {
@@ -141,7 +141,7 @@
               }
             ],
             "default": null,
-            "description": "Viewport x in CSS pixels, same as viewport screenshot pixels.",
+            "description": "x in pixels of a current viewport screenshot.",
             "title": "X"
           },
           "y": {
@@ -279,7 +279,7 @@
               }
             ],
             "default": null,
-            "description": "Viewport x in CSS pixels, same as viewport screenshot pixels.",
+            "description": "x in pixels of a current viewport screenshot.",
             "title": "X"
           },
           "y": {
@@ -1019,28 +1019,28 @@
     "$defs": {
       "BrowserRegion": {
         "additionalProperties": false,
-        "description": "视口里的一块（CSS 像素，与视口截图的像素、动作坐标同一坐标系）；是否落在视口内由宿主按几何判断。",
+        "description": "视口截图上的一块（像素，与动作坐标同一坐标系）；是否落在截图内由宿主按几何判断。",
         "properties": {
           "height": {
-            "description": "Height in viewport pixels.",
+            "description": "Height in viewport screenshot pixels.",
             "exclusiveMinimum": 0,
             "title": "Height",
             "type": "number"
           },
           "width": {
-            "description": "Width in viewport pixels.",
+            "description": "Width in viewport screenshot pixels.",
             "exclusiveMinimum": 0,
             "title": "Width",
             "type": "number"
           },
           "x": {
-            "description": "Left edge in viewport pixels.",
+            "description": "Left edge in viewport screenshot pixels.",
             "minimum": 0,
             "title": "X",
             "type": "number"
           },
           "y": {
-            "description": "Top edge in viewport pixels.",
+            "description": "Top edge in viewport screenshot pixels.",
             "minimum": 0,
             "title": "Y",
             "type": "number"

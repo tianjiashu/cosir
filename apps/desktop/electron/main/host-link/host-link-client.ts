@@ -1,4 +1,4 @@
-import type { BackendSnapshot } from "../../shared/host-contract";
+import type { BackendSnapshot, HostPlatformId } from "../../shared/host-contract";
 import { logDesktopEvent } from "../desktop-log";
 import { HostMethodError, type HostCallMeta, type HostMethodRegistry } from "./method-registry";
 
@@ -20,7 +20,7 @@ const INITIAL_RETRY_MS = 1_000;
 const MAX_RETRY_MS = 10_000;
 const CANCEL_METHOD = "$/cancel";
 
-export type HostIdentity = { platform: string; pid: number; version: string };
+export type HostIdentity = { platform: HostPlatformId; pid: number; version: string };
 
 type Target = { generation: number; url: string };
 

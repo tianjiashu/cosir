@@ -15,6 +15,7 @@ import { registerBrowserMethods } from "./browser/browser-methods";
 import { logDesktopEvent } from "./desktop-log";
 import { confirmExit } from "./exit-confirmation";
 import { HostLinkClient } from "./host-link/host-link-client";
+import { currentPlatform } from "./host-platform";
 import { HostMethodRegistry } from "./host-link/method-registry";
 import { registerHostIpc } from "./ipc";
 import { isolateUserDataInExplicitDataRoot } from "./paths";
@@ -61,7 +62,7 @@ function bootstrap(): void {
   const netLog: BrowserNetLogCapture = new BrowserNetLogCapture(() => installAppMenu(netLog));
   const hostLink = new HostLinkClient({
     token: hostToken,
-    host: { platform: process.platform, pid: process.pid, version: app.getVersion() },
+    host: { platform: currentPlatform().id, pid: process.pid, version: app.getVersion() },
     methods: hostMethods,
   });
   // 只发主窗口：宿主还有不是界面的窗口（内置浏览器的停靠窗口，`TabParkingWindow`）。

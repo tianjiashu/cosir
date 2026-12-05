@@ -31,7 +31,7 @@ const RECONNECT_DELAYS_MS = [0, 250, 500, 1_000, 2_000] as const;
 const RECOVERY_FEEDBACK_DELAY_MS = 350;
 
 /**
- * 订阅恢复编排（由 `SessionTransportConnection` 持有，主对话与 Workbench 阅读页因此共用）：断流重连、背压重同步、
+ * 订阅恢复编排（由 `SessionTransportConnection` 持有，主对话与看板的子会话详情因此共用）：断流重连、背压重同步、
  * 手动重新同步与后端恢复都走这里。
  *
  * 订阅跟随 Session、首帧总是完整 canonical state，所以恢复只需重开订阅，不另读 snapshot、不判断

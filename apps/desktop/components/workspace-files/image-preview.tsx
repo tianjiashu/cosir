@@ -16,20 +16,18 @@ import { ReadingToolbar, type ReadingNavigation } from "./reading-toolbar";
  * 「看不了的文件」；这里只在加载失败且重读后版本没变时经 `onUnviewable` 上报。
  */
 export function ImagePreview({
-  workspaceId,
   info,
   navigation,
   view,
   onUnviewable,
 }: {
-  workspaceId: number;
   info: FileInfo;
   navigation: ReadingNavigation;
   view?: ReactNode;
   onUnviewable: (reason: string) => void;
 }) {
-  const src = useFileResourceSrc(workspaceId, info.path, info.version);
-  const failure = useResourceLoadFailure(workspaceId, info.path, src);
+  const src = useFileResourceSrc(navigation.source, info.version);
+  const failure = useResourceLoadFailure(navigation.source, src);
   useEffect(() => {
     if (failure.failed) onUnviewable("这张图片的内容无法显示");
   }, [failure.failed, onUnviewable]);
@@ -54,7 +52,7 @@ export function ImagePreview({
             onClick={() => setZoom(Math.min(8, (zoom ?? 1) * 1.25))}>
             <ZoomInIcon />
           </TooltipIconButton>
-          <AddToChatButton workspaceId={workspaceId} path={info.path} />
+          <AddToChatButton source={navigation.source} />
         </>}
         details={<p>
           {size.width > 0 ? `${size.width} × ${size.height}` : "尺寸读取中"}

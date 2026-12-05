@@ -97,7 +97,7 @@ export type TabEvents = {
   /** 用户在面板里点了选文件：弹系统文件选择框，返回选中的本机路径，取消为 null。 */
   chooseFiles: (multiple: boolean) => Promise<string[] | null>;
   /**
-   * 本标签此刻挂在浏览器面板上（用户看得见、点得到）。事实归 `BrowserHost` 的摆放（同一时刻只挂一个）；标签据此决定
+   * 本标签此刻挂在停靠区上（用户看得见、点得到）。事实归 `BrowserHost` 的摆放（同一时刻只挂一个）；标签据此决定
    * 画不画高亮、网页自己打开的选文件框弹给用户还是拦下。不从设备模拟的占位矩形推断——那只是摆放参数。
    */
   isAttached: () => boolean;
@@ -307,7 +307,7 @@ export class BrowserTab {
     await this.session.send("Emulation.setFocusEmulationEnabled", { enabled: true }, { signal });
     await this.emulation.start(signal);
     // 收养的 webContents 在 Electron 接手后，内部网页视图不按外层视图的 bounds 布局（实测：铺到窗口右下角，
-    // 盖出浏览器面板），要等一次真实的尺寸变化才纠正；接手完成于第一次加载结束，所以在这里补一次。
+    // 盖出停靠区），要等一次真实的尺寸变化才纠正；接手完成于第一次加载结束，所以在这里补一次。
     if (this.adopted) this.relayout();
     this.initialized = true;
   }

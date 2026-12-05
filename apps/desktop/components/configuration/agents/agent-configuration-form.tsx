@@ -129,9 +129,9 @@ function ModelSettingsEditor({
 
 
 /**
- * 子 Agent 配置的字段表单：配置页编辑器与工作台草稿共用。只渲染与提交编辑意图，
+ * 子 Agent 配置的字段表单：配置页编辑器与配置提议审阅的草稿共用。只渲染与提交编辑意图，
  * working copy、未保存判定与保存都归 `AgentEditorSession`；保存后 Agent ID 与保存范围锁定。
- * 布局按容器宽度响应，窄工作台与宽配置页使用同一份表单。
+ * 布局按容器宽度响应，窄的停靠区与宽配置页使用同一份表单。
  */
 export function AgentConfigurationForm({
   session,
@@ -140,7 +140,7 @@ export function AgentConfigurationForm({
 }: {
   session: AgentEditorSession;
   toolGroups: string[];
-  /** 工作台草稿可选择保存到工作区或系统级；配置页的范围由所在页面决定。 */
+  /** 提议审阅的草稿可选择保存到工作区或系统级；配置页的范围由所在页面决定。 */
   scopeEditable?: boolean;
 }) {
   const form = useStore(session.store, (state) => state.form);

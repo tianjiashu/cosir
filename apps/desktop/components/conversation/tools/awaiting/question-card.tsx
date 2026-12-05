@@ -157,7 +157,7 @@ export function QuestionCard({ sessionId, toolCallId, toolName, args, artifact, 
   const notesOpen = notesRequested || draft.notes !== "";
 
   return (
-    <AwaitingFrame title={title}>
+    <AwaitingFrame title={title} attention="answer">
       <div data-slot="question-card" className="flex min-w-0 flex-col" onKeyDown={interactive ? onKeyDown : undefined}>
         <AwaitingHeader
           icon={<ToolIcon name={toolIconName(toolName)} className="size-3.5" aria-hidden="true" />}

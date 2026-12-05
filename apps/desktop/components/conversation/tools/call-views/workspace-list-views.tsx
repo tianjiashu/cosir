@@ -5,7 +5,7 @@ import { readArray, readRecords, readString } from "../display-data-readers";
 import { DETAIL_ROW_CLASS, listDetail } from "./detail-parts";
 import { HighlightedMatch } from "./highlighted-match";
 
-/** `file-list`：按 glob 找到的文件路径，可在文件面板打开。 */
+/** `file-list`：按 glob 找到的文件路径，可在文件浏览器打开。 */
 export const fileListView: CallView = (data) => {
   const count = typeof data.match_count === "number" ? data.match_count : readArray(data.files).length;
   return {

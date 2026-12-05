@@ -5,10 +5,10 @@ import {
   type BackendSnapshot,
   type BrowserState,
   type CosirHost,
-  type HostPlatform,
   type HostReply,
   HOME_DIR_ARGUMENT,
 } from "../shared/host-contract";
+import { HostPlatform } from "../shared/host-platform";
 
 /**
  * 把宿主控制面以 `window.cosirHost` 暴露给页面；只暴露契约里的方法，`ipcRenderer` 本身不出 preload。
@@ -22,7 +22,8 @@ async function call<T>(channel: string, ...args: unknown[]): Promise<T> {
 }
 
 const host: CosirHost = {
-  platform: process.platform as HostPlatform,
+  // 只交 id：未知平台在这里归一成 linux，页面拿到的永远是契约里的三种之一。
+  platform: HostPlatform.of(process.platform).id,
   homeDir: process.argv.find((arg) => arg.startsWith(HOME_DIR_ARGUMENT))!.slice(HOME_DIR_ARGUMENT.length),
   backend: {
     snapshot: () => call(HOST_CHANNEL.backendSnapshot),

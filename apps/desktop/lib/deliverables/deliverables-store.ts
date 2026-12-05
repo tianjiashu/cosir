@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
 import type { TransportDeliverable } from "@/lib/assistant/contract";
+import { RemovalRegistry, sessionRemoval } from "@/lib/removal/removal-registry";
 
 /**
  * 每个 Session 的会话交付清单：snapshot 顶层 `deliverables` 的只读镜像（后端从完整历史投影，按 key 去重、最近在前）。
@@ -10,7 +11,6 @@ import type { TransportDeliverable } from "@/lib/assistant/contract";
 type DeliverablesStore = {
   sessions: Record<number, readonly TransportDeliverable[] | null>;
   sync: (sessionId: number, deliverables: readonly TransportDeliverable[] | null) => void;
-  forget: (sessionIds: readonly number[]) => void;
 };
 
 export const useDeliverablesStore = create<DeliverablesStore>()((set) => ({
@@ -20,13 +20,13 @@ export const useDeliverablesStore = create<DeliverablesStore>()((set) => ({
     if (deliverables === null && !(sessionId in state.sessions)) return state;
     return { sessions: { ...state.sessions, [sessionId]: deliverables } };
   }),
-  forget: (sessionIds) => set((state) => {
-    if (!sessionIds.some((sessionId) => sessionId in state.sessions)) return state;
-    const sessions = { ...state.sessions };
-    for (const sessionId of sessionIds) delete sessions[sessionId];
-    return { sessions };
-  }),
 }));
+
+sessionRemoval.register("deliverables", (isGone) => {
+  const { kept, released } = RemovalRegistry.partition(useDeliverablesStore.getState().sessions, isGone);
+  if (released.length) useDeliverablesStore.setState({ sessions: kept });
+  return released;
+});
 
 const NONE: readonly TransportDeliverable[] = [];
 

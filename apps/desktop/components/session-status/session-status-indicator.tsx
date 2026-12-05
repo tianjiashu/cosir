@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 /**
  * Session 状态的统一呈现，各处的文案、图标与语气只在这里定。
  *
- * 两种读法：列表（侧栏、命令面板）按「要不要你注意」只给一个标记（`sessionAttention` 推导）；明细（工作台标签、
- * 派生调用行）说执行状态本身。在等你的两类沿用对话里卡片的图标与色调——审批卡是琥珀色盾牌、提问卡是蓝色——
+ * 两种读法：列表（侧栏、命令面板）按「要不要你注意」只给一个标记（`sessionAttention` 推导）；明细（派生调用行、
+ * 提议开出的会话）说执行状态本身。在等你的两类沿用对话里卡片的图标与色调——审批卡是琥珀色盾牌、提问卡是蓝色——
  * 用户不必再学一套；用形状而不只是颜色区分，减少动态效果时进行中的圆环停转仍认得出。
  */
 type Presentation = { label: string; tone: BadgeTone };
@@ -22,7 +22,7 @@ const EXECUTION_PRESENTATION: Record<string, Presentation> = {
   cancelled: { label: "已停止", tone: "neutral" },
 };
 
-/** 明细里的执行状态；没有 Run 或未知状态为 null。完成是常态，默认不说，工作台标签显式要。 */
+/** 明细里的执行状态；没有 Run 或未知状态为 null。完成是常态，默认不说，提议开出的会话显式要。 */
 export function executionStatusPresentation(status: string | null | undefined, showCompleted = false): Presentation | null {
   if (status === "completed" && !showCompleted) return null;
   return status ? EXECUTION_PRESENTATION[status] ?? null : null;

@@ -213,6 +213,18 @@
       ],
       "plain": "「def a():」「第二页」",
       "canonical": "<quote path=\"src/a.py\" lines=\"3-4\" text=\"def a():\" note=\"为什么\" /><quote path=\"docs/p.pdf\" page=\"2\" text=\"第二页\" />"
+    },
+    {
+      "name": "来自工作区外本机文件的摘录：路径是绝对路径，其余规则同工作区文件",
+      "text": "<quote text=\"ERROR boot\" lines=\"7\" path=\"/var/log/app.log\" />",
+      "segments": [
+        {
+          "type": "capsule",
+          "capsule": { "kind": "quote", "path": "/var/log/app.log", "lines": "7", "text": "ERROR boot" }
+        }
+      ],
+      "plain": "「ERROR boot」",
+      "canonical": "<quote path=\"/var/log/app.log\" lines=\"7\" text=\"ERROR boot\" />"
     }
   ],
   "notCapsules": [

@@ -1,6 +1,7 @@
 import { app, Menu, shell, type MenuItemConstructorOptions } from "electron";
 
 import type { BrowserNetLogCapture } from "./browser/diagnostics/netlog-capture";
+import { currentPlatform } from "./host-platform";
 import { appLogDir } from "./paths";
 import { appMenuKeys, type MenuKeyItem } from "../shared/app-menu-keys";
 import { electronAccelerator } from "../shared/key-names";
@@ -21,9 +22,10 @@ import { electronAccelerator } from "../shared/key-names";
  * 这里只把它装成 Electron 菜单，不另写快捷键。
  */
 export function installAppMenu(netLog: BrowserNetLogCapture): void {
-  const keys = appMenuKeys(process.platform === "darwin" || process.platform === "win32" ? process.platform : "linux");
+  const platform = currentPlatform();
+  const keys = appMenuKeys(platform);
   const template: MenuItemConstructorOptions[] = [
-    { role: process.platform === "darwin" ? "appMenu" : "fileMenu", submenu: keys.app.map(menuItem) },
+    { role: platform.pick({ mac: "appMenu", other: "fileMenu" } as const), submenu: keys.app.map(menuItem) },
     { role: "editMenu", submenu: keys.edit.map(menuItem) },
     ...(app.isPackaged ? [] : [{ role: "viewMenu", submenu: keys.view.map(menuItem) } as const]),
     { role: "windowMenu", submenu: keys.window.map(menuItem) },

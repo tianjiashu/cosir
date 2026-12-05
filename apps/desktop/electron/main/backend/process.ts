@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { app } from "electron";
 import { frontendDir } from "../app-protocol";
+import { currentPlatform } from "../host-platform";
 
 import { appendHostLogLine, logDesktopEvent } from "../desktop-log";
 import type { BackendRuntime } from "./backend-runtime";
@@ -34,7 +35,7 @@ export function spawnBackend({ runtime, port, bootstateFile, dataDir, consoleLog
   const args = runtime.mode === "python-module" ? ["-m", "app"] : [];
   const child = spawn(runtime.launcher, args, {
     cwd: runtime.backendDir,
-    detached: process.platform !== "win32",
+    detached: currentPlatform().processTree === "process-group",
     windowsHide: true,
     stdio: ["pipe", "pipe", "pipe"],
     env: {
@@ -97,7 +98,7 @@ export async function stopProcessTree(child: ChildProcess): Promise<void> {
 
 function killTree(pid: number): void {
   try {
-    if (process.platform === "win32") {
+    if (currentPlatform().processTree === "job-object") {
       spawn("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
     } else {
       process.kill(-pid, "SIGKILL");
@@ -111,7 +112,9 @@ function delay(ms: number): Promise<false> {
   return new Promise((resolve) => setTimeout(() => resolve(false), ms));
 }
 
-/** 宿主可执行文件所在的整个程序包：macOS 是 `.app`（`Contents/MacOS/<name>` 往上三级），其他平台是可执行文件所在目录。 */
+/** 宿主可执行文件所在的整个程序包（层级是平台事实 `appBundleDepth`：macOS 的 `.app`、其他平台的所在目录）。 */
 function hostExecutableRoot(): string {
-  return process.platform === "darwin" ? path.resolve(process.execPath, "../../..") : path.dirname(process.execPath);
+  let root = process.execPath;
+  for (let level = 0; level < currentPlatform().appBundleDepth; level += 1) root = path.dirname(root);
+  return root;
 }

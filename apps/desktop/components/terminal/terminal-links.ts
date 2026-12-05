@@ -1,7 +1,8 @@
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import type { IBuffer, IBufferCell, IDisposable, ILink, Terminal } from "@xterm/xterm";
 
-import { resolveLink, resolvePathText, workspaceRootPattern, type LinkTarget } from "@/lib/links/resolve-link";
+import { LocalPath } from "@/lib/files/local-path";
+import { resolveLink, resolvePathText, type LinkTarget } from "@/lib/links/resolve-link";
 
 export type TerminalLinkOptions = {
   /** 每次识别时现读：视图只按身份创建一次，根目录到达或变化不重建 xterm。 */
@@ -14,9 +15,8 @@ export type TerminalLinkOptions = {
  * 给一个 xterm 实例接上链接识别：网页地址（`WebLinksAddon`）与工作区内的绝对路径。底部终端与对话里的
  * 命令卡片共用这一处，两边点到的东西一致。
  *
- * 链接按「识别 → 解析 → 打开」分层：这里只找候选，「根目录在文本里长什么样」与「是否属于工作区」都由
- * `lib/links/resolve-link.ts` 决定（`workspaceRootPattern` / `resolveLink`，同一比较口径），识别层不另写
- * 一份大小写与分隔符规则。相对路径不识别：它相对的是 shell 的当前目录，终端不知道，按工作区根解析会打开
+ * 链接按「识别 → 解析 → 打开」分层：这里只找候选，「根目录在文本里长什么样」由 `LocalPath.textPattern`
+ * 给出、「是否属于工作区」由 `lib/links/resolve-link.ts` 判定，两者同一套按平台的大小写与分隔符口径，识别层不另写。相对路径不识别：它相对的是 shell 的当前目录，终端不知道，按工作区根解析会打开
  * 错的文件。
  *
  * 返回的 disposable 随视图释放。
@@ -57,7 +57,8 @@ const MAX_WINDOW_CHARS = 2048;
  * 根目录本身可能含空格（Windows 用户名常见），通用形态会在空格处截断。导出供单测。
  */
 export function findWorkspacePathCandidates(text: string, workspaceRoot: string): { start: number; text: string }[] {
-  const pattern = new RegExp(`${BEFORE_ROOT}${workspaceRootPattern(workspaceRoot)}${AFTER_ROOT}${PATH_TAIL}${LINE_SUFFIX}`, "gi");
+  const root = LocalPath.of(workspaceRoot);
+  const pattern = new RegExp(`${BEFORE_ROOT}${root.textPattern()}${AFTER_ROOT}${PATH_TAIL}${LINE_SUFFIX}`, `g${root.regexFlags}`);
   const candidates: { start: number; text: string }[] = [];
   for (const match of text.matchAll(pattern)) {
     candidates.push({ start: match.index ?? 0, text: trimTrailing(match[0]) });

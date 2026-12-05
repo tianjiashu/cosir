@@ -5,9 +5,7 @@ import { useClipped } from "@/hooks/use-clipped";
 import { callIsExecuting } from "@/lib/assistant/tools/call-status";
 import { useOpenLink } from "@/components/links/use-open-link";
 import { CopyIconButton } from "@/components/ui/copy-icon-button";
-import { REVEAL_ON_DISCLOSURE_HOVER } from "@/components/ui/reveal-on-hover";
 import { TooltipIconButton } from "@/components/ui/tooltip-icon-button";
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useDisclosure } from "@/lib/assistant/turn/disclosure-store";
 import { OmittedOutputNotice } from "../terminal-output/omitted-notice";
@@ -125,15 +123,15 @@ function TerminalResultBody({ data, context }: { data: Record<string, unknown>; 
   const links = useOpenLink("tool", sessionId);
   const directoryTarget = workdir ? resolvePathText(`${workdir}/`, { workspaceRoot: links.workspaceRoot }) : null;
   const directoryName = workdir && baseName(workdir);
-  // 在工作区根目录跑命令是常态，只有换了目录才值得说。
-  const showWorkdir = workdir !== undefined && workdir.replace(/[\\/]+$/, "") !== links.workspaceRoot?.replace(/[\\/]+$/, "");
+  // 在工作区根目录跑命令是常态，只有换了目录才值得说；是不是根按链接解析同一口径判（根本身解析为 `""`）。
+  const showWorkdir = workdir !== undefined && directoryTarget?.path !== "";
   const { tail, readText } = useParsedOutput(output);
   const [commandOpen, setCommandOpen] = useDisclosure(sessionId, `terminal-command:${toolCallId}`, false);
   const [, setReaderOpen] = useDisclosure(sessionId, `terminal-reader:${toolCallId}`, false);
   const commandElement = useRef<HTMLPreElement>(null);
   const commandClipped = useClipped(commandElement, !commandOpen, [command]);
   return (
-    <div data-slot="terminal-card" className="group/disclosure bg-card space-y-2 rounded-xl border border-border/60 px-3 pt-2.5 pb-1.5 text-xs leading-relaxed">
+    <div data-slot="terminal-card" data-reveal-scope className="bg-card space-y-2 rounded-xl border border-border/60 px-3 pt-2.5 pb-1.5 text-xs leading-relaxed">
       {command && <div>
         <div className="flex items-start gap-2 rounded-lg border border-border/60 px-2.5 py-1.5 font-mono">
           <span className="text-muted-foreground select-none" aria-hidden="true">$</span>
@@ -144,7 +142,7 @@ function TerminalResultBody({ data, context }: { data: Record<string, unknown>; 
       </div>}
       {output ? <div className="relative">
         <OmittedOutputNotice omittedLines={omittedLines(data)} fullOutputPath={fullOutputPath(data)} links={{ open: links.open }} />
-        <div className={cn("bg-card absolute top-0 right-0 flex gap-1", REVEAL_ON_DISCLOSURE_HOVER)}>
+        <div data-reveal className="bg-card absolute top-0 right-0 flex gap-1">
           <CopyIconButton label="复制输出" size="xs" getText={readText} logEvent="terminal_output_copy_failed" logData={{ sessionId, toolCallId }} />
           <TooltipIconButton tooltip="查看输出" className="size-6" onClick={() => setReaderOpen(true)}><Maximize2Icon aria-hidden="true" /></TooltipIconButton>
         </div>

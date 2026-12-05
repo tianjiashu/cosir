@@ -21,7 +21,7 @@ export function ComposerMenuContent({ className, align = "start", ...props }: Om
       sideOffset={6}
       align={align}
       initialFocus={() => popup.current?.querySelector<HTMLElement>("[cmdk-input], [cmdk-root]") ?? true}
-      className={cn("w-80 gap-0 rounded-xl p-0 shadow-lg", className)}
+      className={cn("w-80 gap-0 rounded-xl p-0", className)}
       {...props}
     />
   );

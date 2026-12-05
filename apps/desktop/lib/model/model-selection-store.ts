@@ -13,6 +13,7 @@ import { persist } from "zustand/middleware";
 import type { TransportRunLaunch } from "@/lib/assistant/contract";
 import type { ModelCatalogModel } from "@/lib/model/catalog";
 import { isReasoningEffort, settleReasoningEffort, type ReasoningEffort } from "@/lib/model/reasoning-effort";
+import { RemovalRegistry, sessionRemoval, workspaceRemoval } from "@/lib/removal/removal-registry";
 import { preferenceStorage } from "@/lib/storage/preference-storage";
 
 export type ModelSelection = {
@@ -40,10 +41,6 @@ export type ModelSelections = {
 type ModelSelectionState = ModelSelections & {
   /** 用户在会话里换了模型：记为这个会话的选择，同时成为工作区默认。 */
   choose: (scope: ModelSelectionScope, selection: ModelSelection) => void;
-  /** Session 删除后丢弃它们的选择；工作区默认不随会话删除。 */
-  forgetSessions: (sessionIds: Iterable<number>) => void;
-  /** 工作区删除后丢弃它的默认（它的会话由删除动作另行列出）。 */
-  forgetWorkspace: (workspaceId: number) => void;
 };
 
 function parseSelection(value: unknown): ModelSelection | null {
@@ -78,16 +75,6 @@ export const useModelSelectionStore = create<ModelSelectionState>()(persist(
       sessions: { ...state.sessions, [sessionId]: selection },
       workspaces: { ...state.workspaces, [workspaceId]: selection },
     })),
-    forgetSessions: (sessionIds) => set((state) => {
-      const sessions = { ...state.sessions };
-      for (const sessionId of sessionIds) delete sessions[sessionId];
-      return { sessions };
-    }),
-    forgetWorkspace: (workspaceId) => set((state) => {
-      const workspaces = { ...state.workspaces };
-      delete workspaces[workspaceId];
-      return { workspaces };
-    }),
   }),
   {
     name: "cosir:model-selection",
@@ -96,6 +83,19 @@ export const useModelSelectionStore = create<ModelSelectionState>()(persist(
     merge: (persisted, current) => ({ ...current, ...normalizeModelSelections(persisted) }),
   },
 ));
+
+// 两层各随自己的实体释放：会话的选择随会话删除，工作区默认随工作区删除（不随它的会话）。持久化的偏好里
+// 上次运行期间删掉的也在这时收敛。
+sessionRemoval.register("model-selection", (isGone) => {
+  const { kept, released } = RemovalRegistry.partition(useModelSelectionStore.getState().sessions, isGone);
+  if (released.length) useModelSelectionStore.setState({ sessions: kept });
+  return released;
+});
+workspaceRemoval.register("model-selection", (isGone) => {
+  const { kept, released } = RemovalRegistry.partition(useModelSelectionStore.getState().workspaces, isGone);
+  if (released.length) useModelSelectionStore.setState({ workspaces: kept });
+  return released;
+});
 
 /** 后端冻结的发起配置转成一次选择；没有模型（配置已删除）时为 null。推理强度不在词表里的按 null 收敛。 */
 export function launchSelection(launch: TransportRunLaunch | null): ModelSelection | null {

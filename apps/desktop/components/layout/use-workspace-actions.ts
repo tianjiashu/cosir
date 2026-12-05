@@ -1,10 +1,3 @@
-import { forgetSessionComposerDrafts } from "@/lib/assistant/composer/composer-drafts";
-import { forgetProposalDrafts } from "@/lib/configuration-proposal/proposal-draft-store";
-import { useDeliverablesStore } from "@/lib/deliverables/deliverables-store";
-import { forgetCommands } from "@/lib/assistant/command-request-store";
-import { useDisclosureStore } from "@/lib/assistant/turn/disclosure-store";
-import { useFilesStore } from "@/lib/workspace-files/workspace-files-store";
-
 import { useCallback, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -12,18 +5,12 @@ import type { WorkspaceCatalog } from "@/components/layout/use-workspace-catalog
 import { useFollowCreatedSession, type FollowCreatedSession } from "@/components/links/use-follow-created-session";
 import { createWorkspace, deleteWorkspace } from "@/lib/api/workspaces";
 import { deleteSession, forkSession } from "@/lib/api/sessions";
-import { useModelSelectionStore } from "@/lib/model/model-selection-store";
-import { usePinnedSessionsStore } from "@/lib/pinned-sessions-store";
 import { confirmDelete } from "@/lib/confirm/confirm-store";
 import { desktopHost } from "@/lib/desktop-host";
 import { UserFacingError } from "@/lib/errors/user-facing-error";
 import { HttpError } from "@/lib/http/http-error";
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { notify } from "@/lib/notify";
-import { forgetMessageHeights } from "@/lib/assistant/turn/message-height-cache";
-import { useBackgroundTasksStore } from "@/lib/background-tasks/background-tasks-store";
-import { useTerminalWorkbenchStore } from "@/lib/terminal/terminal-workbench-store";
-import { useWorkbenchStore } from "@/lib/workbench/workbench-store";
 import { baseName } from "@/lib/files/file-name";
 
 export type DeleteTarget =
@@ -130,7 +117,9 @@ export function useWorkspaceActions(catalog: WorkspaceCatalog, focusedSessionId:
 
   /**
    * 删除工作区或会话：确认框托管 busy 与失败提示（失败时保持打开可重试）。
-   * 删除成功后才关闭工作台标签、离开已删除的当前页并刷新侧栏。
+   * 删除成功后离开已删除的当前页；侧栏随后端的目录失效推送重读。按会话 / 工作区存放的前端状态不在这里释放：
+   * 后端删除提交后推送删除帧（含委派子会话与未开始的会话），工作区由目录对账，各 store 经 `sessionRemoval` /
+   * `workspaceRemoval` 自行释放，回包丢了也不漏。
    *
    * 会话下面挂着子会话（分叉、提议开出的）时，确认框多一个「一起删除」：主操作仍是只删这一个（它们改挂到上一级），
    * 因为它是两者里更可挽回的那个。删掉了哪些 Session 以后端返回为准，前端只用 `childCount` 询问。
@@ -146,7 +135,6 @@ export function useWorkspaceActions(catalog: WorkspaceCatalog, focusedSessionId:
       try {
         if (target.kind === "workspace") {
           await deleteWorkspace(target.id);
-          deletedSessionIds = workspaces.find((workspace) => workspace.workspace_id === target.id)?.sessions.map((session) => session.session_id) ?? [];
         } else {
           deletedSessionIds = (await deleteSession(target.id, { withChildren })).deleted_session_ids;
           deletedWithChildren = withChildren;
@@ -174,24 +162,8 @@ export function useWorkspaceActions(catalog: WorkspaceCatalog, focusedSessionId:
         : undefined,
     });
     if (!confirmed) return;
-    // 终端工作台、后台工作看板、对话行高缓存、工作台标签、配置提议草稿与这些 Session 的模型选择、置顶随 Session 删除一并丢弃（后端已清理对应事实）。
-    useTerminalWorkbenchStore.getState().forget(deletedSessionIds);
-    useWorkbenchStore.getState().forgetSessions(deletedSessionIds);
-    useBackgroundTasksStore.getState().forget(deletedSessionIds);
-    useDeliverablesStore.getState().forget(deletedSessionIds);
-    forgetMessageHeights(deletedSessionIds);
-    forgetCommands(deletedSessionIds);
-    forgetProposalDrafts(deletedSessionIds);
-    useModelSelectionStore.getState().forgetSessions(deletedSessionIds);
-    usePinnedSessionsStore.getState().forget(deletedSessionIds);
-    for (const sessionId of deletedSessionIds) {
-      useDisclosureStore.getState().clearSession(sessionId);
-      forgetSessionComposerDrafts(sessionId);
-    }
+    // 回包只用来决定当前页要不要离开（前端状态的释放见上）。
     if (target.kind === "workspace") {
-      useWorkbenchStore.getState().forgetWorkspace(target.id);
-      useFilesStore.getState().forget(target.id);
-      useModelSelectionStore.getState().forgetWorkspace(target.id);
       if (deletingCurrentWorkspace) {
         selectWorkspace(null);
         navigate("/");

@@ -5,11 +5,18 @@ const labels: Record<TransportToolStatus, string> = {
   failed: "失败", cancelled: "已取消",
 };
 
+/**
+ * 调用在等你什么：`decision` 是 HITL 等你决定（part `awaitingUser`），`approval` 是终端命令等你批准
+ * （snapshot `terminal.approvals`，经 `approvalCallIds` 接上）。两者事实源不同、互不重叠。
+ */
+export type CallAwaiting = "decision" | "approval" | null;
+
 /** 调用生命周期、用户等待和后台工作各有事实源，在这里组合一次。 */
-export function projectCallStatus(status: TransportToolStatus, awaitingUser = false, background = false, workStatus?: BackgroundCommandEntry["status"]) {
+export function projectCallStatus(status: TransportToolStatus, awaiting: CallAwaiting = null, background = false, workStatus?: BackgroundCommandEntry["status"]) {
   const unfinished = status === "pending" || status === "running";
   if (!unfinished) return { label: labels[status], animated: false };
-  if (awaitingUser) return { label: "等待你的操作", animated: false };
+  if (awaiting === "decision") return { label: "等待你的操作", animated: false };
+  if (awaiting === "approval") return { label: "待审批", animated: false };
   if (background) return workStatus === "settling"
     ? { label: "后台结果收尾中", animated: false }
     : { label: "后台运行中", animated: true };

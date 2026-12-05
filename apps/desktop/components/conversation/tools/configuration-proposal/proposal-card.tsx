@@ -17,7 +17,7 @@ import { readConfigurationProposal, type ConfigurationProposal, type ProposalIte
 import { markLoginSkipped, useProposalDraft, type ProposalDraft } from "@/lib/configuration-proposal/proposal-draft-store";
 import { useProposalLaunch } from "@/lib/configuration-proposal/proposal-session-mirror";
 import { MCPServerTestController, type ServerTestState } from "@/lib/mcp/server-test-controller";
-import { useWorkbenchActions } from "@/lib/workbench/workbench-context";
+import { useDockActions } from "@/lib/dock/dock-actions-context";
 import { ItemOutcomeStatus, PendingItemStatus, ProposalItemRow, SecretItemRow } from "./proposal-item-row";
 import { mcpConfigOf, ProposalLoginStep } from "./proposal-login-step";
 import { AppliedProposal, ProposalTrace } from "./proposal-outcome";
@@ -42,7 +42,7 @@ const ANNOUNCEMENTS: Record<ProposalCardState["kind"], string> = {
  * 待应用、应用中、差一步（待登录）是同一张等用户卡（信息蓝，`AwaitingFrame`）；已应用收成一行普通卡；放弃、被取代、还原与继承
  * 只留一行痕迹。提议不挡对话：用户可以先追问，卡片照常可用（不是 HITL 挂起）。
  *
- * 编辑态（勾选、改过的条目、密钥）在 `proposal-draft-store`，与工作台「配置变更」标签共用；命令在 `proposal-commands`。
+ * 编辑态（勾选、改过的条目、密钥）在 `proposal-draft-store`，与停靠区的「配置变更」审阅共用；命令在 `proposal-commands`。
  */
 export function ConfigurationProposalCard({ part, sessionId, interactive, inherited }: Props) {
   const proposal = readConfigurationProposal(part.displayData);
@@ -106,7 +106,7 @@ function PendingProposal({ proposal, state, outcome, sessionId, toolCallId, work
 }) {
   const draft = useProposalDraft(sessionId, toolCallId);
   const launch = useProposalLaunch(sessionId, workspaceId ?? 0);
-  const workbench = useWorkbenchActions();
+  const dock = useDockActions();
   const reasonId = useId();
   const systemTests = useMCPServerTests(null);
   const workspaceTests = useMCPServerTests(workspaceId);
@@ -196,9 +196,9 @@ function PendingProposal({ proposal, state, outcome, sessionId, toolCallId, work
         <AwaitingFooter>
           {state === "pending" ? (
             <>
-              {workbench && (
-                <Button type="button" variant="ghost" size="sm" onClick={() => workbench.openConfigurationProposal({ sessionId, toolCallId, title: `配置变更 · ${proposal.title}` })}>
-                  在工作台中审阅
+              {dock?.sessionId === sessionId && (
+                <Button type="button" variant="ghost" size="sm" onClick={() => dock.openConfigurationProposal(toolCallId)}>
+                  在面板中审阅
                 </Button>
               )}
               <span id={reasonId} className="text-muted-foreground min-w-0 flex-1 truncate text-right text-xs">{blocker}</span>

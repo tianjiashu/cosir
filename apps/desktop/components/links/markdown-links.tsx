@@ -20,7 +20,7 @@ const MarkdownLinkScopeContext = createContext<MarkdownLinkScopeValue | null>(nu
 /**
  * Markdown 渲染面的链接作用域：这一片 Markdown 里的链接与行内代码交给哪个打开器解析、描述和打开。每个渲染面
  * （对话线程、文件预览、Skill 详情、配置编辑器的预览）在 `StaticMarkdown` / `MarkdownText` 外层声明一次；
- * 打开到哪里（文件面板、Skill 阅读区）、认不认工作区路径都由打开器决定，这里没有开关。
+ * 打开到哪里（文件浏览器、Skill 阅读区）、认不认工作区路径都由打开器决定，这里没有开关。
  *
  * 用 context 而不是把打开器闭包进组件再换组件实例：Streamdown 最外层的缓存比较不看 `components`，正文不变
  * 就不重渲染，打开器换了（工作区信息晚于第一帧到达、所属会话变了）链接也不会跟着变——先到的消息里链接
@@ -84,14 +84,15 @@ function InlineCode({ className, children, node, ...props }: ComponentProps<"cod
   );
   if (!target) return code;
   if (target.kind === "filename-search") return (
-    <span className="group/file-mention inline-flex items-baseline" data-slot="workspace-file-mention">
+    <span className="inline-flex items-baseline" data-slot="workspace-file-mention" data-reveal-scope>
       {code}
       <button
         type="button"
         title={opener.describe(target)}
         aria-label={`查找文件 ${target.query}`}
         onClick={() => opener.open(target)}
-        className="ml-0.5 inline-flex self-center rounded text-muted-foreground opacity-0 group-hover/file-mention:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring [@media(hover:none)]:opacity-100"
+        data-reveal
+        className="ml-0.5 inline-flex self-center rounded text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
       >
         <SearchIcon className="size-3.5" aria-hidden="true" />
       </button>

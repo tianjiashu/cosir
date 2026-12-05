@@ -369,6 +369,7 @@
       "follows_panel": true
     },
     "image": "data:image/jpeg;base64,/9j/AAAA",
+    "fit_scale": 1,
     "full_page_cut": null
   },
   "screenshot_full_page_cut": {
@@ -385,10 +386,28 @@
       "follows_panel": true
     },
     "image": "data:image/jpeg;base64,/9j/AAAA",
+    "fit_scale": 0.6439,
     "full_page_cut": {
       "page_height": 9812,
       "shown_height": 4000
     }
+  },
+  "screenshot_scaled": {
+    "tab_id": "t3",
+    "url": "http://127.0.0.1:5173/login",
+    "title": "Sign in",
+    "loading": false,
+    "status": 200,
+    "emulation": {
+      "width": 3440,
+      "height": 1300,
+      "mobile": false,
+      "color_scheme": null,
+      "follows_panel": true
+    },
+    "image": "data:image/jpeg;base64,/9j/AAAA",
+    "fit_scale": 0.7487,
+    "full_page_cut": null
   },
   "tabs": [
     {

@@ -9,7 +9,7 @@ import { markdownExcerpt } from "@/lib/text-selection/markdown-excerpt";
 
 /**
  * 对话线程的选区来源：只认同一条助手回复里的正文（流式 Markdown 的块，见 `markdown-block-sources`），
- * 换成不带位置的摘录；浮条与评论框是通用的 `SelectionToolbar`。工作台里的只读线程同样挂它：
+ * 换成不带位置的摘录；浮条与评论框是通用的 `SelectionToolbar`。看板子会话详情里的只读线程同样挂它：
  * 摘录插进的是当前会话的输入框。
  */
 export function ReplySelection({ workspaceId }: { workspaceId: number }) {
