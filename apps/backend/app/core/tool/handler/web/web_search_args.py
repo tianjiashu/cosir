@@ -6,7 +6,7 @@
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 
 
 class WebSearchArgs(BaseModel):

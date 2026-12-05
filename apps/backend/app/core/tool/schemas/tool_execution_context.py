@@ -8,11 +8,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 from app.core.permission.writable_root import absolute as absolute_writable_root
 from app.models.message_context.message_metadata.tool_message_metadata import ToolResultFacts
 from app.models.terminal_permissions import TerminalPermissionMode
-from app.utils.path.system_cosir import session_scratch_dir
+from app.common.path.system_cosir import session_scratch_dir
 
 if TYPE_CHECKING:
     from app.core.agents.agent_runtime_config import AgentRuntimeConfig

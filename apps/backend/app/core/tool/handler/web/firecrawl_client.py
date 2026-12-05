@@ -15,11 +15,11 @@ from dataclasses import dataclass
 
 import httpx
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
-from app.config.settings import Settings
-from app.utils.http_proxy import proxied_client
-from app.utils.network_failure import NetworkFailure
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
+from app.common.config.settings import Settings
+from app.common.http_proxy import proxied_client
+from app.common.network_failure import NetworkFailure
 
 # 给 Agent 的配置说明：界面名称与配置中心一致（系统配置 → 环境变量 → 网页工具），用户照着就能找到。
 _SETUP_STEPS = (

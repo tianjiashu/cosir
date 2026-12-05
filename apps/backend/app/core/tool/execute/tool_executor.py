@@ -15,7 +15,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.events import ToolCallStatusChangedEvent
 from app.core.tool.execute.tool_access_gate import ToolAccessGate
 from app.core.tool.execute.tool_output_budget import ToolOutputBudget

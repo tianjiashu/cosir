@@ -12,7 +12,7 @@ import ipaddress
 import socket
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 
 
 def normalize_url(url: str) -> str:

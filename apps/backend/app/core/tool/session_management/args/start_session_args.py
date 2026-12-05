@@ -10,7 +10,7 @@ from app.models.session.session_proposal import (
     SessionProposalContext,
     SessionProposalInitiation,
 )
-from app.utils.datetime_utils import SESSION_TITLE_LIMIT
+from app.common.datetime_utils import SESSION_TITLE_LIMIT
 
 # 全新会话的背景下限：挡住「见上文」「N/A」这类空话（对照 Claude Code 的 80 字）。
 BACKGROUND_MIN = 80

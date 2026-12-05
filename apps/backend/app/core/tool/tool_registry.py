@@ -5,7 +5,7 @@ import threading
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.tool.schemas.tool_definition import ToolDefinition
 
 

@@ -1,6 +1,6 @@
 """session_stop 工具：停止一个自己派生的 Session，连带收回它交出去的工作。"""
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.orchestration.outstanding_work import OutstandingWork
 from app.core.tool.results.tool_success import tool_success
 from app.core.tool.schemas import (

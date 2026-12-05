@@ -25,8 +25,8 @@ metadata（外部工具存定义快照、内置工具存名字），那就是「
 import json
 import logging
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.core.tool.handler.deferred.catalog_search import search_catalog, unknown_selected
 from app.core.tool.handler.deferred.deferred_catalog import DeferredCatalog, DeferredEntry
 from app.core.tool.handler.deferred.tool_search_args import ToolSearchArgs

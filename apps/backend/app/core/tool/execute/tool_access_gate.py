@@ -18,7 +18,7 @@
 
 from dataclasses import dataclass, field
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.tool.external_tools import ExternalCatalogUnavailable, external_tools
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.schemas import (

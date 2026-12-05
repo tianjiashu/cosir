@@ -17,8 +17,8 @@ import contextlib
 from typing import IO
 from uuid import uuid4
 
-from app.config.constant import Constant
-from app.utils.path.system_cosir import session_scratch_dir
+from app.common.config.constant import Constant
+from app.common.path.system_cosir import session_scratch_dir
 
 _DIR_NAME = "tool-outputs"
 

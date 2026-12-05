@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.tool.validation.omittable_argument import OmittableStr
 
 MESSAGE_MAX = 3000

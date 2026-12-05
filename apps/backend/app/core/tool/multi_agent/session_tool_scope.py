@@ -19,8 +19,8 @@ Session 类型与深度创建后不变；``AGENT_MAX_DERIVATION_DEPTH`` 每次�
 import copy
 from collections.abc import Iterable
 
-from app.config.configuration import get_agent_registry, get_tool_registry
-from app.config.settings import Settings
+from app.common.config.configuration import get_agent_registry, get_tool_registry
+from app.common.config.settings import Settings
 from app.core.agents.agent_profile_registry import AgentProfileRegistry
 from app.core.orchestration.derivation import DERIVATIONS
 from app.core.tool.schemas import TOOL_SEARCH, ToolDefinition

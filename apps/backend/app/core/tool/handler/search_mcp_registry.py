@@ -13,7 +13,7 @@ from pathlib import Path
 
 import httpx
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.tool.handler.mcp_registry.registry_client import (
     MCPRegistryClient,
     MCPRegistryResponseError,
@@ -33,7 +33,7 @@ from app.core.tool.schemas.tool_grouping import TOOL_GROUP_CONFIGURATION
 from app.core.tool.tool_base import HandlerBase
 from app.service.configuration.mcp.configuration import MCPConfigurationError, visible_servers
 from app.service.configuration.mcp.configuration_view import MCPServerEntry
-from app.utils.network_failure import NetworkFailure
+from app.common.network_failure import NetworkFailure
 
 _CONFIGURED_ADVICE = (
     "Do not add a second copy of these. available: nothing to do. disabled: propose mcp_server_enabled. "

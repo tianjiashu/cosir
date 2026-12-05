@@ -2,8 +2,8 @@
 
 import json
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.core.tool.handler.web.firecrawl_client import FirecrawlClient, FirecrawlNotConfiguredError
 from app.core.tool.handler.web.web_display import build_web_search_display_data
 from app.core.tool.handler.web.web_search_args import WebSearchArgs
@@ -18,7 +18,7 @@ from app.core.tool.schemas import (
 )
 from app.core.tool.schemas.tool_grouping import TOOL_GROUP_WEB
 from app.core.tool.tool_base import HandlerBase
-from app.utils.network_failure import NetworkFailure
+from app.common.network_failure import NetworkFailure
 
 
 class WebSearchTool(HandlerBase):

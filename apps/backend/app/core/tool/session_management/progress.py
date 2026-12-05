@@ -37,7 +37,7 @@ from app.service.depends import (
     get_session_message_queue,
     get_session_service,
 )
-from app.utils.datetime_utils import utc_now
+from app.common.datetime_utils import utc_now
 
 # 每步最多读多少行：一步是一条助手行加它这批工具的结果行。一批很宽时更早的步会被挤出窗口，
 # 只是少显示几步，不影响「此刻」——「此刻」只看最后几行。
@@ -74,7 +74,7 @@ class SessionProgress:
     end_reason: str | None
     # 最近几步之前还有没显示的步：模型据此知道看到的不是全部（不计总数，那要多读整段历史）。
     earlier_hidden: bool = False
-    # 活动中的 Run 由用户输入开启：用户正在侧栏或工作台直接和它对话，这次 Run 是用户的、不会汇报给派生方。
+    # 活动中的 Run 由用户输入开启：用户正在侧栏里直接和它对话，这次 Run 是用户的、不会汇报给派生方。
     # 只标注、不拦停止：派生方据此自己判断别去打扰。
     user_driven: bool = False
     # 读者直接派生了它：它的 Run 落定时会汇报给读者。

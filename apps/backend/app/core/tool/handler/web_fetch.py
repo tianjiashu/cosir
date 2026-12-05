@@ -6,8 +6,8 @@
 import json
 from typing import Literal
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.core.tool.handler.web.firecrawl_client import (
     FirecrawlClient,
     FirecrawlNotConfiguredError,

@@ -6,7 +6,7 @@
 import json
 from typing import cast
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.agents.agent_profile import AgentProfileConfigError, AgentProfileType
 from app.core.tool.multi_agent.agent_message import prepare_agent_message
 from app.core.tool.results.tool_error import tool_error
@@ -215,7 +215,7 @@ class SessionSendTool(HandlerBase):
         """委派子 Agent 的发起配置每次按当前 profile 重算：profile 改了，下一个新 Run 就生效。"""
         try:
             workspace = self._workspace_service.get_workspace(child_session.workspace_id)
-            from app.config.configuration import get_agent_registry
+            from app.common.config.configuration import get_agent_registry
 
             current_profile = get_agent_registry().resolve(
                 workspace.root_path,

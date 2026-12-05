@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import cast
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.events import ToolCallStatusChangedEvent
 from app.core.events.event_sink import event_sink
 from app.core.workflow.message_queue.message_bodies.background_result import BackgroundResultBody

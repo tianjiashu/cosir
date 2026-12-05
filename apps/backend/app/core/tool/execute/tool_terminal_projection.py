@@ -25,7 +25,7 @@ import copy
 from collections.abc import Mapping
 from typing import Literal
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.events import ToolCallStatusChangedEvent
 from app.core.tool.schemas import ToolObservation
 from app.models.enums.tool_call_status import ToolCallEventStatus

@@ -29,8 +29,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-from app.config.constant import Constant
-from app.config.logging.logger import log
+from app.common.config.constant import Constant
+from app.common.config.logging.logger import log
 from app.core.tool.execute.full_output_file import FullOutputFile
 from app.core.tool.schemas import ToolExecutionContext, ToolObservation
 from app.models.message_context.message_metadata.tool_message_metadata import ToolResultFacts

@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from app.config.constant import Constant
+from app.common.config.constant import Constant
 
 
 def trim_output_window(text: str) -> tuple[str, int]:

@@ -9,7 +9,7 @@
 import json
 from typing import Any, Literal, cast
 
-from app.config.logging.logger import log
+from app.common.config.logging.logger import log
 from app.core.agents.agent_profile import (
     AgentProfile,
     AgentProfileType,
@@ -235,7 +235,7 @@ class DelegateTaskTool(HandlerBase):
         ``resolve`` 的契约是不抛配置异常：坏配置由装载来源记日志后按「无配置」降级
         （见 ``AgentProfileScopeSource``），所以只有「解析不到」这一条失败路径。
         """
-        from app.config.configuration import get_agent_registry
+        from app.common.config.configuration import get_agent_registry
 
         profile = get_agent_registry().resolve(execution_context.workspace_root, child_agent_id)
         if profile is not None and profile.agent_type is AgentProfileType.CHILD:
@@ -258,7 +258,7 @@ class DelegateTaskTool(HandlerBase):
         execution_context: ToolExecutionContext,
     ):
         """按子 Agent 配置新建子 Session：工具面按配置选出、再按委派类型与深度过滤后固化。"""
-        from app.config.configuration import get_tool_registry
+        from app.common.config.configuration import get_tool_registry
 
         tools = profile.select_tools(get_tool_registry().get_all_definitions())
         return self._session_service.create_session(
