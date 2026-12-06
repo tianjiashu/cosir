@@ -23,9 +23,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from app.common.config.logging.logger import log
 from app.common.host_platform import HostPlatform
-from app.service.configuration import file_store
 from app.common.path.relative_path import has_nul
 from app.common.path.system_cosir import system_cosir_dir, system_file_browser_visibility_file
+from app.service.configuration import file_store
 
 
 class _Document(BaseModel):

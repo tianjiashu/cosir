@@ -12,9 +12,9 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from app.common.path.relative_path import has_nul
 from app.core.permission.device_files import DeviceFiles
 from app.service.file_browser.location.file_location import FileLocation
-from app.common.path.relative_path import has_nul
 
 
 class LocalLocation(FileLocation):

@@ -19,6 +19,7 @@ from typing import cast
 from openai.types.chat import ChatCompletionMessageFunctionToolCallParam
 from sqlalchemy.orm import Session as DbSession
 
+from app.common.path.system_cosir import session_scratch_dir
 from app.core.context.context_entry import ContextEntry
 from app.core.context.context_store import ContextStore
 from app.core.context.tool_call_closure import plan_tool_call_closures
@@ -34,12 +35,11 @@ from app.models.session.session_kind import SessionType
 from app.models.session.session_record import SessionRecord
 from app.service.session.started_session_identity import STARTED_DUTIES, STARTED_INTRO
 from app.storage.crud.session_context_crud import SessionContextCrud
-from app.common.path.system_cosir import session_scratch_dir
 
 _NOT_INHERITED_CONTENT = (
     "The result of this tool call was not inherited in this branch. No tool output is available."
 )
-_NOT_INHERITED_HINT = "此分叉未继承调用结果"
+_NOT_INHERITED_REASON = "此分叉未继承调用结果"
 
 # 分支的身份声明（``ForkSource.identity_notice``），三种分叉同一个组装：你是谁、归谁、向谁交差（唯一按类型不同的
 # 一段）→ 继承了什么 → 什么不归你 → 临时目录与可写根。继承的历史是第一人称的，副本自己分不清哪些事归它——曾把
@@ -274,7 +274,7 @@ class ForkSource:
                         "tool_call_id": slot.call_id,
                         "content": _NOT_INHERITED_CONTENT,
                     },
-                    metadata=ToolMessageMetadata(status="cancelled", error=_NOT_INHERITED_HINT),
+                    metadata=ToolMessageMetadata(status="cancelled", cancel_reason=_NOT_INHERITED_REASON),
                 )
                 for slot in plan.missing_slots
             ]
@@ -286,7 +286,7 @@ class ForkSource:
                 # 分叉时仍在等的占位（等用户回答，或发起调用同批里的）：结论不会来了，卡片落到「已取消 · 未继承」，
                 # 展示数据与后台记录照留。
                 metadata = cast(ToolMessageMetadata, metadata).model_copy(
-                    update={"status": "cancelled", "error": _NOT_INHERITED_HINT}
+                    update={"status": "cancelled", "cancel_reason": _NOT_INHERITED_REASON}
                 )
             result.append(
                 replace(

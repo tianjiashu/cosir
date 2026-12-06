@@ -6,8 +6,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import BinaryIO
 
-from app.core.permission.device_files import DeviceFiles
 from app.common.host_platform import HostPlatform
+from app.core.permission.device_files import DeviceFiles
 
 
 @contextmanager

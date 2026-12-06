@@ -26,6 +26,7 @@ from typing import Any, BinaryIO, ClassVar, Literal
 
 from app.common.config.logging.logger import log
 from app.common.host_platform import WindowsPlatform
+from app.common.path.shared_skills import home_relative
 from app.models.errors.request_rejected import RejectionKind, RequestRejected
 from app.service.configuration import file_store
 from app.service.configuration.extension_scope import ExtensionScope
@@ -36,7 +37,6 @@ from app.service.configuration.skills.catalog import (
 )
 from app.service.configuration.skills.configuration import SkillConfiguration
 from app.service.configuration.skills.skill_root import SkillRoot
-from app.common.path.shared_skills import home_relative
 
 MAX_SKILL_IMPORT_FILES = 512
 MAX_SKILL_IMPORT_ENTRIES = 1024

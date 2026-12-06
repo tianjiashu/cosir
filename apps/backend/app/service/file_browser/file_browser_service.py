@@ -11,6 +11,7 @@ import threading
 from collections.abc import Iterator
 from pathlib import Path
 
+from app.common.path.file_identity import RootDirectory
 from app.service.file_browser.content.file_content import inspect_file, read_text
 from app.service.file_browser.directory.ancestor_chain import AncestorChain
 from app.service.file_browser.directory.directory_snapshots import (
@@ -23,7 +24,6 @@ from app.service.file_browser.location.file_location import FileLocation
 from app.service.file_browser.search.name_search import search_names
 from app.service.file_browser.search.search_paging import file_search_pages, text_search_pages
 from app.service.file_browser.search.text_search import search_text
-from app.common.path.file_identity import RootDirectory
 
 
 class FileBrowserService:

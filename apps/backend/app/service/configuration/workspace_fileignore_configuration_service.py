@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app.common.config.logging.logger import log
+from app.common.path.workspace_cosir import workspace_cosir_dir
 from app.service.configuration import file_store
 from app.tools.tool_handler.file.search.gitignore_rules import (
     GitWildmatchRules,
@@ -20,7 +21,6 @@ from app.tools.tool_handler.file.search.ignore_rules import (
     FILEIGNORE_MAX_RULES,
     ignore_file_path,
 )
-from app.common.path.workspace_cosir import workspace_cosir_dir
 
 
 class WorkspaceFileIgnoreConfigurationError(ValueError):

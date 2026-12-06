@@ -23,9 +23,9 @@ from collections.abc import AsyncIterator, Iterable
 from pathlib import Path
 
 from app.common.config.logging.logger import log
+from app.common.path.system_cosir import system_file_browser_visibility_file
 from app.service.file_browser.content.file_content import version_of
 from app.service.file_browser.location.file_location import FileLocation
-from app.common.path.system_cosir import system_file_browser_visibility_file
 
 POLL_INTERVAL_SECONDS = 1.0
 # 一次比对超过这个时长就记日志：用来发现登记路径异常多或磁盘异常慢，不影响行为。

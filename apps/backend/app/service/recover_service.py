@@ -6,7 +6,7 @@ from app.common.config.constant import Constant
 from app.common.config.logging.logger import log
 from app.core.context.tool_call_closure import ContextProtocolError
 from app.core.tool.placeholder_settlement import (
-    INTERRUPTED_HINT,
+    INTERRUPTED_REASON,
     cancel_placeholders,
     settle_queued_results,
 )
@@ -81,7 +81,7 @@ class RecoverService:
             session_id: set() for session_id in recovered_session_ids | self._derivers_of(recovered_session_ids)
         }
         for session_id in sorted(recovered_session_ids):
-            interrupted[session_id].update(expire_decisions_after_run(session_id, INTERRUPTED_HINT))
+            interrupted[session_id].update(expire_decisions_after_run(session_id, INTERRUPTED_REASON))
         for session_id, calls in self.interrupt_placeholders(dispatch_session_ids).items():
             interrupted.setdefault(session_id, set()).update(calls)
         for session_id in self._waiting_ancestors(set(interrupted)):
@@ -164,7 +164,7 @@ class RecoverService:
             for message in queue.pending_nowait(session_id)
             if isinstance(body := message.body, BackgroundResultBody)
         )
-        return cancel_placeholders(None, None, INTERRUPTED_HINT, exclude=queued)
+        return cancel_placeholders(None, None, INTERRUPTED_REASON, exclude=queued)
 
     def notify_interrupted(self, interrupted: Mapping[int, Iterable[str]]) -> None:
         """给被中断的 Session 各投一条重启通知（带上它结束的调用），等它们下次驱动时并入。

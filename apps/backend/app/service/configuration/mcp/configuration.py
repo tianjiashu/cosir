@@ -27,6 +27,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.common.workspace_scope import SYSTEM_SCOPE, normalize_scope_path
 from app.service.configuration import file_store
 from app.service.configuration.extension_scope import ExtensionScope
 from app.service.configuration.mcp.machine_state import MCPMachineState
@@ -38,7 +39,6 @@ from app.service.configuration.variable_references import (
     is_reserved,
     substitute,
 )
-from app.common.workspace_scope import SYSTEM_SCOPE, normalize_scope_path
 
 DUPLICATE_SERVER_NAME_MESSAGE = "MCP 服务名称必须唯一"
 # 校验上下文键：正在校验的是变量已展开的建连配置（见 ``MCPServerConfig.expanded``）。

@@ -6,6 +6,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from app.common.config.logging.logger import log
+from app.common.path.system_cosir import system_cosir_dir, system_model_config_file
 from app.core.agents.resolved_model import ResolvedModel, resolve_model
 from app.core.llm_provider.model_probe import ModelProbeOutcome, probe_chat_model
 from app.models.enums.error_kind import ErrorKind
@@ -22,7 +23,6 @@ from app.models.model_config_record import ModelConfigRecord
 from app.service.configuration import file_store
 from app.service.model_config.connection_test_result import ModelConfigTestResult
 from app.service.model_config.probe_failure_messages import probe_failure_message
-from app.common.path.system_cosir import system_cosir_dir, system_model_config_file
 
 
 class ModelConfigFileError(ValueError):

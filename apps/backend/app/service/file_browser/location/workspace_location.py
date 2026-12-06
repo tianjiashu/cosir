@@ -8,11 +8,11 @@ from __future__ import annotations
 
 from pathlib import Path, PurePosixPath
 
-from app.core.permission.device_files import DeviceFiles
 from app.common.host_platform import HostPlatform
+from app.common.path.relative_path import has_nul, has_parent_segment
+from app.core.permission.device_files import DeviceFiles
 from app.service.depends import get_workspace_crud
 from app.service.file_browser.location.file_location import FileLocation
-from app.common.path.relative_path import has_nul, has_parent_segment
 
 
 class WorkspaceLocation(FileLocation):

@@ -31,8 +31,8 @@ from app.service.configuration.instructions.workspace_instruction_service import
 )
 from app.service.configuration.mcp.configuration import visible_servers
 from app.service.configuration.mcp.configuration_view import MCPServerEntry
-from app.service.configuration.variable_references import has_reference
 from app.service.configuration.skills.configuration_service import SkillConfigurationService
+from app.service.configuration.variable_references import has_reference
 from app.service.configuration.workspace_fileignore_configuration_service import (
     WorkspaceFileIgnoreConfigurationService,
 )

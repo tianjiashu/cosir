@@ -84,7 +84,7 @@ class SessionContextService:
         session_id: int | None,
         tool_call_ids: frozenset[str] | None,
         status: ToolCallEventStatus,
-        error: str | None,
+        cancel_reason: str | None,
         *,
         exclude: frozenset[tuple[int, str]] = frozenset(),
         displays: dict[str, dict[str, object] | None] | None = None,
@@ -110,7 +110,7 @@ class SessionContextService:
             previous = cast(ToolMessageMetadata, record.metadata)
             metadata = ToolMessageMetadata(
                 status=status,
-                error=error,
+                cancel_reason=cancel_reason,
                 display_data=(displays or {}).get(str(tool_call_id)),
                 background=previous.background.model_copy(update={"ended_at": ended_at})
                 if previous.background is not None
@@ -145,7 +145,7 @@ class SessionContextService:
         return settled
 
     def expire_awaiting_decisions(
-        self, session_id: int, tool_call_ids: frozenset[str], error: str
+        self, session_id: int, tool_call_ids: frozenset[str], cancel_reason: str
     ) -> list[SessionContextRecord]:
         """把 ``tool_call_ids`` 里仍在等用户决定的占位推到 ``cancelled``，返回实际改写的行。
 
@@ -162,7 +162,7 @@ class SessionContextService:
                 or not record.awaits_user
             ):
                 continue
-            metadata = ToolMessageMetadata(status="cancelled", error=error).merged_onto(
+            metadata = ToolMessageMetadata(status="cancelled", cancel_reason=cancel_reason).merged_onto(
                 cast(ToolMessageMetadata, record.metadata)
             )
             updated = dataclasses.replace(record, metadata=metadata)

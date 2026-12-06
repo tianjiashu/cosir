@@ -11,8 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.service.file_browser.file_models import FileEntry
 from app.common.path.file_identity import FileIdentity
+from app.service.file_browser.file_models import FileEntry
 
 
 @dataclass(frozen=True)

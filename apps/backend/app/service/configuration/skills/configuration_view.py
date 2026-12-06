@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from app.common.path.shared_skills import home_relative
+from app.common.token_estimator import TokenEstimator
 from app.core.context.prompt_sources.sources.skills import render_skill_catalog
 from app.service.configuration.extension_scope import ExtensionScope
 from app.service.configuration.skills.catalog import (
@@ -24,8 +26,6 @@ from app.service.configuration.skills.catalog import (
     read_skill_file,
 )
 from app.service.configuration.skills.skill_root import SkillRoot, SkillRootKind
-from app.common.path.shared_skills import home_relative
-from app.common.token_estimator import TokenEstimator
 
 SkillStanding = Literal["effective", "shadowed"]
 """``effective``：Agent 用的就是它；``shadowed``：被优先级更高、指纹不同的同名 Skill 覆盖。

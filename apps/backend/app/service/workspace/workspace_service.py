@@ -15,9 +15,20 @@ from pathlib import Path
 
 from app.common.config.configuration import get_agent_registry
 from app.common.config.logging.logger import log
+from app.common.host_platform import HostPlatform
+from app.common.path.file_identity import (
+    FileIdentity,
+    RootDirectory,
+    UnsupportedFileSystemError,
+)
+from app.common.path.workspace_cosir import (
+    workspace_agent_config_dir,
+    workspace_attachment_dir,
+    workspace_cosir_dir,
+    workspace_cosir_skills_dir,
+)
 from app.core.context.prompt_sources.cache import projection_cache
 from app.core.tool.multi_agent.session_tool_scope import main_agent_tool_surface
-from app.common.host_platform import HostPlatform
 from app.models.errors.deletion_errors import DeletionBusyError
 from app.models.errors.request_rejected import RejectionKind, RequestRejected
 from app.models.session.session_record import SessionRecord
@@ -30,17 +41,6 @@ from app.service.file_browser.location.workspace_location import WorkspaceLocati
 from app.session_runtime.workspace_operation_registry import workspace_operations
 from app.storage.store_engines import main_db_factory
 from app.storage.write_transaction import begin_immediate
-from app.common.path.file_identity import (
-    FileIdentity,
-    RootDirectory,
-    UnsupportedFileSystemError,
-)
-from app.common.path.workspace_cosir import (
-    workspace_agent_config_dir,
-    workspace_attachment_dir,
-    workspace_cosir_dir,
-    workspace_cosir_skills_dir,
-)
 
 
 class WorkspaceRootRejectedError(RequestRejected):

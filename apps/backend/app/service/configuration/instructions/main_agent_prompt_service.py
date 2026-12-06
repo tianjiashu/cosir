@@ -16,10 +16,10 @@ from pathlib import Path
 
 from app.common.config.constant import Constant
 from app.common.config.logging.logger import log
-from app.service.configuration import file_store
-from app.service.configuration.file_store import ConfigurationFileError
 from app.common.path.system_cosir import system_cosir_dir, system_main_agent_prompt_file
 from app.common.token_estimator import TokenEstimator
+from app.service.configuration import file_store
+from app.service.configuration.file_store import ConfigurationFileError
 
 
 class MainAgentPromptConfigurationError(ValueError):

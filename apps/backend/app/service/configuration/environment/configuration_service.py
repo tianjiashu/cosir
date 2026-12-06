@@ -23,13 +23,13 @@ from dotenv import dotenv_values
 from app.common.config.constant import Constant
 from app.common.config.logging.logger import log
 from app.common.config.settings import Settings
+from app.common.path.system_cosir import system_cosir_dir, system_env_file
 from app.service.configuration import file_store
 from app.service.configuration.environment.configuration import EnvironmentChange, EnvironmentField
 from app.service.configuration.environment.field_catalog import (
     ENVIRONMENT_FIELDS,
     ENVIRONMENT_GROUPS,
 )
-from app.common.path.system_cosir import system_cosir_dir, system_env_file
 
 
 class EnvironmentConfigurationError(ValueError):

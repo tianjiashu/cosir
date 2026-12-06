@@ -18,7 +18,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from app.service.configuration.extension_scope import ExtensionScope
 from app.common.path.shared_skills import (
     home_relative,
     system_shared_skills_dir,
@@ -26,6 +25,7 @@ from app.common.path.shared_skills import (
 )
 from app.common.path.system_cosir import system_cosir_skills_dir
 from app.common.path.workspace_cosir import workspace_cosir_skills_dir
+from app.service.configuration.extension_scope import ExtensionScope
 
 SkillRootKind = Literal["builtin", "cosir", "shared"]
 

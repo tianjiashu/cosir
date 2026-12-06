@@ -16,12 +16,12 @@ import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+from app.common.path.file_identity import RootDirectory
 from app.core.permission.device_files import DeviceFiles
 from app.service.file_browser.directory.ancestor_chain import AncestorChain
 from app.service.file_browser.directory.directory_entries import directory_entries
 from app.service.file_browser.file_browser_visibility import FileBrowserVisibility
 from app.service.file_browser.file_models import FileEntry, SearchBatch
-from app.common.path.file_identity import RootDirectory
 
 # 攒够这么多条或距上一批超过这么久就交出一批，前端边搜边显示。
 _BATCH_ENTRIES = 100
