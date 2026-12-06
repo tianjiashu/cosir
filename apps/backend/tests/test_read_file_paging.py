@@ -34,7 +34,7 @@ def test_page_header_reports_total_lines_and_footer_gives_next_offset(tmp_path: 
     assert observation.status == "success"
     lines = observation.content.splitlines()
     assert lines[0] == "[lines 1-3 of 1000]"
-    assert lines[1:4] == ["1| L1xxxx", "2| L2xxxx", "3| L3xxxx"]
+    assert lines[1:4] == ["1→L1xxxx", "2→L2xxxx", "3→L3xxxx"]
     assert lines[-1] == "[continue with offset=4]"
     assert observation.display_data["line_range"] == {"start": 1, "end": 3}
     assert "truncated" not in observation.display_data
@@ -67,7 +67,7 @@ def test_character_budget_pages_inside_the_tool_below_the_output_limit(tmp_path:
     assert lines[0].startswith("[lines 1-") and lines[0].endswith(" of 1000]")
     assert lines[-1].startswith("[stopped at the character budget; continue with offset=")
     next_offset = int(lines[-1].rsplit("=", 1)[1].rstrip("]"))
-    assert lines[-2].startswith(f"{next_offset - 1}| ")
+    assert lines[-2].startswith(f"{next_offset - 1}→")
     assert "truncated" not in observation.display_data
     assert "status_hint" not in observation.display_data
 

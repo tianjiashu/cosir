@@ -33,7 +33,6 @@ from app.models.message_context.message_metadata.user_message_metadata import (
     UserInputPresentation,
     UserMessageMetadata,
 )
-from app.models.session.session_extra import SessionExtra
 from app.models.session.session_fork_errors import SessionForkConflictError
 from app.models.session.session_kind import SessionType
 from app.service.session.fork_source import _NOT_INHERITED_CONTENT as NOT_INHERITED_CONTENT
@@ -375,34 +374,6 @@ def test_agent_copies_up_to_the_deriving_call_including_the_current_turn(fork_st
     [part] = [p for p in messages[-1]["parts"] if p["type"] == "tool-call"]
     assert part["toolCallId"] == "fork-call" and part["status"] == "cancelled"
     assert s.runs.list_by_session(child.id) == []
-
-
-def test_fork_carries_the_writable_root_and_later_copies_inherit_it(fork_store):
-    """可写根随上下文继承：带上下文的委派写入收窄后的值，从它再复制出的委派不收窄时原样带上；侧栏会话
-    不会带可写根。"""
-    s = fork_store
-    append_run(s, "completed")
-    run = append_run(s, "running")
-    call(s, run)
-    child = agent_copy(s, run, narrowed_root="pkg")
-    assert child.extra.writable_root == "pkg"
-    source = s.session
-    s.session = child
-    child_run = s.runs.create(child.id, status="running")
-    call(s, child_run, "copy-again")
-    grandchild = agent_copy(s, child_run, "copy-again", derivation_depth=2)
-    assert grandchild.extra.writable_root == "pkg"
-    s.session = source
-    assert agent_copy(s, run, "fork-call").extra.writable_root is None
-
-    # 侧栏会话恒为整个工作区：只有委派收窄，侧栏会话只从侧栏会话复制，所以读取边界拒绝带可写根的侧栏会话。
-    sidebar_fork = child.extra.model_copy(update={"deriving_call_id": None})
-    for session_type, extra in (
-        (SessionType.USER, SessionExtra(writable_root="pkg")),
-        (SessionType.USER_FORK, sidebar_fork),
-    ):
-        with pytest.raises(ValueError, match="writable root"):
-            extra.validate_session_type(session_type)
 
 
 def test_agent_copy_publishes_the_catalog_change_after_commit(fork_store, monkeypatch):
@@ -1013,7 +984,7 @@ def test_plain_manual_fork_is_told_its_own_id_and_scratch_dir(fork_store):
 
 def test_agent_copy_is_written_with_its_handover_in_the_same_transaction(fork_store):
     """带上下文的委派的身份声明归分叉层：副本一建好，队列里就有交接通知（身份、派生方、自己的临时目录），排在
-    任务说明之前；收窄了可写根时附上范围。与副本同一事务写入，不会留下不知道自己是谁的副本。"""
+    任务说明之前。与副本同一事务写入，不会留下不知道自己是谁的副本。"""
     from app.common.path.system_cosir import session_scratch_dir
     from app.service import depends
 
@@ -1033,11 +1004,6 @@ def test_agent_copy_is_written_with_its_handover_in_the_same_transaction(fork_st
     assert "the user can open this conversation to read it but cannot reply" in message.body.content
     assert "writable root" not in message.body.content
     assert f"Your scratch directory is {session_scratch_dir(child.id)};" in message.body.content
-
-    call(s, run, "fork-narrowed")
-    narrowed = agent_copy(s, run, "fork-narrowed", title="Narrow", narrowed_root="pkg/web")
-    [message] = depends.get_session_message_queue().pending_nowait(narrowed.id)
-    assert "Your writable root is pkg/web" in message.body.content
 
 
 # ---- 入口规则：切点之前交出去的工作必须都已了结（三种分叉同一条） ----

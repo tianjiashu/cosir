@@ -54,7 +54,7 @@ def test_search_content_supports_a_single_file(tmp_path: Path) -> None:
     )
 
     assert observation.status == "success"
-    assert "main.py:2:>needle here" in (observation.content or "")
+    assert "main.py:2→needle here" in (observation.content or "")
     assert observation.display_data["kind"] == "content-search-results"
     assert observation.display_data["matches"] == [
         {"path": "main.py", "line": 2, "content": "needle here", "is_match": True}
@@ -74,7 +74,7 @@ def test_search_content_recurses_directory_and_skips_binary(tmp_path: Path) -> N
     )
 
     assert observation.status == "success"
-    assert "src/main.py:1:>needle" in (observation.content or "")
+    assert "src/main.py:1→needle" in (observation.content or "")
     assert observation.display_data["page"] == {"offset": 0, "total": 1}
 
 

@@ -610,17 +610,6 @@
       },
       {
        "label": {
-        "zh": "可选 _WRITABLE_ROOT",
-        "en": "Optional _WRITABLE_ROOT"
-       },
-       "text": " Your writable root is {writable_root} (relative to the workspace root): file-writing tools are refused outside it and commands start there by default. This replaces any writable area stated earlier. Do not change files outside it by other means; report what needs to change there instead.",
-       "vars": {
-        "zh": "{writable_root}：target.extra.writable_root，非空时才有",
-        "en": "{writable_root}: target.extra.writable_root, present only when set"
-       }
-      },
-      {
-       "label": {
         "zh": "全新开出 started_fresh_identity（仅此一段）",
         "en": "Fresh start started_fresh_identity (this segment only)"
        },
@@ -1316,8 +1305,8 @@
       "en": "Terminal permissions"
      },
      "when": {
-      "zh": "每次模型请求前；模式、可写根、用户放行与基准不同时（首次驱动必发）",
-      "en": "Before every model request when mode, writable root or user grants differ from the baseline (always on the first drive)"
+      "zh": "每次模型请求前；模式、用户放行与基准不同时（首次驱动必发）",
+      "en": "Before every model request when mode or user grants differ from the baseline (always on the first drive)"
      },
      "writer": "request_notices._terminal_permissions",
      "tags": [
@@ -1325,8 +1314,8 @@
       "per-request"
      ],
      "desc": {
-      "zh": "终端权限是会话事实、用户随时可切，系统提示词固化后不能反映它，所以每次请求前对账，变了才说。说清当前模式、可写根、沙箱里能做什么、越界怎么申请提权，以及批准不会自动重跑失败命令、此模式只管 Agent 命令。",
-      "en": "Terminal permission is a session fact the user can switch any time, which a frozen system prompt cannot reflect; so it is reconciled before each request and stated only on change. It spells out the mode, writable root, what the sandbox allows, how to request escalation, that approval never reruns a failed command, and that it governs Agent commands only."
+      "zh": "终端权限是会话事实、用户随时可切，系统提示词固化后不能反映它，所以每次请求前对账，变了才说。说清当前模式、沙箱里能做什么、越界怎么申请提权，以及批准不会自动重跑失败命令、此模式只管 Agent 命令。",
+      "en": "Terminal permission is a session fact the user can switch any time, which a frozen system prompt cannot reflect; so it is reconciled before each request and stated only on change. It spells out the mode, what the sandbox allows, how to request escalation, that approval never reruns a failed command, and that it governs Agent commands only."
      },
      "prompts": [
       {
@@ -1336,8 +1325,8 @@
        },
        "text": "Terminal permissions now: {mode}. Base writable root: {root}. Your session scratch is also writable. {mode_part}The user can change this at any time; you are told when it changes, and it applies to your next command. Approval never automatically reruns a failed command. Check partial effects before retrying. This mode affects Agent commands only; file tools, browser, MCP and user terminals have their own boundaries.",
        "vars": {
-        "zh": "{mode}：request_approval / full_access；{root}：可写根绝对路径；{mode_part} 见下",
-        "en": "{mode}: request_approval / full_access; {root}: absolute writable root; {mode_part}: see below"
+        "zh": "{mode}：request_approval / full_access；{root}：工作区根绝对路径；{mode_part} 见下",
+        "en": "{mode}: request_approval / full_access; {root}: absolute workspace root; {mode_part}: see below"
        }
       },
       {

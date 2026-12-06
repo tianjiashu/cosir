@@ -3,9 +3,10 @@ import { completedState, seedState } from "./transport-fixtures";
 import { API_ORIGIN } from "./e2e-env";
 
 /*
- * styles/markdown.css 覆盖 Streamdown 的块级外观：表格无外框、按钮悬停才出现。
+ * styles/markdown.css 覆盖 Streamdown 自带的块级外观：表格无外框、按钮悬停才出现。
  * 表格按钮行没有 data-streamdown 标记，只能按结构定位，这里守护 Streamdown
  * 升级后结构变化导致覆盖静默失效。Mermaid 图表包装层与缩放控件同理。
+ * 代码块按渲染面分两种：对话里的由应用自己画（conversation-code-block.tsx），文档类渲染面用库默认的。
  */
 const markdown = [
   "| 能力 | API |",
@@ -65,14 +66,95 @@ test("表格去掉外框，按钮悬停才出现且可进入全屏", async ({ pa
   await expect(surface).toBeHidden();
 });
 
-test("代码块按钮悬停才出现", async ({ page }) => {
-  const block = page.locator('.aui-md [data-streamdown="code-block"]').last();
-  const actions = block.locator('[data-streamdown="code-block-actions"]');
+// 目的：对话里代码块的操作条（复制、下载、全屏）悬停才出现，语言名平时在右上角、悬停时让位给它；
+// 潜在缺陷：按钮常显压住代码，或语言名与按钮叠在一起。显隐规则在 globals.css 一处，这里守的是对话代码块接上了它。
+test("对话里的代码块：操作条悬停才出现，语言名同时让位", async ({ page }) => {
+  const block = page.locator("[data-conversation-code-block]").last();
+  const toolbar = block.locator("[data-conversation-code-block-toolbar]");
+  const label = block.locator("[data-reveal-conceal]");
   await expect(block).toBeVisible();
+  // 没有标题行：语言名是角标，库自带的操作条关掉。
+  await expect(block.locator('[data-streamdown="code-block-header"]')).toBeHidden();
+  await expect(block.locator('[data-streamdown="code-block-actions"]')).toHaveCount(0);
+  await expect(label).toHaveText("md");
   await page.mouse.move(0, 0);
-  await expect.poll(() => style(actions, "opacity")).toBe("0");
+  await expect.poll(() => style(toolbar, "opacity")).toBe("0");
+  await expect(label).toBeVisible();
   await block.hover();
-  await expect.poll(() => style(actions, "opacity")).toBe("1");
+  await expect.poll(() => style(toolbar, "opacity")).toBe("1");
+  await expect(label).toBeHidden();
+  for (const name of ["复制代码", "下载代码", "全屏查看"]) await expect(toolbar.getByRole("button", { name })).toBeVisible();
+});
+
+// 潜在缺陷：点过「复制」后操作条一直显示（点过的按钮留着焦点）。键盘聚焦进来时照常显示，所以只用鼠标点。
+test("对话里的代码块：点过按钮再移开就隐藏", async ({ page }) => {
+  const block = page.locator("[data-conversation-code-block]").last();
+  const toolbar = block.locator("[data-conversation-code-block-toolbar]");
+  await block.hover();
+  await toolbar.getByRole("button", { name: "复制代码" }).click();
+  await page.mouse.move(0, 0);
+  await expect.poll(() => style(toolbar, "opacity")).toBe("0");
+});
+
+const fence = (language: string, lines: string[]) => ["```" + language, ...lines, "```"].join("\n");
+
+// 目的：对话里的代码块不限高，长行不折、放不下时横向滚动并在右缘渐隐；潜在缺陷：沿用库的 400px 限高，长行被折断，
+// 或渐隐条在不溢出、滚到头时仍然盖着内容。
+test("对话里的代码块不限高；长行不折，放不下时右缘渐隐、滚到头消失", async ({ page, request }) => {
+  const lines = Array.from({ length: 30 }, (_, index) => `const step${index} = ${index};`);
+  const text = [
+    fence("ts", lines),
+    fence("", [`const wide = "${"x".repeat(160)}";`]),
+    fence("text", ["说明文字，不显示语言名", "第二行"]),
+  ].join("\n\n");
+  await seedState(request, 100, completedState(70, {
+    id: "markdown-user",
+    parts: [{ type: "text", text: "看代码", status: "completed" }],
+  }, [{ type: "text", text, status: "completed" }]));
+  await page.reload();
+  const blocks = page.locator("[data-conversation-code-block]");
+  await blocks.first().scrollIntoViewIfNeeded();
+  const body = (index: number) => blocks.nth(index).locator('[data-streamdown="code-block-body"]');
+  const fade = (index: number) => blocks.nth(index).locator("[data-conversation-code-block-end-fade]");
+
+  await expect(blocks).toHaveCount(3);
+  await expect(blocks.last().locator("[data-reveal-conceal]")).toHaveCount(0);
+  await expect(body(0)).toHaveCSS("max-height", "none");
+  expect((await body(0).boundingBox())!.height).toBeGreaterThan(400);
+  await expect.poll(() => style(fade(0), "opacity")).toBe("0");
+
+  await expect(blocks.nth(1).locator("pre")).toHaveCSS("white-space", "pre");
+  const overflow = await body(1).evaluate((element) => element.scrollWidth - element.clientWidth);
+  expect(overflow).toBeGreaterThan(100);
+  await expect.poll(() => style(fade(1), "opacity")).toBe("1");
+  await body(1).evaluate((element) => { element.scrollLeft = element.scrollWidth; });
+  await expect.poll(() => style(fade(1), "opacity")).toBe("0");
+});
+
+// 目的：只有消息区的代码块按对话排；输入框上方的摘录条画在同一个线程子树里，仍是文档类渲染面（库默认的代码块）。
+// 潜在缺陷：改按 DOM 祖先判断对话，摘录条里的代码块跟着变成对话的样子、冒出全屏按钮。
+test("只有消息区的代码块按对话排：输入框上方摘录条里的仍是默认代码块", async ({ page }) => {
+  const reply = page.locator('[data-role="assistant"] .aui-md');
+  await expect(reply).toHaveAttribute("data-markdown-surface", "conversation");
+  await expect(reply.locator("[data-conversation-code-block]")).toHaveCount(2);
+
+  const input = page.getByLabel("消息输入", { exact: true });
+  await input.click();
+  await input.evaluate((element) => {
+    const transfer = new DataTransfer();
+    transfer.setData("text/plain", '<quote text="看这段：&#10;&#10;&#96;&#96;&#96;ts&#10;const a = 1;&#10;&#96;&#96;&#96;" />');
+    element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }));
+  });
+  const bar = page.locator('[data-slot="composer-quotes"] [data-quote-bar]');
+  await expect(bar).toHaveCount(1);
+  await bar.getByRole("button", { name: /^查看摘录/ }).click();
+  const quoted = page.getByRole("dialog").locator(".aui-md");
+  await expect(quoted.locator('[data-streamdown="code-block"]')).toBeVisible();
+  await expect(quoted).not.toHaveAttribute("data-markdown-surface", /.+/);
+  await expect(quoted.locator("[data-conversation-code-block]")).toHaveCount(0);
+  await expect(quoted.locator('[data-streamdown="code-block-header"]')).toBeVisible();
+  await expect(quoted.locator('[data-streamdown="code-block-body"]')).toHaveCSS("max-height", "400px");
+  await expect(quoted.getByRole("button", { name: "Copy Code" })).toHaveCount(1);
 });
 
 test("Mermaid 按原始宽度显示，缩放控件悬停才出现", async ({ page }) => {
@@ -82,17 +164,51 @@ test("Mermaid 按原始宽度显示，缩放控件悬停才出现", async ({ pag
   const svg = block.locator('[aria-label="Mermaid chart"] > svg');
   const zoom = block.getByRole("button", { name: "Zoom in" }).locator("..");
   await expect(svg).toBeVisible();
-  // 包装层收缩时 SVG 会回落到 300px 默认宽度；撑满后应接近 Mermaid 声明的原始宽度。
-  const { width, maxWidth } = await svg.evaluate((element) => ({
+  // 原始宽度取 viewBox：列够宽时图表按它显示（既不回落到 300px 默认宽度，也不被缩两次）。
+  const { width, natural } = await svg.evaluate((element) => ({
     width: element.getBoundingClientRect().width,
-    maxWidth: Number.parseFloat(getComputedStyle(element).maxWidth),
+    natural: Number.parseFloat(element.getAttribute("viewBox")!.split(/\s+/)[2]),
   }));
-  expect(maxWidth).toBeGreaterThan(300);
-  expect(Math.abs(width - maxWidth)).toBeLessThan(2);
+  expect(natural).toBeGreaterThan(300);
+  expect(Math.abs(width - natural)).toBeLessThan(2);
   await page.mouse.move(0, 0);
   await expect.poll(() => style(zoom, "opacity")).toBe("0");
   await block.hover();
   await expect.poll(() => style(zoom, "opacity")).toBe("1");
+});
+
+// 目的：列放不下宽图表时等比收进列内，高图表按原高度显示；潜在缺陷：图表的包装层与 Streamdown 的平移缩放容器各缩一次，
+// 宽图表缩得比列窄；容器自带的 70vh 限高把高图表缩成一小条。
+test("Mermaid 宽图表收进列内，高图表按原高度显示", async ({ page, request }) => {
+  const text = [
+    ["```mermaid", "flowchart LR", "    A[规划] --> B[实现] --> C[评审] --> D[交付] --> E[发布] --> F[复盘] --> G[归档] --> H[结项]", "```"].join("\n"),
+    ["```mermaid", "flowchart TB", "    A[规划] --> B[实现] --> C[评审] --> D[交付] --> E[发布] --> F[复盘] --> G[归档] --> H[结项] --> I[再规划] --> J[再实现] --> K[再评审]", "```"].join("\n"),
+  ].join("\n\n");
+  await seedState(request, 100, completedState(70, {
+    id: "markdown-user",
+    parts: [{ type: "text", text: "看图", status: "completed" }],
+  }, [{ type: "text", text, status: "completed" }]));
+  await page.reload();
+  const blocks = page.locator('.aui-md [data-streamdown="mermaid-block"]');
+  const measure = async (index: number) => {
+    await blocks.nth(index).scrollIntoViewIfNeeded();
+    const svg = blocks.nth(index).locator('[aria-label="Mermaid chart"] > svg');
+    await expect(svg).toBeVisible({ timeout: 15000 });
+    return svg.evaluate((element) => {
+      const { width, height } = element.getBoundingClientRect();
+      const [naturalWidth, naturalHeight] = (element.getAttribute("viewBox")!.match(/[\d.]+/g) ?? []).slice(2).map(Number);
+      return { width, height, naturalWidth, naturalHeight, column: element.closest('[data-streamdown="mermaid"]')!.firstElementChild!.clientWidth };
+    });
+  };
+
+  // 收缩靠变换完成，带一段过渡动画：等显示尺寸落定再断言。
+  await expect.poll(async () => Math.abs((await measure(0)).width - (await measure(0)).column)).toBeLessThan(2);
+  const wide = await measure(0);
+  expect(wide.naturalWidth).toBeGreaterThan(wide.column);
+
+  await expect.poll(async () => Math.abs((await measure(1)).height - (await measure(1)).naturalHeight)).toBeLessThan(2);
+  const tall = await measure(1);
+  expect(tall.naturalHeight).toBeGreaterThan(page.viewportSize()!.height * 0.7);
 });
 
 // 目的：链接与正文可辨，行内代码保持字面样式、悬停才提示可打开；潜在缺陷：链接与正文同色、路径抢正文注意力、脚注点不动。
@@ -209,16 +325,6 @@ test("代码块显示语法的字形，深色下保持", async ({ page }) => {
   await page.evaluate(() => document.documentElement.classList.add("dark"));
   await expect(heading).toHaveCSS("font-weight", "700");
   await expect(emphasis).toHaveCSS("font-style", "italic");
-});
-
-// 潜在缺陷：点过「复制」后按钮一直显示（点过的按钮留着焦点）。
-test("代码块：点过按钮再移开就隐藏", async ({ page }) => {
-  const block = page.locator('.aui-md [data-streamdown="code-block"]').last();
-  const actions = block.locator('[data-streamdown="code-block-actions"]');
-  await block.hover();
-  await actions.getByRole("button").first().click();
-  await page.mouse.move(0, 0);
-  await expect.poll(() => style(actions, "opacity")).toBe("0");
 });
 
 // 目的：流式回复里的代码块随后续片段更新；潜在缺陷：不写语言（或写 text、不认识的语言）的代码块停在首次挂载时的片段，

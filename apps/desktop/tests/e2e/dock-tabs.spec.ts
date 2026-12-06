@@ -222,6 +222,54 @@ test("路径 10：铺满隐藏对话主体但不卸载；切换标签保持铺�
   await expect(mountProbe(page, "files")).toHaveCount(1);
 });
 
+test("路径 10：铺满时关掉最后一个标签或切到没有标签的会话，面板保持铺满、回到选择页，「显示会话」仍在", async ({ page, request }) => {
+  await start(page, request);
+  await openDockFiles(page);
+  await dockMaximize(page).click();
+  await expect(page.getByRole("main")).toBeHidden();
+
+  // 关掉最后一个标签：回到选择页，面板不收起也不还原，还原入口仍在。
+  await dockTab(page, "文件").hover();
+  await page.getByRole("button", { name: "关闭 文件", exact: true }).click();
+  await expect(dockPicker(page)).toBeVisible();
+  await expect(page.getByRole("main")).toBeHidden();
+  await expect(dockRestore(page)).toBeVisible();
+  await dockRestore(page).click();
+  await expect(page.getByRole("main")).toBeVisible();
+
+  // 切到没有标签的会话：开合与铺满不变（路径 13），还原入口仍在。
+  await openDockFiles(page);
+  await dockMaximize(page).click();
+  await sessionRow(page, EMPTY_TITLE).click();
+  await expect(page).toHaveURL(new RegExp(`/sessions/${EMPTY_SESSION}$`));
+  await expect(dockPicker(page)).toBeVisible();
+  await expect(page.getByRole("main")).toBeHidden();
+  await expect(dockRestore(page)).toBeVisible();
+  await dockRestore(page).click();
+  await expect(page.getByRole("main")).toBeVisible();
+});
+
+test("路径 10：选择页也有「铺满」，点了同样占满对话列；键盘从 + 依次到铺满、收起", async ({ page, request }) => {
+  await start(page, request);
+  await openDock(page);
+  await expect(dockPicker(page)).toBeVisible();
+  await dockMaximize(page).click();
+  await expect(page.getByRole("main")).toBeHidden();
+  await expect(dockPicker(page)).toBeVisible();
+  await expect(dockRestore(page)).toBeVisible();
+  await dockRestore(page).click();
+  await expect(page.getByRole("main")).toBeVisible();
+  await expect(dockMaximize(page)).toBeVisible();
+
+  await dockAdd(page).focus();
+  await page.keyboard.press("Tab");
+  await expect(dockMaximize(page)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(dockCollapse(page)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(dockPicker(page).getByRole("button", { name: /浏览器/ })).toBeFocused();
+});
+
 test("路径 13、14：同工作区切到另一会话显示它自己的标签组，开合与铺满不变；两边都开着文件时文件不重挂；切回恢复标签组与看板详情", async ({ page, request }) => {
   await start(page, request);
   await openDockFiles(page);

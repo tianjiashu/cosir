@@ -263,12 +263,11 @@ function alternatingSequenceState(phase) {
     call("alt-typecheck", "execute_terminal", { intent: "运行类型检查", command: "bun run typecheck" }, "failed", {
       displayData: null,
     }),
-    call("alt-patch", "apply_patch", { patch: "diff --git a/src/config.ts b/src/config.ts\n" }, "completed", {
+    call("alt-edit", "edit_file", { path: "src/config.ts" }, "completed", {
       displayData: {
         kind: "file-changes",
         changes: [
           { workspacePath: "src/config.ts", absolutePath: "/w/src/config.ts", status: "modified", insertions: 9, deletions: 2, patch: "diff --git a/src/config.ts b/src/config.ts\n--- a/src/config.ts\n+++ b/src/config.ts\n@@ -31 +31,2 @@\n-export const tick = 250\n+export const tickMs = read('scheduler.tickMs', 250)\n+export const tickRange = [50, 5000]\n" },
-          { workspacePath: "src/session.ts", absolutePath: "/w/src/session.ts", status: "modified", insertions: 21, deletions: 4, patch: null },
         ],
       },
     }),

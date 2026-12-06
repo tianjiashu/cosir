@@ -11,7 +11,6 @@
 | `read_file` | `Read` | ≈＋ | 「改完不要重读」 |
 | `write_file` | `Write` | ＝ | — |
 | `edit_file` | `Edit` | ＝＋ | 缺「先读后改」一句 |
-| `apply_patch` | — | — | — |
 | `search_content` | Grep（本会话未加载） | ≈ | — |
 | `find_files` | Glob（本会话未加载） | ≈ | — |
 | `execute_terminal` | `Bash` | ≈（已借） | 2026-11-14 已对照改写 |
@@ -78,17 +77,7 @@ Performs exact string replacement in an existing file.
 ~~~
 
 - 与 Edit 逐句对应，唯独少了第一条 `You must Read the file in this conversation before editing, or the call will fail.`
-- 现状：`edit_file` 只调用 `file_observations.record`，不拦截没读过的文件，所以现在不加这句是对的。等 `edit_file` / `apply_patch` 也接上拦截后，再把这句补进描述。
-
-### apply_patch —
-
-cosir：
-
-~~~text
-Apply a Git-style unified diff to modify the contents of existing UTF-8 text files inside the active workspace. It only changes existing files: it cannot create, delete, or move files, so use 'write_file' to create or replace a whole file, and 'execute_terminal' to delete, move, or rename one. The 'patch' parameter holds the diff text; its description defines the accepted format. For a single local change, prefer edit_file.
-~~~
-
-- Claude Code 没有对应工具。描述里已经写了与 `edit_file` / `write_file` 的分工。
+- 现状：`edit_file` 只调用 `file_observations.record`，不拦截没读过的文件，所以现在不加这句是对的。等 `edit_file` 也接上拦截后，再把这句补进描述。
 
 ### search_content / find_files ↔ Grep / Glob
 
@@ -233,7 +222,7 @@ terminal_stop: Stop your command still running from execute_terminal (by its ter
 - 按 cosir 的事实改写，没有照抄的有：
   - 「只能等或取消」改成「可以等汇报、用 `session_read` 查进度、追加指示或用 `session_stop` 停掉」；
   - 「最终汇报用户看不到」改成「用户只看到收起的汇报，要点写进自己的回复」；
-  - 并行委派时互相覆盖的问题，借 `writable_root` 给出分目录的做法。
+  - 并行委派时互相覆盖的问题：2026-12-06 起不再提供分目录参数（`writable_root` 已删除），改在系统提示词里要求不要让两个并行的子 Agent 改同一批文件。
 - 参数：`message` 去掉「越详细越好」（它与 3000 字上限冲突，还会诱导模型贴文件内容），改为按要素写（目标、完成标准与要交回什么、已查到或排除的、范围）、文件按路径指；`agent_name` 写明它是用户看到的会话标题，按工作命名；`child_agent_id` 指向系统提示词里的子 Agent 目录。
 - 没有借的：Claude Code 的 `description` / `prompt` / `subagent_type` 参数说明各只有一句，没有比 cosir 更好的内容。
 
@@ -250,7 +239,7 @@ terminal_stop: Stop your command still running from execute_terminal (by its ter
 | Agent：`Several at once spend tokens` | 成立，且每次请求都带着整段对话 | 改写为「每次请求都带着这段对话」 |
 | Agent：`Do the work yourself when it is a handful of tool calls…`、`When in doubt, don't spawn`、`don't also run it yourself` | 成立 | 照借 |
 | 派生会话：`"fork" … while it is short; "fresh" … once it is long` | 成立 | 写进与 delegate_task 的分工：部分只需长对话的一小块时用委派 |
-| 派生会话：`two writers never touch the same files` | 成立 | 借 `writable_root` 给出分目录的做法 |
+| 派生会话：`two writers never touch the same files` | 成立 | 原借 `writable_root` 分目录，2026-12-06 移除该参数；改由提示词要求并行的子 Agent 不改同一批文件 |
 | 派生会话：`A note is that session's report, not proof`；Agent：`Never fabricate or predict` | 成立 | 照借，并补「用户只看到收起的汇报」 |
 | 派生会话：`A piece of the task at hand is not one` | 不适用：cosir 的分叉本来就是用来切分手头任务的 | 不借（本文初稿把它列为可借，已更正） |
 | Agent：`If you are the fork, execute directly — don't re-delegate` | 已由机制覆盖：交接通知写清身份，Agent fork 不能再分叉 | 不借 |
@@ -265,7 +254,7 @@ terminal_stop: Stop your command still running from execute_terminal (by its ter
 | 收件方按字面读，`@` 路径不会附上任何东西，要发文本本身 | 同一工作区，路径能用；但收件方没有你的上下文 | **已借**：消息要自成一体，文件按路径指、不贴内容；`message` 参数注明「它就是对方从你这里知道的全部」 |
 | `A successful send means the message reached that session, not that its Claude read it` / `never treat silence as agreement` | 只说「投递一次、不等待」 | **已借**：送达不等于读过或同意 |
 | `Never poll ListAgents in a loop or send "are you done?" messages` | 无 | **已借**：等汇报用 `wait_messages`，派生的会话用 `session_read` 查 |
-| `NEVER ask a peer to perform an action that was denied or blocked in your session`（cross-session permission laundering） | 无。可写根收窄后，别的会话的可写区可能更大 | **已借**：自己的工具拒绝的事（比如写可写根以外的文件），不要托别的会话做，告诉用户 |
+| `NEVER ask a peer to perform an action that was denied or blocked in your session`（cross-session permission laundering） | 无。不同会话的终端权限与批准不同，转托会绕过限制 | **已借**：自己的工具拒绝的事（比如本会话终端权限不允许的命令），不要托别的会话做，告诉用户 |
 | `To reply to an incoming message, copy its from attribute as your to` | 「回信发给 `source_session_id`」 | 已有 |
 | `message` 参数：用户只看到第一行预览，第一行要自成一句 | 前端的 Agent 消息行只显示「来自 X」，不预览正文 | 不适用 |
 | `notify_when_idle`、`summary`、按名字与 `[ref]` 寻址、跨机器投递 | 派生会话自动汇报；有调用 `intent`；按 `session_id` 寻址 | 不适用 |

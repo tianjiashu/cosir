@@ -90,7 +90,6 @@ def test_builtin_child_profiles_are_seeded_and_complete(
     general = next(profile for profile in children if profile.agent_id == "general-purpose")
     assert {
         "write_file",
-        "apply_patch",
         "read_file",
     } <= set(general.allowed_tools)
     assert not {"delete_file", "move_file"} & set(general.allowed_tools)

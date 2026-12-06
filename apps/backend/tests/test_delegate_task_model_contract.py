@@ -157,16 +157,8 @@ def test_delegate_writes_the_child_depth(
     parent_depth: int,
 ) -> None:
     """子 Session 写成父深度 + 1；到上限时不给派生工具由 ``tools_for_session`` 决定（见其测试）。
-
-    可写根缺省继承父 Session 的，给出时只能收窄；越出父的可写根在建 Session 之前就被拒。
     """
     from types import SimpleNamespace
-
-    from app.models.session.session_extra import SessionExtra
-
-    (tmp_path / "pkg" / "web").mkdir(parents=True)
-    (tmp_path / "docs").mkdir()
-    parent_root = "pkg"
 
     from app.common.config.settings import Settings
 
@@ -177,7 +169,6 @@ def test_delegate_writes_the_child_depth(
         def get_session(self, session_id: int):
             return SimpleNamespace(
                 id=session_id, title="父会话", derivation_depth=parent_depth,
-                extra=SessionExtra(writable_root=parent_root),
             )
 
         def create_session(self, **kwargs):
@@ -214,19 +205,6 @@ def test_delegate_writes_the_child_depth(
     assert result.status == "error"
     [kwargs] = created
     assert kwargs["derivation_depth"] == parent_depth + 1
-    assert kwargs["extra"].writable_root == "pkg"
-
-    def delegate_to(writable_root: str):
-        return delegate_task.DelegateTaskTool().execute(
-            child_agent_id="general-purpose", agent_name="Scope", message="Do it.",
-            writable_root=writable_root, execution_context=context,
-        )
-
-    delegate_to("pkg/web")
-    assert created[-1]["extra"].writable_root == "pkg/web"
-    widened = delegate_to("docs")
-    assert widened.status == "error" and "only be narrowed" in (widened.content or "")
-    assert len(created) == 2
 
 
 def test_workspace_config_error_is_not_silently_merged(
@@ -273,6 +251,6 @@ def test_fork_accepts_an_empty_child_agent_id_as_none():
     from app.core.tool.multi_agent.args.delegate_task_args import DelegateTaskArgs
 
     args = DelegateTaskArgs.model_validate(
-        {"context": "fork", "child_agent_id": "", "agent_name": "副本", "message": "do it", "writable_root": ""}
+        {"context": "fork", "child_agent_id": "", "agent_name": "副本", "message": "do it"}
     )
-    assert args.child_agent_id is None and args.writable_root is None
+    assert args.child_agent_id is None

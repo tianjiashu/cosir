@@ -57,7 +57,7 @@
      "type": "null"
     }
    ],
-   "description": "Directory to run in, e.g. C:\\repo\\src or src: absolute, or relative to the workspace root. Null runs the command in the workspace root, or in this session's writable root when it was given one. It must already exist."
+   "description": "Directory to run in, e.g. C:\\repo\\src or src: absolute, or relative to the workspace root. Null runs the command in the workspace root. It must already exist."
   },
   "background": {
    "anyOf": [

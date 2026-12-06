@@ -9,8 +9,8 @@ test("同路径多次操作：卡片给本回合净变化，逐次操作降一�
   const keyErrors: string[] = [];
   page.on("console", message => { if (/same key|unique.*key/i.test(message.text())) keyErrors.push(message.text()); });
   await seedState(request, 49, transportState({
-    messages: [userMessage("u", 1), assistantMessage("a", 1, [toolCallPart("changes", "apply_patch", {
-      status: "completed", displayData: { kind: "file-changes", changes: [
+    messages: [userMessage("u", 1), assistantMessage("a", 1, [toolCallPart("changes", "edit_file", {
+      status: "completed", args: { path: "a.ts" }, displayData: { kind: "file-changes", changes: [
         { workspacePath: "a.ts", absolutePath: "/w/a.ts", status: "modified", insertions: 1, deletions: 1, patch: "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-start\n+middle\n" },
         { workspacePath: "a.ts", absolutePath: "/w/a.ts", status: "modified", insertions: 1, deletions: 1, patch: "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-middle\n+final\n", net: { insertions: 1, deletions: 1, patch: "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-start\n+final\n" } },
       ] },

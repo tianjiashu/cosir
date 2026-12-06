@@ -48,7 +48,7 @@ for (const delivery of ["direct", "send-now", "child"] as const) {
           else calls = [terminal("new-command", path.join(workspacePath, "new.txt"))];
         } else if (delivery === "child") {
           if (!done("delegate-child")) calls = [{ id: "delegate-child", name: "delegate_task", args: {
-            child_agent_id: "general-purpose", agent_name: "审批测试", message: "CHILD_APPROVAL_INPUT", writable_root: null,
+            child_agent_id: "general-purpose", agent_name: "审批测试", message: "CHILD_APPROVAL_INPUT",
           } }];
           else calls = [{ id: "wait-child", name: "wait_messages", args: {} }];
         } else {

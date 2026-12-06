@@ -6,7 +6,7 @@
 
 | 模式 | 默认文件范围 | 默认网络 | 越界处理 |
 | --- | --- | --- | --- |
-| 请求批准 `request_approval` | Session 可写根和 own scratch 可写；其他可读路径只读；系统 `.cosir` 禁读，skills/scratch 保留读取例外 | 关闭 IP 网络（Linux 保留沙箱私有回环，见下） | 用户放行的本机目标直接可用；其余设置 `escalation`（`in_sandbox` / `no_sandbox`）并在 `intent` 里说明用途，用户批准这条原命令后执行 |
+| 请求批准 `request_approval` | 工作区和 own scratch 可写；其他可读路径只读；系统 `.cosir` 禁读，skills/scratch 保留读取例外 | 关闭 IP 网络（Linux 保留沙箱私有回环，见下） | 用户放行的本机目标直接可用；其余设置 `escalation`（`in_sandbox` / `no_sandbox`）并在 `intent` 里说明用途，用户批准这条原命令后执行 |
 | 完全访问权限 `full_access` | 当前 OS 用户权限 | 当前 OS 用户权限 | 直接执行，不进入终端沙箱，不要求单次批准；不自动 sudo |
 
 终端权限是会话的事实（`sessions.terminal_permission_mode`），前端只从 snapshot 读、经命令切换，不在本地保存。新会话默认请求批准；本机确定不支持沙箱时默认完全访问权限，且不能选请求批准。运行中随时可切：Agent 每条命令启动时现读「本会话与所有权祖先中最严的那个」，降权立即对子 Agent 生效，已启动的命令沿用启动时的策略。`session_send` 不能发给另一棵所有权树里权限更宽的会话。
@@ -32,7 +32,7 @@ LocalExecutionBackend → Worker start_exec(policy) → Rust 平台沙箱 → sh
 - `app/tools/terminal_runtime/permissions/execution_policy.py` 构建有效文件与网络策略（沙箱能力探测在同目录 `sandbox_capability.py`）；Python 侧的终端观察消费它，不能在沙箱外替命令打开禁读文件。
 - `core/tool/terminal_approval/registry.py` 保存进程内待批准请求，`yielding.py` 裁决它与新用户输入的先后；用户停止只撤本会话自己发起的批准。原工具线程等待，不使用 `ask_user`，不把命令重发给模型。错误显示会话、重复决定和过期决定拒绝。取消与批准竞争以真实裁决结果为准，批准先赢时继续走执行取消链。
 - 后端重启、Session 删除、运行取消或调用取消使相关待批准请求失效。未批准命令不会执行；执行结果未知或存在部分副作用时不自动重放。
-- 权限通知在每次模型请求前推导（`notices.request_notices`），有效权限、可写根或生效的放行变了才发。前置通知、空 assistant 草稿不会另占一个可见回合；写入与冷重建共用 `core/context/turn_visibility.py`。
+- 权限通知在每次模型请求前推导（`notices.request_notices`），有效权限或生效的放行变了才发。前置通知、空 assistant 草稿不会另占一个可见回合；写入与冷重建共用 `core/context/turn_visibility.py`。
 - 日志事件 `terminal_policy_resolved` 和 `terminal_approval_changed` 关联 session/run/tool call；终端、批准、策略失败均使用现有落盘日志链路。
 
 ## macOS

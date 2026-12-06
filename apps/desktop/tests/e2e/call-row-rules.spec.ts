@@ -5,15 +5,16 @@ import { activity, assistantMessage, outcome, toolCallPart, userMessage } from "
 import type { TransportMessagePart, TransportState } from "../../lib/assistant/contract";
 
 /**
- * 调用行规则：问题信号单独一格、长目标挤不掉；补丁部分写入的改动算进行与汇总；子 Agent 运行中由行说出、完成后安静。
+ * 调用行规则：问题信号单独一格、长目标挤不掉；文件改动算进行与汇总；子 Agent 运行中由行说出、完成后安静。
  * 潜在缺陷：窄屏下失败原因被截掉、「它其实改了文件」看不到、并行子 Agent 分不清谁还在跑。
  */
 const longPath = "src/scheduler/configuration/runtime/tick-settings/defaults/range-validated-tick-settings-loader.ts";
 const parts: TransportMessagePart[] = [
   { type: "text", text: "开始改。" },
   toolCallPart("edit", "edit_file", { status: "failed", args: { path: longPath } }),
-  toolCallPart("patch", "apply_patch", {
-    status: "failed",
+  toolCallPart("change", "edit_file", {
+    status: "completed",
+    args: { path: "src/router.ts" },
     displayData: { kind: "file-changes", changes: [{ workspacePath: "src/router.ts", absolutePath: "/w/src/router.ts", status: "modified", patch: null, insertions: 12, deletions: 3 }] },
   }),
   toolCallPart("cmd", "execute_terminal", { status: "completed", args: { command: "npm test --watch=false\necho done" }, displayData: { kind: "terminal-result", command: "npm test", workdir: "/w", output: "ok\n", end: "exited", exit_code: 0 } }),
@@ -46,10 +47,9 @@ for (const width of [1100, 360]) test(`at ${width}px the failure mark survives a
   await page.screenshot({ path: test.info().outputPath(`rows-${width}.png`), animations: "disabled" });
 });
 
-test("a partly written patch shows its changes on the row and in the segment total", async ({ page, request }) => {
+test("a file edit shows its changes on the row and in the segment total", async ({ page, request }) => {
   await open(page, request, 1100);
-  const row = call(page, "patch");
-  await expect(row.locator('[data-call-status="failed"]')).toBeVisible();
+  const row = call(page, "change");
   await expect(row.locator('[data-slot="call-meta"]')).toContainText("+12");
   await expect(page.locator('[data-slot="activity-head"]').first()).toContainText("+12");
   // 没写意图的命令：目标露首行，分得清是哪条。
@@ -59,10 +59,10 @@ test("a partly written patch shows its changes on the row and in the segment tot
 // 目的：可展开的行整行是按钮，打开文件只走行尾「打开」；潜在缺陷：路径做成行内按钮，按钮套按钮、一次点击既打开文件又展开详情。
 test("an expandable file row keeps opening the file outside the row button", async ({ page, request }) => {
   await open(page, request, 1100);
-  const row = call(page, "patch");
+  const row = call(page, "change");
   await expect(row).toHaveAttribute("aria-expanded", "false");
   await expect(row.locator("button, a, [role=button]")).toHaveCount(0);
-  await page.locator('[data-tool-call-id="patch"]').hover();
+  await page.locator('[data-tool-call-id="change"]').hover();
   await page.getByRole("button", { name: "在文件浏览器打开 src/router.ts" }).click();
   await expect(page.getByTestId("workspace-files-surface")).toBeVisible();
   await expect(row).toHaveAttribute("aria-expanded", "false");

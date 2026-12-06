@@ -40,7 +40,7 @@
 | 7 | 关网页标签（悬停出现的 ×，或中键） | 关闭这个网页（宿主 `close`）。关掉的是 Agent 开的网页时，宿主照旧把「用户关闭」记进标签日志（`electron/main/browser/browser-host.ts:336-341`） |
 | 8 | 关掉最后一个标签 | 回到选择页，面板不收起 |
 | 9 | 点面板右上角收起 | 面板隐藏（内容仍挂着）；页头出现面板开关 |
-| 10 | 点铺满 | 面板占满对话列，左侧栏保留；对话主体（含底部终端）`hidden`、不卸载；铺满按钮变成「显示会话」 |
+| 10 | 点铺满（有标签或在选择页都能点） | 面板占满对话列，左侧栏保留；对话主体（含底部终端）`hidden`、不卸载；铺满按钮变成「显示会话」。铺满时关掉最后一个标签或切到没有标签的会话（路径 8、13），面板保持铺满、「显示会话」仍在 |
 | 11 | 铺满且侧栏收起 | 面板头部左端出现侧栏开关与新会话（与页头同位置），mac 上给红绿灯让位。这同时修掉现有缺陷：铺满后侧栏开关消失、mac 头部压在红绿灯下 |
 | 12 | 拖动面板左边线 | 调宽度，所有内容共用一个宽度 |
 | 13 | 侧栏切到同工作区另一会话 | 面板开合与铺满不变，显示那个会话的标签组，没有就显示选择页。两个会话都开着「文件」时，文件内容不重挂（按工作区共用一个实例） |
@@ -66,7 +66,7 @@
 |---|---|---|---|
 | 形态 | 贴边到窗口顶，与对话区之间只有 1px 竖线；无圆角、无阴影、无外边距 | 浮动卡片 `dock-panel`（`styles/globals.css:253-257`），外留 8px（`components/ui/panel-dock.tsx:43-44`） | 新外壳 `<aside>`：`bg-background border-l border-border`，不用 `dock-panel`、不经 `PanelDock`（底部终端继续用 `PanelDock`） |
 | 拖宽 | 竖线可拖 | 缝里的手柄 | 复用 `PanelResizeHandle`。绝对定位在左边线上，**只向对话区一侧伸出 6px**（原生网页视图叠在 DOM 上，热区伸进面板一侧会被网页吃掉指针），**从标题栏一行之下（`top-14`）开始**（标题栏一行被拖动区占用，按下会变成拖窗口）。悬停时竖线换成 `--ring` 色 |
-| 头部 | 约 48px，底线贯穿；与对话页头同一行 | `PANEL_HEADER_CLASS` 为 h-11 无底线（`components/ui/panel-tokens.ts:9`）；页头 h-14（`components/layout/page-header.tsx:34`） | 新 token `DOCK_HEADER_CLASS = "app-drag-region flex h-14 shrink-0 items-center gap-1 border-b"`。**56px 是唯一一处有意偏离 Claude**：这样两侧底线对齐，mac 红绿灯（`electron/main/window.ts:39` y=22）居中也成立。左内边距 12px，铺满且侧栏不可见时为 `max(1rem, --titlebar-inset-left)`；右内边距 `max(1rem, --titlebar-inset-right)`，与页头同值，收起按钮因此与页头开关精确重合 |
+| 头部 | 约 48px，底线贯穿；与对话页头同一行 | `PANEL_HEADER_CLASS` 为 h-11 无底线（`components/ui/panel-tokens.ts:9`）；页头 h-14（`components/layout/page-header.tsx:34`） | 新 token `DOCK_HEADER_CLASS = "app-drag-region flex h-14 shrink-0 items-center gap-1 border-b"`。**56px 是有意偏离 Claude**（另一处见 §3.2 选择页的头部）：这样两侧底线对齐，mac 红绿灯（`electron/main/window.ts:39` y=22）居中也成立。左内边距 12px，铺满且侧栏不可见时为 `max(1rem, --titlebar-inset-left)`；右内边距 `max(1rem, --titlebar-inset-right)`，与页头同值，收起按钮因此与页头开关精确重合 |
 | 选中标签 | 白底、1px 边框、极淡阴影，圆角约 8，高约 36，左右约 12，图标 16，图文间距 8，文字 14 | `panelTabClass`：h-8、text-xs，选中只换 `bg-muted` | 新增 `dockTabClass`：`h-9 rounded-lg px-3 gap-2 text-sm border`。选中 `bg-background border-border shadow-xs text-foreground`；未选中 `border-transparent text-muted-foreground`；悬停 `bg-muted/60 text-foreground`。`panelTabClass` 保留给终端标签（`components/terminal/terminal-tab-bar.tsx:80`；文件阅读标签已删除，文件浏览器一次只看一个文件） |
 | 标签间距 | 约 4px | — | `gap-1` |
 | 关闭 | 截图里没有常驻 × | 常驻 × | 悬停或键盘聚焦时，× 出现在标签右端，压在渐隐的文字上，标签宽度不变；支持中键关闭；`Delete` 键关闭聚焦的标签 |
@@ -90,7 +90,7 @@
 
 | 要素 | Claude | 落地 |
 |---|---|---|
-| 头部 | 只有 `+` 与收起 | 一致 |
+| 头部 | 只有 `+` 与收起 | `+`、铺满、收起。**铺满与收起是有意偏离 Claude**：它们是停靠区的常驻控件，只随开合与铺满变、不随有没有标签变。铺满跨标签、跨会话保持（D2、路径 13），按标签显隐会凑出「面板铺满、对话区藏着、却没有还原入口」 |
 | 列表 | 一列居中，行约 44，图标 18，文字 15，快捷键右对齐灰色 | `DockContentPicker`：`w-72 mx-auto`，在内容区垂直居中略偏下（`mt-[30vh]` 量级，按截图调到列表首行 y≈52% 处）；行 `h-11 gap-3 rounded-lg px-3 text-[15px]`，悬停 `bg-muted/60`；快捷键用 `Kbd`（`components/ui/kbd.tsx`）与 `shortcutLabel` |
 | 条目 | Claude 有 7 项 | 浏览器、文件、后台任务。浏览器在没有桌面宿主时置灰，悬停提示说明原因 |
 
@@ -616,6 +616,7 @@ type DockState = {
 - 弹窗跟随：来源被看着时才跟。
 - 去配置页面板隐藏，回来原样。
 - 关闭最后一个标签显示选择页。
+- 选择页也有铺满与还原：在选择页点铺满同样占满对话列；铺满时关掉最后一个标签或切到没有标签的会话，「显示会话」仍在。
 - 铺满且侧栏收起时，面板头部有侧栏开关，位置与页头相同（沿用 `workbench-boundaries.spec.ts:90-104` 的 `dragRowOf`，新增 `dock-header` 分支）。
 - 键盘：Tab 依次到标签、`+`、铺满、收起，都有名称；`Delete` 关闭聚焦的标签。
 

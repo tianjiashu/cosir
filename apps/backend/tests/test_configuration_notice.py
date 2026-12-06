@@ -377,7 +377,7 @@ def _sqlite_manager(store, run) -> RuntimeMessageContextManager:
     system_entry = store.context.get_system_prompt(session_id)
     if system_entry is None:
         prompt = SystemPromptBuilder.build(
-            _AGENT, store.workspace.root_path, (), None, paths.session_scratch_dir(session_id)
+            _AGENT, store.workspace.root_path, (), paths.session_scratch_dir(session_id)
         )
         system_entry = store.context.create_system_prompt(
             session_id,

@@ -298,27 +298,6 @@
    ],
    "zh_sha": "3751c7393bf08649"
   },
-  "265330c2a9fb5bb9": {
-   "entries": [
-    "inj-fork-handover"
-   ],
-   "sources": [
-    "apps/backend/app/service/session/fork_source.py",
-    "apps/backend/app/service/session/started_session_identity.py",
-    "apps/backend/app/service/session/session_proposal_service.py"
-   ],
-   "anchors": [
-    [
-     "apps/backend/app/service/session/fork_source.py",
-     "Do not change files outside it by other means;"
-    ],
-    [
-     "apps/backend/app/core/context/system_prompt_builder.py",
-     "report what needs to change there instead."
-    ]
-   ],
-   "zh_sha": "3f85dbc92930bba5"
-  },
   "a5cd8b8159a7ca89": {
    "entries": [
     "inj-backend-restarted"
@@ -3838,29 +3817,6 @@
    ],
    "zh_sha": "db13ed133e64ec7f"
   },
-  "7694e3c258516bd4": {
-   "entries": [
-    "sys-runtime-context"
-   ],
-   "sources": [
-    "apps/backend/app/core/context/system_prompt_builder.py"
-   ],
-   "anchors": [
-    [
-     "apps/backend/app/core/context/system_prompt_builder.py",
-     "tools that write or edit files are refused outside it,"
-    ],
-    [
-     "apps/backend/app/core/context/system_prompt_builder.py",
-     "Do not change files outside it by other means;"
-    ],
-    [
-     "apps/backend/app/core/context/system_prompt_builder.py",
-     "report what needs to change there instead."
-    ]
-   ],
-   "zh_sha": "8ceea5f7419da5dd"
-  },
   "bde50089351a93e1": {
    "entries": [
     "sys-tool-layer"
@@ -4037,7 +3993,7 @@
    ],
    "zh_sha": "401f210e295e542a"
   },
-  "4b49e53d2255a598": {
+  "51eaf99ecbd25dc1": {
    "entries": [
     "sys-tool-layer"
    ],
@@ -4047,18 +4003,18 @@
    "anchors": [
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
+     "parallel children share this workspace,"
+    ],
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
      "you get back only its report,"
     ],
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
      "do not also do it yourself."
-    ],
-    [
-     "apps/backend/app/core/context/system_prompt_builder.py",
-     "you cannot watch it work,"
     ]
    ],
-   "zh_sha": "3bd881971ad79489"
+   "zh_sha": "17c4055c0198b410"
   },
   "7686b3d82705ed3e": {
    "entries": [
@@ -4511,7 +4467,7 @@
    ],
    "zh_sha": "92712aec93b79d85"
   },
-  "dc35399a0b3a0cbe": {
+  "58495fecd72b2a35": {
    "entries": [
     "tool-read_file"
    ],
@@ -4526,14 +4482,14 @@
     ],
     [
      "apps/backend/app/tools/tool_handler/file/read_file.py",
-     "Text** comes back as numbered lines (`LINE_NUM| CONTENT`)."
+     "Text** comes back as numbered lines (`LINE_NUM→CONTENT`;"
     ],
     [
      "apps/backend/app/tools/tool_handler/file/read_file.py",
      "call this tool once per file in the same step."
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "5812cd31bfe90dbc"
   },
   "4e8bccade0619942": {
    "entries": [
@@ -4651,7 +4607,7 @@
    ],
    "zh_sha": "0a966a333a0cee02"
   },
-  "ec143db59d399794": {
+  "046ebddc405f8104": {
    "entries": [
     "tool-edit_file"
    ],
@@ -4662,18 +4618,18 @@
    "anchors": [
     [
      "apps/backend/app/tools/tool_handler/file/edit_file.py",
-     "Strip the read_file line prefix (line number + \"| \") before matching."
-    ],
-    [
-     "apps/backend/app/tools/tool_handler/file/edit_file.py",
      "Read the current file before calling this tool."
     ],
     [
      "apps/backend/app/tools/tool_handler/file/edit_file.py",
      "`old_string` must match the file exactly,"
+    ],
+    [
+     "apps/backend/app/tools/tool_handler/file/edit_file.py",
+     "true` replaces every occurrence instead."
     ]
    ],
-   "zh_sha": "e6f0f6c4173e4fa3"
+   "zh_sha": "5a9be56da6cd9253"
   },
   "8e3f9af8b454061c": {
    "entries": [
@@ -4738,55 +4694,7 @@
    ],
    "zh_sha": "ab2a7bac8e28c4fb"
   },
-  "a5e0723e5bf66173": {
-   "entries": [
-    "tool-apply_patch"
-   ],
-   "sources": [
-    "apps/backend/app/tools/tool_handler/file/apply_patch_tool.py",
-    "apps/backend/app/tools/tool_models/apply_patch_args.py"
-   ],
-   "anchors": [
-    [
-     "apps/backend/app/tools/tool_handler/file/apply_patch_tool.py",
-     "Read every target file before applying a patch."
-    ],
-    [
-     "apps/backend/app/tools/tool_handler/file/apply_patch_tool.py",
-     "The 'patch' parameter holds the diff text;"
-    ],
-    [
-     "apps/backend/app/tools/tool_handler/file/apply_patch_tool.py",
-     "and 'execute_terminal' to delete,"
-    ]
-   ],
-   "zh_sha": "3630d6e4cd2cbec0"
-  },
-  "6ba6e69c483aaa2d": {
-   "entries": [
-    "tool-apply_patch#patch"
-   ],
-   "sources": [
-    "apps/backend/app/tools/tool_handler/file/apply_patch_tool.py",
-    "apps/backend/app/tools/tool_models/apply_patch_args.py"
-   ],
-   "anchors": [
-    [
-     "apps/backend/app/tools/tool_models/apply_patch_args.py",
-     "context and removed lines must match the file exactly,"
-    ],
-    [
-     "apps/backend/app/tools/tool_models/apply_patch_args.py",
-     "Each file section needs a 'diff --git' header,"
-    ],
-    [
-     "apps/backend/app/tools/tool_models/apply_patch_args.py",
-     "binaries and merge diffs are rejected,"
-    ]
-   ],
-   "zh_sha": "24bf948534033337"
-  },
-  "41f2d2299039eec7": {
+  "dcdab574d4dd3017": {
    "entries": [
     "tool-search_content"
    ],
@@ -4808,7 +4716,7 @@
      "Search text inside one file or recursively inside a directory."
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "50455c279888c35a"
   },
   "612ec3327c0a1f43": {
    "entries": [
@@ -5142,7 +5050,7 @@
    ],
    "zh_sha": "16a60e40d380deee"
   },
-  "682b12513a7357ec": {
+  "98d785e1180562cd": {
    "entries": [
     "tool-execute_terminal#workdir"
    ],
@@ -5153,7 +5061,7 @@
    "anchors": [
     [
      "apps/backend/app/tools/tool_models/terminal/execute_terminal_args.py",
-     "Null runs the command in the workspace root,"
+     "Null runs the command in the workspace root."
     ],
     [
      "apps/backend/app/tools/tool_models/terminal/execute_terminal_args.py",
@@ -5164,7 +5072,7 @@
      "/Users/me/repo/src or src:"
     ]
    ],
-   "zh_sha": "1a94ec4414e9df0b"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
   "3e0007bbd32b6d99": {
    "entries": [
@@ -6637,30 +6545,6 @@
    ],
    "zh_sha": "76b1a30c675ff816"
   },
-  "fcb7b607a8f3dff0": {
-   "entries": [
-    "tool-delegate_task#writable_root"
-   ],
-   "sources": [
-    "apps/backend/app/core/tool/multi_agent/args/delegate_task_args.py",
-    "apps/backend/app/core/tool/multi_agent/delegate_task.py"
-   ],
-   "anchors": [
-    [
-     "apps/backend/app/core/tool/multi_agent/args/delegate_task_args.py",
-     "Give parallel children separate directories so they cannot overwrite each other."
-    ],
-    [
-     "apps/backend/app/core/tool/multi_agent/args/delegate_task_args.py",
-     "Null gives the child the same writable area as you."
-    ],
-    [
-     "apps/backend/app/core/tool/multi_agent/args/delegate_task_args.py",
-     "An existing directory inside the workspace,"
-    ]
-   ],
-   "zh_sha": "769b34e340bb666e"
-  },
   "15d36bbf5d66a1d9": {
    "entries": [
     "tool-wait_messages"
@@ -6821,7 +6705,7 @@
    ],
    "zh_sha": "ddb2702cc775afc1"
   },
-  "adec6ffcbf762496": {
+  "c97de43f664cc614": {
    "entries": [
     "tool-session_send"
    ],
@@ -6843,7 +6727,7 @@
      "and point at files by path instead of pasting them."
     ]
    ],
-   "zh_sha": "4a6bef5b3010f8e8"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
   "c3b4814e2677ade3": {
    "entries": [
@@ -7785,22 +7669,22 @@
  },
  "files": {
   "apps/backend/app/assistant_transport/service/assistant_transport_service.py": "2df79a142f8b8441",
-  "apps/backend/app/core/context/prompt_sources/cache.py": "03f04de24413d4b6",
+  "apps/backend/app/core/context/prompt_sources/cache.py": "5e2d0425788f1fbe",
   "apps/backend/app/core/context/prompt_sources/registry.py": "73151e4a54defc57",
-  "apps/backend/app/core/context/prompt_sources/source.py": "6732ce49ab817852",
-  "apps/backend/app/core/context/prompt_sources/sources/agent_preset.py": "c727114de4632e8d",
+  "apps/backend/app/core/context/prompt_sources/source.py": "ac4f394eadfc8832",
+  "apps/backend/app/core/context/prompt_sources/sources/agent_preset.py": "47de3e071a9860b2",
   "apps/backend/app/core/context/prompt_sources/sources/child_agents.py": "710e5714cd9a2577",
   "apps/backend/app/core/context/prompt_sources/sources/deferred_tools.py": "4c3ef36c0aafd64f",
-  "apps/backend/app/core/context/prompt_sources/sources/global_instructions.py": "7c53cf1e98b5bf1c",
+  "apps/backend/app/core/context/prompt_sources/sources/global_instructions.py": "54c3937c10b55585",
   "apps/backend/app/core/context/prompt_sources/sources/reply_language.py": "fe5dd54b55b793c9",
   "apps/backend/app/core/context/prompt_sources/sources/server_instructions.py": "21080216da07c500",
-  "apps/backend/app/core/context/prompt_sources/sources/skills.py": "0891613f8f094b14",
-  "apps/backend/app/core/context/prompt_sources/sources/workspace_instructions.py": "06df2eadd888ae9c",
+  "apps/backend/app/core/context/prompt_sources/sources/skills.py": "87bdbc8bb5917d06",
+  "apps/backend/app/core/context/prompt_sources/sources/workspace_instructions.py": "39d023ff52fa6d84",
   "apps/backend/app/core/context/prompt_sources/view.py": "d365161d27cab7a7",
-  "apps/backend/app/core/context/runtime_message_context_manager.py": "077d8fbb0153a11f",
-  "apps/backend/app/core/context/system_prompt_builder.py": "a5ba6e0df6a63460",
+  "apps/backend/app/core/context/runtime_message_context_manager.py": "9916e04486bbc0c0",
+  "apps/backend/app/core/context/system_prompt_builder.py": "2cf65c851e370b52",
   "apps/backend/app/core/context/tool_call_closure.py": "6ce3bce77d77844e",
-  "apps/backend/app/core/llm_provider/anthropic/anthropic_messages.py": "e71b88242b9b2eb7",
+  "apps/backend/app/core/llm_provider/anthropic/anthropic_messages.py": "1e9385c9127e2a0a",
   "apps/backend/app/core/orchestration/reporting.py": "c91a889e41c01c05",
   "apps/backend/app/core/orchestration/stop_policy.py": "4ec0c964a21e9836",
   "apps/backend/app/core/session_actor.py": "f1a5ced07ab298de",
@@ -7818,7 +7702,7 @@
   "apps/backend/app/core/tool/handler/offer_next_step.py": "a51a6cc87a2928a7",
   "apps/backend/app/core/tool/handler/question/ask_user_answers.py": "bfbc8c3b94cc1f93",
   "apps/backend/app/core/tool/handler/question/ask_user_args.py": "20abbcb63ffb9267",
-  "apps/backend/app/core/tool/handler/search_mcp_registry.py": "8e2bb52ba3e100d3",
+  "apps/backend/app/core/tool/handler/search_mcp_registry.py": "b53af5195768b5e2",
   "apps/backend/app/core/tool/handler/tool_search.py": "3b2c6935f15dacc6",
   "apps/backend/app/core/tool/handler/wait/wait_messages_args.py": "3b590a946c74cb6c",
   "apps/backend/app/core/tool/handler/wait_messages.py": "c7f0af9faa6d30ef",
@@ -7826,9 +7710,9 @@
   "apps/backend/app/core/tool/handler/web/web_fetch_args.py": "bb75cb962d5f7fc7",
   "apps/backend/app/core/tool/handler/web/web_search_args.py": "3d19dcf7b0ecd87a",
   "apps/backend/app/core/tool/handler/web_fetch.py": "2857f60917ed64cb",
-  "apps/backend/app/core/tool/handler/web_search.py": "6f696ed18577fb8c",
-  "apps/backend/app/core/tool/multi_agent/args/delegate_task_args.py": "556745c2fa83e587",
-  "apps/backend/app/core/tool/multi_agent/delegate_task.py": "903129703947b4e8",
+  "apps/backend/app/core/tool/handler/web_search.py": "8ac1bf2026d3ca82",
+  "apps/backend/app/core/tool/multi_agent/args/delegate_task_args.py": "d89d89bc105f4e2c",
+  "apps/backend/app/core/tool/multi_agent/delegate_task.py": "0b17f44ca3496ab2",
   "apps/backend/app/core/tool/results/external_content.py": "45100b5e405cf154",
   "apps/backend/app/core/tool/results/tool_awaiting_decision.py": "bb038d557de35cb0",
   "apps/backend/app/core/tool/results/tool_cancelled.py": "7bac37859172b23f",
@@ -7838,18 +7722,18 @@
   "apps/backend/app/core/tool/session_management/args/session_read_args.py": "3fe6f4be6c400136",
   "apps/backend/app/core/tool/session_management/args/session_send_args.py": "840acf4f7111a09e",
   "apps/backend/app/core/tool/session_management/args/session_stop_args.py": "58baab1417d6f6b9",
-  "apps/backend/app/core/tool/session_management/args/start_session_args.py": "40f6163957950140",
-  "apps/backend/app/core/tool/session_management/progress.py": "588829f15d4a8df7",
+  "apps/backend/app/core/tool/session_management/args/start_session_args.py": "e98677381ce64277",
+  "apps/backend/app/core/tool/session_management/progress.py": "bdce3f181610edc8",
   "apps/backend/app/core/tool/session_management/session_list.py": "ebbaeedd837332a4",
   "apps/backend/app/core/tool/session_management/session_read.py": "7395d24254800c19",
-  "apps/backend/app/core/tool/session_management/session_send.py": "9f0005330a424035",
+  "apps/backend/app/core/tool/session_management/session_send.py": "75db9a226415dcb9",
   "apps/backend/app/core/tool/session_management/session_stop.py": "0ff03ecd74136168",
   "apps/backend/app/core/tool/session_management/start_session.py": "10c7045a105234d3",
   "apps/backend/app/core/tool/validation/arguments.py": "105d9fc9bb5736ed",
   "apps/backend/app/core/tool/validation/call_arguments.py": "6bbcb6e580a08cc0",
   "apps/backend/app/core/tool/validation/raw_arguments.py": "f9c29ebc16822fc8",
-  "apps/backend/app/core/tool/validation/regex_argument.py": "08454bbd2284ed8e",
-  "apps/backend/app/core/workflow/branch/session_title.py": "20b1d2607e0f7cc5",
+  "apps/backend/app/core/tool/validation/regex_argument.py": "daf6ae29fac86a6d",
+  "apps/backend/app/core/workflow/branch/session_title.py": "ca258fd9340e9bdd",
   "apps/backend/app/core/workflow/cancel/stop_cause.py": "56109c13e1fd4003",
   "apps/backend/app/core/workflow/execution_state/react_route.py": "81bf0ef38b87fd9d",
   "apps/backend/app/core/workflow/message_queue/message_bodies/__init__.py": "8b306e4afbf71411",
@@ -7861,19 +7745,19 @@
   "apps/backend/app/core/workflow/message_queue/message_bodies/tool_image.py": "b6790bad6b1820e9",
   "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py": "48b26fd4282d4c7a",
   "apps/backend/app/core/workflow/nodes/finalize_max_steps.py": "dd5eb6a1b4d7ff8a",
-  "apps/backend/app/core/workflow/nodes/model_node.py": "5f18840960cbd693",
+  "apps/backend/app/core/workflow/nodes/model_node.py": "112bcc8ac640e890",
   "apps/backend/app/core/workflow/nodes/prepare_input_node.py": "fa7765e85659a557",
-  "apps/backend/app/core/workflow/nodes/structured_output_node.py": "112f583301c525fa",
+  "apps/backend/app/core/workflow/nodes/structured_output_node.py": "8623a7d95db5ea09",
   "apps/backend/app/core/workflow/nodes/tool_observation_projection.py": "c0379d26801a3c3c",
-  "apps/backend/app/core/workflow/nodes/tools_node.py": "a6fd30fa62672e1b",
+  "apps/backend/app/core/workflow/nodes/tools_node.py": "52a66887015b9ead",
   "apps/backend/app/core/workflow/notices/drive_notices.py": "2b4d0d310ad90af0",
   "apps/backend/app/core/workflow/notices/finish_reminder.py": "054cb29cd0af6783",
-  "apps/backend/app/core/workflow/notices/request_notices.py": "9e651a4408375e18",
-  "apps/backend/app/core/workflow/run_driver.py": "b533fd35e87f6341",
+  "apps/backend/app/core/workflow/notices/request_notices.py": "2dd8b474075ee3f1",
+  "apps/backend/app/core/workflow/run_driver.py": "d3461d79398dde0d",
   "apps/backend/app/core/workflow/run_failure.py": "dd7307b36a90710b",
   "apps/backend/app/core/workflow/run_outcome_for_model.py": "fe9a17c062df4bd9",
   "apps/backend/app/core/workflow/user_decision/decision_expiry.py": "23c3b44658bc7209",
-  "apps/backend/app/core/workflow/workflow.py": "4e2dbcca9b7124cf",
+  "apps/backend/app/core/workflow/workflow.py": "022717f70f9e7d4d",
   "apps/backend/app/models/configuration_proposal.py": "09613e3d8b45fcaa",
   "apps/backend/app/models/message_context/capsules/grammar/capsule.py": "2450d62ef17f3d29",
   "apps/backend/app/models/session/session_proposal.py": "2144f9b2a79a7130",
@@ -7881,16 +7765,16 @@
   "apps/backend/app/service/conversation/session_context_service.py": "2659f20bb8fc8175",
   "apps/backend/app/service/conversation/tool_decision_service.py": "6b42e777b0ad4a01",
   "apps/backend/app/service/recover_service.py": "2fa5787684302647",
-  "apps/backend/app/service/session/fork_source.py": "9b7096e2d9036a01",
+  "apps/backend/app/service/session/fork_source.py": "4dd53c90814c8be9",
   "apps/backend/app/service/session/session_proposal_service.py": "c83db4e7ddc71272",
   "apps/backend/app/service/session/started_session_identity.py": "a5422182dbe3d0f3",
   "apps/backend/app/tools/file_system/read_changes.py": "c4e19c5baebf9c8a",
   "apps/backend/app/tools/file_system/write_attribution.py": "af952fa87762b40d",
   "apps/backend/app/tools/host/host_call.py": "254896d50b7b31b4",
-  "apps/backend/app/tools/mcp/failure.py": "1dd13fbd6e137d50",
-  "apps/backend/app/tools/mcp/mcp_tools.py": "0134ff7a490351a9",
+  "apps/backend/app/tools/mcp/failure.py": "07c8f939c41fa5ca",
+  "apps/backend/app/tools/mcp/mcp_tools.py": "48707d66a8f698fa",
   "apps/backend/app/tools/terminal_runtime/command/execution_result.py": "4164227571ebff7f",
-  "apps/backend/app/tools/terminal_runtime/observation/wait.py": "50fe355818ab6246",
+  "apps/backend/app/tools/terminal_runtime/observation/wait.py": "2fb29c4302238faa",
   "apps/backend/app/tools/terminal_runtime/permissions/sandbox_capability.py": "05bacaad15c2a62e",
   "apps/backend/app/tools/tool_handler/browser/act.py": "02669e73e7ce3891",
   "apps/backend/app/tools/tool_handler/browser/browser_tool.py": "aa71479f5439878f",
@@ -7903,21 +7787,19 @@
   "apps/backend/app/tools/tool_handler/browser/tabs.py": "8b9c05fb0ce64ae0",
   "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py": "4d7a5e504e55c4ed",
   "apps/backend/app/tools/tool_handler/configuration/read_configuration.py": "65748b6efac6e5f9",
-  "apps/backend/app/tools/tool_handler/file/apply_patch_tool.py": "eda6d38471547773",
-  "apps/backend/app/tools/tool_handler/file/edit_file.py": "9a900d48a02c07ba",
+  "apps/backend/app/tools/tool_handler/file/edit_file.py": "730de7dcdbebb8c0",
   "apps/backend/app/tools/tool_handler/file/find_files.py": "4ffc795fb8d7bb79",
-  "apps/backend/app/tools/tool_handler/file/read_file.py": "7569ddff086a1b09",
-  "apps/backend/app/tools/tool_handler/file/search_content.py": "acedbafddabf2226",
-  "apps/backend/app/tools/tool_handler/file/write_file.py": "9ed5ab5138c80557",
-  "apps/backend/app/tools/tool_handler/present_deliverables.py": "01826ee8f3e91349",
+  "apps/backend/app/tools/tool_handler/file/read_file.py": "827499f0e2147942",
+  "apps/backend/app/tools/tool_handler/file/search_content.py": "f7fa3da4d035d6ec",
+  "apps/backend/app/tools/tool_handler/file/write_file.py": "4dc25f164740f129",
+  "apps/backend/app/tools/tool_handler/present_deliverables.py": "c4ae1dd871189080",
   "apps/backend/app/tools/tool_handler/skill_tool.py": "68caf820f60305c3",
   "apps/backend/app/tools/tool_handler/terminal/command_conclusion.py": "18f732ef734beb7a",
-  "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py": "a69d885315b0bd94",
+  "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py": "60f88b49c12e2b49",
   "apps/backend/app/tools/tool_handler/terminal/terminal_list.py": "755054eb862bc685",
   "apps/backend/app/tools/tool_handler/terminal/terminal_read.py": "b17c03b39324ab2c",
   "apps/backend/app/tools/tool_handler/terminal/terminal_stop.py": "39dfe4741a9e3146",
   "apps/backend/app/tools/tool_handler/terminal/terminal_write.py": "615e70cfdc9f74f3",
-  "apps/backend/app/tools/tool_models/apply_patch_args.py": "750b8c8c8c08d48d",
   "apps/backend/app/tools/tool_models/browser_args/_shared.py": "27bfc21b520f79ea",
   "apps/backend/app/tools/tool_models/browser_args/act.py": "0f3256ed42bff6d4",
   "apps/backend/app/tools/tool_models/browser_args/evaluate.py": "82344659e5ee7fcc",
@@ -7934,7 +7816,7 @@
   "apps/backend/app/tools/tool_models/read_file_args.py": "0c9a2a52d8e097d2",
   "apps/backend/app/tools/tool_models/search_content_args.py": "2acc3035cf3c08e7",
   "apps/backend/app/tools/tool_models/skill_args.py": "ad089cb7f08f9e10",
-  "apps/backend/app/tools/tool_models/terminal/execute_terminal_args.py": "a8f553670202bb11",
+  "apps/backend/app/tools/tool_models/terminal/execute_terminal_args.py": "0d426af08d80bd3c",
   "apps/backend/app/tools/tool_models/terminal/terminal_list_args.py": "49c2cfb2215119f3",
   "apps/backend/app/tools/tool_models/terminal/terminal_read_args.py": "801c21aeac0c5f7f",
   "apps/backend/app/tools/tool_models/terminal/terminal_stop_args.py": "cfd588e070e4b21b",
@@ -8110,6 +7992,7 @@
   ],
   "apps/backend/app/core/workflow/cancel": [
    "__init__.py",
+   "drive_stop_scope.py",
    "run_cancellation_registry.py",
    "stop_cause.py",
    "tool_call_cancellation_registry.py"
@@ -8289,9 +8172,9 @@
   ],
   "apps/backend/app/tools/tool_handler/file": [
    "__init__.py",
-   "apply_patch_tool.py",
    "edit_file.py",
    "find_files.py",
+   "numbered_line.py",
    "read_file.py",
    "search_content.py",
    "write_file.py"
@@ -8313,7 +8196,6 @@
   ],
   "apps/backend/app/tools/tool_models": [
    "__init__.py",
-   "apply_patch_args.py",
    "call_intent.py",
    "configuration_args.py",
    "edit_file_args.py",
@@ -8345,5 +8227,5 @@
    "terminal_write_args.py"
   ]
  },
- "tools_sha": "e33f16fa30f749a6"
+ "tools_sha": "b4c69d9d2f5fa25b"
 }

@@ -115,7 +115,8 @@ describe("estimateMessageHeight", () => {
     expect(estimateMessageHeight(assistant(text("### 标题\n\n一段话")))).toBe(131);
     expect(estimateMessageHeight(assistant(text("- 一\n- 二\n- 三")))).toBe(150);
     expect(estimateMessageHeight(assistant(text(table(6)))) - estimateMessageHeight(assistant(text(table(3))))).toBe(3 * 39);
-    expect(estimateMessageHeight(assistant(text(code(15)))) - estimateMessageHeight(assistant(text(code(5))))).toBe(220);
+    // 代码每行实测 23px（对话里的代码块由应用画，见 conversation-code-block.tsx）。
+    expect(estimateMessageHeight(assistant(text(code(15)))) - estimateMessageHeight(assistant(text(code(5))))).toBe(10 * 23);
   });
 
   it("completed process folding uses the same outcome rule as rendering", () => {

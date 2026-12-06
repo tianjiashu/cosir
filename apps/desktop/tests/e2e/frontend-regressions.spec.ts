@@ -87,15 +87,23 @@ test("Mermaid 时序图全屏后仍保留可见 SVG", async ({ page, request }) 
 
   const fullscreen = page.locator('[data-streamdown="mermaid-fullscreen"]');
   await expect(fullscreen).toBeVisible();
-  const chart = fullscreen.locator('[aria-label="Mermaid chart"]');
-  await expect.poll(async () => chart.evaluate((element) => getComputedStyle(element).flexDirection)).toBe("column");
   const fullscreenSvg = fullscreen.locator('[aria-label="Mermaid chart"] > svg');
   await expect(fullscreenSvg).toHaveCount(1);
+  await expect(fullscreenSvg).toBeVisible();
   await expect.poll(async () => fullscreenSvg.evaluate((element) => element.children.length)).toBeGreaterThan(0);
   await expect.poll(async () => fullscreenSvg.evaluate((element) => {
     const { width, height } = element.getBoundingClientRect();
     return width > 0 && height > 0;
   })).toBe(true);
+  // 全屏的图表完整落在全屏层里：由 Streamdown 的平移缩放容器收进视口，应用不再另给 SVG 定尺寸。
+  await expect.poll(async () => {
+    const svg = await fullscreenSvg.boundingBox();
+    const surface = await fullscreen.boundingBox();
+    return !!svg && !!surface
+      && svg.x >= surface.x - 1 && svg.y >= surface.y - 1
+      && svg.x + svg.width <= surface.x + surface.width + 1
+      && svg.y + svg.height <= surface.y + surface.height + 1;
+  }).toBe(true);
 });
 
 test("工具运行中保持单行，完成拿到展示数据后才可展开且默认收起", async ({ page, request }) => {
@@ -163,7 +171,7 @@ test("交替序列：结束后过程收起带计数，结论、改动卡与等�
   const head = assistant.locator('[data-slot="process-head"]');
   await expect(assistant.locator('[data-slot="turn-status"]')).toContainText("用时 3分钟12秒");
   await expect(head).toHaveAccessibleName("用时 3分钟12秒，展开过程");
-  await expect(assistant.locator('[data-slot="turn-status"]')).not.toContainText(/搜索内容|执行命令|应用补丁|次/);
+  await expect(assistant.locator('[data-slot="turn-status"]')).not.toContainText(/搜索内容|执行命令|编辑文件|次/);
   // 过程正文在原位置隐藏；尚未展开的调用详情不挂载。
   await expect(assistant.getByText("先找调度循环在哪里。", { exact: true })).toBeHidden();
   await expect(assistant.locator('[data-tool-call-id="alt-search"]')).toHaveCount(0);
@@ -187,7 +195,7 @@ test("交替序列：结束后过程收起带计数，结论、改动卡与等�
   await expect(rows.nth(0)).toContainText('"setInterval|tick" in src/');
   await expect(rows.nth(1)).toContainText("运行类型检查");
   await expect(rows.nth(1).locator('[data-call-status="failed"]')).toHaveCount(1);
-  await expect(rows.nth(2)).toContainText("应用补丁");
+  await expect(rows.nth(2)).toContainText("编辑文件");
   await expect(rows.nth(2)).toContainText("src/config.ts");
   await expect(assistant.locator('[data-tool-call-id="alt-question"] [data-slot="awaiting-card"]')).toBeVisible();
   await expect(assistant.getByText("先找调度循环在哪里。", { exact: true })).toBeVisible();

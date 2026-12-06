@@ -225,9 +225,8 @@ def test_commands_get_the_session_scratch_dir_as_environment_variable(tmp_path, 
     command.join()
 
 
-def test_commands_start_in_the_writable_root_unless_a_workdir_is_given(tmp_path, command, pool):
-    """缺省工作目录是 Session 的可写根；显式 workdir 仍按工作区根解析，可以落在可写根之外。"""
-    (tmp_path / "pkg").mkdir()
+def test_commands_start_in_the_workspace_root_unless_a_workdir_is_given(tmp_path, command, pool):
+    """缺省工作目录是工作区根；显式 workdir 同样按工作区根解析。"""
     (tmp_path / "docs").mkdir()
     command.release.set()
 
@@ -242,12 +241,11 @@ def test_commands_start_in_the_writable_root_unless_a_workdir_is_given(tmp_path,
                 workspace_root=tmp_path,
                 step_id="step-1",
                 tool_call_id="call-1",
-                writable_subpath="pkg",
             ),
         )
 
     assert pool.submit(run, None).result(timeout=2).status == "success"
-    assert Path(command.cwd) == (tmp_path / "pkg").resolve()
+    assert Path(command.cwd) == tmp_path.resolve()
     assert pool.submit(run, "docs").result(timeout=2).status == "success"
     assert Path(command.cwd) == (tmp_path / "docs").resolve()
 

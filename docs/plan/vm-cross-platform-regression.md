@@ -175,7 +175,7 @@ Linux 实机验收目前只有 Ubuntu 22.04 x86_64（`terminal-permissions.md:70
 | P2 | 登录环境取不到 | 去掉 `/usr/bin/printf` 的最小环境（或 NixOS） | 只出 warning、不挡启动（缺陷 B5） | S |
 | P3 | 文件系统矩阵 | U24（virtiofs、tmpfs、loop FAT、casefold ext4）、W11（FAT U 盘镜像、网络盘） | 添加工作区、读写、越界与符号链接对抗；inode 为 0 的卷明确拒绝，越界路径不放行 | S |
 | P4 | 编码 | W11 中文、日文代码页 | `dir`、`type`、PowerShell `Out-File`（UTF-16）输出在卡片与模型正文里不乱码（缺陷 B2） | S |
-| P5 | 换行 | W11 | CRLF 文件经 `edit_file`、`apply_patch` 后换行保持 | A |
+| P5 | 换行 | W11 | CRLF 文件经 `edit_file` 后换行保持 | A |
 | P6 | 文件监听 | W11 | 保留 mtime 的覆盖写入能被察觉（缺陷 B3） | A |
 
 ### 5.5 桌面宿主

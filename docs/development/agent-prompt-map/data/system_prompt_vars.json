@@ -56,10 +56,7 @@
    "zh": "这个会话的临时目录 `.cosir/scratch/<会话 id>`，只由会话 id 推导，会话删除时回收。",
    "en": "This session's scratch directory `.cosir/scratch/<session id>`, derived from the session id and removed with the session."
   },
-  "writable_root": {
-   "zh": "会话被收窄后的可写范围（相对工作区根）。没收窄时整行不出现；侧栏会话通常不收窄，委派时可以收窄。",
-   "en": "The narrowed writable scope (relative to the workspace root). The whole line is absent when not narrowed; sidebar sessions usually are not, delegations can be."
-  },
+
   "agent_preset": {
    "zh": "当前 Agent 的预设提示词：主 Agent 读系统级的 `main_agent_system_prompt.md`（为空时整块不出现），子 Agent 是它定义里的预设（内置 general-purpose、Explore、Plan 三种）。",
    "en": "The current Agent's preset prompt: the main Agent reads the system-level `main_agent_system_prompt.md` (block omitted when empty); a sub-Agent uses the preset in its definition (built-in general-purpose, Explore, Plan)."

@@ -10,7 +10,6 @@
     "read_file",
     "write_file",
     "edit_file",
-    "apply_patch",
     "search_content",
     "find_files"
    ]
@@ -208,32 +207,6 @@
    "source": [
     "apps/backend/app/tools/tool_handler/file/edit_file.py:35",
     "apps/backend/app/tools/tool_handler/file/edit_file.py:145"
-   ]
-  },
-  "apply_patch": {
-   "title": {
-    "zh": "打补丁",
-    "en": "Apply patch"
-   },
-   "when": {
-    "zh": "一次改动多处或多个已有文件时，用 unified diff。",
-    "en": "For multi-hunk or multi-file changes to existing files, as a unified diff."
-   },
-   "desc": {
-    "zh": "只改已有 UTF-8 文本文件，不能新建、删除或移动（分别交给 write_file 与 execute_terminal）；补丁格式写在 patch 参数描述里并带 examples。单处改动引导回 edit_file。",
-    "en": "Only modifies existing UTF-8 text files; it cannot create, delete or move them (those go to write_file and execute_terminal). The patch format lives in the patch parameter's description, with examples. Single local changes are steered back to edit_file."
-   },
-   "sessions": {
-    "sidebar": true,
-    "general": true,
-    "readonly": false
-   },
-   "source": [
-    "apps/backend/app/tools/tool_handler/file/apply_patch_tool.py:55",
-    "apps/backend/app/tools/tool_handler/file/apply_patch_tool.py:280"
-   ],
-   "issues": [
-    "iss-tool-6"
    ]
   },
   "search_content": {

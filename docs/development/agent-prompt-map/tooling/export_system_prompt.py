@@ -30,10 +30,10 @@ from app.models.session.session_kind import SessionType
 from app.storage.store_engines import init_storage
 from app.tools.tool_registration import build_tool_registry
 
-# (版本 id, Agent profile, 会话类型, 派生深度, 可写根)。子 Agent 可能被收窄可写范围，所以给它可写根占位。
+# (版本 id, Agent profile, 会话类型, 派生深度)。
 VARIANTS = [
-    ("main", "main_agent", SessionType.USER, 0, None),
-    ("delegated", "general-purpose", SessionType.DELEGATED, 1, "{writable_root}"),
+    ("main", "main_agent", SessionType.USER, 0),
+    ("delegated", "general-purpose", SessionType.DELEGATED, 1),
 ]
 
 
@@ -64,7 +64,7 @@ def _placeholder_sources() -> None:
     PromptSourceView.render = render
 
 
-def _render(agent_id: str, session_type: SessionType, depth: int, writable_root: str | None) -> str:
+def _render(agent_id: str, session_type: SessionType, depth: int) -> str:
     profile = configuration.get_agent_registry().resolve(AgentProfileRegistry.SYSTEM_WORKSPACE, agent_id)
     selected = profile.select_tools(configuration.get_tool_registry().get_all_definitions())
     surface = freeze_tool_surface(tools_for_session(session_type, selected, depth=depth))
@@ -72,7 +72,7 @@ def _render(agent_id: str, session_type: SessionType, depth: int, writable_root:
     # builder 只取 Agent 的身份与预设，预设已换成占位，所以给它一个只带身份字段的替身
     agent = SimpleNamespace(agent_id=profile.agent_id, agent_type=profile.agent_type, role=profile.role, system_prompt=profile.system_prompt)
     prompt = SystemPromptBuilder.build(
-        agent, "{workspace_root}", [s["name"] for s in surface.schemas], writable_root, Path("{scratch_dir}"),
+        agent, "{workspace_root}", [s["name"] for s in surface.schemas], Path("{scratch_dir}"),
         deferred_tools=[s for s in surface.schemas if s["name"] in deferred],
     )
     return prompt.text

@@ -1,6 +1,6 @@
 """delegate_task 带上下文（``context="fork"``）的工具编排。
 
-沿用父 Run 的发起配置、以 Agent 消息投递、可写根收窄与冲突收口。
+沿用父 Run 的发起配置、以 Agent 消息投递与冲突收口。
 
 复制本身（切分点、隐藏副本历史、交接通知同一事务）见 ``test_session_fork.py``；真实链路（前缀逐字节相同、
 只读、汇报）见 ``test_delegate_with_context.py``；这里只用替身验证工具的编排。
@@ -37,7 +37,7 @@ def _context(tmp_path: Path) -> ToolExecutionContext:
     )
 
 
-def _copy_extra(writable_root: str | None) -> SessionExtra:
+def _copy_extra() -> SessionExtra:
     """副本的附属数据：复制来源里冻结着发起这次调用的 Run 的配置。"""
     return SessionExtra(
         fork=SessionFork(
@@ -48,7 +48,6 @@ def _copy_extra(writable_root: str | None) -> SessionExtra:
             ),
         ),
         deriving_call_id="call-copy",
-        writable_root=writable_root,
     )
 
 
@@ -56,16 +55,14 @@ def _copy_extra(writable_root: str | None) -> SessionExtra:
 def env(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr(Settings, "AGENT_MAX_DERIVATION_DEPTH", 2)
     state = SimpleNamespace(
-        parent_depth=0, parent_root=None, copied=[], created=[], prepared=[], enqueued=[], conflict=None
+        parent_depth=0, copied=[], created=[], prepared=[], enqueued=[], conflict=None
     )
 
     def delegate_with_context(source_id: int, **kwargs: Any):
         if state.conflict is not None:
             raise state.conflict
         state.copied.append({"source_id": source_id, **kwargs})
-        return SimpleNamespace(
-            id=41, extra=_copy_extra(kwargs["narrowed_root"] or state.parent_root)
-        )
+        return SimpleNamespace(id=41, extra=_copy_extra())
 
     def create_session(**kwargs: Any):
         state.created.append(kwargs)
@@ -79,7 +76,7 @@ def env(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
                 id=session_id,
                 title="主对话",
                 derivation_depth=state.parent_depth,
-                extra=SessionExtra(writable_root=state.parent_root),
+                extra=SessionExtra(),
             ),
             delegate_with_context=delegate_with_context,
             create_session=create_session,
@@ -100,12 +97,11 @@ def env(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     return state
 
 
-def _delegate(tmp_path: Path, writable_root: str | None = None):
+def _delegate(tmp_path: Path):
     return delegate_task.DelegateTaskTool().execute(
         context="fork",
         agent_name="前端部分",
         message="只做前端",
-        writable_root=writable_root,
         execution_context=_context(tmp_path),
     )
 
@@ -133,7 +129,6 @@ def test_a_context_copy_keeps_the_parents_identity_and_completes_once_assigned(e
         "title": "前端部分",
         "derivation_depth": 1,
         "terminal_permission_mode": "request_approval",
-        "narrowed_root": None,
     }
     # 副本不换身份：Agent、模型与推理强度都沿用发起它的 Run；任务说明以发起方的 Agent 消息投递。
     [prepared] = env.prepared
@@ -143,28 +138,6 @@ def test_a_context_copy_keeps_the_parents_identity_and_completes_once_assigned(e
     assert prepared["launch"].reasoning_effort == "high"
     # 工具只投递任务说明；交接通知由复制层随副本在同一事务里写入（见 ``test_session_fork``）。
     assert env.enqueued == [(41, "agent-message")]
-
-
-def test_a_context_copy_narrows_or_inherits_the_writable_root(env, tmp_path) -> None:
-    """可写根只能收窄：给出时按来源校验后交给复制层，不给即继承。
-
-    范围写进交接通知归复制层，见 ``test_session_fork``。
-    """
-    (tmp_path / "pkg" / "web").mkdir(parents=True)
-    (tmp_path / "docs").mkdir()
-    env.parent_root = "pkg"
-
-    narrowed = _delegate(tmp_path, "pkg/web")
-    assert env.copied[-1]["narrowed_root"] == "pkg/web"
-    assert narrowed.display_data["writable_root"] == "pkg/web"
-
-    inherited = _delegate(tmp_path)
-    assert env.copied[-1]["narrowed_root"] is None
-    assert inherited.display_data["writable_root"] == "pkg"
-
-    widened = _delegate(tmp_path, "docs")
-    assert widened.status == "error" and "only be narrowed" in (widened.content or "")
-    assert len(env.copied) == 2
 
 
 @pytest.mark.parametrize(

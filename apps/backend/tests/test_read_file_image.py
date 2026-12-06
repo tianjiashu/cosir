@@ -94,7 +94,7 @@ def test_type_follows_content_not_the_file_name(workspace: Path, tmp_path: Path)
 
     assert image.display_data["kind"] == "image-read" and len(image.images) == 1
     assert text.display_data["kind"] == "read-file-meta" and not text.images
-    assert text.content == "[lines 1-2 of 2]\n1| alpha\n2| beta\n[end of file]"
+    assert text.content == "[lines 1-2 of 2]\n1→alpha\n2→beta\n[end of file]"
 
 
 def test_gif_and_bitmap_images_are_converted_and_read(workspace: Path) -> None:

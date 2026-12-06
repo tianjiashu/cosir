@@ -152,7 +152,6 @@ def test_escalation_opens_network_and_writes_but_keeps_control_data_protected(te
     policy = TerminalExecutionPolicy.for_command(
         mode="request_approval",
         workspace=workspace,
-        writable_root=workspace,
         scratch=scratch,
         escalation="in_sandbox",
         grants=TerminalSandboxGrants(),
@@ -172,7 +171,6 @@ def test_default_sandbox_keeps_network_off_and_writes_inside_the_root(terminal, 
     policy = TerminalExecutionPolicy.for_command(
         mode="request_approval",
         workspace=workspace,
-        writable_root=workspace,
         scratch=scratch,
         escalation=None,
         grants=TerminalSandboxGrants(),
@@ -217,7 +215,7 @@ def test_no_sandbox_escalation_needs_approval_and_drops_the_sandbox(terminal):
 def test_sandboxed_policy_carries_the_user_grants_and_unsandboxed_ones_do_not(terminal, monkeypatch):
     workspace, _, scratch, _, _ = terminal
     grants = TerminalSandboxGrants(mach_services=("com.citrolabs.*",), localhost=True)
-    common = dict(workspace=workspace, writable_root=workspace, scratch=scratch, grants=grants)
+    common = dict(workspace=workspace, scratch=scratch, grants=grants)
     for escalation in (None, "in_sandbox"):
         policy = TerminalExecutionPolicy.for_command(mode="request_approval", escalation=escalation, **common)
         assert policy.grants == grants
@@ -354,7 +352,6 @@ def test_terminal_notice_follows_the_effective_mode_and_is_not_repeated(monkeypa
     from app.core.workflow.execution_state.execution_scope import execution_scope
     from app.core.workflow.notices import request_notices as module
     from app.models.message_context.message_metadata.user_message_metadata import NoticeEntry
-    from app.models.session.session_extra import SessionExtra
     from app.service import depends
 
     mode = {"value": "request_approval"}
@@ -364,7 +361,7 @@ def test_terminal_notice_follows_the_effective_mode_and_is_not_repeated(monkeypa
         lambda: SimpleNamespace(effective_terminal_mode=lambda _id: mode["value"]),
     )
     rc = SimpleNamespace(
-        session=SimpleNamespace(id=3, extra=SessionExtra(writable_root="pkg")),
+        session=SimpleNamespace(id=3),
         workspace=SimpleNamespace(root_path="/workspace"),
     )
     latest: dict[str, object] = {"entry": None}
@@ -372,9 +369,9 @@ def test_terminal_notice_follows_the_effective_mode_and_is_not_repeated(monkeypa
     with execution_scope(rc, context):
         notice = module._terminal_permissions()
         assert notice is not None and "request_approval" in notice.content
-        assert "/workspace/pkg" in notice.content and "exact command" in notice.content
+        assert "/workspace" in notice.content and "exact command" in notice.content
         latest["entry"] = (1, NoticeEntry.model_validate(notice.entry().model_dump()))
-        # 跨 Run 也不重发：基准是模型上次看到的权限与可写根。
+        # 跨 Run 也不重发：基准是模型上次看到的权限与放行。
         assert module._terminal_permissions() is None
         mode["value"] = "full_access"
         changed = module._terminal_permissions()

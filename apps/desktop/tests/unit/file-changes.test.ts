@@ -7,7 +7,7 @@ describe("shared file operation projection", () => {
   it("preserves original operation identity and shares records across detail and aggregate", () => {
     const changes = [null, { workspacePath: "a.ts", absolutePath: "/w/a.ts", status: "modified" }, { workspacePath: "a.ts", absolutePath: "/w/a.ts", status: "added", patch: "patch", insertions: 2 }];
     const records = readFileChanges(changes);
-    const card = aggregateChanges([{ index: 3, part: toolCallPart("call", "apply_patch", { displayData: { kind: "file-changes", changes } }) }]);
+    const card = aggregateChanges([{ index: 3, part: toolCallPart("call", "edit_file", { displayData: { kind: "file-changes", changes } }) }]);
     expect(records.map(change => change.index)).toEqual([1, 2]);
     expect(card.files).toHaveLength(1);
     expect(card.files[0].operations.map(op => op.change.status)).toEqual(["modified", "added"]);

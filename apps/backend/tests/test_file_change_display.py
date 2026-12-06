@@ -9,7 +9,7 @@ from app.tools.display.file_change_baseline import FileChangeBaseline, FileChang
 from app.tools.display.file_change_display import (
     build_file_change_display_data,
 )
-from app.tools.tool_handler.file.file_edit.patch_diff import FileDiffResult, format_git_diff
+from app.tools.tool_handler.file.file_edit.file_diff import FileDiffResult, format_git_diff
 
 SESSION = 7
 # 真实存在的工作区根（判定工作区内外要 stat 它）；变更的文件本身不必存在。

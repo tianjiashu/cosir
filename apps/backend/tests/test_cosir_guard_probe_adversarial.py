@@ -34,7 +34,6 @@ from app.core.tool.execute import full_output_file as full_output_file_module
 from app.core.tool.execute.full_output_file import FullOutputFile
 from app.core.tool.schemas import ToolExecutionContext, ToolObservation
 from app.tools.file_system.path_resolver import PathResolver
-from app.tools.tool_handler.file.apply_patch_tool import ApplyPatchTool
 from app.tools.tool_handler.file.edit_file import EditFileTool
 from app.tools.tool_handler.file.find_files import FindFilesTool
 from app.tools.tool_handler.file.read_file import ReadFileTool
@@ -337,26 +336,6 @@ def test_patch_write_into_cosir_no_disk_change(tmp_path: Path) -> None:
     )
     assert obs.status == "error"
     assert target.read_text(encoding="utf-8") == "hello"
-
-
-def test_apply_patch_into_cosir_no_disk_change(tmp_path: Path) -> None:
-    """apply_patch 指向 `.cosir` 中已有文件：error 且内容不变。"""
-
-    root = tmp_path / "ws"
-    target = root / ".cosir" / "a.txt"
-    target.parent.mkdir(parents=True)
-    target.write_text("hello\n", encoding="utf-8")
-    patch = (
-        "diff --git a/.cosir/a.txt b/.cosir/a.txt\n"
-        "--- a/.cosir/a.txt\n"
-        "+++ b/.cosir/a.txt\n"
-        "@@ -1 +1 @@\n"
-        "-hello\n"
-        "+bye\n"
-    )
-    obs = ApplyPatchTool().execute(execution_context=_ctx(root), patch=patch)
-    assert obs.status == "error"
-    assert target.read_text(encoding="utf-8") == "hello\n"
 
 
 def test_write_file_via_dotdot_into_cosir_blocked(tmp_path: Path) -> None:

@@ -3,10 +3,7 @@
 from pathlib import Path
 
 from app.core.tool.schemas import ToolExecutionContext
-from app.tools.file_system.facts.file_facts import FileFacts
-from app.tools.tool_handler.file.apply_patch_tool import ApplyPatchTool
 from app.tools.tool_handler.file.edit_file import EditFileTool
-from app.tools.tool_handler.file.file_edit import patch_apply
 from app.tools.tool_handler.file.read_file import ReadFileTool
 from app.tools.tool_handler.file.write_file import WriteFileTool
 from tests.file_knowledge_support import in_batch, seen, with_read_files
@@ -124,28 +121,3 @@ async def test_delivered_read_qualifies_the_next_model_request(
         await env.close()
 
 
-def test_patch_error_retains_committed_changes(tmp_path, monkeypatch) -> None:
-    targets = ("first.txt", "second.txt")
-    for name in targets:
-        (tmp_path / name).write_text("original\n", encoding="utf-8")
-    context = with_read_files(_ctx(tmp_path), *targets)
-    write = patch_apply.atomic_write_text
-
-    def fail_second(path, content, **kwargs):
-        if path.name == "second.txt":
-            raise OSError("second file became unavailable")
-        write(path, content, **kwargs)
-
-    monkeypatch.setattr(patch_apply, "atomic_write_text", fail_second)
-    patch = "".join(
-        f"diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n"
-        "@@ -1 +1 @@\n-original\n+replacement\n"
-        for name in targets
-    )
-    result = ApplyPatchTool().execute(context, patch)
-    assert result.display_data["kind"] == "file-changes"
-    [mutation] = FileFacts.of_payload(result.facts.file_facts).mutations
-    assert Path(mutation.path).name == "first.txt"
-    assert (tmp_path / "second.txt").read_text() == "original\n"
-    context = in_batch(context, result)
-    assert WriteFileTool().execute("first.txt", "next", context).status == "success"

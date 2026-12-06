@@ -117,6 +117,9 @@ export default defineConfig(({ command }) => {
       host: "127.0.0.1",
       port: DEV_SERVER_PORT,
       strictPort: true,
+      // 开发期改代码不推到正在用的页面（不热替换、不整页刷新），用户刷新时才加载新代码；
+      // 新代码仍随请求现编译，刷新即生效。见 `scripts/run-electron-dev.mjs`。
+      hmr: false,
     },
     build: {
       outDir: path.resolve(__dirname, "..", "..", "target", "frontend"),
