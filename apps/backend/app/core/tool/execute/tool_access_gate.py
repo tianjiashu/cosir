@@ -154,7 +154,6 @@ class ToolAccessGate:
             f"{name} is a deferred tool and its schema is not loaded, so it cannot be called yet. "
             f'Load it with {TOOL_SEARCH} using query "select:{name}", then call it again.',
             tool_call_id=call.call_id,
-            status_hint="工具未加载",
         )
 
     @staticmethod

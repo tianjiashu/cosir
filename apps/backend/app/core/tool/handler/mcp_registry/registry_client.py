@@ -19,8 +19,8 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from app.common.config.logging.logger import log
-from app.core.tool.handler.mcp_registry.install_draft import InstallDraft, env_name
 from app.common.http_proxy import proxied_client
+from app.core.tool.handler.mcp_registry.install_draft import InstallDraft, env_name
 
 REGISTRY_URL = "https://registry.modelcontextprotocol.io/v0/servers"
 _TIMEOUT_SECONDS = 15.0

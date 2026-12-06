@@ -4,7 +4,7 @@
 
 `ToolObservation.display_data` 是供界面消费的结构化结果，不是模型正文或执行事实源。呈现类别由 ToolDefinition.conversation_presentation 声明，Transport 在实时与重建时投影；动词、图标、目标与无意图时的标题由前端 tool-catalog 声明，详情按 kind 路由；producer 只投影已有结果，不额外 IO。完整模型结果不通过 UI 字段重复传播。
 
-成功观察可不提供展示数据；提供时必须有稳定 kind。错误/取消由工具结果治理收口为短提示（`status_hint`，≤8 字，由失败的调用点按原因分类给出，如「原文未匹配」「需先读取」「需要登录」）；实际已收集的结构化部分结果可保留 kind（终端取消、超时输出，补丁部分写入后失败时的 `file-changes`），不把部分结果解释为成功。Transport 的 completed 只表示调用完成，pending 可能是后台占位；awaitingUser 与 background 必须读取显式字段。Run 状态不等于工具状态，后台 completed 不等于业务成功。
+成功观察可不提供展示数据；提供时必须有稳定 kind。失败在调用行上只是一个标志、不带说明，原因只交给模型；取消带取消原因（结果行 metadata 的 `cancel_reason`，投影为 part 的 `cancelReason`：已取消、已停止、已中断、未作答、分叉未继承），调用行照写。实际已收集的结构化部分结果可保留 kind（终端取消、超时输出，补丁部分写入后失败时的 `file-changes`），不把部分结果解释为成功。Transport 的 completed 只表示调用完成，pending 可能是后台占位；awaitingUser 与 background 必须读取显式字段。Run 状态不等于工具状态，后台 completed 不等于业务成功。
 
 调用意图不是平台字段：参数一眼看不懂的工具（`execute_terminal`、`browser_evaluate`）在参数模型里用 `tools/tool_models/call_intent.intent_field` 声明 `intent`，其余工具按「动词 · 目标」展示。它是普通业务参数（缺省空串，漏写不拒绝），只服务展示：执行、授权与日志不读它，不发给宿主；前端工具目录按工具名从 `args.intent` 取标题，终端后台标签取它，空时回落到命令首个非空行。原始调用参数是唯一持久来源，模型流收口与冷重建都用 `display_arguments` 解码后投影为 `tool part.args`。
 
@@ -67,7 +67,7 @@
 |---|---|
 | read-file-meta | path、line_range（start/end，end 可为 END/null）、file_size；不含文件正文。一页没读完不另带标记，行范围即说明 |
 | image-read | path、asset_id、width、height（规范化后的尺寸）；一次调用一张，读不成走错误观察 |
-| file-changes | changes[{path,status,patch,insertions,deletions}]（不另带总数，客户端逐项相加）；status 只有 added / modified（删除与移动走终端）；同路径多次操作保持原序，不代表最终文件内容；patch 为空串表示内容没变，为 null 表示超出展示上限（`DISPLAY_PATCH_MAX_CHARS`）未下发 |
+| file-changes | changes[{workspacePath,absolutePath,status,patch,insertions,deletions,net}]（不另带总数，客户端自行合计）；`absolutePath` 是文件身份（解析后的绝对路径，相对、绝对两种写法是同一个），`workspacePath` 是相对工作区根的 POSIX 路径、在工作区外时为 null（改动卡只收工作区里的文件，调用行照常显示）；status 只有 added / modified（删除与移动走终端）；同一文件多次操作保持原序，不代表最终文件内容；patch 为空串表示内容没变，为 null 表示超出展示上限（`DISPLAY_PATCH_MAX_CHARS`）未下发。`net{insertions,deletions,patch?}` 是这个文件从**本回合**内第一次被改之前算起的净变化（回合即一条回复，一个 Run 可含多个回合），改动卡取每个文件最后一次操作的这一份；第一次改到它时净差异与本次 patch 逐字相同，只给计数、不带 `patch` 键（缺键即「等于本次」，`patch: null` 才是超出上限） |
 | content-search-results | pattern、path、matches[{path,line,content,is_match}]、page{offset,total}（按输出行计，含上下文行）、match_count |
 | file-list | files[{path}]、pattern、path、page{offset,total}、match_count；列表条数受 `LIST_RESULT_LIMIT_MAX` 约束 |
 | terminal-result | command、workdir、output、end（exited/signaled/timed_out/cancelled/start_failed/worker_failed），exit_code 只在 exited、signal 只在 signaled 时出现；启动时与后台占位只有 command/workdir，不能把缺失 exit_code 当作零；`output` 是原始文本的最近一段（窗口见 `core/tool/terminal_output_window.py`），可选 `output_omitted_lines`（前面省略的行数）与 `full_output_path`（完整输出的绝对路径，在会话临时目录里，只在超过模型预算时存在） |

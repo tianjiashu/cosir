@@ -14,9 +14,9 @@ from __future__ import annotations
 
 from pathlib import Path, PurePath
 
-from app.core.permission.protected_paths import ProtectedPaths
 from app.common.path.file_identity import RootDirectory
 from app.common.path.workspace_cosir import is_in_workspace_cosir
+from app.core.permission.protected_paths import ProtectedPaths
 
 
 class WritableRootError(ValueError):

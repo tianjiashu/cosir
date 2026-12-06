@@ -70,13 +70,14 @@ class ToolSearchTool(HandlerBase):
         "matches it against the deferred tool list, and returns the matched tools' complete JSONSchema "
         "definitions inside a <functions> block. Once a tool's schema appears in that result, it is "
         "callable exactly like any of your other tools.\n\n"
-        'Result format: each matched tool appears as one <function>{"description": "...", "name": '
-        '"...", "parameters": {...}}</function> line inside the <functions> block — the same encoding '
-        "as your other tool definitions.\n\n"
+        "Result format: each matched tool appears as one <function>{...}</function> line inside the "
+        "<functions> block, holding its full JSON definition — the same encoding as your other tool "
+        "definitions.\n\n"
         "Query forms:\n"
-        '- "select:mcp__github__create_issue,mcp__github__get_issue" — fetch these exact tools by name\n'
-        '- "notebook jupyter" — keyword search, up to max_results best matches\n'
-        '- "+slack send" — require "slack" in the name, rank by remaining terms'
+        '- "select:browser_navigate,browser_act" — fetch these exact tools by name\n'
+        '- "page screenshot" — keyword search, up to max_results best matches\n'
+        '- "+browser tabs" — require "browser" in the name, rank by remaining terms\n'
+        "External (MCP) tools are named mcp__<server>__<tool>."
     )
     args_model: type[ToolSearchArgs] = ToolSearchArgs
     group = TOOL_GROUP_MCP
@@ -100,7 +101,6 @@ class ToolSearchTool(HandlerBase):
                     self.name,
                     catalog.unavailable,
                     tool_call_id=execution_context.tool_call_id,
-                    status_hint="目录不可用",
                 )
             content = f"{NO_MATCH}. {unknown_note}" if unknown_note else NO_MATCH
             return tool_success(self.name, content, tool_call_id=execution_context.tool_call_id)

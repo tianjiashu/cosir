@@ -46,7 +46,7 @@ class PromptSourceView:
     def baseline(self) -> PromptSourceBaseline:
         return {
             key: {
-                item_key: PromptSourceEntry(fingerprint=item.fingerprint, text=item.text)
+                item_key: PromptSourceEntry(fingerprint=item.fingerprint)
                 for item_key, item in items.items()
             }
             for key, (_, items) in self.projections.items()
@@ -71,4 +71,8 @@ class PromptSourceView:
         return "\n".join([_CHANGE_HEADER, *blocks])
 
 
-_CHANGE_HEADER = "Configuration changed since you last saw it; apply these changes from now on:"
+# 与 Claude Code 重读指令文件时的系统提醒同义：给出的每一块替换先前那份，没列出的照旧有效。
+_CHANGE_HEADER = (
+    "Configuration changed since you last saw it. Each part below replaces its earlier copy; "
+    "everything not listed still applies:"
+)

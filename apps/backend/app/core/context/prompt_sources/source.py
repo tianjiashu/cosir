@@ -10,7 +10,6 @@
 
 from __future__ import annotations
 
-import difflib
 import hashlib
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
@@ -20,8 +19,8 @@ from typing import TYPE_CHECKING, ClassVar
 
 from openai.types.shared_params import FunctionDefinition
 
-from app.models.message_context.message_metadata.system_message_metadata import PromptSourceEntry
 from app.common.workspace_instruction import find_workspace_instruction_file
+from app.models.message_context.message_metadata.system_message_metadata import PromptSourceEntry
 
 if TYPE_CHECKING:
     from app.core.agents.agent_runtime_config import AgentRuntimeConfig
@@ -128,9 +127,9 @@ class PromptSource(ABC):
     ) -> str:
         """向 Agent 说明这一类配置相对它上次看到的变化（英文，读者是模型）；只在 diff 非空时调用。
 
-        token 尽量少、信息要全：Agent 据此加上它已看到的旧版本，就能得到现在的完整配置，不必回看文件。
-        文档只发 diff（见 :func:`text_change`），目录只报增、删、改的条目；``previous`` 是 Agent 上次
-        看到的条目（含原文）。
+        文档发整份当前全文（见 :func:`current_text`），替换 Agent 先前看到的那份，不发补丁：补丁要模型回到很早
+        以前的旧版本上自己拼出新版本，上下文一长或连改几次就容易拼错，而这些是最高优先级的规则。目录只报增、删、
+        改的条目（一项一项的，不会拼错）。``previous`` 是 Agent 上次看到的条目（只有指纹）。
         """
 
 
@@ -158,14 +157,7 @@ def fingerprint(*parts: str) -> str:
     return digest.hexdigest()[:16]
 
 
-def text_change(old: str, new: str) -> str:
-    """一段文档从 ``old`` 变成 ``new`` 的说明：统一 diff（上下文 2 行）；diff 不比全文短时直接给全文。
+def current_text(text: str) -> str:
+    """文档类配置变化里的正文：整份当前全文。「替换先前那份」的语义在通知开头说一次（``view._CHANGE_HEADER``）。"""
 
-    diff 按行计算、不含文件头，Agent 结合提示词里的旧版本即可还原新版本。
-    """
-
-    lines = list(difflib.unified_diff(old.splitlines(), new.splitlines(), lineterm="", n=2))[2:]
-    patch = "\n".join(lines)
-    if not old or len(patch) >= len(new):
-        return "It now reads:\n" + new
-    return "Changes (unified diff against the version you saw):\n" + patch
+    return "Full current text:\n" + text

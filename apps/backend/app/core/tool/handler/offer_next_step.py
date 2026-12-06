@@ -73,7 +73,6 @@ class OfferNextStepTool(HandlerBase):
                     f"1-{NEXT_STEP_RECAP_MAX} characters."
                 ),
                 tool_call_id=execution_context.tool_call_id,
-                status_hint="参数无效",
             )
         return tool_success(
             self.name,

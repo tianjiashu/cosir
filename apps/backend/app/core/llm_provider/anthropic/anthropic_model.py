@@ -27,6 +27,7 @@ from openai.types.chat import ChatCompletionMessageParam
 
 from app.common.config.constant import Constant
 from app.common.config.logging.logger import log
+from app.common.http_proxy import proxied_async_client2
 from app.core.agents.resolved_model import ResolvedModel
 from app.core.llm_provider.anthropic import anthropic_warm_up
 from app.core.llm_provider.anthropic.anthropic_messages import (
@@ -48,7 +49,6 @@ from app.core.llm_provider.canonical_message import (
 from app.core.tool.schemas.request_tools import RequestTools
 from app.models.enums.error_kind import ErrorKind
 from app.models.enums.reasoning_effort import REASONING_EFFORTS
-from app.common.http_proxy import proxied_async_client2
 
 # 思考块绑定的处理方式可选（drop_block）；对话中途按值追加工具定义（MCP 工具）；只回传进度说明。
 _BETAS = [

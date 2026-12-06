@@ -30,8 +30,7 @@ import re
 import stat
 from abc import ABC, abstractmethod
 
-from app.common.host_platform import HostPlatform
-from app.common.host_platform import WindowsPlatform
+from app.common.host_platform import HostPlatform, WindowsPlatform
 
 
 class DeviceFiles(ABC):

@@ -4,13 +4,13 @@ from typing import cast
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.common.datetime_utils import SESSION_TITLE_LIMIT
 from app.core.tool.multi_agent.args.delegate_task_args import MESSAGE_MAX
 from app.core.tool.validation.omittable_argument import OmittableStr
 from app.models.session.session_proposal import (
     SessionProposalContext,
     SessionProposalInitiation,
 )
-from app.common.datetime_utils import SESSION_TITLE_LIMIT
 
 # 全新会话的背景下限：挡住「见上文」「N/A」这类空话（对照 Claude Code 的 80 字）。
 BACKGROUND_MIN = 80

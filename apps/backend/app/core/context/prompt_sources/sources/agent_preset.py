@@ -10,6 +10,7 @@ from collections.abc import Mapping
 
 from app.common.config.constant import Constant
 from app.common.config.logging.logger import log
+from app.common.token_estimator import TokenEstimator
 from app.core.context.prompt_sources.cache import projection_cache
 from app.core.context.prompt_sources.source import (
     ItemDiff,
@@ -17,11 +18,10 @@ from app.core.context.prompt_sources.source import (
     SourceContext,
     SourceItem,
     SourceItems,
+    current_text,
     fingerprint,
-    text_change,
 )
 from app.models.message_context.message_metadata.system_message_metadata import PromptSourceEntry
-from app.common.token_estimator import TokenEstimator
 
 
 class AgentPresetSource(PromptSource):
@@ -64,6 +64,6 @@ class AgentPresetSource(PromptSource):
             return (
                 "- Your agent preset (<agent_layer>) was removed; follow only the remaining layers."
             )
-        new = next(iter(items.values())).text
-        old = next(iter(previous.values())).text if previous else ""
-        return "- Your agent preset (<agent_layer>) changed. " + text_change(old, new)
+        return "- Your agent preset (<agent_layer>) changed. " + current_text(
+            next(iter(items.values())).text
+        )

@@ -63,10 +63,6 @@ class WebFetchItem:
 class FirecrawlNotConfiguredError(RuntimeError):
     """没配置或 Key 被拒：重试没有意义，正文是让 Agent 转告用户的配置说明。"""
 
-    def __init__(self, message: str, *, status_hint: str) -> None:
-        super().__init__(message)
-        self.status_hint = status_hint
-
 
 class FirecrawlRequestError(RuntimeError):
     """远端返回业务失败或响应不符合 v2 协议。"""
@@ -157,7 +153,7 @@ class FirecrawlClient:
 
         api_key, base_url = Settings.FIRECRAWL_API_KEY, Settings.FIRECRAWL_API_URL
         if not (api_key or base_url):
-            raise FirecrawlNotConfiguredError(_NOT_CONFIGURED, status_hint="未配置网页工具")
+            raise FirecrawlNotConfiguredError(_NOT_CONFIGURED)
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         url = f"{(base_url.rstrip('/') or Constant.Web.FIRECRAWL_DEFAULT_BASE_URL)}/{endpoint}"
         started = time.monotonic()
@@ -169,7 +165,7 @@ class FirecrawlClient:
             status_code = response.status_code
             if status_code in (401, 403):
                 raise FirecrawlNotConfiguredError(
-                    _KEY_REJECTED.format(status=status_code), status_hint="Key 无效"
+                    _KEY_REJECTED.format(status=status_code)
                 )
             response.raise_for_status()
             payload = response.json()

@@ -15,8 +15,8 @@ import threading
 from collections.abc import Callable, Hashable
 from dataclasses import dataclass
 
-from app.core.context.prompt_sources.source import SourceItem
 from app.common.workspace_scope import normalize_scope_path
+from app.core.context.prompt_sources.source import SourceItem
 
 
 @dataclass(frozen=True)

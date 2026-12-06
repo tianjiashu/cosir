@@ -81,7 +81,7 @@ class WebFetchTool(HandlerBase):
         try:
             items = self._client.fetch(targets, format, char_limit or Constant.Web.FETCH_CHAR_LIMIT)
         except FirecrawlNotConfiguredError as exc:
-            return tool_error(self.name, str(exc), status_hint=exc.status_hint)
+            return tool_error(self.name, str(exc))
         except Exception:
             log.exception("web_fetch_failed", extra={"msg": "网页抓取调用失败", "data": {}})
             return tool_error(self.name, "Web fetch failed. Try the call again.")
@@ -96,7 +96,7 @@ class WebFetchTool(HandlerBase):
             network = failures[0].network
             if network is not None and all(item.network is not None for item in failures):
                 return tool_error(
-                    self.name, network.for_model("Web fetch"), status_hint=network.status_hint()
+                    self.name, network.for_model("Web fetch")
                 )
             reasons = "; ".join(item.error for item in failures)
             return tool_error(

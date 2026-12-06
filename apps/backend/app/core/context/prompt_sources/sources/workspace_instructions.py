@@ -11,6 +11,9 @@ from pathlib import Path
 
 from app.common.config.constant import Constant
 from app.common.config.logging.logger import log
+from app.common.file_signature import stat_signature
+from app.common.file_utils import read_text_file
+from app.common.token_estimator import TokenEstimator
 from app.core.context.prompt_sources.cache import projection_cache, workspace_scope
 from app.core.context.prompt_sources.source import (
     ItemDiff,
@@ -18,13 +21,10 @@ from app.core.context.prompt_sources.source import (
     SourceContext,
     SourceItem,
     SourceItems,
+    current_text,
     fingerprint,
-    text_change,
 )
 from app.models.message_context.message_metadata.system_message_metadata import PromptSourceEntry
-from app.common.file_signature import stat_signature
-from app.common.file_utils import read_text_file
-from app.common.token_estimator import TokenEstimator
 
 
 class WorkspaceInstructionsSource(PromptSource):
@@ -74,19 +74,17 @@ class WorkspaceInstructionsSource(PromptSource):
     def describe(
         self, diff: ItemDiff, items: SourceItems, previous: Mapping[str, PromptSourceEntry]
     ) -> str:
-        """条目键是选中文件的路径：换了文件就说明从哪个换到哪个，内容仍只发 diff。"""
+        """条目键是选中文件的路径：换了文件就说明从哪个换到哪个，正文发整份当前全文。"""
 
         if not items:
             return "- The workspace AGENTS.md (<workspace_layer>) is gone; drop its rules."
         ((path, item),) = items.items()
-        new = _body(item.text)
+        new = current_text(_body(item.text))
         if not previous:
-            return f"- The workspace AGENTS.md is now ./{path}. " + text_change("", new)
-        ((old_path, old_item),) = previous.items()
+            return f"- The workspace AGENTS.md is now ./{path}. " + new
+        (old_path,) = previous
         where = "" if old_path == path else f" It is now loaded from ./{path} (was ./{old_path})."
-        return f"- The workspace AGENTS.md (<workspace_layer>) changed.{where} " + text_change(
-            _body(old_item.text), new
-        )
+        return f"- The workspace AGENTS.md (<workspace_layer>) changed.{where} " + new
 
 
 _HEADER = "# Loaded AGENTS.md from workspace path: "

@@ -34,6 +34,8 @@ from typing import TYPE_CHECKING
 
 from openai.types.shared_params import FunctionDefinition
 
+from app.common.host_platform import HostPlatform
+from app.common.path.system_cosir import system_cosir_dir
 from app.core.context.prompt_sources.registry import (
     AGENT_PRESET,
     CHILD_AGENTS,
@@ -71,9 +73,7 @@ from app.core.tool.schemas.tool_names import (
     TOOL_WEB_SEARCH,
 )
 from app.core.workflow.message_queue.session_message import MODEL_INPUT_BODIES
-from app.common.host_platform import HostPlatform
 from app.models.message_context.message_metadata.system_message_metadata import PromptSourceBaseline
-from app.common.path.system_cosir import system_cosir_dir
 
 if TYPE_CHECKING:
     from app.core.agents.agent_runtime_config import AgentRuntimeConfig

@@ -23,32 +23,34 @@ from app.models.message_context.session_context import SessionContextRecord
 from app.models.run.run_status import ACTIVE_RUN_STATUSES
 from app.service import depends as service_depends
 
-# 卡片短提示（约 5 字）：区分「被谁结束」，状态本身都是 ``cancelled``。
-USER_CANCELLED_HINT = "已取消"
-RUN_STOPPED_HINT = "已停止"
-INTERRUPTED_HINT = "已中断"
+# 取消原因（调用行照写）：区分「被谁结束」，状态本身都是 ``cancelled``。
+USER_CANCELLED_REASON = "已取消"
+RUN_STOPPED_REASON = "已停止"
+INTERRUPTED_REASON = "已中断"
 
 
 def cancel_placeholders(
     session_id: int | None,
     tool_call_ids: Iterable[str] | None,
-    hint: str | None,
+    cancel_reason: str | None,
     *,
     exclude: frozenset[tuple[int, str]] = frozenset(),
     displays: dict[str, dict[str, object] | None] | None = None,
 ) -> dict[int, frozenset[str]]:
-    """把还在等结果的占位结束为 ``cancelled``（撤销、停止、重启）；``hint`` 只说明被谁结束。
+    """把还在等结果的占位结束为 ``cancelled``（撤销、停止、重启）；``cancel_reason`` 只说明被谁结束。
 
     见 :func:`settle_placeholders`。
     """
-    return settle_placeholders(session_id, tool_call_ids, "cancelled", hint, exclude=exclude, displays=displays)
+    return settle_placeholders(
+        session_id, tool_call_ids, "cancelled", cancel_reason, exclude=exclude, displays=displays
+    )
 
 
 def settle_placeholders(
     session_id: int | None,
     tool_call_ids: Iterable[str] | None,
     status: ToolCallEventStatus,
-    hint: str | None,
+    cancel_reason: str | None,
     *,
     exclude: frozenset[tuple[int, str]] = frozenset(),
     displays: dict[str, dict[str, object] | None] | None = None,
@@ -68,7 +70,7 @@ def settle_placeholders(
     if ids is not None and not ids:
         return {}
     settled = service_depends.get_session_context_service().settle_placeholders(
-        session_id, ids, status, hint, exclude=exclude, displays=displays
+        session_id, ids, status, cancel_reason, exclude=exclude, displays=displays
     )
     publish_settled(settled)
     if settled:

@@ -11,6 +11,10 @@ from pathlib import Path
 
 from app.common.config.constant import Constant
 from app.common.config.logging.logger import log
+from app.common.file_signature import stat_signature
+from app.common.file_utils import read_text_file
+from app.common.path.system_cosir import system_instruction_file
+from app.common.token_estimator import TokenEstimator
 from app.core.context.prompt_sources.cache import projection_cache
 from app.core.context.prompt_sources.source import (
     ItemDiff,
@@ -18,15 +22,11 @@ from app.core.context.prompt_sources.source import (
     SourceContext,
     SourceItem,
     SourceItems,
+    current_text,
     fingerprint,
-    text_change,
 )
 from app.models.message_context.message_metadata.system_message_metadata import PromptSourceEntry
 from app.service.configuration import file_store
-from app.common.file_signature import stat_signature
-from app.common.file_utils import read_text_file
-from app.common.path.system_cosir import system_instruction_file
-from app.common.token_estimator import TokenEstimator
 
 _ITEM_KEY = "AGENTS.md"
 
@@ -74,6 +74,6 @@ class GlobalInstructionsSource(PromptSource):
     ) -> str:
         if not items:
             return "- The global AGENTS.md (<global_layer>) is now empty; drop its rules."
-        new = next(iter(items.values())).text
-        old = next(iter(previous.values())).text if previous else ""
-        return "- The global AGENTS.md (<global_layer>) changed. " + text_change(old, new)
+        return "- The global AGENTS.md (<global_layer>) changed. " + current_text(
+            next(iter(items.values())).text
+        )

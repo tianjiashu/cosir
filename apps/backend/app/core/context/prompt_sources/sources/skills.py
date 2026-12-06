@@ -11,6 +11,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 from app.common.config.logging.logger import log
+from app.common.file_signature import directory_entries, stat_signature
 from app.core.context.prompt_sources.cache import projection_cache, workspace_scope
 from app.core.context.prompt_sources.source import (
     ItemDiff,
@@ -23,7 +24,6 @@ from app.core.context.prompt_sources.source import (
 from app.core.context.prompt_sources.sources.metadata_encoding import prompt_line
 from app.core.tool.schemas.tool_names import TOOL_SKILL
 from app.models.message_context.message_metadata.system_message_metadata import PromptSourceEntry
-from app.common.file_signature import directory_entries, stat_signature
 
 # 配置读取失败时的唯一条目键：空串，Skill 名至少一个字符（``catalog._SKILL_NAME_PATTERN``），不会撞上。
 UNAVAILABLE_KEY = ""
@@ -82,7 +82,10 @@ class SkillsSource(PromptSource):
     def describe(
         self, diff: ItemDiff, items: SourceItems, previous: Mapping[str, PromptSourceEntry]
     ) -> str:
-        """描述变了给出新条目；改了的都提醒重新加载（``SKILL.md`` 一改，指纹就变，正文可能也变了）。"""
+        """改了的给出当前那一行并提醒重新加载（``SKILL.md`` 一改指纹就变，描述与正文都可能变了）。
+
+        基准只有指纹、不存原文，所以不区分「描述变了」还是「只改了正文」：每项多一行，换来不存一份原文。
+        """
 
         if UNAVAILABLE_KEY in items:
             return f"- Skills changed. {items[UNAVAILABLE_KEY].text}"
@@ -98,11 +101,9 @@ class SkillsSource(PromptSource):
         if diff.added:
             lines.append("  Now available:")
             lines.extend(_indented(items[key].text for key in diff.added))
-        described = [key for key in diff.changed if items[key].text != previous[key].text]
-        if described:
-            lines.append("  Description changed:")
-            lines.extend(_indented(items[key].text for key in described))
         if diff.changed:
+            lines.append("  Updated:")
+            lines.extend(_indented(items[key].text for key in diff.changed))
             # Skill 名受 ``catalog._SKILL_NAME_PATTERN`` 约束，可以直接写出。
             lines.append(
                 f"  Instructions updated: {', '.join(diff.changed)}. If you loaded one of "

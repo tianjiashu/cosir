@@ -14,6 +14,7 @@ from pathlib import Path
 import httpx
 
 from app.common.config.logging.logger import log
+from app.common.network_failure import NetworkFailure
 from app.core.tool.handler.mcp_registry.registry_client import (
     MCPRegistryClient,
     MCPRegistryResponseError,
@@ -33,7 +34,6 @@ from app.core.tool.schemas.tool_grouping import TOOL_GROUP_CONFIGURATION
 from app.core.tool.tool_base import HandlerBase
 from app.service.configuration.mcp.configuration import MCPConfigurationError, visible_servers
 from app.service.configuration.mcp.configuration_view import MCPServerEntry
-from app.common.network_failure import NetworkFailure
 
 _CONFIGURED_ADVICE = (
     "Do not add a second copy of these. available: nothing to do. disabled: propose mcp_server_enabled. "
@@ -71,12 +71,10 @@ class SearchMCPRegistryTool(HandlerBase):
                 return tool_error(
                     self.name,
                     network.for_model("MCP Registry search"),
-                    status_hint=network.status_hint(),
                 )
             return tool_error(
                 self.name,
                 f"The MCP Registry answered with an error ({exc}). Try again later, or search the web instead.",
-                status_hint="注册表出错",
             )
         except MCPRegistryResponseError as exc:
             log.warning(
@@ -87,7 +85,6 @@ class SearchMCPRegistryTool(HandlerBase):
                 self.name,
                 f"MCP Registry search failed: {exc}, often a proxy or gateway page. Search the web for the "
                 "vendor's MCP docs instead.",
-                status_hint="注册表出错",
             )
         if not servers:
             return tool_success(

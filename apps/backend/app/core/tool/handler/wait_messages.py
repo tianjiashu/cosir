@@ -7,8 +7,12 @@
 Agent 不必在答复前等：答复之后才到的结论会唤醒或开出新 Run，所以本工具只用于「需要结论才能继续」。
 取代轮询式等待：调用当步闭合并带 ``suspend``，Run 随即挂起、不占执行者；每到一个结论（后台工作的
 ``<background_result>``、派生 Session 的 ``<agent_message report=...>``）或用户发来消息都会唤醒同一个
-Run。是否继续等由模型决定（再次调用本工具）。没有任何可等待的对象时返回错误、不挂起：挂起会无人
-唤醒，返回成功又会让模型以为自己在等。
+Run。是否继续等由模型决定（再次调用本工具）。
+
+「可等」还包括已经到达、还没并入上下文的结论：转到后台的命令常在模型这一步生成期间结束，结论已进队列，
+登记表里却没有它了。这时照常返回等待，由 prepare_input 见到可唤醒消息直接继续（还没投进 mailbox 的由
+actor 的挂起后复查唤醒），模型下一步就读到结论；报「无可等待」会让卡片失败、模型以为结论丢了。真的什么
+都没有时才返回错误、不挂起：挂起会无人唤醒，返回成功又会让模型以为自己在等。
 """
 
 
@@ -25,6 +29,7 @@ from app.core.tool.schemas import (
 )
 from app.core.tool.schemas.tool_grouping import TOOL_GROUP_CHILD_AGENT
 from app.core.tool.tool_base import HandlerBase
+from app.service import depends as service_depends
 
 
 class WaitMessagesTool(HandlerBase):
@@ -50,6 +55,12 @@ class WaitMessagesTool(HandlerBase):
         # 标签由登记方或派生 Session 的标题给出，原样展示给模型。
         session_id = execution_context.session_id
         pending = OutstandingWork.of(session_id).labels
+        if not pending and self._result_arrived(session_id, execution_context.run_id):
+            return tool_success(
+                tool_name=self.name,
+                content="Something already arrived for you; you will see it next.",
+                waiting=AwaitMessages(),
+            )
         if not pending:
             return tool_error(
                 self.name,
@@ -60,7 +71,6 @@ class WaitMessagesTool(HandlerBase):
                     "wait_messages again unless you start new work to wait for."
                 ),
                 tool_call_id=execution_context.tool_call_id,
-                status_hint="无可等待",
             )
         return tool_success(
             tool_name=self.name,
@@ -68,6 +78,14 @@ class WaitMessagesTool(HandlerBase):
             waiting=AwaitMessages(),
         )
 
+
+    @staticmethod
+    def _result_arrived(session_id: int, run_id: int | None) -> bool:
+        """结论已到、还没并入：队列里有能推进本 Run 的消息，或命令结论正写入队列（登记已移除、行还没落库）。"""
+        if OutstandingWork.exists(session_id):
+            return True
+        queue = service_depends.get_session_message_queue()
+        return any(message.wakes(run_id) for message in queue.pending_nowait(session_id))
 
     def to_definition(self) -> ToolDefinition:
         return ToolDefinition(

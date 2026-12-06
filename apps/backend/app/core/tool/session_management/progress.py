@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, cast
 
+from app.common.datetime_utils import utc_now
 from app.core.orchestration.outstanding_work import OutstandingWork
 from app.core.workflow.auto_run_budget import AutoRunBudget
 from app.core.workflow.run_outcome_for_model import describe_run_end
@@ -37,7 +38,6 @@ from app.service.depends import (
     get_session_message_queue,
     get_session_service,
 )
-from app.common.datetime_utils import utc_now
 
 # 每步最多读多少行：一步是一条助手行加它这批工具的结果行。一批很宽时更早的步会被挤出窗口，
 # 只是少显示几步，不影响「此刻」——「此刻」只看最后几行。

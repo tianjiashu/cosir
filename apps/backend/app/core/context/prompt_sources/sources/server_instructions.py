@@ -25,7 +25,6 @@ from app.core.context.prompt_sources.source import (
     SourceItem,
     SourceItems,
     fingerprint,
-    text_change,
     with_ambient,
 )
 from app.core.tool.external_tools import ExternalCatalogUnavailable, external_tools
@@ -52,7 +51,7 @@ class ServerInstructionsSource(PromptSource):
         return TOOL_SEARCH in context.tool_names
 
     def project(self, context: SourceContext) -> dict[str, SourceItem]:
-        """条目键与文本：服务名 → 说明原文（未包装，基准存原文，通知据它算 diff）。"""
+        """条目键与文本：服务名 → 说明原文（未包装：提示词与变化通知各自包进外部内容块）。"""
 
         try:
             instructions = external_tools().instructions(context.workspace_root)
@@ -89,11 +88,8 @@ class ServerInstructionsSource(PromptSource):
             lines.append("  New instructions:")
             lines.extend(external.block(_TAG, items[name].text, name) for name in added)
         if diff.changed:
-            lines.append("  Updated instructions:")
-            lines.extend(
-                external.block(_TAG, text_change(previous[name].text, items[name].text), name)
-                for name in diff.changed
-            )
+            lines.append("  Updated instructions (full current text):")
+            lines.extend(external.block(_TAG, items[name].text, name) for name in diff.changed)
         removed = [name for name in diff.removed if name != UNAVAILABLE_KEY]
         if removed:
             lines.append(

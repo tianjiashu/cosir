@@ -33,9 +33,8 @@ from app.models.message_context.message_metadata.tool_message_metadata import To
 
 ToolTerminalStatus = Literal["completed", "failed", "cancelled"]
 
-# 面向前端的终态短提示：与失败工厂写入的 display_data.status_hint 同口径（约 5 字）。
-_FAILED_HINT_FALLBACK = "执行失败"
-_CANCELLED_HINT = "已取消"
+# 工具自己报的取消（执行中被停下）；Run 之外的结算各带自己的原因（``placeholder_settlement``）。
+_CANCELLED_REASON = "已取消"
 
 
 def terminal_status(observation_status: str) -> ToolTerminalStatus:
@@ -61,39 +60,6 @@ def terminal_status(observation_status: str) -> ToolTerminalStatus:
     if observation_status == "cancelled":
         return "cancelled"
     return "failed"
-
-
-def terminal_error_hint(event_status: str, display_data: object) -> str | None:
-    """选择终态事件携带的短错误提示（完整诊断只留在模型消息里）。
-
-    参数:
-        event_status: 事件终态（``completed`` / ``failed`` / ``cancelled``）。
-        display_data: 该观察的展示数据，接受**任意对象**：经 :func:`terminal_event` 传入
-            ``ToolObservation.display_data``；结算路径的观察由摘要还原，值可能不是 ``dict``。
-            非映射或缺少字符串提示时按失败兜底，不由本函数做形状归一（归一收口在
-            :func:`normalize_display_data`）。
-
-    返回:
-        取消返回「已取消」；失败优先返回 ``display_data["status_hint"]``（后端分类映射产出，
-        **含空字符串**，保持与写入值一致），非映射或缺少字符串提示时回退「执行失败」；
-        ``completed`` 返回 ``None``。
-
-    异常:
-        无。
-
-    副作用:
-        无（纯函数，不消费调用方传入的映射）。
-    """
-
-    if event_status == "cancelled":
-        return _CANCELLED_HINT
-    if event_status != "failed":
-        return None
-    if isinstance(display_data, Mapping):
-        hint = display_data.get("status_hint")
-        if isinstance(hint, str):
-            return hint
-    return _FAILED_HINT_FALLBACK
 
 
 def normalize_display_data(
@@ -182,7 +148,7 @@ def terminal_event(
         tool_call_id=tool_call_id,
         result=ToolMessageMetadata(
             status=status,
-            error=terminal_error_hint(status, observation.display_data),
+            cancel_reason=_CANCELLED_REASON if status == "cancelled" else None,
             display_data=normalize_display_data(
                 observation.display_data,
                 session_id=session_id,
@@ -198,7 +164,6 @@ def terminal_event(
 __all__ = [
     "ToolTerminalStatus",
     "normalize_display_data",
-    "terminal_error_hint",
     "terminal_event",
     "terminal_status",
 ]

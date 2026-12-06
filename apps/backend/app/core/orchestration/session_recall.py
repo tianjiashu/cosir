@@ -7,7 +7,7 @@ from typing import cast
 
 from app.common.config.logging.logger import log
 from app.core.tool.background_commands import background_commands
-from app.core.tool.placeholder_settlement import RUN_STOPPED_HINT, cancel_placeholders
+from app.core.tool.placeholder_settlement import RUN_STOPPED_REASON, cancel_placeholders
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
 from app.core.workflow.message_queue.message_bodies.agent_message import AgentMessageBody
 from app.core.workflow.message_queue.session_message import SessionMessage
@@ -176,7 +176,7 @@ class SessionRecall:
             return
         try:
             await asyncio.to_thread(
-                cancel_placeholders, self.session_id, revoked, RUN_STOPPED_HINT, displays=revoked,
+                cancel_placeholders, self.session_id, revoked, RUN_STOPPED_REASON, displays=revoked,
             )
         except Exception:
             log.exception(
