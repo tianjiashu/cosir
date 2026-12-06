@@ -15,6 +15,7 @@ from urllib.request import url2pathname
 
 from pydantic import ValidationError
 
+from app.common.path.file_identity import RootDirectory
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.results.tool_success import tool_success
 from app.core.tool.schemas import (
@@ -25,13 +26,11 @@ from app.core.tool.schemas import (
 )
 from app.core.tool.schemas.tool_grouping import TOOL_GROUP_REPLY_PRESENTATION
 from app.core.tool.tool_base import HandlerBase
-from app.common.host_platform import HostPlatform
-from app.models.deliverable_file import Deliverable, DeliveredDirectory, DeliveredFile, DeliveredUrl
+from app.models.deliverable_file import Deliverable, DeliveredUrl
 from app.models.message_context.message_metadata.tool_message_metadata import ToolResultFacts
-from app.service.file_browser.content.file_content import inspect_file
+from app.tools.file_system.delivered_file_observation import observe_delivered
 from app.tools.file_system.path_resolver import PathResolver
 from app.tools.tool_models import PresentDeliverablesArgs
-from app.common.path.file_identity import RootDirectory
 
 
 class PresentDeliverablesTool(HandlerBase):
@@ -87,7 +86,6 @@ class PresentDeliverablesTool(HandlerBase):
                 self.name,
                 "nothing could be presented:\n" + "\n".join(failures),
                 tool_call_id=execution_context.tool_call_id,
-                status_hint="无法呈现",
             )
         content = f"Presented {len(presented)} item(s) to the user."
         if failures:
@@ -125,28 +123,12 @@ class PresentDeliverablesTool(HandlerBase):
         if resolved is None:
             return None, error
         try:
-            absolute = HostPlatform.current().canonical_path(resolved)
-            relative = workspace.relative(absolute)
-            workspace_path = relative.as_posix() if relative is not None else None
-            if resolved.is_dir():
-                return DeliveredDirectory(
-                    workspace_path=workspace_path, absolute_path=str(absolute), caption=caption
-                ), ""
-            if not resolved.is_file():
-                return None, "no such file or directory"
-            # 读取规则（受保护路径、设备）已由 resolve_for_read 判过；这里只读文件头取类型与尺寸，句柄处另挡设备。
-            info = inspect_file(absolute, str(absolute))
+            observed = observe_delivered(resolved, workspace, caption)
         except (OSError, ValueError) as exc:
             return None, f"cannot be read ({exc})"
-        return DeliveredFile(
-            workspace_path=workspace_path,
-            absolute_path=str(absolute),
-            caption=caption,
-            kind=info.kind,
-            size=info.size,
-            width=info.width,
-            height=info.height,
-        ), ""
+        if observed is None:
+            return None, "no such file or directory"
+        return observed, ""
 
     def to_definition(self) -> ToolDefinition:
         return ToolDefinition(

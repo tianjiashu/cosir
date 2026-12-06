@@ -28,11 +28,11 @@ from app.bootstate import (
 from app.common.config.constant import Constant
 from app.common.config.logging.configuration import configure_logging
 from app.common.config.settings import Settings
+from app.common.path import system_cosir as paths
 from app.parent_watch import install_parent_watch_from_env
 from app.server_stopping import StopAnnouncingServer
 from app.service.depends import initialize_service_dependencies
 from app.tools.shell.login_environment import apply_login_shell_environment
-from app.common.path import system_cosir as paths
 
 
 def _serve(config: uvicorn.Config) -> None:

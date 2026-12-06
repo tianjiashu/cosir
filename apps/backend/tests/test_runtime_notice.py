@@ -50,6 +50,9 @@ def _stub_for_run_deps(monkeypatch, agent) -> None:
     monkeypatch.setattr(
         agent_module.AgentRuntimeConfig, "for_run", classmethod(lambda _cls, _run: agent)
     )
+    from app.core.workflow.execution_state import runtime_context as runtime_context_module
+
+    monkeypatch.setattr(runtime_context_module, "build_chat_model", lambda _settings: SimpleNamespace())
     monkeypatch.setattr(
         "app.service.depends.get_conversation_event_projector",
         lambda: SimpleNamespace(
@@ -62,7 +65,7 @@ def _for_run(monkeypatch, space, banned=None, *, run_id: int = 7, preceding=None
     """装配一次驱动；``banned`` 给出时替换派生规则的禁用结果，``None`` 时走真实的 Session 类型规则。"""
     from app.core.workflow.execution_state import runtime_context as runtime_context_module
 
-    _stub_for_run_deps(monkeypatch, agent=SimpleNamespace())
+    _stub_for_run_deps(monkeypatch, agent=SimpleNamespace(model=None))
     monkeypatch.setattr(
         runtime_context_module.session_runtime_spaces, "get_or_create", lambda _id: space
     )

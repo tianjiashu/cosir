@@ -37,6 +37,13 @@ from app.common.config.constant import Constant
 from app.common.config.logging.configuration import configure_logging, shutdown_logging
 from app.common.config.logging.logger import log
 from app.common.config.settings import Settings
+from app.common.json_utils import JsonFileError, read_json_object
+from app.common.path import system_cosir as paths
+from app.common.path.system_cosir import (
+    system_cosir_dir,
+    system_instruction_file,
+    system_main_agent_prompt_file,
+)
 from app.core.agents.agent_profile_config import ensure_system_agent_config_dir
 from app.core.events.event_sink import set_event_sink
 from app.core.llm_provider.model_factory import warm_up_chat_models
@@ -61,13 +68,6 @@ from app.tools.mcp.mcp_tools import MCPExternalTools
 from app.tools.terminal_runtime.permissions.sandbox_capability import worker_sandbox
 from app.tools.tool_handler.terminal.command_results import command_results
 from app.tools.tool_registration import build_tool_registry
-from app.common.json_utils import JsonFileError, read_json_object
-from app.common.path import system_cosir as paths
-from app.common.path.system_cosir import (
-    system_cosir_dir,
-    system_instruction_file,
-    system_main_agent_prompt_file,
-)
 
 
 def _on_background_changed(session_id: int) -> None:
