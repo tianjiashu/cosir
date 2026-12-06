@@ -204,8 +204,9 @@ class Constant:
         MAX_UPLOAD_BYTES: int = 20 * 1024 * 1024
         # 单张规范化后图片的最终存储字节上限。
         MAX_IMAGE_BYTES: int = 20 * 1024 * 1024
-        # 产品统一支持的图片格式；上传阶段只接受 JPEG 与 PNG。
-        IMAGE_FORMATS: frozenset[str] = frozenset({"jpeg", "png"})
+        # 模型协议统一支持的图片格式（OpenAI / Anthropic / DeepSeek 一致）：入库原样保存、发请求原样发送。
+        # 其余 Pillow 能解码的位图（BMP / TIFF / ICO / MPO）与多帧图在规范化时转成 PNG 或 JPEG。
+        IMAGE_FORMATS: frozenset[str] = frozenset({"jpeg", "png", "gif", "webp"})
         # 一次输入（一条用户消息、一批工具结果、一次 MCP 调用）最多带的图片数量；不是整次模型请求的
         # 上限：历史里的图片每次请求都会重发，它们的总数不受这里约束。
         MAX_IMAGES_PER_INPUT: int = 20
@@ -217,14 +218,13 @@ class Constant:
         MAX_IMAGE_SIDE_PX: int = 2576
         # 资源 ID 格式：64 位小写十六进制。
         ASSET_ID: re.Pattern[str] = re.compile(r"^[0-9a-f]{64}$")
-        # 资源文件名格式：``<asset_id>.<extension>``。
+        # 资源文件名格式：``<asset_id>.<extension>``，扩展名集合由 ``IMAGE_FORMATS`` 派生。
         ASSET_FILE: re.Pattern[str] = re.compile(
-            r"^(?P<asset_id>[0-9a-f]{64})\.(?P<extension>jpeg|png)$"
+            r"^(?P<asset_id>[0-9a-f]{64})\.(?P<extension>" + "|".join(sorted(IMAGE_FORMATS)) + r")$"
         )
-        # 图片 MIME 类型映射（格式 -> content-type），以只读映射展示。
+        # 图片 MIME 类型映射（格式 -> content-type），以只读映射展示；按格式名派生，避免两处维护。
         CONTENT_TYPES: ClassVar[Mapping[str, str]] = {
-            "jpeg": "image/jpeg",
-            "png": "image/png",
+            image_format: f"image/{image_format}" for image_format in IMAGE_FORMATS
         }
 
     class LogRecord:

@@ -22,8 +22,8 @@ from app.core.tool.results.tool_awaiting_decision import tool_awaiting_decision
 from app.core.tool.results.tool_success import tool_success
 from app.core.tool.schemas import ToolDefinition
 from app.core.tool.schemas.tool_execution_context import ToolExecutionContext
-from app.core.workflow import workflow
 from app.core.workflow.branch import session_title
+from app.core.workflow.execution_state import runtime_context
 from app.core.workflow.message_queue.session_message import (
     AgentMessageBody,
     RunLaunch,
@@ -198,7 +198,7 @@ class LiveColdEnv:
         )
         _install_probe_tools(self.session)
         monkeypatch.setattr(
-            workflow,
+            runtime_context,
             "build_chat_model",
             lambda _settings: self.model,
         )

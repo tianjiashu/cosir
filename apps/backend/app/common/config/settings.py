@@ -25,8 +25,8 @@ from typing import ClassVar
 
 from dotenv import dotenv_values
 
-from app.service.configuration import file_store
 from app.common.path import system_cosir as paths
+from app.service.configuration import file_store
 
 
 class Settings:

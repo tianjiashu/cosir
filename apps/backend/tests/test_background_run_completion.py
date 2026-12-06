@@ -7,8 +7,8 @@ import threading
 import pytest
 
 from app.assistant_transport.service.assistant_transport_service import AssistantTransportService
-from app.core.workflow import workflow
 from app.core.workflow.branch import session_title
+from app.core.workflow.execution_state import runtime_context
 from app.core.workflow.message_queue.session_message import RunLaunch, SessionMessage, UserInputBody
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
 from app.service import depends
@@ -109,7 +109,7 @@ async def test_background_results_reopen_the_session_after_its_run_answered(back
 
     monkeypatch.setattr(execute_terminal, "LocalExecutionBackend", Command)
     monkeypatch.setattr(
-        workflow,
+        runtime_context,
         "build_chat_model",
         lambda _settings: Model(),
     )

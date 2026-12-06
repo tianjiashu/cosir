@@ -5,7 +5,7 @@
 返回 503 一模一样。各调用方各自 ``str(exc)`` 时，就会把本机代理的问题说成「Firecrawl 出错」「服务没在运行」，
 还叫模型重试；而网络断着的时候，所有联网工具都会以同样的方式失败，连着重试只会让每次都白等到超时。
 
-所以只认异常类型（含 SDK 包装后的异常链与异常组），在一处给出三种说法：卡片短提示、给用户的一句话、给
+所以只认异常类型（含 SDK 包装后的异常链与异常组），在一处给出两种说法：给用户的一句话、给
 模型的一句话（说清别再连着试、请用户检查网络或代理）。调用方（网页工具、MCP 注册表、MCP 远程服务、模型
 调用）拿到非 ``None`` 时用它，拿到 ``None`` 时照旧走各自的规则——服务确实答了（HTTP 状态码）不归这里管。
 
@@ -36,13 +36,6 @@ class NetworkFailureKind(StrEnum):
     TIMEOUT = "timeout"
 
 
-_STATUS_HINTS: dict[NetworkFailureKind, str] = {
-    NetworkFailureKind.PROXY: "代理不通",
-    NetworkFailureKind.DNS: "域名解析失败",
-    NetworkFailureKind.CONNECT: "网络不通",
-    NetworkFailureKind.TLS: "安全连接失败",
-    NetworkFailureKind.TIMEOUT: "连接超时",
-}
 
 _PROXY_ERRORS = (httpx.ProxyError, httpx2.ProxyError, httpcore.ProxyError)
 _TIMEOUT_ERRORS = (httpx.TimeoutException, httpx2.TimeoutException, httpcore.TimeoutException)
@@ -77,9 +70,6 @@ class NetworkFailure:
             proxy=cls._proxy_address(request_proxy(request)),
             target=request.url.host or None,
         )
-
-    def status_hint(self) -> str:
-        return _STATUS_HINTS[self.kind]
 
     def for_user(self) -> str:
         """给用户看的一句话：说清是本机这一侧哪里不通、该去检查什么。"""

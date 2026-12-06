@@ -40,6 +40,7 @@ def loop(monkeypatch):
         run=run,
         session=SimpleNamespace(id=run.session_id),
         agent=SimpleNamespace(max_steps=10, structured_output=None, model=None),
+        model=model,
         request_tools=admitting(frozenset({"review"})),
         run_state=run_state_stub(
             save_execution=lambda _run_id, value: progress.append(value),
@@ -59,11 +60,6 @@ def loop(monkeypatch):
         return {"next_node": ReactRoute.MODEL}
 
     monkeypatch.setattr(module, "_prepare_input_node", prepare_input)
-    monkeypatch.setattr(
-        module,
-        "build_chat_model",
-        lambda _settings: model,
-    )
     return SimpleNamespace(
         run=run, ops=operations, progress=progress, calls=calls, model=model, context=context
     )

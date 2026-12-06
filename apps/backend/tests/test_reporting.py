@@ -13,9 +13,9 @@ import pytest
 
 from app.assistant_transport.service.assistant_transport_service import AssistantTransportService
 from app.core.tool.multi_agent.session_tool_scope import main_agent_tool_surface
-from app.core.workflow import workflow
 from app.core.workflow.branch import session_title
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
+from app.core.workflow.execution_state import runtime_context
 from app.core.workflow.message_queue.session_message import RunLaunch, SessionMessage, UserInputBody
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
 from app.service import depends
@@ -161,7 +161,7 @@ async def derived(backend_env, tmp_path, monkeypatch):
 
     _Command.gate = threading.Event()
     monkeypatch.setattr(execute_terminal, "LocalExecutionBackend", _Command)
-    monkeypatch.setattr(workflow, "build_chat_model", lambda _settings: state.model)
+    monkeypatch.setattr(runtime_context, "build_chat_model", lambda _settings: state.model)
     monkeypatch.setattr(session_title, "should_launch", lambda *_: False)
     spaces.bind_loop(asyncio.get_running_loop())
     command_results.open()
