@@ -13,7 +13,9 @@ success content 提供简短警告，不改变写入成功状态。
 """
 
 import os
+from typing import Literal
 
+from app.common.atomic_write import atomic_write_text
 from app.core.tool.results.tool_cancelled import tool_cancelled
 from app.core.tool.results.tool_error import (
     os_error_message,
@@ -45,7 +47,6 @@ from app.tools.tool_handler.file.file_edit.syntax_check import (
     format_syntax_reason,
 )
 from app.tools.tool_models.write_file_args import WriteFileArgs
-from app.common.atomic_write import atomic_write_text
 
 
 class WriteFileTool(HandlerBase):
@@ -125,14 +126,12 @@ class WriteFileTool(HandlerBase):
             return tool_error(
                 self.name,
                 f"could not write the file: {error}.",
-                status_hint="路径不可写",
             )
         if looks_like_line_numbered(content):
             return tool_error(
                 self.name,
                 "content appears to be line-numbered read_file output. "
                 "Remove the 'N| ' display prefixes and provide the raw file content.",
-                status_hint="内容带行号",
             )
         # 一次 stat 定「覆盖还是新建」；权限等其他原因如实交给模型（``Path.exists`` 会把它们抛成工具崩溃）。
         try:
@@ -142,12 +141,14 @@ class WriteFileTool(HandlerBase):
             existed = False
         except OSError as exc:
             return tool_error(
-                self.name, os_error_message(exc, "write the file"), status_hint="无法写入"
+                self.name, os_error_message(exc, "write the file")
             )
         original = ""
         before = FileVersion.of(resolved)
-        action = "modify" if existed else "create"
-        target = WriteTarget(resolved, action, before, whole=existed)
+        # 写入结果（新建 / 修改）给 FileMutation；写入意图（整体替换 / 新建）给写前检查：覆盖已有
+        # 文件要求模型读过全文，两者取值不同步，不能互相代入。
+        action: Literal["create", "modify"] = "modify" if existed else "create"
+        target = WriteTarget(resolved, "replace" if existed else "create", before)
         try:
             with file_write_policy.reserve(
                 (target,), execution_context
@@ -171,17 +172,19 @@ class WriteFileTool(HandlerBase):
                     )
                 )
                 write_attribution.record(execution_context.session_id, written)
-                facts = written.as_result()
+                facts = written.as_result(execution_context)
         except WriteRefused as exc:
-            return tool_error(self.name, str(exc), status_hint=exc.hint)
+            return tool_error(self.name, str(exc))
         except OSError as exc:
             return tool_error(
-                self.name, os_error_message(exc, "write the file"), status_hint="无法写入"
+                self.name, os_error_message(exc, "write the file")
             )
 
         status = "modified" if existed else "added"
-        snapshot = FileDiffResult(path=path, status=status, before=original, after=content)
-        display_data = build_file_change_display_data([snapshot])
+        snapshot = FileDiffResult(
+            path=path, resolved=resolved, status=status, before=original, after=content
+        )
+        display_data = build_file_change_display_data([snapshot], execution_context)
 
         # 语法检查是模型侧诊断，不改变文件写入成功的 UI 状态；前端只看到统一文件 Diff。
         result = check_source_syntax(str(resolved), content)

@@ -3,6 +3,7 @@
 修改前校验模型已读版本，匹配原文后原子写入。结果携带确定的变更事实与展示 diff。
 """
 
+from app.common.atomic_write import atomic_write_text
 from app.core.tool.results.tool_cancelled import tool_cancelled
 from app.core.tool.results.tool_error import os_error_message, tool_error
 from app.core.tool.results.tool_success import tool_success
@@ -30,7 +31,6 @@ from app.tools.tool_handler.file.file_edit.syntax_check import (
 )
 from app.tools.tool_handler.file.file_edit.text_match import TextMatchError, replace_exact
 from app.tools.tool_models.edit_file_args import EditFileArgs
-from app.common.atomic_write import atomic_write_text
 
 EDIT_FILE_DESCRIPTION = (
     "Read the current file before calling this tool. Performs exact string replacement.\n"
@@ -61,14 +61,12 @@ class EditFileTool(HandlerBase):
             return tool_error(
                 self.name,
                 "old_string is empty. Provide the exact text to replace.",
-                status_hint="原文为空",
             )
         if old_string == new_string:
             return tool_error(
                 self.name,
                 "old_string and new_string are identical, no changes would be made. "
                 "Provide a different new_string, or skip the call if no change is needed.",
-                status_hint="无需改动",
             )
         resolver = PathResolver(
             execution_context.workspace_root,
@@ -78,7 +76,7 @@ class EditFileTool(HandlerBase):
         resolved, error = resolver.resolve_for_write(path)
         if resolved is None:
             return tool_error(
-                self.name, f"could not edit the file: {error}.", status_hint="路径不可写"
+                self.name, f"could not edit the file: {error}."
             )
         before = FileVersion.of(resolved)
         target = WriteTarget(resolved, "modify", before)
@@ -94,7 +92,6 @@ class EditFileTool(HandlerBase):
                     return tool_error(
                         self.name,
                         "resulting content appears line-numbered. Remove the 'N| ' display prefixes.",
-                        status_hint="内容带行号",
                     )
                 if cancellation_registry.is_cancelled(execution_context.session_id):
                     return tool_cancelled(tool_name=self.name)
@@ -112,14 +109,13 @@ class EditFileTool(HandlerBase):
                     )
                 )
                 write_attribution.record(execution_context.session_id, written)
-                facts = written.as_result()
+                facts = written.as_result(execution_context)
         except WriteRefused as exc:
-            return tool_error(self.name, str(exc), status_hint=exc.hint)
+            return tool_error(self.name, str(exc))
         except TextMatchError as exc:
             return tool_error(
                 self.name,
                 f"could not edit the file: {exc}. Read the current file, then retry with its exact text.",
-                status_hint=exc.status_hint,
             )
         except (OSError, UnicodeDecodeError) as exc:
             detail = (
@@ -127,9 +123,14 @@ class EditFileTool(HandlerBase):
                 if isinstance(exc, OSError)
                 else "file is not UTF-8"
             )
-            return tool_error(self.name, detail, status_hint="无法编辑")
+            return tool_error(self.name, detail)
         display_data = build_file_change_display_data(
-            [FileDiffResult(path=path, status="modified", before=original, after=new_content)]
+            [
+                FileDiffResult(
+                    path=path, resolved=resolved, status="modified", before=original, after=new_content
+                )
+            ],
+            execution_context,
         )
         result = check_source_syntax(str(resolved), new_content)
         return tool_success(

@@ -34,13 +34,16 @@ from app.tools.tool_handler.file.search.scope import SearchScope
 from app.tools.tool_models.search_content_args import SearchContentArgs
 
 SEARCH_CONTENT_DESCRIPTION = (
-    "Search text inside one file or recursively inside a directory. The path can be a file "
-    "or directory relative to the workspace. Use a regular expression in pattern; use "
-    "file_glob to restrict directory searches to filenames such as '*.py'. Returns matching "
-    "lines with file paths and line numbers. Use read_file when you already know the file "
-    "and need its full contents. Use it to locate text you already know: tracing call sites "
-    "and upstream/downstream usages to follow a code path. Do not use it for semantic or "
-    "conceptual search over content you have not seen."
+    "Search text inside one file or recursively inside a directory. Returns matching lines "
+    "with file paths and line numbers.\n"
+    "\n"
+    "- Use it to **locate text you already know**: tracing call sites and upstream/downstream "
+    "usages to follow a code path.\n"
+    "- **Not** for semantic or conceptual search over content you have not seen.\n"
+    "- Use `read_file` instead when you already know the file and need its full contents.\n"
+    "- Searching a large tree unfiltered can spend the whole result on one generated file "
+    "(a build cache, a lockfile, a bundle): pass `file_glob` whenever you know which kind of "
+    "file you want."
 )
 
 
@@ -68,7 +71,7 @@ class SearchContentTool(HandlerBase):
         workspace_root = execution_context.workspace_root
         resolved_path, path_error = PathResolver(workspace_root).resolve_for_read(path)
         if resolved_path is None:
-            return tool_error(self.name, path_error, status_hint="搜索失败")
+            return tool_error(self.name, path_error)
         try:
             scope = SearchScope.from_path(
                 workspace_root,
@@ -89,7 +92,6 @@ class SearchContentTool(HandlerBase):
                 self.name,
                 "content search exceeded its time limit. "
                 "Narrow the path or file_glob and call search_content again.",
-                status_hint="搜索超时",
             )
         except SearchCancelled as stopped:
             return tool_cancelled(self.name, reason=stopped.cause.describe(StopPhase.CUT_SHORT))
@@ -100,7 +102,8 @@ class SearchContentTool(HandlerBase):
         if page.total_rows > offset + limit:
             content += (
                 f"\n\n[Hint: Results truncated ({page.total_rows} total lines). "
-                f"Use offset={offset + limit} to see more, or narrow the pattern or path.]"
+                f"Use offset={offset + limit} to see more, or narrow the pattern, path "
+                "or file_glob.]"
             )
         if not content:
             # 空手而归时说清哪些没搜：被忽略规则挡掉的，与读不成文本的。
@@ -125,7 +128,7 @@ class SearchContentTool(HandlerBase):
         return tool_success(
             tool_name=self.name,
             content=content,
-            facts=FileFacts(reads=reads).as_result() if reads else None,
+            facts=FileFacts(reads=reads).as_result(execution_context) if reads else None,
             display_data=build_content_search_display_data(
                 pattern=pattern,
                 path=path,

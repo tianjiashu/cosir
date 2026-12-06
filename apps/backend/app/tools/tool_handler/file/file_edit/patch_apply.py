@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from app.common.atomic_write import atomic_write_text
 from app.tools.file_system.facts.file_mutation import FileMutation
 from app.tools.file_system.facts.file_version import FileVersion
 from app.tools.file_system.path_resolver import PathResolver
@@ -11,7 +12,6 @@ from app.tools.file_system.write_policy import WriteTarget
 from app.tools.tool_handler.file.file_edit.patch_diff import FileDiffResult
 from app.tools.tool_handler.file.file_edit.patch_parser import Hunk, PatchOperation
 from app.tools.tool_handler.file.file_edit.text_match import TextMatchError, replace_exact
-from app.common.atomic_write import atomic_write_text
 
 
 @dataclass(frozen=True)
@@ -177,6 +177,7 @@ def apply_all_with_diff(
             results.append(
                 FileDiffResult(
                     path=operation.file_path,
+                    resolved=resolved,
                     status="modified",
                     before=before,
                     after=after,

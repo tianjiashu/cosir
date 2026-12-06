@@ -82,7 +82,6 @@ class FindFilesTool(HandlerBase):
                 self.name,
                 "file search exceeded its time limit. "
                 "Narrow the path or pattern and call find_files again.",
-                status_hint="搜索超时",
             )
         except SearchPathError as exc:
             return tool_error(self.name, exc.for_model())

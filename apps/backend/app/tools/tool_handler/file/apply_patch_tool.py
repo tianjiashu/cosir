@@ -104,7 +104,6 @@ class ApplyPatchTool(HandlerBase):
                     f"Not a valid Git unified diff: {outcome.error}. Send only the raw diff; to "
                     "create, delete, or move files use write_file or execute_terminal."
                 ),
-                status_hint="补丁格式错误",
             )
         operations = outcome.operations
         resolver = PathResolver(
@@ -117,7 +116,6 @@ class ApplyPatchTool(HandlerBase):
             return tool_error(
                 tool_name=self.name,
                 content=self._validation_failure(validation_errors),
-                status_hint="补丁校验失败",
             )
         if cancellation_registry.is_cancelled(execution_context.session_id):
             return tool_cancelled(tool_name=self.name)
@@ -127,7 +125,7 @@ class ApplyPatchTool(HandlerBase):
             ):
                 results = apply_all_with_diff(operations, resolver, targets)
         except WriteRefused as exc:
-            return tool_error(self.name, str(exc), status_hint=exc.hint)
+            return tool_error(self.name, str(exc))
         except PatchApplyError as exc:
             if exc.applied:
                 # 已写入的文件是真实发生的改动：随错误一起交给界面，调用行与汇总的增删数都算上它。
@@ -138,9 +136,8 @@ class ApplyPatchTool(HandlerBase):
                         "Inspect the changed files and generate a new unified diff from their "
                         "current contents; do not replay this diff unchanged."
                     ),
-                    status_hint="部分已写入",
-                    partial_display=build_file_change_display_data(exc.applied),
-                    facts=self._mutation_facts(exc.applied, execution_context.session_id),
+                    partial_display=build_file_change_display_data(exc.applied, execution_context),
+                    facts=self._mutation_facts(exc.applied, execution_context),
                 )
             return tool_error(
                 tool_name=self.name,
@@ -149,10 +146,9 @@ class ApplyPatchTool(HandlerBase):
                     "Re-read the affected files and generate a new unified diff for their current "
                     "contents before retrying."
                 ),
-                status_hint="补丁应用失败",
             )
 
-        display_data = build_file_change_display_data(results)
+        display_data = build_file_change_display_data(results, execution_context)
         diagnostics: list[SyntaxDiagnostic] = []
         for result in results:
             resolved, error = resolver.resolve_for_write(result.path)
@@ -166,7 +162,7 @@ class ApplyPatchTool(HandlerBase):
             tool_name=self.name,
             content=content,
             display_data=display_data,
-            facts=self._mutation_facts(results, execution_context.session_id),
+            facts=self._mutation_facts(results, execution_context),
         )
 
     @staticmethod
@@ -185,13 +181,15 @@ class ApplyPatchTool(HandlerBase):
         return "\n".join(lines)
 
     @staticmethod
-    def _mutation_facts(results: list[FileDiffResult], session_id: int) -> ToolResultFacts:
+    def _mutation_facts(
+        results: list[FileDiffResult], execution_context: ToolExecutionContext
+    ) -> ToolResultFacts:
         """已写成的变更（含失败前已应用的那几个）：登记写入者后交给 core。"""
         written = FileFacts(
             mutations=tuple(result.mutation for result in results if result.mutation is not None)
         )
-        write_attribution.record(session_id, written)
-        return written.as_result()
+        write_attribution.record(execution_context.session_id, written)
+        return written.as_result(execution_context)
 
     def _build_content(
         self,

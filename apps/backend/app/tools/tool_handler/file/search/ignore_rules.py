@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app.common.config.logging.logger import log
+from app.common.path.workspace_cosir import workspace_cosir_dir
 from app.tools.tool_handler.file.search.gitignore_rules import (
     GitignoreMatcher,
     GitWildmatchRules,
@@ -29,7 +30,6 @@ from app.tools.tool_handler.file.search.gitignore_rules import (
     valid_rule_lines,
 )
 from app.tools.tool_handler.file.search.ignore_matcher import IgnoreMatcher
-from app.common.path.workspace_cosir import workspace_cosir_dir
 
 IGNORE_FILE_NAME: str = ".fileignore"
 """workspace 级忽略规则文件名（位于 ``<workspace>/.cosir/`` 下）。"""

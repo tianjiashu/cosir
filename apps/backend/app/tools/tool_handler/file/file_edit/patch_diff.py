@@ -11,6 +11,7 @@ diff 与结构化 diff 统计，供工具成功观察回显。
 
 import difflib
 from dataclasses import dataclass
+from pathlib import Path
 
 from app.tools.file_system.facts.file_mutation import FileMutation
 
@@ -20,7 +21,8 @@ class FileDiffResult:
     """单个文件应用前后的内容快照与状态。
 
     参数:
-        path: 文件相对路径。
+        path: 模型写的路径原文（diff 头里的名字）。
+        resolved: 解析后的绝对路径：这个文件的身份，改动卡归并、净变化起点与工作区内外都按它算。
         status: 变更状态，取值 ``modified`` / ``added``（删除与移动走终端，没有文件工具产出）。
         before: 应用前的内容（Add 传空字符串）。
         after: 应用后的内容。
@@ -36,6 +38,7 @@ class FileDiffResult:
     """
 
     path: str
+    resolved: Path
     status: str
     before: str
     after: str

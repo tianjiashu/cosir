@@ -18,8 +18,8 @@ import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
-from app.core.permission.protected_paths import ProtectedPaths
 from app.common.host_platform import HostPlatform
+from app.core.permission.protected_paths import ProtectedPaths
 from app.tools.tool_handler.file.search.ignore_matcher import IgnoreMatcher
 
 

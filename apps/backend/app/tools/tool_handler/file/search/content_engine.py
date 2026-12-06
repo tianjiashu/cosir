@@ -5,11 +5,11 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from app.common.linear_regex import LinearRegex
 from app.tools.file_system.facts.file_version import FileVersion
 from app.tools.tool_handler.file.search.ignore_matcher import IgnoredPaths
 from app.tools.tool_handler.file.search.result import ContentSearchPage, SearchMatch
 from app.tools.tool_handler.file.search.scope import SearchScope
-from app.common.linear_regex import LinearRegex
 
 MAX_SEARCH_LINE_BYTES = 1024 * 1024
 
