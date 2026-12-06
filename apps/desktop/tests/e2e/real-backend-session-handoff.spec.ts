@@ -116,7 +116,9 @@ test("带上下文的提议：点「开始」开出侧栏分叉，跑完汇报�
   await expect(page.locator('[data-slot="session-origin"]')).toContainText("开出");
   // 带上下文开出的是一次分叉：复制来的历史在切点分隔行之上，默认收起。
   await expect(page.locator('[data-slot="fork-boundary"]')).toContainText("复制自");
-  await expect(page.locator('[data-slot="session-task-card"]')).toContainText("侧线排查");
+  // 任务说明是用户气泡，上方一行说明由谁开出。
+  await expect(page.locator('[data-slot="input-origin"]')).toContainText("开出");
+  await expect(page.locator('[data-role="user"]').first()).toContainText("查清 b.py 里 side() 的问题");
   await expect(page.getByText("侧线查清了", { exact: false })).toBeVisible({ timeout: 30_000 });
   await expect(sidebar(page).getByText("侧线排查")).toBeVisible();
   await shot(page, "02-started-fork-session");
@@ -146,10 +148,11 @@ test("全新提议：开出顶层会话；它还在跑时撤回提议所在的�
   await card.getByRole("button", { name: "开始新会话：全新侧线" }).click();
   await expect(page).not.toHaveURL(new RegExp(`/sessions/${proposer}$`), { timeout: 15_000 });
   const started = Number(new URL(page.url()).pathname.split("/").pop());
-  // 全新会话没有继承的历史：头部只说由谁开出；任务说明画成任务卡，背景默认折叠。
+  // 全新会话没有继承的历史：头部只说由谁开出；任务说明是用户气泡（背景在前、任务在后）。
   await expect(page.locator('[data-slot="session-origin"]')).toContainText("开出");
   await expect(page.locator('[data-slot="session-origin"]')).not.toContainText("截至");
-  await expect(page.locator('[data-slot="session-task-card"]')).toContainText("全新侧线");
+  await expect(page.locator('[data-slot="input-origin"]')).toContainText("开出");
+  await expect(page.locator('[data-role="user"]').first()).toContainText("查清 b.py 里 side() 的问题");
   await shot(page, "04-started-fresh-session-running");
 
   // 开出的会话还停在模型里：回到提议方撤回提议所在的回合（这时它还是最后一个回合）。

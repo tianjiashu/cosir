@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TransportMessagePart, TransportToolCallPart } from "@/lib/assistant/contract";
-import { aggregateChanges, describeCallProblems, describeVerbGroups, projectTurn, visibleTurnBlock, type ActivityGroup, type TurnLayout } from "@/lib/assistant/turn/turn-layout";
+import { aggregateChanges, describeAgentGroup, describeCallProblems, describeVerbGroups, projectTurn, visibleTurnBlock, type ActivityGroup, type AgentGroup, type TurnLayout } from "@/lib/assistant/turn/turn-layout";
 
 /** 第一个工具组的摘要：失败、取消与按动词计数只在组上汇总。 */
 const firstGroupSummary = (layout: TurnLayout) => (layout.blocks.find((block) => block.kind === "activity") as ActivityGroup).summary;
@@ -9,15 +9,26 @@ const text = (value: string, finalReply = false): TransportMessagePart => ({ typ
 const call = (id: string, overrides: Partial<TransportToolCallPart> = {}) => toolCallPart(id, "read_file", { status: "completed", ...overrides });
 
 describe("stable conversation projection", () => {
-  it("途中来信切开工具组、随过程折叠，只有来信和最终回复时标题仍能展开", () => {
+  it("来信切开工具组、不随过程收起；相邻的来信（中间只隔空白）收成一组，其余块都把组切开", () => {
     const parts = [call("a"), agentMessagePart("5"), call("b"), text("结论", true)];
     const layout = projectTurn(parts, "settled", outcome("completed"));
-    expect(layout.blocks.map((block) => block.kind)).toEqual(["activity", "agent", "activity", "narration"]);
+    expect(layout.blocks.map((block) => block.kind)).toEqual(["activity", "agents", "activity", "narration"]);
     const letter = layout.blocks[1];
-    expect(visibleTurnBlock(letter, false)).toBe(false);
-    expect(visibleTurnBlock(letter, true)).toBe(true);
-    expect(projectTurn([agentMessagePart("5"), text("结论", true)], "settled", outcome("completed")).process.items).toHaveLength(1);
+    expect(visibleTurnBlock(letter, false)).toBe(true);
+    // 来信不是过程：只有来信和最终回复的回合没有可展开的过程。
+    expect(projectTurn([agentMessagePart("5"), text("结论", true)], "settled", outcome("completed")).process.items).toHaveLength(0);
     expect(projectTurn([agentMessagePart("5")], "running").intro).toBeNull();
+
+    const grouped = projectTurn([agentMessagePart("1"), text(" \n"), agentMessagePart("2"), text("看过了"), agentMessagePart("3")], "settled", outcome("completed"));
+    expect(grouped.blocks.flatMap((block) => block.kind === "agents" ? [block.messages.map(({ part }) => part.id)] : [])).toEqual([["1", "2"], ["3"]]);
+  });
+
+  it("来信组沿用上一版（槽位与 part 身份都没变），组头摘要按发送方去重并计失败", () => {
+    const first = agentMessagePart("1"), second = { ...agentMessagePart("2"), source: { sessionId: 3, name: "审查", report: { status: "failed" as const, ending: "final" as const } } };
+    const before = projectTurn([first, second], "running");
+    const after = projectTurn([first, second, text("继续")], "running", null, before);
+    expect(after.blocks[0]).toBe(before.blocks[0]);
+    expect(describeAgentGroup(after.blocks[0] as AgentGroup)).toEqual({ senders: "主会话、审查", failed: 1 });
   });
 
   it("only the active pre-output reply has compact chrome; whitespace and reasoning stay distinct from tools", () => {

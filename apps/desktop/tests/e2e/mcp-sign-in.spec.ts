@@ -23,9 +23,9 @@ function stateWith(...servers: string[]): TransportState {
   return {
     title: "查文档",
     messages: [
-      { id: "1", role: "user", turn: 1, inherited: false, clientMessageId: null, outcome: null, source: null, parts: [{ type: "text", text: "帮我在 Notion 里找上周的周报", status: "completed" }] },
+      { id: "1", role: "user", turn: 1, inherited: false, origin: null, clientMessageId: null, outcome: null, parts: [{ type: "text", text: "帮我在 Notion 里找上周的周报", status: "completed" }] },
       {
-        id: "assistant-turn-1", role: "assistant", turn: 1, inherited: false, clientMessageId: null, source: null,
+        id: "assistant-turn-1", role: "assistant", turn: 1, inherited: false, origin: null, clientMessageId: null,
         outcome: { status: "completed", endReason: "end", error: null, usage: null, contextWindowTotal: null, durationMs: 0 },
         parts: [
           ...servers.map((server, i) => failedCall(`call-${i}`, server)),

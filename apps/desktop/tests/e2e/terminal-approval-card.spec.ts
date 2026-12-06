@@ -26,7 +26,7 @@ function state(approvals: TerminalApproval[]): TransportState {
   return {
     title: "审批",
     messages: [
-      { id: "u-1", role: "user", turn: 1, inherited: false, clientMessageId: null, source: null, outcome: null,
+      { id: "u-1", role: "user", turn: 1, inherited: false, origin: null, clientMessageId: null, outcome: null,
         parts: [{ type: "text", text: "装一下依赖然后跑测试", status: "completed" }] },
     ],
     messageOffset: 0,
@@ -119,7 +119,7 @@ test("决定请求一直不返回：超时后按结果未知结算，按钮恢�
 // 目的：批准卡在对话底部，命令所在的活动段与调用行要自己说在等批准；潜在缺陷：照常扫光计时，看起来卡在执行中。
 test("等批准的命令：活动段说「待审批：意图」、调用行标「待审批」，允许后回到执行中", async ({ page, request }) => {
   const seeded = state([OWN]);
-  seeded.messages.push({ id: "assistant-turn-1", role: "assistant", turn: 1, inherited: false, clientMessageId: null, source: null, outcome: null,
+  seeded.messages.push({ id: "assistant-turn-1", role: "assistant", turn: 1, inherited: false, origin: null, clientMessageId: null, outcome: null,
     parts: [{ type: "tool-call", toolCallId: OWN.toolCallId, toolName: "execute_terminal", presentation: "activity", status: "running", awaitingUser: false,
       args: { command: OWN.command, intent: OWN.intent }, startedAt: new Date().toISOString() }] });
   await seedState(request, SESSION_ID, seeded);

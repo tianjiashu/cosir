@@ -35,10 +35,10 @@ class _ForkingModel:
         self.requests.append(([dict(m) for m in messages], [t["name"] for t in tools.schemas]))
         inputs = [str(m.get("content")) for m in messages if m["role"] == "user"]
         tools_done = [m for m in messages if m["role"] == "tool"]
-        child = any(COPY_TASK in text and "<agent_message" in text for text in inputs)
+        child = any(COPY_TASK in text and 'relation="delegated"' in text for text in inputs)
         if child:
             asked = any(m.get("tool_call_id") == "child-ask" for m in tools_done)
-            if "more" in inputs[-1] and "<agent_message" in inputs[-1]:
+            if "more" in inputs[-1] and 'relation="delegated"' in inputs[-1]:
                 frames = stream_frames([{"content": "copy more done"}])
             elif not asked:
                 question = {"questions": [{"question": "Which one?", "options": ["a", "b"]}]}
@@ -84,7 +84,7 @@ def _requests_of(model: _ForkingModel, child: bool):
         (messages, tools)
         for messages, tools in model.requests
         if any(
-            COPY_TASK in str(m.get("content")) and "<agent_message" in str(m.get("content"))
+            COPY_TASK in str(m.get("content")) and 'relation="delegated"' in str(m.get("content"))
             for m in messages
             if m["role"] == "user"
         )

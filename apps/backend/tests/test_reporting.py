@@ -17,6 +17,7 @@ from app.core.workflow.branch import session_title
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
 from app.core.workflow.execution_state import runtime_context
 from app.core.workflow.message_queue.session_message import RunLaunch, SessionMessage, UserInputBody
+from app.models.message_context.conversation_input import InputOrigin
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
 from app.service import depends
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces as spaces
@@ -743,8 +744,6 @@ async def test_withdrawal_while_the_report_is_being_delivered_drops_it(derived, 
 
 async def test_new_work_after_a_recall_is_reported(derived):
     """收回之后派生方交来新工作：新 Run 编号在截止之后，照常汇报。"""
-    from app.core.workflow.message_queue.session_message import AgentMessageBody
-    from app.models.message_context.conversation_input import MessageSource
 
     derived.model = _Model("answer")
     _send(derived.parent.id, derived.model_config.id, "start")
@@ -757,9 +756,9 @@ async def test_new_work_after_a_recall_is_reported(derived):
     spaces.enqueue(
         child_id,
         SessionMessage.of(
-            AgentMessageBody(
-                text=f"{ASSIGNMENT} again",
-                source=MessageSource(session_id=derived.parent.id, name="parent", from_deriver=True),
+            UserInputBody.assignment(
+                f"{ASSIGNMENT} again",
+                origin=InputOrigin(session_id=derived.parent.id, name="parent", relation="delegated"),
                 launch=RunLaunch(model_config_id=derived.model_config.id),
             )
         ),
@@ -806,8 +805,7 @@ async def test_a_failed_child_with_work_still_running_reports_paused_and_does_no
     派生方发一条消息（主人的话重置额度）让它继续：它收下扣着的结论，交最终汇报。"""
     from app.core.orchestration.outstanding_work import OutstandingWork
     from app.core.tool.handler.wait_messages import WaitMessagesTool
-    from app.core.tool.multi_agent.agent_message import prepare_agent_message
-    from app.models.message_context.conversation_input import MessageSource
+    from app.core.tool.multi_agent.outgoing_message import prepare_assignment
 
     derived.model = _FailingChildModel()
     _send(derived.parent.id, derived.model_config.id, "start")
@@ -841,9 +839,9 @@ async def test_a_failed_child_with_work_still_running_reports_paused_and_does_no
     launch = RunLaunch.from_run(_runs(child_id)[-1])
     spaces.enqueue(
         child_id,
-        prepare_agent_message(
+        prepare_assignment(
             f"{ASSIGNMENT}: continue",
-            source=MessageSource(session_id=derived.parent.id, name="parent", from_deriver=True),
+            origin=InputOrigin(session_id=derived.parent.id, name="parent", relation="delegated"),
             launch=launch,
         ),
     )

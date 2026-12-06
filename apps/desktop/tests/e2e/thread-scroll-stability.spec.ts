@@ -34,9 +34,9 @@ function answer(index: number): string {
 function longConversation(): TransportState {
   const messages: TransportState["messages"] = [];
   for (let index = 0; index < PAIRS; index += 1) {
-    messages.push({ id: `u-${index}`, role: "user", parts: [{ type: "text", text: `问题 ${index}：${"请帮我看看。".repeat(index % 3 + 1)}` }], turn: index + 1, inherited: false, clientMessageId: null, source: null, outcome: null });
+    messages.push({ id: `u-${index}`, role: "user", parts: [{ type: "text", text: `问题 ${index}：${"请帮我看看。".repeat(index % 3 + 1)}` }], turn: index + 1, inherited: false, origin: null, clientMessageId: null, outcome: null });
     messages.push({
-      id: `assistant-turn-${index + 1}`, role: "assistant", turn: index + 1, inherited: false, clientMessageId: null, source: null, outcome: index % 10 === 4 ? FAILED : OUTCOME,
+      id: `assistant-turn-${index + 1}`, role: "assistant", turn: index + 1, inherited: false, origin: null, clientMessageId: null, outcome: index % 10 === 4 ? FAILED : OUTCOME,
       parts: [
         { type: "text", text: answer(index), finalReply: true },
       ],
@@ -104,7 +104,7 @@ for (const interjections of [0, 2]) test(`运行中上翻历史保留不连续�
   last.outcome = null;
   last.parts = [{ type: "text", text: "正在生成的末尾回复", status: "running" }];
   state.queuedMessages = Array.from({ length: interjections }, (_, index) => ({
-    id: `interjection-${index}`, role: "user" as const, delivery: "immediate" as const, clientMessageId: null, source: null,
+    id: `interjection-${index}`, role: "user" as const, delivery: "immediate" as const, origin: null, clientMessageId: null, source: null,
     parts: [{ type: "text" as const, text: `插话 ${index}`, status: "completed" as const }],
   }));
   await request.post(`${origin}/__test__/seed-session`, { data: { sessionId: SESSION_ID, title: "运行中长对话" } });

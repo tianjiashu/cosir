@@ -61,8 +61,8 @@ def _messages(*parts: dict[str, object]) -> list[dict[str, object]]:
             "turn": 1,
             "inherited": False,
             "outcome": None,
-            "source": None,
             "clientMessageId": None,
+            "origin": None,
         }
     ]
 

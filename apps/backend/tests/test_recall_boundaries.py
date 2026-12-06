@@ -17,9 +17,10 @@ from app.core.workflow.message_queue.session_message import (
     AgentMessageBody,
     RunLaunch,
     SessionMessage,
+    UserInputBody,
 )
 from app.core.workflow.run_ledger import RunLedger
-from app.models.message_context.conversation_input import AgentReport, MessageSource
+from app.models.message_context.conversation_input import AgentReport, InputOrigin, MessageSource
 from app.service import depends
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces as spaces
 from tests.model_fixtures import stream_frames
@@ -189,10 +190,10 @@ async def test_a_run_opened_after_the_cutoff_and_then_recalled_leaves_no_notice(
     spaces.enqueue(
         child_id,
         SessionMessage.of(
-            AgentMessageBody(
-                text=f"{ASSIGNMENT} more",
-                # 与 ``session_send`` 给自己派生的会话发消息时一样标明来自派生方：收回只作废这类消息。
-                source=MessageSource(session_id=derived.parent.id, name="parent", from_deriver=True),
+            UserInputBody.assignment(
+                f"{ASSIGNMENT} more",
+                # 与 ``session_send`` 给自己委派的子 Agent 发消息时一样带委派来源：收回只作废这类消息。
+                origin=InputOrigin(session_id=derived.parent.id, name="parent", relation="delegated"),
                 launch=RunLaunch(model_config_id=derived.model_config.id),
             )
         ),

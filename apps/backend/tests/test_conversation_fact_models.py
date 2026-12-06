@@ -157,7 +157,6 @@ def test_presentation_is_a_plain_binding() -> None:
         "text": '描述 <ref path="src/a.py" lines="1-2" />',
         "image_paths": [f"attachments/{asset}.png"],
         "client_message_id": None,
-        "task": None,
     }
 
 
@@ -227,7 +226,7 @@ def test_input_preparation_keeps_run_options_out_of_message(monkeypatch, tmp_pat
     assert queued.launch.reasoning_effort == "high"
     assert queued.launch.model_config_id == "test/m3"
     # Run 的配置只随 ``launch`` 走；消息体自身没有散落的执行选项或附件字段。
-    assert set(queued.model_dump()) == {"text", "presentation", "launch"}
+    assert set(queued.model_dump()) == {"text", "presentation", "launch", "origin"}
 
 
 def test_prepare_maps_missing_model_config_to_input_rejection(monkeypatch, tmp_path) -> None:

@@ -10,7 +10,7 @@ import * as turnLayout from "@/lib/assistant/turn/turn-layout";
 import { rememberMessageHeight, rememberedMessageHeight } from "@/lib/assistant/turn/message-height-cache";
 import { estimateMessageHeight } from "@/lib/assistant/turn/message-height-estimate";
 
-const projected = (parts: TransportMessagePart[], end: TransportOutcome | null = null, live = false) => toThreadMessageWithRenderContext(assistantMessage("a", 1, parts, end), { turn: 1, inherited: false, source: null, outcome: end, activity: live ? activity(1, "running") : null }) as ThreadMessage;
+const projected = (parts: TransportMessagePart[], end: TransportOutcome | null = null, live = false) => toThreadMessageWithRenderContext(assistantMessage("a", 1, parts, end), { turn: 1, inherited: false, source: null, origin: null, outcome: end, activity: live ? activity(1, "running") : null }) as ThreadMessage;
 const assistant = (...parts: TransportMessagePart[]) => projected(parts);
 const code = (lines: number) => ["```ts", ...Array.from({ length: lines }, (_, line) => `const v${line} = ${line};`), "```"].join("\n");
 const user = (...content: object[]) => ({ id: "u", role: "user", content }) as unknown as ThreadMessage;
@@ -175,7 +175,7 @@ describe("estimateMessageHeight", () => {
   it("long Agent input starts compact and only grows on explicit disclosure", () => {
     const msg = { ...user(text("内容".repeat(1000))), metadata: { custom: { source: { sessionId: 2, name: "审查" } } } } as unknown as ThreadMessage;
     expect(estimateMessageHeight(msg, 8)).toBeLessThan(100);
-    useDisclosureStore.getState().set(8, "agent:u", true);
+    useDisclosureStore.getState().set(8, "agent:u:u", true);
     expect(estimateMessageHeight(msg, 8)).toBeGreaterThan(500);
     sessionRemoval.removed([8]);
   });

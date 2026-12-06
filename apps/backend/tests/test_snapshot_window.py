@@ -22,10 +22,10 @@ from app.common.config.constant import Constant
 def _messages(turns: int, answers_per_turn: int = 1) -> list[dict[str, Any]]:
     messages: list[dict[str, Any]] = []
     for turn in range(turns):
-        messages.append({"id": f"u-{turn}", "role": "user", "parts": [], "turn": turn + 1, "inherited": False, "outcome": None, "source": None, "clientMessageId": None})
+        messages.append({"id": f"u-{turn}", "role": "user", "parts": [], "turn": turn + 1, "inherited": False, "outcome": None, "origin": None, "clientMessageId": None})
         for answer in range(answers_per_turn):
             messages.append(
-                {"id": f"a-{turn}-{answer}", "role": "assistant", "parts": [], "turn": turn + 1, "inherited": False, "outcome": None, "source": None, "clientMessageId": None}
+                {"id": f"a-{turn}-{answer}", "role": "assistant", "parts": [], "turn": turn + 1, "inherited": False, "outcome": None, "origin": None, "clientMessageId": None}
             )
     return messages
 
@@ -46,7 +46,7 @@ def test_short_history_is_sent_whole() -> None:
     assert window_snapshot(state) is state
 
 
-def test_window_keeps_the_tail_and_starts_at_a_user_message() -> None:
+def test_window_keeps_the_tail_and_starts_at_the_first_message_of_a_turn() -> None:
     state = _state(_messages(4, answers_per_turn=2))  # 12 条，每轮 3 条
     windowed = window_snapshot(state)
 
@@ -76,7 +76,12 @@ def test_history_page_rejects_positions_from_a_replaced_snapshot() -> None:
     assert caught.value.code == "HISTORY_STALE" and not caught.value.retryable
 
 
-def test_without_any_user_message_the_window_keeps_its_raw_start() -> None:
-    messages = [{"id": f"a-{index}", "role": "assistant", "parts": [], "turn": 1, "inherited": False, "outcome": None, "source": None, "clientMessageId": None} for index in range(8)]
-    windowed = window_snapshot(_state(messages))
-    assert windowed["messageOffset"] == 3
+def test_reply_only_turns_are_cut_at_their_own_boundary() -> None:
+    """来信开出的回合只有一条回复：窗口在回合边界上截断，不为找 user 消息把更早的回合拖进来。"""
+    messages = [
+        {"id": f"a-{index}", "role": "assistant", "parts": [], "turn": index + 1, "inherited": False, "outcome": None, "origin": None, "clientMessageId": None}
+        for index in range(8)
+    ]
+    windowed = window_snapshot(_state([*_messages(1), *[{**m, "turn": m["turn"] + 1} for m in messages]]))
+    assert windowed["messageOffset"] == 5
+    assert windowed["messages"][0]["id"] == "a-3"

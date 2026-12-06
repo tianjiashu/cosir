@@ -383,8 +383,8 @@ def _seed_run(owner: _MemorySnapshotOwner, session_id: int, run_id: int, call_id
             "turn": run_id,
             "inherited": False,
             "outcome": None,
-            "source": None,
             "clientMessageId": None,
+            "origin": None,
         }
     )
     projector.process(
@@ -960,8 +960,8 @@ def test_completed_terminal_event_uses_authoritative_output() -> None:
             "turn": 9,
             "inherited": False,
             "outcome": None,
-            "source": None,
             "clientMessageId": None,
+            "origin": None,
         }
     )
     projector.process(
@@ -1156,8 +1156,8 @@ def test_real_storage_backed_terminal_event_updates_snapshot(
             "turn": 5,
             "inherited": False,
             "outcome": None,
-            "source": None,
             "clientMessageId": None,
+            "origin": None,
         },
         {
             "id": "m1",
@@ -1175,8 +1175,8 @@ def test_real_storage_backed_terminal_event_updates_snapshot(
             "turn": 5,
             "inherited": False,
             "outcome": None,
-            "source": None,
             "clientMessageId": None,
+            "origin": None,
         },
     ]
     state["activity"] = {

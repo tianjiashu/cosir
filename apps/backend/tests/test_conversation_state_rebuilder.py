@@ -165,8 +165,8 @@ def test_validate_snapshot_rejects_outcome_of_non_terminal_status() -> None:
                     "contextWindowTotal": None,
                     "durationMs": 0,
                 },
-                "source": None,
                 "clientMessageId": None,
+                "origin": None,
             }
         ],
         "messageOffset": 0,
@@ -204,8 +204,8 @@ def test_validate_snapshot_rejects_outcome_on_user_message() -> None:
                     "contextWindowTotal": None,
                     "durationMs": 0,
                 },
-                "source": None,
                 "clientMessageId": None,
+                "origin": None,
             }
         ],
         "messageOffset": 0,

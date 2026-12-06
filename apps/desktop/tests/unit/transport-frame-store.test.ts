@@ -9,7 +9,7 @@ import {
   type ActivityTransition,
   type TransportFrameEnvelope,
 } from "@/lib/assistant/transport/transport-frame-store";
-import { activity, agentMessage, assistantMessage, outcome, toolCallPart, queuedMessage, transportState, userMessage } from "./transport-fixtures";
+import { activity, assignmentMessage, assistantMessage, outcome, toolCallPart, queuedMessage, transportState, userMessage } from "./transport-fixtures";
 
 const streaming = (id: string, text: string): TransportMessage => (
   assistantMessage(id, 1, [{ type: "text", text, status: "running" }])
@@ -469,7 +469,7 @@ describe("TransportFrameStore 乐观命令收敛（D8）", () => {
     expect(store.getSnapshot().pendingCommands).toEqual([]);
   });
 
-  it("不带本页客户端 id 的新消息不认领乐观发送：Agent 消息、立即发送换出的新身份、并入空窗里重新出现的消息", () => {
+  it("不带本页客户端 id 的新消息不认领乐观发送：主人交代的工作、立即发送换出的新身份、并入空窗里重新出现的消息", () => {
     const earlier = command("earlier");
     const store = new TransportFrameStore(transportState({
       messages: [userMessage("1", 1)], activity: activity(1, "running"),
@@ -478,7 +478,7 @@ describe("TransportFrameStore 乐观命令收敛（D8）", () => {
     const mine = command("mine");
     store.setPendingCommands([mine]);
 
-    store.applyFrame(mutation([{ kind: "set", path: ["messages", 1], value: agentMessage("2", 2) }]));
+    store.applyFrame(mutation([{ kind: "set", path: ["messages", 1], value: assignmentMessage("2", 2) }]));
     // 立即发送：排队条目以新身份重新入队，客户端 id 随正文保留。
     store.applyFrame(mutation([{ kind: "set", path: ["queuedMessages"], value: [echoed(queuedMessage("q-2", "earlier", "immediate"), earlier)] }]));
     // 确认删除后排队刷新先到、并入投影后到：消息一帧两头都不在，下一帧才出现在消息流里。

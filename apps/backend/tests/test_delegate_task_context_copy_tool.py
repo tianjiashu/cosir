@@ -86,9 +86,9 @@ def env(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 
     def prepare(text: str, **kwargs: Any) -> str:
         state.prepared.append({"text": text, **kwargs})
-        return "agent-message"
+        return "assignment"
 
-    monkeypatch.setattr(delegate_task, "prepare_agent_message", prepare)
+    monkeypatch.setattr(delegate_task, "prepare_assignment", prepare)
     monkeypatch.setattr(
         session_runtime_space_registry.session_runtime_spaces,
         "enqueue",
@@ -130,14 +130,14 @@ def test_a_context_copy_keeps_the_parents_identity_and_completes_once_assigned(e
         "derivation_depth": 1,
         "terminal_permission_mode": "request_approval",
     }
-    # 副本不换身份：Agent、模型与推理强度都沿用发起它的 Run；任务说明以发起方的 Agent 消息投递。
+    # 副本不换身份：Agent、模型与推理强度都沿用发起它的 Run；任务说明以带委派来源的用户输入投递。
     [prepared] = env.prepared
     assert prepared["text"] == "只做前端"
-    assert prepared["source"].session_id == 7 and prepared["source"].from_deriver is True
+    assert prepared["origin"].session_id == 7 and prepared["origin"].relation == "delegated"
     assert (prepared["launch"].agent_id, prepared["launch"].model_config_id) == ("main_agent", "test/m3")
     assert prepared["launch"].reasoning_effort == "high"
     # 工具只投递任务说明；交接通知由复制层随副本在同一事务里写入（见 ``test_session_fork``）。
-    assert env.enqueued == [(41, "agent-message")]
+    assert env.enqueued == [(41, "assignment")]
 
 
 @pytest.mark.parametrize(

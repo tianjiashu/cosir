@@ -23,7 +23,7 @@ from app.core.workflow.message_queue.session_message import (
     SessionMessage,
     UserInputBody,
 )
-from app.models.message_context.conversation_input import MessageSource
+from app.models.message_context.conversation_input import InputOrigin, MessageSource
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
 from app.models.run.run_opener import RunOpener
 from app.models.run.run_record import RunRecord
@@ -363,8 +363,8 @@ def test_principal_input_opens_the_run_ahead_of_held_messages_and_takes_them_alo
 
 
 def test_deriver_messages_are_the_principal_of_a_delegated_session() -> None:
-    body = AgentMessageBody(
-        text="追加", launch=_OTHER, source=MessageSource(session_id=1, name="parent", from_deriver=True)
+    body = UserInputBody.assignment(
+        "追加", launch=_OTHER, origin=InputOrigin(session_id=1, name="parent", relation="delegated")
     )
     pending = [SessionMessage.of(body, message_id=1)]
     action = _next(_run("cancelled"), False, pending, pending, budget=AutoRunBudget(exhausted=True))

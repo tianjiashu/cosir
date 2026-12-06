@@ -11,11 +11,11 @@ const parentState: TransportState = {
   title: "分叉会话",
   messages: [
     {
-      id: "1", role: "user", turn: 1, inherited: false, clientMessageId: null, outcome: null, source: null,
+      id: "1", role: "user", turn: 1, inherited: false, origin: null, clientMessageId: null, outcome: null,
       parts: [{ type: "text", text: "前后端一起改", status: "completed" }],
     },
     {
-      id: "assistant-turn-1", role: "assistant", turn: 1, inherited: false, clientMessageId: null, source: null,
+      id: "assistant-turn-1", role: "assistant", turn: 1, inherited: false, origin: null, clientMessageId: null,
       outcome: { status: "completed", endReason: "end", error: null, usage: null, contextWindowTotal: null, durationMs: 0 },
       parts: [{ type: "text", text: "好的", status: "completed" }],
     },
@@ -39,8 +39,8 @@ test("手动分叉的历史可读、截图可查看，但不操作来源会话",
     ...parentState, activity: null,
     lineage: { startedSessions: [], fork: { sourceSessionId: 991, sourceTitle: "已删除的来源", initialLaunch: LAUNCH } },
     messages: [
-      { ...parentState.messages[0], inherited: true, clientMessageId: null },
-      { ...parentState.messages[1], inherited: true, clientMessageId: null,
+      { ...parentState.messages[0], inherited: true, origin: null, clientMessageId: null },
+      { ...parentState.messages[1], inherited: true, origin: null, clientMessageId: null,
         outcome: null,
         parts: [
           { type: "tool-call", presentation: "quiet", toolCallId: "history-8:child", toolName: "start_session", status: "completed", awaitingUser: false, args: { title: "来源提议" }, displayData: { kind: "session-proposal", title: "来源提议", message: "来源的任务说明", context: "fresh", initiation: "own_initiative" } },
@@ -72,7 +72,7 @@ test("三种分叉同一种切点分隔行：复制来的历史默认收起，�
     lineage: { startedSessions: [], fork: { sourceSessionId: 8, sourceTitle: "主会话", initialLaunch: LAUNCH } },
     messages: [
       ...parentState.messages.map((message) => ({ ...message, inherited: true })),
-      { id: "2", role: "user", turn: 2, inherited: false, clientMessageId: null, outcome: null, source: null, parts: [{ type: "text", text: "分叉后的新问题", status: "completed" }] },
+      { id: "2", role: "user", turn: 2, inherited: false, origin: null, clientMessageId: null, outcome: null, parts: [{ type: "text", text: "分叉后的新问题", status: "completed" }] },
     ],
   });
   await page.goto("/sessions/9");
@@ -102,12 +102,12 @@ test("继承历史共用文件、终端和错误展示，展开状态跨虚拟�
   const sourceRequests: string[] = [];
   page.on("request", req => { if (/\/sessions\/991\b/.test(req.url())) sourceRequests.push(req.url()); });
   const history: TransportState["messages"] = Array.from({ length: 100 }, (_, index) => ({
-    id: `assistant-turn-${index + 1}`, role: "assistant", turn: index + 1, inherited: true, clientMessageId: null, outcome: null, source: null,
+    id: `assistant-turn-${index + 1}`, role: "assistant", turn: index + 1, inherited: true, origin: null, clientMessageId: null, outcome: null,
     parts: [{ type: "text", status: "completed", text: `历史说明 ${index}。${"保留背景。".repeat(30)}` }],
   }));
   await seedState(request, 9, {
     ...parentState, activity: null,
-    messages: [...history, { id: "assistant-turn-101", role: "assistant", turn: 101, inherited: true, clientMessageId: null, outcome: null, source: null, parts: [
+    messages: [...history, { id: "assistant-turn-101", role: "assistant", turn: 101, inherited: true, origin: null, clientMessageId: null, outcome: null, parts: [
       { type: "text", text: "继承展示验收", status: "completed" },
       { type: "tool-call", presentation: "activity", toolCallId: "context-file", toolName: "read_file", status: "completed", awaitingUser: false,
         args: { path: "src/review.py" }, displayData: { kind: "read-file-meta", path: "src/review.py", file_size: 4096, line_range: { start: 12, end: 24 } } },
@@ -150,31 +150,29 @@ test("继承历史共用文件、终端和错误展示，展开状态跨虚拟�
   expect(sourceRequests).toEqual([]);
 });
 
-test("按提议开出的会话：头部「由〈提议方〉开出」可点，任务说明画成任务卡、背景默认折叠", async ({ page, request }) => {
+test("按提议开出的会话：头部「由〈提议方〉开出」可点，任务说明是带来源行的用户气泡、不能撤回", async ({ page, request }) => {
   await request.post(`${origin}/__test__/seed-session`, { data: { sessionId: 8, title: "主会话" } });
   await seedState(request, 9, {
     ...parentState,
     lineage: { startedSessions: [], startedBy: { sessionId: 8, title: "主会话" } },
     messages: [{
       id: "1", role: "user", turn: 1, inherited: false, clientMessageId: null, outcome: null,
-      source: { sessionId: 8, name: "主会话", report: null },
-      task: { title: "侧线排查", message: "查清 b.py 里 side() 的问题", context: "fresh", background: "主线已排除 a.py，只查 b.py。" },
-      parts: [{ type: "text", text: "查清 b.py 里 side() 的问题\n\nBackground:\n主线已排除 a.py，只查 b.py。", status: "completed" }],
+      origin: { sessionId: 8, name: "主会话", relation: "started" },
+      parts: [{ type: "text", text: "Background (from session 8):\n主线已排除 a.py，只查 b.py。\n\nTask:\n查清 b.py 里 side() 的问题", status: "completed" }],
     }],
     activity: null,
   });
   await page.goto("/sessions/9");
   const header = page.locator('[data-slot="session-origin"]');
   await expect(header).toHaveText("由「主会话」开出");
-  const card = page.locator('[data-slot="session-task-card"]');
-  await expect(card).toContainText("侧线排查");
-  await expect(card).toContainText("全新会话");
-  expect((await card.boundingBox())!.width).toBeLessThanOrEqual(36 * 16 + 1);
-  await expect(card).not.toContainText("主线已排除 a.py");
-  await card.getByRole("button", { name: "背景" }).click();
-  await expect(card).toContainText("主线已排除 a.py");
-  // 任务卡取代了折叠的「来自 X」那一行。
+  const bubble = page.locator('[data-role="user"]');
+  await expect(bubble.locator('[data-slot="input-origin"]')).toHaveText("由主会话开出");
+  await expect(bubble).toContainText("查清 b.py 里 side() 的问题");
+  await expect(bubble).toContainText("主线已排除 a.py");
+  // 它不是用户打的字：不画成「来自 X」那一行，也没有撤回入口。
   await expect(page.locator('[data-slot="agent-message-toggle"]')).toHaveCount(0);
+  await bubble.hover();
+  await expect(page.getByRole("button", { name: "撤回" })).toHaveCount(0);
   await header.getByRole("button", { name: "主会话" }).click();
   await expect(page).toHaveURL(/\/sessions\/8$/);
 });

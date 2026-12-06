@@ -417,6 +417,7 @@ def _running_tool_state(tool_call_id: str = "call-9") -> dict[str, Any]:
                 "outcome": None,
                 "source": None,
                 "clientMessageId": None,
+                "origin": None,
                 "parts": [
                     {
                         "presentation": "activity",

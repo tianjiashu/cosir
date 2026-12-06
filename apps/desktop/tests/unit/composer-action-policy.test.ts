@@ -6,7 +6,7 @@ import {
   messageDelivery,
   queueBarMessageIdsKey,
 } from "@/lib/assistant/composer/action-policy";
-import { activity, agentMessage, agentMessagePart, assistantMessage, queuedMessage, transportState, userMessage } from "./transport-fixtures";
+import { activity, agentMessagePart, assignmentMessage, assistantMessage, queuedMessage, transportState, userMessage } from "./transport-fixtures";
 
 describe("conversation actions", () => {
   it("只在 Session 已停下时允许撤回最新一条已并入的用户消息，只看活动是否已落定", () => {
@@ -22,13 +22,18 @@ describe("conversation actions", () => {
     expect(isWithdrawableLatestUserMessage({ ...snapshot, activity: null }, "u2")).toBe(false);
   });
 
-  it("最新一条是 Agent 消息时没有可撤回的消息：它不可撤回，也不能越过它撤回更早的用户消息", () => {
-    const snapshot = transportState({
-      messages: [userMessage("u1", 1), assistantMessage("assistant-u1", 1), agentMessage("a2", 2)],
+  it("最新一条是来信或主人交代的工作时没有可撤回的消息，也不能越过它撤回更早的用户消息", () => {
+    const report = transportState({
+      messages: [userMessage("u1", 1), assistantMessage("assistant-u1", 1), assistantMessage("assistant-turn-2", 2, [agentMessagePart("a2")])],
       activity: activity(2, "completed"),
     });
-    expect(isWithdrawableLatestUserMessage(snapshot, "a2")).toBe(false);
-    expect(isWithdrawableLatestUserMessage(snapshot, "u1")).toBe(false);
+    expect(isWithdrawableLatestUserMessage(report, "u1")).toBe(false);
+    const assignment = transportState({
+      messages: [userMessage("u1", 1), assistantMessage("assistant-u1", 1), assignmentMessage("a2", 2)],
+      activity: activity(2, "completed"),
+    });
+    expect(isWithdrawableLatestUserMessage(assignment, "a2")).toBe(false);
+    expect(isWithdrawableLatestUserMessage(assignment, "u1")).toBe(false);
   });
 
   it("途中来信之后用户消息不可撤回：后端把它算作最新输入", () => {
@@ -41,7 +46,7 @@ describe("conversation actions", () => {
       messages: [userMessage("u1", 1), assistantMessage("assistant-u1", 1, [agentMessagePart("a2")])],
       activity: activity(1, "completed"),
     });
-    inherited.messages[1] = { ...inherited.messages[1], inherited: true, clientMessageId: null };
+    inherited.messages[1] = { ...inherited.messages[1], inherited: true, origin: null, clientMessageId: null };
     expect(isWithdrawableLatestUserMessage(inherited, "u1")).toBe(true);
   });
 
@@ -72,9 +77,9 @@ it("还没并入的消息按去向分流：排队的进排队条（含正在提�
   expect(messageDelivery(undefined)).toBeNull();
   expect(queueBarMessageIdsKey([
     message("done", { source: null }),
-    message("interject", { delivery: "immediate", clientMessageId: null }),
-    message("q1", { delivery: "next_run", clientMessageId: null }),
-    message("pending-q", { pending: true, delivery: "next_run", clientMessageId: null }),
+    message("interject", { delivery: "immediate", origin: null, clientMessageId: null }),
+    message("q1", { delivery: "next_run", origin: null, clientMessageId: null }),
+    message("pending-q", { pending: true, delivery: "next_run", origin: null, clientMessageId: null }),
     message("pending", { pending: true }),
   ])).toBe("q1|pending-q");
 });

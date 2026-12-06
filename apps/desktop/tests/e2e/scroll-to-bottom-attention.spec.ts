@@ -30,9 +30,9 @@ function conversation(status: "running" | "suspended" | "completed" | "failed", 
   for (let index = 0; index < 12; index += 1) {
     const turn = index + 1;
     const last = index === 11;
-    messages.push({ id: `u-${turn}`, role: "user", turn, inherited: false, clientMessageId: null, source: null, outcome: null, parts: [{ type: "text", text: `问题 ${turn}` }] });
+    messages.push({ id: `u-${turn}`, role: "user", turn, inherited: false, origin: null, clientMessageId: null, outcome: null, parts: [{ type: "text", text: `问题 ${turn}` }] });
     messages.push({
-      id: `assistant-turn-${turn}`, role: "assistant", turn, inherited: false, clientMessageId: null, source: null,
+      id: `assistant-turn-${turn}`, role: "assistant", turn, inherited: false, origin: null, clientMessageId: null,
       outcome: last ? (status === "completed" ? DONE : status === "failed" ? { ...DONE, status: "failed", endReason: null, error: { code: "model_error", message: "上游 500" } } : null) : DONE,
       parts: last ? lastParts : [{ type: "text", text: `第 ${turn} 轮回答。${"撑开高度的说明文字。".repeat(60)}`, finalReply: true }],
     } as TransportState["messages"][number]);
