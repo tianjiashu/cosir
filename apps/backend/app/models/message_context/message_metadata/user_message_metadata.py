@@ -16,11 +16,10 @@ from app.models.terminal_sandbox_grants import TerminalSandboxGrants
 
 
 class TerminalPermissionBaseline(BaseModel):
-    """终端权限通知告知时的有效权限、可写根与生效的用户放行：任一变化就再告知一次。"""
+    """终端权限通知告知时的有效权限与生效的用户放行：任一变化就再告知一次。"""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
     mode: TerminalPermissionMode
-    writable_root: str
     # 完全访问模式不进沙箱，放行无意义，恒为空，免得改放行配置时对它重发。
     grants: TerminalSandboxGrants = TerminalSandboxGrants()
 
@@ -48,7 +47,7 @@ class NoticeEntry(BaseModel):
     # 读过的文件变化通知：告知时全部「读过但已变化」的文件，不透明，只有文件系统解读
     # （``app/tools/file_system/read_changes``）。
     stale_reads: list[dict[str, JsonValue]] | None = None
-    # 终端权限通知：告知时的有效权限与可写根（见 ``notices.request_notices``）。
+    # 终端权限通知：告知时的有效权限（见 ``notices.request_notices``）。
     terminal_permission: TerminalPermissionBaseline | None = None
     # MCP 登录通知：告知时各服务（``MCPSignInTarget.key``）已有几次「需要登录」的失败；之后又失败、用户又登录时
     # 次数变多，才再说一次（见 ``notices.request_notices``）。

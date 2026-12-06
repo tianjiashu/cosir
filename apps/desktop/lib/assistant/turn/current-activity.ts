@@ -71,7 +71,8 @@ export function unownedActivity(activity: TransportActivity | null, background: 
     if (!jobs.length) return { icon: WAITING_ICON, label: background.some(job => job.kind === "session") ? "等待子 Agent" : "等待继续", animated: false };
     const allSettling = jobs.every(job => job.status === "settling");
     const label = jobs.length === 1 ? jobs[0].label : `${jobs.length} 项`;
-    return { icon: WAITING_ICON, label: `${allSettling ? "后台已结束" : "后台执行"}：${label}`, animated: false };
+    // 说「等待」而不是「后台执行」：运行中的后缀也是后台作业，挂起时要让人看出 Agent 停下来在等它们。
+    return { icon: WAITING_ICON, label: `${allSettling ? "后台已结束" : "等待后台"}：${label}`, animated: false };
   }
   const model = activity.modelActivity;
   if (model?.phase === "responding" && proseStreaming) return null;

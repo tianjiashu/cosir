@@ -65,8 +65,6 @@ class StoredImage:
     byte_size: int
 
 
-
-
 def _normalize_format(value: str | None) -> str:
     return (value or "").strip().lower().lstrip(".")
 
@@ -105,6 +103,13 @@ def _resize_to_policy(image: Image.Image) -> tuple[Image.Image, bool]:
     return image.resize(target_size, Image.Resampling.LANCZOS), True
 
 
+def _transcode_format(image: Image.Image) -> str:
+    """协议外的位图与多帧图转成什么：有透明通道转 PNG，否则转 JPEG（照片体积小得多）。"""
+
+    transparent = image.mode in {"RGBA", "LA", "PA"} or "transparency" in image.info
+    return "png" if transparent else "jpeg"
+
+
 def _save_image(image: Image.Image, target: BinaryIO, target_format: str) -> None:
     """以统一格式写出静态图片，并清理不再适用的颜色模式。"""
 
@@ -129,11 +134,17 @@ def _save_image(image: Image.Image, target: BinaryIO, target_format: str) -> Non
         "I;16",
     }:
         image = image.convert("RGBA" if "A" in image.mode else "RGB")
+    elif target_format == "webp":
+        if image.mode not in {"RGB", "RGBA"}:
+            image = image.convert("RGBA" if "A" in image.mode else "RGB")
+        save_kwargs.update(quality=95)
+    elif target_format == "gif" and image.mode not in {"1", "L", "P"}:
+        image = image.convert("P", palette=Image.Palette.ADAPTIVE)
     image.save(target, format=target_format.upper(), **save_kwargs)
 
 
 def normalize_image(source_path: Path, target_path: Path) -> NormalizedImage:
-    """生成符合统一输入策略的 JPEG/PNG 图片。
+    """生成符合统一输入策略的图片：协议支持的格式原样保留，其余位图转成 PNG/JPEG。
 
     参数:
         source_path: 待上传的临时图片文件。
@@ -143,8 +154,7 @@ def normalize_image(source_path: Path, target_path: Path) -> NormalizedImage:
         ``NormalizedImage``，包含最终格式、尺寸、MIME 类型和字节数。
 
     异常:
-        ImageNormalizationError: 源文件不是 JPEG/PNG、内容无效、存在 Pillow 安全风险、
-            或无法完成方向处理与重新编码。
+        ImageNormalizationError: 内容无效、存在 Pillow 安全风险、或无法完成方向处理与重新编码。
 
     副作用:
         仅读取源文件，并将规范化结果写入 ``target_path``；不写数据库、不发布事件。
@@ -152,18 +162,25 @@ def normalize_image(source_path: Path, target_path: Path) -> NormalizedImage:
 
     supported = Constant.Attachment.IMAGE_FORMATS
     source_format, _, _, _ = _inspect(source_path)
-    if source_format not in supported:
-        raise ImageNormalizationError("ATTACHMENT_TYPE_UNSUPPORTED", "暂不支持该图片格式")
-
     target_path.parent.mkdir(parents=True, exist_ok=True)
     output_created = False
     try:
         with Image.open(source_path) as image:
             orientation = image.getexif().get(274, 1)
+            animated = getattr(image, "n_frames", 1) > 1
             normalized = ImageOps.exif_transpose(image)
             upright_size = normalized.size
             normalized, resized = _resize_to_policy(normalized)
-            needs_reencode = resized or orientation not in (None, 1)
+            # 协议格式原样保留；协议外的位图与多帧图统一转成 PNG（有透明）或 JPEG（取首帧）：
+            # Anthropic 只用动图首帧，OpenAI 只收非动画 GIF，模型看到的本来就只有一张。
+            target_format = (
+                source_format
+                if source_format in supported and not animated
+                else _transcode_format(normalized)
+            )
+            needs_reencode = (
+                resized or orientation not in (None, 1) or target_format != source_format
+            )
             if not needs_reencode:
                 with source_path.open("rb") as source, target_path.open("xb") as target:
                     output_created = True
@@ -171,7 +188,7 @@ def normalize_image(source_path: Path, target_path: Path) -> NormalizedImage:
             else:
                 with target_path.open("xb") as target:
                     output_created = True
-                    _save_image(normalized, target, source_format)
+                    _save_image(normalized, target, target_format)
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as exc:
         if output_created:
             target_path.unlink(missing_ok=True)

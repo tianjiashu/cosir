@@ -74,15 +74,6 @@ const path = (args: ToolArgs) => str(args.path);
 const terminalId = (args: ToolArgs) => str(args.terminal_id);
 const sessionRef = (args: ToolArgs) => (typeof args.session_id === "number" ? `#${args.session_id}` : null);
 
-const PATCH_FILE_HEADER = /^diff --git a\/(\S+) b\//gm;
-
-function patchTargets(args: ToolArgs): string | null {
-  const patch = str(args.patch);
-  if (patch === null) return null;
-  const paths = [...new Set([...patch.matchAll(PATCH_FILE_HEADER)].map((match) => match[1]))];
-  return withMore(paths);
-}
-
 /** 填入终端：要填入的那一行命令。终端 id 不是用户认得的名字，而且不指定时由后端挑或新开，不进目标。 */
 function terminalInput(args: ToolArgs): string | null {
   return str(args.command);
@@ -134,9 +125,8 @@ export const TOOL_CATALOG: Record<string, ToolCatalogEntry> = {
   read_file: { verb: "读取文件", icon: "eye", target: path, pathTarget: true },
   search_content: { verb: "搜索内容", icon: "search", target: (args) => joined('"', str(args.pattern), '" in ', str(args.path)) },
   find_files: { verb: "查找文件", icon: "search", target: (args) => joined(str(args.pattern), " in ", str(args.path)) },
-  write_file: { verb: "写入文件", icon: "git-compare", target: path, pathTarget: true },
-  edit_file: { verb: "编辑文件", icon: "git-compare", target: path, pathTarget: true },
-  apply_patch: { verb: "应用补丁", icon: "git-compare", target: patchTargets },
+  write_file: { verb: "写入文件", icon: "pencil-line", target: path, pathTarget: true },
+  edit_file: { verb: "编辑文件", icon: "pencil-line", target: path, pathTarget: true },
   execute_terminal: { verb: "执行命令", icon: "terminal", intent: true, targetWithoutIntent: (args) => clipped(firstLine(args.command), 60) },
   terminal_list: { verb: "列出终端", icon: "terminal" },
   terminal_read: { verb: "读取终端", icon: "terminal", target: terminalId },

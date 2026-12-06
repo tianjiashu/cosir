@@ -9,8 +9,10 @@ from typing import TYPE_CHECKING, cast
 
 from app.core.events import EventSink
 from app.core.events.event_sink import event_sink
+from app.core.llm_provider.model_factory import build_chat_model
 from app.core.tool.multi_agent.session_tool_scope import banned_session_tools
 from app.core.tool.schemas.request_tools import RequestTools
+from app.core.workflow.cancel.drive_stop_scope import DriveStopScope
 from app.core.workflow.cancel.run_cancellation_registry import (
     CancelReason,
     cancel_end_reason,
@@ -37,7 +39,7 @@ class RuntimeContext:
     只承载随 Run / Session 变化的事实与对象；进程级单例（Run 状态写入、外部消息队列、工具系统）由节点经
     ``app.service.depends`` / ``app.config.configuration`` 直接取用，不在此转手。事件只经
     ``event_sink`` 回调交出，core 因此不依赖 Assistant Transport；节点用 ``execution_scope.emit``
-    发事件，sink 失败在那里降级。后一组字段由 ``ReactLikeWorkflow`` 在解析模型、读取进度后补齐。
+    发事件，sink 失败在那里降级。后一组字段是驱动期状态，由 ``ReactLikeWorkflow`` 读取进度后补齐或改写。
     """
 
     # —— 装配方注入：本次 Run 的事实 ——
@@ -54,12 +56,13 @@ class RuntimeContext:
     preceding_run: RunRecord | None
     session_space: SessionRuntimeSpace
     event_sink: EventSink
+    # 本次驱动独占的模型 client（主线与标题支线共用）：装配时构造，由 ``ReactLikeWorkflow.run`` 在驱动结束时关闭。
+    model: ChatModel
     # 进入本次驱动的唯一通道：调度方投来的外部队列行副本，与驱动内通知（驱动开始时推导的工具准入
     # 与用户已停止、续写，经 ``mailbox.notify``，不落库）；prepare_input 取光。
     mailbox: RunMailbox
 
     # —— workflow 驱动期补齐 / 可变状态 ——
-    model: ChatModel | None = None
     usage_stats: RunUsageStats = field(default_factory=RunUsageStats)
     # 本次驱动起的标题支线（``branch.session_title``）；复用 ``model``，由 workflow 在关闭 client 前
     # 收尾。「本 Run 是否起过」看执行状态 ``title_requested``，不看这个字段。
@@ -78,6 +81,11 @@ class RuntimeContext:
         重复读库）；Agent 配置由 ``AgentRuntimeConfig.for_run`` 合成，事件回调经
         ``app.service.depends`` 取 projector——core 因此不直接依赖 Assistant Transport。
 
+        模型 client 在这里按解析好的模型构造：只做本地构造、不发请求，但新建 HTTP client 有阻塞 IO，
+        装配本就在工作线程里跑。构造放在最后：之前的步骤失败不会留下没人关闭的 client。关闭归
+        ``ReactLikeWorkflow.run``，调用方装配完必须交给它驱动；进程关闭恰在装配返回时取消驱动会丢下这个
+        client，进程随即退出，不另处理。
+
         ``banned_tools`` 是 Session 固化工具里这类 Session 不能用的（``session_tool_scope.banned_session_tools``）。
         禁用集合按本 Run 现算，所以改 ``AGENT_MAX_DERIVATION_DEPTH`` 对下一次 Run 即时生效——但只对复制了
         来源 schema 的 Session 有效，新建 Session 在固化时就没有那些工具声明（见 ``session_tool_scope`` 模块
@@ -92,15 +100,17 @@ class RuntimeContext:
         session_tools = frozenset(session_space.session_tool_names)
         # 先与 ``session_tools`` 求交——模型手里没有的工具不算「被禁」，通知不该提它。
         banned = banned_session_tools(session.session_type, session.derivation_depth, session_tools)
+        agent = AgentRuntimeConfig.for_run(run)
         return cls(
             run=run,
             session=session,
             workspace=session_space.current_workspace,
-            agent=AgentRuntimeConfig.for_run(run),
+            agent=agent,
             banned_tools=banned,
             preceding_run=preceding_run,
             session_space=session_space,
             event_sink=event_sink(),
+            model=build_chat_model(agent.model),
             mailbox=session_space.mailbox,
         )
 
@@ -118,8 +128,12 @@ class RuntimeContext:
         )
 
     def is_cancelled(self) -> bool:
-        """本 Session 是否收到停止信号；只读进程内注册表，节点在多个检查点调用，不查库。"""
+        """本 Session 是否收到停止信号；只读进程内注册表、不查库。给不等待的检查点用，等待用 :meth:`stop_scope`。"""
         return cancellation_registry.is_cancelled(self.session.id)
+
+    def stop_scope(self, waiting: str) -> DriveStopScope:
+        """包住一段等待：本 Session 的停止信号当场打断它（转成 ``RunStopped``）；``waiting`` 只进日志。"""
+        return DriveStopScope(self.session.id, waiting)
 
     def cancel_end_reason(self) -> str:
         """检查点检出停止后落库的结束原因（按信号来源）；只在 :meth:`is_cancelled` 为真后调用。"""

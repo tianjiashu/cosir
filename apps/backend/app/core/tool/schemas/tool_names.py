@@ -10,7 +10,6 @@ from typing import Final, Literal, TypeAlias
 TOOL_READ_FILE: Final[str] = "read_file"
 TOOL_WRITE_FILE: Final[str] = "write_file"
 TOOL_EDIT_FILE: Final[str] = "edit_file"
-TOOL_APPLY_PATCH: Final[str] = "apply_patch"
 TOOL_SEARCH_CONTENT: Final[str] = "search_content"
 TOOL_FIND_FILES: Final[str] = "find_files"
 TOOL_EXECUTE_TERMINAL: Final[str] = "execute_terminal"
@@ -47,7 +46,6 @@ ToolName: TypeAlias = Literal[
     "read_file",
     "write_file",
     "edit_file",
-    "apply_patch",
     "search_content",
     "find_files",
     "execute_terminal",
@@ -85,7 +83,6 @@ ALL_TOOL_NAMES: Final[tuple[str, ...]] = (
     TOOL_READ_FILE,
     TOOL_WRITE_FILE,
     TOOL_EDIT_FILE,
-    TOOL_APPLY_PATCH,
     TOOL_SEARCH_CONTENT,
     TOOL_FIND_FILES,
     TOOL_EXECUTE_TERMINAL,

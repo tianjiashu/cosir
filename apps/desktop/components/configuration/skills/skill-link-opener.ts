@@ -32,6 +32,7 @@ export function useSkillLinkOpener(skill: SkillDetail, openFile: (path: string) 
       resolve: (href, documentDir) => inSkill(resolveLink(href, { ...base, documentDir })),
       resolveCode: (text, documentDir) => inSkill(inlineCodeLink(text, { ...base, documentDir })),
       resolveDeliverable: web.resolveDeliverable,
+      resolveToolPath: () => null,
       describe: (target) => (target.kind === "workspace" ? `打开 ${target.path}` : web.describe(target)),
       open: (target, origin) => {
         if (target.kind === "workspace") openFile(target.path);

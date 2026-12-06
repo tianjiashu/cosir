@@ -11,6 +11,7 @@ from openai.types.chat import (
 
 from app.common.config.configuration import get_tool_registry
 from app.common.config.logging.logger import log
+from app.common.message_content import content_to_text
 from app.core.context.context_entry import ContextEntry
 from app.core.llm_provider.base.invalid_model_response import InvalidModelResponse
 from app.core.llm_provider.base.model_response import ModelResponse
@@ -30,7 +31,6 @@ from app.core.workflow.run_failure import WorkflowRunFailure
 from app.models.enums.error_kind import ErrorKind
 from app.models.run.run_status import RunTransition
 from app.service import depends as service_depends
-from app.common.message_content import content_to_text
 
 # 拿到了完整响应但不能用的两种结束原因 → Run 的失败 code。
 _UNUSABLE_STOPS: dict[str, ErrorKind] = {
@@ -49,9 +49,9 @@ def _calls(entry: ContextEntry) -> list[ChatCompletionMessageFunctionToolCallPar
 async def _model_node(state: ReactExecutionState) -> dict[str, object]:
     """模型边界：取消落定与模型请求的唯一入口；本步输入已由 prepare_input 节点组装。
 
-    取消检查分三段：进入本步之前由 prepare_input 检查并落定（遇取消不取 mailbox，取消不会吞掉排队
-    消息）；上下文加载后、开请求前在这里再查一次（加载含附件读取，窗口不可忽略，漏查会白发一次模型
-    请求）；请求期间由流式读取边界检查。本节点检出的取消统一在 ``except RunStopped`` 里落定。
+    取消分两段：进入本步之前由 prepare_input 检查并落定（遇取消不取 mailbox，取消不会吞掉排队
+    消息）；之后每次等下一帧都在 ``rc.stop_scope`` 里，信号当场打断请求（含开请求前：加载上下文期间到达的
+    取消不会白发一次请求）。本节点检出的取消统一在 ``except RunStopped`` 里落定。
     流结束到响应提交（``include_in_context=True``）之间预览过的调用不在上下文里，RunDriver 的失败
     收尾看不到，这段内的失败由本节点收敛为 cancelled；提交之后的失败归 RunDriver 按上下文补结果。
     调用 Run 独占的模型，逐帧替换持久化响应，结束后纳入上下文；部分输出留作展示，
@@ -101,20 +101,20 @@ async def _model_node(state: ReactExecutionState) -> dict[str, object]:
         # 这段内的任何失败都由这里写成事实。提交之后的失败由 RunDriver 按上下文补结果。
         try:
             try:
-                # 加载上下文期间到达的取消：不开模型请求，走下方同一个取消落定分支。
-                if rc.is_cancelled():
-                    raise RunStopped()
                 await asyncio.to_thread(parts.start)
                 async with aclosing(model.stream(messages, tools=tools)) as frames:
-                    async for frame in frames:
-                        if rc.is_cancelled():
-                            raise RunStopped()
+                    while True:
+                        # 只有等下一帧（含建连、等响应头、SDK 重试）在作用域里：停止当场打断并关流。进入时
+                        # 已有信号就不开请求；最后一帧之后到达的信号在退出时检出，不进完成判定。
+                        async with rc.stop_scope("model_stream"):
+                            try:
+                                frame = await anext(frames)
+                            except StopAsyncIteration:
+                                break
                         response = frame.response
                         # 逐帧落库是阻塞写（别的线程持写锁时 SQLite 会原地等），投影要读快照：都放进线程。
+                        # 留在作用域外：打断撤销不了线程，会与取消落定并发写。
                         entry = await asyncio.to_thread(_record_frame, parts, frame)
-                    # 最后一帧之后仍可能收到取消信号，进入完成判定前再检查一次。
-                    if rc.is_cancelled():
-                        raise RunStopped()
                 if response is None or entry is None:
                     raise InvalidModelResponse("stream produced no frame")
             except RunStopped:

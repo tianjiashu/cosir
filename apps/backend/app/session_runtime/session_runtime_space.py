@@ -360,7 +360,6 @@ class SessionRuntimeSpace:
             agent,
             self.current_workspace.root_path,
             self.session_tool_names,
-            session.extra.writable_root,
             session_scratch_dir(session.id),
             deferred_tools=self.session_deferred_schemas,
         )

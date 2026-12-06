@@ -14,7 +14,7 @@
 
 import asyncio
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from app.common.config.configuration import get_tool_executor, get_tool_registry
 from app.common.config.logging.logger import log
@@ -92,6 +92,9 @@ async def _tools_node(state: ReactExecutionState) -> dict[str, Any]:
         request_tools = rc.request_tools(context)
         visible = context.visible_tool_facts()
         batch_facts: list[ToolResultFacts] = []
+        # 这一批调用的结果都落在当前回合的那条回复里（``_opens_turn``：工具结果属于发起调用的那一回合），
+        # 执行前取一次快照：按回合聚合的展示投影据它分组，不能拿 Run 代替（一个 Run 可含多个回合）。
+        turn = cast(int, context.current_turn)
         # 份额按整批调用数定（含之后可能让位的）：执行前就要定，各工具在自己的那一次截断里裁到它。
         output_budget_chars = ToolOutputBudget.per_call(len(calls))
         observations = []
@@ -120,6 +123,7 @@ async def _tools_node(state: ReactExecutionState) -> dict[str, Any]:
                 visible,
                 tuple(batch_facts),
                 output_budget_chars,
+                turn,
             )
             observations.append(observation)
             if observation.facts is not None:
@@ -189,6 +193,7 @@ def _execute_call(
     visible_facts: tuple[ToolResultFacts, ...],
     batch_facts: tuple[ToolResultFacts, ...],
     output_budget_chars: int,
+    turn: int,
 ) -> ToolObservation:
     """执行单个调用并发终态；未知工具名也交给执行器，由准入门禁产出稳定观察。
 
@@ -200,11 +205,11 @@ def _execute_call(
         workspace_root=Path(rc.workspace.root_path),
         step_id=step_id,
         run_id=rc.run.id,
+        turn=turn,
         agent=rc.agent,
         event_loop=loop,
         event_sink=rc.event_sink,
         tool_call_id=call.call_id,
-        writable_subpath=rc.session.extra.writable_root,
         request_tools=request_tools,
         visible_facts=visible_facts,
         batch_facts=batch_facts,

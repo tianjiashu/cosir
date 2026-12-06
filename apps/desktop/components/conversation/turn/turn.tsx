@@ -14,7 +14,7 @@ import { STOPPING_FEEDBACK } from "@/lib/assistant/turn/current-activity";
 import { readToolArtifact } from "@/lib/assistant/tools/tool-artifact";
 import { AgentMessageRow } from "@/components/conversation/thread/agent-message";
 import { visibleTurnBlock, type ActivityGroup, type TurnLayout, type CallItem } from "@/lib/assistant/turn/turn-layout";
-import { ArtifactZone } from "./artifact-zone";
+import { ReportZone } from "./report-zone";
 import { TEXT_PART_COMPONENTS } from "./markdown-part";
 import { processKey, useDisclosure } from "@/lib/assistant/turn/disclosure-store";
 import { ProcessBlock } from "./process-block";
@@ -127,7 +127,7 @@ export function Turn({ sessionId, readonly, cancelling, footerAction }: TurnProp
       })}
       {stopping && stoppingSegment === undefined && <div className={CURRENT_ACTIVITY_SLOT}><ActivityStatus feedback={STOPPING_FEEDBACK} /></div>}
       {layout.stopped && <p data-slot="partial-reply" className="text-muted-foreground text-2sm">{answerText.trim() ? "回复可能尚未完成。" : "尚未生成回复。"}</p>}
-      <ArtifactZone inherited={inherited} sessionId={sessionId} artifacts={layout.artifacts} interactive={interactive} />
+      <ReportZone inherited={inherited} sessionId={sessionId} reports={layout.reports} interactive={interactive} />
       {/* 另开会话卡挂在回复下方、各阶段常显：提议要等用户处理，不随过程收起，也不像下一步建议那样等落定。 */}
       {layout.proposals.length > 0 && <RenderIsolationBoundary
         scope="part"

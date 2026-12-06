@@ -21,11 +21,6 @@ function ChildSessionProblem({ childSessionId }: { childSessionId: number | unde
   return <span className={cn(presentation.tone === "destructive" && "text-destructive")}>{presentation.label}</span>;
 }
 
-/** 行上的可写范围：只在子会话被收窄时出现。 */
-function writableRootMeta(writableRoot: string | undefined): string | undefined {
-  return writableRoot === undefined ? undefined : `可写 ${writableRoot}`;
-}
-
 /**
  * `delegation-result`（`delegate_task`）：委派建出的子 Agent 在看板上（对齐 Claude Code），它的状态、打开与停止都在
  * 那里，时间线这一行点击进看板（`detailsLiveOnBoard`，在那里裁掉这里的状态与打开；分叉继承来的委派也在看板上）。看板之外的面
@@ -37,7 +32,6 @@ export const delegationView: CallView = (data, context) => {
   if (!display) return null;
   const openable = display.childSessionId !== undefined && !context.onBoard;
   return {
-    meta: writableRootMeta(display.writableRoot),
     status: openable && !context.inherited ? <ChildSessionProblem childSessionId={display.childSessionId!} /> : undefined,
     actions: openable ? <OpenDelegatedSession sessionId={display.childSessionId!} title={display.title ?? "子 Agent"} /> : undefined,
     detail: typeof context.args.message === "string" ? { render: () => <DetailSurface className="text-muted-foreground whitespace-pre-wrap break-words">{context.args.message as string}</DetailSurface> } : undefined,

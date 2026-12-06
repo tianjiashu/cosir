@@ -1359,21 +1359,6 @@
    "parameters": {
     "additionalProperties": false,
     "properties": {
-     "escalation": {
-      "anyOf": [
-       {
-        "enum": [
-         "in_sandbox",
-         "no_sandbox"
-        ],
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Null runs in the sandbox. 'in_sandbox' adds IP network (including localhost and listening ports) and writes outside the writable root; Cosir data and control directories stay protected. 'no_sandbox' runs this command with no sandbox at all: use it only when the command must talk to something the sandbox blocks even then (other apps, GUI tools such as open/osascript, Unix sockets such as ssh-agent or docker, the keychain, processes outside the sandbox) and that is not already granted. In request-approval mode the user must approve this exact command first."
-     },
      "intent": {
       "default": "",
       "description": "One short sentence in the user's language saying what this call does and why, in plain words the user understands without reading the arguments. It is the call's title in the interface: do not echo code, flags or file paths, and do not claim progress, success or a result. When the command is hard to read at a glance (pipes, unusual flags, an inline script), say what the whole command achieves, not just its first step. When escalating, also say what the command needs beyond the sandbox: the user approves from this.",
@@ -1393,6 +1378,21 @@
      "command": {
       "description": "Command or multi-line script (e.g. several lines or a heredoc), interpreted as a whole by the selected shell: quoting, $VAR expansion, pipes, and redirection follow it. (minLength: 1)",
       "type": "string"
+     },
+     "escalation": {
+      "anyOf": [
+       {
+        "enum": [
+         "in_sandbox",
+         "no_sandbox"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Null by default. Escalate up front only when the command obviously needs it (installs, downloads, git fetch/push, writing outside the writable roots); otherwise run it plain and escalate only after a failure shows the sandbox blocked it (Operation not permitted, DNS or connection errors). Reading never needs escalation. 'in_sandbox' adds IP network (including localhost and listening ports) and writes anywhere except Cosir data and control directories. 'no_sandbox' runs with no sandbox: only for what 'in_sandbox' still cannot reach and the user has not granted (other apps, GUI tools such as open/osascript, Unix sockets such as ssh-agent or docker, the keychain). Each escalation interrupts the user for approval."
      },
      "timeout": {
       "anyOf": [
@@ -1430,10 +1430,10 @@
      }
     },
     "required": [
-     "escalation",
      "intent",
      "shell",
      "command",
+     "escalation",
      "timeout",
      "workdir",
      "background"

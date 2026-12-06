@@ -19,10 +19,7 @@ from app.assistant_transport.state.conversation_state_background import (
     validate_background,
     validate_background_work,
 )
-from app.assistant_transport.state.conversation_state_deliverable import (
-    validate_deliverables,
-    validate_session_deliverables,
-)
+from app.assistant_transport.state.conversation_state_deliverable import validate_deliverables
 from app.assistant_transport.state.conversation_state_lineage import (
     ConversationStateLineage,
     validate_lineage,
@@ -35,6 +32,7 @@ from app.assistant_transport.state.conversation_state_message import (
     MessageRole,
 )
 from app.assistant_transport.state.conversation_state_mutation import ConversationStateMutation
+from app.assistant_transport.state.conversation_state_output import validate_session_outputs
 from app.assistant_transport.state.conversation_state_part import (
     ConversationDeliverable,
     ConversationStateAgentMessagePart,
@@ -93,8 +91,8 @@ class ConversationStateSnapshot(TypedDict):
 
     顶层是对话本身：``title`` 投影自 ``sessions.title``（让打开中的页面实时收到标题变化），``messages``
     按回合扁平排列（每个回合：开启它的输入 + 一条回复），``queuedMessages`` 镜像外部队列，``activity`` 是
-    最新 Run 的状态摘要，``deliverables`` 是由工作副本的工具 part 派生的交付清单（侧栏「产出」卡，见
-    ``project_session_deliverables``）。其余事实按领域分组，各组的事实源写在组的类型上：``lineage``
+    最新 Run 的状态摘要，``outputs`` 是由工作副本的工具 part 派生的产出清单（侧栏「产出」卡，见
+    ``project_session_outputs``）。其余事实按领域分组，各组的事实源写在组的类型上：``lineage``
     （会话间关系）、``terminal``（终端）、``background``（后台工作）。Run 身份不进 wire，历史回复的结局由
     消息上的 ``outcome`` 承载；命令被拒不进 snapshot，由命令的 HTTP 响应同步返回。
 
@@ -108,7 +106,7 @@ class ConversationStateSnapshot(TypedDict):
     messageOffset: int
     queuedMessages: list[ConversationQueuedMessage]
     activity: ConversationStateActivity | None
-    deliverables: list[ConversationDeliverable]
+    outputs: list[ConversationDeliverable]
     lineage: ConversationStateLineage
     terminal: ConversationStateTerminal
     background: ConversationStateBackground
@@ -125,7 +123,7 @@ def empty_snapshot(
         messageOffset=0,
         queuedMessages=[],
         activity=None,
-        deliverables=[],
+        outputs=[],
         lineage=ConversationStateLineage(startedSessions=[]),
         terminal=ConversationStateTerminal(
             permissionMode=terminal_permission_mode, sessions=[], approvals=[]
@@ -146,7 +144,7 @@ def validate_snapshot(state: ConversationStateSnapshot) -> None:
     for message in require_list(snapshot["messages"], "snapshot messages"):
         _validate_message(message, seen_message_ids)
     _validate_optional_activity(snapshot["activity"])
-    validate_session_deliverables(snapshot["deliverables"])
+    validate_session_outputs(snapshot["outputs"])
     validate_lineage(snapshot["lineage"])
     validate_terminal(snapshot["terminal"])
     validate_background(snapshot["background"])
@@ -381,8 +379,8 @@ def _validate_tool_call_part(part: object) -> None:
     require_one_of(tool_part["status"], _TOOL_STATUSES, "snapshot tool status")
     require_bool(tool_part["awaitingUser"], "snapshot tool awaitingUser")
     # 其余字段都是 NotRequired：只有出现时才校验。
-    if "error" in tool_part:
-        require_str(tool_part["error"], "snapshot tool error", nullable=True)
+    if "cancelReason" in tool_part:
+        require_str(tool_part["cancelReason"], "snapshot tool cancelReason", nullable=True)
     if "args" in tool_part:
         require_mapping(tool_part["args"], "snapshot tool args", nullable=True)
     if "displayData" in tool_part:
@@ -393,6 +391,8 @@ def _validate_tool_call_part(part: object) -> None:
         validate_background_work(tool_part["background"])
     if "deliverables" in tool_part:
         validate_deliverables(tool_part["deliverables"])
+    if "createdFiles" in tool_part:
+        validate_deliverables(tool_part["createdFiles"])
     if "proposalOutcome" in tool_part:
         require_one_of(
             tool_part["proposalOutcome"], _PROPOSAL_OUTCOMES, "snapshot tool proposalOutcome"
@@ -407,7 +407,7 @@ def _validate_tool_call_part(part: object) -> None:
 _INDEPENDENT_FIELD_VALIDATORS: dict[str, Callable[[object], None]] = {
     "title": _validate_title,
     "activity": _validate_optional_activity,
-    "deliverables": validate_session_deliverables,
+    "outputs": validate_session_outputs,
     "lineage": validate_lineage,
     "terminal": validate_terminal,
     "background": validate_background,

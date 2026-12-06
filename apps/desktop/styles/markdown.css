@@ -6,7 +6,8 @@
  * 本文件覆盖的是 Streamdown 自带的 Tailwind 类（border、p-2、rounded-* 等），
  * 由 globals.css 以不带 layer 的 @import 引入：未分层样式才能胜过 utilities 层，
  * 不得再包进 @layer components。对话、文件预览、配置预览的 Streamdown 都在
- * `.aui-md` 下，一处覆盖全部生效；结构选择器的回归由 e2e markdown-blocks 守护。
+ * `.aui-md` 下，一处覆盖全部生效；只属于对话的规则按根节点的 `data-markdown-surface`
+ * 选（见 components/markdown/markdown-surface.tsx）。结构选择器的回归由 e2e markdown-blocks 守护。
  */
 .aui-md {
   --markdown-block-border: color-mix(in oklab, var(--foreground) 18%, var(--border));
@@ -34,6 +35,8 @@
 .aui-md {
   font-size: var(--prose-font-size);
   line-height: var(--prose-line-height);
+  /* 一行放不下的长词（路径、哈希、可点的行内代码）才在词内断开；不影响表格等按最小内容定宽的布局。 */
+  overflow-wrap: break-word;
 }
 
 /* 块间距：低优先级（:where），让标题、引文自己的上下边距可以覆盖它。 */
@@ -120,7 +123,7 @@
   font-size: 0.85em;
 }
 
-/* 代码块：单层边框、无阴影，接近 GitHub 的代码阅读体验。 */
+/* 代码块（文档类渲染面）：单层边框、无阴影，接近 GitHub 的代码阅读体验。 */
 .aui-md [data-streamdown="code-block"] {
   border-color: var(--markdown-block-border);
   border-radius: var(--radius-sm);
@@ -137,9 +140,9 @@
  * 对话由虚拟列表跳过屏幕外消息，二者叠加时 overscan 里的代码块按 200px 占位布局，接近视口才
  * 换成真实高度，虚拟列表每经过一个代码块就要修正一次 scrollTop（见 VirtualizedThreadMessages）。
  * 只在对话里关掉；文件预览等非虚拟化的 Markdown 仍保留它跳过屏幕外渲染的收益。内联样式只能用
- * !important 覆盖。
+ * !important 覆盖。对话的判据是渲染组件写在根节点上的 `data-markdown-surface`（见 markdown-surface.tsx）。
  */
-.aui-thread-root .aui-md [data-streamdown="code-block"] {
+[data-markdown-surface="conversation"] [data-streamdown="code-block"] {
   content-visibility: visible !important;
   contain-intrinsic-size: none !important;
 }
@@ -164,6 +167,73 @@
   /* 库默认 text-sm；代码阅读字号与 CodeMirror 共用 globals.css 的 --text-code。 */
   font-size: var(--text-code);
   line-height: var(--text-code--line-height);
+}
+
+/*
+ * 对话里的代码块：白底、细边框、10px 圆角，没有标题行和分隔线；语言名是右上角的小字，复制、下载、全屏悬停才
+ * 出现（结构与显隐见 conversation-code-block.tsx 与 globals.css）。正文不限高（Streamdown 选项里取消），顶部
+ * 留出一行给角标；长行不折，放不下时横向滚动、右缘渐隐。块的外边距挂在应用自己的包装层上，Streamdown 根节点
+ * 给首尾块去边距的规则才作用得到。虚拟列表的估高常量镜像这里的固定部分（message-height-estimate.ts），改值时同步。
+ */
+[data-markdown-surface="conversation"] [data-streamdown="code-block"] {
+  margin: 0;
+  border-radius: 10px;
+  corner-shape: var(--corner-shape);
+}
+
+[data-markdown-surface="conversation"] [data-streamdown="code-block-header"] {
+  display: none;
+}
+
+/*
+ * 长行放不下时右缘渐隐，提示还能往右滚。滚动区是库画的，加不了元素，只让它声明一条横向滚动时间线；包装层上
+ * 叠一条窄的渐隐条，透明度随时间线变化——没溢出时时间线不生效、透明度留在 0，滚到头时淡出。不用 JS 监听滚动，
+ * 也不给整个代码块加遮罩：不限高之后它可能很长，整块遮罩会让它全部参与合成。
+ */
+[data-markdown-surface="conversation"] [data-streamdown="code-block-body"] {
+  padding: 2.5rem 1rem 1rem;
+  scroll-timeline: --code-block-inline inline;
+}
+
+[data-conversation-code-block] {
+  timeline-scope: --code-block-inline;
+}
+
+[data-conversation-code-block-end-fade] {
+  opacity: 0;
+  animation: code-block-end-fade linear both;
+  /* `animation` 简写会重置 `animation-timeline`，时间线必须写在它后面。 */
+  animation-timeline: --code-block-inline;
+  animation-range: calc(100% - 2rem) 100%;
+}
+
+@keyframes code-block-end-fade {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/*
+ * 代码块全屏（code-block-fullscreen.tsx）：铺满窗口的浮层，外框、语言名与退出按钮由浮层给，代码块去掉自己的；
+ * 长行按窗口宽度折行，由浮层滚动。
+ */
+[data-markdown-surface="code-block-fullscreen"] [data-streamdown="code-block"] {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+[data-markdown-surface="code-block-fullscreen"] [data-streamdown="code-block-header"] {
+  display: none;
+}
+
+[data-markdown-surface="code-block-fullscreen"] [data-streamdown="code-block-body"] {
+  background: transparent;
+}
+
+[data-markdown-surface="code-block-fullscreen"] pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /*
@@ -214,8 +284,7 @@
 
 /*
  * Mermaid：单层外框 + 页面底色，图表直接落在卡片上，不再套灰底和内层画布框。
- * 外层 padding/gap 保留 Streamdown 默认值：按钮行靠 -mt-10 叠到标题行上，
- * 改动二者会让按钮与标题错位。
+ * 外层 padding 保留 Streamdown 默认值：操作条绝对定位在块内右上角（top-2 / end-2），靠它对齐语言名那一行。
  */
 .aui-md [data-streamdown="mermaid-block"] {
   border-color: var(--markdown-block-border);
@@ -243,13 +312,13 @@
 }
 
 /*
- * Streamdown 的图表包装层是横向 flex 子项、宽度随内容收缩，而 Mermaid 输出的
- * SVG 是 width="100%" + max-width=原始宽度；百分比宽度在收缩容器里无从参照，
- * 浏览器回落到替换元素默认的 300px，图表被等比缩成一小块。撑满包装层后，
- * SVG 以原始宽度显示、超出消息宽度时等比缩小。全屏层自带 size-full，不受影响。
+ * 图表按原始尺寸显示，列放不下时由 Streamdown 的平移缩放容器等比缩到列宽、不放大；这里不再给图表包装层定宽度，
+ * 两套收缩叠加会把图表缩两次。容器另带按 70vh 限高的缩小，图表一高整张就缩成一小条：去掉限高，高图表按原高度
+ * 显示、靠页面滚动看。全屏层在 `.aui-md` 之外，由同一个容器按视口宽高收缩，应用不另定 SVG 尺寸。
  */
-.aui-md [data-streamdown="mermaid"] [aria-label="Mermaid chart"] {
-  width: 100%;
+.aui-md [data-streamdown="mermaid"],
+.aui-md [data-streamdown="mermaid"] > div {
+  max-height: none;
 }
 
 /*
@@ -284,39 +353,24 @@
   color: var(--accent-foreground);
 }
 
+/* 对话里代码块的应用自画操作条：按钮比库的小一号，配没有标题行的角标（外观与位置见 conversation-code-block.tsx）。 */
+[data-conversation-code-block-toolbar] button {
+  min-width: 1.75rem;
+  min-height: 1.75rem;
+  border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape);
+}
+
+[data-conversation-code-block-toolbar] button:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
 /* 块级按钮悬停或键盘聚焦才出现：显隐规则在 globals.css 的「悬停才出现」一处（这里只给过渡）。 */
 .aui-md [data-streamdown="code-block-actions"],
 .aui-md [data-streamdown="mermaid-block-actions"],
-.aui-md [data-streamdown="table-wrapper"] > div:first-child:not(:last-child) {
+.aui-md [data-streamdown="table-wrapper"] > div:first-child:not(:last-child),
+[data-conversation-code-block-toolbar] {
   transition: opacity 120ms ease;
-}
-
-/*
- * Streamdown 的 Mermaid 全屏层会把图表重新挂载到 document.body，并在
- * SVG 上附加 h-auto/w-auto。WebView 在嵌套的 size-full/flex 容器中可能
- * 无法从百分比尺寸推导 SVG 的实际大小；WebKit 还可能不绘制默认横向
- * flex 容器中的行内 SVG，表现为全屏控件存在但图形空白。
- * 这里以 Streamdown 提供的稳定数据标记收敛全屏图表的尺寸约束；不改变
- * 普通 Mermaid、表格、图片或其他 Markdown 内容的布局。
- */
-[data-streamdown="mermaid-fullscreen"] [data-streamdown="mermaid"],
-[data-streamdown="mermaid-fullscreen"] [data-streamdown="mermaid"] > *,
-[data-streamdown="mermaid-fullscreen"] [data-streamdown="mermaid"] > * > * {
-  min-width: 0;
-  min-height: 0;
-}
-
-[data-streamdown="mermaid-fullscreen"] [aria-label="Mermaid chart"] {
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-
-[data-streamdown="mermaid-fullscreen"] [data-streamdown="mermaid"] svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  max-width: 100%;
-  max-height: calc(100dvh - 2rem);
 }
 

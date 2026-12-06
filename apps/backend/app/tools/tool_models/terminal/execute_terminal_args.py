@@ -57,13 +57,17 @@ _BACKGROUND_DESCRIPTION = (
 # 两档提权都只对这一条命令有效、都要用户批准。沙箱内一次给足网络与工作区外写入，模型不必猜命令会写
 # 哪些目录（缓存、全局安装）；碰不到的本机程序（其他 App、Unix socket、钥匙串、系统进程）才要出沙箱。
 # 用户长期放行的目标不必提权，当前有哪些由终端权限通知列出。
+# 申请规则只写在这里（通知只指过来）：先说何时不用——读不受限、默认不填、拿到被拦证据再申请——
+# 再说各档给什么；只写「给什么」的旧描述让模型每条命令都预先申请（批准卡一条接一条）。
 _ESCALATION_DESCRIPTION = (
-    "Null runs in the sandbox. 'in_sandbox' adds IP network (including localhost and listening "
-    "ports) and writes outside the writable root; Cosir data and control directories stay protected. "
-    "'no_sandbox' runs this command with no sandbox at all: use it only when the command must talk to "
-    "something the sandbox blocks even then (other apps, GUI tools such as open/osascript, Unix "
-    "sockets such as ssh-agent or docker, the keychain, processes outside the sandbox) and that is "
-    "not already granted. In request-approval mode the user must approve this exact command first."
+    "Null by default. Escalate up front only when the command obviously needs it (installs, "
+    "downloads, git fetch/push, writing outside the writable roots); otherwise run it plain and "
+    "escalate only after a failure shows the sandbox blocked it (Operation not permitted, DNS or "
+    "connection errors). Reading never needs escalation. 'in_sandbox' adds IP network (including "
+    "localhost and listening ports) and writes anywhere except Cosir data and control directories. "
+    "'no_sandbox' runs with no sandbox: only for what 'in_sandbox' still cannot reach and the user "
+    "has not granted (other apps, GUI tools such as open/osascript, Unix sockets such as ssh-agent "
+    "or docker, the keychain). Each escalation interrupts the user for approval."
 )
 
 # 命令一眼看不懂、申请升级都是终端独有的，所以意图的这两句补充只写在这里；审批卡也显示意图。
@@ -87,7 +91,6 @@ class WindowsExecuteTerminalArgs(BaseModel):
 
     model_config = ConfigDict(strict=True, extra="forbid")
 
-    escalation: TerminalEscalation | None = Field(default=None, description=_ESCALATION_DESCRIPTION)
     intent: str = intent_field(_INTENT_GUIDANCE)
     shell: WindowsExecuteTerminalShell = Field(
         default="auto",
@@ -104,13 +107,14 @@ class WindowsExecuteTerminalArgs(BaseModel):
             "a whole by the selected shell: quoting, expansion, pipes, and redirection follow it."
         ),
     )
+    escalation: TerminalEscalation | None = Field(default=None, description=_ESCALATION_DESCRIPTION)
     timeout: float | None = Field(default=None, gt=0, description=_TIMEOUT_DESCRIPTION)
     workdir: OmittableStr = Field(
         default=None,
         description=(
             "Directory to run in, e.g. C:\\repo\\src or src: absolute, or "
-            "relative to the workspace root. Null runs the command in the workspace root, or in "
-            "this session's writable root when it was given one. It must already exist."
+            "relative to the workspace root. Null runs the command in the workspace root. "
+            "It must already exist."
         ),
     )
     background: bool | None = Field(default=None, description=_BACKGROUND_DESCRIPTION)
@@ -121,7 +125,6 @@ class MacExecuteTerminalArgs(BaseModel):
 
     model_config = ConfigDict(strict=True, extra="forbid")
 
-    escalation: TerminalEscalation | None = Field(default=None, description=_ESCALATION_DESCRIPTION)
     intent: str = intent_field(_INTENT_GUIDANCE)
     shell: MacExecuteTerminalShell = Field(
         default="auto",
@@ -140,13 +143,14 @@ class MacExecuteTerminalArgs(BaseModel):
             "it."
         ),
     )
+    escalation: TerminalEscalation | None = Field(default=None, description=_ESCALATION_DESCRIPTION)
     timeout: float | None = Field(default=None, gt=0, description=_TIMEOUT_DESCRIPTION)
     workdir: OmittableStr = Field(
         default=None,
         description=(
             "Directory to run in, e.g. /Users/me/repo/src or src: absolute, "
-            "or relative to the workspace root. Null runs the command in the workspace root, or in "
-            "this session's writable root when it was given one. It must already exist."
+            "or relative to the workspace root. Null runs the command in the workspace root. "
+            "It must already exist."
         ),
     )
     background: bool | None = Field(default=None, description=_BACKGROUND_DESCRIPTION)

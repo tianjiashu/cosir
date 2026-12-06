@@ -51,7 +51,7 @@ class BackgroundResultBody(EnqueuedMessageBody):
         return frozenset({self.tool_call_id})
 
     placeholder_status: Literal["completed", "cancelled"] = "completed"
-    placeholder_error: str | None = None
+    placeholder_cancel_reason: str | None = None
     placeholder_display_data: dict[str, object] | None = None
     # 结论产生并回投的时刻，随队列持久化；消费可能晚得多，不能届时重取墙钟。
     ended_at: str
@@ -63,7 +63,7 @@ class BackgroundResultBody(EnqueuedMessageBody):
         return ToolMessageMetadata(
             status=self.placeholder_status,
             display_data=self.placeholder_display_data,
-            error=self.placeholder_error,
+            cancel_reason=self.placeholder_cancel_reason,
             background=background.model_copy(update={"ended_at": self.ended_at}),
         )
 

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactElement, ty
 import { Decoration, Diff, Hunk, parseDiff } from "react-diff-view";
 import type { FileData, HunkData, HunkTokens, RenderToken, TokenNode } from "react-diff-view";
 
-import type { FileChange } from "@/lib/assistant/tools/file-changes";
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { highlightLanguageOf } from "@/lib/syntax/code-language";
 import { languageHighlighter, type LanguageHighlighter } from "@/lib/syntax/highlighter";
@@ -15,23 +14,24 @@ type ParsedFileDiff =
   | { kind: "empty"; }
   | { kind: "unavailable"; reason: "invalid" | "omitted"; };
 
-export function parseFileDiff(change: FileChange): ParsedFileDiff {
+/** 认一段 Git 风格 patch，不认它来自哪一次操作：这一次的 diff 与本回合净 diff 共用。 */
+export function parseFileDiff(patch: string | null): ParsedFileDiff {
   // null：超出展示上限、后端没有下发；空串：内容没变（如写入相同内容）。
-  if (change.patch === null) return { kind: "unavailable", reason: "omitted" };
-  if (!change.patch) return { kind: "empty" };
-  const isRenamePatch = change.patch.includes("\nsimilarity index ")
-    && change.patch.includes("\nrename from ")
-    && change.patch.includes("\nrename to ");
-  if (!change.patch.startsWith("diff --git ")) {
+  if (patch === null) return { kind: "unavailable", reason: "omitted" };
+  if (!patch) return { kind: "empty" };
+  const isRenamePatch = patch.includes("\nsimilarity index ")
+    && patch.includes("\nrename from ")
+    && patch.includes("\nrename to ");
+  if (!patch.startsWith("diff --git ")) {
     return { kind: "unavailable", reason: "invalid" };
   }
   if (isRenamePatch) return { kind: "empty" };
-  if (!change.patch.includes("\n--- ") || !change.patch.includes("\n+++ ")) {
+  if (!patch.includes("\n--- ") || !patch.includes("\n+++ ")) {
     return { kind: "unavailable", reason: "invalid" };
   }
 
   try {
-    const file = parseDiff(change.patch)[0];
+    const file = parseDiff(patch)[0];
     if (!file || file.hunks.length === 0) return { kind: "empty" };
     return { kind: "ready", file };
   } catch {
@@ -39,14 +39,14 @@ export function parseFileDiff(change: FileChange): ParsedFileDiff {
   }
 }
 
-/** 一个文件的 diff 正文；调用行展开体与「本轮改动」卡点开文件时共用。 */
-export function FileDiff({ change }: { change: FileChange; }) {
-  const parsed = useMemo(() => parseFileDiff(change), [change]);
+/** 一个文件的 diff 正文；调用行展开体与改动卡点开文件时共用。 */
+export function FileDiff({ patch, path }: { patch: string | null; path: string; }) {
+  const parsed = useMemo(() => parseFileDiff(patch), [patch]);
   if (parsed.kind === "empty") return <p className="text-muted-foreground px-3 py-2 text-xs">没有文本差异</p>;
   if (parsed.kind === "unavailable") {
     return <p className="text-muted-foreground px-3 py-2 text-xs">{parsed.reason === "omitted" ? "改动过大，卡片里不保留 diff，可在文件浏览器查看" : "Diff 解析失败"}</p>;
   }
-  return <ParsedDiff file={parsed.file} path={change.path} />;
+  return <ParsedDiff file={parsed.file} path={path} />;
 }
 
 /** 行内 `+a −b`；没有增删时不显示。 */

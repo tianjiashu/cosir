@@ -3,8 +3,8 @@
 from app.assistant_transport.state.conversation_state_activity import ModelActivity
 from app.assistant_transport.state.conversation_state_mutation import ConversationStateMutation
 from app.assistant_transport.state.conversation_state_snapshot import ConversationStateSnapshot
-from app.core.events import ModelActivityEvent
 from app.common.datetime_utils import to_text
+from app.core.events import ModelActivityEvent
 
 
 def plan_model_activity(

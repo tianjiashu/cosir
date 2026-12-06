@@ -25,6 +25,10 @@ const QUEUED_COMMAND_FAILURE: Record<QueuedCommand, string> = {
  * 中的工具调用；Run 已结束时开新 Run）；模型已从配置删除时后端拒绝，提示随错误给出。编辑 = 删除这一条 + 把
  * 正文与附件放回输入框（`moveMessageToComposer`）。命令只投递，结果以 snapshot 的 `queuedMessages` 为准；
  * 消息恰好已被并入时后端 409，消费投影随即把它移出。正在提交、还没有后端身份的消息三个操作都不可用。
+ *
+ * 这是次要操作，由本组件自己声明（`data-reveal`，规则见 globals.css）：对话流里的插话气泡随消息行的悬停或键盘
+ * 聚焦出现；排队条不是 reveal 区域（它是待办清单，条目要随时能点），因此常显。执行命令期间不声明——按钮里的
+ * spinner 是唯一的进度反馈，指针移开后不能失去「正在处理」的可见性（同 `turn-footer` 最后一条常显）。
  */
 export const QueuedMessageActions: FC<{ sessionId: number }> = ({ sessionId }) => {
   const message = useAuiState((state) => state.message);
@@ -62,7 +66,7 @@ export const QueuedMessageActions: FC<{ sessionId: number }> = ({ sessionId }) =
 
   const disabled = busy !== null || !canonical;
   return (
-    <ActionBarPrimitive.Root className="flex shrink-0 gap-0.5">
+    <ActionBarPrimitive.Root data-reveal={busy === null || undefined} className="flex shrink-0 gap-0.5">
       <TooltipIconButton tooltip="立即发送" aria-label="立即发送" size="sm" disabled={disabled} onClick={() => void run("send_now")}>
         {busy === "send_now" ? <Loader2Icon className="animate-spin" /> : <CornerDownLeftIcon />}
       </TooltipIconButton>

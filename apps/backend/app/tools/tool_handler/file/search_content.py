@@ -23,6 +23,7 @@ from app.tools.display.filesystem_display import (
 from app.tools.file_system.facts.file_facts import FileFacts
 from app.tools.file_system.facts.file_read import FileRead
 from app.tools.file_system.path_resolver import PathResolver
+from app.tools.tool_handler.file.numbered_line import render_search_line
 from app.tools.tool_handler.file.search.content_engine import search_content
 from app.tools.tool_handler.file.search.errors import (
     SearchCancelled,
@@ -34,8 +35,9 @@ from app.tools.tool_handler.file.search.scope import SearchScope
 from app.tools.tool_models.search_content_args import SearchContentArgs
 
 SEARCH_CONTENT_DESCRIPTION = (
-    "Search text inside one file or recursively inside a directory. Returns matching lines "
-    "with file paths and line numbers.\n"
+    "Search text inside one file or recursively inside a directory. Returns `path:N→text` for "
+    "matching lines and `path-N→text` for context lines; the text after `→` is the line exactly as "
+    "in the file.\n"
     "\n"
     "- Use it to **locate text you already know**: tracing call sites and upstream/downstream "
     "usages to follow a code path.\n"
@@ -161,6 +163,6 @@ def _format_content(matches: tuple[Any, ...]) -> str:
     """把结构化行结果格式化成模型可读正文。"""
 
     return "\n".join(
-        f"{item.file_path}:{item.line_number}:{'>' if item.is_match else ' '}{item.content}"
+        render_search_line(item.file_path, item.line_number, item.content, is_match=item.is_match)
         for item in matches
     )

@@ -58,13 +58,12 @@ function requireOptionalNonEmptyString(value: unknown, path: string): void {
 function validateDelegationDisplayData(data: Record<string, unknown>, path: string): void {
   const allowed = [
     "kind", "title", "child_agent_id", "delegation_id", "child_session_id",
-    "status", "role", "writable_root",
+    "status", "role",
   ];
   if (Object.keys(data).some((key) => !allowed.includes(key))) throw new TransportSnapshotValidationError(path, "已知字段");
   if (typeof data.title !== "string" || data.title.trim() === "") throw new TransportSnapshotValidationError(`${path}.title`, "非空字符串");
   requireOptionalNonEmptyString(data.child_agent_id, `${path}.child_agent_id`);
   requireOptionalNonEmptyString(data.role, `${path}.role`);
-  requireOptionalNonEmptyString(data.writable_root, `${path}.writable_root`);
   if (data.delegation_id !== undefined) requirePositiveInteger(data.delegation_id, `${path}.delegation_id`);
   if (data.child_session_id !== undefined) requirePositiveInteger(data.child_session_id, `${path}.child_session_id`);
   if (data.status !== undefined) requireKnownChildStatus(data.status, `${path}.status`);
@@ -253,7 +252,7 @@ function validatePart(value: unknown, path: string): void {
     return;
   }
   if (type !== "tool-call") throw new TransportSnapshotValidationError(`${path}.type`, "已知消息 part 类型");
-  const allowed = ["type", "toolCallId", "toolName", "presentation", "status", "args", "error", "awaitingUser", "displayData", "background", "deliverables", "proposalOutcome", "configurationOutcome", "mcpSignIn", "startedAt"];
+  const allowed = ["type", "toolCallId", "toolName", "presentation", "status", "args", "cancelReason", "awaitingUser", "displayData", "background", "deliverables", "createdFiles", "proposalOutcome", "configurationOutcome", "mcpSignIn", "startedAt"];
   if (Object.keys(part).some((key) => !allowed.includes(key))) throw new TransportSnapshotValidationError(path, "已知字段");
   requireString(part.toolCallId, `${path}.toolCallId`);
   requireString(part.toolName, `${path}.toolName`);
@@ -263,12 +262,13 @@ function validatePart(value: unknown, path: string): void {
     throw new TransportSnapshotValidationError(`${path}.status`, "受支持的工具状态");
   }
   if (hasOwn(part, "args") && part.args !== null && !isRecord(part.args)) throw new TransportSnapshotValidationError(`${path}.args`, "对象或 null");
-  if (hasOwn(part, "error") && part.error !== null && typeof part.error !== "string") throw new TransportSnapshotValidationError(`${path}.error`, "字符串或 null");
+  if (hasOwn(part, "cancelReason") && part.cancelReason !== null && typeof part.cancelReason !== "string") throw new TransportSnapshotValidationError(`${path}.cancelReason`, "字符串或 null");
   // 后端每次显式写：缺省会让「排队待执行」与「等你操作」再次混在 pending 里。
   if (typeof part.awaitingUser !== "boolean") throw new TransportSnapshotValidationError(`${path}.awaitingUser`, "布尔值");
   if (hasOwn(part, "displayData")) validateDisplayData(part.displayData, `${path}.displayData`);
   if (hasOwn(part, "background")) validateBackgroundWork(part.background, `${path}.background`);
   if (hasOwn(part, "deliverables")) validateDeliverables(part.deliverables, `${path}.deliverables`);
+  if (hasOwn(part, "createdFiles")) validateDeliverables(part.createdFiles, `${path}.createdFiles`);
   if (hasOwn(part, "proposalOutcome") && part.proposalOutcome !== "dismissed" && part.proposalOutcome !== "done_here") throw new TransportSnapshotValidationError(`${path}.proposalOutcome`, "dismissed 或 done_here");
   if (hasOwn(part, "configurationOutcome")) validateConfigurationOutcome(part.configurationOutcome, `${path}.configurationOutcome`);
   if (hasOwn(part, "mcpSignIn")) validateMCPSignIn(part.mcpSignIn, `${path}.mcpSignIn`);
@@ -600,7 +600,7 @@ function validateBackground(value: unknown): void {
 
 export function parseTransportState(value: unknown): TransportState {
   const state = requireRecord(value, "snapshot");
-  requireExactKeys(state, ["title", "messages", "messageOffset", "queuedMessages", "activity", "deliverables", "lineage", "terminal", "background"], "snapshot");
+  requireExactKeys(state, ["title", "messages", "messageOffset", "queuedMessages", "activity", "outputs", "lineage", "terminal", "background"], "snapshot");
   // 允许为空：未开始的会话还没有标题，首条用户输入并入时才命名。
   if (typeof state.title !== "string") throw new TransportSnapshotValidationError("title", "字符串");
   const ids = new Set<string>();
@@ -618,9 +618,9 @@ export function parseTransportState(value: unknown): TransportState {
     if (message.role !== "user") throw new TransportSnapshotValidationError(`${path}.role`, "user");
   });
   if (state.activity !== null) validateActivity(state.activity, "activity");
-  validateDeliverables(state.deliverables, "deliverables");
-  const deliverableKeys = new Set((state.deliverables as { key: string }[]).map((item) => item.key));
-  if (deliverableKeys.size !== (state.deliverables as unknown[]).length) throw new TransportSnapshotValidationError("deliverables", "key 不重复");
+  validateDeliverables(state.outputs, "outputs");
+  const outputKeys = new Set((state.outputs as { key: string }[]).map((item) => item.key));
+  if (outputKeys.size !== (state.outputs as unknown[]).length) throw new TransportSnapshotValidationError("outputs", "key 不重复");
   validateLineage(state.lineage);
   validateTerminal(state.terminal);
   validateBackground(state.background);

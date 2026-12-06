@@ -113,7 +113,7 @@ function agentRowHeight(id: string, text: string, scale: number, sessionId?: num
 }
 
 // 回答：脚注（操作栏及其前面的区间距）与留白；各区之间的间距。回合按 `projectTurn` 分区计高（规则与渲染
-// 同源，见 `turn-layout.ts`）：过程默认按 outcome 折叠、运行中保留正文及活动摘要；等待卡与产物卡常显；正文按
+// 同源，见 `turn-layout.ts`）：过程默认按 outcome 折叠、运行中保留正文及活动摘要；等待卡与报告卡常显；正文按
 // Markdown 逐块计。正文与脚注常量按 Chromium 的对话列宽实测校准，
 // 区卡常量仍是按设计稿（§5.9）取的预估值。
 // 脚注是一行操作条（实测 24px）；悬停显示只改透明度，始终占位。
@@ -134,7 +134,7 @@ const PROPOSAL_CARD_CHROME = 120;
 const PROPOSAL_ITEM_ROW = 32;
 const PROPOSAL_SECRET_SLOT = 96;
 const PROPOSAL_SETTLED_ROW = 44;
-// 产物区内卡片之间是 `gap-2`（artifact-zone），整个产物区与其余块之间才是 ZONE_GAP。
+// 报告区内卡片之间是 `gap-2`（report-zone），整个报告区与其余块之间才是 ZONE_GAP。
 const ARTIFACT_GAP = 8;
 // 胶囊行间 `gap-2`。
 const CAPSULE_ROW_GAP = 8;
@@ -216,8 +216,8 @@ function assistantHeight(message: ThreadMessage, scale: number, sessionId?: numb
   }
   if (layout.stopped) blocks.push(PARTIAL_REPLY_LINE);
   if (layout.stopped === "failed") blocks.push(TURN_ERROR);
-  if (layout.artifacts.length) {
-    const cards = layout.artifacts.map((card) => card.kind === "changes" ? CHANGES_CARD_CHROME + card.files.length * CHANGES_FILE_ROW
+  if (layout.reports.length) {
+    const cards = layout.reports.map((card) => card.kind === "changes" ? CHANGES_CARD_CHROME + card.files.length * CHANGES_FILE_ROW
       : proposalCardHeight(card.part));
     blocks.push(cards.reduce((sum, height) => sum + height, 0) + (cards.length - 1) * ARTIFACT_GAP);
   }
@@ -247,8 +247,9 @@ const TABLE_ROW_HEIGHT = 39;
 const TABLE_CHROME = 3;
 const TABLE_ROW = /^\s*\|/;
 const TABLE_DIVIDER = /^\s*\|?\s*:?-{3,}/;
-const CODE_LINE_HEIGHT = 22;
-const CODE_BLOCK_CHROME = 67;
+// 代码块按 Chromium 实测：对话里的代码块由应用画（conversation-code-block.tsx），固定部分是边框加上下内边距，每行 23px。
+const CODE_LINE_HEIGHT = 23;
+const CODE_BLOCK_CHROME = 58;
 
 /** 块间距只在块与块之间（`markdown.css` 的 `> :not(:last-child)`），最后一块之后没有。 */
 function markdownHeight(text: string, scale: number): number {

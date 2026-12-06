@@ -1,4 +1,6 @@
-import { LoaderCircleIcon, MessageCircleQuestionMarkIcon, ShieldAlertIcon, type LucideIcon } from "lucide-react";
+import { ClockIcon, MessageCircleQuestionMarkIcon, ShieldAlertIcon, type LucideIcon } from "lucide-react";
+
+import { ActivityPulse } from "@/components/session-status/activity-pulse";
 
 import type { BadgeTone } from "@/components/ui/badge";
 import { sessionAttention, type SessionAttention } from "@/lib/session-status/session-attention";
@@ -10,7 +12,8 @@ import { cn } from "@/lib/utils";
  *
  * 两种读法：列表（侧栏、命令面板）按「要不要你注意」只给一个标记（`sessionAttention` 推导）；明细（派生调用行、
  * 提议开出的会话）说执行状态本身。在等你的两类沿用对话里卡片的图标与色调——审批卡是琥珀色盾牌、提问卡是蓝色——
- * 用户不必再学一套；用形状而不只是颜色区分，减少动态效果时进行中的圆环停转仍认得出。
+ * 用户不必再学一套。不用你做什么的两类也靠形状区分：进行中是呼吸点（`ActivityPulse`），等待中是静止的时钟
+ * （与会话页挂起那一行同一个图标）；减少动态效果时呼吸点只剩圆点，仍认得出。
  */
 type Presentation = { label: string; tone: BadgeTone };
 
@@ -56,6 +59,7 @@ export function awaitingPresentation(status: SessionStatus | null | undefined): 
 /** 列表上每种提醒的说法；在等你的两类另由 `awaitingPresentation` 带数量。 */
 const ATTENTION_LABEL: Record<Exclude<SessionAttention, "approval" | "answer">, Presentation> = {
   working: { label: "进行中", tone: "neutral" },
+  waiting: { label: "等待中", tone: "neutral" },
   failed: { label: "运行失败", tone: "destructive" },
   unread: { label: "有新结果", tone: "info" },
 };
@@ -64,7 +68,7 @@ export function attentionPresentation(attention: SessionAttention, status: Sessi
   return attention === "approval" || attention === "answer" ? awaitingPresentation(status)! : ATTENTION_LABEL[attention];
 }
 
-/** 列表上的提醒：在等你与进行中是图标，未读是圆点（标记位里放得下身份图标时压在它角上）。 */
+/** 列表上的提醒：在等你、进行中与等待中是图标，失败与未读是圆点（标记位里放得下身份图标时压在它角上）。 */
 export function attentionIsIcon(attention: SessionAttention): boolean {
   return attention !== "failed" && attention !== "unread";
 }
@@ -75,17 +79,24 @@ export function useSessionAttention(sessionId: number, viewing = false): { atten
   return { attention: sessionAttention(status, viewing), status };
 }
 
+/** 等待中悬停时说清在等什么、要不要你管；具体在等哪条命令或哪个子 Agent 写在会话页挂起的那一行。 */
+const WAITING_HINT = "等待中：在等后台结果，到了会自动继续";
+
 /**
- * 侧栏与命令面板的状态位。进行中的圆环慢转（减少动态效果时由全局规则停转）；`dotClassName` 只作用于圆点
- * （侧栏把它压在 Fork 图标角上）。没有要提醒的事时什么也不画。
+ * 侧栏与命令面板的状态位。进行中是呼吸点、等待中是静止的时钟；`dotClassName` 只作用于圆点（侧栏把它压在
+ * Fork 图标角上）。没有要提醒的事时什么也不画。
  */
 export function SessionStatusMarker({ sessionId, viewing = false, dotClassName }: { sessionId: number; viewing?: boolean; dotClassName?: string }) {
   const { attention, status } = useSessionAttention(sessionId, viewing);
   if (!attention || !status) return null;
   const { label, tone } = attentionPresentation(attention, status);
-  if (attention === "working") {
-    const hint = status.executionStatus === "suspended" ? "进行中，在等后台结果" : label;
-    return <LoaderCircleIcon role="img" aria-label={hint} className="size-3.5 shrink-0 animate-spin text-muted-foreground [animation-duration:1.6s]" />;
+  if (attention === "working") return <ActivityPulse label={label} className="text-muted-foreground" />;
+  if (attention === "waiting") {
+    return (
+      <span role="img" aria-label={WAITING_HINT} title={WAITING_HINT} className="inline-flex shrink-0 text-muted-foreground">
+        <ClockIcon aria-hidden="true" className="size-3.5" />
+      </span>
+    );
   }
   if (!attentionIsIcon(attention)) {
     return (

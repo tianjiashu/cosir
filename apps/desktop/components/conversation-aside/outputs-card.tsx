@@ -5,30 +5,30 @@ import { unavailableReason, useDeliverableFile } from "@/components/deliverables
 import { useOpenLink } from "@/components/links/use-open-link";
 import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import type { TransportDeliverable } from "@/lib/assistant/contract";
-import { useSessionDeliverables } from "@/lib/deliverables/deliverables-store";
+import { useSessionOutputs } from "@/lib/outputs/outputs-store";
 import { cn } from "@/lib/utils";
 
 /** 默认列出的条数；更多的收进「显示更多」（对标的「输出内容」同样是五条）。 */
 const VISIBLE_COUNT = 5;
 
 /**
- * 「产出」卡（会话侧栏）：本会话交付过的全部东西，条目只读 snapshot 顶层 `deliverables`（后端从完整历史投影，按 key
- * 去重、最近交付的在前），长对话里早期的交付物也在。每行是角标加名称（中间截断、不显示大小），点击与对话里点胶囊
- * 去同一个地方（`resolveDeliverable`）。文件现状与胶囊同一份（`useDeliverableFile`，查询缓存共用，监听见
- * `useSessionDeliverableWatch`）：已不存在、无法访问的条目留在清单里（交付过就是事实），置灰、划线、写明原因、不可点，
- * 不让用户点了才发现。只有渲染出来的行才现读（默认五条）。有过交付物才出现。
+ * 「产出」卡（会话侧栏）：本会话做出来的全部东西——Agent 交付的，加上它在工作区里新建的文件。条目只读 snapshot 顶层
+ * `outputs`（后端从完整历史投影、合并两个来源，按 key 去重、最近的在前），长对话里早期的产出也在。每行是角标加名称
+ * （中间截断、不显示大小），点击与对话里点胶囊去同一个地方（`resolveDeliverable`）。文件现状与胶囊同一份
+ * （`useDeliverableFile`，查询缓存共用，监听见 `useSessionOutputWatch`）：已不存在、无法访问的条目留在清单里（产出过
+ * 就是事实），置灰、划线、写明原因、不可点，不让用户点了才发现。只有渲染出来的行才现读（默认五条）。有过产出才出现。
  */
 
-export function useDeliverablesHasContent(sessionId: number | null): boolean {
-  return useSessionDeliverables(sessionId).length > 0;
+export function useOutputsHasContent(sessionId: number | null): boolean {
+  return useSessionOutputs(sessionId).length > 0;
 }
 
 /** 折叠时标题行右侧：条数。 */
-export function DeliverablesSummary({ sessionId }: { sessionId: number }) {
-  return <>{useSessionDeliverables(sessionId).length}</>;
+export function OutputsSummary({ sessionId }: { sessionId: number }) {
+  return <>{useSessionOutputs(sessionId).length}</>;
 }
 
-function DeliverableRow({ deliverable, sessionId }: { deliverable: TransportDeliverable; sessionId: number }) {
+function OutputRow({ deliverable, sessionId }: { deliverable: TransportDeliverable; sessionId: number }) {
   const links = useOpenLink("tool", sessionId);
   const { name, path, badge } = describeDeliverable(deliverable);
   const reason = unavailableReason(useDeliverableFile(deliverable));
@@ -38,7 +38,7 @@ function DeliverableRow({ deliverable, sessionId }: { deliverable: TransportDeli
     <li>
       <button
         type="button"
-        data-slot="aside-deliverable"
+        data-slot="aside-output"
         data-unavailable={reason ? "true" : undefined}
         // 打不开时用 aria-disabled 而不是 disabled：仍能聚焦、读到提示条里的原因与路径（与胶囊一致），点击无效。
         aria-disabled={!target || undefined}
@@ -54,14 +54,14 @@ function DeliverableRow({ deliverable, sessionId }: { deliverable: TransportDeli
   );
 }
 
-export function DeliverablesBody({ sessionId }: { sessionId: number }) {
-  const entries = useSessionDeliverables(sessionId);
+export function OutputsBody({ sessionId }: { sessionId: number }) {
+  const entries = useSessionOutputs(sessionId);
   const [expanded, setExpanded] = useState(false);
   const visible = expanded ? entries : entries.slice(0, VISIBLE_COUNT);
   return (
     <>
       <ul className="flex flex-col gap-0.5">
-        {visible.map((deliverable) => <DeliverableRow key={deliverable.key} deliverable={deliverable} sessionId={sessionId} />)}
+        {visible.map((output) => <OutputRow key={output.key} deliverable={output} sessionId={sessionId} />)}
       </ul>
       {entries.length > VISIBLE_COUNT && (
         <button

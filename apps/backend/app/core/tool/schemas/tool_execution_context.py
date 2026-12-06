@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING
 
 from app.common.config.constant import Constant
 from app.common.path.system_cosir import session_scratch_dir
-from app.core.permission.writable_root import absolute as absolute_writable_root
 from app.models.message_context.message_metadata.tool_message_metadata import ToolResultFacts
 from app.models.terminal_permissions import TerminalPermissionMode
 
@@ -53,8 +52,6 @@ class ToolExecutionContext:
     tool_call_id: str = ""
     # 这次调用所在请求的工具集（``RequestTools``）：``tool_search`` 从中取目录的内置部分与已加载的工具。
     request_tools: RequestTools | None = None
-    # Session 的可写根事实（``SessionExtra.writable_root``）；消费方读 :attr:`writable_root`。
-    writable_subpath: str | None = None
     # 本次请求模型可见的结果事实（上下文顺序）与本批前面调用刚交出的事实：core 原样交还、不解读，
     # 文件系统据此折叠已读证据（``app/tools/file_system/knowledge``）。
     visible_facts: tuple[ToolResultFacts, ...] = ()
@@ -72,16 +69,10 @@ class ToolExecutionContext:
         return self.read_terminal_mode()
 
     @property
-    def writable_root(self) -> Path:
-        """写类文件工具的边界与终端的缺省工作目录；未收窄时就是工作区根。"""
-
-        return absolute_writable_root(self.workspace_root, self.writable_subpath)
-
-    @property
     def scratch_dir(self) -> Path:
         """本会话的临时目录：写类文件工具的第二个合法写入区，终端经 ``COSIR_SCRATCH_DIR`` 拿到它。
 
-        只由会话 id 推导（``session_scratch_dir``），不随可写根收窄：收窄的子 Agent 照样需要放临时文件。
+        只由会话 id 推导（``session_scratch_dir``），不随工作区或 Run 变化。
         """
 
         return session_scratch_dir(self.session_id)

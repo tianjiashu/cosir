@@ -5,7 +5,7 @@ import type { TurnLayout } from "@/lib/assistant/turn/turn-layout";
 import { useElapsedSince } from "@/hooks/use-elapsed-since";
 import { cn } from "@/lib/utils";
 
-/** 计时只更新标题子树；正文、工具与产物不订阅墙钟。终态继续使用后端冻结的耗时。 */
+/** 计时只更新标题子树；正文、工具与报告卡不订阅墙钟。终态继续使用后端冻结的耗时。 */
 export function LiveTurnHeading({ layout, outcome, startedAt, open, onToggle }: {
   layout: TurnLayout;
   outcome: TransportOutcome | null;

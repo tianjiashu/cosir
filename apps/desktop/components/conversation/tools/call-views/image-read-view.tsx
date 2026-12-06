@@ -3,7 +3,7 @@ import { useAttachmentWorkspaceId } from "@/components/conversation/thread/attac
 import { ImageStrip } from "@/components/image/image-strip";
 import { attachmentContentUrl } from "@/lib/assistant/attachments/image-src";
 import { readImageReadDisplay, type ImageReadDisplay } from "@/lib/assistant/tools/image-read-display";
-import { OpenWorkspaceFileButton } from "../open-workspace-file-button";
+import { OpenFileButton } from "../open-file-button";
 import type { CallView } from "../call-view";
 
 /** 读到的图片按对话图片的统一外观显示，路径放进悬停提示；地址按消息附件同一规则解析。 */
@@ -28,6 +28,6 @@ export const imageReadView: CallView = (data) => {
   return {
     meta: `${image.width}×${image.height}`,
     detail: { render: () => <ImageReadThumbnail image={image} /> },
-    actions: <OpenWorkspaceFileButton path={image.path} />,
+    actions: <OpenFileButton path={image.path} />,
   };
 };

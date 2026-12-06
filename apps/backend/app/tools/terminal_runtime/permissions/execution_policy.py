@@ -72,12 +72,11 @@ class TerminalExecutionPolicy(BaseModel):
         *,
         mode: TerminalPermissionMode,
         workspace: Path,
-        writable_root: Path,
         scratch: Path,
         escalation: TerminalEscalation | None,
         grants: TerminalSandboxGrants,
     ) -> TerminalExecutionPolicy:
-        """``in_sandbox`` 时网络开放、可写根加上 ``/``，控制目录与系统数据仍由只读与禁读集合从每个写域里扣除；
+        """``in_sandbox`` 时网络开放、写域加上 ``/``，控制目录与系统数据仍由只读与禁读集合从每个写域里扣除；
         ``no_sandbox`` 与完全访问模式一样不进沙箱，``grants`` 只对进沙箱的策略有意义，其余丢弃。
 
         放行由调用方读好交进来（工具层经 ``service/configuration/terminal_sandbox_grants`` 现读）：运行时
@@ -103,7 +102,7 @@ class TerminalExecutionPolicy(BaseModel):
         )
         # 运行后端的解释器与它的标准库、依赖：由运行时事实推出，不靠宿主转交（开发期是 uv 管理的 CPython）。
         controls.extend({Path(sys.prefix).resolve(), Path(sys.base_prefix).resolve()})
-        roots = [writable_root.resolve()]
+        roots = [workspace.resolve()]
         if escalated:
             roots.append(Path("/"))
         return cls(

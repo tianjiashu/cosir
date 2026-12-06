@@ -1,6 +1,5 @@
 """Pydantic schemas for tool arguments."""
 
-from app.tools.tool_models.apply_patch_args import ApplyPatchArgs
 from app.tools.tool_models.browser_args import (
     BrowserActArgs,
     BrowserEvaluateArgs,
@@ -29,7 +28,6 @@ from app.tools.tool_models.terminal import (
 from app.tools.tool_models.write_file_args import WriteFileArgs
 
 __all__ = [
-    "ApplyPatchArgs",
     "BrowserActArgs",
     "BrowserEvaluateArgs",
     "BrowserLogsArgs",

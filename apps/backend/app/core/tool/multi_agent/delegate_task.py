@@ -16,7 +16,6 @@ from app.core.agents.agent_profile import (
 )
 from app.core.orchestration.derivation import DERIVATIONS
 from app.core.orchestration.session_recall import SessionRecall
-from app.core.permission.writable_root import WritableRootError, narrow
 from app.core.tool.multi_agent.agent_message import prepare_agent_message
 from app.core.tool.multi_agent.args.delegate_task_args import DelegateTaskArgs
 from app.core.tool.multi_agent.session_tool_scope import freeze_tool_surface, tools_for_session
@@ -108,14 +107,12 @@ class DelegateTaskTool(HandlerBase):
         execution_context: ToolExecutionContext,
         context: Literal["fresh", "fork"] = "fresh",
         child_agent_id: str | None = None,
-        writable_root: str | None = None,
     ) -> ToolObservation:
         """建一个子 Session 并投递任务说明，返回已启动的观察；不等它执行。
 
         ``context`` 定子 Session 是谁：``fresh`` 按 ``child_agent_id`` 的子 Agent 配置新建，只带任务说明；
         ``fork`` 是本 Session 的只读副本，复制到这次调用为止的上下文、工具面与发起配置
         （``SessionService.delegate_with_context``）。``child_agent_id`` 与 ``context`` 的搭配由参数模型校验。
-        ``writable_root`` 缺省继承本 Session 的，给出时只能收窄（``core.permission.writable_root.narrow``）。
 
         异常:
             无。参数校验由 ``ToolAccessGate`` 在准入门禁层统一完成，本方法信任已校验入参；委派过程的异常
@@ -137,11 +134,6 @@ class DelegateTaskTool(HandlerBase):
         try:
             deriver = self._session_service.get_session(execution_context.session_id)
             depth = DERIVATIONS["delegate"].child_depth(deriver)
-            child_writable_root = deriver.extra.writable_root
-            if writable_root is not None:
-                child_writable_root = narrow(
-                    execution_context.workspace_root, child_writable_root, writable_root
-                )
             if profile is None:
                 child_session = self._session_service.delegate_with_context(
                     deriver.id,
@@ -150,13 +142,12 @@ class DelegateTaskTool(HandlerBase):
                     title=agent_name,
                     derivation_depth=depth,
                     terminal_permission_mode=execution_context.terminal_permission_mode,
-                    narrowed_root=child_writable_root if writable_root is not None else None,
                 )
                 # 副本沿用发起这次调用的 Run 的身份与模型（分叉时冻结在复制来源里）。
                 launch = cast(RunLaunch, RunLaunch.from_fork(child_session))
             else:
                 child_session = self._create_child(
-                    profile, agent_name, depth, child_writable_root, execution_context
+                    profile, agent_name, depth, execution_context
                 )
                 launch = self._child_launch(profile, cast(str, child_agent_id), execution_context)
             # 子 Session 的 actor 新开 Run。任务说明是父 Agent 说的话，以 Agent 消息投递：子 Agent 不会
@@ -190,11 +181,8 @@ class DelegateTaskTool(HandlerBase):
                     child_agent_id=child_agent_id,
                     child_session_id=child_session.id,
                     role=profile.role if profile is not None else None,
-                    writable_root=child_writable_root,
                 ),
             )
-        except WritableRootError as e:
-            return tool_error(self.name, f"could not delegate the task: {e}")
         except SessionForkConflictError as exc:
             # 带上下文的委派要复制本 Session：工作区正有结构性操作（删除、另一次复制）时稍后可重试；切点之前交出去的
             # 工作还没结束时不可重试（消息里写明等它们），也可以改用全新上下文。
@@ -254,7 +242,6 @@ class DelegateTaskTool(HandlerBase):
         profile: AgentProfile,
         agent_name: str,
         depth: int,
-        writable_root: str | None,
         execution_context: ToolExecutionContext,
     ):
         """按子 Agent 配置新建子 Session：工具面按配置选出、再按委派类型与深度过滤后固化。"""
@@ -268,7 +255,6 @@ class DelegateTaskTool(HandlerBase):
             deriver_session_id=execution_context.session_id,
             extra=SessionExtra(
                 deriving_call_id=execution_context.tool_call_id,
-                writable_root=writable_root,
             ),
             tool_surface=freeze_tool_surface(
                 tools_for_session(SessionType.DELEGATED, tools, depth=depth)
@@ -301,7 +287,6 @@ class DelegateTaskTool(HandlerBase):
         delegation_id: int | None = None,
         child_session_id: int | None = None,
         role: str | None = None,
-        writable_root: str | None = None,
     ) -> dict[str, Any]:
         """构造父级委派展示数据，不携带 prompt 或 child 正文。
 
@@ -323,8 +308,6 @@ class DelegateTaskTool(HandlerBase):
             data["delegation_id"] = delegation_id
         if child_session_id is not None:
             data["child_session_id"] = child_session_id
-        if writable_root is not None:
-            data["writable_root"] = writable_root
         return data
 
     def to_definition(self) -> ToolDefinition:

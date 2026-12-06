@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,45 +23,45 @@ from app.tools.tool_handler.terminal.command_results import command_results
 
 @dataclass(frozen=True)
 class WriteTarget:
+    """一次写入的目标与意图。
+
+    ``action`` 是这次写入打算怎么动这个文件，写前检查据它定严格程度：
+
+    - ``create``：文件还不该存在；
+    - ``replace``：整体替换已有内容（``write_file`` 覆盖已存在的文件），要求模型读过全文；
+    - ``modify``：局部修改（``edit_file``），读过这一版即可。
+
+    与 ``FileMutation.operation``（写入**结果**是新建还是修改）不是一回事：整体替换的结果
+    也是「修改」，两者不能互相代入。
+    """
+
     path: Path
-    action: Literal["create", "modify"]
+    action: Literal["create", "replace", "modify"]
     version: FileVersion | None
-    whole: bool = False
 
 
 class WriteRefused(ValueError):
-    """写入前的拒绝原因，附带可供工具卡片展示的提示。"""
-
-    def __init__(self, message: str, hint: str) -> None:
-        super().__init__(message)
-        self.hint = hint
+    """写入前的拒绝原因：消息是给模型的完整一句（发生了什么、下一步）。"""
 
 
 class FileWritePolicy:
     def __init__(self) -> None:
         self._lock = Lock()
-        self._active: dict[object, tuple[WriteTarget, ...]] = {}
+        self._active: dict[object, WriteTarget] = {}
 
     @contextmanager
-    def reserve(
-        self,
-        targets: Sequence[WriteTarget],
-        context: ToolExecutionContext,
-    ) -> Iterator[None]:
-        """按这次调用可用的读取证据一次性校验并占用全部目标，直到写入收尾。"""
+    def reserve(self, target: WriteTarget, context: ToolExecutionContext) -> Iterator[None]:
+        """按这次调用可用的读取证据校验并占用目标，直到写入收尾；被拒时抛 :class:`WriteRefused`。"""
         knowledge = FileKnowledge.of(context)
         lease = object()
         with self._lock:
-            for target in targets:
-                self._check(target, knowledge, context)
-            if targets:
-                self._active[lease] = tuple(targets)
+            self._check(target, knowledge, context)
+            self._active[lease] = target
         try:
             yield
         finally:
-            if targets:
-                with self._lock:
-                    del self._active[lease]
+            with self._lock:
+                del self._active[lease]
 
     @staticmethod
     def _occupied(path: Path) -> bool:
@@ -78,7 +78,6 @@ class FileWritePolicy:
         call_id = context.tool_call_id
         path = target.path
         version = FileVersion.of(path)
-        hint = "文件已变化"
         # 每条都是完整的一句：先说发生了什么、路径在句中，再给下一步。路径放句首时模型要读完一长串路径才知道
         # 是什么错；「读」一律指 read_file，终端输出不算（已读资格只从 read_file 的结果折叠）。
         reread = (
@@ -89,13 +88,8 @@ class FileWritePolicy:
             reason = f"{path} appeared while this call was creating it. {reread}"
         elif version != target.version:
             reason = f"{path} changed while this call was preparing to write it. {reread}"
-        elif any(
-            self._overlaps(target, active) for batch in self._active.values() for active in batch
-        ):
-            reason, hint = (
-                f"Another tool call is modifying {path}. Wait for it to finish or stop it.",
-                "正在修改",
-            )
+        elif any(self._overlaps(target, active) for active in self._active.values()):
+            reason = f"Another tool call is modifying {path}. Wait for it to finish or stop it."
         elif version is not None and target.action != "create" and not knowledge.has_read(version):
             changed = knowledge.previous(path, version)
             if changed:
@@ -105,9 +99,8 @@ class FileWritePolicy:
                 )
             else:
                 reason = f"You have not read {path} in this conversation. {reread}"
-            hint = "文件已变化" if changed else "需先读取"
-        elif version is not None and target.whole and not knowledge.has_read_whole(version):
-            reason, hint = f"Read all of {path} with read_file before replacing it.", "需读全文"
+        elif version is not None and target.action == "replace" and not knowledge.has_read_whole(version):
+            reason = f"Read all of {path} with read_file before replacing it."
         else:
             return
         log.info(
@@ -117,7 +110,7 @@ class FileWritePolicy:
                 "data": {"tool_call_id": call_id, "path": str(path), "reason": reason},
             },
         )
-        raise WriteRefused(reason, hint)
+        raise WriteRefused(reason)
 
     @staticmethod
     def _writer_of(path: Path, version: FileVersion, context: ToolExecutionContext) -> str:

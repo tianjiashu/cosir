@@ -13,16 +13,8 @@ from app.core.tool.schemas import ToolObservation
 from app.tools.display.terminal_display import build_terminal_observation_display_data
 from app.tools.terminal_runtime.errors import (
     TerminalError,
-    TerminalIntegrationRequiredError,
-    TerminalPrefillRejectedError,
 )
 from app.tools.terminal_runtime.observation.render import TerminalObservationResult
-
-# 受控短提示（约 5 字）：只按错误类型映射，不透传异常正文；未登记的类型回落为「终端失败」。
-_STATUS_HINTS: dict[type, str] = {
-    TerminalPrefillRejectedError: "无法填入",
-    TerminalIntegrationRequiredError: "缺少集成",
-}
 
 
 def observation_result(tool_name: str, result: TerminalObservationResult) -> ToolObservation:
@@ -49,4 +41,4 @@ def with_terminal_errors(
     except TerminalError as exc:
         content = str(exc).rstrip(".")
         content = f"{content}. {exc.advice}" if exc.advice else f"{content}."
-        return tool_error(tool_name, content, status_hint=_STATUS_HINTS.get(type(exc), "终端失败"))
+        return tool_error(tool_name, content)

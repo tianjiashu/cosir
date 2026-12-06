@@ -19,13 +19,13 @@ export type UploadedAttachment = {
  */
 export const MAX_IMAGES_PER_MESSAGE = 20;
 
-const SUPPORTED_IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png"]);
-const UNSUPPORTED_IMAGE_EXTENSIONS = new Set(["gif", "webp", "bmp", "tif", "tiff"]);
+const SUPPORTED_IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp"]);
+const SUPPORTED_IMAGE_CONTENT_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+const UNSUPPORTED_IMAGE_EXTENSIONS = new Set(["bmp", "tif", "tiff", "heic", "avif"]);
 
 /** 判断浏览器 MIME 是否属于后端附件协议支持的图片格式。 */
 function isSupportedImageContentType(contentType: string): boolean {
-  const normalized = contentType.toLowerCase();
-  return normalized === "image/jpeg" || normalized === "image/png";
+  return SUPPORTED_IMAGE_CONTENT_TYPES.has(contentType.toLowerCase());
 }
 
 /** 判断文件是否明确属于当前不支持的图片格式。 */

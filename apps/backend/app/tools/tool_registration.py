@@ -27,7 +27,6 @@ from app.tools.tool_handler.configuration.propose_configuration import (
 from app.tools.tool_handler.configuration.read_configuration import (
     build_read_configuration_definition,
 )
-from app.tools.tool_handler.file.apply_patch_tool import build_apply_patch_definition
 from app.tools.tool_handler.file.edit_file import build_edit_file_definition
 from app.tools.tool_handler.file.find_files import build_find_files_definition
 from app.tools.tool_handler.file.read_file import build_read_file_definition
@@ -50,7 +49,6 @@ def build_tool_registry() -> ToolRegistry:
     registry.register(build_read_file_definition())
     registry.register(build_write_file_definition())
     registry.register(build_edit_file_definition())
-    registry.register(build_apply_patch_definition())
     registry.register(build_search_content_definition())
     registry.register(build_find_files_definition())
     registry.register(build_execute_terminal_definition())

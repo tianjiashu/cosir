@@ -1,10 +1,10 @@
 import { useMemo } from "react";
 import { Streamdown, type StreamdownProps } from "streamdown";
 
-import { MARKDOWN_LINK_COMPONENTS } from "@/components/links/markdown-links";
 import { cn } from "@/lib/utils";
 
 import { markdownPlugins, markdownRehypePlugins, useMermaidOptions } from "@/components/markdown/markdown-rendering-config";
+import { useMarkdownSurfaceProps } from "@/components/markdown/markdown-surface";
 import { rehypeSourceLines } from "@/lib/markdown-outline";
 
 // 模块级单例：插件数组每次渲染都新建会让 Streamdown 重新解析整篇文档。
@@ -17,7 +17,8 @@ const staticRehypePlugins = [...markdownRehypePlugins, rehypeSourceLines];
  * （源码行号），阅读器的大纲跳转、阅读位置、编辑器切到预览时的定位与选区求行范围都按它找。
  *
  * 根节点就是 `.aui-md`：排版只在 `styles/markdown.css` 一处定义，调用方的 `className` 只管布局，不写字号、
- * 行高与块间距（与流式的 `MarkdownText` 同一规则）。
+ * 行高与块间距（与流式的 `MarkdownText` 同一规则）。画在哪个渲染面（对话还是文档）由外层的 `MarkdownSurface`
+ * 声明，根节点带 `data-markdown-surface`，代码块的组件与选项随之不同（见 `markdown-surface.tsx`）。
  *
  * 链接与行内代码总是用 `MARKDOWN_LINK_COMPONENTS`，交给外层 `MarkdownLinkScope` 的打开器。调用方另给的
  * `components`（如文件预览的图片）必须身份恒定、会变的数据从 context 读：Streamdown 最外层的缓存比较不看
@@ -29,7 +30,8 @@ export function StaticMarkdown({ children, components, className }: {
   className?: string;
 }) {
   const mermaidOptions = useMermaidOptions();
-  const elements = useMemo(() => ({ ...MARKDOWN_LINK_COMPONENTS, ...components }), [components]);
+  const { components: surfaceComponents, ...surfaceProps } = useMarkdownSurfaceProps();
+  const elements = useMemo(() => ({ ...surfaceComponents, ...components }), [surfaceComponents, components]);
   return (
     <Streamdown
       mode="static"
@@ -38,6 +40,7 @@ export function StaticMarkdown({ children, components, className }: {
       mermaid={mermaidOptions}
       components={elements}
       className={cn("aui-md", className)}
+      {...surfaceProps}
     >
       {children}
     </Streamdown>

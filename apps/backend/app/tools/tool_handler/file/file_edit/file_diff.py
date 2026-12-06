@@ -1,12 +1,8 @@
-"""文件编辑结果的 diff 回显与统计。
-
-把 apply 阶段捕获的 before/after 内容投影为模型侧 unified diff、客户端侧 Git 风格
-diff 与结构化 diff 统计，供工具成功观察回显。
+"""文件编辑结果的 diff 投影：``write_file`` / ``edit_file`` 落盘前后的内容 → 改动卡的 Git 风格 diff 与增删行数。
 
 设计边界：
 - 只做 diff 投影，不读写文件、不关心工具权限。
 - 复用标准库 ``difflib.unified_diff``，不重写差异算法。
-- 与 Hermes ``file_operations._unified_diff`` / ``patch_parser.py:509-636`` 行为对齐。
 """
 
 import difflib
@@ -66,7 +62,7 @@ def _to_diff_lines(text: str) -> list[str]:
     return [line if line.endswith("\n") else line + "\n" for line in lines]
 
 
-def format_unified_diff(old_text: str, new_text: str, path: str) -> str:
+def _unified_diff(old_text: str, new_text: str, path: str) -> str:
     """生成单文件的 unified diff 文本。
 
     参数:
@@ -158,5 +154,5 @@ def count_diff_lines(result: FileDiffResult) -> tuple[int, int]:
     展示数据只逐文件带计数，总数由客户端逐项相加：不另下发汇总，同一事实不出现第二个来源。
     """
 
-    diff = format_unified_diff(result.before, result.after, result.path)
+    diff = _unified_diff(result.before, result.after, result.path)
     return _count_added(diff), _count_removed(diff)

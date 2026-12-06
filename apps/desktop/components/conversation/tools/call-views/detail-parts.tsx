@@ -36,7 +36,6 @@ export function listDetail(
       const range = pageRange(data.page, items.length);
       return (
         <div className="space-y-2">
-          {typeof data.status_hint === "string" && <p className="text-muted-foreground text-xs">{data.status_hint}</p>}
           <DetailBudget><ul className="text-xs">{items.map(renderRow)}</ul></DetailBudget>
           {range && <p data-slot="list-page-range" className="text-muted-foreground text-xs">{range}</p>}
         </div>

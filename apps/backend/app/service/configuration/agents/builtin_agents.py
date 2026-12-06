@@ -21,7 +21,6 @@ from pathlib import Path
 from app.common.config.logging.logger import log
 from app.core.agents.model_settings import ModelSettings
 from app.core.tool.schemas.tool_names import (
-    TOOL_APPLY_PATCH,
     TOOL_BROWSER_ACT,
     TOOL_BROWSER_EVALUATE,
     TOOL_BROWSER_LOGS,
@@ -202,7 +201,6 @@ BUILTIN_CHILD_AGENTS: tuple[AgentConfiguration, ...] = (
             TOOL_READ_FILE,
             TOOL_WRITE_FILE,
             TOOL_EDIT_FILE,
-            TOOL_APPLY_PATCH,
             TOOL_SEARCH_CONTENT,
             TOOL_FIND_FILES,
             TOOL_EXECUTE_TERMINAL,

@@ -3,6 +3,7 @@ import { ArrowDownIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FC } from "react";
 
 import type { AwaitingAttention } from "@/components/conversation/tools/awaiting/awaiting-frame";
+import { ActivityPulse } from "@/components/session-status/activity-pulse";
 import { attentionPresentation, awaitingPresentation, toneTextClass } from "@/components/session-status/session-status-indicator";
 import { TooltipIconButton } from "@/components/ui/tooltip-icon-button";
 import { isActiveRunStatus } from "@/lib/assistant/contract";
@@ -18,14 +19,14 @@ import { cn } from "@/lib/utils";
  *
  * - 胶囊（要你动手）：待审批、待回答。图标与色调同侧栏，多于一个带数量。挡住 Run 的卡片都在对话底部（批准卡挂在
  *   消息之后，提问卡在当前回复末尾），所以点击照常滚到底，再把那张卡闪一下，告诉你是哪一张。
- * - 圆形加标记（告诉你一声）：进行中外圈转动；落定时你不在底部、之后还没回到底部，按结局加圆点（失败红、完成蓝）。
+ * - 圆形加标记（告诉你一声）：进行中在右上角压一个呼吸点；落定时你不在底部、之后还没回到底部，按结局加圆点
+ *   （失败红、完成蓝）。等待中不加标记：下面不会有新东西冒出来，提醒你去看一个不会变的地方没有意义。
  *
  * 贴底时 primitive 禁用按钮、样式上淡出，各形态都一样。无障碍名称固定为「回到底部」，状态放在描述里。
  *
  * 不用平滑滚动：它要逐行穿过未测量的行，总高度一路在变，库每次变化都重发滚动、动画从头开始，长对话几秒
- * 都到不了底。即时跳过中间、只测量底部几行；但跳到底后底部几行按实测修正高度，虚拟列表随之修正 scrollTop，
- * 而 Run 活动时库因顶部锚点不再重发，停在离底几百像素处（按钮不消失、卡片可能只露一半），所以点击后由
- * `settleAtBottom` 补到真正的底部。只在用户点击时做，不碰运行中的锚定。
+ * 都到不了底。即时跳过中间、只测量底部几行；跳到底后底部几行按实测修正高度、总高度再变，由库在内容尺寸
+ * 变化时继续补到真正的底部（视口按底部锚定，库一直重发，见 Thread）。
  * 轮廓用低透明度 ring 而非实色边框：浅色下靠柔和阴影浮起，深色下阴影不可见，靠 ring 保留轮廓。
  */
 export const ScrollToBottomButton: FC = () => {
@@ -49,7 +50,7 @@ export const ScrollToBottomButton: FC = () => {
           aria-label="回到底部"
           aria-description={attention ? attentionPresentation(attention, status).label : undefined}
           data-attention={attention ?? undefined}
-          onClick={() => settleAtBottom(viewportStore.getState().element.viewport, awaitingKind)}
+          onClick={() => flashAwaitingCard(viewportStore.getState().element.viewport, awaitingKind)}
           className={cn(
             "bg-background hover:bg-muted/60 absolute -top-11 self-center rounded-full shadow-raised transition-[opacity,translate] duration-150 disabled:translate-y-1 disabled:opacity-0 [&_svg]:size-4",
             // 只用 size 与内边距定尺寸：TooltipIconButton 自带 size-6 p-1，混用 h/w 时谁生效取决于样式输出顺序。
@@ -79,14 +80,12 @@ function pageStatus(state: AssistantState): SessionStatus | null {
   return transport ? conversationPageStatus(transport, false) : null;
 }
 
-/** 圆形：进行中外圈转动（减少动态效果时停转，仍是一圈轮廓），未读按结局在右上角压一个圆点，色调同侧栏。 */
+/** 圆形：进行中在右上角压一个呼吸点（减少动态效果时只剩圆点），未读按结局压一个实心圆点，色调同侧栏。 */
 function RoundMarker({ attention }: { attention: Exclude<SessionAttention, AwaitingAttention> | null }) {
   return (
     <>
       <ArrowDownIcon aria-hidden="true" />
-      {attention === "working" && (
-        <span aria-hidden="true" className="border-t-foreground/60 absolute -inset-0.5 animate-spin rounded-full border-2 border-transparent motion-reduce:animate-none" />
-      )}
+      {attention === "working" && <ActivityPulse className="absolute -top-1 -right-1 text-foreground/60" />}
       {(attention === "failed" || attention === "unread") && (
         <span aria-hidden="true" className={cn("ring-background absolute top-0 right-0 size-2 rounded-full ring-2", attention === "failed" ? "bg-destructive" : "bg-info")} />
       )}
@@ -116,33 +115,12 @@ function useUnseenSettle(status: string | null, isAtBottom: boolean): boolean {
 }
 
 /**
- * 用户点了之后补到真正的底部：primitive 先跑这里、再即时滚动，从下一帧起每帧贴底一次，直到连续两帧不再变化
- * （至多 20 帧，行高收敛通常两三帧），到底后库的滚动监听自然把按钮置为贴底。中途用户自己滚动（按下指针、滚轮）
- * 就停手，不和用户抢。到底后把挡住 Run 的那张卡闪一圈描边，告诉你是哪一张；减少动态效果时不闪。
+ * 点了之后把挡住 Run 的那张卡闪一圈描边，告诉你是哪一张；减少动态效果时不闪。primitive 先跑这里、再即时滚到底，
+ * 所以下一帧再找卡片，那时它已在视野里。
  */
-function settleAtBottom(viewport: HTMLElement | null, attention: AwaitingAttention | null): void {
-  if (!viewport) return;
-  let stopped = false;
-  const stop = () => { stopped = true; };
-  viewport.addEventListener("wheel", stop, { once: true, passive: true });
-  viewport.addEventListener("pointerdown", stop, { once: true });
-  let stable = 0;
-  let frames = 0;
-  const step = () => {
-    if (stopped) return finish();
-    const gap = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
-    if (gap > 1) {
-      stable = 0;
-      viewport.scrollTop = viewport.scrollHeight;
-    } else stable += 1;
-    frames += 1;
-    if (stable >= 2 || frames >= 20) return finish();
-    requestAnimationFrame(step);
-  };
-  const finish = () => {
-    viewport.removeEventListener("wheel", stop);
-    viewport.removeEventListener("pointerdown", stop);
-    if (stopped || !attention || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+function flashAwaitingCard(viewport: HTMLElement | null, attention: AwaitingAttention | null): void {
+  if (!viewport || !attention || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  requestAnimationFrame(() => {
     viewport.querySelector<HTMLElement>(`[data-slot="awaiting-card"][data-attention="${attention}"]`)?.animate(
       [
         { boxShadow: "0 0 0 3px color-mix(in oklab, var(--info) 45%, transparent)" },
@@ -150,6 +128,5 @@ function settleAtBottom(viewport: HTMLElement | null, attention: AwaitingAttenti
       ],
       { duration: 1200, easing: "ease-out" },
     );
-  };
-  requestAnimationFrame(step);
+  });
 }

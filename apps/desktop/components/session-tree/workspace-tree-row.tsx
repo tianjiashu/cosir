@@ -213,12 +213,12 @@ function WorkspaceSessionRow({ node, style, item, actions }: Pick<NodeRendererPr
   // 选中的行就是正开着的会话：未读马上会被清掉，不在这一行闪一下。
   const viewing = node.id === node.tree.props.selection;
   const { attention, status } = useSessionAttention(session.session_id, viewing);
-  // 行尾写明的：要你动手的两类、进行中与失败；未读只用圆点和加粗，行尾留时间。
+  // 行尾写明的：要你动手的两类、进行中、等待中与失败；未读只用圆点和加粗，行尾留时间。
   const tail = attention && status && attention !== "unread" ? attentionPresentation(attention, status) : null;
   const nested = node.level > ROOT_SESSION_LEVEL;
   // 嵌套行的 Fork 身份由层级表达；源会话已不在列表中、被提为顶层的 Fork 仍保留图标。
   const showForkIcon = session.session_type === "user_fork" && !nested;
-  // 提醒是图标（在等你、进行中）时独占标记位，身份图标让位；是圆点（失败、未读）时压在身份图标角上。
+  // 提醒是图标（在等你、进行中、等待中）时独占标记位，身份图标让位；是圆点（失败、未读）时压在身份图标角上。
   const showMarkerIcon = showForkIcon && !(attention && attentionIsIcon(attention));
   // 覆盖 react-arborist 按层级等距算出的 paddingLeft，只收紧 Fork 层。
   const paddingLeft = ROOT_SESSION_INDENT + (node.level - ROOT_SESSION_LEVEL) * FORK_INDENT;
@@ -233,8 +233,8 @@ function WorkspaceSessionRow({ node, style, item, actions }: Pick<NodeRendererPr
         <SessionStatusMarker sessionId={session.session_id} viewing={viewing} dotClassName={showMarkerIcon ? "absolute -top-0.5 right-0 size-1.5" : undefined} />
       </span>
       <span className="flex min-w-0 flex-1 items-center gap-1">
-        {/* 要你看一眼的（在等你、失败、未读）标题加粗，像邮件的未读；进行中不用你做什么，不加粗。 */}
-        <span className={cn("workspace-tree-title min-w-0 truncate", attention && attention !== "working" && "font-medium")}>{session.full_title}</span>
+        {/* 要你看一眼的（在等你、失败、未读）标题加粗，像邮件的未读；进行中与等待中不用你做什么，不加粗。 */}
+        <span className={cn("workspace-tree-title min-w-0 truncate", attention && attention !== "working" && attention !== "waiting" && "font-medium")}>{session.full_title}</span>
         {node.isInternal && (
           // 不进 Tab 序列：键盘用户以左右方向键展开 / 收起，与 workspace 行一致地交给 react-arborist。
           <button

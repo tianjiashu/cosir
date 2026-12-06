@@ -2,7 +2,7 @@ import { WorkspacePathLink } from "@/components/workspace-references/workspace-p
 import type { CallView } from "../call-view";
 import { readFileChanges, type FileChange } from "@/lib/assistant/tools/file-changes";
 import { DiffStat, FileDiff } from "../file-diff";
-import { OpenWorkspaceFileButton } from "../open-workspace-file-button";
+import { OpenFileButton } from "../open-file-button";
 
 /** 新建的灰字标签；修改是常态，不标。删除与移动走终端，不进文件变更卡片。 */
 export function fileChangeTag(status: string | undefined): string | null {
@@ -20,15 +20,15 @@ function FileChangeSection({ change, single }: { change: FileChange; single: boo
         </span>
         {!single && <DiffStat insertions={change.insertions} deletions={change.deletions} />}
       </header>
-      <FileDiff change={change} />
+      <FileDiff patch={change.patch} path={change.path} />
     </section>
   );
 }
 
 /**
- * `file-changes`（`write_file` / `edit_file` / `apply_patch`）：元信息是 `+a −b`（单个新建文件前加「新建」，
+ * `file-changes`（`write_file` / `edit_file`）：元信息是 `+a −b`（单个新建文件前加「新建」，
  * 修改是常态不标），没有增删可数时改用文件数或动作标签；单个文件时行尾给「打开」。展开体逐文件给 diff。
- * 回合落定后同一批改动还会按文件聚合进产出区的改动卡，这里是过程视角。补丁部分写入后失败时，错误观察也带着
+ * 回合落定后同一批改动还会按文件聚合进报告区的改动卡，这里是过程视角。补丁部分写入后失败时，错误观察也带着
  * 已写入的这批改动（契约第 4 节），同样按这里显示。
  */
 export const fileChangesView: CallView = (data) => {
@@ -41,7 +41,7 @@ export const fileChangesView: CallView = (data) => {
     ? changes.length > 1 ? `${changes.length} 个文件` : tag
     : <>{tag}<DiffStat insertions={insertions} deletions={deletions} /></>;
   return {
-    actions: changes.length === 1 ? <OpenWorkspaceFileButton path={changes[0].path} /> : undefined,
+    actions: changes.length === 1 ? <OpenFileButton path={changes[0].path} /> : undefined,
     meta,
     detail: changes.length > 0 ? {
       render: () => (

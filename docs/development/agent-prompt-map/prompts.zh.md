@@ -191,14 +191,14 @@ Run 之外的 decision_expired、input_withdrawn ... 按入队顺序)
 
 ## inj-assembled-example · 拼好后的完整示例
 
-<!-- seg 24f738d44c48130d -->
+<!-- seg 3966a491d20fac6b -->
 ~~~~~en
 [user] <system_notice time="2026-12-04T15:30:12+08:00">
 Interrupted commands may have made file changes before their audit completed. The backend restarted. All interactive terminal sessions you opened before are gone, background commands were stopped, delegated child agents and forks that were still working were stopped and will not report, and unfinished tool calls were interrupted. Re-run what you still need.
 Open items notice: the following are still open. None of them needs action from you right now; handle what just arrived and do not lose track of them.
 - Awaiting the user: ask_user (tool_call_id=call_7). Do not repeat these calls or assume their outcome; each result arrives as a separate message. You may end your turn while they are open.
 Your question was not answered: the user sent a new message instead. Treat that message as their response; do not re-ask.
-Terminal permissions now: request_approval. Base writable root: /Users/me/proj. Your session scratch is also writable. Commands run in an OS sandbox with IP networking off. For anything beyond it, set escalation on execute_terminal and say why in intent; the user must approve this exact command. The user can change this at any time; you are told when it changes, and it applies to your next command. Approval never automatically reruns a failed command. Check partial effects before retrying. This mode affects Agent commands only; file tools, browser, MCP and user terminals have their own boundaries.
+Terminal permissions now: request_approval. Base writable root: /Users/me/proj. Your session scratch is also writable. Commands run in an OS sandbox with IP networking off. Commands can read anything except Cosir data. For more, see escalation on execute_terminal. The user can change this at any time; you are told when it changes, and it applies to your next command. Approval never automatically reruns a failed command. Check partial effects before retrying. This mode affects Agent commands only; file tools, browser, MCP and user terminals have their own boundaries.
 Files you read have changed on disk since you last read them:
 - 'src/app.py': modified, by the user or another process
 Re-read a file before relying on or editing it; treat these changes as intentional and do not revert them. If a file keeps changing under you, stop writing it and find out who is editing it (session_send to that session, or ask the user).
@@ -222,7 +222,7 @@ def foo():
 待处理项通知：以下项仍然打开。它们现在都不需要你采取行动；处理刚到达的内容，不要忘记它们。
 - 等待用户：ask_user (tool_call_id=call_7)。不要重复这些调用或假定其结果；每个结果作为单独的消息送达。在它们打开期间你可以结束你的回合。
 你的提问未被回答：用户发送了一条新消息。将该消息视为他们的回应；不要再次提问。
-终端权限当前为：request_approval。基础可写根目录：/Users/me/proj.你的会话临时目录也是可写的。命令在 OS 沙箱中运行，IP 网络已关闭。对于超出沙箱的操作，在 execute_terminal 上设置 escalation 并在 intent 中说明原因；用户必须批准这条确切的命令。用户可随时更改此设置；更改时会通知你，并在你的下一条命令生效。批准绝不会自动重新运行失败的命令。重试前检查部分影响。此模式仅影响 Agent 命令；文件工具、浏览器、MCP 和用户终端有各自的边界。
+终端权限当前为：request_approval。基础可写根目录：/Users/me/proj.你的会话临时目录也是可写的。命令在 OS 沙箱中运行，IP 网络已关闭。命令可以读取 Cosir 数据之外的任何内容。需要更多时，见 execute_terminal 的 escalation。用户可随时更改此设置；更改时会通知你，并在你的下一条命令生效。批准绝不会自动重新运行失败的命令。重试前检查部分影响。此模式仅影响 Agent 命令；文件工具、浏览器、MCP 和用户终端有各自的边界。
 你读取过的文件在上次读取后已在磁盘上发生更改：
 - 'src/app.py'：已修改，由用户或其他进程
 在依赖或编辑文件前重新读取它；将这些更改视为有意的，不要回退它们。如果一个文件不断在你手下变化，停止写入它并找出谁在编辑它（session_send 到该会话，或询问用户）。
@@ -798,13 +798,13 @@ Commands run with the current OS user permissions without a terminal sandbox.
 命令以当前 OS 用户权限运行，不使用终端沙箱。
 ~~~~~
 
-<!-- seg f9dd16c9ae173f07 -->
+<!-- seg 68ef7ebf11deddf4 -->
 ~~~~~en
-Commands run in an OS sandbox with IP networking off[, except a private loopback: servers a command starts are reachable on 127.0.0.1, services already running on the user's machine are not]. For anything beyond it, set escalation on execute_terminal and say why in intent; the user must approve this exact command. {granted}
+Commands run in an OS sandbox with IP networking off[, except a private loopback: servers a command starts are reachable on 127.0.0.1, services already running on the user's machine are not]. Commands can read anything except Cosir data. For more, see escalation on execute_terminal. {granted}
 ~~~~~
 
 ~~~~~zh
-命令在 OS 沙箱中运行，IP 网络已关闭[，但有一个私有回环：命令启动的服务器可在 127.0.0.1 上访问，用户机器上已运行的服务不可访问]。对于超出沙箱的操作，在 execute_terminal 上设置 escalation 并在 intent 中说明原因；用户必须批准这条确切的命令。{granted}
+命令在 OS 沙箱中运行，IP 网络已关闭[，但有一个私有回环：命令启动的服务器可在 127.0.0.1 上访问，用户机器上已运行的服务不可访问]。命令可以读取 Cosir 数据之外的任何内容。需要更多时，见 execute_terminal 的 escalation。{granted}
 ~~~~~
 
 <!-- seg 5a057b9e3e303797 -->
@@ -2941,15 +2941,6 @@ Run a non-interactive command or script in a fresh shell process and return its 
 - 只在用户要求时才提交或推送。如果在默认分支上，先创建分支。
 ~~~~~
 
-<!-- seg 0b1c0bd62e1b1f7c -->  参数 escalation
-~~~~~en
-Null runs in the sandbox. 'in_sandbox' adds IP network (including localhost and listening ports) and writes outside the writable root; Cosir data and control directories stay protected. 'no_sandbox' runs this command with no sandbox at all: use it only when the command must talk to something the sandbox blocks even then (other apps, GUI tools such as open/osascript, Unix sockets such as ssh-agent or docker, the keychain, processes outside the sandbox) and that is not already granted. In request-approval mode the user must approve this exact command first.
-~~~~~
-
-~~~~~zh
-null 在沙箱中运行。'in_sandbox' 添加 IP 网络（包括 localhost 和监听端口）以及可写根目录外的写入；Cosir 数据和控制目录仍受保护。'no_sandbox' 完全不使用沙箱运行此命令：仅当命令必须与即使这样沙箱仍会拦截的东西通信时使用（其他应用、GUI 工具如 open/osascript、Unix socket 如 ssh-agent 或 docker、钥匙串、沙箱外的进程），且该目标尚未被授权。在请求批准模式下用户必须先批准这条确切的命令。
-~~~~~
-
 <!-- seg 13b0d5d2431905d6 -->  参数 intent
 ~~~~~en
 One short sentence in the user's language saying what this call does and why, in plain words the user understands without reading the arguments. It is the call's title in the interface: do not echo code, flags or file paths, and do not claim progress, success or a result. When the command is hard to read at a glance (pipes, unusual flags, an inline script), say what the whole command achieves, not just its first step. When escalating, also say what the command needs beyond the sandbox: the user approves from this.
@@ -2975,6 +2966,15 @@ Command or multi-line script (e.g. several lines or a heredoc), interpreted as a
 
 ~~~~~zh
 命令或多行脚本（如多行或 heredoc），由所选 shell 整体解释：引号、$VAR 展开、管道和重定向遵循它。(minLength: 1)
+~~~~~
+
+<!-- seg 3abda2a06e9e6bed -->  参数 escalation
+~~~~~en
+Null by default. Escalate up front only when the command obviously needs it (installs, downloads, git fetch/push, writing outside the writable roots); otherwise run it plain and escalate only after a failure shows the sandbox blocked it (Operation not permitted, DNS or connection errors). Reading never needs escalation. 'in_sandbox' adds IP network (including localhost and listening ports) and writes anywhere except Cosir data and control directories. 'no_sandbox' runs with no sandbox: only for what 'in_sandbox' still cannot reach and the user has not granted (other apps, GUI tools such as open/osascript, Unix sockets such as ssh-agent or docker, the keychain). Each escalation interrupts the user for approval.
+~~~~~
+
+~~~~~zh
+默认为 null。只有命令明显需要时才事先提权（安装、下载、git fetch/push、写可写根目录之外）；否则先直接运行，只在失败表明被沙箱拦下（Operation not permitted、DNS 或连接错误）后再提权。读取从不需要提权。'in_sandbox' 添加 IP 网络（包括 localhost 和监听端口），并可写 Cosir 数据与控制目录之外的任何位置。'no_sandbox' 不使用沙箱运行：只用于 'in_sandbox' 仍够不着、且用户尚未放行的目标（其他应用、GUI 工具如 open/osascript、Unix socket 如 ssh-agent 或 docker、钥匙串）。每次提权都会打断用户请求批准。
 ~~~~~
 
 <!-- seg 634ce97c79e38ff0 -->  参数 timeout

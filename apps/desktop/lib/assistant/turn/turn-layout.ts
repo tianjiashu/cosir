@@ -1,7 +1,7 @@
 import { executingInForeground, NO_APPROVALS, segmentActivity, unownedActivity, type ActivityFeedback } from "./current-activity";
 import type { BackgroundTaskEntry } from "../contract";
 import { callImages, type CallImage } from "../tools/call-images";
-import { readFileChanges, type FileChange } from "../tools/file-changes";
+import { readFileChanges, type FileChange, type NetChange } from "../tools/file-changes";
 import { collectDeliverableBatches, type DeliverablesBatch } from "./deliverable-layout";
 import type { TransportActivity, TransportAgentMessagePart, TransportMessagePart, TransportOutcome, TransportTextPart, TransportToolCallPart } from "../contract";
 import { readNextStepOffer, type NextStepOffer } from "../tools/next-step-offer";
@@ -11,16 +11,16 @@ import { toolHeading, toolIconName, toolMention, toolVerb, type ToolMention } fr
 import { toolResultSignal } from "../tools/tool-result-signals";
 
 export type TurnPhase = "running" | "suspended" | "settled";
-const NO_ARTIFACTS: ArtifactCard[] = [];
+const NO_REPORTS: ReportCard[] = [];
 /** Only the current canonical reply receives activity; runtime placeholders do not own a Run. */
 export function turnPhaseOf(activity: TransportActivity | null): TurnPhase {
   return activity?.status === "running" ? "running" : activity?.status === "suspended" ? "suspended" : "settled";
 }
 export const CHANGES_KIND = "file-changes";
-/** 落定后画进产物区的独立工具（配置提议卡），按 `displayData.kind` 认，不按工具名。 */
-export const STANDALONE_ARTIFACT_KINDS = ["configuration-proposal"] as const;
+/** 落定后画进报告区的独立工具（配置提议卡），按 `displayData.kind` 认，不按工具名。 */
+export const STANDALONE_REPORT_KINDS = ["configuration-proposal"] as const;
 export const NEXT_STEP_KIND = "next-step";
-export type StandaloneArtifactKind = (typeof STANDALONE_ARTIFACT_KINDS)[number];
+export type StandaloneReportKind = (typeof STANDALONE_REPORT_KINDS)[number];
 /**
  * `inProcess`：这段正文已定性为过程（不是最终回复，且 Run 已有结局），随过程开合。Run 运行中、挂起时
  * 正文尚未定性（可能就是最终回复），手动分叉继承的历史没有本地 Run、无从定性，这两种都始终可见、
@@ -61,10 +61,20 @@ export type CallSummary = {
   images: readonly CallImage[];
 };
 export type FileOperation = { toolCallId: string; change: FileChange };
-export type ChangedFile = { path: string; operations: FileOperation[] };
-export type ChangesCard = { kind: "changes"; files: ChangedFile[]; totals: { files: number; calls: number }; callIndexes: number[] };
-export type StandaloneArtifactCard = { kind: StandaloneArtifactKind; index: number; part: TransportToolCallPart };
-export type ArtifactCard = ChangesCard | StandaloneArtifactCard;
+/**
+ * 一个文件在这一回合的最终去向：`net` 是从回合起点算起的净变化（取最后一次操作那一份），
+ * `status` 按第一次操作定（本回合新建又改过几次，仍是新建）；`operations` 是过程，降一层才看。
+ */
+export type ChangedFile = { path: string; status: FileChange["status"]; net: NetChange; operations: FileOperation[] };
+/**
+ * `totals` 是各文件净变化之和（同一文件改两次只按最终结果计一次）。改动卡只展示这一个口径，
+ * 逐次操作的累计只留在活动段摘要（见 `CallSummary.diff`）。
+ */
+export type ChangesCard = {
+  kind: "changes"; files: ChangedFile[]; totals: { insertions: number; deletions: number }; callIndexes: number[];
+};
+export type StandaloneReportCard = { kind: StandaloneReportKind; index: number; part: TransportToolCallPart };
+export type ReportCard = ChangesCard | StandaloneReportCard;
 export type AnswerItem = { index: number; part: TransportTextPart };
 export type TurnLayout = {
   /** 直接引用 canonical parts，供下一版复用未变区间；不反向还原 AUI content。 */
@@ -76,11 +86,11 @@ export type TurnLayout = {
   /** 过程里的全部条目（标题据此判断能否展开）。 */
   process: { items: ProcessItem[] };
   /**
-   * 产出卡（改动、配置提议）是这一回合的报告，只在落定后出现，与过程默认收起同一刻：它排在回复之后，运行中
+   * 报告卡（改动、配置提议）是这一回合的报告，只在落定后出现，与过程默认收起同一刻：它排在回复之后，运行中
    * 出现会被之后的过程一路往下推，挂起时出现又会在唤醒时消失。运行中每次操作的那一行就是反馈。交付卡不在这里，
    * 它是 `blocks` 里的块（见 `DeliverablesBlock`）。
    */
-  artifacts: ArtifactCard[];
+  reports: ReportCard[];
   /**
    * 这一回合最后一次成功的 `offer_next_step`（同一回合多次调用只认最后一次），展示数据在这里解析一次。这里只说
    * 「有这个建议」；画成可点卡片还是过期痕迹（会话最后一条回复、Run 正常完成才可点）由回合组件按消息位置与结局
@@ -176,10 +186,10 @@ export function summarizeCalls(calls: readonly CallItem[]): CallSummary {
 export function projectTurn(parts: readonly TransportMessagePart[], phase: TurnPhase, outcome?: TransportOutcome | null, previous?: TurnLayout | null, activity: TransportActivity | null = null, background: readonly BackgroundTaskEntry[] = [], approvals: ReadonlySet<string> = NO_APPROVALS): TurnLayout {
   const hasFinalReply = outcome?.status === "completed" && parts.some((part) => part.type === "text" && part.finalReply && part.text.trim());
   const blocks: TurnBlock[] = [], items: ProcessItem[] = [];
-  const answer: AnswerItem[] = [], artifacts: ArtifactCard[] = [];
+  const answer: AnswerItem[] = [], reports: ReportCard[] = [];
   const changes: CallItem[] = [];
   const proposalCalls: { index: number; part: TransportToolCallPart }[] = [];
-  const previousArtifacts = new Map(previous?.artifacts.flatMap(card => card.kind === "changes" ? [] : [[card.index, card] as const]));
+  const previousReports = new Map(previous?.reports.flatMap(card => card.kind === "changes" ? [] : [[card.index, card] as const]));
   // 交付卡要先看完整个回合（后来重交的成果从前一张卡里去掉），再在调用的位置插进块序列。
   const batches = new Map(collectDeliverableBatches(parts.flatMap((part, index) => part.type === "tool-call" && part.deliverables?.length ? [{ index, part }] : []))
     .map((batch) => [batch.index, reuseBatch(batch, previous)] as const));
@@ -209,10 +219,10 @@ export function projectTurn(parts: readonly TransportMessagePart[], phase: TurnP
         group = null;
         segmentStart = index + 1;
         const kind = part.displayData?.kind;
-        if (STANDALONE_ARTIFACT_KINDS.includes(kind as StandaloneArtifactKind)) {
-          const old = previousArtifacts.get(index);
-          artifacts.push(old?.part === part ? old : { kind: kind as StandaloneArtifactKind, index, part });
-          // 落定后它就是产物区里的卡，不再在过程里占一行；落定前产物区不显示（见 `artifacts`），仍是过程里的一行。
+        if (STANDALONE_REPORT_KINDS.includes(kind as StandaloneReportKind)) {
+          const old = previousReports.get(index);
+          reports.push(old?.part === part ? old : { kind: kind as StandaloneReportKind, index, part });
+          // 落定后它就是报告区里的卡，不再在过程里占一行；落定前报告区不显示（见 `reports`），仍是过程里的一行。
           if (phase === "settled") continue;
         }
         const item: StandaloneItem = { kind: "standalone", index, part, live: false };
@@ -275,19 +285,21 @@ export function projectTurn(parts: readonly TransportMessagePart[], phase: TurnP
   }
   hoistDeliverablesAboveReply(blocks);
   if (changes.length) {
-    const old = previous?.artifacts.find(card => card.kind === "changes");
-    artifacts.unshift(old?.kind === "changes" && sameCalls(old.callIndexes, changes, previous) ? old : aggregateChanges(changes));
+    const old = previous?.reports.find(card => card.kind === "changes");
+    const card = old?.kind === "changes" && sameCalls(old.callIndexes, changes, previous) ? old : aggregateChanges(changes);
+    // 只改了工作区外的文件（如会话临时目录）时没有改动卡。
+    if (card.files.length) reports.unshift(card);
   }
   // Any tool (including a hidden wait) ends the first-output introduction. A later silent model
   // request is not observable here, so it must not be inferred from the absence of visible cards.
   const intro = phase === "running" && !outcome && parts.every((part) => part.type === "text" && !part.text.trim())
     ? "waiting" : null;
-  const reported = phase !== "settled" ? NO_ARTIFACTS
-    : previous?.artifacts.length === artifacts.length && artifacts.every((card, i) => card === previous.artifacts[i]) ? previous.artifacts : artifacts;
+  const reported = phase !== "settled" ? NO_REPORTS
+    : previous?.reports.length === reports.length && reports.every((card, i) => card === previous.reports[i]) ? previous.reports : reports;
   const collected = collectSessionProposals(proposalCalls, previous?.proposals);
   const proposals = previous?.proposals.length === collected.length && collected.every((entry, i) => entry === previous.proposals[i]) ? previous.proposals : collected;
   const signIns = collectMCPSignIns(parts, previous?.signIns);
-  return { parts, phase, intro, blocks, process: { items }, artifacts: reported, nextStep, proposals, signIns, answer, hasFinalReply,
+  return { parts, phase, intro, blocks, process: { items }, reports: reported, nextStep, proposals, signIns, answer, hasFinalReply,
     defaultProcessOpen: !hasFinalReply, stopped: outcome?.status === "failed" || outcome?.status === "cancelled" ? outcome.status : null, approvals };
 }
 
@@ -335,15 +347,25 @@ function sameCalls(oldIndexes: readonly number[], calls: readonly CallItem[], pr
   return oldIndexes.length === calls.length && calls.every((call, i) => oldIndexes[i] === call.index && previous?.parts[call.index] === call.part);
 }
 
-/** Index operation history by path; neither status ranking nor summed diffs describe the final filesystem. */
+/**
+ * 按文件归并这一回合在工作区里的文件操作：身份是后端解析后的绝对路径（相对、绝对两种写法是同一个文件），
+ * 工作区外的（如会话临时目录）不进卡片、只留在过程里。净变化取最后一次操作带的那一份（后端按回合起点算，
+ * 前端不合并 patch），状态取第一次操作，操作历史按原顺序保留。总计由各文件的净变化相加，不累加逐次操作。
+ */
 export function aggregateChanges(calls: ReadonlyArray<{ index: number; part: TransportToolCallPart }>): ChangesCard {
   const files = new Map<string, ChangedFile>();
   for (const { part } of calls) {
     for (const change of readFileChanges(part.displayData?.changes)) {
-      const file = files.get(change.path) ?? { path: change.path, operations: [] };
+      if (change.workspacePath === null) continue;
+      let file = files.get(change.absolutePath);
+      if (file) file.net = change.net;
+      else files.set(change.absolutePath, file = { path: change.workspacePath, status: change.status, net: change.net, operations: [] });
       file.operations.push({ toolCallId: part.toolCallId, change });
-      files.set(file.path, file);
     }
   }
-  return { kind: "changes", files: [...files.values()], totals: { files: files.size, calls: calls.length }, callIndexes: calls.map((call) => call.index) };
+  const totals = [...files.values()].reduce(
+    (sum, file) => ({ insertions: sum.insertions + file.net.insertions, deletions: sum.deletions + file.net.deletions }),
+    { insertions: 0, deletions: 0 },
+  );
+  return { kind: "changes", files: [...files.values()], totals, callIndexes: calls.map((call) => call.index) };
 }

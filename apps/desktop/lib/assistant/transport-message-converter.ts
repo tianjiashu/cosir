@@ -180,11 +180,8 @@ function convertToolCallPart(part: TransportToolCallPart): ThreadMessage["conten
     presentation: part.presentation,
     awaitingUser: part.awaitingUser,
     displayData: part.displayData ?? null,
-    // 失败 / 取消的短提示由后端给出（status_hint、「执行异常」「已中断」等），前端不重新推导；
-    // 只在缺失时兜底，保证终态卡片总有一句提示。
-    error: backendStatus === "cancelled"
-      ? part.error || "已取消"
-      : backendStatus === "failed" ? part.error || "执行失败" : null,
+    // 取消原因由后端给出（已中断、未作答等），前端不推导，缺失时只兜底一句「已取消」；失败只画标志，不带说明。
+    cancelReason: backendStatus === "cancelled" ? part.cancelReason || "已取消" : null,
     background: part.background !== undefined,
     startedAt: part.startedAt ?? undefined,
   };

@@ -71,7 +71,7 @@
    "anchors": [],
    "zh_sha": "6e2cf0aaf36a51f8"
   },
-  "24f738d44c48130d": {
+  "3966a491d20fac6b": {
    "entries": [
     "inj-assembled-example"
    ],
@@ -92,7 +92,7 @@
      "Files you read have changed on disk since you last read them:"
     ]
    ],
-   "zh_sha": "83999373dee5d2c8"
+   "zh_sha": "7eededa14c6757c0"
   },
   "58f701e85afe1a81": {
    "entries": [
@@ -1395,7 +1395,7 @@
    ],
    "zh_sha": "629002a98495b1da"
   },
-  "f9dd16c9ae173f07": {
+  "68ef7ebf11deddf4": {
    "entries": [
     "inj-terminal-permissions"
    ],
@@ -1409,14 +1409,14 @@
     ],
     [
      "apps/backend/app/core/workflow/notices/request_notices.py",
-     "the user must approve this exact command."
+     "Commands can read anything except Cosir data."
     ],
     [
      "apps/backend/app/core/workflow/notices/request_notices.py",
-     "except a private loopback:"
+     "see escalation on execute_terminal."
     ]
    ],
-   "zh_sha": "9f7dc08bffd33b2d"
+   "zh_sha": "8f23cdc9d886c14f"
   },
   "5a057b9e3e303797": {
    "entries": [
@@ -4938,30 +4938,6 @@
    ],
    "zh_sha": "eff9b0c4cb542384"
   },
-  "0b1c0bd62e1b1f7c": {
-   "entries": [
-    "tool-execute_terminal#escalation"
-   ],
-   "sources": [
-    "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py",
-    "apps/backend/app/tools/tool_models/terminal/execute_terminal_args.py"
-   ],
-   "anchors": [
-    [
-     "apps/backend/app/tools/tool_models/terminal/execute_terminal_args.py",
-     "In request-approval mode the user must approve this exact command first."
-    ],
-    [
-     "apps/backend/app/tools/tool_models/terminal/execute_terminal_args.py",
-     "'no_sandbox' runs this command with no sandbox at all:"
-    ],
-    [
-     "apps/backend/app/tools/tool_models/terminal/execute_terminal_args.py",
-     "Cosir data and control directories stay protected."
-    ]
-   ],
-   "zh_sha": "fb686a1f71ca3a11"
-  },
   "13b0d5d2431905d6": {
    "entries": [
     "tool-execute_terminal#intent"
@@ -5033,6 +5009,30 @@
     ]
    ],
    "zh_sha": "916f4624a768a83c"
+  },
+  "3abda2a06e9e6bed": {
+   "entries": [
+    "tool-execute_terminal#escalation"
+   ],
+   "sources": [
+    "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py",
+    "apps/backend/app/tools/tool_models/terminal/execute_terminal_args.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/tool_models/terminal/execute_terminal_args.py",
+     "Escalate up front only when the command obviously needs it (installs,"
+    ],
+    [
+     "apps/backend/app/tools/tool_models/terminal/execute_terminal_args.py",
+     "Each escalation interrupts the user for approval."
+    ],
+    [
+     "apps/backend/app/tools/tool_models/terminal/execute_terminal_args.py",
+     "writing outside the writable roots);"
+    ]
+   ],
+   "zh_sha": "38274fa41b75f69a"
   },
   "634ce97c79e38ff0": {
    "entries": [
@@ -7752,7 +7752,7 @@
   "apps/backend/app/core/workflow/nodes/tools_node.py": "52a66887015b9ead",
   "apps/backend/app/core/workflow/notices/drive_notices.py": "2b4d0d310ad90af0",
   "apps/backend/app/core/workflow/notices/finish_reminder.py": "054cb29cd0af6783",
-  "apps/backend/app/core/workflow/notices/request_notices.py": "2dd8b474075ee3f1",
+  "apps/backend/app/core/workflow/notices/request_notices.py": "9b99ca8de5f13e79",
   "apps/backend/app/core/workflow/run_driver.py": "d3461d79398dde0d",
   "apps/backend/app/core/workflow/run_failure.py": "dd7307b36a90710b",
   "apps/backend/app/core/workflow/run_outcome_for_model.py": "fe9a17c062df4bd9",
@@ -7816,7 +7816,7 @@
   "apps/backend/app/tools/tool_models/read_file_args.py": "0c9a2a52d8e097d2",
   "apps/backend/app/tools/tool_models/search_content_args.py": "2acc3035cf3c08e7",
   "apps/backend/app/tools/tool_models/skill_args.py": "ad089cb7f08f9e10",
-  "apps/backend/app/tools/tool_models/terminal/execute_terminal_args.py": "0d426af08d80bd3c",
+  "apps/backend/app/tools/tool_models/terminal/execute_terminal_args.py": "23f4b53287890773",
   "apps/backend/app/tools/tool_models/terminal/terminal_list_args.py": "49c2cfb2215119f3",
   "apps/backend/app/tools/tool_models/terminal/terminal_read_args.py": "801c21aeac0c5f7f",
   "apps/backend/app/tools/tool_models/terminal/terminal_stop_args.py": "cfd588e070e4b21b",
@@ -8227,5 +8227,5 @@
    "terminal_write_args.py"
   ]
  },
- "tools_sha": "b4c69d9d2f5fa25b"
+ "tools_sha": "f0aab440b64f7998"
 }

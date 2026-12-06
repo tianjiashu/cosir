@@ -23,20 +23,21 @@ from app.tools.file_system.facts.file_version import FileVersion
 from app.tools.file_system.path_resolver import PathResolver
 from app.tools.file_system.write_attribution import write_attribution
 from app.tools.file_system.write_policy import WriteRefused, WriteTarget, file_write_policy
-from app.tools.tool_handler.file.file_edit.line_numbered import looks_like_line_numbered
-from app.tools.tool_handler.file.file_edit.patch_diff import FileDiffResult
+from app.tools.tool_handler.file.file_edit.file_diff import FileDiffResult
 from app.tools.tool_handler.file.file_edit.syntax_check import (
     check_source_syntax,
     format_syntax_reason,
 )
 from app.tools.tool_handler.file.file_edit.text_match import TextMatchError, replace_exact
+from app.tools.tool_handler.file.numbered_line import looks_line_numbered
 from app.tools.tool_models.edit_file_args import EditFileArgs
 
 EDIT_FILE_DESCRIPTION = (
     "Read the current file before calling this tool. Performs exact string replacement.\n"
     "\n"
     "- `old_string` must match the file exactly, including indentation, and be unique — the edit "
-    'fails otherwise. Strip the read_file line prefix (line number + "| ") before matching.\n'
+    "fails otherwise. In read_file output the text after `→` is the line exactly as it is "
+    "in the file.\n"
     "- `replace_all: true` replaces every occurrence instead."
 )
 
@@ -55,7 +56,7 @@ class EditFileTool(HandlerBase):
         new_string: str,
         replace_all: bool = False,
     ) -> ToolObservation:
-        """替换并原子回写；所有失败都收口为错误观察，不向上抛。相对路径按工作区根解析，写入边界是可写根。"""
+        """替换并原子回写；所有失败都收口为错误观察，不向上抛。相对路径按工作区根解析，写入边界也是它。"""
 
         if not old_string:
             return tool_error(
@@ -70,7 +71,6 @@ class EditFileTool(HandlerBase):
             )
         resolver = PathResolver(
             execution_context.workspace_root,
-            execution_context.writable_root,
             execution_context.scratch_dir,
         )
         resolved, error = resolver.resolve_for_write(path)
@@ -81,17 +81,17 @@ class EditFileTool(HandlerBase):
         before = FileVersion.of(resolved)
         target = WriteTarget(resolved, "modify", before)
         try:
-            with file_write_policy.reserve(
-                (target,), execution_context
-            ):
+            with file_write_policy.reserve(target, execution_context):
                 original = resolved.read_text(encoding="utf-8")
                 new_content, _ = replace_exact(
                     original, old_string, new_string, replace_all=replace_all
                 )
-                if looks_like_line_numbered(new_content):
+                # 查模型写的 new_string，不查替换后的整个文件：大文件里换几行，污染占比永远到不了阈值。
+                if looks_line_numbered(new_string):
                     return tool_error(
                         self.name,
-                        "resulting content appears line-numbered. Remove the 'N| ' display prefixes.",
+                        "new_string appears to contain read_file line prefixes. Remove the 'N→' "
+                        "display prefixes and keep only the text after →.",
                     )
                 if cancellation_registry.is_cancelled(execution_context.session_id):
                     return tool_cancelled(tool_name=self.name)
@@ -113,17 +113,17 @@ class EditFileTool(HandlerBase):
         except WriteRefused as exc:
             return tool_error(self.name, str(exc))
         except TextMatchError as exc:
+            # 消息自带下一步且以可照抄的片段结尾，不能再往后追加文字（见 ``text_match``）。
+            return tool_error(self.name, f"could not edit {path}: {exc}")
+        except UnicodeDecodeError:
             return tool_error(
                 self.name,
-                f"could not edit the file: {exc}. Read the current file, then retry with its exact text.",
+                f"could not edit {path}: it is not valid UTF-8 text. It may use a different encoding "
+                "(e.g. GBK on Windows) or be a binary file; edit_file only changes UTF-8 text, so "
+                "change it with execute_terminal instead.",
             )
-        except (OSError, UnicodeDecodeError) as exc:
-            detail = (
-                os_error_message(exc, "edit the file")
-                if isinstance(exc, OSError)
-                else "file is not UTF-8"
-            )
-            return tool_error(self.name, detail)
+        except OSError as exc:
+            return tool_error(self.name, os_error_message(exc, "edit the file"))
         display_data = build_file_change_display_data(
             [
                 FileDiffResult(

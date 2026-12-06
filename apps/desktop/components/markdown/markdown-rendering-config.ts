@@ -24,14 +24,19 @@ export const markdownPlugins = {
 /**
  * 所有 Markdown 渲染面共用的 HTML 处理：允许内嵌 HTML，再按 GitHub 同款白名单清洗。
  *
- * 链接的安全边界就是这一步加上链接打开入口（`components/links`）：清洗去掉 `javascript:`、`file:` 等
- * 协议，相对地址原样保留；是否可打开、打开到哪由 `resolveLink` 判定。不用 Streamdown 默认的
- * rehype-harden：它把相对地址改写成以 `/` 开头的路径（`../a.md` 变成 `/a.md`），丢掉相对关系，
- * 而它额外的协议拦截已由打开入口覆盖。网站图片换成链接（`remote-image-links.ts`），界面不直接请求网站。
+ * 流水线就是 Streamdown 的默认 rehype 插件、只去掉 rehype-harden。默认清单归库维护（允许内嵌 HTML、清洗、
+ * 给 id 与页内锚点加防 DOM clobber 的前缀等步骤及其顺序），这里不手工列举要保留哪几步，升级时才不会悄悄
+ * 落下新的一步、让脚注与页内锚点对不上。
+ *
+ * 链接的安全边界就是清洗加上链接打开入口（`components/links`）：清洗去掉 `javascript:`、`file:` 等协议，
+ * 相对地址原样保留；是否可打开、打开到哪由 `resolveLink` 判定。不用 rehype-harden：它把相对地址改写成以
+ * `/` 开头的路径（`../a.md` 变成 `/a.md`），丢掉相对关系，而它额外的协议拦截已由打开入口覆盖。同理，
+ * 流式路径的适配器 `@assistant-ui/react-streamdown` 固定在 0.3.13：0.3.23 起它在流式路径无条件前置
+ * rehype-harden（旧版只在使用方传 `security` 时才加），会把对话里的相对链接直接换成占位文本。网站图片换成
+ * 链接（`remote-image-links.ts`），界面不直接请求网站。
  */
 export const markdownRehypePlugins = [
-  defaultRehypePlugins.raw,
-  defaultRehypePlugins.sanitize,
+  ...Object.values(defaultRehypePlugins).filter((plugin) => plugin !== defaultRehypePlugins.harden),
   rehypeRemoteImageLinks,
 ] as NonNullable<StreamdownProps["rehypePlugins"]>;
 

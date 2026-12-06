@@ -18,9 +18,9 @@ import { UserFacingError } from "@/lib/errors/user-facing-error";
 export function createAttachmentAdapter(): AttachmentAdapter {
   return {
     // 完整历史图片使用 image/*；原始 File 的格式限制在 add 边界处理。
-    accept: "image/*,.png,.jpg,.jpeg",
+    accept: "image/*,.png,.jpg,.jpeg,.gif,.webp",
     async add({ file }) {
-      if (!isSupportedImageFile(file)) throw new UserFacingError("图片附件仅支持 JPEG 和 PNG 格式");
+      if (!isSupportedImageFile(file)) throw new UserFacingError("图片附件仅支持 JPEG、PNG、GIF、WebP 格式");
       return {
         id: `pending-attachment:${crypto.randomUUID()}`,
         type: "image",

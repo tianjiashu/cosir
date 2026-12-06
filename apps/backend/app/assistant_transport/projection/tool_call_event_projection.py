@@ -14,13 +14,13 @@ from app.assistant_transport.state.conversation_state_mutation import Conversati
 from app.assistant_transport.state.conversation_state_part import ConversationStateToolCallPart
 from app.assistant_transport.state.conversation_state_snapshot import ConversationStateSnapshot
 from app.common.config.logging.logger import log
+from app.common.datetime_utils import to_text
 from app.core.events import (
     ToolCallArgumentsEvent,
     ToolCallCreatedEvent,
     ToolCallStatusChangedEvent,
 )
 from app.core.tool.presentation import ToolPresentation
-from app.common.datetime_utils import to_text
 
 # 已终态的 part 只接受自迁移，以及「占位被真实结果覆盖」的 ``cancelled -> completed/failed``：
 # ``RuntimeMessageContextManager.add_message`` 可能按调用身份用真实结果覆盖此前的取消占位，若在此丢弃，
@@ -55,7 +55,7 @@ def plan_tool_call_created(
         "toolName": event.tool_name,
         "presentation": tool_presentation(event.tool_name, presentations),
         "status": "pending",
-        "error": None,
+        "cancelReason": None,
         # 刚创建的 ``pending`` 是「准备执行」不是「等你操作」；后者由结果投影按占位行判定。
         "awaitingUser": False,
         # 运行起点只在 running 期间有值，见 ``plan_tool_call_status_changed``。

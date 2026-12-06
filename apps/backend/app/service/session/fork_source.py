@@ -98,13 +98,6 @@ _SHARED_WORKSPACE = (
 _SCRATCH_DIR = (
     " Your scratch directory is {scratch_dir}; it replaces any scratch directory stated earlier."
 )
-# 分叉沿用来源的系统提示词（接缓存），可写根只能在这里告知；来源自己也收窄过时以这一条为准。
-_WRITABLE_ROOT = (
-    " Your writable root is {writable_root} (relative to the workspace root): file-writing tools "
-    "are refused outside it and commands start there by default. This replaces any writable "
-    "area stated earlier. Do not change files outside it by other means; report what needs to "
-    "change there instead."
-)
 
 
 @dataclass(frozen=True)
@@ -403,8 +396,8 @@ class ForkSource:
 
         「分支是谁、和来源什么关系」是分叉自己的事实（会话类型、派生调用、可写根都在建分支时定下），所以
         声明归这里，不归发起分叉的工具；与分支同一事务写入，分支存在就一定带着它，不会留下不知道自己是谁的
-        分支。分叉原样沿用来源的系统提示词，所以凡是按会话不同的事实（会话 id、临时目录、可写根）都只能在
-        这里更正；历史行不改写，模型只能从这条声明知道哪些结论不会来、哪些子会话不归它。
+        分支。分叉原样沿用来源的系统提示词，所以凡是按会话不同的事实（会话 id、临时目录）都只能在这里更正；
+        历史行不改写，模型只能从这条声明知道哪些结论不会来、哪些子会话不归它。
         """
         if target.session_type == SessionType.DELEGATED:
             owner = _DELEGATED_OWNER
@@ -427,6 +420,4 @@ class ForkSource:
             parts.append(_CHILDREN_OF_SOURCE.format(sessions=", ".join(children), **ids))
         parts.append(_SHARED_WORKSPACE.format(**ids))
         parts.append(_SCRATCH_DIR.format(scratch_dir=session_scratch_dir(target.id)))
-        if target.extra.writable_root is not None:
-            parts.append(_WRITABLE_ROOT.format(writable_root=target.extra.writable_root))
         return NoticeBody(content="".join(parts), notice_kind="fork_handover")

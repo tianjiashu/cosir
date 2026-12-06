@@ -25,7 +25,6 @@
 | `read_file` | `read-file-meta`、`image-read` | 读到文本是前者，读到图片是后者（按文件内容判定）；结构化结果见第 4 节 |
 | `write_file` | `file-changes` | 结构化结果见第 4 节 |
 | `edit_file` | `file-changes` | 结构化结果见第 4 节 |
-| `apply_patch` | `file-changes` | 结构化结果见第 4 节 |
 | `search_content` | `content-search-results` | 结构化结果见第 4 节 |
 | `find_files` | `file-list` | 结构化结果见第 4 节 |
 | `execute_terminal` | `terminal-result` | 结构化结果见第 4 节 |
@@ -75,7 +74,7 @@
 | web-search-results | query、results[{title,url}]，不含网页正文 |
 | web-fetch-urls | partial（必有 boolean）、urls[{url}]；URL 可能包含失败页面，URL 数不是成功页数；全部失败走错误观察，不出现此 kind |
 | browser-page | tab_id/url/title；可含 screenshot（asset ID）、steps[{action,target,status,hint}]；步骤 status 为 done/failed/skipped/unknown；done 只表示输入执行完成，unknown 表示可能生效、须观察后决定，skipped 不算执行失败 |
-| delegation-result | title、child_agent_id；可含 role/delegation_id/child_session_id/writable_root（子会话被收窄时的可写根，相对工作区根）。有 child_session_id 的委派由看板投影列为子 Agent（`project_background_tasks`），行归看板 |
+| delegation-result | title、child_agent_id；可含 role/delegation_id/child_session_id。有 child_session_id 的委派由看板投影列为子 Agent（`project_background_tasks`），行归看板 |
 | session-proposal | title、message、context（fresh / fork）、initiation（user_asked 当场开出 / own_initiative 等用户点开始）；全新会话另有 background；静默调用，同一回合的提议由前端合成一张卡画在回复下方；是否已开出读快照的 `lineage.startedSessions`（按 toolCallId），用户结局（不要了 / 在这里做）读工具 part 的 `proposalOutcome` |
 | agent-session-result | send / stop: operation/session_id/agent_name；read 另带 final_output/end_reason（过程只给模型，不进展示数据）；当前 Session 状态由既有 Session 读取路径提供 |
 | configuration-proposal | title、items（id、type、action、scope、target、payload：按 type 的业务内容，也是配置提议审阅里编辑器的初值，身份字段不可改；preview：只给界面看的事实，文档原文与增删行数、环境原值、导入的文件与冲突；secret_slots：后端按连接时口径算好的引用到的密钥槽 id）、secrets（id、label、hint、help_url、variable、configured：只说有没有值，不带值）；完整形状见 `docs/plan/configuration-proposal-design.md` 附录。用户结局读工具 part 的 `configurationOutcome`（state：needs_login / applied / dismissed / superseded，逐项 result、verification、message、edited_fields）；应用后交给模型的消息不投影，结局只由卡片显示 |

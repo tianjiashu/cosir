@@ -21,10 +21,9 @@ _MB = 1024 * 1024
 
 @dataclass(frozen=True, slots=True)
 class ImageReadFailure:
-    """没读成的原因：``reason`` 给模型，``hint`` 是卡片上的受控短提示。"""
+    """没读成的原因，给模型。"""
 
     reason: str
-    hint: str
 
 
 class ImageFileReader:
@@ -35,25 +34,21 @@ class ImageFileReader:
     raster_formats: ClassVar[frozenset[str]] = frozenset(
         {"png", "jpeg", "mpo", "gif", "webp", "bmp", "tiff", "ico"}
     )
-    # 附件错误码 → 给模型的原因与卡片短提示；未列出的码按「无法处理」兜底。
+    # 附件错误码 → 给模型的原因；未列出的码按「无法处理」兜底。
+    # 协议外但可解码的位图（BMP/TIFF/ICO/MPO）不在这里：规范化器会把它们转成 PNG/JPEG。
     failures: ClassVar[dict[str, ImageReadFailure]] = {
-        "ATTACHMENT_TYPE_UNSUPPORTED": ImageReadFailure(
-            "this image format is not supported: only JPEG and PNG images can be read. "
-            "Convert it to PNG with a terminal command, then read the converted file",
-            "格式不支持",
-        ),
         "ATTACHMENT_IMAGE_INVALID": ImageReadFailure(
-            "the file is a damaged or unsafe image and cannot be read", "不是有效图片"
+            "the file is a damaged or unsafe image and cannot be read"
         ),
         "ATTACHMENT_FILE_TOO_LARGE": ImageReadFailure(
-            f"the image is larger than {Constant.Attachment.MAX_UPLOAD_BYTES // _MB} MB", "文件过大"
+            f"the image is larger than {Constant.Attachment.MAX_UPLOAD_BYTES // _MB} MB"
         ),
         "ATTACHMENT_STORAGE_UNAVAILABLE": ImageReadFailure(
-            "the workspace attachment storage is unavailable", "存储不可用"
+            "the workspace attachment storage is unavailable"
         ),
     }
     fallback: ClassVar[ImageReadFailure] = ImageReadFailure(
-        "the image could not be processed", "无法处理"
+        "the image could not be processed"
     )
 
     @classmethod

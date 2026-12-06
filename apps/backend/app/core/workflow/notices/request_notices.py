@@ -15,7 +15,6 @@ from pathlib import Path
 from app.common.host_platform import HostPlatform
 from app.core.context.prompt_sources.source import SourceContext
 from app.core.context.prompt_sources.view import PromptSourceView
-from app.core.permission.writable_root import absolute as absolute_writable_root
 from app.core.tool.file_change_notices import file_change_notices
 from app.core.workflow.execution_state.execution_scope import _message_context, _runtime_context
 from app.core.workflow.message_queue.message_bodies.notice import NoticeBody
@@ -125,16 +124,16 @@ def _mcp_signed_in() -> NoticeBody | None:
 
 
 def _terminal_permissions() -> NoticeBody | None:
-    """有效终端权限、可写根或生效的用户放行与模型上次被告知的不同时说明（用户随时可改，下一条命令生效）。
+    """有效终端权限或生效的用户放行与模型上次被告知的不同时说明（用户随时可改，下一条命令生效）。
 
-    三者都取执行时的同一来源（``SessionService.effective_terminal_mode``、``core.permission.writable_root``、
-    ``grants_in_effect``），基准是上下文里最近一条同类通知：没变就不说，跨 Run 也不重发。
+    两者都取执行时的同一来源（``SessionService.effective_terminal_mode``、``grants_in_effect``），基准是
+    上下文里最近一条同类通知：没变就不说，跨 Run 也不重发。
     """
     rc = _runtime_context()
     mode = service_depends.get_session_service().effective_terminal_mode(rc.session.id)
-    root = absolute_writable_root(Path(rc.workspace.root_path), rc.session.extra.writable_root)
+    root = Path(rc.workspace.root_path)
     grants = grants_in_effect() if mode == "request_approval" else TerminalSandboxGrants()
-    baseline = TerminalPermissionBaseline(mode=mode, writable_root=str(root), grants=grants)
+    baseline = TerminalPermissionBaseline(mode=mode, grants=grants)
     latest = _message_context().latest_notice("terminal_permissions")
     if latest is not None and latest[1].terminal_permission == baseline:
         return None
@@ -151,8 +150,7 @@ def _terminal_permissions() -> NoticeBody | None:
                 if HostPlatform.current().sandbox_private_loopback
                 else ""
             )
-            + ". For anything beyond it, set escalation "
-            "on execute_terminal and say why in intent; the user must approve this exact command. "
+            + ". Commands can read anything except Cosir data. For more, see escalation on execute_terminal. "
             + _granted(grants)
         )
         + "The user can change this at any time; you are told when it changes, and it applies to your next "

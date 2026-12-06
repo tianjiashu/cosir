@@ -102,10 +102,11 @@ function CallRowContent({ sessionId, toolCallId, toolName, args, artifact, inter
   const feedback = projectCallStatus(status, awaiting, artifact.background, workStatus);
   const kindMeta = resolved?.meta;
   const signal = failed || cancelled ? null : toolResultSignal(artifact.displayData);
+  // 失败只靠状态位的标志（`CallStatus`），不写原因：原因是给模型的，用户要的只是「这一步没成」。
   const stateMeta: ReactNode = failed
-    ? <span className="text-destructive">{artifact.error ?? "执行失败"}</span>
+    ? null
     : cancelled
-      ? artifact.error ?? "已取消"
+      ? artifact.cancelReason
       : awaiting === "decision"
         ? <span className="text-info">等你操作</span>
         : awaiting === "approval"

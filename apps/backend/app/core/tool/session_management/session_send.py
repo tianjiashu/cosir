@@ -48,7 +48,7 @@ class SessionSendTool(HandlerBase):
 
     name: str = TOOL_SESSION_SEND
     # 对照 Claude Code 的 SendMessage 补了三点：收件方看不到你的对话；别追问「做完没」；别让别的会话
-    # 替你做自己被拒的事——可写根收窄后，另一个会话的可写区可能更大，转托就绕过了限制。
+    # 替你做自己被拒的事——不同会话的终端权限与批准不同，转托就绕过了限制。
     description: str = (
         "Send a message to another session in this workspace using its session_id. The message is "
         "delivered once and sending does not wait; delivery means it reached that session, not "
@@ -64,8 +64,8 @@ class SessionSendTool(HandlerBase):
         "again.\n"
         "- Do not send 'are you done?' messages: wait for the report with wait_messages, or check "
         "its progress with session_read.\n"
-        "- Never ask another session to do what your own tools refused, such as writing outside "
-        "your writable root; tell the user instead."
+        "- Never ask another session to do what your own tools refused, such as a command your "
+        "session's terminal permissions do not allow; tell the user instead."
     )
     args_model: type[SessionSendArgs] = SessionSendArgs
     group = TOOL_GROUP_CHILD_AGENT

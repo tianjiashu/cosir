@@ -102,7 +102,6 @@ class SystemPromptBuilder:
         agent: AgentRuntimeConfig,
         workspace_root: str,
         tool_names: Collection[str],
-        writable_root: str | None = None,
         scratch_dir: Path | None = None,
         *,
         deferred_tools: Sequence[FunctionDefinition] = (),
@@ -115,7 +114,6 @@ class SystemPromptBuilder:
             tool_names: Session 固化的工具名（``SessionRuntimeSpace.session_tool_names``）；决定工具层
                 的公共声明与哪些目录出现，不读 Agent 定义里的 ``allowed_tools``——那是固化前的配置，
                 之后可能已被用户改过。
-            writable_root: Session 的可写根（``SessionExtra.writable_root``）；``None`` 为整个工作区。
             scratch_dir: Session 的临时目录（``session_scratch_dir``）；只由会话 id 推导、不会变，所以能写进
                 固化的提示词。``None`` 时（只有测试这样构建）不提临时目录。
             deferred_tools: Session 能延迟加载的内置工具定义（``SessionRuntimeSpace.session_deferred_schemas``），
@@ -137,7 +135,7 @@ class SystemPromptBuilder:
         )
         blocks = [
             SystemPromptBuilder._build_message_context(
-                workspace_root, writable_root, scratch_dir, user_facing=TOOL_ASK_USER in tools
+                workspace_root, scratch_dir, user_facing=TOOL_ASK_USER in tools
             ),
             _wrap("agent_layer", view.render(AGENT_PRESET)),
             SystemPromptBuilder._build_tool_layer(tools, view),
@@ -152,7 +150,6 @@ class SystemPromptBuilder:
     @staticmethod
     def _build_message_context(
         workspace_root: str,
-        writable_root: str | None = None,
         scratch_dir: Path | None = None,
         *,
         user_facing: bool = True,
@@ -162,8 +159,8 @@ class SystemPromptBuilder:
         文案为英文（读者是模型，与工具描述、子 Agent 选择指南保持同一语言）。本层只承载
         当前实现确认的运行期事实：路径边界的说法对应 ``PathResolver`` 的入口——读类工具走
         ``resolve_for_read``（可读工作区外，系统数据目录除外），写类工具走
-        ``resolve_for_write``（限制在可写根或本会话临时目录内且拒绝 ``.cosir/``；Session 收窄过可写根时
-        多写一行）；系统数据目录取 ``system_cosir_dir()``，规则见 ``app.core.permission.protected_paths``。
+        ``resolve_for_write``（限制在工作区或本会话临时目录内且拒绝 ``.cosir/``）；系统数据目录取
+        ``system_cosir_dir()``，规则见 ``app.core.permission.protected_paths``。
         给了临时目录时多写一条用途说明，「不要改 .cosir」也带上这个例外。这里不点名工具，因为
         本层不按工具名裁剪。
 
@@ -222,13 +219,6 @@ class SystemPromptBuilder:
                         "give its full absolute path."
                     ),
                 ]
-            )
-        if writable_root is not None:
-            lines.append(
-                f"- Writable root: {writable_root} (relative to the workspace root). This session "
-                "was narrowed to it: tools that write or edit files are refused outside it, and "
-                "commands start there by default. Do not change files outside it by other means; "
-                "report what needs to change there instead."
             )
         lines.append("</runtime_context>")
         text = "\n".join(lines)
@@ -459,8 +449,8 @@ class SystemPromptBuilder:
                 "as confidently as its findings. Do the work yourself when it is a handful of tool "
                 "calls or a lookup whose target you already know; when in doubt, do not hand it off, "
                 "and once you have, do not also do it yourself. For independent parts, make the "
-                "calls together in one response, and give sessions that write files separate "
-                "writable_root directories."
+                "calls together in one response; parallel children share this workspace, so do "
+                "not have two of them edit the same files."
             ),
         ]
 

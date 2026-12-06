@@ -77,9 +77,6 @@ class SessionExtra(BaseModel):
     # 派生出本 Session 的那次委派调用（发起方 Session 里的 ``tool_call_id``）；发起方是
     # ``SessionRecord.deriver_session_id``。撤回发起方的一个回合时，按它找出这一回合派生的 Session 一并收回。
     deriving_call_id: str | None = None
-    # 可写根：相对工作区根的 POSIX 路径，``None`` 为整个工作区。创建时定、之后不变；只有委派会带：委派时
-    # 只能收窄，从委派再复制出的委派原样继承（规则与消费方见 ``core.permission.writable_root``）。
-    writable_root: str | None = None
     # 侧栏会话最近一次落定的结果（完成或失败）用户还没看过。只由 Run 的落定点置真、用户的已读命令清掉，
     # 两处都按 JSON 路径原地改写（``SessionCrud.set_result_unread``），不整体改写 extra。委派子 Agent 的结果
     # 汇报给派生方、不给用户看，所以只有侧栏会话会带。
@@ -100,9 +97,6 @@ class SessionExtra(BaseModel):
             raise ValueError(f"{session_type} carries invalid deriving call metadata")
         if self.recalled_through_run_id is not None and not SESSION_KINDS[session_type].derived:
             raise ValueError(f"{session_type} carries invalid recall metadata")
-        # 侧栏会话恒为整个工作区：只有委派收窄，侧栏会话只从侧栏会话复制（``_require_forkable``）。
-        if self.writable_root is not None and not SESSION_KINDS[session_type].derived:
-            raise ValueError(f"{session_type} carries invalid writable root")
         if self.sidebar_parent_session_id is not None and session_type not in USER_FACING_SESSION_TYPES:
             raise ValueError(f"{session_type} carries invalid tree parent")
         if self.started_by is not None and session_type not in USER_FACING_SESSION_TYPES:

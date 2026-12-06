@@ -5,7 +5,6 @@ from app.core.tool.schemas.tool_definition import ToolDefinition
 from app.core.tool.schemas.tool_execution_context import ToolExecutionContext
 from app.core.tool.schemas.tool_names import (
     ALL_TOOL_NAMES,
-    TOOL_APPLY_PATCH,
     TOOL_ASK_USER,
     TOOL_BROWSER_ACT,
     TOOL_BROWSER_EVALUATE,
@@ -52,7 +51,6 @@ from app.core.tool.schemas.tool_observation import (
 
 __all__ = [
     "ALL_TOOL_NAMES",
-    "TOOL_APPLY_PATCH",
     "TOOL_ASK_USER",
     "TOOL_BROWSER_ACT",
     "TOOL_BROWSER_EVALUATE",

@@ -305,7 +305,6 @@ class SessionService:
         title: str,
         derivation_depth: int,
         terminal_permission_mode: TerminalPermissionMode,
-        narrowed_root: str | None = None,
     ) -> SessionRecord:
         """带上下文的委派：复制到这次调用为止（``ForkSource.cut_before_call``），建出挂在来源派生子树下的只读
         委派会话。
@@ -321,7 +320,6 @@ class SessionService:
             session_type=SessionType.DELEGATED,
             depth=derivation_depth,
             deriving_call_id=tool_call_id,
-            narrowed_root=narrowed_root,
             deriver_session_id=source_session_id,
             terminal_permission_mode=terminal_permission_mode,
         )
@@ -335,7 +333,6 @@ class SessionService:
         session_type: SessionType,
         depth: int,
         deriving_call_id: str | None = None,
-        narrowed_root: str | None = None,
         deriver_session_id: int | None = None,
         terminal_permission_mode: TerminalPermissionMode | None = None,
     ) -> SessionRecord:
@@ -361,7 +358,6 @@ class SessionService:
                     session_type=session_type,
                     depth=depth,
                     extra=SessionExtra(deriving_call_id=deriving_call_id),
-                    narrowed_root=narrowed_root,
                     deriver_session_id=deriver_session_id,
                     terminal_permission_mode=terminal_permission_mode,
                 )
@@ -382,7 +378,6 @@ class SessionService:
         session_type: SessionType,
         depth: int,
         extra: SessionExtra,
-        narrowed_root: str | None = None,
         deriver_session_id: int | None = None,
         terminal_permission_mode: TerminalPermissionMode | None = None,
     ) -> SessionRecord:
@@ -392,8 +387,8 @@ class SessionService:
         工作必须都已了结（``ForkSource.require_settled``，被挡时 ``FORK_TURN_UNSETTLED``）。
 
         ``cut`` 在来源上取切点与初始配置。切点在写事务内算：点击到提交之间并入的新输入不会切错位置。
-        ``title`` 为 ``None`` 时按来源标题编号。``extra`` 带调用方的创建事实（派生调用、提议来源），复制来源与
-        可写根在这里补上。``deriver_session_id`` 只有委派传（挂进派生子树，删除随父）；分叉不是派生。
+        ``title`` 为 ``None`` 时按来源标题编号。``extra`` 带调用方的创建事实（派生调用、提议来源），复制来源
+        由 ``cut`` 与来源补齐。``deriver_session_id`` 只有委派传（挂进派生子树，删除随父）；分叉不是派生。
         ``terminal_permission_mode`` 为 ``None`` 时取来源此刻的权限。
         """
         source = self._session.ensure_session(db, source_session_id)
@@ -432,8 +427,6 @@ class SessionService:
                     "sidebar_parent_session_id": source.id
                     if session_type in USER_FACING_SESSION_TYPES
                     else None,
-                    # 可写根随上下文一起继承：上下文里写明了范围，事实要与它一致。
-                    "writable_root": narrowed_root or source.extra.writable_root,
                 }
             ),
             # 工具列表是请求前缀的一部分，改了就接不上源的缓存；限制由运行期准入执行。

@@ -7,7 +7,6 @@
 from app.core.agents.agent_profile import AgentProfile, AgentProfileType
 from app.core.agents.model_settings import ModelSettings
 from app.core.tool.schemas.tool_names import (
-    TOOL_APPLY_PATCH,
     TOOL_ASK_USER,
     TOOL_BROWSER_ACT,
     TOOL_BROWSER_EVALUATE,
@@ -72,7 +71,6 @@ def main_agent(*, system_prompt: str = "", max_steps: int = 300) -> AgentProfile
             TOOL_READ_FILE,
             TOOL_WRITE_FILE,
             TOOL_EDIT_FILE,
-            TOOL_APPLY_PATCH,
             TOOL_SEARCH_CONTENT,
             TOOL_FIND_FILES,
             TOOL_EXECUTE_TERMINAL,

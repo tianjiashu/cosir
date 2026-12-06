@@ -26,20 +26,17 @@ from openai.types.chat import (
 
 from app.common.config.constant import Constant
 from app.common.config.logging.logger import log
-from app.core.events import SessionTitleUpdatedEvent
-from app.core.workflow.execution_state.execution_scope import _message_context, emit
-from app.models.session.session_kind import USER_FACING_SESSION_TYPES
-from app.service import depends as service_depends
 from app.common.datetime_utils import SESSION_TITLE_LIMIT, preview
 from app.common.message_content import content_to_text
+from app.core.events import SessionTitleUpdatedEvent
+from app.core.workflow.execution_state.execution_scope import _message_context, emit
+from app.core.workflow.nodes.node_outcome import RunStopped
+from app.models.session.session_kind import USER_FACING_SESSION_TYPES
+from app.service import depends as service_depends
 
 if TYPE_CHECKING:
     from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
     from app.core.workflow.execution_state.runtime_context import RuntimeContext
-
-# 收尾等待期间复查取消信号的间隔：信号没有可等待的通知，停止与撤回不该被支线拖住。
-_SETTLE_POLL_SECONDS = 0.2
-
 
 def should_launch(rc: RuntimeContext, state: ReactExecutionState) -> bool:
     """本 Run 尚未起过支线，且 Session 是侧栏会话；调用方据此决定是否准备上下文副本。
@@ -81,8 +78,11 @@ async def settle(rc: RuntimeContext) -> None:
     if branch is None:
         return
     try:
-        while not branch.done() and not rc.is_cancelled():
-            await asyncio.wait({branch}, timeout=_SETTLE_POLL_SECONDS)
+        # ``asyncio.wait`` 被打断时不连带取消支线，取消统一在 finally 里做。
+        async with rc.stop_scope("session_title"):
+            await asyncio.wait({branch})
+    except RunStopped:
+        pass
     finally:
         if not branch.done():
             branch.cancel()
@@ -106,7 +106,7 @@ async def _generate(rc: RuntimeContext, messages: list[ChatCompletionMessagePara
             ChatCompletionUserMessageParam(role="user", content=_instruction(current)),
         ]
         response = await asyncio.wait_for(
-            rc.model.complete_json(  # type: ignore[union-attr]  # 驱动期已补齐
+            rc.model.complete_json(
                 messages, tools=rc.request_tools(_message_context())
             ),
             timeout=Constant.Workflow.SESSION_TITLE_TIMEOUT_SECONDS,

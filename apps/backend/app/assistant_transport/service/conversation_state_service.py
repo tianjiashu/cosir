@@ -23,15 +23,13 @@ from app.assistant_transport.state.conversation_state_background import (
     project_background_tasks,
     project_subtasks,
 )
-from app.assistant_transport.state.conversation_state_deliverable import (
-    project_session_deliverables,
-)
 from app.assistant_transport.state.conversation_state_lineage import ConversationStartedSession
 from app.assistant_transport.state.conversation_state_message import ConversationQueuedMessage
 from app.assistant_transport.state.conversation_state_mutation import (
     ConversationStateMutation,
     SnapshotPath,
 )
+from app.assistant_transport.state.conversation_state_output import project_session_outputs
 from app.assistant_transport.state.conversation_state_snapshot import (
     ConversationStateSnapshot,
     validate_mutated,
@@ -349,15 +347,15 @@ class ConversationStateService:
                             mutations.append(mutation)
 
                 apply(plan_event(event, state, presentation_catalog(get_tool_registry())))
-                # 看板与交付清单由工具 part 派生：每个工具状态事件之后都重算，不看事件带了什么——
+                # 看板与产出清单由工具 part 派生：每个工具状态事件之后都重算，不看事件带了什么——
                 # 漏带后台记录的状态事件也能让看板收敛。工具状态事件频率低，token 帧等其余事件不重算。
                 if isinstance(event, ToolCallStatusChangedEvent):
                     background = self._background_tasks(session_id, state)
-                    deliverables = project_session_deliverables(state["messages"])
+                    outputs = project_session_outputs(state["messages"])
                     apply(
                         (
                             ConversationStateMutation("set", ("background", "tasks"), background),
-                            ConversationStateMutation("set", ("deliverables",), deliverables),
+                            ConversationStateMutation("set", ("outputs",), outputs),
                         )
                     )
                 validate_mutated(state, mutations)
@@ -535,7 +533,7 @@ class ConversationStateService:
                 reply_tools=get_tool_registry().reply_tool_names(),
             )
             state["queuedMessages"] = self._queued_messages(session_id)
-            state["deliverables"] = project_session_deliverables(state["messages"])
+            state["outputs"] = project_session_outputs(state["messages"])
             state["lineage"]["startedSessions"] = self._started_sessions(session_id)
             state["terminal"]["sessions"] = self._terminal_sessions(session_id)
             state["terminal"]["approvals"] = cast(

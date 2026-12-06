@@ -43,6 +43,8 @@ from app.assistant_transport.state.conversation_state_snapshot import (
     empty_snapshot,
 )
 from app.assistant_transport.state.message_identity import reply_id, user_message_id
+from app.common.datetime_utils import to_text
+from app.common.message_content import content_to_text
 from app.core.context.final_reply import CommittedResponse, final_reply_sequences
 from app.core.context.turn_visibility import is_turn_input, is_visible_reply
 from app.core.tool.presentation import ToolPresentation
@@ -67,8 +69,6 @@ from app.models.run.run_status import (
     TERMINAL_RUN_STATUSES,
 )
 from app.models.session.session_record import SessionRecord
-from app.common.datetime_utils import to_text
-from app.common.message_content import content_to_text
 
 
 def run_error(run: RunRecord) -> RunError | None:

@@ -17,6 +17,7 @@ shell 清单。
 
 import logging
 import threading
+import time
 from dataclasses import replace
 from pathlib import Path
 from typing import Literal, cast
@@ -67,6 +68,7 @@ from app.tools.tool_handler.terminal.live_output_channel import LiveOutputChanne
 from app.tools.tool_models.call_intent import MAX_INTENT_LENGTH
 from app.tools.tool_models.terminal.execute_terminal_args import (
     DEFAULT_COMMAND_TIMEOUT_S,
+    LONG_FOREGROUND_S,
     MAX_COMMAND_TIMEOUT_S,
     ExecuteTerminalShell,
     resolve_execute_terminal_args_model,
@@ -92,9 +94,9 @@ from app.tools.tool_models.terminal.execute_terminal_args import (
 # - 用户在调用卡片上只看到输出的最后一段；要紧的结果写进回复。
 # - 用终端移动、删除文件（mv / rm，PowerShell 用 Move-Item / Remove-Item）。改动现有文件前先读，
 #   覆盖前先读全文。
-# - 前台调用会一直占着这一步，直到命令退出或超时。可能跑两分钟以上的（构建、测试套件）设
+# - 前台调用会一直占着这一步，直到命令退出或超时。可能跑 1 分钟以上的（构建、测试套件）设
 #   background=true，继续做别的事；不要反复 terminal_read 轮询，非等结果不可时用 wait_messages。
-#   给出时长门槛，「长」才有可操作的判断标准（对照 Claude Code 的约两分钟）。
+#   给出时长门槛，「长」才有可操作的判断标准；门槛与前台跑满后的结果提醒同源（LONG_FOREGROUND_S）。
 # - 命令用 & 或 nohup 留下的进程会在它结束时被结束（自行脱离会话的守护进程除外），改用
 #   background=true。
 # - 只在工作期间需要的服务 / watcher 用 background=true 跑：用 terminal_read（wait until=match）等就绪
@@ -119,7 +121,8 @@ _DESCRIPTION = (
     "Check a file's current contents before you move, delete, or overwrite it here.\n"
     "- Move and delete files here (mv / rm, or Move-Item / Remove-Item in PowerShell).\n"
     "- A foreground call holds this step until the command exits or times out. For anything "
-    "likely to run longer than about two minutes (builds, test suites), set background=true and "
+    f"likely to run longer than about {LONG_FOREGROUND_S:g} seconds (builds, test suites), set "
+    "background=true and "
     "keep working. Do not poll it with repeated terminal_read; if you cannot go on without its "
     "result, use wait_messages.\n"
     "- Processes the command leaves behind with & or nohup are stopped when it exits (daemons "
@@ -289,7 +292,7 @@ class ExecuteTerminalTool(HandlerBase):
                 ``DEFAULT_COMMAND_TIMEOUT_S``，后台不限时（开发服务器要常驻，后台工作属于 Session，
                 由单停、上游收回、删除、``terminal_stop`` 或后端退出结束，用户停止 Session 不结束它）。
                 前台转到后台时沿用启动时的时限。
-            workdir: 工作目录；缺省 ``execution_context.writable_root``（未收窄的 Session 即工作区根）；
+            workdir: 工作目录；缺省工作区根；
                 相对路径相对工作区根解析，目录必须存在且满足本条命令的可读范围。
             background: ``True`` 立即转后台；``None`` 与 False 均在前台等待。
             escalation: 本条命令的提权档位（``in_sandbox`` 沙箱内加网络与工作区外写入，``no_sandbox`` 不进沙箱），
@@ -326,11 +329,11 @@ class ExecuteTerminalTool(HandlerBase):
                 f"Choose one of the available shell values: {', '.join(self._available_shells)}",
             )
 
-        # 缺省在 Session 可写根执行；显式 workdir 只定起点，随后按有效策略检查读范围。
+        # 缺省在工作区根执行；显式 workdir 只定起点，随后按有效策略检查读范围。
         if workdir is not None:
             cwd, err = self._resolve_workdir(workdir, execution_context.workspace_root)
         else:
-            cwd, err = execution_context.writable_root.resolve(), ""
+            cwd, err = execution_context.workspace_root.resolve(), ""
         if err:
             return self._workdir_error_observation(err)
 
@@ -340,19 +343,18 @@ class ExecuteTerminalTool(HandlerBase):
             policy = TerminalExecutionPolicy.for_command(
                 mode=mode,
                 workspace=execution_context.workspace_root,
-                writable_root=execution_context.writable_root,
                 scratch=execution_context.scratch_dir,
                 escalation=escalation,
                 grants=grants_for_command(),
             )
         except (ValueError, OSError) as exc:
-            return tool_error(self.name, str(exc), status_hint="终端权限")
+            return tool_error(self.name, str(exc))
         if not policy.can_read(cwd):
-            return tool_error(self.name, "工作目录位于终端禁读区域", status_hint="终端权限")
+            return tool_error(self.name, "工作目录位于终端禁读区域")
         if not policy.full_access:
             capability = worker_sandbox.settle()
             if capability.status != "supported":
-                return tool_error(self.name, capability.unavailable_note(), status_hint="终端权限")
+                return tool_error(self.name, capability.unavailable_note())
         # 批准看会话模式与档位，不看策略：不进沙箱的策略同样是 full_access，却正是最需要批准的那一档。
         if mode == "request_approval" and escalation is not None:
             approval = PendingTerminalApproval.admit(
@@ -568,6 +570,7 @@ class ExecuteTerminalTool(HandlerBase):
             return self._placeholder_observation(
                 command, cwd, timeout_s, "background", registered, tool_call_id
             )
+        waiting_since = time.monotonic()
         while True:
             conclusion = job.wait(_CANCEL_CHECK_SECONDS)
             if conclusion is not None:
@@ -597,7 +600,8 @@ class ExecuteTerminalTool(HandlerBase):
             return self._placeholder_observation(
                 command, cwd, timeout_s, "detached", registered, tool_call_id
             )
-        return conclusion.to_observation()
+        # 只有从头到尾在前台等到结论的走到这里：转后台、拒收的都已在上面返回占位或取消结论。
+        return conclusion.held_in_foreground(time.monotonic() - waiting_since).to_observation()
 
     @staticmethod
     def _background_label(intent: str, command: str) -> str:

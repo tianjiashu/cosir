@@ -13,7 +13,8 @@ export type ToolArtifact = {
   /** 是否在等用户决定；投影自 part `awaitingUser`，不从 `pending` 推断。 */
   awaitingUser: boolean;
   displayData: TransportToolDisplayData | null;
-  error: string | null;
+  /** 取消原因（投影自 part `cancelReason`），只在取消时有。 */
+  cancelReason: string | null;
   /** 后台结果的后台占位（投影自 part `background`，结算后保留）：所有工具共用的「在后台」事实。 */
   background: boolean;
   /** 运行起点（投影自 part `startedAt`，只在 running 期间有值），只服务运行时长的本地计时。 */

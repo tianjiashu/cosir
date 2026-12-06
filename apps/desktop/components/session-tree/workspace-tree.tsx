@@ -23,7 +23,7 @@ type WorkspaceTreeProps = {
 
 const ROW_HEIGHT = 32;
 /**
- * 状态表里「必须可见」的 Session id——侧栏上有提醒的会话（在等你、进行中、没看过的结果，见 `sessionAttention`）
+ * 状态表里「必须可见」的 Session id——侧栏上有提醒的会话（在等你、进行中、等待中、没看过的结果，见 `sessionAttention`）
  * 不能被折叠到「更多」里。拼成稳定的字符串供订阅：状态推送每帧都会来，侧栏只在这个集合真的变了时才重建模型，
  * 别的 Session 的工具状态变化不牵动整棵树。
  */

@@ -74,8 +74,11 @@ function highlighterOf(core: HighlighterCore, lang: string): LanguageHighlighter
   };
 }
 
-/** 不着色的结果（每行一个原文词元，空行没有词元，与 Shiki 一致）：交出去而不是 null，Streamdown 才不会沿用上一版代码的结果。 */
-function plainTokens(code: string): TokensResult {
+/**
+ * 不着色的结果（每行一个原文词元，空行没有词元，与 Shiki 一致）：本仓「按原文显示」的唯一形态。Markdown 代码块着色
+ * 拿不到着色器时交出它而不是 null，Streamdown 才不会沿用上一版代码的结果（见 `code-highlight-plugin.ts`）。
+ */
+export function plainTokens(code: string): TokensResult {
   let offset = 0;
   const tokens = code.split("\n").map((content) => {
     const line = content ? [{ content, offset }] : [];

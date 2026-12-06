@@ -2,7 +2,8 @@
 
 结论在作业线程里拼一次（:meth:`CommandConclusion.of_execution`），之后只有两条去路：前台等待拿到它
 组装工具观察（:meth:`to_observation`），转到后台的经登记表回投为 ``background_result``
-（:meth:`to_background_result`）。两条路给模型的是同一段文字（前台观察的 ``content``），观察状态、占位终态、
+（:meth:`to_background_result`）。两条路给模型的是同一段文字（前台观察的 ``content``；只有前台跑满门槛的多一句
+提醒，见 :meth:`held_in_foreground`），观察状态、占位终态、
 卡片短提示与唤醒范围都只从 ``end`` 与 ``stop_cause`` 推出，不从文案反推。
 """
 
@@ -14,7 +15,7 @@ from datetime import UTC, datetime
 from typing import cast
 
 from app.core.tool.execute.tool_output_budget import clip_head_tail
-from app.core.tool.placeholder_settlement import RUN_STOPPED_HINT, USER_CANCELLED_HINT
+from app.core.tool.placeholder_settlement import RUN_STOPPED_REASON, USER_CANCELLED_REASON
 from app.core.tool.results.tool_cancelled import tool_cancelled
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.results.tool_success import tool_success
@@ -24,7 +25,10 @@ from app.core.workflow.message_queue.message_bodies.background_result import Bac
 from app.tools.file_system.facts.file_version import FileVersion
 from app.tools.terminal_runtime.command.command_output import CommandOutputSummary
 from app.tools.terminal_runtime.command.execution_result import CommandEnd, ExecutionResult
-from app.tools.tool_models.terminal.execute_terminal_args import MAX_COMMAND_TIMEOUT_S
+from app.tools.tool_models.terminal.execute_terminal_args import (
+    LONG_FOREGROUND_S,
+    MAX_COMMAND_TIMEOUT_S,
+)
 
 # 结局之后给模型的下一步提示，是正文的一部分（计入帧）。
 _END_HINTS: dict[str, str] = {
@@ -57,7 +61,7 @@ _CHANGED_READS_NOTE_BUDGET = 800
 _CHANGED_READS_LISTED = 8
 
 # Agent 自己用 ``terminal_stop`` 停的与用户停的，卡片说法不同；其余停止原因（收回、删除、关闭）不回投。
-_CARD_HINTS: dict[StopCause, str] = {StopCause.AGENT_STOPPED: RUN_STOPPED_HINT}
+_CANCEL_REASONS: dict[StopCause, str] = {StopCause.AGENT_STOPPED: RUN_STOPPED_REASON}
 
 
 @dataclass(frozen=True)
@@ -66,13 +70,14 @@ class CommandConclusion:
 
     ``content`` 是结局标记打头的正文（已在模型预算内）；``display_data`` 是卡片终态（原始输出的最近一段，
     UI 契约，不进模型、不截断），没有时卡片沿用原展示数据；``stop_cause`` 只在 ``end == "cancelled"`` 时
-    由作业记上（:meth:`stopped`），说明谁停的。
+    由作业记上（:meth:`stopped`），说明谁停的；``held_s`` 只在前台跑满门槛时由工具记上（:meth:`held_in_foreground`）。
     """
 
     end: CommandEnd
     content: str
     display_data: dict[str, object] | None = None
     stop_cause: StopCause | None = None
+    held_s: float | None = None
 
     @classmethod
     def of_execution(
@@ -130,11 +135,31 @@ class CommandConclusion:
             return self
         return replace(self, stop_cause=cause)
 
+    def held_in_foreground(self, seconds: float) -> CommandConclusion:
+        """前台等了 ``seconds`` 才拿到结论：跑满门槛且命令自己结束时记上，让模型下次把这类命令放后台。
+
+        调用当时模型不知道命令要跑多久，结果回来时才知道，所以提醒放在这里而不是提示词里。超时已有自己的
+        结局提示、被停下已有停止说明，再加一句会打架，所以只认 ``exited`` / ``signaled``。转后台的结论不经
+        前台返回，自然不带。
+        """
+        if seconds < LONG_FOREGROUND_S or self.end not in ("exited", "signaled"):
+            return self
+        return replace(self, held_s=seconds)
+
     def _model_text(self) -> str:
-        """被停下时先说谁停的、停在哪，再接正文。"""
-        if self.stop_cause is None:
-            return self.content
-        return f"{self.stop_cause.describe(StopPhase.PARTIAL)}\n{self.content}"
+        """先说谁停的、或这条命令在前台占了多久，再接正文。
+
+        加在前面而不是末尾：正文可能已按预算拼成「头 + 全文标记 + 尾」，末尾追加会被通用预算截第二次。
+        """
+        if self.stop_cause is not None:
+            return f"{self.stop_cause.describe(StopPhase.PARTIAL)}\n{self.content}"
+        if self.held_s is not None:
+            note = (
+                f"This ran {self.held_s:.0f}s in the foreground. For commands this long, set "
+                "background=true if you have other work to do meanwhile."
+            )
+            return f"{note}\n{self.content}"
+        return self.content
 
     def to_observation(self) -> ToolObservation:
         """前台拿到结论时的观察：观察状态只按结局映射，这是结局到状态的唯一一处。
@@ -147,11 +172,11 @@ class CommandConclusion:
         if self.end == "cancelled":
             observation = tool_cancelled(name, reason=text)
         elif self.end == "timed_out":
-            observation = tool_error(name, text, status_hint="命令超时")
+            observation = tool_error(name, text)
         elif self.end == "start_failed":
-            observation = tool_error(name, text, status_hint="启动失败")
+            observation = tool_error(name, text)
         elif self.end == "worker_failed":
-            observation = tool_error(name, text, status_hint="结果未知")
+            observation = tool_error(name, text)
         else:
             observation = tool_success(name, text)
         observation.display_data = {**(self.display_data or {}), **(observation.display_data or {})}
@@ -172,14 +197,14 @@ class CommandConclusion:
             tool_result=cast(str, self.to_observation().content),
             placeholder_display_data=self.display_data,
             placeholder_status="cancelled" if cancelled else "completed",
-            placeholder_error=self._card_hint() if cancelled else None,
+            placeholder_cancel_reason=self._cancel_reason() if cancelled else None,
             ended_at=datetime.now(UTC).isoformat(),
         )
 
-    def _card_hint(self) -> str:
-        if self.stop_cause in _CARD_HINTS:
-            return _CARD_HINTS[self.stop_cause]
-        return USER_CANCELLED_HINT
+    def _cancel_reason(self) -> str:
+        if self.stop_cause in _CANCEL_REASONS:
+            return _CANCEL_REASONS[self.stop_cause]
+        return USER_CANCELLED_REASON
 
     @classmethod
     def _bounded_output(cls, summary: CommandOutputSummary, budget_chars: int) -> str:

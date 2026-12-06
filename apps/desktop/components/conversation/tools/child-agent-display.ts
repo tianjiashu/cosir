@@ -8,8 +8,6 @@ export type DelegationDisplay = {
   childAgentId?: string;
   childSessionId?: number;
   status?: TransportRunStatus;
-  /** 子会话的可写根（相对工作区根）；没有即整个工作区。 */
-  writableRoot?: string;
 };
 
 /** `agent-session-result`：`session_send`、`session_read` 与 `session_stop`。 */
@@ -62,7 +60,6 @@ export function readDelegationDisplay(value: unknown): DelegationDisplay | null 
     childAgentId: readText(data.child_agent_id),
     childSessionId: positiveId(data.child_session_id),
     status: statusValue,
-    writableRoot: readText(data.writable_root),
   };
 }
 

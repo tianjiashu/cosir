@@ -7,7 +7,10 @@ import { requestConfirmation } from "@/lib/confirm/confirm-store";
 import { desktopHost } from "@/lib/desktop-host";
 import { fileExit } from "@/lib/desktop-host/file-exits";
 import type { TransportDeliverable } from "@/lib/assistant/contract";
-import { inlineCodeLink, resolveDeliverable, resolveLink, type LinkTarget } from "@/lib/links/resolve-link";
+import {
+  inlineCodeLink, resolveDeliverable, resolveLink, resolveToolPath,
+  type LineRange, type LinkTarget, type LocalPathLink, type WorkspaceLink,
+} from "@/lib/links/resolve-link";
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { notify } from "@/lib/notify";
 
@@ -29,6 +32,8 @@ export type LinkOpener = {
   resolve: (href: string, documentDir?: string) => LinkTarget | null;
   /** 交付记录的打开目标（见 `resolveDeliverable`）；当前界面打不开时返回 null。 */
   resolveDeliverable: (deliverable: TransportDeliverable) => LinkTarget | null;
+  /** 工具调用读写的那个文件打开什么（见 `resolveToolPath`）；当前界面打不开时返回 null。 */
+  resolveToolPath: (path: string, lines?: LineRange) => WorkspaceLink | LocalPathLink | null;
   /** 行内代码里的文件路径能否打开、打开什么；不认路径的打开方式返回 null。 */
   resolveCode: (text: string, documentDir?: string) => LinkTarget | null;
   /** 悬停提示：点了会在哪里打开。 */
@@ -85,6 +90,9 @@ export function useOpenLink(source: LinkSource, sessionId?: number | null): Link
       workspaceRoot,
       resolve: (href, documentDir) => reachable(resolveLink(href, { workspaceRoot, documentDir })),
       resolveDeliverable: (deliverable) => reachable(resolveDeliverable(deliverable, { workspaceRoot })),
+      // 工作区与本机路径经 `reachable` 只会原样返回或变成 null，类型不变。
+      resolveToolPath: (path, lines) => workspaceRoot === null ? null
+        : reachable(resolveToolPath(path, workspaceRoot, lines)) as WorkspaceLink | LocalPathLink | null,
       resolveCode: (text, documentDir) => inlineCodeLink(text, { workspaceRoot, documentDir }),
       describe: describeLinkTarget,
       open: (target, origin) => {
@@ -164,6 +172,7 @@ export function useWebOnlyLinkOpener(source: LinkSource): LinkOpener {
     workspaceRoot: null,
     resolve: (href) => resolveLink(href, { workspaceRoot: null }),
     resolveDeliverable: (deliverable) => (deliverable.type === "url" ? opener.resolveDeliverable(deliverable) : null),
+    resolveToolPath: () => null,
     resolveCode: () => null,
   }), [opener]);
 }

@@ -59,7 +59,7 @@ class ConversationStateToolCallPart(TypedDict):
     # 行级规则（``awaits_user``：继承副本与撤回移出的调用不能决定）纠正一次。失败与否看 ``status``。
     awaitingUser: bool
     args: NotRequired[dict[str, object]]
-    error: NotRequired[str | None]
+    cancelReason: NotRequired[str | None]
     # 图标、动词与调用行标题都由前端按 ``toolName`` / ``args`` 查工具目录表得出，
     # part 不带展示外壳。
     displayData: NotRequired[dict[str, object] | None]
@@ -67,6 +67,8 @@ class ConversationStateToolCallPart(TypedDict):
     background: NotRequired[ConversationBackgroundWork]
     # 交付记录（只有 ``present_deliverables``）：投影自结果行 metadata，交付卡与产出清单都读它。
     deliverables: NotRequired[list[ConversationDeliverable]]
+    # 这次调用在工作区里新建的文件（``ToolResultFacts.created_files``），只进产出清单，不出交付卡。
+    createdFiles: NotRequired[list[ConversationDeliverable]]
     # 提议的用户结局（只有 ``start_session``）：投影自结果行 metadata；「已开始」不在这里，
     # 见快照的 ``lineage.startedSessions``。
     proposalOutcome: NotRequired[SessionProposalOutcome]

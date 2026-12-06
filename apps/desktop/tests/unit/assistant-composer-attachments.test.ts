@@ -29,13 +29,26 @@ describe("统一 Composer 附件接入", () => {
     const addImage = vi.fn();
     const result = await addComposerFiles([
       textFile("clipboard.md"),
-      new File([], "animation.gif", { type: "image/gif" }),
+      new File([], "scan.bmp", { type: "image/bmp" }),
     ], { images: sink(addImage), isCurrent: () => true });
     expect(addImage).not.toHaveBeenCalled();
     expect(result).toEqual({ capsules: [], problems: [
       { name: "clipboard.md", reason: "local-path-required" },
-      { name: "animation.gif", reason: "unsupported-image" },
+      { name: "scan.bmp", reason: "unsupported-image" },
     ] });
+  });
+
+  // 目的：协议支持的四种格式都按图片接入，没有 MIME 时按扩展名认；潜在缺陷：GIF/WebP 被当成不支持的图片在入口拦下。
+  it("GIF 与 WebP 进入图片集合，MIME 缺失时按扩展名认", async () => {
+    const addImage = vi.fn();
+    const result = await addComposerFiles([
+      new File(["gif"], "animation.gif", { type: "image/gif" }),
+      new File(["webp"], "photo.webp", { type: "image/webp" }),
+      new File(["gif"], "no-mime.gif", { type: "" }),
+    ], { images: sink(addImage), isCurrent: () => true });
+
+    expect(addImage.mock.calls.map(([file]) => file.name)).toEqual(["animation.gif", "photo.webp", "no-mime.gif"]);
+    expect(result).toEqual({ capsules: [], problems: [] });
   });
 
   it("图片添加失败不阻断其他文件，并返回明确问题", async () => {

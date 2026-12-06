@@ -14,12 +14,16 @@ import { RemovalRegistry, sessionRemoval } from "@/lib/removal/removal-registry"
  * `activity:{messageId}:{intervalKey}`（工具区间）、`user:{messageId}`（长用户消息的「显示全部」）、
  * `next-step:{toolCallId}`（过期的下一步建议）。Session 删除时整桶丢掉（`sessionRemoval`）。
  */
-export type DisclosureKey = "fork-history" | `terminal-reader:${string}` | `terminal-command:${string}` | `process:${string}` | `call:${string}` | `activity:${string}:${string}` | `agent:${string}` | `file:${string}:${string}` | `user:${string}` | `next-step:${string}`;
+export type DisclosureKey = "fork-history" | `terminal-reader:${string}` | `terminal-command:${string}` | `process:${string}` | `call:${string}` | `activity:${string}:${string}` | `agent:${string}` | `file:${string}:${string}` | `file-ops:${string}:${string}` | `changes:${string}` | `user:${string}` | `next-step:${string}`;
 
 export const activityKey = (messageId: string, intervalKey: string): DisclosureKey => `activity:${messageId}:${intervalKey}`;
 export const agentKey = (messageId: string): DisclosureKey => `agent:${messageId}`;
 export const userMessageKey = (messageId: string): DisclosureKey => `user:${messageId}`;
 export const fileKey = (messageId: string, path: string): DisclosureKey => `file:${messageId}:${path}`;
+/** 改动卡里某个文件的逐次操作历史：净变化之下的一层，默认收起。 */
+export const fileOperationsKey = (messageId: string, path: string): DisclosureKey => `file-ops:${messageId}:${path}`;
+/** 改动卡整体在「高度上限」与「全高」之间的开合（文件行自己的开合另用 `fileKey`）。 */
+export const changesKey = (messageId: string): DisclosureKey => `changes:${messageId}`;
 
 export const processKey = (messageId: string): DisclosureKey => `process:${messageId}`;
 /** 分叉切点之上复制来的历史：整段一起收起或展开，默认收起。 */

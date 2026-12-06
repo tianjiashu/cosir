@@ -72,6 +72,11 @@ function MarkdownLink({ href, children, className, node, ...props }: ComponentPr
     </a>
   );
 }
+/**
+ * 行内代码：解析出工作区目标时可点。包装只能用行内元素（span）：按钮与 inline-flex 是不可拆的整块，长路径放不下
+ * 时会整块挤到下一行、把正文从中间截断，按钮还默认居中。可点路径因此是 `role="button"` 的 span，自己接回车与空格；
+ * 长到一行放不下时由正文排版的 `overflow-wrap`（styles/markdown.css）断开。
+ */
 function InlineCode({ className, children, node, ...props }: ComponentProps<"code"> & ExtraProps) {
   void node;
   const { opener, documentDir } = useMarkdownLinkScope();
@@ -84,7 +89,7 @@ function InlineCode({ className, children, node, ...props }: ComponentProps<"cod
   );
   if (!target) return code;
   if (target.kind === "filename-search") return (
-    <span className="inline-flex items-baseline" data-slot="workspace-file-mention" data-reveal-scope>
+    <span data-slot="workspace-file-mention" data-reveal-scope>
       {code}
       <button
         type="button"
@@ -92,22 +97,28 @@ function InlineCode({ className, children, node, ...props }: ComponentProps<"cod
         aria-label={`查找文件 ${target.query}`}
         onClick={() => opener.open(target)}
         data-reveal
-        className="ml-0.5 inline-flex self-center rounded text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        className="ml-0.5 inline-flex align-middle rounded text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
       >
         <SearchIcon className="size-3.5" aria-hidden="true" />
       </button>
     </span>
   );
   return (
-    <button
-      type="button"
+    <span
+      role="button"
+      tabIndex={0}
       data-slot="workspace-code-link"
       title={opener.describe(target)}
       onClick={() => opener.open(target)}
-      className="cursor-pointer align-baseline focus-visible:outline-2 focus-visible:outline-ring"
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        opener.open(target);
+      }}
+      className="cursor-pointer focus-visible:outline-2 focus-visible:outline-ring"
     >
       {code}
-    </button>
+    </span>
   );
 }
 

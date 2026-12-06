@@ -102,16 +102,17 @@
     height: 0;
     }
   }
-  /* 活动行图标换一步：旧的向上滑出、新的从下方滑入（`ActivityIcon`），像翻到下一页。 */
-  --animate-activity-icon-in: activity-icon-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  --animate-activity-icon-out: activity-icon-out 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  @keyframes activity-icon-in {
-    from { transform: translateY(100%); opacity: 0; }
-    to { transform: translateY(0); opacity: 1; }
+  /* 会话「在干活」的呼吸点（`ActivityPulse`）：光晕从圆点处扩散到约 2.6 倍并淡出。 */
+  --animate-activity-pulse: activity-pulse 2s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+  @keyframes activity-pulse {
+    from { transform: scale(1); opacity: 0.55; }
+    to { transform: scale(2.6); opacity: 0; }
   }
-  @keyframes activity-icon-out {
-    from { transform: translateY(0); opacity: 1; }
-    to { transform: translateY(-100%); opacity: 0; }
+  /* 活动行换一步时新内容淡入（`thinking-label.tsx` 的 `useContentStep`）：旧的立即消失，图标与文字同一节拍。 */
+  --animate-activity-fade-in: activity-fade-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  @keyframes activity-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
 }
 
@@ -623,6 +624,7 @@ body > :not(#root) > * {
 
   .animate-pulse,
   .animate-ping,
+  [data-activity-pulse-halo],
   .animate-bounce,
   [data-sd-animate],
   [data-sd-animate-marker]::marker {

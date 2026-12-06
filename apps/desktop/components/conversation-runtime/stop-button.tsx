@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 type StopButtonProps = Omit<ComponentPropsWithoutRef<typeof Button>, "onClick"> & {
   sessionId: number;
   isCancelling?: boolean;
+  /** Run 挂起在等后台结果：停的是这次等待，后台工作照常运行，提示里说清楚。 */
+  waiting?: boolean;
 };
 
 export const StopButton = forwardRef<HTMLButtonElement, StopButtonProps>(
@@ -20,6 +22,7 @@ export const StopButton = forwardRef<HTMLButtonElement, StopButtonProps>(
     disabled,
     "aria-label": ariaLabel,
     isCancelling = false,
+    waiting = false,
     ...props
   }, ref) {
     const request = useCommandRequest(sessionId, "session");
@@ -52,7 +55,7 @@ export const StopButton = forwardRef<HTMLButtonElement, StopButtonProps>(
         size="icon"
         className={cn("aui-composer-cancel size-8 rounded-full", className)}
         aria-label={ariaLabel ?? (stopping ? "正在停止" : request?.error ? "重试停止" : "停止")}
-        title={request?.error ?? (request?.phase === "syncing" ? "停止请求已发送，等待状态同步" : stopping ? "正在发送停止请求" : "停止")}
+        title={request?.error ?? (request?.phase === "syncing" ? "停止请求已发送，等待状态同步" : stopping ? "正在发送停止请求" : waiting ? "停止等待（后台工作照常运行）" : "停止")}
         disabled={disabled || stopping}
         // 只发取消信号：Run 的终态由后端落定，经 Session 长订阅到达后才解除「取消中」。
         onClick={() => void stop()}

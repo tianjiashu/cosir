@@ -36,7 +36,7 @@ const ANNOUNCEMENTS: Record<ProposalCardState["kind"], string> = {
 };
 
 /**
- * 对话里的配置提议卡（`propose_configuration`，展示数据 `configuration-proposal`），画在回复下方的产物区。
+ * 对话里的配置提议卡（`propose_configuration`，展示数据 `configuration-proposal`），画在回复下方的报告区。
  *
  * 形态只由后端事实推出（`proposalCardState`：part 的 `configurationOutcome`、是否继承，加上命令在途的暂态），不按按钮或条目内容猜：
  * 待应用、应用中、差一步（待登录）是同一张等用户卡（信息蓝，`AwaitingFrame`）；已应用收成一行普通卡；放弃、被取代、还原与继承

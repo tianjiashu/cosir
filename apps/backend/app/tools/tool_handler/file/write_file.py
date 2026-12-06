@@ -40,12 +40,12 @@ from app.tools.file_system.facts.file_version import FileVersion
 from app.tools.file_system.path_resolver import PathResolver
 from app.tools.file_system.write_attribution import write_attribution
 from app.tools.file_system.write_policy import WriteRefused, WriteTarget, file_write_policy
-from app.tools.tool_handler.file.file_edit.line_numbered import looks_like_line_numbered
-from app.tools.tool_handler.file.file_edit.patch_diff import FileDiffResult
+from app.tools.tool_handler.file.file_edit.file_diff import FileDiffResult
 from app.tools.tool_handler.file.file_edit.syntax_check import (
     check_source_syntax,
     format_syntax_reason,
 )
+from app.tools.tool_handler.file.numbered_line import looks_line_numbered
 from app.tools.tool_models.write_file_args import WriteFileArgs
 
 
@@ -103,7 +103,7 @@ class WriteFileTool(HandlerBase):
             content: 待写入的内容。
             execution_context: 本次执行的运行时边界（会话 / 工作区 / 根路径）；
                 由执行链在执行期强制注入，handler 契约必须接受此 kwarg。
-                相对路径按其 ``workspace_root`` 解析，写入边界是其 ``writable_root``。
+                相对路径按其 ``workspace_root`` 解析，写入边界也是它（另可写本会话临时目录）。
 
         返回:
             ``ToolObservation``；成功时 content 为空，除非语法检查发现问题并返回
@@ -118,7 +118,6 @@ class WriteFileTool(HandlerBase):
         """
         resolver = PathResolver(
             execution_context.workspace_root,
-            execution_context.writable_root,
             execution_context.scratch_dir,
         )
         resolved, error = resolver.resolve_for_write(path)
@@ -127,11 +126,11 @@ class WriteFileTool(HandlerBase):
                 self.name,
                 f"could not write the file: {error}.",
             )
-        if looks_like_line_numbered(content):
+        if looks_line_numbered(content):
             return tool_error(
                 self.name,
                 "content appears to be line-numbered read_file output. "
-                "Remove the 'N| ' display prefixes and provide the raw file content.",
+                "Remove the 'N→' display prefixes and provide the raw file content.",
             )
         # 一次 stat 定「覆盖还是新建」；权限等其他原因如实交给模型（``Path.exists`` 会把它们抛成工具崩溃）。
         try:
@@ -150,9 +149,7 @@ class WriteFileTool(HandlerBase):
         action: Literal["create", "modify"] = "modify" if existed else "create"
         target = WriteTarget(resolved, "replace" if existed else "create", before)
         try:
-            with file_write_policy.reserve(
-                (target,), execution_context
-            ):
+            with file_write_policy.reserve(target, execution_context):
                 if existed:
                     original = resolved.read_text(encoding="utf-8", errors="replace")
                 if cancellation_registry.is_cancelled(execution_context.session_id):

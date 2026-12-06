@@ -1,5 +1,5 @@
 import { moveMessageToComposer } from "@/lib/assistant/composer/move-to-composer";
-import { GitForkIcon, ArrowUpIcon, CheckIcon, CopyIcon, Loader2Icon, PlayIcon, Undo2Icon } from "lucide-react";
+import { SplitIcon, ArrowUpIcon, CheckIcon, CopyIcon, Loader2Icon, PlayIcon, Undo2Icon } from "lucide-react";
 import { useContext, createContext, memo, Profiler, useEffect, useMemo, useRef, useState, type FC } from "react";
 import {
   AuiIf,
@@ -67,8 +67,10 @@ import { UserFacingError } from "@/lib/errors/user-facing-error";
 import { notify } from "@/lib/notify";
 import { LinkSessionContext, useOpenLink } from "@/components/links/use-open-link";
 import { MarkdownLinkScope } from "@/components/links/markdown-links";
+import { MarkdownSurface } from "@/components/markdown/markdown-surface";
 import { ReplySelection } from "@/components/conversation/quotes/reply-selection";
 import { ScrollToBottomButton } from "@/components/conversation/thread/scroll-to-bottom-button";
+import { FollowAfterSend } from "@/components/conversation/thread/follow-after-send";
 
 export type ThreadProps = {
   /** 只渲染 canonical message UI，不提供写入操作。 */
@@ -114,31 +116,36 @@ export const Thread: FC<ThreadProps> = memo(function Thread({ readonly = false, 
       <MarkdownLinkScope opener={messageLinks} icons>
       <ThreadPrimitive.Root className="aui-root aui-thread-root bg-background flex h-full min-h-0 min-w-0 flex-col">
         {/*
-          顶部锚点固定最新回合的用户消息，答案在其下方增长，流式 token 不会持续把滚动位置重新
-          钉回底部。这里显式关闭 autoScroll，因为该模式默认值为 false；中途追踪底部会
-          换取稳定视口。屏幕外消息只由虚拟列表跳过（见 VirtualizedThreadMessages）。
+          视口按底部锚定：发送时画面不跳、不插占位空白。assistant-ui 只负责打开与切换会话时落底和「回到底部」；
+          它的自动跟随与「运行开始就滚到底」都关掉，发送之后怎么跟随只归 FollowAfterSend 一处（跟到你的消息顶到
+          上方就停）。没有发送时内容增长不跟随，由你决定何时回到底部。屏幕外消息只由虚拟列表跳过（见 VirtualizedThreadMessages）。
           视口不能加 CSS scroll-smooth：虚拟列表重新测量行高时会程序化修正 scrollTop，
           平滑滚动会把这些修正变成可见的漂移。
         */}
         {framed ? framed(<ComposerBoundary performanceProbe={performanceProbe} />) : (<>
         <SessionOrigin />
-        <ThreadPrimitive.Viewport turnAnchor="top" autoScroll={false} className="relative flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto">
+        <ThreadPrimitive.Viewport autoScroll={false} scrollToBottomOnRunStart={false} className="relative flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto">
             <div aria-hidden="true" className="scroll-fade-top" />
             <ReplySelection workspaceId={workspaceId} />
+            {!readonly && <FollowAfterSend sessionId={sessionId} />}
             {/* 内容列与对话附注同处一个网格，附注在滚动容器里、滚动条在最外侧（见 ConversationAsideSlot）。 */}
             <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto]">
               <div className={cn("col-start-1 row-start-1 mx-auto flex min-w-0 w-full max-w-conversation flex-col pt-6", readonly ? "px-3" : "px-4", isEmpty && "justify-center")}>
                 <div className="mb-14">
-                <VirtualizedThreadMessages
-                  sessionId={sessionId}
-                  components={messageComponents}
-                  performanceProbe={performanceProbe}
-                />
-                <CurrentActivity cancelling={cancelling ?? false} />
-                {!readonly && <TerminalApprovalCards sessionId={sessionId} />}
+                  {/* 对话里的 Markdown 都在这一片（回复与旁白、用户消息、Agent 来信）；输入框不在这里，它的摘录条不算对话内容。 */}
+                  <MarkdownSurface kind="conversation">
+                    <VirtualizedThreadMessages
+                      sessionId={sessionId}
+                      components={messageComponents}
+                      performanceProbe={performanceProbe}
+                    />
+                    <CurrentActivity cancelling={cancelling ?? false} />
+                    {!readonly && <TerminalApprovalCards sessionId={sessionId} />}
+                  </MarkdownSurface>
                 </div>
                 {!readonly && (
-                  <ThreadPrimitive.ViewportFooter className="bg-background sticky bottom-0 mt-auto flex min-w-0 flex-col gap-4 pb-4 md:pb-6">
+                  // `thread-footer`：发送后跟随据此认出页脚里的操作（点输入框、打字）不是滚动意图。
+                  <ThreadPrimitive.ViewportFooter data-slot="thread-footer" className="bg-background sticky bottom-0 mt-auto flex min-w-0 flex-col gap-4 pb-4 md:pb-6">
                     <div aria-hidden="true" className="scroll-fade-bottom" />
                     <ScrollToBottomButton />
                     {/* 排队条贴在输入框上方，两者是一组。 */}
@@ -239,6 +246,7 @@ const ComposerAction: FC<{ sendBlocker: ComposerLaunchBlocker | null }> = ({ sen
   const { cancelling = false, onResumeBusiness, sessionId } = useThreadContext();
   // 能否恢复是后端事实（cancelled / failed 且最后一个回合没被撤回），前端不推断。
   const canResume = useAuiState((state) => readRuntimeTransportState(state.thread.state)?.activity?.resumable === true);
+  const waiting = useAuiState((state) => readRuntimeTransportState(state.thread.state)?.activity?.status === "suspended");
   const isCancelling = cancelling;
   const action = deriveComposerAction({ isRunning, isDraftEmpty, canResume, isCancelling });
   const [resuming, setResuming] = useState(false);
@@ -278,7 +286,7 @@ const ComposerAction: FC<{ sendBlocker: ComposerLaunchBlocker | null }> = ({ sen
   }, [resuming, sessionId]);
 
   if (action === "stop") {
-    return <StopButton sessionId={sessionId} />;
+    return <StopButton sessionId={sessionId} waiting={waiting} />;
   }
 
   if (action === "cancelling") {
@@ -494,6 +502,6 @@ function ForkReplyAction() {
   return <TooltipIconButton tooltip={blocker !== null ? FORK_BLOCKER_TEXT[blocker] : "从这里分叉：开一个新会话，当前会话保持不变"} aria-label="从这里分叉" size="sm"
     aria-disabled={unavailable || undefined} className="aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
     onClick={() => { if (!unavailable) onForkMessage(id); }}>
-    {forkingMessageId === id ? <Loader2Icon className="animate-spin" /> : <GitForkIcon />}
+    {forkingMessageId === id ? <Loader2Icon className="animate-spin" /> : <SplitIcon />}
   </TooltipIconButton>;
 }

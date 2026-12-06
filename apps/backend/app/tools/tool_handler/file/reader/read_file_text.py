@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from app.core.tool.results.tool_error import os_error_message
+from app.tools.tool_handler.file.numbered_line import render_line
 from app.tools.tool_models.text_read_result import TextReadResult
 
 
@@ -79,7 +80,9 @@ class TextPageReader:
         """正文上限为 ``budget_chars`` 时一页行文本能占的字符数（扣掉页头页尾）。"""
         return budget_chars - cls.page_frame_reserve
 
-    def read_page(self, path: Path, offset: int, limit: int, *, budget_chars: int) -> TextReadResult:
+    def read_page(
+        self, path: Path, offset: int, limit: int, *, budget_chars: int
+    ) -> TextReadResult:
         """按页读取文本文件，并返回带行号的内容。
 
         参数:
@@ -121,8 +124,9 @@ class TextPageReader:
                 file_size=self._safe_file_size(path),
                 error=(
                     "Binary file cannot be displayed as text (detected by extension or NUL "
-                    "bytes). read_file reads text files and JPEG/PNG images only; reading this "
-                    "file with it will always fail."
+                    "bytes). read_file reads text files and images (JPEG, PNG, GIF, WebP, plus "
+                    "BMP, TIFF, ICO and MPO, which are converted); formats Pillow cannot decode, "
+                    "such as HEIC or AVIF, must be converted first."
                 ),
             )
 
@@ -181,9 +185,7 @@ class TextPageReader:
                 truncated=truncated,
             ),
             total_lines=total_lines,
-            complete_line_ranges=tuple(
-                (number, number) for number, line in selected if len(line) <= self.max_line_chars
-            ),
+            line_range=(selected[0][0], selected[-1][0]) if selected else None,
             file_size=self._safe_file_size(path),
             next_offset=next_offset,
             end_line=end_line,
@@ -256,7 +258,7 @@ class TextPageReader:
             lines: ``(line_number, line_text)`` 元组列表。
 
         返回:
-            形如 ``12| print('hello')`` 的多行字符串。
+            形如 ``12→print('hello')`` 的多行字符串（格式见 ``numbered_line``）。
 
         异常:
             无。
@@ -285,8 +287,9 @@ class TextPageReader:
         """
 
         if len(line) > self.max_line_chars:
-            line = f"{line[:self.max_line_chars]}... [line truncated]"
-        return f"{line_number}| {line}"
+            shown = f"first {self.max_line_chars} of {len(line)} chars shown"
+            line = f"{line[:self.max_line_chars]}... [line truncated: {shown}]"
+        return render_line(line_number, line)
 
     def _safe_file_size(self, path: Path) -> int:
         """返回文件大小；读取失败时降级为 0。

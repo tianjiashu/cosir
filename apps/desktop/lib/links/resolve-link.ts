@@ -210,6 +210,18 @@ export function inlineCodeLink(text: string, base: LinkBase): WorkspaceLink | Fi
 }
 
 /**
+ * 工具展示数据里的文件路径（模型调用时传入的原值，按字面处理）换算成打开目标：工作区内进文件浏览器，工作区外的
+ * 绝对路径（含 `~` 开头）进本机标签。不认行号后缀与网页文件：这是工具实际读写的那个文件，不是正文里的链接。
+ * 越界的相对路径或不知道主目录时返回 null，调用方不提供打开入口。
+ */
+export function resolveToolPath(rawPath: string, workspaceRoot: string, lines?: LineRange): WorkspaceLink | LocalPathLink | null {
+  const path = expandHome(rawPath.trim());
+  if (!path) return null;
+  const place = PathPlace.locate(path, { workspaceRoot });
+  return place.workspaceLink(path, lines) ?? (place.outside ? { kind: "local-path", path: place.outside.text, ...(lines ? { lines } : {}) } : null);
+}
+
+/**
  * 把模型或工具给出的路径换算成文件浏览器使用的工作区相对路径（`/` 分隔、无前导 `./`；工作区根本身为 `""`）。
  *
  * 工具展示数据里的路径是模型调用时传入的原值，可能是相对路径，也可能是工作区内的绝对路径；归属口径同

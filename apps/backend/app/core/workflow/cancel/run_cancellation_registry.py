@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import threading
+from collections.abc import Callable
 from typing import Literal
 
 from app.common.config.constant import Constant
@@ -34,16 +36,19 @@ class RunCancellationRegistry:
     按 session_id 而非 run_id 记录：同一 Session 内 Run 串行、同时只有一个执行者，停止的语义是
     「停下这个 Session 正在做的事」，命中的永远是当前执行，不受前端 run_id 滞后影响。
 
-    本类只发信号、不做状态迁移：Agent 循环在 MODEL 检查点、工具在执行边界各自读取信号并
-    收敛，Run 终态仍由 workflow 写入。信号生命周期由驱动方保证——只在 Session 存在活动执行时
-    标记，执行释放时经 :meth:`consume` 原子取走（执行器还据此判断释放瞬间是否有迟到的取消），
-    否则残留信号会让同一 Session 的下一次执行一启动就被取消。
+    本类只发信号、不做状态迁移，Run 终态仍由 workflow 写入。两种读法：工作线程里的工具在执行边界现读
+    （:meth:`is_cancelled` / :meth:`reason`）；事件循环上的等待经 :meth:`subscribe` 在打信号时被叫醒
+    （``DriveStopScope``），不轮询——轮询只能在等待自己返回时看到信号，模型沉默思考时停止会被拖住。
+    信号生命周期由驱动方保证——只在 Session 存在活动执行时标记，执行释放时经 :meth:`consume` 原子取走
+    （执行器还据此判断释放瞬间是否有迟到的取消），否则残留信号会让同一 Session 的下一次执行一启动就被取消。
     """
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         # session_id → 取消原因；释放时连同原因一起取走。
         self._reasons: dict[int, CancelReason] = {}
+        # session_id → 订阅方（所在事件循环, 叫醒回调）；订阅只活在一段等待里，由订阅方自己退订。
+        self._listeners: dict[int, list[tuple[asyncio.AbstractEventLoop, Callable[[], None]]]] = {}
 
     def request_cancel(self, session_id: int, reason: CancelReason = "user") -> None:
         """记录取消意图与原因；幂等，可从工具线程调用。
@@ -56,6 +61,10 @@ class RunCancellationRegistry:
             if current is not None and _STRENGTH[current] >= _STRENGTH[reason]:
                 return
             self._reasons[session_id] = reason
+            listeners = list(self._listeners.get(session_id, ()))
+        # 回调回到订阅方自己的循环上执行：打信号的一方可能在工作线程里。
+        for loop, wake in listeners:
+            loop.call_soon_threadsafe(wake)
         log.info(
             "session_cancellation_requested",
             extra={
@@ -63,6 +72,25 @@ class RunCancellationRegistry:
                 "data": {"session_id": session_id, "reason": reason},
             },
         )
+
+    def subscribe(self, session_id: int, wake: Callable[[], None]) -> Callable[[], None]:
+        """在事件循环上订阅本 Session 之后打出的信号（含原因升级），返回退订函数。
+
+        ``wake`` 经订阅时所在循环的 ``call_soon_threadsafe`` 调用，所以可能在退订之后才执行，由订阅方
+        自己判断还在不在等。订阅之前已有的信号不会叫醒：订阅方订阅之后自己现读一次。
+        """
+        listener = (asyncio.get_running_loop(), wake)
+        with self._lock:
+            self._listeners.setdefault(session_id, []).append(listener)
+
+        def unsubscribe() -> None:
+            with self._lock:
+                listeners = self._listeners[session_id]
+                listeners.remove(listener)
+                if not listeners:
+                    del self._listeners[session_id]
+
+        return unsubscribe
 
     def is_cancelled(self, session_id: int) -> bool:
         """有任一原因的信号：当前执行应停下。"""

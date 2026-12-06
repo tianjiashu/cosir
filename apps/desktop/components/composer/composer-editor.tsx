@@ -14,7 +14,7 @@ import { Placeholder } from "@tiptap/extension-placeholder";
 import { ComposerEditorViewProvider } from "@/components/composer/composer-editor-context";
 import {
   resolveComposerInsertionPosition,
-  composerSubmitIntent,
+  composerEnterAction,
   type ComposerSubmitIntent,
 } from "@/components/composer/composer-editor-policy";
 import {
@@ -26,6 +26,7 @@ import {
 } from "@/components/composer/composer-document";
 import { useComposerFeedback } from "@/components/composer/composer-feedback";
 import { useComposerInsertion } from "@/components/composer/composer-insertion-context";
+import { formatKeys } from "@/lib/keyboard/shortcuts";
 import { cn } from "@/lib/utils";
 
 /** 输入框的占位文案：描述要做的事，并点出 `@` 引用（没有它用户发现不了这个入口）。 */
@@ -176,7 +177,7 @@ export function ComposerEditor({
       handleKeyDown: (_view, event) => {
         const current = propsRef.current;
         if (current.disabled) return false;
-        const intent = composerSubmitIntent(
+        const action = composerEnterAction(
           {
             key: event.key,
             code: event.code,
@@ -189,9 +190,20 @@ export function ComposerEditor({
           },
           isComposingRef.current,
         );
-        if (intent === null) return false;
+        if (action === null) return false;
         event.preventDefault();
-        current.onSubmit(intent);
+        // `ignore` 只吃掉按键：换行入口只有 ⌥Enter，别让编辑器自带的绑定再开一个（见 composerEnterAction）。
+        if (action === "ignore") return true;
+        if (action === "newline-hint") {
+          // 按下 Shift+Enter 的这一刻意图最明确，提示说完就走（`hint` 自动消失）。
+          showFeedback(`换行请按 ${formatKeys("alt+enter")}`, "hint");
+          return true;
+        }
+        if (action === "newline") {
+          editor?.commands.setHardBreak();
+          return true;
+        }
+        current.onSubmit(action);
         return true;
       },
       clipboardTextSerializer: (slice) =>

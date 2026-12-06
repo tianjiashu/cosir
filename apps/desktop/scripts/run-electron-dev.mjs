@@ -19,13 +19,15 @@ const viteCli = path.resolve(path.dirname(require.resolve("vite")), "..", "..", 
 
 /**
  * 开发期桌面启动入口：先构建 Terminal Worker 并把路径注入宿主（宿主与后端都不猜测 Worker 位置），
- * 再由 Vite 提供渲染进程（热替换），esbuild 监听 main 与 preload，它们一变就重启 Electron（后端随宿主重启）。
+ * 再由 Vite 提供渲染进程，main 与 preload 在启动时构建一次，然后启动 Electron。
  *
- * 用户关闭 Electron（不是因重新构建而重启）即结束整个开发会话；任一子进程退出或收到中断信号时一并清理。
+ * 开发期改代码不打断正在用的应用：渲染进程不热更新（`vite.config.ts` 的 `hmr: false`），用户刷新页面时才加载新代码；
+ * 宿主（main / preload）不监听、不自动重启，下次启动开发入口时生效；后端本就不热重载（宿主注入
+ * `CODING_AGENT_RELOAD=false`），改后端代码后经界面手动重启后端生效。
+ *
+ * 用户关闭 Electron 即结束整个开发会话；任一子进程退出或收到中断信号时一并清理。
  */
 let electron = null;
-let context = null;
-let restarting = false;
 let shuttingDown = false;
 
 let terminalWorker;
@@ -47,32 +49,13 @@ vite.on("exit", (code) => shutdown(code ?? 1));
 await waitForPort(RENDERER_HOST, RENDERER_PORT);
 copyElectronResources();
 
-context = await esbuild.context({
-  ...electronBuildOptions,
-  plugins: [{
-    name: "restart-electron",
-    setup(build) {
-      build.onEnd((result) => {
-        if (result.errors.length === 0) restartElectron();
-      });
-    },
-  }],
-});
-await context.watch();
-
-function restartElectron() {
-  if (shuttingDown) return;
-  if (electron) {
-    restarting = true;
-    electron.once("exit", () => {
-      restarting = false;
-      startElectron();
-    });
-    electron.kill();
-    return;
-  }
-  startElectron();
+try {
+  await esbuild.build(electronBuildOptions);
+} catch {
+  // esbuild 已把构建错误打到终端。
+  await shutdown(1);
 }
+startElectron();
 
 function startElectron() {
   electron = spawn(electronExecutable, ["."], {
@@ -82,7 +65,7 @@ function startElectron() {
   });
   electron.on("exit", (code) => {
     electron = null;
-    if (!restarting) shutdown(code ?? 0);
+    shutdown(code ?? 0);
   });
 }
 
@@ -90,7 +73,6 @@ async function shutdown(code) {
   if (shuttingDown) return;
   shuttingDown = true;
   electron?.kill();
-  await context?.dispose();
   vite.kill();
   process.exit(code);
 }

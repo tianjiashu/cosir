@@ -48,8 +48,8 @@ export type TransportTextPart = {
  * 工具调用 part：Transport 协议中的工具调用片段。
  *
  * 字段对齐后端 snapshot tool-call part：`toolCallId` / `toolName` /
- * `status` / `args`（解析后的参数对象）/ `error`（失败时的错误文本，成功或未完成时为
- * undefined）/ `displayData`（展示数据）。后端不产 `argsText` 原始 JSON 流，故本
+ * `status` / `args`（解析后的参数对象）/ `cancelReason`（取消时被谁、为什么没做完）/
+ * `displayData`（展示数据）。后端不产 `argsText` 原始 JSON 流，故本
  * 契约以 `args` 为权威参数通道；converter 在需要时从 `args` 派生 `argsText` 以贴合
  * assistant-ui 的 `ToolCallMessagePart`。
  */
@@ -63,8 +63,11 @@ export type TransportToolCallPart = {
    * 后端不下发图标、动词或标题，前端按 `toolName` + `args` 查 `tool-catalog.ts`。
    */
   args?: Record<string, unknown> | null;
-  /** 工具执行错误文本；成功时为空。 */
-  error?: string | null;
+  /**
+   * 只在 `cancelled` 时有：已取消、已停止、已中断、未作答、分叉未继承，调用行照写。失败不带说明——失败在
+   * 调用行上只是一个标志，原因只交给模型。
+   */
+  cancelReason?: string | null;
   /** 后端工具调用生命周期状态，已由传输入口校验。 */
   status: TransportToolStatus;
   /**
@@ -86,6 +89,8 @@ export type TransportToolCallPart = {
    * 去重只比较后端算好的 `key`。工作区内文件的现状（大小、是否还在）由卡片现读，不从这里取。
    */
   deliverables?: TransportDeliverable[];
+  /** 这次调用在工作区里新建的文件：只进产出清单（`outputs`），不出交付卡。前端不另读它。 */
+  createdFiles?: TransportDeliverable[];
   /**
    * 提议的用户结局（只有 `start_session`）：不要了，或已在提议所在的会话里做。投影自结果行 metadata；「已开始」不在
    * 这里，读快照的 `lineage.startedSessions`。
@@ -450,8 +455,8 @@ export type TransportState = {
   activity: TransportActivity | null;
   /** 还没并入的消息，镜像后端外部队列。 */
   queuedMessages: TransportQueuedMessage[];
-  /** 会话交付清单：后端从完整历史投影，按 key 去重、最近在前；侧栏「产出」卡读它。 */
-  deliverables: TransportDeliverable[];
+  /** 产出清单（交付 ∪ 工作区内新建的文件）：后端从完整历史投影，按 key 去重、最近在前；侧栏「产出」卡读它。 */
+  outputs: TransportDeliverable[];
   lineage: TransportLineage;
   terminal: TransportTerminal;
   background: TransportBackground;

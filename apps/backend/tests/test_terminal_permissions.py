@@ -369,7 +369,7 @@ def test_terminal_notice_follows_the_effective_mode_and_is_not_repeated(monkeypa
     with execution_scope(rc, context):
         notice = module._terminal_permissions()
         assert notice is not None and "request_approval" in notice.content
-        assert "/workspace" in notice.content and "exact command" in notice.content
+        assert "/workspace" in notice.content and "see escalation" in notice.content
         latest["entry"] = (1, NoticeEntry.model_validate(notice.entry().model_dump()))
         # 跨 Run 也不重发：基准是模型上次看到的权限与放行。
         assert module._terminal_permissions() is None

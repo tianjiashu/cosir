@@ -1,4 +1,4 @@
-import { OpenWorkspaceFileButton } from "../open-workspace-file-button";
+import { OpenFileButton } from "../open-file-button";
 import { asRecord } from "../display-data-readers";
 import type { LineRange } from "@/lib/links/resolve-link";
 import type { CallView } from "../call-view";
@@ -34,6 +34,6 @@ function readLines(data: Record<string, unknown>): LineRange | undefined {
 export const readFileView: CallView = (data) => {
   return {
     meta: lineRangeLabel(data) ?? undefined,
-    actions: typeof data.path === "string" ? <OpenWorkspaceFileButton path={data.path} lines={readLines(data)} /> : undefined,
+    actions: typeof data.path === "string" ? <OpenFileButton path={data.path} lines={readLines(data)} /> : undefined,
   };
 };

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 
-import { useDeliverablesStore } from "@/lib/deliverables/deliverables-store";
+import { useOutputsStore } from "@/lib/outputs/outputs-store";
 import { useProposalMirrorStore } from "@/lib/configuration-proposal/proposal-session-mirror";
 import { AssistantRuntime } from "@/components/conversation-runtime/assistant-runtime";
 import { ThreadSkeleton } from "@/components/conversation-runtime/thread-skeleton";
@@ -59,7 +59,7 @@ export const Assistant = ({
       // 终端会话、后台工作与交付清单是 snapshot 投影；镜像给 runtime 之外的页头按钮、终端面板与侧栏。
       useTerminalPanelStore.getState().syncSessions(sessionId, state.terminal.sessions);
       useBackgroundTasksStore.getState().sync(sessionId, { ...state.background, toolCalls });
-      useDeliverablesStore.getState().sync(sessionId, state.deliverables);
+      useOutputsStore.getState().sync(sessionId, state.outputs);
       useProposalMirrorStore.getState().sync(sessionId, state, toolCalls);
     },
   });

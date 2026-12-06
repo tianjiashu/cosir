@@ -8,7 +8,7 @@ import { LoadingState } from "@/components/ui/state-panel";
 import { useSessionAssistantTransportRuntime } from "@/lib/assistant/transport/use-session-assistant-transport-runtime";
 import type { SessionTransportConnection } from "@/lib/assistant/transport/session-transport-connection";
 import type { TransportFrameStore } from "@/lib/assistant/transport/transport-frame-store";
-import { useSessionDeliverableWatch } from "@/components/deliverables/use-session-deliverable-watch";
+import { useSessionOutputWatch } from "@/components/outputs/use-session-output-watch";
 import { useSessionTransportConnection } from "@/lib/assistant/transport/use-session-transport-connection";
 import { newTraceId } from "@/lib/logging/trace-id";
 import { TransportHistoryContext } from "@/lib/assistant/transport/transport-history-context";
@@ -21,7 +21,7 @@ function BoardSessionTransport({ sessionId, workspaceId, connection, store }: {
   store: TransportFrameStore;
 }) {
   const { runtime, loadEarlierHistory } = useSessionAssistantTransportRuntime(connection, store, { readonly: true });
-  useSessionDeliverableWatch(store);
+  useSessionOutputWatch(store);
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <TransportHistoryContext.Provider value={loadEarlierHistory}>
