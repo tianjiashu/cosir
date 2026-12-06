@@ -23,12 +23,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from app.common.config.logging.logger import log
+from app.common.json_utils import read_json_object
 from app.core.agents.model_settings import ModelSettings
 from app.core.agents.structured_output_spec import StructuredOutputSpec
 from app.core.tool.schemas.tool_names import ALL_TOOL_NAMES
 from app.service.depends import get_model_config_service
 from app.service.model_config.model_config_service import ModelConfigFileError
-from app.common.json_utils import read_json_object
 
 if TYPE_CHECKING:
     from app.core.tool.schemas.tool_definition import ToolDefinition

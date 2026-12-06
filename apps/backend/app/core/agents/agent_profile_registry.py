@@ -28,13 +28,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app.common.config.logging.logger import log
+from app.common.workspace_scope import SYSTEM_SCOPE as _SYSTEM_SCOPE
+from app.common.workspace_scope import normalize_scope_path
 from app.core.agents.agent_profile import (
     AgentProfile,
     AgentProfileType,
 )
 from app.core.agents.agent_profile_source import AgentProfileScopeSource
-from app.common.workspace_scope import SYSTEM_SCOPE as _SYSTEM_SCOPE
-from app.common.workspace_scope import normalize_scope_path
 
 
 @dataclass(frozen=True)

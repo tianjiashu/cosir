@@ -12,9 +12,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from app.common.workspace_scope import SYSTEM_SCOPE
 from app.core.agents.agent_profile import AgentProfileConfigError
 from app.core.agents.agent_profile_source import AgentProfileScopeSource
-from app.common.workspace_scope import SYSTEM_SCOPE
 
 
 def ensure_system_agent_config_dir() -> Path:

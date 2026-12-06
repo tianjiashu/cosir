@@ -21,12 +21,12 @@ from pathlib import Path
 
 from app.common.config.logging.logger import log
 from app.common.config.settings import Settings
-from app.core.agents.agent_profile import AgentProfile
 from app.common.file_signature import directory_entries, stat_signature
 from app.common.path.system_cosir import system_agent_config_dir, system_main_agent_prompt_file
 from app.common.path.workspace_cosir import workspace_agent_config_dir
 from app.common.scope_config_directory import ScopeDirectoryError, read_scope_json_files
 from app.common.workspace_scope import SYSTEM_SCOPE
+from app.core.agents.agent_profile import AgentProfile
 
 
 class AgentProfileScopeSource:
