@@ -25,6 +25,7 @@ from mcp.shared._httpx_utils import (
 )
 from pydantic import FileUrl
 
+from app.common.http_proxy import proxied_async_client
 from app.core.tool.validation.arguments import ToolArgumentValidation
 from app.service.configuration.mcp.configuration import MCPServerConfig, ScopedMCPServer
 from app.service.configuration.mcp.machine_state import MCPServerCatalog, MCPToolEntry
@@ -32,7 +33,6 @@ from app.tools.mcp.oauth.provider import (
     AuthorizationInteraction,
     oauth_auth,
 )
-from app.common.http_proxy import proxied_async_client
 
 # 异常说明进入模型上下文与日志，只保留足够定位的长度。
 _MAX_ERROR_CHARS = 300

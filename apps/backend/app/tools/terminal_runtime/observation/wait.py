@@ -14,12 +14,12 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.common.config.constant import Constant
+from app.common.linear_regex import LinearRegex
 from app.core.tool.validation.regex_argument import RE2_REGEX, OmittableRegex
 from app.tools.terminal_runtime.observation.terminal_observation import (
     COMMAND_FINISHED,
     TerminalObservation,
 )
-from app.common.linear_regex import LinearRegex
 
 WaitUntil = Literal["command_returned", "output_quiet", "match", "elapsed"]
 

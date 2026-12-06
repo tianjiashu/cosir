@@ -24,8 +24,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.core.tool.validation.omittable_argument import OmittableStr
 from app.common.host_platform import HostPlatform
+from app.core.tool.validation.omittable_argument import OmittableStr
 from app.models.terminal_permissions import TerminalEscalation
 from app.tools.shell.host_shells import PosixShell, WindowsShell
 from app.tools.tool_models.call_intent import intent_field
@@ -42,6 +42,9 @@ ExecuteTerminalShell = WindowsExecuteTerminalShell | MacExecuteTerminalShell
 # 只给前台：后台命令属于 Session，缺省不限时（开发服务器要常驻）。
 DEFAULT_COMMAND_TIMEOUT_S = 300.0
 MAX_COMMAND_TIMEOUT_S = 3600.0
+
+# 「长命令」的门槛：工具描述据它劝模型用后台，前台跑满它的命令在结果里提醒一次（``CommandConclusion``），两处同源。
+LONG_FOREGROUND_S = 60.0
 
 # 后台命令「答复后照常运行、结论回来叫醒模型」只在这里说一次，工具描述不复述。
 _BACKGROUND_DESCRIPTION = (

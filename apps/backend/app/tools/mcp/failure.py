@@ -17,6 +17,7 @@ from enum import StrEnum
 
 import httpx
 
+from app.common.network_failure import NetworkFailure, NetworkFailureKind
 from app.service.configuration.mcp.configuration import ScopedMCPServer
 from app.service.configuration.variable_references import (
     MissingVariablesError,
@@ -25,7 +26,6 @@ from app.service.configuration.variable_references import (
 from app.tools.mcp.client import describe_exception
 from app.tools.mcp.oauth.callback_listener import OAuthCallbackError, OAuthCallbackTimeout
 from app.tools.mcp.oauth.provider import MCPAuthorizationRequired
-from app.common.network_failure import NetworkFailure, NetworkFailureKind
 
 
 class MCPFailureKind(StrEnum):
@@ -52,20 +52,6 @@ _SIGN_IN_KINDS = frozenset(
 # 失败多半是一时的（服务没起、网络抖动），或者缺的是凭据而不是定义本身有错：都不说明这份定义在本机用不了，
 # 测试记录保留。认不出原因的（``OTHER``）按「失败即关闭」撤销。
 _KEEPS_TEST_KINDS = _SIGN_IN_KINDS | {MCPFailureKind.UNREACHABLE, MCPFailureKind.TIMEOUT}
-
-_STATUS_HINTS: dict[MCPFailureKind, str] = {
-    MCPFailureKind.MISSING_VARIABLES: "缺少变量",
-    MCPFailureKind.AUTHORIZATION_REQUIRED: "需要登录",
-    MCPFailureKind.AUTHORIZATION_DENIED: "授权未完成",
-    MCPFailureKind.AUTHORIZATION_TIMEOUT: "授权超时",
-    MCPFailureKind.CREDENTIALS_REJECTED: "认证被拒",
-    MCPFailureKind.NOT_FOUND: "服务地址无效",
-    MCPFailureKind.UNREACHABLE: "连接失败",
-    MCPFailureKind.COMMAND_NOT_FOUND: "找不到命令",
-    MCPFailureKind.TIMEOUT: "连接超时",
-    MCPFailureKind.OTHER: "调用失败",
-}
-
 
 @dataclass(frozen=True)
 class MCPFailure:
@@ -173,11 +159,6 @@ class MCPFailure:
         """
 
         return self.kind not in _KEEPS_TEST_KINDS
-
-    def status_hint(self) -> str:
-        """调用行的短提示（≤8 字）：与配置页同一份归类，只说原因的类别，细节在配置页与给模型的说法里。"""
-
-        return self.network.status_hint() if self.network is not None else _STATUS_HINTS[self.kind]
 
     def for_model(self) -> str:
         """给模型的说法：说清原因，以及应不应该重试、要不要请用户处理。"""

@@ -14,14 +14,14 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 
 from app.common.host_platform import HostPlatform
-from app.models.terminal_permissions import TerminalEscalation, TerminalPermissionMode
-from app.models.terminal_sandbox_grants import TerminalSandboxGrants
 from app.common.path.file_identity import FileIdentity, RootDirectory
 from app.common.path.system_cosir import (
     system_cosir_dir,
     system_cosir_skills_dir,
     system_scratch_dir,
 )
+from app.models.terminal_permissions import TerminalEscalation, TerminalPermissionMode
+from app.models.terminal_sandbox_grants import TerminalSandboxGrants
 
 
 class TerminalExecutionPolicy(BaseModel):

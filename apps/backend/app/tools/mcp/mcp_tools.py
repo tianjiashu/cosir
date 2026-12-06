@@ -29,6 +29,8 @@ from pathlib import Path
 from typing import Any
 
 from app.common.config.logging.logger import log
+from app.common.file_signature import FileSignature, stat_signature
+from app.common.workspace_scope import normalize_scope_path
 from app.core.tool.external_tools import ExternalCatalogUnavailable
 from app.core.tool.results.external_content import ExternalContent
 from app.core.tool.results.tool_cancelled import tool_cancelled
@@ -57,8 +59,6 @@ from app.tools.mcp.call_result import MCPCallResult
 from app.tools.mcp.client import MCPToolArgumentsError, MCPToolNotFoundError
 from app.tools.mcp.failure import MCPFailure
 from app.tools.mcp.result_images import StoredResultImages
-from app.common.file_signature import FileSignature, stat_signature
-from app.common.workspace_scope import normalize_scope_path
 
 # 模型可见名的前缀与长度规则（见模块说明）。
 PREFIX = "mcp__"
@@ -117,7 +117,6 @@ class MCPExternalTools:
             return tool_error(
                 definition.name,
                 f"{exc}. The local MCP configuration cannot be read, so this tool cannot be called.",
-                status_hint="配置有误",
             )
         server = next(
             (
@@ -132,7 +131,6 @@ class MCPExternalTools:
                 definition.name,
                 f"MCP server {reference['server']} is no longer available: it was removed, disabled, "
                 "or has not passed a connection test on this machine. Do not call its tools again.",
-                status_hint="服务不可用",
             )
         return self._call(definition.name, server, reference["tool"], arguments, execution_context)
 
@@ -170,7 +168,6 @@ class MCPExternalTools:
                 f"MCP call timed out after {CALL_TIMEOUT_SECONDS:.0f} seconds; the request was "
                 "abandoned but the server may still have acted on it. Check its state before "
                 "retrying.",
-                status_hint="调用超时",
             )
         except MCPToolArgumentsError as exc:
             self._log_call_failure(server, tool_name, execution_context, "invalid_arguments", error=str(exc))
@@ -179,14 +176,12 @@ class MCPExternalTools:
                 model_name,
                 f"{CallArgumentsError.for_validation(exc.validation)} The server changed this tool's "
                 f"schema since you loaded it; the current one: {json.dumps(exc.schema, ensure_ascii=False)}",
-                status_hint="参数无效",
             )
         except MCPToolNotFoundError as exc:
             self._log_call_failure(server, tool_name, execution_context, "tool_not_found")
             return tool_error(
                 model_name,
                 f"{exc}. The server no longer has this tool; search for its tools again with tool_search.",
-                status_hint="工具不存在",
             )
         except Exception as exc:  # noqa: BLE001 —— 边界：MCPFailure 归类为工具错误
             failure = MCPFailure.from_exception(exc, server)
@@ -198,7 +193,7 @@ class MCPExternalTools:
                 else None
             )
             return tool_error(
-                model_name, failure.for_model(), status_hint=failure.status_hint(), facts=sign_in
+                model_name, failure.for_model(), facts=sign_in
             )
 
         if result.is_error:
@@ -216,7 +211,6 @@ class MCPExternalTools:
                     f"The MCP server reported a tool call failure:\n{reported}\n"
                     "Check the arguments and the server's response before deciding whether to retry."
                 ),
-                status_hint="工具报错",
             )
         return self._success(model_name, server, tool_name, result, execution_context)
 

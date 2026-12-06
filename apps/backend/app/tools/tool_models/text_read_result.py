@@ -12,6 +12,7 @@ class TextReadResult:
         file_size: 文件字节大小，读取失败时为 0。
         next_offset: 如果还有后续内容，下一次读取建议使用的 offset；读到文件尾为 None。
         truncated: 本页是否因字符预算而提前停止；分页到 limit 不算截断。
+        line_range: 本页读到的行（首行, 末行），超长行只显示开头也算；没有返回内容时为 None。
         error: 面向模型的失败文本（错误事实 + 修正建议），原样作为 ``tool_error`` 的
             ``content``；非空表示读取失败。
     """
@@ -22,5 +23,5 @@ class TextReadResult:
     file_size: int = 0
     next_offset: int | None = None
     truncated: bool = False
-    complete_line_ranges: tuple[tuple[int, int], ...] = ()
+    line_range: tuple[int, int] | None = None
     error: str = ""
