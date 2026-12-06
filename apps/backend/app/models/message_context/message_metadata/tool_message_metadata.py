@@ -7,7 +7,7 @@
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from app.models.configuration_proposal import ConfigurationProposal, ConfigurationProposalOutcome
-from app.models.deliverable_file import Deliverable
+from app.models.deliverable_file import Deliverable, DeliveredFile
 from app.models.enums.tool_call_status import ToolCallEventStatus
 from app.models.external_tool import ExternalToolDefinition
 from app.models.mcp_sign_in_target import MCPSignInTarget
@@ -56,7 +56,8 @@ class ToolResultFacts(BaseModel):
     都不用改。读取方按字段分工：
 
     - ``deliverables``：交付卡与产出清单的事实源（``assistant_transport/projection/tool_result``、
-      ``conversation_state_deliverable``）；
+      ``conversation_state_output``）；
+    - ``created_files``：产出清单的另一个来源，不出交付卡（同上）；
     - ``loaded_external_tools`` / ``loaded_builtin_tools``：下一次请求的工具集与准入
       （``runtime_message_context_manager``、``core/tool/external_tools``）；
     - ``file_facts``：文件读写证据，不透明，只有 ``app/tools/file_system`` 解读（core 经执行上下文原样交还）；
@@ -72,8 +73,10 @@ class ToolResultFacts(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    # 交付记录（只有 ``present_deliverables``）：卡片与产出清单的事实源，见 ``app.models.deliverable``。
+    # 交付记录（只有 ``present_deliverables``）：卡片与产出清单的事实源，见 ``app.models.deliverable_file``。
     deliverables: tuple[Deliverable, ...] | None = None
+    # 文件工具在工作区里新建的文件（经 ``FileFacts.as_result``）：只进产出清单，不出交付卡。
+    created_files: tuple[DeliveredFile, ...] | None = None
     # ``tool_search`` 加载的工具：两项合起来是「已加载」的唯一事实（见 ``RequestTools``）。外部工具存定义
     # 快照（见 ``app.models.external_tool``）；内置工具只存名字，定义取 Session 工具面固化的那一份。
     loaded_external_tools: tuple[ExternalToolDefinition, ...] | None = None
@@ -96,7 +99,9 @@ class ToolMessageMetadata(MessageMetadata):
 
     status: ToolCallEventStatus
     display_data: dict[str, object] | None = None
-    error: str | None = None
+    # 只在 ``cancelled`` 时有：被谁、为什么没做完（已取消、已停止、已中断、未作答、分叉未继承），调用行照写。
+    # 失败不带说明：失败在界面上只是一个标志，原因只交给模型。
+    cancel_reason: str | None = None
     # 后台结果的后台占位（见 ``ToolObservation.background``）：存在即后台占位，卡片状态与看板条目
     # 的持久化事实源。
     background: BackgroundWork | None = None
@@ -116,7 +121,7 @@ class ToolMessageMetadata(MessageMetadata):
         return self.status == "pending" and self.background is None
 
     def merged_onto(self, previous: "ToolMessageMetadata") -> "ToolMessageMetadata":
-        """结果行 metadata 的更新规则，全仓只此一处：状态与错误取新值，展示数据、后台记录、结果事实与两种提议结局
+        """结果行 metadata 的更新规则，全仓只此一处：状态与取消原因取新值，展示数据、后台记录、结果事实与两种提议结局
         「有才写」
         ——新值为空时沿用旧值。
 
@@ -125,7 +130,7 @@ class ToolMessageMetadata(MessageMetadata):
         """
         return ToolMessageMetadata(
             status=self.status,
-            error=self.error,
+            cancel_reason=self.cancel_reason,
             display_data=self.display_data or previous.display_data,
             background=self.background or previous.background,
             facts=self.facts or previous.facts,

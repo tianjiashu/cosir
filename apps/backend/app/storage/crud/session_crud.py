@@ -16,6 +16,7 @@ from typing import cast
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session as DbSession
 
+from app.common.datetime_utils import to_text, utc_now
 from app.models.session.session_extra import SessionExtra
 from app.models.session.session_kind import (
     USER_FACING_SESSION_TYPES,
@@ -30,7 +31,6 @@ from app.storage.model.run_model import RunModel
 from app.storage.model.session_context_model import SessionContextModel
 from app.storage.model.session_model import SessionModel
 from app.storage.store_engines import main_db_factory
-from app.common.datetime_utils import to_text, utc_now
 
 
 class SessionCrud:

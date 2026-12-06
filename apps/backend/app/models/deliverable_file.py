@@ -1,8 +1,9 @@
 """交付记录：Agent 用 ``present_deliverables`` 声明的一项成果（文件、目录或网址）。
 
 挂在工具结果行的 metadata 上（``ToolResultFacts.deliverables``），是后端持久化事实，随 fork、撤回、
-删除跟随；工具 part 上的 ``deliverables`` 与 snapshot 顶层清单都是它的投影。展示数据（``display_data``）
-按契约只给前端，后端要读的事实不放那里。
+删除跟随；工具 part 上的 ``deliverables`` 是它的投影。文件工具新建的文件同样记成 ``DeliveredFile``
+（``ToolResultFacts.created_files``），两者合成 snapshot 顶层的产出清单（``conversation_state_output``）。
+展示数据（``display_data``）按契约只给前端，后端要读的事实不放那里。
 
 字段都是交付那一刻的观察：``kind``、``size`` 与位图的 ``width`` / ``height``（按 EXIF 转正后）由 ``inspect_file``
 得出，用于排版——卡片的排版类别与占位尺寸只看记录，渲染与估高不必等现读；工作区内文件的现状

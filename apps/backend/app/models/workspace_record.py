@@ -7,8 +7,8 @@
 from dataclasses import dataclass
 from datetime import datetime
 
-from app.storage.model.workspace_model import WorkspaceModel
 from app.common.datetime_utils import from_text, to_text
+from app.storage.model.workspace_model import WorkspaceModel
 
 
 @dataclass

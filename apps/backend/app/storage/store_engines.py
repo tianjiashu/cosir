@@ -17,6 +17,7 @@ from sqlalchemy import Engine, Table
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import sessionmaker
 
+from app.common.path import system_cosir as paths
 from app.storage.engine_cache import _engine_cache, create_db_factory
 from app.storage.model.base import StorageBase
 from app.storage.model.run_model import RunModel
@@ -24,7 +25,6 @@ from app.storage.model.session_context_model import SessionContextModel
 from app.storage.model.session_message_model import SessionMessageModel
 from app.storage.model.session_model import SessionModel
 from app.storage.model.workspace_model import WorkspaceModel
-from app.common.path import system_cosir as paths
 
 APP_MODELS = (
     SessionMessageModel,

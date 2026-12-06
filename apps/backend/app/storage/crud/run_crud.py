@@ -17,6 +17,7 @@ import json
 from sqlalchemy import asc, delete, desc, func, select, update
 from sqlalchemy.orm import Session as DbSession
 
+from app.common.datetime_utils import to_text, utc_now
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.models.enums.reasoning_effort import ReasoningEffort
 from app.models.run.run_extra import RunExtra, RunStatusChange
@@ -26,7 +27,6 @@ from app.models.run.run_status import TERMINAL_RUN_STATUSES, RunStatus
 from app.models.run.run_usage import RunUsage
 from app.storage.model.run_model import RunModel
 from app.storage.store_engines import main_db_factory
-from app.common.datetime_utils import to_text, utc_now
 
 
 def _serialize_typed_json(value: object | None) -> str | None:

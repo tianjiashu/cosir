@@ -349,11 +349,11 @@ class SessionRuntimeSpace:
         只在 Session 还没有系统行时调用；之后始终恢复这份原文，配置变化不改写模型消息前缀。提示词与
         工具面同属 Session 创建时固化的事实，所以由持有工具面的本对象生成。
         """
+        from app.common.path.system_cosir import session_scratch_dir
         from app.core.context.system_prompt_builder import SystemPromptBuilder
         from app.models.message_context.message_metadata.system_message_metadata import (
             SystemMessageMetadata,
         )
-        from app.common.path.system_cosir import session_scratch_dir
 
         session = self.current_task
         prompt = SystemPromptBuilder.build(

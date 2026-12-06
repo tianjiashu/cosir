@@ -6,14 +6,14 @@ from app.models.message_context.message_metadata.base.message_metadata_base impo
 
 
 class PromptSourceEntry(BaseModel):
-    """Agent 已看到的一个配置条目：指纹判断变没变，原文用来算差异（配置变化通知只发 diff）。
+    """Agent 已看到的一个配置条目，只记指纹（判断变没变）。
 
-    原文只存在 metadata 里、不进模型请求；指纹不一定由原文算出（Skill 条目原文是名称与描述，指纹含正文）。
+    不存原文：配置变化通知给文档发整份当前全文、给目录报增删改，都不需要旧原文。指纹不一定由提示词里的文本
+    算出（Skill 条目的文本是名称与描述，指纹含 ``SKILL.md`` 正文）。
     """
 
     model_config = ConfigDict(extra="forbid")
     fingerprint: str
-    text: str
 
 
 PromptSourceBaseline = dict[str, dict[str, PromptSourceEntry]]
