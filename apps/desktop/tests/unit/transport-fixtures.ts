@@ -49,15 +49,15 @@ export function toolCallPart(toolCallId: string, toolName: string, overrides: Pa
 
 /** 用户消息；第二个参数是它所在的回合（夹具里常与回复、活动的回合号一一对应）。 */
 export function userMessage(id: string, turn: number, text = "hello"): TransportMessage {
-  return { id, role: "user", parts: [textPart(text)], turn, inherited: false, clientMessageId: null, source: null, outcome: null };
+  return { id, role: "user", parts: [textPart(text)], turn, inherited: false, origin: null, clientMessageId: null, outcome: null };
 }
 
-/** Agent 消息：另一个 Agent 交来、开启回合的 user 消息，带发送方。 */
-export function agentMessage(id: string, turn: number, text = "请完成子会话", sourceSessionId = 9): TransportMessage {
-  return { id, role: "user", parts: [textPart(text)], turn, inherited: false, clientMessageId: null, outcome: null, source: { sessionId: sourceSessionId, name: "主会话", report: null } };
+/** 主人交代的工作：带来源的用户输入（委派方给子 Agent 的任务）。 */
+export function assignmentMessage(id: string, turn: number, text = "请完成子会话", originSessionId = 9): TransportMessage {
+  return { id, role: "user", parts: [textPart(text)], turn, inherited: false, origin: { sessionId: originSessionId, name: "主会话", relation: "delegated" }, clientMessageId: null, outcome: null };
 }
 
-/** 回合途中到达的 Agent 消息。 */
+/** 回复里的来信（Agent 消息）。 */
 export function agentMessagePart(id: string, text = "追加要求"): TransportMessagePart {
   return { type: "agent-message", id, text, source: { sessionId: 9, name: "主会话", report: null } };
 }
@@ -69,7 +69,7 @@ export function assistantMessage(
   parts: TransportMessagePart[] = [textPart("answer")],
   outcome: TransportOutcome | null = null,
 ): TransportMessage {
-  return { id, role: "assistant", parts, turn, inherited: false, clientMessageId: null, outcome, source: null };
+  return { id, role: "assistant", parts, turn, inherited: false, origin: null, clientMessageId: null, outcome };
 }
 
 export function outcome(
@@ -100,7 +100,7 @@ export function activity(
 }
 
 export function queuedMessage(id: string, text = "queued", delivery: TransportQueuedMessage["delivery"] = "next_run"): TransportQueuedMessage {
-  return { id, role: "user", parts: [textPart(text)], delivery, clientMessageId: null, source: null };
+  return { id, role: "user", parts: [textPart(text)], delivery, clientMessageId: null, source: null, origin: null };
 }
 
 export function usage(overrides: Partial<TokenUsage> = {}): TokenUsage {

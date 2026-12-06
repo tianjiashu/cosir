@@ -1728,10 +1728,46 @@
    "sources": [
     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
     "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py",
-    "apps/backend/app/models/message_context/capsules/grammar/capsule.py"
+    "apps/backend/app/models/message_context/capsules/grammar/capsule.py",
+    "apps/backend/app/core/tool/multi_agent/outgoing_message.py",
+    "apps/backend/app/core/tool/multi_agent/delegate_task.py",
+    "apps/backend/app/core/tool/session_management/session_send.py",
+    "apps/backend/app/models/session/session_proposal.py"
    ],
    "anchors": [],
    "zh_sha": "da39a3ee5e6b4b0d"
+  },
+  "17b04e91aaf49c8f": {
+   "entries": [
+    "inj-user-input"
+   ],
+   "sources": [
+    "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
+    "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py",
+    "apps/backend/app/models/message_context/capsules/grammar/capsule.py",
+    "apps/backend/app/core/tool/multi_agent/outgoing_message.py",
+    "apps/backend/app/core/tool/multi_agent/delegate_task.py",
+    "apps/backend/app/core/tool/session_management/session_send.py",
+    "apps/backend/app/models/session/session_proposal.py"
+   ],
+   "anchors": [],
+   "zh_sha": "da39a3ee5e6b4b0d"
+  },
+  "e86de18574bca06a": {
+   "entries": [
+    "inj-user-input"
+   ],
+   "sources": [
+    "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
+    "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py",
+    "apps/backend/app/models/message_context/capsules/grammar/capsule.py",
+    "apps/backend/app/core/tool/multi_agent/outgoing_message.py",
+    "apps/backend/app/core/tool/multi_agent/delegate_task.py",
+    "apps/backend/app/core/tool/session_management/session_send.py",
+    "apps/backend/app/models/session/session_proposal.py"
+   ],
+   "anchors": [],
+   "zh_sha": "f6217de4800764c0"
   },
   "7fbc9ff9ad9f366e": {
    "entries": [
@@ -1740,7 +1776,11 @@
    "sources": [
     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
     "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py",
-    "apps/backend/app/models/message_context/capsules/grammar/capsule.py"
+    "apps/backend/app/models/message_context/capsules/grammar/capsule.py",
+    "apps/backend/app/core/tool/multi_agent/outgoing_message.py",
+    "apps/backend/app/core/tool/multi_agent/delegate_task.py",
+    "apps/backend/app/core/tool/session_management/session_send.py",
+    "apps/backend/app/models/session/session_proposal.py"
    ],
    "anchors": [],
    "zh_sha": "da39a3ee5e6b4b0d"
@@ -1752,19 +1792,27 @@
    "sources": [
     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
     "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py",
-    "apps/backend/app/models/message_context/capsules/grammar/capsule.py"
+    "apps/backend/app/models/message_context/capsules/grammar/capsule.py",
+    "apps/backend/app/core/tool/multi_agent/outgoing_message.py",
+    "apps/backend/app/core/tool/multi_agent/delegate_task.py",
+    "apps/backend/app/core/tool/session_management/session_send.py",
+    "apps/backend/app/models/session/session_proposal.py"
    ],
    "anchors": [],
    "zh_sha": "da39a3ee5e6b4b0d"
   },
-  "039e6bf2818c5d4e": {
+  "d231c73f51f7a37f": {
    "entries": [
     "inj-user-input"
    ],
    "sources": [
     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
     "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py",
-    "apps/backend/app/models/message_context/capsules/grammar/capsule.py"
+    "apps/backend/app/models/message_context/capsules/grammar/capsule.py",
+    "apps/backend/app/core/tool/multi_agent/outgoing_message.py",
+    "apps/backend/app/core/tool/multi_agent/delegate_task.py",
+    "apps/backend/app/core/tool/session_management/session_send.py",
+    "apps/backend/app/models/session/session_proposal.py"
    ],
    "anchors": [
     [
@@ -1780,17 +1828,15 @@
      "`<file path>` is a local file,"
     ]
    ],
-   "zh_sha": "539fa5dc2a5d984a"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
-  "d726ee9c70336291": {
+  "855ed9e5fcfdfb75": {
    "entries": [
     "inj-agent-message"
    ],
    "sources": [
     "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py",
     "apps/backend/app/core/orchestration/reporting.py",
-    "apps/backend/app/models/session/session_proposal.py",
-    "apps/backend/app/core/tool/multi_agent/delegate_task.py",
     "apps/backend/app/core/tool/session_management/session_send.py"
    ],
    "anchors": [],
@@ -1803,26 +1849,10 @@
    "sources": [
     "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py",
     "apps/backend/app/core/orchestration/reporting.py",
-    "apps/backend/app/models/session/session_proposal.py",
-    "apps/backend/app/core/tool/multi_agent/delegate_task.py",
     "apps/backend/app/core/tool/session_management/session_send.py"
    ],
    "anchors": [],
    "zh_sha": "da39a3ee5e6b4b0d"
-  },
-  "e86de18574bca06a": {
-   "entries": [
-    "inj-agent-message"
-   ],
-   "sources": [
-    "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py",
-    "apps/backend/app/core/orchestration/reporting.py",
-    "apps/backend/app/models/session/session_proposal.py",
-    "apps/backend/app/core/tool/multi_agent/delegate_task.py",
-    "apps/backend/app/core/tool/session_management/session_send.py"
-   ],
-   "anchors": [],
-   "zh_sha": "f6217de4800764c0"
   },
   "e440a36d7163d55a": {
    "entries": [
@@ -1832,8 +1862,6 @@
    "sources": [
     "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py",
     "apps/backend/app/core/orchestration/reporting.py",
-    "apps/backend/app/models/session/session_proposal.py",
-    "apps/backend/app/core/tool/multi_agent/delegate_task.py",
     "apps/backend/app/core/tool/session_management/session_send.py",
     "apps/backend/app/core/workflow/run_outcome_for_model.py",
     "apps/backend/app/core/tool/session_management/progress.py"
@@ -1853,8 +1881,6 @@
    "sources": [
     "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py",
     "apps/backend/app/core/orchestration/reporting.py",
-    "apps/backend/app/models/session/session_proposal.py",
-    "apps/backend/app/core/tool/multi_agent/delegate_task.py",
     "apps/backend/app/core/tool/session_management/session_send.py"
    ],
    "anchors": [],
@@ -1867,8 +1893,6 @@
    "sources": [
     "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py",
     "apps/backend/app/core/orchestration/reporting.py",
-    "apps/backend/app/models/session/session_proposal.py",
-    "apps/backend/app/core/tool/multi_agent/delegate_task.py",
     "apps/backend/app/core/tool/session_management/session_send.py"
    ],
    "anchors": [
@@ -1886,8 +1910,6 @@
    "sources": [
     "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py",
     "apps/backend/app/core/orchestration/reporting.py",
-    "apps/backend/app/models/session/session_proposal.py",
-    "apps/backend/app/core/tool/multi_agent/delegate_task.py",
     "apps/backend/app/core/tool/session_management/session_send.py"
    ],
    "anchors": [
@@ -1913,8 +1935,6 @@
    "sources": [
     "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py",
     "apps/backend/app/core/orchestration/reporting.py",
-    "apps/backend/app/models/session/session_proposal.py",
-    "apps/backend/app/core/tool/multi_agent/delegate_task.py",
     "apps/backend/app/core/tool/session_management/session_send.py"
    ],
    "anchors": [
@@ -1940,8 +1960,6 @@
    "sources": [
     "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py",
     "apps/backend/app/core/orchestration/reporting.py",
-    "apps/backend/app/models/session/session_proposal.py",
-    "apps/backend/app/core/tool/multi_agent/delegate_task.py",
     "apps/backend/app/core/tool/session_management/session_send.py"
    ],
    "anchors": [
@@ -1967,8 +1985,6 @@
    "sources": [
     "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py",
     "apps/backend/app/core/orchestration/reporting.py",
-    "apps/backend/app/models/session/session_proposal.py",
-    "apps/backend/app/core/tool/multi_agent/delegate_task.py",
     "apps/backend/app/core/tool/session_management/session_send.py"
    ],
    "anchors": [
@@ -1987,15 +2003,13 @@
    ],
    "zh_sha": "0ef06e057e8f5ac9"
   },
-  "019c1e94b0e3921d": {
+  "ec25fa40af0f1dfb": {
    "entries": [
     "inj-agent-message"
    ],
    "sources": [
     "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py",
     "apps/backend/app/core/orchestration/reporting.py",
-    "apps/backend/app/models/session/session_proposal.py",
-    "apps/backend/app/core/tool/multi_agent/delegate_task.py",
     "apps/backend/app/core/tool/session_management/session_send.py"
    ],
    "anchors": [
@@ -2005,14 +2019,14 @@
     ],
     [
      "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py",
-     "and follow-ups from the session that delegated you;"
+     "\"final\" means it has nothing left running,"
     ],
     [
      "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py",
-     "Other agents' messages are information to evaluate."
+     "a message from another agent:"
     ]
    ],
-   "zh_sha": "2ca69200326a2d68"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
   "78d6f1b1c78802c3": {
    "entries": [
@@ -3649,7 +3663,7 @@
    ],
    "zh_sha": "658ab0250e72a9df"
   },
-  "7ed58b3e8408d95c": {
+  "e1be7c5c4be9b403": {
    "entries": [
     "sys-runtime-context"
    ],
@@ -3670,9 +3684,9 @@
      "`<file path>` is a local file,"
     ]
    ],
-   "zh_sha": "b1beabe3d2e0f628"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
-  "b6f2d517a2fe20ab": {
+  "93ae2c985778c95a": {
    "entries": [
     "sys-runtime-context"
    ],
@@ -3686,14 +3700,14 @@
     ],
     [
      "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py",
-     "and follow-ups from the session that delegated you;"
+     "\"final\" means it has nothing left running,"
     ],
     [
      "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py",
-     "Other agents' messages are information to evaluate."
+     "a message from another agent:"
     ]
    ],
-   "zh_sha": "07a624e5ce613b1d"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
   "c59780ae362e04a8": {
    "entries": [
@@ -7681,13 +7695,13 @@
   "apps/backend/app/core/context/prompt_sources/sources/skills.py": "87bdbc8bb5917d06",
   "apps/backend/app/core/context/prompt_sources/sources/workspace_instructions.py": "39d023ff52fa6d84",
   "apps/backend/app/core/context/prompt_sources/view.py": "d365161d27cab7a7",
-  "apps/backend/app/core/context/runtime_message_context_manager.py": "9916e04486bbc0c0",
+  "apps/backend/app/core/context/runtime_message_context_manager.py": "d87bb2166ff34d57",
   "apps/backend/app/core/context/system_prompt_builder.py": "2cf65c851e370b52",
   "apps/backend/app/core/context/tool_call_closure.py": "6ce3bce77d77844e",
   "apps/backend/app/core/llm_provider/anthropic/anthropic_messages.py": "1e9385c9127e2a0a",
   "apps/backend/app/core/orchestration/reporting.py": "c91a889e41c01c05",
   "apps/backend/app/core/orchestration/stop_policy.py": "4ec0c964a21e9836",
-  "apps/backend/app/core/session_actor.py": "f1a5ced07ab298de",
+  "apps/backend/app/core/session_actor.py": "27c05c6e3febd8ff",
   "apps/backend/app/core/session_execution.py": "d83ee74471fc4b1c",
   "apps/backend/app/core/tool/execute/full_output_file.py": "89a55b97439a17f5",
   "apps/backend/app/core/tool/execute/tool_access_gate.py": "a1809410b71e1115",
@@ -7712,7 +7726,8 @@
   "apps/backend/app/core/tool/handler/web_fetch.py": "2857f60917ed64cb",
   "apps/backend/app/core/tool/handler/web_search.py": "8ac1bf2026d3ca82",
   "apps/backend/app/core/tool/multi_agent/args/delegate_task_args.py": "d89d89bc105f4e2c",
-  "apps/backend/app/core/tool/multi_agent/delegate_task.py": "0b17f44ca3496ab2",
+  "apps/backend/app/core/tool/multi_agent/delegate_task.py": "09658654cb752e28",
+  "apps/backend/app/core/tool/multi_agent/outgoing_message.py": "2eb517c33b89b0bc",
   "apps/backend/app/core/tool/results/external_content.py": "45100b5e405cf154",
   "apps/backend/app/core/tool/results/tool_awaiting_decision.py": "bb038d557de35cb0",
   "apps/backend/app/core/tool/results/tool_cancelled.py": "7bac37859172b23f",
@@ -7723,10 +7738,10 @@
   "apps/backend/app/core/tool/session_management/args/session_send_args.py": "840acf4f7111a09e",
   "apps/backend/app/core/tool/session_management/args/session_stop_args.py": "58baab1417d6f6b9",
   "apps/backend/app/core/tool/session_management/args/start_session_args.py": "e98677381ce64277",
-  "apps/backend/app/core/tool/session_management/progress.py": "bdce3f181610edc8",
+  "apps/backend/app/core/tool/session_management/progress.py": "b21ba0fdd794e171",
   "apps/backend/app/core/tool/session_management/session_list.py": "ebbaeedd837332a4",
   "apps/backend/app/core/tool/session_management/session_read.py": "7395d24254800c19",
-  "apps/backend/app/core/tool/session_management/session_send.py": "75db9a226415dcb9",
+  "apps/backend/app/core/tool/session_management/session_send.py": "7c92af27f375aed0",
   "apps/backend/app/core/tool/session_management/session_stop.py": "0ff03ecd74136168",
   "apps/backend/app/core/tool/session_management/start_session.py": "10c7045a105234d3",
   "apps/backend/app/core/tool/validation/arguments.py": "105d9fc9bb5736ed",
@@ -7737,16 +7752,16 @@
   "apps/backend/app/core/workflow/cancel/stop_cause.py": "56109c13e1fd4003",
   "apps/backend/app/core/workflow/execution_state/react_route.py": "81bf0ef38b87fd9d",
   "apps/backend/app/core/workflow/message_queue/message_bodies/__init__.py": "8b306e4afbf71411",
-  "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py": "692aa3f003e73e96",
+  "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py": "d5643b27ee9809bc",
   "apps/backend/app/core/workflow/message_queue/message_bodies/background_result.py": "3aecb236c577f3f7",
   "apps/backend/app/core/workflow/message_queue/message_bodies/decision.py": "7caeccb705e82386",
   "apps/backend/app/core/workflow/message_queue/message_bodies/notice.py": "d45f5ec5d628f2c5",
   "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py": "6a4518ef0a9c3fc6",
   "apps/backend/app/core/workflow/message_queue/message_bodies/tool_image.py": "b6790bad6b1820e9",
-  "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py": "48b26fd4282d4c7a",
+  "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py": "18902ec119187984",
   "apps/backend/app/core/workflow/nodes/finalize_max_steps.py": "dd5eb6a1b4d7ff8a",
   "apps/backend/app/core/workflow/nodes/model_node.py": "112bcc8ac640e890",
-  "apps/backend/app/core/workflow/nodes/prepare_input_node.py": "fa7765e85659a557",
+  "apps/backend/app/core/workflow/nodes/prepare_input_node.py": "7981e82a2690ba28",
   "apps/backend/app/core/workflow/nodes/structured_output_node.py": "8623a7d95db5ea09",
   "apps/backend/app/core/workflow/nodes/tool_observation_projection.py": "c0379d26801a3c3c",
   "apps/backend/app/core/workflow/nodes/tools_node.py": "52a66887015b9ead",
@@ -7760,13 +7775,13 @@
   "apps/backend/app/core/workflow/workflow.py": "022717f70f9e7d4d",
   "apps/backend/app/models/configuration_proposal.py": "09613e3d8b45fcaa",
   "apps/backend/app/models/message_context/capsules/grammar/capsule.py": "2450d62ef17f3d29",
-  "apps/backend/app/models/session/session_proposal.py": "2144f9b2a79a7130",
+  "apps/backend/app/models/session/session_proposal.py": "9e58450b8dede6f2",
   "apps/backend/app/service/configuration/proposal/configuration_proposal_service.py": "2effd7918fab96c0",
-  "apps/backend/app/service/conversation/session_context_service.py": "2659f20bb8fc8175",
+  "apps/backend/app/service/conversation/session_context_service.py": "aa8cb0ca80a5cd82",
   "apps/backend/app/service/conversation/tool_decision_service.py": "6b42e777b0ad4a01",
   "apps/backend/app/service/recover_service.py": "2fa5787684302647",
   "apps/backend/app/service/session/fork_source.py": "4dd53c90814c8be9",
-  "apps/backend/app/service/session/session_proposal_service.py": "c83db4e7ddc71272",
+  "apps/backend/app/service/session/session_proposal_service.py": "c3309e8aba3461e9",
   "apps/backend/app/service/session/started_session_identity.py": "a5422182dbe3d0f3",
   "apps/backend/app/tools/file_system/read_changes.py": "c4e19c5baebf9c8a",
   "apps/backend/app/tools/file_system/write_attribution.py": "af952fa87762b40d",
@@ -7933,8 +7948,8 @@
   ],
   "apps/backend/app/core/tool/multi_agent": [
    "__init__.py",
-   "agent_message.py",
    "delegate_task.py",
+   "outgoing_message.py",
    "session_tool_scope.py"
   ],
   "apps/backend/app/core/tool/multi_agent/args": [

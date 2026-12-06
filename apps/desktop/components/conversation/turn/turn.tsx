@@ -12,7 +12,7 @@ import { RenderIsolationBoundary } from "@/components/render-isolation/render-is
 import type { TransportActivity, TransportOutcome } from "@/lib/assistant/contract";
 import { STOPPING_FEEDBACK } from "@/lib/assistant/turn/current-activity";
 import { readToolArtifact } from "@/lib/assistant/tools/tool-artifact";
-import { AgentMessageRow } from "@/components/conversation/thread/agent-message";
+import { AgentMessageGroup } from "@/components/conversation/turn/agent-message-group";
 import { visibleTurnBlock, type ActivityGroup, type TurnLayout, type CallItem } from "@/lib/assistant/turn/turn-layout";
 import { ReportZone } from "./report-zone";
 import { TEXT_PART_COMPONENTS } from "./markdown-part";
@@ -114,7 +114,7 @@ export function Turn({ sessionId, readonly, cancelling, footerAction }: TurnProp
           data-slot={block.kind === "narration" ? "prose-part" : block.kind === "deliverables" ? "deliverables-part" : "process-part"} data-part-index={block.index} className="min-w-0">
           {block.kind === "narration" ? <div className="text-foreground">
             <MessagePrimitive.PartByIndex index={block.index} components={TEXT_PART_COMPONENTS} />
-          </div> : block.kind === "agent" ? <AgentMessageRow id={block.part.id} text={block.part.text} source={block.part.source} sessionId={sessionId} />
+          </div> : block.kind === "agents" ? <AgentMessageGroup sessionId={sessionId} messageId={messageId} group={block} />
             : block.kind === "standalone" ? <CallRowByIndex index={block.index} sessionId={sessionId} interactive={interactive} readonly={readonly} sessionCancelling={cancelling} visible={!hidden} inherited={inherited} />
             : block.kind === "deliverables" ? <RenderIsolationBoundary
               scope="part"

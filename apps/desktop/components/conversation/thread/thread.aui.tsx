@@ -33,7 +33,7 @@ import {
   messageDelivery,
 } from "@/lib/assistant/composer/action-policy";
 import { readRuntimeTransportState } from "@/lib/assistant/transport/transport-state-operations";
-import { isActiveRunStatus, type TransportActivity, type TransportMessageSource, type TransportSessionTask } from "@/lib/assistant/contract";
+import { isActiveRunStatus, type TransportActivity, type TransportInputOrigin, type TransportMessageSource } from "@/lib/assistant/contract";
 import { shortcutLabel } from "@/lib/keyboard/shortcuts";
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { cn } from "@/lib/utils";
@@ -41,7 +41,7 @@ import { COMPOSER_LAUNCH_BLOCKER_TEXT, useComposerLaunch, type ComposerLaunchBlo
 import { AttachmentWorkspaceContext } from "@/components/conversation/thread/attachment-context";
 import { SessionOrigin } from "@/components/conversation/thread/session-origin";
 import { FORK_BLOCKER_TEXT, useForkBlocker } from "@/lib/session-fork/fork-readiness";
-import { SessionTaskCard } from "@/components/conversation/thread/session-task-card";
+import { InputOriginLine } from "@/components/conversation/thread/input-origin-line";
 import { VirtualizedThreadMessages } from "@/components/conversation/thread/virtualized-thread-messages";
 import { ConversationAsideSlot } from "@/components/conversation/thread/conversation-aside";
 import { EmptyThreadFrameContext } from "@/components/conversation/thread/empty-thread-frame";
@@ -346,16 +346,19 @@ const ThreadMessage: FC = () => {
   const { sessionId } = useThreadContext();
   const role = useAuiState((state) => state.message.role);
   const source = useAuiState((state) => messageSource(state.message.metadata.custom));
-  const task = useAuiState((state) => state.message.metadata.custom?.task as TransportSessionTask | undefined);
-  // Agent 消息在这里就分流：它不能进入 UserMessage 的编辑态恢复与排队判定。按提议开出的会话收到的任务说明画成任务卡。
-  if (source !== null) return task ? <SessionTaskCard task={task} source={source} /> : <AgentInboundMessage source={source} sessionId={sessionId} />;
+  // 还没并入的来信不能进入 UserMessage 的编辑态恢复与排队判定。
+  if (source !== null) return <AgentInboundMessage source={source} sessionId={sessionId} />;
   return role === "user" ? <UserMessage /> : <AssistantMessage />;
 };
 
-/** 读 converter 放进 `metadata.custom` 的发送方；只有 Agent 消息非空。 */
 function messageSource(custom: Record<string, unknown> | undefined): TransportMessageSource | null {
   const source = custom?.source;
   return source && typeof source === "object" ? (source as TransportMessageSource) : null;
+}
+
+function messageOrigin(custom: Record<string, unknown> | undefined): TransportInputOrigin | null {
+  const origin = custom?.origin;
+  return origin && typeof origin === "object" ? (origin as TransportInputOrigin) : null;
 }
 
 const UserMessage: FC = () => {
@@ -405,6 +408,7 @@ const UserMessageView: FC = () => {
   const pending = useAuiState((state) => state.message.metadata.custom?.pending === true);
   // 后端队列里还没并入的插话：操作同排队条（立即发送、编辑、删除），停止或失败后留下的也由此处理。
   const interjection = useAuiState((state) => !pending && messageDelivery(state.message.metadata.custom) === "immediate");
+  const origin = useAuiState((state) => messageOrigin(state.message.metadata.custom));
   const hasContent = useHasUserMessageContent();
   // 渲染失败时的纯文本兜底：只拼正文，胶囊所在位置留空。
   const userText = useAuiState((state) => state.message.parts.map((part) => part.type === "text" ? part.text : "").join(""));
@@ -432,6 +436,7 @@ const UserMessageView: FC = () => {
       className="flex flex-col items-end px-2"
     >
       <div className="flex max-w-[85%] flex-col items-end gap-2">
+        {origin && <InputOriginLine origin={origin} />}
         <UserMessageImages />
         {hasContent && (
           <UserMessageBubble sessionId={sessionId} messageId={messageId}>
@@ -456,7 +461,7 @@ const UserMessageView: FC = () => {
       </div>
       <div className="mt-1 h-6 shrink-0">
         {pending ? <span role="status" className="text-muted-foreground text-xs leading-6">正在发送</span>
-          : interjection ? <QueuedMessageActions sessionId={sessionId} /> : <ActionBarPrimitive.Root
+          : interjection && !origin ? <QueuedMessageActions sessionId={sessionId} /> : <ActionBarPrimitive.Root
           data-reveal
           className="flex h-6 gap-1 transition-opacity"
         >

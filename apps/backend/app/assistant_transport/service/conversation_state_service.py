@@ -15,6 +15,7 @@ from app.assistant_transport.projection.snapshot_rebuild import rebuild_snapshot
 from app.assistant_transport.projection.tool_presentation import presentation_catalog
 from app.assistant_transport.projection.user_input_projection import (
     build_presentation_parts,
+    build_turn_input,
     wire_source,
 )
 from app.assistant_transport.state.conversation_state_background import (
@@ -257,7 +258,7 @@ class ConversationStateService:
 
     @staticmethod
     def _queued_messages(session_id: int) -> list[ConversationQueuedMessage]:
-        """外部队列里要投影的：用户输入，以及还没并入的 Agent 消息（带 ``source``）。
+        """外部队列里要投影的：用户输入（含主人交代的工作，带 ``origin``），以及还没并入的 Agent 消息（带 ``source``）。
 
         Agent 消息在会话运行时随即并入，排在这里多半是在等：中间汇报、或自动续跑额度用完扣下的（见
         ``AutoRunBudget``），下次运行时一并交给 Agent——不投影的话用户看不到有东西在等。"""
@@ -268,27 +269,26 @@ class ConversationStateService:
             if not item.project_to_transport:
                 continue
             if isinstance(item.body, UserInputBody):
-                queued.append(
-                    ConversationQueuedMessage(
-                        id=user_message_id(cast(int, item.id)),
-                        role="user",
-                        parts=list(build_presentation_parts(item.body.presentation)),
-                        delivery=item.delivery,
-                        clientMessageId=item.body.presentation.client_message_id,
-                        source=None,
-                    )
-                )
+                parts, origin = build_turn_input(item.body.presentation, item.body.origin)
+                source = None
             elif isinstance(item.body, AgentMessageBody):
-                queued.append(
-                    ConversationQueuedMessage(
-                        id=user_message_id(cast(int, item.id)),
-                        role="user",
-                        parts=list(build_presentation_parts(UserInputPresentation(text=item.body.text))),
-                        delivery=item.delivery,
-                        clientMessageId=None,
-                        source=wire_source(item.body.source),
-                    )
+                parts = build_presentation_parts(UserInputPresentation(text=item.body.text))
+                source, origin = wire_source(item.body.source), None
+            else:
+                continue
+            queued.append(
+                ConversationQueuedMessage(
+                    id=user_message_id(cast(int, item.id)),
+                    role="user",
+                    parts=list(parts),
+                    delivery=item.delivery,
+                    clientMessageId=item.body.presentation.client_message_id
+                    if isinstance(item.body, UserInputBody)
+                    else None,
+                    source=source,
+                    origin=origin,
                 )
+            )
         return queued
 
     def _board_of(self, session_id: int) -> _FieldProducer:

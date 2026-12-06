@@ -11,10 +11,9 @@ function snapshot(turn: number | null, status = "completed", text = "阅读内�
   return {
     title: "子 Agent",
     messages: [{
-      id: `assistant-turn-${turn}`, role: "assistant", turn, inherited: false, clientMessageId: null,
+      id: `assistant-turn-${turn}`, role: "assistant", turn, inherited: false, origin: null, clientMessageId: null,
       parts: [{ type: "text", text, status: ended ? "completed" : "running" }],
       outcome: ended ? { status, endReason: null, error: null, usage: null, contextWindowTotal: null, durationMs: 0 } : null,
-      source: null,
     }],
     messageOffset: 0,
     activity: {modelActivity: null, turn, resumable: status === "cancelled" || status === "failed", status, endReason: null, error: null, usage: null, contextWindowTotal: null,

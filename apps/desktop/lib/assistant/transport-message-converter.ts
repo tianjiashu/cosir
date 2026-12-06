@@ -14,7 +14,7 @@ import type {
   TransportActivity,
   TransportImagePart,
   TransportMessage,
-  TransportSessionTask,
+  TransportInputOrigin,
   TransportMessagePart,
   TransportMessageSource,
   TransportOutcome,
@@ -51,10 +51,8 @@ export type TransportMessageRenderContext = {
   turn: number | null;
   /** 来自分叉继承的历史：不可交互。 */
   inherited: boolean;
-  /** Agent 消息的发送方（见 `TransportMessage.source`）；排队、乐观与助手消息为 null。 */
   source: TransportMessageSource | null;
-  /** 按提议开出的会话收到的任务说明（见 `TransportMessage.task`）；其余消息没有。 */
-  task?: TransportSessionTask;
+  origin: TransportInputOrigin | null;
   outcome: TransportOutcome | null;
   activity: TransportActivity | null;
   backgroundTasks?: readonly BackgroundTaskEntry[];
@@ -294,7 +292,9 @@ export function toThreadMessageWithRenderContext(
         timing: undefined,
         // 还没并入的消息带上去向（见 `messageDelivery`）：排队的画在输入框上方，插话的留在对话流里。
         // 继承标记供对话列表在分叉切点处收起复制来的历史（`virtualized-thread-messages`）。
-        custom: "delivery" in message ? { source: context.source, delivery: message.delivery } : { source: context.source, task: context.task, inherited: context.inherited },
+        custom: "delivery" in message
+          ? { source: context.source, origin: context.origin, delivery: message.delivery }
+          : { origin: context.origin, inherited: context.inherited },
       },
     };
     return userMessage;
@@ -344,7 +344,7 @@ export function toPendingUserMessage(command: unknown): ThreadMessage | null {
     id: `pending-${getOrCreateTransportCommandId(command)}`,
     role: "user",
     parts: messageParts,
-  }, { turn: null, inherited: false, source: null, outcome: null, activity: null });
+  }, { turn: null, inherited: false, source: null, origin: null, outcome: null, activity: null });
   pending.metadata.custom.pending = true;
   // 正在提交的排队发送一出现就在排队条里，不先落进对话流再跳过去。
   if (command.queue) pending.metadata.custom.delivery = "next_run";

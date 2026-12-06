@@ -4,7 +4,7 @@ import { parseHistoryPage, parseTransportState, TransportSnapshotValidationError
 import type { TransportLineage, TransportMessagePart, TransportTerminal } from "@/lib/assistant/contract";
 import {
   activity,
-  agentMessage, agentMessagePart,
+  agentMessagePart, assignmentMessage,
   assistantMessage,
   outcome,
   queuedMessage,
@@ -110,15 +110,16 @@ describe("Transport snapshot validation", () => {
     expect(() => parseTransportState({ ...transportState(), messages: [message] })).toThrow("messages[0]");
   });
 
-  it("source 只允许出现在 user 消息上，字段固定", () => {
-    const agent = transportState({ messages: [agentMessage("1", 1)] });
-    expect(parseTransportState(agent)).toBe(agent);
-    const onAssistant = transportState({
-      messages: [{ ...assistantMessage("assistant-1", 1), source: { sessionId: 1, name: "x", report: null } }],
-    });
-    expect(() => parseTransportState(onAssistant)).toThrow("messages[0].source");
-    const extra = transportState({ messages: [{ ...agentMessage("1", 1), source: { sessionId: 1, name: "x", kind: "agent" } as never }] });
-    expect(() => parseTransportState(extra)).toThrow("messages[0].source");
+  it("origin 只允许出现在 user 消息上，字段固定；消息上没有 source（来信是回复里的 part）", () => {
+    const assignment = transportState({ messages: [assignmentMessage("1", 1)] });
+    expect(parseTransportState(assignment)).toBe(assignment);
+    const origin = { sessionId: 1, name: "x", relation: "delegated" as const };
+    const onAssistant = transportState({ messages: [{ ...assistantMessage("assistant-1", 1), origin }] });
+    expect(() => parseTransportState(onAssistant)).toThrow("messages[0].origin");
+    const extra = transportState({ messages: [{ ...assignmentMessage("1", 1), origin: { ...origin, kind: "agent" } as never }] });
+    expect(() => parseTransportState(extra)).toThrow("messages[0].origin");
+    const withSource = transportState({ messages: [{ ...userMessage("1", 1), source: null } as never] });
+    expect(() => parseTransportState(withSource)).toThrow("messages[0]");
   });
 
   it("途中来信 part 字段固定，来源校验与 user 消息同一份", () => {

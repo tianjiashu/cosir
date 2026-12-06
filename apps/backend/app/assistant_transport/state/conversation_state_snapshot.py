@@ -26,9 +26,9 @@ from app.assistant_transport.state.conversation_state_lineage import (
 )
 from app.assistant_transport.state.conversation_state_message import (
     ConversationQueuedMessage,
+    ConversationStateInputOrigin,
     ConversationStateMessage,
     ConversationStateOutcome,
-    ConversationStateTask,
     MessageRole,
 )
 from app.assistant_transport.state.conversation_state_mutation import ConversationStateMutation
@@ -256,7 +256,10 @@ def _validate_queued_message(value: object, seen_message_ids: set[str]) -> None:
     require_one_of(message["delivery"], _DELIVERIES, "queued message delivery")
     require_str(message["clientMessageId"], "queued message clientMessageId", nullable=True)
     if message["source"] is not None:
+        if message["origin"] is not None:
+            raise ValueError("a queued message carries either a source or an origin")
         _validate_source(message["source"])
+    _validate_origin(message["origin"])
 
 
 def _validate_message(value: object, seen_message_ids: set[str]) -> None:
@@ -268,23 +271,22 @@ def _validate_message(value: object, seen_message_ids: set[str]) -> None:
         if message["role"] != "assistant":
             raise ValueError("only assistant messages carry an outcome")
         _validate_outcome(message["outcome"])
-    if message["source"] is not None:
-        if message["role"] != "user":
-            raise ValueError("only user messages carry a source")
-        _validate_source(message["source"])
     if message["clientMessageId"] is not None:
         if message["role"] != "user":
             raise ValueError("only user messages carry a clientMessageId")
         require_non_empty_str(message["clientMessageId"], "snapshot message clientMessageId")
-    if "task" in message:
-        if message["source"] is None:
-            raise ValueError("only agent messages carry a task")
-        task = as_shape(message["task"], ConversationStateTask, "snapshot message task")
-        require_non_empty_str(task["title"], "snapshot message task title")
-        require_str(task["message"], "snapshot message task message")
-        require_one_of(task["context"], frozenset({"fresh", "fork"}), "snapshot message task context")
-        if "background" in task:
-            require_non_empty_str(task["background"], "snapshot message task background")
+    if message["origin"] is not None and message["role"] != "user":
+        raise ValueError("only user messages carry an origin")
+    _validate_origin(message["origin"])
+
+
+def _validate_origin(value: object) -> None:
+    if value is None:
+        return
+    origin = as_shape(value, ConversationStateInputOrigin, "snapshot message origin")
+    require_int(origin["sessionId"], "snapshot message origin sessionId", minimum=1)
+    require_str(origin["name"], "snapshot message origin name")
+    require_one_of(origin["relation"], frozenset({"delegated", "started"}), "snapshot message origin relation")
 
 
 def _validate_message_fields(

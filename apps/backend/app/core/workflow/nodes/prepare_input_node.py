@@ -32,7 +32,6 @@ from app.core.workflow.message_queue.session_message import (
     DecisionBody,
     NoticeBody,
     SessionMessage,
-    UserInputBody,
     notices_to_context,
 )
 from app.core.workflow.nodes.finalize_max_steps import _finalize_max_steps
@@ -42,7 +41,7 @@ from app.core.workflow.nodes.tool_observation_projection import (
 )
 from app.core.workflow.notices.request_notices import request_notices
 from app.core.workflow.user_decision.decision_settlement import settle_answered
-from app.models.message_context.message_metadata.base.message_kinds import TURN_INPUT_KINDS
+from app.models.message_context.message_metadata.base.message_kinds import PRESENTED_INPUT_KINDS
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
 from app.models.run.run_status import RunTransition
 from app.service import depends as service_depends
@@ -91,14 +90,14 @@ async def _prepare_input_node(state: ReactExecutionState) -> dict[str, object]:
         message = rc.mailbox.pop()
         if not await asyncio.to_thread(_write_message, message, step_id=step_id):
             continue
-        consumed_input = consumed_input or isinstance(message.body, UserInputBody)
+        consumed_input = consumed_input or message.from_user
     # 下一模型步不再看上一批观察或复用本次挂起请求。
     patch: dict[str, object] = {
         **route_state(state.step_count, ReactRoute.MODEL),
         "batch": ToolBatch(),
         "wait_for_input": False,
     }
-    # 用户说了新话才值得重新起标题。
+    # 用户亲口说了新话才值得重新起标题：子会话的提议标题不被它的任务说明覆盖。
     if consumed_input and await session_title.start_after_input(rc, state):
         patch["title_requested"] = True
     return patch
@@ -130,8 +129,8 @@ def _write_message(session_message: SessionMessage, *, step_id: str) -> bool:
     """确认并写入一条外部队列消息，返回是否实际写入；工作线程执行。
 
     同一事务内先确认删除再写入，写入以确认返回的行内容为准；已被别的执行确认或被用户撤回的消息
-    跳过、返回 ``False``。回合输入（用户输入、Agent 消息）在提交后发消费事件（带展示绑定、回合号与
-    来源），供 Transport 投影出 user 消息。
+    跳过、返回 ``False``。看得见的输入（用户输入、Agent 消息）在提交后发消费事件（带展示绑定、回合号与
+    来源），供 Transport 投影出 user 消息或回复里的来信。
     后台结论的认领、并入与原占位落定共用此事务；卡片事件只在提交后发布。
     用户决定在同一事务把占位推到 ``completed``、载荷并进展示数据：决定入口当时校验通过不代表并入时
     仍在等待（提问可能已被新回合作废），所以这里再看一次，不在等待就只确认、不写入，返回 ``False``。
@@ -161,14 +160,14 @@ def _write_message(session_message: SessionMessage, *, step_id: str) -> bool:
                 },
             )
             return False
-        # 回合输入以队列行 id 为消息身份：快照里的用户消息与途中来信都按它寻址。
-        is_turn_input = metadata.kind in TURN_INPUT_KINDS
+        # 看得见的输入以队列行 id 为消息身份：快照里的用户消息与回复里的来信都按它寻址。
+        presented = metadata.kind in PRESENTED_INPUT_KINDS
         context.add_message(
             message,
             metadata=metadata,
             db=db,
             project_to_transport=current.project_to_transport,
-            message_id=current.id if is_turn_input else None,
+            message_id=current.id if presented else None,
         )
         # 刚写下的这一行所属的回合，交给消费事件：实时投影与冷重建读同一个回合号。
         turn = cast(int, context.current_turn)
@@ -191,8 +190,8 @@ def _write_message(session_message: SessionMessage, *, step_id: str) -> bool:
             },
         )
         emit(background_event)
-    # 不投影的输入（卡片操作交给模型的那条）不进界面：实时投影与冷重建同一条规则（见 ``is_turn_input``）。
-    if is_turn_input and current.project_to_transport:
+    # 不投影的输入（卡片操作交给模型的那条）不进界面：实时投影与冷重建同一条规则（见 ``turn_visibility``）。
+    if presented and current.project_to_transport:
         emit(
             InputConsumedEvent(
                 session_id=rc.session.id,
@@ -201,6 +200,7 @@ def _write_message(session_message: SessionMessage, *, step_id: str) -> bool:
                 presentation=cast(UserInputPresentation, metadata.presentation),
                 turn=turn,
                 source=metadata.source,
+                origin=metadata.origin,
             )
         )
     return True

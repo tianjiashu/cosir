@@ -100,10 +100,15 @@ def env(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     )
 
     def prepare(text: str, **kwargs: Any) -> str:
-        state.prepared.append({"text": text, **kwargs})
+        state.prepared.append({"kind": "agent_message", "text": text, **kwargs})
         return f"agent-message:{text}"
 
+    def assign(text: str, **kwargs: Any) -> str:
+        state.prepared.append({"kind": "assignment", "text": text, **kwargs})
+        return f"assignment:{text}"
+
     monkeypatch.setattr(session_send, "prepare_agent_message", prepare)
+    monkeypatch.setattr(session_send, "prepare_assignment", assign)
 
     def enqueue(session_id: int, message: Any) -> int:
         # 登记表交付回复也经这里入队（background_result），按消息类型分开记。
@@ -176,10 +181,10 @@ def test_question_and_explicit_reply_are_two_ordinary_messages(env, tmp_path) ->
         sent = _send(sender, target, message, tmp_path)
         assert sent.background is None and '"status":"delivered"' in sent.content
         assert not command_results.live_background(sender)
-    assert env.enqueued == [(_PARENT, "agent-message:A or B?"), (_CHILD, "agent-message:A")]
+    # 只有委派方发给自己委派的子 Agent 才是主人交代的工作（带来源的用户输入），其余是 Agent 消息、按信息评估。
+    assert env.enqueued == [(_PARENT, "agent-message:A or B?"), (_CHILD, "assignment:A")]
     assert not env.delivered
-    # 只有派生方发给自己派生的 Session 才标为 parent：子 Agent 据此把它当任务，其余按信息评估。
-    assert [prepared["source"].from_deriver for prepared in env.prepared] == [False, True]
+    assert env.prepared[1]["origin"].relation == "delegated" and env.prepared[1]["origin"].session_id == _PARENT
 
 
 def test_peers_can_send_but_self_and_other_workspace_are_refused(
@@ -265,7 +270,7 @@ def test_deleted_fork_model_is_rejected_before_enqueue(
     env, isolated_storage, tmp_path, monkeypatch
 ):
     """Real model deletion + session_send preparation: a frozen ID never bypasses admission."""
-    from app.core.tool.multi_agent.agent_message import prepare_agent_message
+    from app.core.tool.multi_agent.outgoing_message import prepare_agent_message
     from app.models.session.session_kind import SessionType
     from app.service.depends import get_model_config_service
     from app.storage.crud.session_crud import SessionCrud

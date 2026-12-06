@@ -392,7 +392,7 @@ class SessionActor:
         immediate = PendingMessages.of(pending).immediate()
         if self.driving and not self._execution.stopping:
             await self._deliver(immediate)
-        elif any(m.kind == "user_input" for m in immediate):
+        elif any(m.from_user for m in immediate):
             PendingTerminalApproval.supersede(self.session_id)
 
     async def _deliver(self, messages: list[SessionMessage]) -> None:
@@ -403,7 +403,7 @@ class SessionActor:
         """
         user_ids: list[int] = []
         for message in messages:
-            if self.mailbox.post(message) and message.kind == "user_input":
+            if self.mailbox.post(message) and message.from_user:
                 user_ids.append(cast(int, message.id))
         if not user_ids:
             return
@@ -432,7 +432,7 @@ class SessionActor:
         """
         with main_db_factory().begin() as db:
             withdrawn = self._queue.withdraw(db, self.session_id, message_id)
-            if withdrawn is None or withdrawn.kind != "user_input":
+            if withdrawn is None or not withdrawn.from_user:
                 raise SessionCommandConflictError(
                     "MESSAGE_CONSUMED", "这条消息已不在队列中", retryable=False
                 )
@@ -727,7 +727,7 @@ class SessionActor:
             ValueError: 该 Session 已有执行（调用方违约）。
         """
         self._execution.start(run, initial, preceding_run)
-        if any(m.kind == "user_input" for m in initial):
+        if any(m.from_user for m in initial):
             PendingTerminalApproval.supersede(self.session_id)
 
 

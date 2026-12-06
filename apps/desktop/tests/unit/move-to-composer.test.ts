@@ -8,7 +8,7 @@ import type { TransportMessage } from "@/lib/assistant/contract";
 import { toThreadMessageWithRenderContext as toThreadMessage, type TransportMessageRenderContext } from "@/lib/assistant/transport-message-converter";
 import { outcome } from "./transport-fixtures";
 
-const context: TransportMessageRenderContext = { turn: 1, inherited: false, source: null, outcome: outcome("completed"), activity: null };
+const context: TransportMessageRenderContext = { turn: 1, inherited: false, source: null, origin: null, outcome: outcome("completed"), activity: null };
 const imageLocator = `cosir-attachment://${"a".repeat(64)}`;
 
 function message(id: string): TransportMessage {
@@ -16,8 +16,7 @@ function message(id: string): TransportMessage {
     id,
     role: "user",
     turn: 1,
-    inherited: false, clientMessageId: null,
-    source: null,
+    inherited: false, origin: null, clientMessageId: null,
     outcome: null,
     parts: [
       { type: "text", text: `<file path="/tmp/${id}.md" />看 `, status: "completed" },

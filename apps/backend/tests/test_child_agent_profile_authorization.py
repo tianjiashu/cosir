@@ -137,8 +137,8 @@ def test_session_send_to_a_context_copy_reuses_its_own_launch_without_profiles(
     prepared: list[dict] = []
     monkeypatch.setattr(
         session_send,
-        "prepare_agent_message",
-        lambda text, **kwargs: prepared.append(kwargs) or "agent-message",
+        "prepare_assignment",
+        lambda text, **kwargs: prepared.append(kwargs) or "assignment",
     )
     enqueued: list[tuple[int, str]] = []
     monkeypatch.setattr(
@@ -162,4 +162,4 @@ def test_session_send_to_a_context_copy_reuses_its_own_launch_without_profiles(
     [kwargs] = prepared
     assert (kwargs["launch"].agent_id, kwargs["launch"].model_config_id) == ("main_agent", "test/m3")
     assert kwargs["launch"].reasoning_effort == "high"
-    assert enqueued == [(41, "agent-message")]
+    assert enqueued == [(41, "assignment")]

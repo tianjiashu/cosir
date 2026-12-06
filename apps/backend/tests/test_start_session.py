@@ -45,7 +45,7 @@ class _ProposingModel:
     async def stream(self, messages, *, tools):
         inputs = [str(m.get("content")) for m in messages if m["role"] == "user"]
         tools_done = [m for m in messages if m["role"] == "tool"]
-        if any(SIDE_TASK in text and "<agent_message" in text for text in inputs):
+        if any(SIDE_TASK in text and 'relation="started"' in text for text in inputs):
             self.started_inputs = inputs
             await self.child_gate.wait()
             frames = stream_frames([{"content": "side done"}])
@@ -130,8 +130,8 @@ async def test_a_started_session_belongs_to_the_user_and_reports_to_the_proposer
     contents = [str(r.message.get("content")) for r in rows]
     assert ("the side issue lives in b.py" in contents) == (context == "fork")
     assert any("started from a proposal made in session" in text for text in contents)
-    # 全新会话没有继承的对话：背景在前、任务在后，同一条 Agent 消息；带上下文的不带背景。
-    briefs = [text for text in contents if SIDE_TASK in text and "<agent_message" in text]
+    # 全新会话没有继承的对话：背景在前、任务在后，同一条任务说明（提议方以用户身份交代的工作）；带上下文的不带背景。
+    briefs = [text for text in contents if SIDE_TASK in text and 'relation="started"' in text]
     assert len(briefs) == 1
     if context == "fresh":
         assert briefs[0].index("Background (from session") < briefs[0].index("Task:\n" + SIDE_TASK)
@@ -143,12 +143,13 @@ async def test_a_started_session_belongs_to_the_user_and_reports_to_the_proposer
 
     state = depends.get_conversation_state_service().get_state(derived.parent.id)
     assert state["lineage"]["startedSessions"] == [{"toolCallId": "call-propose", "sessionId": started.id}]
-    # 被开出的会话页：头部「由〈提议方〉开出」，任务说明是带结构的任务卡（实时与冷重建一致），模型读的正文不变。
+    # 被开出的会话页：头部「由〈提议方〉开出」，任务说明是带来源的用户消息（实时与冷重建一致），正文就是模型读的那段。
     for started_state in (_state_of(started.id), _state_of(started.id, cold=True)):
         assert started_state["lineage"]["startedBy"] == {"sessionId": derived.parent.id, "title": derived.parent.title}
-        [brief] = [m for m in started_state["messages"] if m.get("task")]
-        assert brief["task"]["title"] == "侧线" and brief["task"]["message"] == SIDE_TASK
-        assert ("background" in brief["task"]) == (context == "fresh")
+        [brief] = [m for m in started_state["messages"] if m["origin"] is not None]
+        assert brief["origin"] == {"sessionId": derived.parent.id, "name": derived.parent.title, "relation": "started"}
+        assert SIDE_TASK in brief["parts"][0]["text"]
+        assert ("Background (from session" in brief["parts"][0]["text"]) == (context == "fresh")
 
 
 async def test_withdrawing_the_proposing_turn_keeps_the_started_session(derived):
@@ -238,7 +239,7 @@ class _EmptyBackgroundModel(_ProposingModel):
 
 
 async def test_an_empty_fork_background_is_no_background(derived):
-    """空串在参数边界就成了 null：任务说明没有空的背景段，开出会话的快照照常可读（曾因任务卡带空背景永久读不出）。"""
+    """空串在参数边界就成了 null：任务说明没有空的背景段，开出会话的快照照常可读。"""
     derived.model = _EmptyBackgroundModel("fork")
     _send(derived.parent.id, derived.model_config.id, "start")
     await _until(derived.parent.id, lambda: _last_output(derived.parent.id) == "proposed")
@@ -249,8 +250,8 @@ async def test_an_empty_fork_background_is_no_background(derived):
 
     assert not any("Background (from session" in text for text in derived.model.started_inputs)
     snapshot = depends.get_conversation_state_service().get_state(started.id)
-    [task] = [m["task"] for m in snapshot["messages"] if "task" in m]
-    assert "background" not in task
+    [brief] = [m for m in snapshot["messages"] if m["origin"] is not None]
+    assert "Background (from session" not in brief["parts"][0]["text"]
 
 
 def test_initiation_is_required_and_closed():

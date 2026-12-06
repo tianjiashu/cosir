@@ -127,9 +127,8 @@ const textMessage = (id, role, text, status, turn) => ({
       ]
     : [{ type: "text", text, status: "completed" }],
   turn,
-  inherited: false, clientMessageId: null,
+  inherited: false, origin: null, clientMessageId: null,
   outcome: null,
-  source: null,
 });
 
 /**
@@ -207,8 +206,8 @@ function completedFixture(turn, userMessage, assistantParts) {
   return {
     title: "测试对话",
     messages: [
-      { ...userMessage, turn, inherited: false, clientMessageId: null, outcome: null, source: null },
-      { id: `assistant-turn-${turn}`, role: "assistant", parts: assistantParts, turn, inherited: false, clientMessageId: null, outcome: outcomeOf(activity), source: null },
+      { ...userMessage, turn, inherited: false, origin: null, clientMessageId: null, outcome: null },
+      { id: `assistant-turn-${turn}`, role: "assistant", parts: assistantParts, turn, inherited: false, origin: null, clientMessageId: null, outcome: outcomeOf(activity) },
     ],
     activity,
   };
@@ -295,8 +294,8 @@ function alternatingSequenceState(phase) {
   return {
     title: "测试对话",
     messages: [
-      { id: "user-alternating", role: "user", parts: [{ type: "text", text: "把调度 tick 改成可配置，并补测试", status: "completed" }], turn, inherited: false, clientMessageId: null, outcome: null, source: null },
-      { id: `assistant-turn-${turn}`, role: "assistant", parts, turn, inherited: false, clientMessageId: null, outcome: phase === "running" ? null : { ...outcomeOf(activity), durationMs: 192_000 }, source: null },
+      { id: "user-alternating", role: "user", parts: [{ type: "text", text: "把调度 tick 改成可配置，并补测试", status: "completed" }], turn, inherited: false, origin: null, clientMessageId: null, outcome: null },
+      { id: `assistant-turn-${turn}`, role: "assistant", parts, turn, inherited: false, origin: null, clientMessageId: null, outcome: phase === "running" ? null : { ...outcomeOf(activity), durationMs: 192_000 } },
     ],
     activity,
   };

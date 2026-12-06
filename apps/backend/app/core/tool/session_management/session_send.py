@@ -1,6 +1,7 @@
-"""session_send：向同工作区的另一 Session 投递 Agent 消息；调度由收件方的 actor 决定。
+"""session_send：向同工作区的另一 Session 投递一条消息；调度由收件方的 actor 决定。
 
-消息体的构造（``prepare_agent_message``）与委派、派生汇报共用，留在 ``core.tool.multi_agent``。
+发给自己委派的子 Agent 的是主人交代的工作（带来源的用户输入），发给其他会话的是 Agent 消息（只是信息）。
+消息体的构造与委派共用（``core.tool.multi_agent.outgoing_message``）。
 """
 
 import json
@@ -8,7 +9,7 @@ from typing import cast
 
 from app.common.config.logging.logger import log
 from app.core.agents.agent_profile import AgentProfileConfigError, AgentProfileType
-from app.core.tool.multi_agent.agent_message import prepare_agent_message
+from app.core.tool.multi_agent.outgoing_message import prepare_agent_message, prepare_assignment
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.results.tool_success import tool_success
 from app.core.tool.schemas import (
@@ -26,7 +27,7 @@ from app.core.workflow.message_queue.pending_messages import PendingMessages
 from app.core.workflow.message_queue.session_message import LaunchInputBody, RunLaunch
 from app.core.workflow.run_outcome_for_model import describe_run_end
 from app.models.errors.input_errors import UserInputRejectedError
-from app.models.message_context.conversation_input import MessageSource
+from app.models.message_context.conversation_input import InputOrigin, MessageSource
 from app.models.run.run_record import RunRecord
 from app.models.run.run_status import RunStatus
 from app.models.session.session_kind import SessionType
@@ -107,13 +108,17 @@ class SessionSendTool(HandlerBase):
                     return launch
                 message_id = session_runtime_spaces.enqueue(
                     session_id,
-                    prepare_agent_message(
+                    prepare_assignment(
                         message,
-                        source=MessageSource(
-                            session_id=sender.id,
-                            name=sender.title,
-                            from_deriver=target.derived_by(sender.id),
+                        origin=InputOrigin(
+                            session_id=sender.id, name=sender.title, relation="delegated"
                         ),
+                        launch=launch,
+                    )
+                    if target.derived_by(sender.id)
+                    else prepare_agent_message(
+                        message,
+                        source=MessageSource(session_id=sender.id, name=sender.title),
                         launch=launch,
                     ),
                 )

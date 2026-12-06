@@ -292,8 +292,10 @@ class SessionProgress:
         if role == "user":
             metadata = cast(UserMessageMetadata, row.metadata)
             text = cls._clip(row.message.get("content"), _TEXT_LIMIT)
-            if metadata.kind == "user_input":
+            if metadata.from_user:
                 return f'user said "{text}"'
+            if metadata.origin is not None:
+                return f'assignment from {metadata.origin.name}: "{text}"'
             if metadata.kind == "agent_message" and metadata.source is not None:
                 return f'message from {metadata.source.name}: "{text}"'
             if metadata.kind == "background_result":

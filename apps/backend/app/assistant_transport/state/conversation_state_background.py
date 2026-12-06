@@ -234,20 +234,19 @@ def project_background_tasks(
 
 
 def _inherited_outcomes(messages: Sequence[ConversationStateMessage]) -> dict[int, InheritedSessionStatus]:
-    """继承历史里各子会话最后一份最终汇报的结局（会话 id → ``completed`` / ``failed``）。汇报是开启回合的 Agent
-    消息（``source``），或回合途中到达的 ``agent-message`` part；中间结果不算交差。"""
+    """继承历史里各子会话最后一份最终汇报的结局（会话 id → ``completed`` / ``failed``）。汇报是回复里的
+    ``agent-message`` part；中间结果不算交差。"""
 
     outcomes: dict[int, InheritedSessionStatus] = {}
     for message in messages:
         if not message["inherited"]:
             continue
-        sources = [message["source"]] + [
-            part["source"] for part in message["parts"] if part["type"] == "agent-message"
-        ]
-        for source in sources:
-            report = source["report"] if source is not None else None
-            if source is not None and report is not None and report["ending"] != "interim":
-                outcomes[source["sessionId"]] = report["status"]
+        for part in message["parts"]:
+            if part["type"] != "agent-message":
+                continue
+            report = part["source"]["report"]
+            if report is not None and report["ending"] != "interim":
+                outcomes[part["source"]["sessionId"]] = report["status"]
     return outcomes
 
 

@@ -262,8 +262,8 @@ def test_running_part_can_move_to_pending_then_to_completed() -> None:
                 "turn": 2,
                 "inherited": False,
                 "outcome": None,
-                "source": None,
                 "clientMessageId": None,
+                "origin": None,
                 "parts": [
                     {
                         "presentation": "activity",

@@ -26,9 +26,9 @@ function stateWith(proposals: Proposal[], startedSessions: TransportState["linea
   return {
     title: "主会话",
     messages: [
-      { id: "1", role: "user", turn: 1, inherited: false, clientMessageId: null, outcome: null, source: null, parts: [{ type: "text", text: "主线先做着", status: "completed" }] },
+      { id: "1", role: "user", turn: 1, inherited: false, origin: null, clientMessageId: null, outcome: null, parts: [{ type: "text", text: "主线先做着", status: "completed" }] },
       {
-        id: "assistant-turn-1", role: "assistant", turn: 1, inherited: false, clientMessageId: null, source: null,
+        id: "assistant-turn-1", role: "assistant", turn: 1, inherited: false, origin: null, clientMessageId: null,
         outcome: { status: "completed", endReason: "end", error: null, usage: null, contextWindowTotal: null, durationMs: 0 },
         parts: [
           { type: "text", text: "**侧线排查**：另开一个会话查侧线。", status: "completed" },

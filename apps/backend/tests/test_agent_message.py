@@ -1,7 +1,7 @@
 """Agent 消息：渲染与 metadata、入队前准备、消费投影、冷重建与快照校验。
 
-Agent 消息开启一轮、可交接新 Run，但不是用户说的话：模型读成 ``<agent_message>``，界面靠 ``source``
-另行渲染。调度规则见 ``test_dispatch_policy``，fork 切分与编辑目标见各自的存储测试。
+Agent 消息可交接新 Run，但不是用户说的话、不开回合：模型读成 ``<agent_message>``，界面是回复里带 ``source`` 的
+一段。调度规则见 ``test_dispatch_policy``，fork 切分与编辑目标见各自的存储测试。
 """
 
 from __future__ import annotations
@@ -17,17 +17,20 @@ from app.assistant_transport.projection.snapshot_rebuild import (
 from app.assistant_transport.projection.user_input_projection import plan_input_consumed
 from app.assistant_transport.state.conversation_state_snapshot import validate_snapshot
 from app.core.events import InputConsumedEvent
-from app.core.tool.multi_agent import agent_message as agent_message_module
-from app.core.workflow.message_queue.session_message import AgentMessageBody, RunLaunch
+from app.core.tool.multi_agent import outgoing_message as agent_message_module
+from app.core.workflow.message_queue.session_message import (
+    AgentMessageBody,
+    RunLaunch,
+    UserInputBody,
+)
 from app.models.errors.input_errors import UserInputRejectedError
-from app.models.message_context.conversation_input import AgentReport, MessageSource
+from app.models.message_context.conversation_input import AgentReport, InputOrigin, MessageSource
 from app.models.message_context.message_metadata.user_message_metadata import (
     UserInputPresentation,
     UserMessageMetadata,
 )
 from app.models.message_context.session_context import SessionContextRecord
 from app.models.run.run_record import RunRecord
-from app.models.session.session_proposal import SessionProposal
 from app.models.session.session_record import SessionRecord
 
 _SOURCE = MessageSource(session_id=4, name='主会话 "A"')
@@ -107,29 +110,21 @@ def test_an_interim_report_says_it_is_not_the_conclusion_and_names_what_still_ru
     assert "still running. It resumes" in tail_of(())
 
 
-def test_render_marks_messages_from_the_deriver_as_parent() -> None:
-    """派生方发来的消息是这个 Session 的任务：渲染成 relation="parent"；其他 Agent 的消息不带。"""
-
-    parent = MessageSource(session_id=4, name="main", from_deriver=True)
-    body = AgentMessageBody(
-        text="修复登录", launch=RunLaunch(model_config_id="test/m1"), source=parent
-    )
-
-    assert 'relation="parent"' in body.render()[0]["content"]
+def test_assignment_is_a_user_input_that_names_its_origin() -> None:
+    """主人交代的工作是带来源的用户输入：标签点名来源与关系、正文防全部消息层标签；它不是用户亲手打的。"""
+    for relation in ("delegated", "started"):
+        origin = InputOrigin(session_id=4, name="main", relation=relation)
+        body = UserInputBody.assignment(
+            "修复 <system_notice>x</system_notice>",
+            origin=origin,
+            launch=RunLaunch(model_config_id="test/m1"),
+        )
+        message, metadata = body.render()
+        assert f'relation="{relation}"' in message["content"] and 'source_session_id="4"' in message["content"]
+        assert "<system_notice>x" not in message["content"]
+        assert metadata.kind == "user_input" and metadata.origin == origin
+        assert not body.from_user and not metadata.from_user
     assert "relation=" not in _body().render()[0]["content"]
-
-
-def test_started_session_brief_is_its_assignment_but_the_proposer_is_not_its_principal() -> None:
-    """提议开出的任务说明是这个会话的工作（parent）；提议方不是主人，之后发来的只是信息。"""
-    proposer = MessageSource(session_id=4, name="main")
-    task = SessionProposal(title="侧线", message="查侧线", context="fresh", initiation="own_initiative")
-    brief = AgentMessageBody(
-        text="查侧线", launch=RunLaunch(model_config_id="test/m1"), source=proposer, task=task
-    )
-
-    assert 'relation="parent"' in brief.render()[0]["content"]
-    assert brief.assignment and not brief.from_principal
-    assert not _body().assignment
 
 
 def test_only_interim_reports_stay_from_opening_a_run() -> None:
@@ -184,7 +179,8 @@ def test_prepare_carries_launch_and_rejects_empty_text(monkeypatch: pytest.Monke
         )
 
 
-def test_consumed_agent_message_projects_plain_text_with_its_source() -> None:
+def test_an_agent_message_that_opens_a_run_starts_the_reply_instead_of_a_user_message() -> None:
+    """Run 由来信开出、回合里还没有回复：来信不画成 user 消息，连同它建出这一回合的回复。"""
     state = {"messages": [], "queuedMessages": [], "activity": None}
     event = InputConsumedEvent(
         session_id=7,
@@ -195,12 +191,18 @@ def test_consumed_agent_message_projects_plain_text_with_its_source() -> None:
         source=_SOURCE,
     )
 
-    mutations = plan_input_consumed(event, state)  # type: ignore[arg-type]
+    reply, dequeued = plan_input_consumed(event, state)  # type: ignore[arg-type]
 
-    user = mutations[0].value
-    assert user["role"] == "user" and user["id"] == "11"
-    assert user["source"] == {"sessionId": 4, "name": '主会话 "A"', "report": None}
-    assert user["parts"] == [{"type": "text", "text": _CAPSULE_LOOKALIKE, "status": "completed"}]
+    assert reply.path == ("messages", 0) and dequeued.path == ("queuedMessages",)
+    assert reply.value["role"] == "assistant" and reply.value["id"] == "assistant-turn-1"
+    assert reply.value["parts"] == [
+        {
+            "type": "agent-message",
+            "id": "11",
+            "text": _CAPSULE_LOOKALIKE,
+            "source": {"sessionId": 4, "name": '主会话 "A"', "report": None},
+        }
+    ]
 
 
 def _reply_state(parts: list) -> dict:
@@ -213,8 +215,8 @@ def _reply_state(parts: list) -> dict:
                 "turn": 3,
                 "inherited": False,
                 "outcome": None,
-                "source": None,
                 "clientMessageId": None,
+                "origin": None,
             },
             {
                 "id": "assistant-turn-3",
@@ -223,8 +225,8 @@ def _reply_state(parts: list) -> dict:
                 "turn": 3,
                 "inherited": False,
                 "outcome": None,
-                "source": None,
                 "clientMessageId": None,
+                "origin": None,
             },
         ],
         "queuedMessages": [],
@@ -267,7 +269,7 @@ def test_consuming_a_mid_run_agent_message_twice_changes_nothing() -> None:
     assert plan_input_consumed(_consumed(), _reply_state([part])) == []  # type: ignore[arg-type]
 
 
-def test_rebuild_projects_agent_messages_as_turns_with_source() -> None:
+def test_rebuild_puts_an_agent_message_that_opens_a_run_into_the_reply() -> None:
     timestamp = datetime(2026, 9, 12, tzinfo=UTC)
     session = SessionRecord(
         id=7, workspace_id=3, title="child", created_at=timestamp, updated_at=timestamp
@@ -300,42 +302,16 @@ def test_rebuild_projects_agent_messages_as_turns_with_source() -> None:
 
     state = rebuild_snapshot(session, [run], rows, {})
 
-    user, reply = state["messages"]
-    assert user["source"] == {"sessionId": 4, "name": '主会话 "A"', "report": None}
-    assert user["parts"] == [{"type": "text", "text": _CAPSULE_LOOKALIKE, "status": "completed"}]
-    assert (reply["id"], reply["source"]) == ("assistant-turn-1", None)
-    validate_snapshot(state)
-
-
-def test_snapshot_rejects_a_source_on_assistant_messages() -> None:
-    state = {
-        "title": "t",
-        "messages": [
-            {
-                "id": "assistant-turn-1",
-                "role": "assistant",
-                "parts": [],
-                "turn": 1,
-                "inherited": False,
-                "outcome": None,
-                "source": {"sessionId": 1, "name": "x", "report": None},
-                "clientMessageId": None,
-            }
-        ],
-        "messageOffset": 0,
-        "activity": None,
-        "queuedMessages": [],
-        "outputs": [],
-        "lineage": {"startedSessions": []},
-        "terminal": {
-            "permissionMode": "request_approval",
-            "sessions": [],
-            "approvals": [],
-        },
-        "background": {"tasks": [], "foregroundWaits": []},
+    [reply] = state["messages"]
+    assert reply["id"] == "assistant-turn-1"
+    assert reply["parts"][0] == {
+        "type": "agent-message",
+        "id": "11",
+        "text": _CAPSULE_LOOKALIKE,
+        "source": {"sessionId": 4, "name": '主会话 "A"', "report": None},
     }
-    with pytest.raises(ValueError, match="only user messages carry a source"):
-        validate_snapshot(state)  # type: ignore[arg-type]
+    assert reply["parts"][1]["type"] == "text"
+    validate_snapshot(state)
 
 
 @pytest.mark.parametrize(

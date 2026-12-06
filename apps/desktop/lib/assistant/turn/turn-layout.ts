@@ -30,12 +30,14 @@ export type NarrationItem = { kind: "narration"; index: number; part: TransportT
 /** `live`：独立工具正由前台执行，它那一行自己说状态（活动段因此不说），运行中收起过程也常显。 */
 export type StandaloneItem = { kind: "standalone"; index: number; part: TransportToolCallPart; live: boolean };
 export type CallItem = { kind: "call"; index: number; part: TransportToolCallPart };
-export type AgentItem = { kind: "agent"; index: number; part: TransportAgentMessagePart };
-export type ProcessItem = NarrationItem | CallItem | StandaloneItem | AgentItem;
+export type AgentItem = { index: number; part: TransportAgentMessagePart };
+/** 相邻的来信合成一块。来信是别人交来的结论、不是这一回合的过程，所以不随过程收起。`index` 取第一封的槽位。 */
+export type AgentGroup = { kind: "agents"; index: number; messages: AgentItem[] };
+export type ProcessItem = NarrationItem | CallItem | StandaloneItem;
 /** 一个动词下的调用：次数，与每次调用在摘要里的短语（取不到为 null，见 `toolMention`）；`icon` 取这一类第一次调用的工具图标。 */
 export type VerbGroup = { label: string; icon: string | undefined; count: number; mentions: (ToolMention | null)[] };
 /**
- * 活动段：两次中断（旁白、独立工具、Agent 来信）之间的思考与工具调用，用户眼里的「一段工作」，只占一行。
+ * 活动段：两次中断（旁白、独立工具、来信）之间的思考与工具调用，用户眼里的「一段工作」，只占一行。
  * `live` 是这段此刻在做什么（执行中的调用，或回合最后一段上的思考、等待）：运行时这一行说它并计这个状态的
  * 时长（起点见 `ActivityFeedback.since`），段结束原地换回 `summary` 汇总；还没有调用的段（`calls` 为空）只在
  * 运行时存在，出现旁白即被替换。`key` 取上一次中断之后的位置，所以从思考进入第一次调用、中间夹着空白正文或
@@ -47,7 +49,7 @@ export type ActivityGroup = { kind: "activity"; key: string; index: number; call
  * 最终回复上方。它像旁白一样切断活动段——交付是一件有结果的事，前后的调用分成两段。
  */
 export type DeliverablesBlock = DeliverablesBatch;
-export type TurnBlock = NarrationItem | StandaloneItem | AgentItem | ActivityGroup | DeliverablesBlock;
+export type TurnBlock = NarrationItem | StandaloneItem | AgentGroup | ActivityGroup | DeliverablesBlock;
 /**
  * 工具组摘要：按动词归组的调用（次数与对象短语）、失败与取消数，以及这一段的产出——文件改动的增删行数之和（逐次操作相加，不是
  * 工作区净变化）与产出的图片（按出现顺序）。只在组上有，回合过程不另做汇总。问题之外的结果信号（非零退出、
@@ -135,6 +137,12 @@ export function describeCallProblems(summary: CallSummary): string | null {
   ].filter(Boolean).join(" · ") || null;
 }
 
+export function describeAgentGroup(group: AgentGroup): { senders: string; failed: number } {
+  const senders = [...new Set(group.messages.map(({ part }) => part.source.name))].join("、");
+  const failed = group.messages.filter(({ part }) => part.source.report?.status === "failed").length;
+  return { senders, failed };
+}
+
 /** 同一动词至多几次调用时写出对象；再多就是噪音，改写次数。 */
 const MENTION_LIMIT = 2;
 /** 组头至多写几类动词，其余并入「等 N 类」：写出对象后一类就可能很长，两类保证一行（估高按一行算）。 */
@@ -194,10 +202,13 @@ export function projectTurn(parts: readonly TransportMessagePart[], phase: TurnP
   const batches = new Map(collectDeliverableBatches(parts.flatMap((part, index) => part.type === "tool-call" && part.deliverables?.length ? [{ index, part }] : []))
     .map((batch) => [batch.index, reuseBatch(batch, previous)] as const));
   let group: ActivityGroup | null = null;
+  // 中间只隔空白正文仍算相邻。
+  let agents: AgentGroup | null = null;
   // 当前活动段从哪里开始：上一次中断之后的位置，段的身份取它（见 `ActivityGroup`）。
   let segmentStart = 0;
   let nextStep: TurnLayout["nextStep"] = null;
   for (const [index, part] of parts.entries()) {
+    if (part.type !== "agent-message" && (part.type !== "text" || part.text.trim())) agents = null;
     if (part.type === "text") {
       // 纯空白正文不显示，也不切断前后的活动段（模型常在调用前吐一个换行）。
       if (!part.text.trim()) continue;
@@ -247,10 +258,8 @@ export function projectTurn(parts: readonly TransportMessagePart[], phase: TurnP
       group = null;
       segmentStart = index + 1;
       if (part.type === "agent-message") {
-        const item: AgentItem = { kind: "agent", index, part };
-        blocks.push(item);
-        // 进 `items` 才有可展开的标题：只有来信和最终回复的回合折叠后还要能打开。
-        items.push(item);
+        if (!agents) { agents = { kind: "agents", index, messages: [] }; blocks.push(agents); }
+        agents.messages.push({ index, part });
       }
     }
   }
@@ -270,8 +279,14 @@ export function projectTurn(parts: readonly TransportMessagePart[], phase: TurnP
   const last = blocks.at(-1);
   // 只比较 canonical part 身份、槽位与段状态；正文追加不重建活动段、摘要或文件聚合。
   const previousGroups = new Map(previous?.blocks.filter(block => block.kind === "activity").map(block => [block.key, block]));
+  const previousAgents = new Map(previous?.blocks.filter(block => block.kind === "agents").map(block => [block.index, block]));
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i];
+    if (block.kind === "agents") {
+      const old = previousAgents.get(block.index);
+      if (old && old.messages.length === block.messages.length && old.messages.every((item, j) => item.part === block.messages[j].part)) blocks[i] = old;
+      continue;
+    }
     if (block.kind === "standalone") {
       block.live = active && executingInForeground(block.part, board, approvals);
       continue;
@@ -312,7 +327,7 @@ export function projectTurn(parts: readonly TransportMessagePart[], phase: TurnP
 export function visibleTurnBlock(block: TurnBlock, open: boolean): boolean {
   if (block.kind === "deliverables") return true;
   if (block.kind === "narration") return open || !block.inProcess;
-  if (block.kind === "agent") return open;
+  if (block.kind === "agents") return true;
   if (block.kind === "standalone") return open || block.live || block.part.awaitingUser;
   return block.live !== null || block.calls.length > 0 && open;
 }

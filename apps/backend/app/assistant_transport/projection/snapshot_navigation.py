@@ -4,15 +4,14 @@ from collections.abc import Iterator
 from typing import Literal
 
 from app.assistant_transport.state.conversation_state_message import (
+    ConversationStateInputOrigin,
     ConversationStateMessage,
-    ConversationStateTask,
 )
 from app.assistant_transport.state.conversation_state_mutation import (
     ConversationStateMutation,
     SnapshotPath,
 )
 from app.assistant_transport.state.conversation_state_part import (
-    ConversationStateMessageSource,
     ConversationStatePart,
     ConversationStateToolCallPart,
 )
@@ -28,12 +27,11 @@ def message(
     *,
     turn: int,
     inherited: bool = False,
-    source: ConversationStateMessageSource | None = None,
     client_message_id: str | None = None,
-    task: ConversationStateTask | None = None,
+    origin: ConversationStateInputOrigin | None = None,
 ) -> ConversationStateMessage:
-    """构造消息骨架；结局只在 Run 终态时由 Run 事件投影写入，来源只给 Agent 消息，客户端 id 只给
-    用户从界面发送的输入。"""
+    """构造消息骨架；结局只在 Run 终态时由 Run 事件投影写入，``origin`` 只给主人交代的工作，客户端 id 只给用户
+    从界面发送的输入。"""
 
     built: ConversationStateMessage = {
         "id": message_id,
@@ -42,11 +40,9 @@ def message(
         "turn": turn,
         "inherited": inherited,
         "outcome": None,
-        "source": source,
+        "origin": origin,
         "clientMessageId": client_message_id,
     }
-    if task is not None:
-        built["task"] = task
     return built
 
 
@@ -88,8 +84,8 @@ def ensure_reply(
     """定位回合 ``turn`` 的回复；没有时连同首个 part 一起建出来，并推进 ``activity.turn``。
 
     返回 ``(index, mutations)``：已有回复时 ``index`` 为其下标；新建时 ``index`` 为 ``None``，
-    ``mutations`` 已包含带 ``first_part`` 的整条回复（调用方不再追加该 part）。由输入开启的回合在
-    并入时已建好回复，走新建分支的只有没有输入开头的回合（唤醒、结果续跑）的第一次输出。
+    ``mutations`` 已包含带 ``first_part`` 的整条回复（调用方不再追加该 part）。由用户输入开启的回合在
+    并入时已建好回复，走新建分支的只有没有用户输入开头的回合（来信、唤醒、结果续跑）的第一段内容。
     """
 
     mutations = track_turn(state, turn)

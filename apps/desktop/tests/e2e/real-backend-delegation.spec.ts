@@ -116,7 +116,7 @@ test("委派、读取、补充消息与汇报：各处渲染", async ({ page }) 
   await page.getByRole("region", { name: "后台任务" }).locator('[data-kind="session"]').filter({ hasText: "侧线审查员" }).getByRole("button", { name: "侧线审查员" }).click();
   const dock = page.getByRole("complementary", { name: "右侧面板" });
   await expect(dock.locator('[data-slot="board-child-header"]')).toContainText("侧线审查员");
-  await expect(dock.locator('[data-slot="agent-message"]').first()).toBeVisible();
+  await expect(dock.locator('[data-slot="input-origin"]').first()).toContainText("委派");
   await shot(page, "d3-board-child-running");
 
   childGate.open();
@@ -124,7 +124,9 @@ test("委派、读取、补充消息与汇报：各处渲染", async ({ page }) 
   await expect(page.getByText("补充：", { exact: false })).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(1500);
   await shot(page, "d4-reports-arrived");
-  // 展开主会话里的汇报行，看汇报原文与「打开来源会话」。
+  // 相邻的汇报收成一组：先展开组，再展开最后一封。
+  const groups = page.locator('main [data-slot="agent-message-group-head"]');
+  if (await groups.count()) await groups.last().click();
   const toggles = page.locator('main [data-slot="agent-message-toggle"]');
   await toggles.last().click();
   await shot(page, "d5-report-expanded");
@@ -188,7 +190,7 @@ test("后台任务看板：委派出去的子 Agent 与命令同列；侧栏只�
   // ★ 子会话详情：头部带状态与模型，下面是过程。
   const header = dock.locator('[data-slot="board-child-header"]');
   await expect(header).toContainText("侧线审查员");
-  await expect(dock.locator('[data-slot="agent-message"]').first()).toBeVisible();
+  await expect(dock.locator('[data-slot="input-origin"]').first()).toContainText("委派");
   await shot(page, "b2-board-opened-child");
 
   // ★ 子会话详情头部的停止按会话停止子 Agent。

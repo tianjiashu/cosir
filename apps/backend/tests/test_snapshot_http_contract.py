@@ -33,8 +33,8 @@ def test_nested_tool_parts_serialize_through_actual_routes(presentation):
             "turn": 1,
             "inherited": False,
             "outcome": None,
-            "source": None,
             "clientMessageId": None,
+            "origin": None,
             "parts": [
                 {
                     "type": "tool-call",

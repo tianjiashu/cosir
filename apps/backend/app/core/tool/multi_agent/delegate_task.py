@@ -16,8 +16,8 @@ from app.core.agents.agent_profile import (
 )
 from app.core.orchestration.derivation import DERIVATIONS
 from app.core.orchestration.session_recall import SessionRecall
-from app.core.tool.multi_agent.agent_message import prepare_agent_message
 from app.core.tool.multi_agent.args.delegate_task_args import DelegateTaskArgs
+from app.core.tool.multi_agent.outgoing_message import prepare_assignment
 from app.core.tool.multi_agent.session_tool_scope import freeze_tool_surface, tools_for_session
 from app.core.tool.results.tool_cancelled import tool_cancelled
 from app.core.tool.results.tool_error import tool_error
@@ -31,7 +31,7 @@ from app.core.tool.schemas import (
 from app.core.tool.schemas.tool_grouping import TOOL_GROUP_CHILD_AGENT
 from app.core.tool.tool_base import HandlerBase
 from app.core.workflow.message_queue.session_message import RunLaunch
-from app.models.message_context.conversation_input import MessageSource
+from app.models.message_context.conversation_input import InputOrigin
 from app.models.session.session_extra import SessionExtra
 from app.models.session.session_fork_errors import SessionForkConflictError
 from app.models.session.session_kind import SessionType
@@ -150,14 +150,14 @@ class DelegateTaskTool(HandlerBase):
                     profile, agent_name, depth, execution_context
                 )
                 launch = self._child_launch(profile, cast(str, child_agent_id), execution_context)
-            # 子 Session 的 actor 新开 Run。任务说明是父 Agent 说的话，以 Agent 消息投递：子 Agent 不会
-            # 把它读成用户的请求。
+            # 子 Agent 的 actor 新开 Run。任务说明是主人交代的工作：带来源的用户输入，子 Agent 读成指令、
+            # 也知道是委派方写的（见 ``UserInputBody.origin``）。
             handed_over = SessionRecall(execution_context.session_id).hand_over_assignment(
                 child_session.id,
-                prepare_agent_message(
+                prepare_assignment(
                     message,
-                    source=MessageSource(
-                        session_id=deriver.id, name=deriver.title, from_deriver=True
+                    origin=InputOrigin(
+                        session_id=deriver.id, name=deriver.title, relation="delegated"
                     ),
                     launch=launch,
                 ),

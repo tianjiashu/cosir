@@ -232,7 +232,7 @@ test("A6：停止前用 ⌘回车排着的消息，不会被之后到达的后�
   expect(backend.queue(session)).toEqual([]);
 });
 
-test("A7 / E1：按要求开出的会话，任务说明带 relation=\"parent\"，首个 Run 计为别的会话开出；它的汇报开出提议方的 Run", async () => {
+test("A7 / E1：按要求开出的会话，任务说明是带 relation=\"started\" 的用户输入，首个 Run 计为别的会话开出；它的汇报开出提议方的 Run", async () => {
   const proposer = await backend.unstartedSession();
   await backend.say(proposer, "A7-START");
   await settledWith(proposer, 1);
@@ -241,7 +241,7 @@ test("A7 / E1：按要求开出的会话，任务说明带 relation=\"parent\"�
   void started;
   const brief = backend.requestsWith("A7-TASK").find((r) => !all(r).includes("A7-START"))!;
   expect(brief).toBeDefined();
-  expect(all(brief)).toMatch(/<agent_message[^>]*relation="parent"[^>]*>[\s\S]*A7-TASK/);
+  expect(all(brief)).toMatch(/<user_input[^>]*relation="started"[^>]*>[\s\S]*A7-TASK/);
   await settledWith(proposer, 2);
   const runs = await backend.runs(proposer);
   expect(runs[1].opened_by).toBe("agent");
@@ -332,7 +332,7 @@ test("G1 / G2：撤回收下扣着汇报的用户回合，汇报保留；删除�
   const reports = observation.messages.filter((m) => m.kind === "agent_message");
   expect(reports.length).toBeGreaterThanOrEqual(1);
   expect(reports.every((m) => !m.withdrawn)).toBe(true);
-  await expect(page.locator('[data-role="agent-message"]').filter({ hasText: "G1子" })).toHaveCount(1);
+  await expect(page.locator('[data-slot="agent-message"]').filter({ hasText: "G1子" })).toHaveCount(1);
 
   // G2：删除有扣着消息的会话（E3 的 B），队列一起删掉。
   expect(backend.queue(e3B)).not.toEqual([]);

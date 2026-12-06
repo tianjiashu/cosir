@@ -46,14 +46,13 @@ from app.assistant_transport.state.message_identity import reply_id, user_messag
 from app.common.datetime_utils import to_text
 from app.common.message_content import content_to_text
 from app.core.context.final_reply import CommittedResponse, final_reply_sequences
-from app.core.context.turn_visibility import is_turn_input, is_visible_reply
+from app.core.context.turn_visibility import is_reply_inbound, is_turn_input, is_visible_reply
 from app.core.tool.presentation import ToolPresentation
 from app.core.tool.validation.raw_arguments import display_arguments
 from app.models.message_context.conversation_input import MessageSource
 from app.models.message_context.message_metadata.assistant_message_metadata import (
     AssistantMessageMetadata,
 )
-from app.models.message_context.message_metadata.base.message_kinds import TURN_INPUT_KINDS
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
 from app.models.message_context.message_metadata.user_message_metadata import (
     UserInputPresentation,
@@ -279,8 +278,8 @@ def _turn_messages(
     """把一个 Run（``inherited`` 时是继承来的历史）的 context 行按回合投影为消息。
 
     回合是行上记下的事实（``turn``，规则只在 ``RuntimeMessageContextManager._opens_turn``），这里不再
-    判断「哪条输入开回合」：输入开头的回合投影为 user 消息加回复，没有输入开头的回合只有回复，回复
-    id 一律是 ``assistant-turn-{回合号}``。回合途中到达的 Agent 消息是回复的一段。不投影的行（撤回
+    判断「哪条输入开回合」：用户输入开头的回合投影为 user 消息加回复，没有用户输入开头的回合只有回复，回复
+    id 一律是 ``assistant-turn-{回合号}``。Agent 消息不论何时到达都是回复的一段。不投影的行（撤回
     移出的历史、内部通知与结果）跳过。
 
     由输入开启的回合总有回复（没有输出时是空回复），没有输入开头的回合只在有内容时才有：实时投影在
@@ -299,24 +298,19 @@ def _turn_messages(
                 row
                 for row in turn_rows
                 if is_turn_input(row.message, row.metadata, row.project_to_transport)
+                or is_reply_inbound(row.message, row.metadata, row.project_to_transport)
                 or (row.project_to_transport and is_visible_reply(row.message))
             ),
             None,
         )
         if opener is None:
             continue
-        opener_metadata = opener.metadata
-        opened_by_input = (
-            opener.project_to_transport
-            and opener.message["role"] == "user"
-            and isinstance(opener_metadata, UserMessageMetadata)
-            and opener_metadata.kind in TURN_INPUT_KINDS
-        )
+        opened_by_input = is_turn_input(opener.message, opener.metadata, opener.project_to_transport)
         if opened_by_input:
             # 只按展示绑定投影，不读 SDK 正文（正文是带 ``<user_input>`` 包装的模型输入）。
-            input_metadata = cast(UserMessageMetadata, opener_metadata)
+            input_metadata = cast(UserMessageMetadata, opener.metadata)
             presentation = cast(UserInputPresentation, input_metadata.presentation)
-            parts, source, task = build_turn_input(presentation, input_metadata.source)
+            parts, origin = build_turn_input(presentation, input_metadata.origin)
             turn_messages.append(
                 message(
                     user_message_id(cast(int, opener.message_id)),
@@ -324,9 +318,8 @@ def _turn_messages(
                     list(parts),
                     turn=turn,
                     inherited=inherited,
-                    source=source,
                     client_message_id=presentation.client_message_id,
-                    task=task,
+                    origin=origin,
                 )
             )
         reply = message(reply_id(turn), "assistant", [], turn=turn, inherited=inherited)
@@ -336,8 +329,8 @@ def _turn_messages(
             row_message = row.message
             if row_message["role"] == "user":
                 user_metadata = cast(UserMessageMetadata, row.metadata)
-                # 只有回合输入（用户输入、Agent 消息）有展示形态；不开回合的只会是途中来信。
-                if user_metadata.kind in TURN_INPUT_KINDS:
+                # 开回合的用户输入已在上面投影；同一回合里看得见的 user 行只会是来信。
+                if is_reply_inbound(row_message, user_metadata, row.project_to_transport):
                     reply["parts"].append(
                         build_agent_message_part(
                             cast(int, row.message_id),

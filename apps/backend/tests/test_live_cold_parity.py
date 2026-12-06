@@ -404,13 +404,39 @@ async def test_an_agent_message_on_the_way_stays_in_the_reply(backend_env, tmp_p
         env.send()
         await env.until("completed")
         user, reply = env.live()["messages"]
-        assert user["source"] is None
+        assert user["role"] == "user"
         assert [part["type"] for part in reply["parts"]] == [
             "text",
             "tool-call",
             "agent-message",
             "text",
         ]
+        env.assert_parity()
+    finally:
+        await env.close()
+
+
+async def test_a_run_opened_by_an_agent_message_starts_its_reply_and_a_later_input_opens_the_next_turn(
+    backend_env, tmp_path, monkeypatch
+):
+    """来信开出的 Run：来信是这一回合回复的第一段、没有 user 消息；之后用户插话照常开下一回合，刷新后一致。"""
+
+    async def first_response():
+        env.send("插话")
+        await asyncio.sleep(0.05)  # 让 actor 把它投进 mailbox，下一次模型请求前才会并入
+        tool = tool_call("c1", "read_file", _READ)
+        for frame in stream_frames([{"content": "收到"}, {"tool_calls": [tool]}], finish_reason="tool_calls"):
+            yield frame
+
+    (tmp_path / "a.txt").write_text("x")
+    env = LiveColdEnv(tmp_path, monkeypatch, [first_response, ([{"content": "好的"}], "stop")])
+    try:
+        env.send_agent("汇报")
+        await env.until("completed")
+        first, user, second = env.live()["messages"]
+        assert (first["role"], first["turn"]) == ("assistant", 1)
+        assert [part["type"] for part in first["parts"]] == ["agent-message", "text", "tool-call"]
+        assert (user["role"], user["turn"], second["turn"]) == ("user", 2, 2)
         env.assert_parity()
     finally:
         await env.close()

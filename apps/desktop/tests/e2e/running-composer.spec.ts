@@ -25,9 +25,9 @@ function activeState(queued: TransportState["queuedMessages"] = []): TransportSt
   return {
     title: "测试对话",
     messages: [
-      { id: "u-1", role: "user", turn: 1, inherited: false, clientMessageId: null, source: null, outcome: null,
+      { id: "u-1", role: "user", turn: 1, inherited: false, origin: null, clientMessageId: null, outcome: null,
         parts: [{ type: "text", text: "第一个问题", status: "completed" }] },
-      { id: "assistant-turn-1", role: "assistant", turn: 1, inherited: false, clientMessageId: null, source: null, outcome: null,
+      { id: "assistant-turn-1", role: "assistant", turn: 1, inherited: false, origin: null, clientMessageId: null, outcome: null,
         parts: [{ type: "text", text: "正在处理", status: "running" }] },
     ],
     messageOffset: 0, activity: {modelActivity: null,
@@ -78,9 +78,9 @@ for (const via of ["button", "enter", "queue"] as const) {
 
 test("插话消息是对话流末尾的气泡，可立即发送；排队消息在输入框上方的排队条里", async ({ page, request }) => {
   await openActiveSession(page, request, activeState([
-    { id: "i-1", role: "user", delivery: "immediate", clientMessageId: null, source: null,
+    { id: "i-1", role: "user", delivery: "immediate", origin: null, clientMessageId: null, source: null,
       parts: [{ type: "text", text: "顺便看下这个", status: "completed" }] },
-    { id: "q-1", role: "user", delivery: "next_run", clientMessageId: null, source: null,
+    { id: "q-1", role: "user", delivery: "next_run", origin: null, clientMessageId: null, source: null,
       parts: [{ type: "text", text: "之后再做", status: "completed" }] },
   ]));
   const queue = page.getByRole("region", { name: "排队消息" });
@@ -103,7 +103,7 @@ test("插话消息是对话流末尾的气泡，可立即发送；排队消息�
 
 test("插话动作行：执行中指针移开也保持可见，spinner 不随悬停消失", async ({ page, request }) => {
   await openActiveSession(page, request, activeState([
-    { id: "i-1", role: "user", delivery: "immediate", clientMessageId: null, source: null,
+    { id: "i-1", role: "user", delivery: "immediate", origin: null, clientMessageId: null, source: null,
       parts: [{ type: "text", text: "顺便看下这个", status: "completed" }] },
   ]));
   const interjection = page.locator('[data-role="user"]').filter({ hasText: "顺便看下这个" });
@@ -124,9 +124,9 @@ test("插话动作行：执行中指针移开也保持可见，spinner 不随悬
 test("停止后留下的插话仍是气泡，可编辑放回输入框或删除", async ({ page, request }) => {
   // 插话投递后、模型读到之前 Run 被停止：不自动接续，它留在队列里；模型被删时它也开不了 Run，出口是改或删。
   const state = activeState([
-    { id: "i-1", role: "user", delivery: "immediate", clientMessageId: null, source: null,
+    { id: "i-1", role: "user", delivery: "immediate", origin: null, clientMessageId: null, source: null,
       parts: [{ type: "text", text: "停止前的插话", status: "completed" }] },
-    { id: "i-2", role: "user", delivery: "immediate", clientMessageId: null, source: null,
+    { id: "i-2", role: "user", delivery: "immediate", origin: null, clientMessageId: null, source: null,
       parts: [{ type: "text", text: "另一条插话", status: "completed" }] },
   ]);
   state.activity = { ...state.activity!, status: "cancelled", endReason: "user_cancelled" };
@@ -149,9 +149,9 @@ test("停止后留下的插话仍是气泡，可编辑放回输入框或删除",
 
 test("排队条：一行一条，可立即发送与删除", async ({ page, request }) => {
   await openActiveSession(page, request, activeState([
-    { id: "q-1", role: "user", delivery: "next_run", clientMessageId: null, source: null,
+    { id: "q-1", role: "user", delivery: "next_run", origin: null, clientMessageId: null, source: null,
       parts: [{ type: "text", text: "第一条排队", status: "completed" }] },
-    { id: "q-2", role: "user", delivery: "next_run", clientMessageId: null, source: null,
+    { id: "q-2", role: "user", delivery: "next_run", origin: null, clientMessageId: null, source: null,
       parts: [{ type: "text", text: "第二条排队", status: "completed" }] },
   ]));
   const queue = page.getByRole("region", { name: "排队消息" });
@@ -179,7 +179,7 @@ test("排队条：一行一条，可立即发送与删除", async ({ page, reque
 
 test("编辑排队消息：撤回这一条，正文放回输入框并排在已有草稿之前", async ({ page, request }) => {
   await openActiveSession(page, request, activeState([
-    { id: "q-1", role: "user", delivery: "next_run", clientMessageId: null, source: null,
+    { id: "q-1", role: "user", delivery: "next_run", origin: null, clientMessageId: null, source: null,
       parts: [{ type: "text", text: "排队中的消息", status: "completed" }] },
   ]));
   const input = page.getByLabel("消息输入");
@@ -220,7 +220,7 @@ test("迟到的发送失败并入当前草稿，不覆盖请求期间的新输�
 
 test("撤回完成前切换 Session，内容保存在原 Session 草稿中", async ({ page, request }) => {
   await request.post(`${origin}/__test__/seed-session`, { data: { sessionId: 43, title: "另一个Session" } });
-  await openActiveSession(page, request, activeState([{ id: "q-late", role: "user", delivery: "next_run", clientMessageId: null, source: null, parts: [{ type: "text", text: "迟到撤回内容" }] }]));
+  await openActiveSession(page, request, activeState([{ id: "q-late", role: "user", delivery: "next_run", origin: null, clientMessageId: null, source: null, parts: [{ type: "text", text: "迟到撤回内容" }] }]));
   const input = page.getByLabel("消息输入");
   await input.fill("原Session草稿");
   let release!: () => void;

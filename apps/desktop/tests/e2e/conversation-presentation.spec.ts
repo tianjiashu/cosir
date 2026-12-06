@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { API_ORIGIN, OUTPUT_DIR } from "./e2e-env";
 import { seedState } from "./transport-fixtures";
-import { activity, agentMessage, assistantMessage, outcome, toolCallPart, transportState, userMessage } from "../unit/transport-fixtures";
+import { activity, agentMessagePart, assistantMessage, outcome, toolCallPart, transportState, userMessage } from "../unit/transport-fixtures";
 import type { TransportMessagePart } from "../../lib/assistant/contract";
 const text = (value: string, finalReply = false): TransportMessagePart => ({ type: "text", text: value, finalReply });
 const state = (parts: TransportMessagePart[], status: "running" | "suspended" | "completed" | "cancelled" = "running") => transportState({
@@ -51,16 +51,16 @@ test("wait does not render a card; suspended has a neutral heading and errors st
 });
 
 test("Agent messages are compact, explicitly expandable and never human edit targets", async ({ page, request }) => {
-  const message = agentMessage("incoming", 1, "需要检查取消路径。\n\n原始详细说明第二段。");
-  await seedState(request, 42, transportState({ messages: [message, assistantMessage("a", 1, [text("我继续核对。")], outcome("completed"))] }));
+  const letter = { ...agentMessagePart("incoming"), text: "需要检查取消路径。\n\n原始详细说明第二段。" } as TransportMessagePart;
+  await seedState(request, 42, transportState({ messages: [assistantMessage("a", 1, [letter, text("我继续核对。")], outcome("completed"))] }));
   await page.goto("/sessions/42");
-  const incoming = page.locator('[data-role="agent-message"]');
+  const incoming = page.locator('[data-slot="agent-message"]');
   await expect(incoming).toContainText("来自 主会话");
   await expect(incoming.locator('[data-slot="agent-message-body"]')).toHaveCount(0);
   await incoming.getByRole("button", { name: /来自/ }).click();
   await expect(incoming.locator('[data-slot="agent-message-body"]')).toContainText("原始详细说明第二段。");
   await expect(incoming.getByRole("button", { name: "打开来源会话" })).toBeVisible();
-  await expect(incoming.getByRole("button", { name: /编辑|重跑/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /编辑|重跑|撤回/ })).toHaveCount(0);
   await page.screenshot({ path: `${OUTPUT_DIR}/conversation-agent.png`, animations: "disabled" });
 });
 

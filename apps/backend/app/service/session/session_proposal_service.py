@@ -16,11 +16,11 @@ from typing import cast
 from sqlalchemy.orm.session import Session as DbSession
 
 from app.common.config.logging.logger import log
-from app.core.tool.multi_agent.agent_message import prepare_agent_message
+from app.core.tool.multi_agent.outgoing_message import prepare_assignment
 from app.core.tool.multi_agent.session_tool_scope import main_agent_tool_surface
 from app.core.tool.placeholder_settlement import publish_settled
 from app.core.workflow.message_queue.session_message import NoticeBody, RunLaunch, SessionMessage
-from app.models.message_context.conversation_input import MessageSource
+from app.models.message_context.conversation_input import InputOrigin
 from app.models.message_context.message_metadata.tool_message_metadata import (
     ToolMessageMetadata,
     ToolResultFacts,
@@ -175,11 +175,10 @@ class SessionProposalService:
         # 任务说明与会话同一事务写入；actor 要读到已提交的会话才能拉起，由调用方在提交后拉起。
         queue.put(
             target.id,
-            prepare_agent_message(
+            prepare_assignment(
                 proposal.brief(proposer.id),
-                source=MessageSource(session_id=proposer.id, name=proposer.title),
+                origin=InputOrigin(session_id=proposer.id, name=proposer.title, relation="started"),
                 launch=cast(RunLaunch, RunLaunch.from_run(self._runs.get_in_db(db, run_id))),
-                task=proposal,
             ),
             db=db,
         )

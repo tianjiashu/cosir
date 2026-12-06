@@ -2,15 +2,14 @@
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
-from app.models.message_context.conversation_input import MessageSource
+from app.models.message_context.conversation_input import InputOrigin, MessageSource
 from app.models.message_context.message_metadata.base.message_kinds import (
     CALL_RESULT_KINDS,
-    TURN_INPUT_KINDS,
+    PRESENTED_INPUT_KINDS,
     MessageKind,
 )
 from app.models.message_context.message_metadata.base.message_metadata_base import MessageMetadata
 from app.models.message_context.message_metadata.system_message_metadata import PromptSourceBaseline
-from app.models.session.session_proposal import SessionProposal
 from app.models.terminal_permissions import TerminalPermissionMode
 from app.models.terminal_sandbox_grants import TerminalSandboxGrants
 
@@ -74,9 +73,6 @@ class UserInputPresentation(BaseModel):
     text: str
     image_paths: list[str] = Field(default_factory=list)
     client_message_id: str | None = None
-    # 按提议开出的会话收到的任务说明（只在那条 Agent 消息上）：界面画成任务卡（标题、任务、折叠的背景），模型读的
-    # 仍是 ``text``（``SessionProposal.brief()`` 拼好的那一段）。随行持久化，撤回、分叉继承与冷重建都跟着这一行走。
-    task: SessionProposal | None = None
 
 
 class UserMessageMetadata(MessageMetadata):
@@ -88,9 +84,10 @@ class UserMessageMetadata(MessageMetadata):
 
     按种类出现的字段：
 
-    - ``presentation``：开启回合的输入（见 ``TURN_INPUT_KINDS``）。模型正文与展示正文是同一份规范化
+    - ``presentation``：看得见的输入（见 ``PRESENTED_INPUT_KINDS``）。模型正文与展示正文是同一份规范化
       胶囊文本（Skill 已补 ``path``），图片路径单独保存在这里；snapshot 重建、编辑复用与 fork 都只从它取。
       Agent 消息（``agent_message``）只有纯文本正文，另带发送方 ``source``。
+    - ``origin``：主人以用户身份交代的用户输入（见 ``InputOrigin``），用户亲手打的没有。
     - ``tool_call_id``：回答某次工具调用的行（见 ``CALL_RESULT_KINDS``）。决定与后台结论可能在发起调用
       之后的回合才并入，撤回据它判断这行回答的是哪次调用（见 ``turn_withdrawal_service``）。
     - ``notices``：合成通知行（``notice``）里的每条通知。分叉交接、后端重启这类 Session 级通知只投递
@@ -100,8 +97,16 @@ class UserMessageMetadata(MessageMetadata):
     kind: MessageKind
     presentation: UserInputPresentation | None = None
     source: MessageSource | None = None
+    origin: InputOrigin | None = None
     tool_call_id: str | None = None
     notices: list[NoticeEntry] = Field(default_factory=list)
+
+    @property
+    def from_user(self) -> bool:
+        """是不是用户亲手打的输入：撤回目标、起标题等只属于用户本人的规则只问它。
+
+        与 ``UserInputBody.from_user`` 同义。"""
+        return self.kind == "user_input" and self.origin is None
 
     @property
     def answered_calls(self) -> frozenset[str]:
@@ -118,10 +123,12 @@ class UserMessageMetadata(MessageMetadata):
     @model_validator(mode="after")
     def _fields_follow_kind(self) -> "UserMessageMetadata":
         """持久化与构造边界守住「哪种行带哪些字段」，读取方据 ``kind`` 直接取用、不再判空。"""
-        if (self.kind in TURN_INPUT_KINDS) != (self.presentation is not None):
+        if (self.kind in PRESENTED_INPUT_KINDS) != (self.presentation is not None):
             raise ValueError("presentation is required for turn inputs and forbidden otherwise")
         if (self.kind == "agent_message") != (self.source is not None):
             raise ValueError("source is required for agent_message and forbidden otherwise")
+        if self.origin is not None and self.kind != "user_input":
+            raise ValueError("origin is only allowed for user_input")
         if (self.kind in CALL_RESULT_KINDS) != (self.tool_call_id is not None):
             raise ValueError("tool_call_id is required for call results and forbidden otherwise")
         if self.notices and self.kind != "notice":

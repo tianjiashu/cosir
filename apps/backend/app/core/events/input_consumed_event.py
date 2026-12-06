@@ -1,9 +1,9 @@
-"""开启回合的输入（用户输入或 Agent 消息）已并入模型上下文的事实事件。"""
+"""看得见的输入（用户输入或 Agent 消息）已并入模型上下文的事实事件。"""
 
 from typing import Literal
 
 from app.core.events.workflow_event_envelope import WorkflowEventEnvelope
-from app.models.message_context.conversation_input import MessageSource
+from app.models.message_context.conversation_input import InputOrigin, MessageSource
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
 
 
@@ -23,3 +23,5 @@ class InputConsumedEvent(WorkflowEventEnvelope):
     presentation: UserInputPresentation
     turn: int
     source: MessageSource | None = None
+    # 主人交代的工作是谁写的（带来源的用户输入）；与 ``source`` 互斥。
+    origin: InputOrigin | None = None

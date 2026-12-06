@@ -11,7 +11,7 @@ import { IMAGES_PER_ROW, shouldStackImages } from "./image-stack-policy";
 import { questionCardHeight, readUserQuestionDisplay } from "@/lib/assistant/tools/user-question";
 import { readConfigurationProposal } from "@/lib/configuration-proposal/proposal-display";
 import { useQuestionDraftStore } from "./question-draft-store";
-import { visibleTurnBlock, type TurnLayout } from "./turn-layout";
+import { visibleTurnBlock, type AgentGroup, type TurnLayout } from "./turn-layout";
 import { projectTurnHeading, TURN_HEADING_HEIGHT } from "./turn-heading";
 
 /**
@@ -30,7 +30,7 @@ export function estimateMessageHeight(message: ThreadMessage | undefined, sessio
   const scale = width ? width / CALIBRATED_WIDTH : 1;
   // 内容计算按不可变消息版本与列宽缓存；开合仍实时读取，不能缓存依赖 Session 偏好的最终高度。
   return Math.round(message.role !== "user" ? assistantHeight(message, scale, sessionId)
-    : isAgentMessage(message) ? ROW_GAP + agentRowHeight(message.id, message.content.map((part) => part.type === "text" ? part.text : "").join("\n"), scale, sessionId)
+    : isAgentMessage(message) ? ROW_GAP + agentRowHeight(message.id, message.id, message.content.map((part) => part.type === "text" ? part.text : "").join("\n"), scale, sessionId)
       : userHeight(message, scale, sessionId));
 }
 
@@ -96,8 +96,7 @@ function userHeight(message: ThreadMessage, scale: number, sessionId?: number): 
   return estimate.fixed + USER_BUBBLE_PADDING + (open ? estimate.text : USER_MESSAGE_CLAMP_HEIGHT) + USER_MESSAGE_TOGGLE_HEIGHT;
 }
 
-// Agent 消息（`AgentInboundMessage`）：一行来源，展开后正文按 Markdown 排版；常量按
-// 样式类推算，未单独实测。
+// 来信：常量按样式类推算，未单独实测。
 const AGENT_LABEL = 22;
 // 应用配置的消息只画成一行小卡（`configuration-applied-row`），不按正文排版。
 const AGENT_PANEL_PADDING = 20;
@@ -107,9 +106,16 @@ function isAgentMessage(message: ThreadMessage): boolean {
 }
 
 /** 来信默认收起，展开的才解析正文，不做缓存。不含行间距：独立行与回合内的片段间距不同。 */
-function agentRowHeight(id: string, text: string, scale: number, sessionId?: number): number {
-  const open = sessionId !== undefined && resolveDisclosure(sessionId, agentKey(id), false);
+function agentRowHeight(hostId: string, id: string, text: string, scale: number, sessionId?: number): number {
+  const open = sessionId !== undefined && resolveDisclosure(sessionId, agentKey(hostId, id), false);
   return AGENT_LABEL + (open ? AGENT_PANEL_PADDING + markdownHeight(text, scale) : 0);
+}
+
+function agentGroupHeight(messageId: string, group: AgentGroup, scale: number, sessionId?: number): number {
+  const rows = group.messages.map(({ part }) => agentRowHeight(messageId, part.id, part.text, scale, sessionId));
+  if (rows.length === 1) return rows[0];
+  const open = sessionId !== undefined && resolveDisclosure(sessionId, agentKey(messageId, `group-${group.index}`), false);
+  return AGENT_LABEL + (open ? rows.reduce((sum, height) => sum + PROCESS_ITEM_GAP + height, 0) : 0);
 }
 
 // 回答：脚注（操作栏及其前面的区间距）与留白；各区之间的间距。回合按 `projectTurn` 分区计高（规则与渲染
@@ -203,8 +209,8 @@ function assistantHeight(message: ThreadMessage, scale: number, sessionId?: numb
         proseHeights.set(block.index, height);
       }
       blocks.push(height);
-    } else if (block.kind === "agent") {
-      blocks.push(agentRowHeight(block.part.id, block.part.text, scale, sessionId));
+    } else if (block.kind === "agents") {
+      blocks.push(agentGroupHeight(message.id, block, scale, sessionId));
     } else if (block.kind === "deliverables") {
       blocks.push(deliverablesHeight(block, scale));
     } else if (block.kind === "standalone") {

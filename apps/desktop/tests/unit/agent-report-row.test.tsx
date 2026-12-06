@@ -3,13 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@assistant-ui/react", () => ({ MessagePrimitive: {}, useAuiState: () => null, useScrollLock: () => () => undefined }));
 vi.mock("@/components/links/use-open-session", () => ({ useOpenSession: () => () => undefined }));
-vi.mock("@/lib/assistant/turn/disclosure-store", () => ({ agentKey: (id: string) => `agent:${id}`, useDisclosure: () => [false, () => undefined] }));
+vi.mock("@/lib/assistant/turn/disclosure-store", () => ({ agentKey: (messageId: string, slot: string) => `agent:${messageId}:${slot}`, useDisclosure: () => [false, () => undefined] }));
 
 import { AgentMessageRow } from "@/components/conversation/thread/agent-message";
 import type { TransportMessageSource } from "@/lib/assistant/contract";
 
 function row(report: TransportMessageSource["report"]): string {
-  return renderToStaticMarkup(<AgentMessageRow id="11" text="结论" source={{ sessionId: 4, name: "review", report }} sessionId={1} />);
+  return renderToStaticMarkup(<AgentMessageRow hostId="assistant-turn-1" id="11" text="结论" source={{ sessionId: 4, name: "review", report }} sessionId={1} />);
 }
 
 describe("派生 Session 的汇报行", () => {

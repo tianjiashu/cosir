@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session as DbSession
 
 from app.core.workflow.message_queue.session_message import SessionMessage
@@ -58,8 +58,8 @@ class SessionMessageCrud:
     def promote_returning(
             self, db: DbSession, session_id: int, message_id: int
     ) -> SessionMessage | None:
-        """把一条仍在队列中的用户输入原地置为 ``immediate``（已是的不变），返回改后的行；不在队列中或
-        不是用户输入时返回 ``None``。"""
+        """把一条仍在队列中、用户亲手打的输入原地置为 ``immediate``（已是的不变），返回改后的行；不在队列中或
+        不是用户亲手打的（Agent 消息、主人交代的工作）时返回 ``None``。立即发送直接来自 HTTP，这里是它的边界。"""
 
         row = db.scalar(
             update(SessionMessageModel)
@@ -67,6 +67,7 @@ class SessionMessageCrud:
                 SessionMessageModel.id == message_id,
                 SessionMessageModel.session_id == session_id,
                 SessionMessageModel.kind == "user_input",
+                func.json_extract(SessionMessageModel.payload, "$.origin").is_(None),
             )
             .values(delivery="immediate")
             .returning(SessionMessageModel)

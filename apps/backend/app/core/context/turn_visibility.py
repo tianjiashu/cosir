@@ -11,11 +11,23 @@ from app.models.message_context.message_metadata.user_message_metadata import Us
 def is_turn_input(
     message: ChatCompletionMessageParam, metadata: MessageMetadata, project: bool
 ) -> bool:
-    """可见的一轮输入（用户输入或 Agent 消息）；隐藏的输入不在前端开回合，也就不算。"""
+    """可见的回合输入（用户输入，含主人交代的工作）；隐藏的输入不在前端开回合，也就不算。"""
     return (
         message["role"] == "user"
         and isinstance(metadata, UserMessageMetadata)
         and metadata.kind in TURN_INPUT_KINDS
+        and project
+    )
+
+
+def is_reply_inbound(
+    message: ChatCompletionMessageParam, metadata: MessageMetadata, project: bool
+) -> bool:
+    """可见的来信（Agent 消息）：不开回合，是它所在回合回复里的一段。"""
+    return (
+        message["role"] == "user"
+        and isinstance(metadata, UserMessageMetadata)
+        and metadata.kind == "agent_message"
         and project
     )
 
