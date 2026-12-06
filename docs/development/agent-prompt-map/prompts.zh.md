@@ -412,13 +412,13 @@ Your question was not answered: your run ended before the user answered. Do not 
 
 ## inj-input-withdrawn · 打断过工作的输入被撤回
 
-<!-- seg 2a6ac3af5eb6160b -->
+<!-- seg 8677792a22667828 -->
 ~~~~~en
-The user withdrew a message they sent while you were working; it will not arrive. Work that yielded to it did not happen: tool calls marked as superseded by a new user message were not run, and a terminal approval or question it ended stays ended. Continue from the current state.
+The user withdrew a message they sent while you were working; it will not arrive. Work that yielded to it did not happen: tool calls stopped because the user sent a new message were not run, and a terminal approval or question it ended stays ended. Continue from the current state.
 ~~~~~
 
 ~~~~~zh
-用户撤回了在你工作时发送的一条消息；它不会到达。为它让位的工作没有发生：被标记为被新用户消息取代的工具调用未运行，它结束的终端批准或提问保持结束。从当前状态继续。
+用户撤回了在你工作时发送的一条消息；它不会到达。为它让位的工作没有发生：因用户发来新消息而停下的工具调用未运行，它结束的终端批准或提问保持结束。从当前状态继续。
 ~~~~~
 
 ## inj-withdrawn-proposal-settled · 撤回的提议开出的会话落定了
@@ -1465,13 +1465,13 @@ cancelled: {message}；请求已经发出，可能已生效；检查当前状态
 
 ## res-tools-node-texts · tools 节点自产的文字
 
-<!-- seg e513c0741ea7028e -->
+<!-- seg 68f97869acb8dd71 -->
 ~~~~~en
-cancelled: A new user message superseded this model's tool batch. This call was not started; follow the new input before taking further actions.
+cancelled: the user sent a new message; it did not run and had no effect. Address the message and continue your task; rerun this call if it is still needed.
 ~~~~~
 
 ~~~~~zh
-cancelled: 一条新的用户消息取代了此模型的工具批次。此调用未被启动；在采取进一步行动前先遵循新的输入。
+cancelled: 用户发来了一条新消息；它未运行且没有任何效果。回应这条消息并继续你的任务；如果仍需要，重新运行此调用。
 ~~~~~
 
 <!-- seg be2a035607987954 -->

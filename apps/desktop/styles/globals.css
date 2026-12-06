@@ -117,6 +117,34 @@
 }
 
 /*
+ * 层级档位（唯一事实源）：`z-<档位>` 工具类与 CSS 里的 `var(--z-index-<档位>)` 都从这里取，组件不写裸数字
+ * （`tests/unit/z-index-layer-guard.test.ts` 守着）。`static` 让变量总被输出，非 Tailwind 处理的 CSS 也能读。
+ *
+ * 层级只在同一个层叠上下文里比较，档位因此分两件事：
+ * - 档位定「同一层叠上下文里谁压谁」：
+ *   - raised：块内抬高，压住同一块里的兄弟（按钮条、查找框、表头、拖动中的卡片、盖住会话层的页面层）。
+ *   - sticky：滚动区的吸附层（顶部渐隐、输入框页脚、配置页吸顶栏）。
+ *   - floating：浮在滚动区上的面板（会话侧栏悬浮态）。
+ *   - drawer：窄屏侧栏抽屉与遮罩。
+ *   - overlay：挂到 body 的弹层（菜单、提示、弹出框、对话框、灯箱、代码块全屏）。同档按打开顺序叠放：对话框里
+ *     打开的菜单必须在对话框之上，弹层与对话框不能分档。
+ *   - boot：启动遮罩，盖住一切。
+ * - 隔离（`isolate`）定「内部的层级出不出去」：有吸附层、浮动面板或查找框盖在上面的内容区自成一层，内容里的层级
+ *   （含 Streamdown、xterm 等第三方库自带的、我们改不了的）只在区内比较，盖在上面的层不必和它们比数字。
+ *   隔离加在整片内容区上，不加在单个块上：块里的下拉菜单要能盖住下一个块。
+ * - 常驻的状态条不占档位：后端状态横幅是主表面的布局行（页头之下），占一行高度而不盖任何东西
+ *   （`components/backend/status-banner.tsx`）。「常驻条与界面框架谁在上面」不靠层级定，档位只管真正会叠在一起的层。
+ */
+@theme static {
+  --z-index-raised: 1;
+  --z-index-sticky: 10;
+  --z-index-floating: 20;
+  --z-index-drawer: 40;
+  --z-index-overlay: 50;
+  --z-index-boot: 100;
+}
+
+/*
  * 语义色约定：success / warning / info / destructive 既作文字色，也以
  * `/10` 底色、`/30` 边框组成状态色块；浅色取 700 档保证白底文字对比度，
  * 深色取 400 档。组件不得直接使用 emerald/amber/sky 等原始色板（见 eslint）。
@@ -318,7 +346,7 @@
  * 有滚动性能风险，且未滚动时也会淡化首屏内容。
  */
 @utility scroll-fade-top {
-  @apply pointer-events-none sticky top-0 z-10 -mb-6 h-6 shrink-0 bg-linear-to-b from-background to-transparent;
+  @apply pointer-events-none sticky top-0 z-sticky -mb-6 h-6 shrink-0 bg-linear-to-b from-background to-transparent;
 }
 
 /* 贴在吸底元素（如输入框 footer）上沿之外，让滚到它下面的内容渐隐，而不是被实色背景硬切。 */

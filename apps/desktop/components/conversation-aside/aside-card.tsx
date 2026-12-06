@@ -29,7 +29,7 @@ export function AsideCard({ id, sessionId }: { id: AsideCardId; sessionId: numbe
       style={{ transform: CSS.Transform.toString(transform), transition }}
       aria-label={title}
       data-aside-card={id}
-      className={cn("rounded-xl px-2 py-1.5 text-sm", isDragging && "bg-background relative z-10 shadow-panel")}
+      className={cn("rounded-xl px-2 py-1.5 text-sm", isDragging && "bg-background relative z-raised shadow-panel")}
     >
       <Collapsible open={!collapsed} onOpenChange={(open) => setCollapsed(id, !open)}>
         <div data-reveal-scope className="flex items-center gap-1">

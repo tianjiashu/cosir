@@ -106,7 +106,7 @@ function GrantsEditor({ grants, notice, onSaved }: { grants: TerminalSandboxGran
 
   return (
     <div className="space-y-4">
-      <div className="bg-background/95 border-border/70 sticky top-0 z-10 -mx-2 flex flex-wrap items-center justify-between gap-3 border-b px-2 py-3 backdrop-blur-sm">
+      <div className="bg-background/95 border-border/70 sticky top-0 z-sticky -mx-2 flex flex-wrap items-center justify-between gap-3 border-b px-2 py-3 backdrop-blur-sm">
         <div>
           <h2 className="flex items-center gap-1.5 font-medium">
             终端沙箱

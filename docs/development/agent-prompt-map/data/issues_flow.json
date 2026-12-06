@@ -201,26 +201,5 @@
   "related": [
    "res-terminal-result"
   ]
- },
- {
-  "id": "iss-flow-11",
-  "title": {
-   "zh": "让位文案绕过 StopCause",
-   "en": "Yield text bypasses StopCause"
-  },
-  "desc": {
-   "zh": "tools_node 让位时写死「A new user message superseded this model's tool batch…」，没有用 StopCause.USER_MESSAGE.describe(NOT_STARTED)；而 stop_cause.py 声称停止原因的文字只在那里拼。两句意思相同但措辞不同，同一事件有两种说法。",
-   "en": "tools_node hard-codes 'A new user message superseded this model's tool batch…' when yielding instead of StopCause.USER_MESSAGE.describe(NOT_STARTED), while stop_cause.py claims stop-cause text is composed only there. The two say the same thing in different words, giving one event two phrasings."
-  },
-  "kind": "prompt",
-  "source": [
-   "apps/backend/app/core/workflow/nodes/tools_node.py:103-108",
-   "apps/backend/app/core/workflow/cancel/stop_cause.py:3-8"
-  ],
-  "related": [
-   "res-tools-node-texts",
-   "res-stop-cause",
-   "flow-tools"
-  ]
  }
 ]

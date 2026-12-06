@@ -86,6 +86,8 @@ export function parseRouteId(value: string | undefined): number | null {
  *   `unstarted`；首个 Run 建立后目录推送把它挪进侧栏，地址不变、会话页不重挂。
  * - 侧栏：宽屏停靠，收起即整个隐藏（偏好持久化）；窄屏（≤1024px）平时隐藏，打开时以抽屉覆盖主区域。
  *   开关（`SidebarControls`）钉在红绿灯右侧，不随侧栏状态移动：总是渲染在此刻左上角那一行的拖动区里。
+ * - 后端状态横幅（`BackendStatusBanner`）是主表面的布局行，不是浮层：在主区页头之下，不盖任何控件；停靠区
+ *   铺满时主区隐藏，改经 `Dock` 的 `notice` 挂到停靠区头部之下，恢复入口始终可见。
  */
 export function AppLayout() {
   const navigate = useNavigate();
@@ -275,7 +277,6 @@ export function AppLayout() {
     <DockActionsProvider sessionId={focusedSessionId}>
       {/* 根是下沉的窗口底色，侧栏直接铺在上面；主区与停靠卡片在 bg-background 上，二者靠明度差分隔，不画线。 */}
       <div className="bg-canvas relative flex h-dvh min-h-0 overflow-hidden">
-        <BackendStatusBanner />
         <FileWatches />
         {/* 收起时宽度过渡到 0 而不是卸载：有收起动画，侧栏滚动位置与展开状态也保留；inert 让它不可聚焦。 */}
         {!narrow && (
@@ -303,8 +304,8 @@ export function AppLayout() {
         )}
         {narrow && drawerOpen && (
           <>
-            <div className="absolute inset-0 z-40 bg-black/20" aria-hidden="true" onClick={() => setDrawerOpen(false)} />
-            <aside style={{ width: sidebarWidth }} className="bg-canvas absolute inset-y-0 left-0 z-50 flex min-h-0 flex-col shadow-xl" aria-label="侧栏">
+            <div className="absolute inset-0 z-drawer bg-black/20" aria-hidden="true" onClick={() => setDrawerOpen(false)} />
+            <aside style={{ width: sidebarWidth }} className="bg-canvas absolute inset-y-0 left-0 z-drawer flex min-h-0 flex-col shadow-xl" aria-label="侧栏">
               {sidebar(sidebarControls)}
             </aside>
           </>
@@ -359,6 +360,7 @@ export function AppLayout() {
               </>
             )}
           />
+          {!dock.maximized && <BackendStatusBanner />}
           {/*
             会话侧栏不在这里占列：它是对话画布上的附注，经 ConversationAsideContext 交给对话视口，
             与内容列同在滚动容器的网格里（见 conversation-aside.tsx）。崩溃兜底只能给 class，经
@@ -366,7 +368,8 @@ export function AppLayout() {
           */}
           <div style={{ "--conversation-aside-width": `${CONVERSATION_ASIDE_WIDTH}px` } as CSSProperties} className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
             {focusedSessionId !== null && (
-              <div className="h-full" inert={!showSessionLayer} aria-hidden={!showSessionLayer || undefined}>
+              // 隔离：其他页面盖在会话层上时，会话页里的吸附层与悬浮侧栏只在会话层内比较，压不过盖在上面的页面（档位规则见 globals.css）。
+              <div className="isolate h-full" inert={!showSessionLayer} aria-hidden={!showSessionLayer || undefined}>
                 <ConversationAsideContext.Provider value={conversationAside}>
                 <EmptyThreadFrameContext.Provider value={newConversationFrame}>
                 <ReferenceTargetScope.Provider value={`session:${focusedSessionId}`}><SessionPage
@@ -383,7 +386,7 @@ export function AppLayout() {
               </div>
             )}
             {!showSessionLayer && (
-              <div className={cn("bg-background h-full", focusedSessionId !== null && "absolute inset-0 z-10")}>
+              <div className={cn("bg-background h-full", focusedSessionId !== null && "absolute inset-0 z-raised")}>
                 <IsolatedRegion
                   region={section}
                   label={crumbs.at(-1)?.label ?? "页面"}
@@ -406,6 +409,7 @@ export function AppLayout() {
             maximized={dock.maximized}
             sizing={dock.sizing}
             leading={dock.maximized && !sidebarOpen ? sidebarControls : undefined}
+            notice={dock.maximized ? <BackendStatusBanner /> : undefined}
           />
         )}
         </div>

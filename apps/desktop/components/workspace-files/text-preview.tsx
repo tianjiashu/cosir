@@ -181,7 +181,8 @@ export function TextPreview({
         ) : page.isPending ? (
           <LoadingState label="正在读取文件…" />
         ) : (
-          <div className="min-h-0 min-w-0 flex-1" onMouseUp={settleSource} onKeyUp={settleSource}>
+          // 隔离：查找浮层盖在内容上，Markdown 里表格、图表自带的层级只在区内比较（档位规则见 globals.css）。
+          <div className="isolate min-h-0 min-w-0 flex-1" onMouseUp={settleSource} onKeyUp={settleSource}>
             {rendered ? markdown : code}
           </div>
         )}

@@ -457,7 +457,7 @@ class SessionActor:
         return NoticeBody(
             content=(
                 "The user withdrew a message they sent while you were working; it will not arrive. "
-                "Work that yielded to it did not happen: tool calls marked as superseded by a new user "
+                "Work that yielded to it did not happen: tool calls stopped because the user sent a new "
                 "message were not run, and a terminal approval or question it ended stays ended. "
                 "Continue from the current state."
             ),

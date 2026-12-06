@@ -29,6 +29,7 @@ from app.core.workflow.execution_state.execution_scope import (
     _runtime_context,
     emit,
 )
+from app.core.workflow.cancel.stop_cause import StopCause, StopPhase
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.react_route import ReactRoute
 from app.core.workflow.execution_state.runtime_context import RuntimeContext
@@ -106,8 +107,7 @@ async def _tools_node(state: ReactExecutionState) -> dict[str, Any]:
                 observation = tool_cancelled(
                     call.tool_name,
                     call.call_id,
-                    reason="A new user message superseded this model's tool batch. "
-                    "This call was not started; follow the new input before taking further actions.",
+                    reason=StopCause.USER_MESSAGE.describe(StopPhase.NOT_STARTED),
                 )
                 # 交出终态事件会投影（读写库），进线程。
                 await asyncio.to_thread(_emit_terminal, rc, observation, step_id)

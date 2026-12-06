@@ -151,7 +151,8 @@ export function MarkdownEditor({
         <SourceEditor ref={source} value={value} onChange={onChange} placeholder={placeholder} ariaLabel={ariaLabel} />
       </EditorFindScope>
       {rendered && (
-        <div ref={preview} className="absolute inset-0 overflow-auto px-6 py-5">
+        // 预览是 Streamdown 渲染的内容区，切换按钮盖在它上面：隔离后表格、图表自带的层级压不过按钮（档位规则见 globals.css）。
+        <div ref={preview} className="absolute inset-0 isolate overflow-auto px-6 py-5">
           <div className="mx-auto max-w-3xl">
             <MarkdownLinkScope opener={links}>
               <StaticMarkdown>{value}</StaticMarkdown>
@@ -159,7 +160,7 @@ export function MarkdownEditor({
           </div>
         </div>
       )}
-      <ViewToggle rendered={rendered} onToggle={toggle} className="bg-background/80 absolute top-2 right-2 z-10 backdrop-blur-sm" />
+      <ViewToggle rendered={rendered} onToggle={toggle} className="bg-background/80 absolute top-2 right-2 z-raised backdrop-blur-sm" />
     </div>
   );
 }

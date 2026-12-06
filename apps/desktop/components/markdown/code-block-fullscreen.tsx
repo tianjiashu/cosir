@@ -43,8 +43,8 @@ export function CodeBlockFullscreen({ open, onOpenChange, code, language, label 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/80 duration-200 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
-        <DialogPrimitive.Popup className="bg-background fixed inset-0 z-50 flex flex-col outline-none duration-200 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0">
+        <DialogPrimitive.Backdrop className="fixed inset-0 z-overlay bg-black/80 duration-200 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
+        <DialogPrimitive.Popup className="bg-background fixed inset-0 z-overlay flex flex-col outline-none duration-200 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0">
           <DialogPrimitive.Title className="sr-only">代码全屏</DialogPrimitive.Title>
           <div className="flex h-14 shrink-0 items-center justify-between gap-4 px-6">
             <span className="text-muted-foreground text-sm">{label}</span>

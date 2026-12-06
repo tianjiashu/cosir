@@ -15,6 +15,9 @@ import { getBackendStatusSnapshot, subscribeBackendStatus } from "@/lib/backend/
  * - failed / stopped：自动恢复已耗尽或进程未运行，只提供显式「重启后端」；
  *   此时没有运行中的会话可中断，因此不再二次确认。
  * 状态由宿主 supervisor 推送，横幅只订阅投影，不自行轮询。
+ *
+ * 它是所在主表面的布局行，不是浮层：占一行高度、不盖任何控件，所以不进层级档位（`globals.css`）。挂载点归
+ * `AppLayout`：平时在主区页头之下；停靠区铺满时主区隐藏，改挂在停靠区头部之下，恢复入口始终可见。
  */
 export function BackendStatusBanner() {
   const status = useSyncExternalStore(
@@ -29,10 +32,10 @@ export function BackendStatusBanner() {
   const unavailable = status.state === "failed" || status.state === "stopped";
 
   return (
-    // 外层不透明底色承托内层半透明语义色，避免浮层透出下方内容。
-    // 放在标题栏那一行（h-14）下面：盖在拖动区上的浮层在 Electron 里点不动（拖动区按 DOM 顺序合并，
-    // 横幅排在侧栏头部、页面头部之前），「重启后端」是故障时的恢复入口，必须能点。
-    <div className="bg-background fixed inset-x-0 top-14 z-50 shadow-md">
+    // 外层不透明底色承托内层半透明语义色。
+    // 作为布局行待在页头之下：不进标题栏拖动区（那里的控件在 Electron 里点不动），也不盖住任何控件；
+    // 「重启后端」是故障时的恢复入口，必须能点。
+    <div data-slot="backend-status-banner" className="bg-background shrink-0">
       <div
         role={unavailable ? "alert" : "status"}
         className={cn(

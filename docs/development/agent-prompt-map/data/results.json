@@ -213,7 +213,7 @@
        [
         "cause",
         "USER_MESSAGE",
-        "the user sent a new message, which takes priority"
+        "the user sent a new message"
        ],
        [
         "cause",
@@ -283,7 +283,7 @@
        [
         "follow_up",
         "USER_MESSAGE",
-        "Address the new message first."
+        "Address the message and continue your task; rerun this call if it is still needed."
        ],
        [
         "follow_up",
@@ -306,9 +306,6 @@
       "res-terminal-result",
       "res-host-link",
       "res-tools-node-texts"
-     ],
-     "issues": [
-      "iss-flow-11"
      ]
     }
    ]
@@ -345,7 +342,7 @@
         "zh": "让位给新用户输入",
         "en": "Yield to new user input"
        },
-       "text": "cancelled: A new user message superseded this model's tool batch. This call was not started; follow the new input before taking further actions."
+       "text": "cancelled: the user sent a new message; it did not run and had no effect. Address the message and continue your task; rerun this call if it is still needed."
       },
       {
        "label": {
@@ -378,9 +375,6 @@
      "see": [
       "flow-tools",
       "res-stop-cause"
-     ],
-     "issues": [
-      "iss-flow-11"
      ]
     },
     {

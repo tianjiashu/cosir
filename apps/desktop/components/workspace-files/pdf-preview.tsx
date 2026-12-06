@@ -250,10 +250,11 @@ export default function PdfPreview({
       )}
       <div className="relative min-h-0 flex-1">
         {showSearch && (
-          <FindBar label="在 PDF 中查找" className="absolute top-2 right-4 z-10" result={findResult}
+          <FindBar label="在 PDF 中查找" className="absolute top-2 right-4 z-raised" result={findResult}
             onSearch={find} onClose={closeSearch} focusKey={focusKey} />
         )}
-        <div ref={attachContainer} className="absolute inset-0 overflow-auto">
+        {/* 隔离：pdf.js 的页面层自带层级（文本层、批注层），只在区内比较，不压过查找浮层（档位规则见 globals.css）。 */}
+        <div ref={attachContainer} className="absolute inset-0 isolate overflow-auto">
           <div ref={viewerElement} className="pdfViewer" />
         </div>
         <SelectionToolbar state={selection} workspaceId={source.scope.composerWorkspaceId} source="file" />

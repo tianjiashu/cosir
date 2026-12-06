@@ -155,26 +155,6 @@
   ]
  },
  {
-  "id": "iss-inj-9",
-  "title": {
-   "zh": "让位文案绕过 StopCause",
-   "en": "Yield text bypasses StopCause"
-  },
-  "desc": {
-   "zh": "tools_node 让位时写死「A new user message superseded this model's tool batch. This call was not started; follow the new input before taking further actions.」，与 stop_cause.py「文字只在这里拼」的说法不一致。属于工具结果范围，仅记录。",
-   "en": "On yield, tools_node hardcodes 'A new user message superseded this model's tool batch. This call was not started; follow the new input before taking further actions.', contradicting stop_cause.py's claim to be the only place such text is built. Belongs to tool results; recorded only."
-  },
-  "kind": "prompt",
-  "source": [
-   "apps/backend/app/core/workflow/nodes/tools_node.py:103-108",
-   "apps/backend/app/core/workflow/cancel/stop_cause.py:3-8"
-  ],
-  "related": [
-   "res-stop-cause",
-   "inj-input-withdrawn"
-  ]
- },
- {
   "id": "iss-inj-10",
   "title": {
    "zh": "注入相关 docstring 漂移",

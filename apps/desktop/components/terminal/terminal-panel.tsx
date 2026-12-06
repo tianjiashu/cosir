@@ -222,7 +222,8 @@ export function TerminalPanel({ sessionId }: { sessionId: number }) {
               connected={activeRuntime?.connection === "connected"}
               onOpenSearch={openSearch}
             >
-              <div className="absolute inset-0" data-testid="terminal-panes">
+              {/* 隔离：xterm 自带正层级（滚动条 11），不隔离会压过盖在上面的查找浮层（档位规则见 globals.css）。 */}
+              <div className="absolute inset-0 isolate" data-testid="terminal-panes">
                 {mounted.map((terminalSessionId) => (
                   <TerminalSessionPane
                     key={terminalSessionId}
@@ -249,7 +250,7 @@ export function TerminalPanel({ sessionId }: { sessionId: number }) {
             {searchOpen && activeView && (
               <FindBar
                 label="在终端中搜索"
-                className="absolute top-2 right-4 z-10"
+                className="absolute top-2 right-4 z-raised"
                 result={searchResult}
                 focusKey={searchFocusKey}
                 onSearch={(term, direction) => activeView.search(term, direction)}

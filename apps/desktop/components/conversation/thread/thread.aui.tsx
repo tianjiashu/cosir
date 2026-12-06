@@ -131,7 +131,12 @@ export const Thread: FC<ThreadProps> = memo(function Thread({ readonly = false, 
             {/* 内容列与对话附注同处一个网格，附注在滚动容器里、滚动条在最外侧（见 ConversationAsideSlot）。 */}
             <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto]">
               <div className={cn("col-start-1 row-start-1 mx-auto flex min-w-0 w-full max-w-conversation flex-col pt-6", readonly ? "px-3" : "px-4", isEmpty && "justify-center")}>
-                <div className="mb-14">
+                {/*
+                  消息内容区隔离成一层：表格按钮、图表操作条、终端输出卡片（Streamdown、xterm 自带正层级）只在区内比较，
+                  吸底的输入框页脚与悬浮侧栏照常盖在上面（档位规则见 globals.css）。隔离整片、不隔离单条消息：
+                  消息里的下拉菜单要能盖住下一条消息。
+                */}
+                <div className="isolate mb-14">
                   {/* 对话里的 Markdown 都在这一片（回复与旁白、用户消息、Agent 来信）；输入框不在这里，它的摘录条不算对话内容。 */}
                   <MarkdownSurface kind="conversation">
                     <VirtualizedThreadMessages
@@ -145,7 +150,7 @@ export const Thread: FC<ThreadProps> = memo(function Thread({ readonly = false, 
                 </div>
                 {!readonly && (
                   // `thread-footer`：发送后跟随据此认出页脚里的操作（点输入框、打字）不是滚动意图。
-                  <ThreadPrimitive.ViewportFooter data-slot="thread-footer" className="bg-background sticky bottom-0 mt-auto flex min-w-0 flex-col gap-4 pb-4 md:pb-6">
+                  <ThreadPrimitive.ViewportFooter data-slot="thread-footer" className="bg-background sticky bottom-0 z-sticky mt-auto flex min-w-0 flex-col gap-4 pb-4 md:pb-6">
                     <div aria-hidden="true" className="scroll-fade-bottom" />
                     <ScrollToBottomButton />
                     {/* 排队条贴在输入框上方，两者是一组。 */}

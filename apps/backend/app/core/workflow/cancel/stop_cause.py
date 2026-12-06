@@ -73,7 +73,7 @@ _SESSION_CAUSES: dict[CancelReason, StopCause] = {
 
 _CAUSES: dict[StopCause, str] = {
     StopCause.USER_STOPPED_CALL: "the user stopped this call",
-    StopCause.USER_MESSAGE: "the user sent a new message, which takes priority",
+    StopCause.USER_MESSAGE: "the user sent a new message",
     StopCause.USER_MESSAGE_ELSEWHERE: (
         "the user sent a new message in the conversation where your approval request was shown"
     ),
@@ -92,10 +92,12 @@ _PHASES: dict[StopPhase, str] = {
     StopPhase.CUT_SHORT: "it was cut short and changed nothing",
 }
 
-# 用户亲自停下的不要自己重做；被新消息打断的先回应消息；其余（Agent 自己停、上游收回、关闭）不附。
+# 用户亲自停下的不要自己重做；其余（Agent 自己停、上游收回、关闭）不附。
+# 被新消息打断：用户插话可能只是补充，也可能改了方向，系统分不出来，所以只陈述事实、默认原任务继续
+# （同 Claude Code 的插话提示）；说「被取代 / 照新输入做」会让模型把补充读成新指令、丢掉原任务。
 _FOLLOW_UPS: dict[StopCause, str] = {
     StopCause.USER_STOPPED_CALL: "Do not redo it unless the user asks.",
     StopCause.USER_STOPPED_SESSION: "Do not redo it unless the user asks.",
-    StopCause.USER_MESSAGE: "Address the new message first.",
+    StopCause.USER_MESSAGE: "Address the message and continue your task; rerun this call if it is still needed.",
     StopCause.USER_MESSAGE_ELSEWHERE: "Do not redo it unless asked.",
 }

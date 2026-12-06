@@ -86,7 +86,7 @@ export function ConversationAsidePanel({ sessionId, viewport, onClose }: { sessi
       }}
       onKeyDown={onKeyDown}
       className={cn(
-        "row-start-1 z-20 flex min-h-0 flex-col gap-3 self-start overflow-y-auto",
+        "row-start-1 z-floating flex min-h-0 flex-col gap-3 self-start overflow-y-auto",
         floating
           ? "panel-card bg-background sticky top-2 col-start-1 mt-2 mr-2 justify-self-end p-2"
           : "sticky top-0 col-start-2 py-2 pr-2",

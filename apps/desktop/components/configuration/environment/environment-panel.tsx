@@ -101,7 +101,7 @@ function EnvironmentEditor({ groups, onSaved }: { groups: EnvironmentGroup[]; on
 
   return (
     <div className="space-y-4">
-      <div className="bg-background/95 border-border/70 sticky top-0 z-10 -mx-2 flex flex-wrap items-center justify-between gap-3 border-b px-2 py-3 backdrop-blur-sm">
+      <div className="bg-background/95 border-border/70 sticky top-0 z-sticky -mx-2 flex flex-wrap items-center justify-between gap-3 border-b px-2 py-3 backdrop-blur-sm">
         <div>
           <h2 className="font-medium">环境变量</h2>
           <p className="text-muted-foreground mt-1 text-xs">管理本机 Agent 的运行环境配置。</p>

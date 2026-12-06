@@ -256,7 +256,7 @@
   position: absolute;
   top: 0.25rem;
   right: 0.25rem;
-  z-index: 10;
+  z-index: var(--z-index-raised);
   border-radius: var(--radius-md);
   corner-shape: var(--corner-shape);
   background: var(--markdown-action-background);

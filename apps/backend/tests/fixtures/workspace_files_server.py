@@ -189,12 +189,18 @@ def reading_fixture():
     """按需在 reading/ 下放阅读视图样本（与 preview-fixture 同理，不进启动时的目录树）。
 
     - ``turkish.md``：小写后长度会变的字符（``İ``）后面还有可查找的词。
+    - ``table.md``：开头是表格，后面的段落让预览能滚动，用例把表格的悬浮按钮滚到查找浮层底下（层级回归）。
     - ``segmented.md``：超过整读上限、按 512 KiB 分段的 Markdown；第一段正好由 128 行注释填满，所以第二段
       从第 129 行开始，标记段落在全文第 131 行、段内第 3 行。
     """
     root = app.state.fixture_root / "reading"
     root.mkdir(exist_ok=True)
     (root / "turkish.md").write_text("# Introduction\n\nİstanbul – budget\n", encoding="utf-8")
+    (root / "table.md").write_text(
+        "| 能力 | 说明 |\n| --- | --- |\n| 查找 | 查找浮层盖在表格上 |\n| 按钮 | 表格按钮在浮层之下 |\n\n"
+        + "".join(f"第 {index} 段说明文字。\n\n" for index in range(1, 61)),
+        encoding="utf-8",
+    )
     block = ("<!-- " + "x" * 4086 + " -->\n") * 128
     (root / "segmented.md").write_text(
         block + "# Second segment\n\nSegmentMarker\n\n" + block * 4, encoding="utf-8"

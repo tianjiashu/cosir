@@ -46,7 +46,7 @@ export function PanelResizeHandle({
       aria-valuenow={Math.round(value)}
       tabIndex={0}
       className={cn(
-        "z-10 flex shrink-0 touch-none items-center justify-center bg-muted/30 hover:bg-accent focus-ring",
+        "z-raised flex shrink-0 touch-none items-center justify-center bg-muted/30 hover:bg-accent focus-ring",
         vertical ? "w-2 cursor-col-resize" : "h-2 cursor-row-resize",
         className,
       )}

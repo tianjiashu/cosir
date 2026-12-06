@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import type { BrowserState, HostPlatformId } from "@/electron/shared/host-contract";
+import type { BackendSnapshot, BackendStatus, BrowserState, HostPlatformId } from "@/electron/shared/host-contract";
 import { API_ORIGIN } from "./e2e-env";
 
 /** 测试宿主记下的内置浏览器调用：方法名与参数，按调用顺序。 */
@@ -7,7 +7,8 @@ export type FakeBrowserCall = { method: string; args: unknown[] };
 
 /**
  * 在页面脚本加载前注入一个最小的桌面宿主（`window.cosirHost`），只替代操作系统边界：
- * 文件的本机路径与目录选择框。后端状态直接报告 ready（指向测试服务），其余宿主能力为空操作。
+ * 文件的本机路径与目录选择框。后端状态直接报告 ready（指向测试服务），其余宿主能力为空操作；用例要让后端
+ * 变成未就绪（状态横幅出现）或恢复时用 `pushBackendStatus`。页面重载后回到 ready，需要就再推一次。
  *
  * 与真实 Electron 一致：只有经文件选择框交给页面的 File 才有本机路径；页面里构造的 File
  * （粘贴、拖放测试数据）没有路径。`directory` 是目录选择框要返回的路径，null 表示用户取消。
@@ -36,7 +37,7 @@ export async function installFakeDesktopHost(
         return files;
       },
     });
-    let snapshot = { generation: 1, status: { state: "ready" }, backendBaseUrl };
+    let snapshot: BackendSnapshot = { generation: 1, status: { state: "ready" }, backendBaseUrl };
     const backendListeners = new Set<(next: typeof snapshot) => void>();
     let currentBrowserState = browserState;
     const browserListeners = new Set<(next: typeof browserState) => void>();
@@ -54,6 +55,11 @@ export async function installFakeDesktopHost(
       // 模拟后端重启：宿主推送新一代快照、地址换新（真实宿主每次重启都重新分配端口）。
       fakeBackendRestart: (baseUrl: string) => {
         snapshot = { ...snapshot, generation: snapshot.generation + 1, backendBaseUrl: baseUrl };
+        for (const listener of backendListeners) listener(snapshot);
+      },
+      // 模拟宿主推送后端状态（崩溃、停止、重启中、恢复）：与真实宿主一样是新一代快照，地址只在 ready 时非空。
+      fakeBackendStatus: (status: BackendStatus) => {
+        snapshot = { generation: snapshot.generation + 1, status, backendBaseUrl: status.state === "ready" ? snapshot.backendBaseUrl : null };
         for (const listener of backendListeners) listener(snapshot);
       },
       // 模拟宿主推送浏览器状态（标签出现、关闭）：与真实宿主一样整份推送。
@@ -143,4 +149,9 @@ export async function fakeBrowserCalls(page: Page): Promise<FakeBrowserCall[]> {
 /** 模拟宿主推送一份新的浏览器状态（整份替换），渲染进程经 `browser.onStateChanged` 收到。 */
 export async function pushBrowserState(page: Page, state: BrowserState): Promise<void> {
   await page.evaluate((next) => (window as unknown as { fakeBrowserPush: (state: unknown) => void }).fakeBrowserPush(next), state);
+}
+
+/** 模拟宿主推送后端状态（崩溃、停止、重启中、恢复）：渲染进程经 `backend.onChange` 收到新一代快照。 */
+export async function pushBackendStatus(page: Page, status: BackendStatus): Promise<void> {
+  await page.evaluate((next) => (window as unknown as { fakeBackendStatus: (status: BackendStatus) => void }).fakeBackendStatus(next), status);
 }

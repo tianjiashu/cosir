@@ -66,6 +66,51 @@ test("表格去掉外框，按钮悬停才出现且可进入全屏", async ({ pa
   await expect(surface).toBeHidden();
 });
 
+// 目的：吸底的输入框盖住滚到它下面的消息内容；潜在缺陷：表格的悬浮按钮（以及 Streamdown、xterm 自带的正层级）
+// 压过输入框露在上面。层级档位与「内容区隔离」的规则在 globals.css。
+test("表格滚到输入框下面时，悬浮按钮被输入框盖住", async ({ page, request }) => {
+  const table = ["| 能力 | API |", "| --- | --- |", "| 出网围栏 | WFP |", "| 防提权 | CreateRestrictedToken |"].join("\n");
+  // 表格前后都垫段落：前面的让表格能被滚到输入框的位置，后面的让对话够长、能滚动。
+  const filler = Array.from({ length: 20 }, (_, index) => `第 ${index + 1} 段说明文字。`).join("\n\n");
+  await seedState(request, 100, completedState(70, {
+    id: "markdown-user",
+    parts: [{ type: "text", text: "给个表格", status: "completed" }],
+  }, [{ type: "text", text: `${filler}\n\n${table}\n\n${filler}`, status: "completed" }]));
+  await page.reload();
+  const wrapper = page.locator('.aui-md [data-streamdown="table-wrapper"]').last();
+  const actions = wrapper.locator("> div:first-child:not(:last-child)");
+  const footer = page.locator('[data-slot="thread-footer"]');
+  await expect(wrapper.locator('[data-streamdown="table"]')).toBeAttached();
+  await expect(footer).toBeVisible();
+
+  // 表格顶端停在页脚上沿之上 12px：表格只露出一条，按钮行的大半落进页脚。虚拟列表会修正行高，滚到位为止。
+  const gap = () => wrapper.evaluate((element) => {
+    const footer = document.querySelector('[data-slot="thread-footer"]')!;
+    // 从页脚往上找对话视口：表格自己也有横向滚动容器，从表格往上找会先撞到它。
+    let viewport = footer.parentElement!;
+    while (getComputedStyle(viewport).overflowY !== "auto") viewport = viewport.parentElement!;
+    const delta = element.getBoundingClientRect().top - (footer.getBoundingClientRect().top - 12);
+    viewport.scrollTop += delta;
+    return Math.abs(delta);
+  });
+  await expect.poll(gap).toBeLessThan(1);
+
+  const footerTop = (await footer.boundingBox())!.y;
+  const tableBox = (await wrapper.boundingBox())!;
+  await page.mouse.move(tableBox.x + tableBox.width / 2, footerTop - 6);
+  await expect.poll(() => style(actions, "opacity")).toBe("1");
+
+  const hit = await actions.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const footer = document.querySelector('[data-slot="thread-footer"]')!;
+    const y = footer.getBoundingClientRect().top + 4;
+    const top = document.elementFromPoint(rect.left + rect.width / 2, y)!;
+    return { overlap: rect.bottom - y, onActions: element.contains(top), inFooter: footer.contains(top) };
+  });
+  expect(hit.overlap).toBeGreaterThan(8);
+  expect(hit).toMatchObject({ onActions: false, inFooter: true });
+});
+
 // 目的：对话里代码块的操作条（复制、下载、全屏）悬停才出现，语言名平时在右上角、悬停时让位给它；
 // 潜在缺陷：按钮常显压住代码，或语言名与按钮叠在一起。显隐规则在 globals.css 一处，这里守的是对话代码块接上了它。
 test("对话里的代码块：操作条悬停才出现，语言名同时让位", async ({ page }) => {

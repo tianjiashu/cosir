@@ -63,7 +63,7 @@ function SegmentedControl<T extends string>({
             aria-pressed={selected}
             disabled={disabled}
             className={cn(
-              "relative z-10 rounded-md px-3 font-medium whitespace-nowrap transition-colors focus-ring disabled:cursor-not-allowed",
+              "relative z-raised rounded-md px-3 font-medium whitespace-nowrap transition-colors focus-ring disabled:cursor-not-allowed",
               selected ? "text-foreground" : "text-muted-foreground enabled:hover:text-foreground disabled:opacity-50"
             )}
             onClick={() => onValueChange(option.value)}

@@ -46,6 +46,40 @@ test("渲染视图查找：小写后变长的字符不让后面的命中越界�
   expect(errors).toEqual([]);
 });
 
+// 目的：查找浮层盖在渲染内容之上；潜在缺陷：表格的悬浮按钮与浮层同为块内层级、在页面上排在浮层之后，压过查找浮层。
+// 层级档位与「内容区隔离」的规则在 globals.css。
+test("渲染视图查找：查找浮层盖在表格的悬浮按钮之上", async ({ page }) => {
+  const surface = await openReadingFile(page, "table.md");
+  const wrapper = surface.locator('[data-streamdown="table-wrapper"]');
+  await expect(wrapper.locator('[data-streamdown="table"]')).toBeVisible();
+  await surface.getByRole("button", { name: "查找文件内容", exact: true }).click();
+  const input = surface.getByLabel("在文件中查找");
+  await expect(input).toBeVisible();
+  const bar = input.locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' absolute ')][1]");
+  const actions = wrapper.locator("> div:first-child:not(:last-child)");
+
+  // 把表格按钮行滚到查找浮层的正中，按钮行横向与浮层重叠（预览可滚动，样本在表格后面垫了段落）。
+  const barBox = (await bar.boundingBox())!;
+  const gap = () => actions.evaluate((element, middle) => {
+    let viewport = element.parentElement!;
+    while (getComputedStyle(viewport).overflowY !== "auto") viewport = viewport.parentElement!;
+    const delta = element.getBoundingClientRect().top - (middle - 8);
+    viewport.scrollTop += delta;
+    return Math.abs(delta);
+  }, barBox.y + barBox.height / 2);
+  await expect.poll(gap).toBeLessThan(1);
+
+  const actionsBox = (await actions.boundingBox())!;
+  const left = Math.max(actionsBox.x, barBox.x);
+  const right = Math.min(actionsBox.x + actionsBox.width, barBox.x + barBox.width);
+  expect(right - left).toBeGreaterThan(4);
+  const hit = await bar.evaluate((element, { x, y }) => {
+    const top = document.elementFromPoint(x, y)!;
+    return { onTable: Boolean(top.closest('[data-streamdown="table-wrapper"]')), inBar: element.contains(top) };
+  }, { x: (left + right) / 2, y: barBox.y + barBox.height / 2 });
+  expect(hit).toEqual({ onTable: false, inBar: true });
+});
+
 /** 真实鼠标选中一段 → 浮条「摘录」→ 回车：输入框上方多一条带来源的摘录。 */
 async function quoteSelection(page: Page, surface: ReturnType<Page["getByTestId"]>, text: string) {
   const target = surface.getByText(text, { exact: true });

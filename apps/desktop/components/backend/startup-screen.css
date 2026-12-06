@@ -9,7 +9,7 @@
   --backend-startup-accent-soft: color-mix(in oklab, var(--backend-startup-accent) 14%, transparent);
   --backend-startup-accent-faint: color-mix(in oklab, var(--backend-startup-accent) 6%, transparent);
   position: fixed;
-  z-index: 100;
+  z-index: var(--z-index-boot);
   inset: 0;
   overflow: hidden;
   background: var(--background);

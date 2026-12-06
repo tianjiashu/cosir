@@ -35,9 +35,9 @@ export function ImageLightbox({ images, index, onIndexChange }: ImageLightboxPro
   return (
     <DialogPrimitive.Root open={current !== undefined} onOpenChange={(open) => { if (!open) onIndexChange(null); }}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/80 duration-200 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
+        <DialogPrimitive.Backdrop className="fixed inset-0 z-overlay bg-black/80 duration-200 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
         <DialogPrimitive.Popup
-          className="fixed inset-0 z-50 flex items-center justify-center p-8 outline-none duration-200 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
+          className="fixed inset-0 z-overlay flex items-center justify-center p-8 outline-none duration-200 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
         >
           <DialogPrimitive.Title className="sr-only">放大的图片</DialogPrimitive.Title>
           {/* Popup 铺满视口，点图片以外的空白处等同点遮罩。普通点击层而非 Close：不可聚焦，打开时焦点落在关闭按钮上。 */}

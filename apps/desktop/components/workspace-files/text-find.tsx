@@ -87,7 +87,7 @@ export function useTextFind({ source, info, encoding, rendered, wholeFile, conte
           : search.phase === "failed" ? userErrorMessage(search.error, "查找失败")
             : "";
   const overlay = open && (
-    <div className="absolute top-2 right-4 z-10 flex max-w-[calc(100%-2rem)] flex-col items-end gap-1">
+    <div className="absolute top-2 right-4 z-raised flex max-w-[calc(100%-2rem)] flex-col items-end gap-1">
       <FindBar label="在文件中查找" result={result} onSearch={run} onClose={close} focusKey={focusKey}>
         {!wholeFile && (
           <TooltipIconButton tooltip="在整个文件中查找（含未加载的分段）" aria-label="在整个文件中查找" className="size-6"

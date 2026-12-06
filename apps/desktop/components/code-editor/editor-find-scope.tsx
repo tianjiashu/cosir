@@ -84,7 +84,7 @@ export function EditorFindScope({ target, contentKey, label = "在文本中查�
       {open && (
         <FindBar label={label} result={result} onSearch={search} onClose={close} focusKey={focusKey} replaceFocusKey={replaceFocusKey}
           onReplace={replace && ((find, replacement, all) => { term.current = find; setResult(replace(find, replacement, all)); })}
-          className={cn("absolute z-10 max-w-[calc(100%-2rem)]", barClassName)} />
+          className={cn("absolute z-raised max-w-[calc(100%-2rem)]", barClassName)} />
       )}
     </div>
   );

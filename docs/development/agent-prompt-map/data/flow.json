@@ -432,9 +432,6 @@
       "res-output-budget",
       "res-stop-cause",
       "res-hitl-awaiting"
-     ],
-     "issues": [
-      "iss-flow-11"
      ]
     },
     {

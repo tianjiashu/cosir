@@ -440,7 +440,7 @@
    ],
    "zh_sha": "e6a14d711aa3f3a5"
   },
-  "2a6ac3af5eb6160b": {
+  "8677792a22667828": {
    "entries": [
     "inj-input-withdrawn"
    ],
@@ -461,7 +461,7 @@
      "Work that yielded to it did not happen:"
     ]
    ],
-   "zh_sha": "bcdd9ce19d0e26b2"
+   "zh_sha": "e0ca16bf7a39fc0d"
   },
   "d997e55673b526fe": {
    "entries": [
@@ -2420,7 +2420,7 @@
    ],
    "zh_sha": "c778cf229e59b90d"
   },
-  "e513c0741ea7028e": {
+  "68f97869acb8dd71": {
    "entries": [
     "res-tools-node-texts"
    ],
@@ -2429,19 +2429,15 @@
    ],
    "anchors": [
     [
-     "apps/backend/app/core/workflow/nodes/tools_node.py",
-     "A new user message superseded this model's tool batch."
+     "apps/backend/app/core/workflow/cancel/stop_cause.py",
+     "Address the message and continue your task;"
     ],
     [
-     "apps/backend/app/core/workflow/nodes/tools_node.py",
-     "follow the new input before taking further actions."
-    ],
-    [
-     "apps/backend/app/core/workflow/nodes/tools_node.py",
-     "This call was not started;"
+     "apps/backend/app/core/workflow/cancel/stop_cause.py",
+     "rerun this call if it is still needed."
     ]
    ],
-   "zh_sha": "3ba6bd351c0e1a48"
+   "zh_sha": "ba35097f10fae538"
   },
   "be2a035607987954": {
    "entries": [
@@ -7687,7 +7683,7 @@
   "apps/backend/app/core/llm_provider/anthropic/anthropic_messages.py": "1e9385c9127e2a0a",
   "apps/backend/app/core/orchestration/reporting.py": "c91a889e41c01c05",
   "apps/backend/app/core/orchestration/stop_policy.py": "4ec0c964a21e9836",
-  "apps/backend/app/core/session_actor.py": "f1a5ced07ab298de",
+  "apps/backend/app/core/session_actor.py": "2f49e41a6143c5cb",
   "apps/backend/app/core/session_execution.py": "d83ee74471fc4b1c",
   "apps/backend/app/core/tool/execute/full_output_file.py": "89a55b97439a17f5",
   "apps/backend/app/core/tool/execute/tool_access_gate.py": "a1809410b71e1115",
@@ -7734,7 +7730,7 @@
   "apps/backend/app/core/tool/validation/raw_arguments.py": "f9c29ebc16822fc8",
   "apps/backend/app/core/tool/validation/regex_argument.py": "daf6ae29fac86a6d",
   "apps/backend/app/core/workflow/branch/session_title.py": "ca258fd9340e9bdd",
-  "apps/backend/app/core/workflow/cancel/stop_cause.py": "56109c13e1fd4003",
+  "apps/backend/app/core/workflow/cancel/stop_cause.py": "08ea5406857b092c",
   "apps/backend/app/core/workflow/execution_state/react_route.py": "81bf0ef38b87fd9d",
   "apps/backend/app/core/workflow/message_queue/message_bodies/__init__.py": "8b306e4afbf71411",
   "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py": "692aa3f003e73e96",
@@ -7749,7 +7745,7 @@
   "apps/backend/app/core/workflow/nodes/prepare_input_node.py": "fa7765e85659a557",
   "apps/backend/app/core/workflow/nodes/structured_output_node.py": "8623a7d95db5ea09",
   "apps/backend/app/core/workflow/nodes/tool_observation_projection.py": "c0379d26801a3c3c",
-  "apps/backend/app/core/workflow/nodes/tools_node.py": "52a66887015b9ead",
+  "apps/backend/app/core/workflow/nodes/tools_node.py": "f3f5b6c28f445b2c",
   "apps/backend/app/core/workflow/notices/drive_notices.py": "2b4d0d310ad90af0",
   "apps/backend/app/core/workflow/notices/finish_reminder.py": "054cb29cd0af6783",
   "apps/backend/app/core/workflow/notices/request_notices.py": "9b99ca8de5f13e79",
