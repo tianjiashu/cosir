@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections import Counter
 from pathlib import Path
 
+from app.common.host_platform import HostPlatform
 from app.core.context.prompt_sources.source import SourceContext
 from app.core.context.prompt_sources.view import PromptSourceView
 from app.core.permission.writable_root import absolute as absolute_writable_root
@@ -19,7 +20,6 @@ from app.core.tool.file_change_notices import file_change_notices
 from app.core.workflow.execution_state.execution_scope import _message_context, _runtime_context
 from app.core.workflow.message_queue.message_bodies.notice import NoticeBody
 from app.core.workflow.user_decision.decision_expiry import expire_on_user_input
-from app.common.host_platform import HostPlatform
 from app.models.message_context.message_metadata.user_message_metadata import (
     TerminalPermissionBaseline,
 )

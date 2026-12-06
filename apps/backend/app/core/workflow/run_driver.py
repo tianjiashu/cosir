@@ -19,7 +19,7 @@ from app.core.events import ToolCallStatusChangedEvent
 from app.core.events.event_sink import event_sink
 from app.core.llm_provider.model_factory import classify_model_failure
 from app.core.llm_provider.model_failure import extract_model_response_message
-from app.core.tool.placeholder_settlement import INTERRUPTED_HINT, cancel_placeholders
+from app.core.tool.placeholder_settlement import INTERRUPTED_REASON, cancel_placeholders
 from app.core.workflow.cancel.tool_call_cancellation_registry import tool_call_cancellation_registry
 from app.core.workflow.execution_state.runtime_context import RuntimeContext
 from app.core.workflow.run_failure import WorkflowRunFailure, run_failure_message
@@ -37,7 +37,7 @@ class RunDriver:
     """单个 Run 的驱动方：一次构造对应一次驱动，实例不跨 Run 复用。
 
     运行期依赖在此装配，驱动步骤各占一个方法，失败落定复用同一份实例状态。本次执行的其余事实
-    （Session、工作区、Agent 配置、mailbox 与事件回调）由 ``RuntimeContext.for_run`` 只凭 Run 装配。
+    （Session、工作区、Agent 配置、模型 client、mailbox 与事件回调）由 ``RuntimeContext.for_run`` 只凭 Run 装配。
     """
 
     def __init__(self) -> None:
@@ -158,7 +158,7 @@ class RunDriver:
                 )
             )
         cancel_placeholders(
-            run.session_id, context.claimed_decisions(run.session_id), INTERRUPTED_HINT
+            run.session_id, context.claimed_decisions(run.session_id), INTERRUPTED_REASON
         )
 
     @staticmethod

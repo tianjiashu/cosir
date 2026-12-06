@@ -49,7 +49,7 @@ from app.core.orchestration.reporting import DerivedReport
 from app.core.orchestration.session_recall import SessionRecall
 from app.core.orchestration.stop_policy import StopPolicy
 from app.core.session_execution import SessionExecution
-from app.core.tool.placeholder_settlement import RUN_STOPPED_HINT, settle_queued_results
+from app.core.tool.placeholder_settlement import RUN_STOPPED_REASON, settle_queued_results
 from app.core.tool.terminal_approval.pending_terminal_approval import PendingTerminalApproval
 from app.core.tool.terminal_approval.terminal_approval_registry import terminal_approvals
 from app.core.workflow.auto_run_budget import AutoRunBudget
@@ -62,7 +62,7 @@ from app.core.workflow.message_queue.message_bodies.notice import NoticeBody
 from app.core.workflow.message_queue.pending_messages import PendingMessages
 from app.core.workflow.message_queue.session_message import Delivery, SessionMessage
 from app.core.workflow.user_decision.decision_expiry import (
-    UNANSWERED_HINT,
+    UNANSWERED_REASON,
     ExpiryCause,
     expire_decisions_after_run,
     expired_notice,
@@ -634,7 +634,7 @@ class SessionActor:
             expired = await asyncio.to_thread(
                 expire_decisions_after_run,
                 self.session_id,
-                UNANSWERED_HINT if cause == "run_ended" else RUN_STOPPED_HINT,
+                UNANSWERED_REASON if cause == "run_ended" else RUN_STOPPED_REASON,
             )
             for call_id in expired:
                 notice = expired_notice(call_id, cause)

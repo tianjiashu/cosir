@@ -43,7 +43,7 @@ from app.service import depends as service_depends
 from app.storage.store_engines import main_db_factory
 
 # 卡片短提示：等用户决定的调用没等到回答（区别于用户主动跳过，那是 ``completed``）。
-UNANSWERED_HINT = "未作答"
+UNANSWERED_REASON = "未作答"
 
 ExpiryCause = Literal["user_message", "run_stopped", "run_recalled", "run_ended"]
 
@@ -102,7 +102,7 @@ def expire_decisions(*, step_id: str, keep: frozenset[str] = frozenset()) -> lis
     with main_db_factory().begin() as db:
         written = [
             context.update_tool_result_metadata(
-                call_id, ToolMessageMetadata(status="cancelled", error=UNANSWERED_HINT), db=db
+                call_id, ToolMessageMetadata(status="cancelled", cancel_reason=UNANSWERED_REASON), db=db
             )
             for call_id in expired
         ]

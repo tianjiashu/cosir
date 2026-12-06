@@ -8,8 +8,8 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+from app.common.workspace_instruction import find_workspace_instruction_file
 from app.core.context.runtime_message_context_manager import RuntimeMessageContextManager
-from app.core.llm_provider.model_factory import build_chat_model
 from app.core.workflow.branch import session_title
 from app.core.workflow.execution_state.execution_scope import execution_scope
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
@@ -24,7 +24,6 @@ from app.core.workflow.nodes.structured_output_node import _structured_output_no
 from app.core.workflow.nodes.tools_node import _tools_node
 from app.core.workflow.notices.drive_notices import drive_notices
 from app.service import depends as service_depends
-from app.common.workspace_instruction import find_workspace_instruction_file
 
 _Node = Callable[[ReactExecutionState], Awaitable[dict[str, Any]] | dict[str, Any]]
 
@@ -50,14 +49,12 @@ class ReactLikeWorkflow:
         }
 
     async def run(self, rc: RuntimeContext) -> None:
-        """驱动一次 Run：解析本次独占的模型、按持久化进度补齐驱动期状态，再循环节点直到 END。
+        """驱动一次 Run：按持久化进度补齐驱动期状态，再循环节点直到 END；结束时关闭 ``rc.model``。
 
-        ``rc`` 由装配方注入本次 Run 的事实与协作者；工具定义不绑在模型上，每次请求由节点经
-        ``rc.request_tools(context)`` 现取。client 归本次驱动独占，标题支线也复用它，所以关闭前先收尾支线（见
+        ``rc`` 由装配方注入本次 Run 的事实与协作者（含本次独占的模型 client）；工具定义不绑在模型上，每次
+        请求由节点经 ``rc.request_tools(context)`` 现取。标题支线也复用这个 client，所以关闭前先收尾支线（见
         ``branch.session_title.settle``）。
         """
-        model = build_chat_model(rc.agent.model)
-        rc.model = model
         try:
             await self._drive(rc)
         except RunStopped:
@@ -67,7 +64,7 @@ class ReactLikeWorkflow:
             try:
                 await session_title.settle(rc)
             finally:
-                await model.close()
+                await rc.model.close()
 
     async def _drive(self, rc: RuntimeContext) -> None:
         """从 ``prepare_input`` 进入，循环节点直到 END；调用方不传恢复模式。
