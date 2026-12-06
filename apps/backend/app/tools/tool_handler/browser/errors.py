@@ -13,10 +13,10 @@ from app.core.tool.schemas import ToolObservation
 from app.tools.host.errors import HostCallError
 from app.tools.host.host_call import host_error_observation
 
-# 错误码 → (给模型的下一步建议, 卡片短提示)。一张表：同一个码既可能让整次调用失败，
+# 错误码 → (给模型的下一步建议, 步骤短提示)。一张表：同一个码既可能让整次调用失败，
 # 也可能让 browser_act 停在某一步（失败的动作之前的动作已经生效，结果里随后附上页面的变化），
-# 建议写成两种场合都成立的说法。短提示在整次失败时显示在卡片上，browser_act 停在某一步时
-# 显示在卡片的那一步上（``failure_hint``）。
+# 建议写成两种场合都成立的说法。短提示只在 browser_act 停在某一步时显示在卡片的那一步上
+# （``failure_hint``）；整次失败时调用行只画失败标志。
 BROWSER_ERRORS: dict[str, tuple[str, str]] = {
     "TAB_BUSY": (
         "The previous operation is still settling; observe the page before trying another action.",
@@ -122,7 +122,7 @@ def browser_error_observation(tool_name: str, error: HostCallError) -> ToolObser
     known = BROWSER_ERRORS.get(error.code)
     if known is None:
         return host_error_observation(tool_name, error)
-    advice, hint = known
+    advice = known[0]
     # 带上错误码，与 browser_act 停在某一步时的写法一致；宿主的消息可能自带句号。
     message = error.message.rstrip(".")
-    return tool_error(tool_name, f"{error.code}: {message}. {advice}", status_hint=hint)
+    return tool_error(tool_name, f"{error.code}: {message}. {advice}")

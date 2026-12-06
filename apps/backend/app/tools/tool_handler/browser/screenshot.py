@@ -92,7 +92,6 @@ class BrowserScreenshotTool(BrowserTool):
             return tool_error(
                 self.name,
                 f"the screenshot could not be stored ({exc.code}). Try browser_snapshot instead.",
-                status_hint="截图保存失败",
             )
         if saved.downscaled_from is not None:
             log.warning(

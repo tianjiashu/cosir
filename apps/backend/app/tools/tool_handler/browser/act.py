@@ -55,7 +55,7 @@ class BrowserActTool(BrowserTool):
     ) -> ToolObservation:
         actions, path_error = _resolve_uploads(actions, execution_context.workspace_root)
         if path_error:
-            return tool_error(self.name, path_error, status_hint="路径无效")
+            return tool_error(self.name, path_error)
         return self.call(
             execution_context,
             lambda outcome: act_observation(self.name, outcome, actions),
