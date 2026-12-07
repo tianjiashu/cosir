@@ -22,7 +22,7 @@ describe("待上传图片", () => {
     const two = holdPendingImage(new File(["same"], "b.png", { type: "image/png" }));
     const parts = [{ type: "text" as const, text: "看图" }, { type: "image" as const, image: one }, { type: "image" as const, image: two }, { type: "image" as const, image: `cosir-attachment://${"d".repeat(64)}` }];
 
-    await expect(uploadPendingImages(7, parts, newTraceId())).resolves.toEqual([
+    await expect(uploadPendingImages(parts, newTraceId())).resolves.toEqual([
       { type: "text", text: "看图" },
       { type: "image", image: `cosir-attachment://${asset}` },
       { type: "image", image: `cosir-attachment://${asset}` },
@@ -35,13 +35,13 @@ describe("待上传图片", () => {
   it("上传失败抛出可展示的原因，图片仍登记着，重发时能再上传；释放后不再视为待上传", async () => {
     const image = holdPendingImage(new File(["retry"], "retry.png", { type: "image/png" }));
     vi.mocked(uploadAttachment).mockRejectedValueOnce(new Error("timeout"));
-    await expect(uploadPendingImages(7, [{ type: "image", image }], newTraceId())).rejects.toThrow("图片「retry.png」上传失败，消息未发出");
+    await expect(uploadPendingImages([{ type: "image", image }], newTraceId())).rejects.toThrow("图片「retry.png」上传失败，消息未发出");
 
     vi.mocked(uploadAttachment).mockResolvedValueOnce(uploaded("e".repeat(64)));
-    await expect(uploadPendingImages(7, [{ type: "image", image }], newTraceId())).resolves.toEqual([{ type: "image", image: `cosir-attachment://${"e".repeat(64)}` }]);
+    await expect(uploadPendingImages([{ type: "image", image }], newTraceId())).resolves.toEqual([{ type: "image", image: `cosir-attachment://${"e".repeat(64)}` }]);
 
     releasePendingImages([{ type: "image", image }]);
-    await expect(uploadPendingImages(7, [{ type: "image", image }], newTraceId())).resolves.toEqual([{ type: "image", image }]);
+    await expect(uploadPendingImages([{ type: "image", image }], newTraceId())).resolves.toEqual([{ type: "image", image }]);
     expect(uploadAttachment).toHaveBeenCalledTimes(2);
   });
 });

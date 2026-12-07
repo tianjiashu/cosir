@@ -167,16 +167,17 @@ def test_disk_without_file_identities_is_rejected(storage, tmp_path, monkeypatch
 # 4. 新建分支创建 .cosir
 # ---------------------------------------------------------------------------
 def test_new_branch_creates_cosir_dirs(storage, tmp_path) -> None:
-    # 目的：验证新建分支在根目录生成 .cosir 与 .cosir/Attachment 目录。潜在缺陷：目录未创建。
+    # 目的：验证新建分支在根目录生成 .cosir 与其下的 agents / skills 目录；图片附件在系统级附件库，
+    # 不再在工作区建 Attachment。潜在缺陷：目录未创建，或又往用户仓库里写附件目录。
     service = get_workspace_service()
     root = _make_dir(tmp_path, "ws_cosir")
 
     service.create_workspace("ws", str(root))
 
     cosir = root / ".cosir"
-    attachment = cosir / "Attachment"
     assert cosir.is_dir()
-    assert attachment.is_dir()
+    assert (cosir / "agents").is_dir() and (cosir / "skills").is_dir()
+    assert not (cosir / "Attachment").exists()
 
 
 # ---------------------------------------------------------------------------
@@ -196,7 +197,7 @@ def test_reuse_branch_rebuilds_missing_cosir(storage, tmp_path) -> None:
 
     assert second.id == first.id
     assert (root / ".cosir").is_dir()
-    assert (root / ".cosir" / "Attachment").is_dir()
+    assert (root / ".cosir" / "skills").is_dir()
     assert _count() == 1
 
 

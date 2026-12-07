@@ -1721,7 +1721,7 @@
    ],
    "zh_sha": "bd915ab09cf428b6"
   },
-  "770c052ec1d1d134": {
+  "706840903ea71317": {
    "entries": [
     "inj-user-input"
    ],
@@ -1801,7 +1801,7 @@
    "anchors": [],
    "zh_sha": "da39a3ee5e6b4b0d"
   },
-  "d231c73f51f7a37f": {
+  "0041571883f33a5c": {
    "entries": [
     "inj-user-input"
    ],
@@ -1817,15 +1817,15 @@
    "anchors": [
     [
      "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
+     "`image_paths` lists each attached image's full-resolution original (read-only;"
+    ],
+    [
+     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
      "Capsules in it are pointers the user attached:"
     ],
     [
      "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
-     "and the user's words are the request,"
-    ],
-    [
-     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
-     "`<file path>` is a local file,"
+     "the included images may be scaled down."
     ]
    ],
    "zh_sha": "da39a3ee5e6b4b0d"
@@ -3453,7 +3453,7 @@
    ],
    "zh_sha": "60f166b86bce9fa2"
   },
-  "4c11cd56eff2bd0d": {
+  "fc241cf4e1a50661": {
    "entries": [
     "br-session-title"
    ],
@@ -3467,16 +3467,16 @@
     ],
     [
      "apps/backend/app/core/workflow/branch/session_title.py",
-     "A <quote> block is text the user quoted from an earlier reply;"
+     "name the conversation after what the user asks about it,"
     ],
     [
      "apps/backend/app/core/workflow/branch/session_title.py",
-     "name the conversation after what the user asks about it,"
+     "a tool result or their own message) or from a file;"
     ]
    ],
-   "zh_sha": "0c9bfdc379d1eaf2"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
-  "100b9abd08b40d7f": {
+  "120e81d1cb707274": {
    "entries": [
     "br-session-title"
    ],
@@ -3490,14 +3490,14 @@
     ],
     [
      "apps/backend/app/core/workflow/branch/session_title.py",
-     "A <quote> block is text the user quoted from an earlier reply;"
+     "name the conversation after what the user asks about it,"
     ],
     [
      "apps/backend/app/core/workflow/branch/session_title.py",
-     "name the conversation after what the user asks about it,"
+     "a tool result or their own message) or from a file;"
     ]
    ],
-   "zh_sha": "7ad5d782fef76c0e"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
   "8c92fd19185ed3d5": {
    "entries": [
@@ -3659,7 +3659,7 @@
    ],
    "zh_sha": "658ab0250e72a9df"
   },
-  "e1be7c5c4be9b403": {
+  "679993d20eeefb65": {
    "entries": [
     "sys-runtime-context"
    ],
@@ -3669,15 +3669,15 @@
    "anchors": [
     [
      "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
+     "`image_paths` lists each attached image's full-resolution original (read-only;"
+    ],
+    [
+     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
      "Capsules in it are pointers the user attached:"
     ],
     [
      "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
-     "and the user's words are the request,"
-    ],
-    [
-     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
-     "`<file path>` is a local file,"
+     "a tool result shown in the conversation,"
     ]
    ],
    "zh_sha": "da39a3ee5e6b4b0d"
@@ -3774,7 +3774,7 @@
    "anchors": [],
    "zh_sha": "72429829a53f0a2e"
   },
-  "ca028df872c645e3": {
+  "152cbbde3a702ffe": {
    "entries": [
     "sys-runtime-context"
    ],
@@ -3787,7 +3787,7 @@
      "all code lives under the workspace root."
     ]
    ],
-   "zh_sha": "1679b24baac6302f"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
   "3e829309ada29d8c": {
    "entries": [
@@ -3850,15 +3850,20 @@
    ],
    "zh_sha": "41af4c238fbf2afb"
   },
-  "950cbdc365a4138f": {
+  "cf8d488addbafc0e": {
    "entries": [
     "sys-tool-layer"
    ],
    "sources": [
     "apps/backend/app/core/context/system_prompt_builder.py"
    ],
-   "anchors": [],
-   "zh_sha": "500a39112befa3a1"
+   "anchors": [
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "and an `image_paths` original with `region` to see detail."
+    ]
+   ],
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
   "ef4f42bce1c8f0fd": {
    "entries": [
@@ -4477,7 +4482,7 @@
    ],
    "zh_sha": "92712aec93b79d85"
   },
-  "58495fecd72b2a35": {
+  "f6f45712c28e9b88": {
    "entries": [
     "tool-read_file"
    ],
@@ -4499,7 +4504,7 @@
      "call this tool once per file in the same step."
     ]
    ],
-   "zh_sha": "5812cd31bfe90dbc"
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
   "4e8bccade0619942": {
    "entries": [
@@ -4556,6 +4561,86 @@
     ]
    ],
    "zh_sha": "01686a61cfe4ad5a"
+  },
+  "92c39e664d49c120": {
+   "entries": [
+    "tool-read_file#region"
+   ],
+   "sources": [
+    "apps/backend/app/tools/tool_handler/file/read_file.py",
+    "apps/backend/app/tools/tool_models/read_file_args.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/tool_models/read_file_args.py",
+     "Ignored for text files."
+    ]
+   ],
+   "zh_sha": "da39a3ee5e6b4b0d"
+  },
+  "cfd2320ac70a627e": {
+   "entries": [
+    "tool-read_file#region.x"
+   ],
+   "sources": [
+    "apps/backend/app/tools/tool_handler/file/read_file.py",
+    "apps/backend/app/tools/tool_models/read_file_args.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/tool_models/read_file_args.py",
+     "Left edge in pixels of the full-size image."
+    ]
+   ],
+   "zh_sha": "da39a3ee5e6b4b0d"
+  },
+  "b9fdca87d1af4139": {
+   "entries": [
+    "tool-read_file#region.y"
+   ],
+   "sources": [
+    "apps/backend/app/tools/tool_handler/file/read_file.py",
+    "apps/backend/app/tools/tool_models/read_file_args.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/tool_models/read_file_args.py",
+     "Top edge in pixels of the full-size image."
+    ]
+   ],
+   "zh_sha": "da39a3ee5e6b4b0d"
+  },
+  "6f77cf095f51279e": {
+   "entries": [
+    "tool-read_file#region.width"
+   ],
+   "sources": [
+    "apps/backend/app/tools/tool_handler/file/read_file.py",
+    "apps/backend/app/tools/tool_models/read_file_args.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/tool_models/read_file_args.py",
+     "Width in pixels of the full-size image."
+    ]
+   ],
+   "zh_sha": "da39a3ee5e6b4b0d"
+  },
+  "e085d2c30b0cfe7c": {
+   "entries": [
+    "tool-read_file#region.height"
+   ],
+   "sources": [
+    "apps/backend/app/tools/tool_handler/file/read_file.py",
+    "apps/backend/app/tools/tool_models/read_file_args.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/tool_models/read_file_args.py",
+     "Height in pixels of the full-size image."
+    ]
+   ],
+   "zh_sha": "da39a3ee5e6b4b0d"
   },
   "c11d28cbccb159bc": {
    "entries": [
@@ -7691,8 +7776,8 @@
   "apps/backend/app/core/context/prompt_sources/sources/skills.py": "87bdbc8bb5917d06",
   "apps/backend/app/core/context/prompt_sources/sources/workspace_instructions.py": "39d023ff52fa6d84",
   "apps/backend/app/core/context/prompt_sources/view.py": "d365161d27cab7a7",
-  "apps/backend/app/core/context/runtime_message_context_manager.py": "d87bb2166ff34d57",
-  "apps/backend/app/core/context/system_prompt_builder.py": "2cf65c851e370b52",
+  "apps/backend/app/core/context/runtime_message_context_manager.py": "0e7a8a248e6c8044",
+  "apps/backend/app/core/context/system_prompt_builder.py": "d1336a8cb265bd99",
   "apps/backend/app/core/context/tool_call_closure.py": "6ce3bce77d77844e",
   "apps/backend/app/core/llm_provider/anthropic/anthropic_messages.py": "1e9385c9127e2a0a",
   "apps/backend/app/core/orchestration/reporting.py": "c91a889e41c01c05",
@@ -7728,7 +7813,7 @@
   "apps/backend/app/core/tool/results/tool_awaiting_decision.py": "bb038d557de35cb0",
   "apps/backend/app/core/tool/results/tool_cancelled.py": "7bac37859172b23f",
   "apps/backend/app/core/tool/results/tool_error.py": "307cd2cd20bb370b",
-  "apps/backend/app/core/tool/results/tool_success.py": "fee82ddb8eff8bd0",
+  "apps/backend/app/core/tool/results/tool_success.py": "b6e7d6ce9a97bdc3",
   "apps/backend/app/core/tool/session_management/args/session_list_args.py": "fc2cad54861c2d01",
   "apps/backend/app/core/tool/session_management/args/session_read_args.py": "3fe6f4be6c400136",
   "apps/backend/app/core/tool/session_management/args/session_send_args.py": "840acf4f7111a09e",
@@ -7744,7 +7829,7 @@
   "apps/backend/app/core/tool/validation/call_arguments.py": "6bbcb6e580a08cc0",
   "apps/backend/app/core/tool/validation/raw_arguments.py": "f9c29ebc16822fc8",
   "apps/backend/app/core/tool/validation/regex_argument.py": "daf6ae29fac86a6d",
-  "apps/backend/app/core/workflow/branch/session_title.py": "ca258fd9340e9bdd",
+  "apps/backend/app/core/workflow/branch/session_title.py": "33bcf3e7c4dc6486",
   "apps/backend/app/core/workflow/cancel/stop_cause.py": "08ea5406857b092c",
   "apps/backend/app/core/workflow/execution_state/react_route.py": "81bf0ef38b87fd9d",
   "apps/backend/app/core/workflow/message_queue/message_bodies/__init__.py": "8b306e4afbf71411",
@@ -7752,15 +7837,15 @@
   "apps/backend/app/core/workflow/message_queue/message_bodies/background_result.py": "3aecb236c577f3f7",
   "apps/backend/app/core/workflow/message_queue/message_bodies/decision.py": "7caeccb705e82386",
   "apps/backend/app/core/workflow/message_queue/message_bodies/notice.py": "d45f5ec5d628f2c5",
-  "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py": "6a4518ef0a9c3fc6",
-  "apps/backend/app/core/workflow/message_queue/message_bodies/tool_image.py": "b6790bad6b1820e9",
-  "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py": "3140e026ca99832d",
+  "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py": "d00198f00e255214",
+  "apps/backend/app/core/workflow/message_queue/message_bodies/tool_image.py": "d3432ab8c2cd4e7a",
+  "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py": "ce9f7c0f530d69a2",
   "apps/backend/app/core/workflow/nodes/finalize_max_steps.py": "dd5eb6a1b4d7ff8a",
   "apps/backend/app/core/workflow/nodes/model_node.py": "112bcc8ac640e890",
   "apps/backend/app/core/workflow/nodes/prepare_input_node.py": "7981e82a2690ba28",
   "apps/backend/app/core/workflow/nodes/structured_output_node.py": "8623a7d95db5ea09",
-  "apps/backend/app/core/workflow/nodes/tool_observation_projection.py": "c0379d26801a3c3c",
-  "apps/backend/app/core/workflow/nodes/tools_node.py": "f3f5b6c28f445b2c",
+  "apps/backend/app/core/workflow/nodes/tool_observation_projection.py": "6696c951009c4420",
+  "apps/backend/app/core/workflow/nodes/tools_node.py": "2080836daa82839a",
   "apps/backend/app/core/workflow/notices/drive_notices.py": "2b4d0d310ad90af0",
   "apps/backend/app/core/workflow/notices/finish_reminder.py": "054cb29cd0af6783",
   "apps/backend/app/core/workflow/notices/request_notices.py": "9b99ca8de5f13e79",
@@ -7783,7 +7868,7 @@
   "apps/backend/app/tools/file_system/write_attribution.py": "af952fa87762b40d",
   "apps/backend/app/tools/host/host_call.py": "254896d50b7b31b4",
   "apps/backend/app/tools/mcp/failure.py": "07c8f939c41fa5ca",
-  "apps/backend/app/tools/mcp/mcp_tools.py": "48707d66a8f698fa",
+  "apps/backend/app/tools/mcp/mcp_tools.py": "cd6621b7c4959908",
   "apps/backend/app/tools/terminal_runtime/command/execution_result.py": "4164227571ebff7f",
   "apps/backend/app/tools/terminal_runtime/observation/wait.py": "2fb29c4302238faa",
   "apps/backend/app/tools/terminal_runtime/permissions/sandbox_capability.py": "05bacaad15c2a62e",
@@ -7793,19 +7878,19 @@
   "apps/backend/app/tools/tool_handler/browser/logs.py": "1087bbe27086a475",
   "apps/backend/app/tools/tool_handler/browser/navigate.py": "37727cfb1aae4797",
   "apps/backend/app/tools/tool_handler/browser/rendering.py": "aa5e34c6d2b66e9a",
-  "apps/backend/app/tools/tool_handler/browser/screenshot.py": "9e6e32dbf41d4fd6",
+  "apps/backend/app/tools/tool_handler/browser/screenshot.py": "e172760baebd557c",
   "apps/backend/app/tools/tool_handler/browser/snapshot.py": "f9e8edb06ecaaa83",
   "apps/backend/app/tools/tool_handler/browser/tabs.py": "8b9c05fb0ce64ae0",
   "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py": "4d7a5e504e55c4ed",
   "apps/backend/app/tools/tool_handler/configuration/read_configuration.py": "65748b6efac6e5f9",
   "apps/backend/app/tools/tool_handler/file/edit_file.py": "730de7dcdbebb8c0",
   "apps/backend/app/tools/tool_handler/file/find_files.py": "4ffc795fb8d7bb79",
-  "apps/backend/app/tools/tool_handler/file/read_file.py": "827499f0e2147942",
+  "apps/backend/app/tools/tool_handler/file/read_file.py": "13deee1707882b04",
   "apps/backend/app/tools/tool_handler/file/search_content.py": "f7fa3da4d035d6ec",
   "apps/backend/app/tools/tool_handler/file/write_file.py": "4dc25f164740f129",
   "apps/backend/app/tools/tool_handler/present_deliverables.py": "c4ae1dd871189080",
   "apps/backend/app/tools/tool_handler/skill_tool.py": "68caf820f60305c3",
-  "apps/backend/app/tools/tool_handler/terminal/command_conclusion.py": "18f732ef734beb7a",
+  "apps/backend/app/tools/tool_handler/terminal/command_conclusion.py": "72c6d845ec43bba6",
   "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py": "60f88b49c12e2b49",
   "apps/backend/app/tools/tool_handler/terminal/terminal_list.py": "755054eb862bc685",
   "apps/backend/app/tools/tool_handler/terminal/terminal_read.py": "b17c03b39324ab2c",
@@ -7824,7 +7909,7 @@
   "apps/backend/app/tools/tool_models/edit_file_args.py": "8edc40111b880f71",
   "apps/backend/app/tools/tool_models/find_files_args.py": "3d0e62e3ba9f9aaa",
   "apps/backend/app/tools/tool_models/present_deliverables_args.py": "a2e0dded3498f55e",
-  "apps/backend/app/tools/tool_models/read_file_args.py": "0c9a2a52d8e097d2",
+  "apps/backend/app/tools/tool_models/read_file_args.py": "b398ade9882947ea",
   "apps/backend/app/tools/tool_models/search_content_args.py": "2acc3035cf3c08e7",
   "apps/backend/app/tools/tool_models/skill_args.py": "ad089cb7f08f9e10",
   "apps/backend/app/tools/tool_models/terminal/execute_terminal_args.py": "23f4b53287890773",
@@ -8238,5 +8323,5 @@
    "terminal_write_args.py"
   ]
  },
- "tools_sha": "f0aab440b64f7998"
+ "tools_sha": "96d784d66dcf598a"
 }

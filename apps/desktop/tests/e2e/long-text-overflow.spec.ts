@@ -41,7 +41,7 @@ test("a tooltip wraps a long unbroken file name inside its max width", async ({ 
   await request.post(`${API_ORIGIN}/__test__/seed-state`, { data: { sessionId: 42, hold: true, state: {
     ...base, messages: [userMessage("u", 1, "看图"), assistantMessage("a", 1, [{ type: "text", text: "开始。" }, read, { type: "text", text: "看完了。" }], outcome("completed"))], activity: activity(1, "completed"),
   } } });
-  await page.route("**/workspaces/*/attachments/*/content", (route) => route.fulfill({ contentType: "image/svg+xml", body: SVG }));
+  await page.route("**/attachments/*/content", (route) => route.fulfill({ contentType: "image/svg+xml", body: SVG }));
   await page.setViewportSize({ width: 1100, height: 800 });
   await page.goto("/sessions/42");
   await page.locator('[data-slot="activity-head"]').first().click();

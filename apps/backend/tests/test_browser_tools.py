@@ -22,14 +22,13 @@ from jsonschema import Draft202012Validator
 from PIL import Image
 from pydantic import ValidationError
 
-import app.tools.tool_handler.browser.screenshot as screenshot_module
 from app.common.config.constant import Constant
 from app.common.config.settings import Settings
+from app.common.path.system_cosir import system_attachments_dir
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.tool.schemas.model_tool_schema import strict_parameters_schema
 from app.core.tool.validation.arguments import validate_tool_arguments
 from app.service import depends as service_depends
-from app.service.attachment.attachment_service import AttachmentService
 from app.service.session.session_service import SessionService
 from app.tools.host.errors import UNAVAILABLE, HostCallError
 from app.tools.tool_handler.browser import (
@@ -877,20 +876,11 @@ def _jpeg_data_url(width: int, height: int) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(stream.getvalue()).decode()
 
 
-def _store_attachments_in(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
-    service = AttachmentService.__new__(AttachmentService)
-    service._workspaces = SimpleNamespace(
-        get_workspace=lambda _workspace_id: SimpleNamespace(root_path=str(root))
-    )
-    monkeypatch.setattr(screenshot_module, "AttachmentService", lambda: service)
-
-
 def test_screenshot_is_stored_as_attachment_and_handed_to_the_model(
     monkeypatch: pytest.MonkeyPatch, context: ToolExecutionContext, tmp_path: Path
 ) -> None:
     shot = {**HEAD, "tab_id": "t2", "title": "", "image": _jpeg_data_url(16, 10), "fit_scale": 1}
     link = _install(monkeypatch, shot)
-    _store_attachments_in(monkeypatch, tmp_path)
 
     observation = BrowserScreenshotTool().execute(
         full_page=False, ref=None, region=None, tab=None, execution_context=context
@@ -900,8 +890,8 @@ def test_screenshot_is_stored_as_attachment_and_handed_to_the_model(
     assert observation.status == "success"
     [path] = observation.images
     asset_id = observation.display_data["screenshot"]
-    assert path == f".cosir/Attachment/{asset_id}.jpeg"
-    assert (tmp_path / path).is_file()
+    assert path == f"{asset_id}.jpeg"
+    assert (system_attachments_dir() / path).is_file()
     assert observation.display_data["kind"] == "browser-page"
     assert observation.content.startswith(
         "tab: t2\nurl: https://example.com/ (HTTP 200)\ntitle: (untitled)"
@@ -946,14 +936,13 @@ def test_scaled_viewport_screenshot_is_stored_as_drawn_and_described(
         "fit_scale": side / 3440,
     }
     _install(monkeypatch, shot)
-    _store_attachments_in(monkeypatch, tmp_path)
 
     observation = BrowserScreenshotTool().execute(
         full_page=False, ref=None, region=None, tab=None, execution_context=context
     )
 
     [path] = observation.images
-    with Image.open(tmp_path / path) as stored:
+    with Image.open(system_attachments_dir() / path) as stored:
         assert stored.size == (side, height)
     assert "viewport: 3440×1300 (follows the browser panel)" in observation.content
     assert (

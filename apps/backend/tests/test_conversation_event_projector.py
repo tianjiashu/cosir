@@ -33,7 +33,10 @@ from app.core.tool.execute.tool_terminal_projection import terminal_event
 from app.core.tool.schemas import ToolObservation
 from app.core.workflow.execution_state.run_usage_stats import RunUsageStats
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
-from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
+from app.models.message_context.message_metadata.user_message_metadata import (
+    InputImage,
+    UserInputPresentation,
+)
 from app.models.run.run_status import RunStatus
 from tests.transport_fixtures import consumed, queue_user_input
 
@@ -215,7 +218,7 @@ def test_user_input_projects_capsule_text_and_image_parts(
         1,
         UserInputPresentation(
             text=text,
-            image_paths=[f"attachments/{image_id}.png"],
+            images=[InputImage(name=f"{image_id}.png", source="/originals/x.png", width=4, height=3)],
         ),
     )
 
@@ -232,7 +235,10 @@ def test_user_input_supports_image_only_and_duplicate_event(
     event_projector, snapshots = projector
     _init_run(event_projector)
     image_id = "b" * 64
-    presentation = UserInputPresentation(text="", image_paths=[f"attachments/{image_id}.png"])
+    presentation = UserInputPresentation(
+        text="",
+        images=[InputImage(name=f"{image_id}.png", source="/originals/x.png", width=4, height=3)],
+    )
     queue_user_input(snapshots.states[1], 1, presentation)
     event = consumed(1, 1, 1, presentation)
 
@@ -252,7 +258,10 @@ def test_build_presentation_parts_keeps_capsules_in_text_and_images_after() -> N
     text = '前文 <file path="/tmp/a.md" /> 后文'
 
     parts = build_presentation_parts(
-        UserInputPresentation(text=text, image_paths=[f"attachments/{image_id}.png"])
+        UserInputPresentation(
+            text=text,
+            images=[InputImage(name=f"{image_id}.png", source="/originals/x.png", width=4, height=3)],
+        )
     )
 
     assert parts == [

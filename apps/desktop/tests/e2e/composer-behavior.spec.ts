@@ -258,10 +258,10 @@ test("Session 图片上传成功但消息提交失败后，正文与完整图片
   const { input, send } = await openComposer(page);
   const assetId = "a".repeat(64);
   const locator = `cosir-attachment://${assetId}`;
-  await page.route(`${api}/workspaces/7/attachments`, route => route.fulfill({ json: {
+  await page.route(`${api}/attachments`, route => route.fulfill({ json: {
     id: assetId, name: "uploaded.png", contentType: "image/png", byteSize: 68, width: 1, height: 1, locator, status: "ready",
   } }));
-  await page.route(`${api}/workspaces/7/attachments/${assetId}*`, route => route.fulfill({ contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9X8AAAAASUVORK5CYII=", "base64") }));
+  await page.route(`${api}/attachments/${assetId}*`, route => route.fulfill({ contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9X8AAAAASUVORK5CYII=", "base64") }));
   await transfer(input, "paste", "uploaded.png", "image/png", "图片失败恢复");
   await expect(page.locator('[data-slot="composer-image-card"]')).toHaveCount(1);
   const request = page.waitForRequest(req => req.url() === `${api}/sessions/100/messages` && req.method() === "POST");

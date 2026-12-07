@@ -173,6 +173,25 @@ test("发出后气泡里是引文（原文 + 批注）；撤回后摘录与批�
   await expect(page.getByRole("dialog").getByLabel("摘录批注")).toHaveValue("改成列表");
 });
 
+// 目的：摘录以消息为单位，用户自己说过的话也能拿来追问；潜在缺陷：只认助手回复，或跨两条消息时说不清是谁的原话。
+test("用户消息也能摘录；跨两条消息不出浮条", async ({ page }) => {
+  await dragSelect(page, page.locator('[data-role="user"]'), "给个", "方案");
+  await quote(page, "");
+  expect((await send(page)).quotes[0]?.text).toBe("给个方案");
+
+  await dragSelect(page, page.locator(".aui-thread-root"), "给个", "第一段");
+  await expect(page.getByRole("button", { name: "摘录", exact: true })).toHaveCount(0);
+});
+
+// 目的：右键是打开菜单，不该弹出摘录浮条；潜在缺陷：右键松开也确定选区，浮条与菜单同时出现。
+test("右键不弹出摘录浮条", async ({ page }) => {
+  const word = page.locator('[data-role="assistant"] li').first();
+  const box = (await word.boundingBox())!;
+  await page.mouse.click(box.x + 8, box.y + box.height / 2, { button: "right" });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "摘录", exact: true })).toHaveCount(0);
+});
+
 test("Cmd/Ctrl+L 打开评论框；写了字时点到别处不关，空着点到别处就关", async ({ page }) => {
   await select(page, "第一项", "第一项");
   await expect(page.getByRole("button", { name: "摘录", exact: true })).toBeVisible();

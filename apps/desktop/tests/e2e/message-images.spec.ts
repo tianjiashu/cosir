@@ -7,7 +7,7 @@ const WIDE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="20
 
 /** 把种子对话里用户消息的内容换成 `count` 张图片，图片内容一律返回同一张 SVG。 */
 async function openWithUserImages(page: Page, request: APIRequestContext, count: number, svg = WIDE_SVG) {
-  await page.route("**/workspaces/*/attachments/*/content", (route) => route.fulfill({
+  await page.route("**/attachments/*/content", (route) => route.fulfill({
     contentType: "image/svg+xml",
     body: svg,
   }));

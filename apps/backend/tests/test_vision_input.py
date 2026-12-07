@@ -10,7 +10,7 @@ from openai.types.chat import ChatCompletionUserMessageParam
 import app.core.context.vision_input as vision_input
 from app.service.attachment.image_normalizer import ImageNormalizationError
 
-_IMAGE_REF = {"type": "image_url", "image_url": {"url": "cosir-attachment://attachments/a.png"}}
+_IMAGE_REF = {"type": "image_url", "image_url": {"url": "cosir-attachment://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png"}}
 _TEXT = {"type": "text", "text": "看看这张图"}
 
 
@@ -24,15 +24,15 @@ class _StoredImage:
 
 
 class _FakeAttachmentService:
-    """只记录调用并返回预置图片句柄，不碰真实 workspace 目录。"""
+    """只记录调用并返回预置图片句柄，不碰真实附件库。"""
 
     def __init__(self, path: Path, content_type: str = "image/png") -> None:
         self._path = path
         self._content_type = content_type
-        self.calls: list[tuple[int, str]] = []
+        self.calls: list[str] = []
 
-    def resolve_for_model(self, workspace_id: int, image_path: str) -> _StoredImage:
-        self.calls.append((workspace_id, image_path))
+    def resolve_for_model(self, name: str) -> _StoredImage:
+        self.calls.append(name)
         return _StoredImage(self._path, self._content_type)
 
 
@@ -60,10 +60,9 @@ def test_mixed_history_resolves_only_the_image_message(
     with_image = _human(_TEXT, _IMAGE_REF)
 
     resolved = vision_input.resolve_messages_for_model(
-        [{"role": "system", "content": "sys"}, plain, with_image], workspace_id=7
-    )
+        [{"role": "system", "content": "sys"}, plain, with_image])
 
-    assert attachment.calls == [(7, "attachments/a.png")]
+    assert attachment.calls == ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png"]
     # 入参不被改写；纯文本消息原样保留。
     assert plain.get("content") == [{"type": "text", "text": "先聊点别的"}]
     assert resolved[1].get("content") == [{"type": "text", "text": "先聊点别的"}]
@@ -84,7 +83,7 @@ def test_resolved_block_converts_to_provider_image_url(
     # 通过 SDK 类型校验，确认请求副本的块形状可直接上行。
     from app.core.llm_provider.canonical_message import validate_message
 
-    resolved = vision_input.resolve_messages_for_model([_human(_TEXT, _IMAGE_REF)], workspace_id=1)
+    resolved = vision_input.resolve_messages_for_model([_human(_TEXT, _IMAGE_REF)])
 
     payload = validate_message(resolved[0])
 
@@ -99,7 +98,7 @@ def test_attachment_read_failure_propagates(attachment, monkeypatch):
 
     monkeypatch.setattr(attachment, "resolve_for_model", reject)
     with pytest.raises(ImageNormalizationError):
-        vision_input.resolve_messages_for_model([_human(_TEXT, _IMAGE_REF)], workspace_id=1)
+        vision_input.resolve_messages_for_model([_human(_TEXT, _IMAGE_REF)])
 
 
 def test_already_resolved_image_is_left_untouched(
@@ -113,8 +112,7 @@ def test_already_resolved_image_is_left_untouched(
     }
 
     resolved = vision_input.resolve_messages_for_model(
-        [_human(_TEXT, resolved_block)], workspace_id=1
-    )
+        [_human(_TEXT, resolved_block)])
 
     assert resolved[0].get("content")[1] == resolved_block
     assert attachment.calls == []
@@ -127,7 +125,7 @@ def test_no_image_reference_returns_deep_copy(
 
     source = _human({"type": "text", "text": "纯文本"})
 
-    resolved = vision_input.resolve_messages_for_model([source], workspace_id=1)
+    resolved = vision_input.resolve_messages_for_model([source])
 
     assert resolved == [source]
     assert resolved[0] is not source

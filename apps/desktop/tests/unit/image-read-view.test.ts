@@ -14,7 +14,7 @@ const context = {} as CallViewContext;
 
 describe("image-read display", () => {
   it("reads the one image a call returns", () => {
-    expect(readImageReadDisplay(DISPLAY)).toEqual({ path: "docs/a.png", assetId: SHA, width: 1280, height: 720 });
+    expect(readImageReadDisplay(DISPLAY)).toEqual({ path: "docs/a.png", assetId: SHA, width: 1280, height: 720, region: null });
     expect(callImages(DISPLAY)).toEqual([{ assetId: SHA, alt: "docs/a.png" }]);
   });
 
@@ -35,6 +35,13 @@ describe("image-read display", () => {
     expect((view?.actions as React.ReactElement<{ path: string }>).props.path).toBe("docs/a.png");
     expect(imageReadView(DISPLAY, context)?.detail).toBeDefined();
     expect(resolveCallView({ artifact: artifact({ kind: "image-read" }) } as CallViewContext)).toBeNull();
+  });
+
+  // 目的：只看了原图一块时行上说清楚，看缩略图的人不会把局部当成整张。
+  it("marks a region read on the row", () => {
+    const region = { x: 10, y: 20, width: 300, height: 200 };
+    expect(readImageReadDisplay({ ...DISPLAY, region })?.region).toEqual(region);
+    expect(imageReadView({ ...DISPLAY, width: 300, height: 200, region }, context)?.meta).toBe("局部 · 300×200");
   });
 });
 

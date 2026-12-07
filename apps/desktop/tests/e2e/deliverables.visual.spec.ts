@@ -135,8 +135,10 @@ for (const theme of ["light", "dark"] as const) {
       const target = capsule(page, "季度复盘报告");
       await target.hover();
       await target.getByRole("button", { name: /更多操作/ }).click();
-      await expect(page.getByRole("menuitem")).toHaveCount(3);
-      await expect(page).toHaveScreenshot(`exit-menu-${theme}.png`, { clip: await clipAround(page, '[data-slot="deliverables-card"]') });
+      // 文件条目菜单的第一层：添加到对话、复制、打开方式、在访达中显示。
+      await expect(page.getByRole("menuitem")).toHaveCount(4);
+      // 底边留够菜单的高度（四项加一条分隔线），整个第一层都在截图里。
+      await expect(page).toHaveScreenshot(`exit-menu-${theme}.png`, { clip: await clipAround(page, '[data-slot="deliverables-card"]', { top: 16, side: 24, bottom: 180 }) });
     });
 
     test("V4 工作区外的条目：主操作是在文件夹中显示，也有出口菜单；大小是交付时的值", async ({ page }) => {
@@ -171,10 +173,14 @@ for (const theme of ["light", "dark"] as const) {
       await expect(reply).toHaveScreenshot(`notes-${theme}.png`);
     });
 
-    test("V6 无宿主的开发模式：没有次按钮", async ({ page }) => {
+    test("V6 无宿主的开发模式：「更多」只有添加到对话与复制，没有交给系统的出口", async ({ page }) => {
       const card = await open(page, theme, state([...COMMON, ...OUTSIDE]), { host: false });
       await capsule(page, "季度复盘报告").hover();
-      await expect(page.locator('[data-slot="deliverable-capsule"] button[aria-label^="更多操作"]')).toHaveCount(0);
+      await capsule(page, "季度复盘报告").getByRole("button", { name: /更多操作/ }).click();
+      await expect(page.getByRole("menuitem", { name: "添加到对话" })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: /中显示$/ })).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await page.mouse.move(0, 0);
       await expect(card).toHaveScreenshot(`no-host-${theme}.png`);
     });
 

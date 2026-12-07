@@ -37,7 +37,7 @@ test("Mermaid 全屏避开消息裁剪，窗口缩放与两种退出入口可用
 });
 
 test("消息图片放大避开消息裁剪，关闭后恢复焦点与滚动", async ({ page, request }) => {
-  await page.route("**/workspaces/*/attachments/*/content", (route) => route.fulfill({
+  await page.route("**/attachments/*/content", (route) => route.fulfill({
     contentType: "image/svg+xml",
     body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="teal"/></svg>',
   }));

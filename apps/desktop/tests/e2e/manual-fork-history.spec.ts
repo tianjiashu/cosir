@@ -34,7 +34,7 @@ test("手动分叉的历史可读、截图可查看，但不操作来源会话",
   const sourceRequests: string[] = [];
   page.on("request", request => { if (/\/sessions\/991\b/.test(request.url())) sourceRequests.push(request.url()); });
   const assetId = "a".repeat(64);
-  await page.route(`${origin}/workspaces/7/attachments/${assetId}/content`, route => route.fulfill({ contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8n8AAAAASUVORK5CYII=", "base64") }));
+  await page.route(`${origin}/attachments/${assetId}/content`, route => route.fulfill({ contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8n8AAAAASUVORK5CYII=", "base64") }));
   await seedState(request, 9, {
     ...parentState, activity: null,
     lineage: { startedSessions: [], fork: { sourceSessionId: 991, sourceTitle: "已删除的来源", initialLaunch: LAUNCH } },

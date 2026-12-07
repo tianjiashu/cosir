@@ -143,6 +143,47 @@ fn protects_control_data_while_restoring_only_scratch() {
     assert!(f.data.join("secret").exists());
 }
 
+/// 只读例外（图片附件库）：能读、能复制进 scratch 处理，不能改原件，也不能从 scratch 建硬链接再改。
+#[test]
+fn read_only_exception_can_be_copied_into_scratch_but_not_changed() {
+    let f = Fixture::new();
+    let library = f.data.join("attachments");
+    std::fs::create_dir_all(&library).unwrap();
+    let original = library.join("original.png");
+    std::fs::write(&original, "original").unwrap();
+    let mut policy = f.policy(false, false, false);
+    policy["readable_exceptions"] = json!([f.data.join("scratch"), library]);
+    let copy = f.scratch.join("copy.png");
+
+    let (output, exit) = f.run(
+        &format!(
+            "cat {orig}; cp {orig} {copy} && printf edited >> {copy}",
+            orig = shell(&original),
+            copy = shell(&copy)
+        ),
+        policy.clone(),
+    );
+    assert_eq!(exit["exit_code"], 0, "{exit}");
+    assert!(output.contains("original"), "{output}");
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), "originaledited");
+
+    for script in [
+        format!("printf forged >> {}", shell(&original)),
+        format!(
+            "ln {} {link} && printf forged >> {link}",
+            shell(&original),
+            link = shell(&f.scratch.join("link.png"))
+        ),
+    ] {
+        let (_, exit) = f.run(&script, policy.clone());
+        assert_ne!(exit["exit_code"], 0, "{script}: {exit}");
+    }
+    assert_eq!(std::fs::read_to_string(&original).unwrap(), "original");
+    // 例外只放行附件库本身：同在数据根下的其他文件仍不可读。
+    let (_, exit) = f.run(&format!("cat {}", shell(&f.data.join("secret"))), policy);
+    assert_ne!(exit["exit_code"], 0, "{exit}");
+}
+
 #[test]
 fn symlink_does_not_expand_writable_scope() {
     let f = Fixture::new();

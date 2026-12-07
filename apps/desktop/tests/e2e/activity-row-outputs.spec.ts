@@ -42,7 +42,7 @@ test.beforeEach(async ({ page, request }) => {
   await request.post(`${API_ORIGIN}/__test__/reset`);
   await request.post(`${API_ORIGIN}/__test__/seed-mermaid`);
   base = await readState(request, 42);
-  await page.route("**/workspaces/*/attachments/*/content", (route) => route.fulfill({ contentType: "image/svg+xml", body: SVG }));
+  await page.route("**/attachments/*/content", (route) => route.fulfill({ contentType: "image/svg+xml", body: SVG }));
 });
 
 for (const width of [1100, 640, 420, 360]) test(`one line at ${width}px: problems always visible, images only when there is room`, async ({ page, request }) => {

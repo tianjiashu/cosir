@@ -118,9 +118,15 @@ test("点胶囊到对的地方：文件进面板、目录进文件树、工作�
   ]);
 });
 
-test("没有桌面宿主时没有次按钮，工作区外的文件仍能在面板里打开", async ({ page, request }) => {
+test("没有桌面宿主时「更多」只有添加到对话与复制、没有交给系统的出口，工作区外的文件仍能在面板里打开", async ({ page, request }) => {
   await open(page, request, deliveredState());
-  await expect(page.locator('[data-slot="deliverable-capsule"] button[aria-label^="更多操作"]')).toHaveCount(0);
+  await capsule(page, "report.md").hover();
+  await capsule(page, "report.md").getByRole("button", { name: "更多操作 report.md" }).click();
+  await expect(page.getByRole("menuitem", { name: "添加到对话" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "复制", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /中显示$/ })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "用系统应用打开" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await expect(capsule(page, "chart.csv").getByRole("button").first()).toBeEnabled();
   await expect(capsule(page, "report.md").getByRole("button").first()).toBeEnabled();
 });
@@ -320,12 +326,14 @@ test("打不开的胶囊仍能用 Tab 聚焦并显示提示条，点击无效", 
   await expect(page.getByTestId("workspace-files-surface")).toHaveCount(0);
 });
 
-test("胶囊菜单：macOS 上有快速查看，选中即交给宿主", async ({ page, request }) => {
+test("胶囊菜单：同文件条目菜单，macOS 上打开方式里有快速查看，选中即交给宿主", async ({ page, request }) => {
   await installFakeDesktopHost(page, { platform: "darwin" });
   await open(page, request, deliveredState());
   await capsule(page, "report.md").hover();
   await capsule(page, "report.md").getByRole("button", { name: "更多操作 report.md" }).click();
-  await expect(page.getByRole("menuitem")).toHaveText(["快速查看", "用系统应用打开", "在文件夹中显示"]);
+  await expect(page.getByRole("menuitem")).toHaveText(["添加到对话", "复制", "打开方式", "在访达中显示"]);
+  await page.getByRole("menuitem", { name: "打开方式" }).click();
+  await expect(page.getByRole("menu").last().getByRole("menuitem")).toHaveText(["在文件浏览器中打开", "快速查看", "用系统应用打开"]);
   await page.getByRole("menuitem", { name: "快速查看" }).click();
   await expect.poll(async () => (await fakeBrowserCalls(page)).filter((call) => call.method.startsWith("files."))).toEqual([
     { method: "files.quickLook", args: [`${ROOT}/docs/report.md`] },

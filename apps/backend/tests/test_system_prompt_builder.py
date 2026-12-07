@@ -342,6 +342,7 @@ def test_capsule_reading_follows_the_tools_the_session_has():
 
     with_both = _tool_layer(["read_file", "skill"])
     assert "Read `<file>` and `<ref>` capsules from the user with read_file" in with_both
+    assert "an `image_paths` original with `region`" in with_both
     assert "skill(action='load') before following it" in with_both
     without = _tool_layer(["execute_terminal"])
     assert "capsule" not in without

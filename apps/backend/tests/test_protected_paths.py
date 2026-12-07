@@ -1,4 +1,4 @@
-"""受保护路径：文件工具不得读写系统 ``.cosir``（cosir 专属 Skill 目录只读放行）。
+"""受保护路径：文件工具不得读写系统 ``.cosir``（cosir 专属 Skill 目录与图片附件库只读放行）。
 
 数据根按 ``system_cosir.override(DATA_DIR=...)`` 指到临时目录，验证规则随路径变量走、不写死。
 """
@@ -61,6 +61,28 @@ def test_cosir_is_protected_and_its_skills_are_read_only(home: Path) -> None:
     assert protected.denies_write(skill_file)
     assert not protected.denies_read(home / "proj" / "notes.txt")
     assert not protected.denies_write(home / ".cosir2" / "x")
+
+
+# 目的：用户消息给出的原图路径 Agent 读得到、改不了；潜在缺陷：给了路径却被受保护规则挡住，或原件能被改写。
+def test_attachment_library_is_readable_but_not_writable(home: Path) -> None:
+    from PIL import Image
+
+    library = home / ".cosir" / "attachments" / "originals"
+    library.mkdir(parents=True)
+    original = library / ("a" * 64 + ".png")
+    Image.new("RGB", (8, 6), (1, 2, 3)).save(original, format="PNG")
+    ctx = _ctx(home / "proj")
+
+    assert not ProtectedPaths.current().denies_read(original)
+    assert ProtectedPaths.current().denies_write(original)
+    region = {"x": 0, "y": 0, "width": 4, "height": 3}
+    read = ReadFileTool().execute(path=str(original), execution_context=ctx, region=region)
+    write = WriteFileTool().execute(path=str(original), content="x", execution_context=ctx)
+
+    assert read.status == "success" and "of the 8x6 image" in read.content
+    assert write.status == "error"
+    with Image.open(original) as kept:
+        assert kept.size == (8, 6)
 
 
 def test_read_file_denies_system_env_but_reads_skills(home: Path) -> None:

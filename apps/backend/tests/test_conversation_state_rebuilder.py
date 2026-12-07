@@ -13,6 +13,7 @@ from app.assistant_transport.state.conversation_state_snapshot import validate_s
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
 from app.models.message_context.message_metadata.user_message_metadata import (
+    InputImage,
     UserInputPresentation,
     UserMessageMetadata,
 )
@@ -370,7 +371,9 @@ def test_rebuild_restores_capsule_text_and_images_from_context_input() -> None:
     image_id = "a" * 64
     text = '请查看 <ref path="src/a.py" lines="1-2" />'
     presentation = UserInputPresentation(
-        text=text, image_paths=[f"attachments/{image_id}.png"], client_message_id="pending-xyz"
+        text=text,
+        images=[InputImage(name=f"{image_id}.png", source="/originals/x.png", width=4, height=3)],
+        client_message_id="pending-xyz",
     )
     row = SessionContextRecord(
         id=1,

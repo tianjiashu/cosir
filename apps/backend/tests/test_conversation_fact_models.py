@@ -20,7 +20,10 @@ from app.core.workflow.run_ledger import (
 )
 from app.models.errors.input_errors import UserInputRejectedError
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
-from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
+from app.models.message_context.message_metadata.user_message_metadata import (
+    InputImage,
+    UserInputPresentation,
+)
 from app.models.message_context.session_context import SessionContextRecord
 from app.models.run.run_command import RunCommand
 from app.models.run.run_record import RunRecord
@@ -150,12 +153,12 @@ def test_presentation_is_a_plain_binding() -> None:
     asset = "a" * 64
     presentation = UserInputPresentation(
         text='描述 <ref path="src/a.py" lines="1-2" />',
-        image_paths=[f"attachments/{asset}.png"],
+        images=[InputImage(name=f"{asset}.png", source=f"/data/{asset}.png", width=4, height=3)],
     )
 
     assert presentation.model_dump() == {
         "text": '描述 <ref path="src/a.py" lines="1-2" />',
-        "image_paths": [f"attachments/{asset}.png"],
+        "images": [{"name": f"{asset}.png", "source": f"/data/{asset}.png", "width": 4, "height": 3}],
         "client_message_id": None,
     }
 
@@ -198,7 +201,7 @@ def test_run_service_prepares_new_command_for_model_and_persistence(monkeypatch,
     # 模型正文与展示正文是同一份规范化胶囊文本。
     assert prepared.text == command.text
     assert prepared.presentation.text == command.text
-    assert prepared.presentation.image_paths == []
+    assert prepared.presentation.images == []
 
 
 def test_prepare_returns_a_user_input_body_for_the_caller_to_queue(monkeypatch, tmp_path) -> None:

@@ -24,9 +24,10 @@ describe("uploadAttachment", () => {
 
   it("posts the file as multipart form data with the caller's trace id", async () => {
     const fetchMock = stubFetch(async () => Response.json({ id: "img-1" }, { status: 201 }));
-    await uploadAttachment(7, file(), "trace-1");
+    await uploadAttachment(file(), "trace-1");
     const [url, init] = fetchMock.mock.calls[0]!;
-    expect(url).toMatch(/\/workspaces\/7\/attachments$/);
+    expect(url).toMatch(/\/attachments$/);
+    expect(url).not.toMatch(/workspaces/);
     expect(init.method).toBe("POST");
     expect(init.body).toBeInstanceOf(FormData);
     expect((init.headers as Record<string, string>)["X-Trace-Id"]).toBe("trace-1");
@@ -38,7 +39,7 @@ describe("uploadAttachment", () => {
     stubFetch((_url, init) => new Promise((_resolve, reject) => {
       init.signal?.addEventListener("abort", () => reject(init.signal?.reason));
     }));
-    const pending = uploadAttachment(7, file()).catch((cause: unknown) => cause);
+    const pending = uploadAttachment(file()).catch((cause: unknown) => cause);
     await vi.runAllTimersAsync();
     const error = await pending;
     expect(error).toMatchObject({ name: "TimeoutError" });
@@ -47,13 +48,13 @@ describe("uploadAttachment", () => {
 
   it("turns a non-2xx response into an HttpError carrying the backend reason", async () => {
     stubFetch(async () => Response.json({ detail: { message: "图片超过 20MB 上限" } }, { status: 413 }));
-    const error = await uploadAttachment(7, file()).catch((cause: unknown) => cause);
+    const error = await uploadAttachment(file()).catch((cause: unknown) => cause);
     expect(error).toBeInstanceOf(HttpError);
     expect(userErrorMessage(error, "fallback")).toBe("图片超过 20MB 上限");
   });
 
   it("resolves the uploaded attachment on success", async () => {
     stubFetch(async () => Response.json({ id: "img-1", name: "a.png", status: "ready" }, { status: 201 }));
-    await expect(uploadAttachment(7, file())).resolves.toMatchObject({ id: "img-1" });
+    await expect(uploadAttachment(file())).resolves.toMatchObject({ id: "img-1" });
   });
 });

@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict
 
 import app.core.context.vision_input as vision_input
 import app.core.workflow.nodes.tool_observation_projection as projection
+from app.common.path.system_cosir import system_attachments_dir
 from app.core.tool.execute.tool_access_gate import ToolAccessGate
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.results.tool_success import tool_success
@@ -34,35 +35,27 @@ def _png(color: tuple[int, int, int] = (200, 30, 30)) -> bytes:
     return stream.getvalue()
 
 
-def _service(root: Path) -> AttachmentService:
-    service = AttachmentService.__new__(AttachmentService)
-    service._workspaces = SimpleNamespace(
-        get_workspace=lambda _workspace_id: SimpleNamespace(root_path=str(root))
-    )
-    return service
-
-
 def test_saved_tool_image_reaches_the_model_request(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    service = _service(tmp_path)
+    service = AttachmentService()
 
-    saved = service.save_image(7, _png(), "screenshot.png")
-    again = service.save_image(7, _png(), "other-name.png")
+    saved = service.save_image(_png(), "screenshot.png")
+    again = service.save_image(_png(), "other-name.png")
 
-    # 与上传同一套发布规则：按规范化字节去重，落在同一个工作区附件目录。
+    # 与上传同一套发布规则：按规范化字节去重，落在同一个附件库；没变过的图原图就是视图本身。
     assert again.descriptor.asset_id == saved.descriptor.asset_id
-    assert saved.path == f".cosir/Attachment/{saved.descriptor.asset_id}.png"
-    assert len(list((tmp_path / ".cosir" / "Attachment").glob("*.png"))) == 1
+    assert saved.name == f"{saved.descriptor.asset_id}.png"
+    assert saved.source == system_attachments_dir() / saved.name
+    assert len(list(system_attachments_dir().glob("*.png"))) == 1
 
     message, metadata = ToolImageBody(
-        tool_call_id="call-1", tool_name="demo_capture", image_paths=[saved.path]
+        tool_call_id="call-1", tool_name="demo_capture", images=[saved.name]
     ).render()
     assert metadata.kind == "tool_image"
     assert metadata.tool_call_id == "call-1"
 
-    monkeypatch.setattr(vision_input, "AttachmentService", lambda: service)
-    [resolved] = vision_input.resolve_messages_for_model([message], workspace_id=7)
+    [resolved] = vision_input.resolve_messages_for_model([message])
     text, image = resolved["content"]
     assert text["type"] == "text"
     # ``time`` 是投递时间，随执行而变：只固定标签形状与归属字段。
@@ -140,26 +133,24 @@ def test_images_beyond_one_request_are_withheld_across_the_batch(
 ) -> None:
     """上限按整批算：单个工具看不到同批其他调用带的图，所以由 observe 统一扣下超出的。"""
 
-    service = _service(tmp_path)
-    saved = [service.save_image(7, _png((index, 0, 0)), f"{index}.png") for index in range(3)]
-    monkeypatch.setattr(projection, "AttachmentService", lambda: service)
-    monkeypatch.setattr(projection, "_message_context", lambda: SimpleNamespace(workspace_id=7))
+    service = AttachmentService()
+    saved = [service.save_image(_png((index, 0, 0)), f"{index}.png") for index in range(3)]
     monkeypatch.setattr(
         projection.Constant.Attachment,
         "INPUT_TOTAL_MAX_BYTES",
         saved[0].descriptor.byte_size + saved[1].descriptor.byte_size,
     )
-    first = tool_success("read_file", "image a", images=[saved[0].path])
-    second = tool_success("browser_screenshot", "page", images=[saved[1].path, saved[2].path])
+    first = tool_success("read_file", "image a", images=[saved[0].name])
+    second = tool_success("browser_screenshot", "page", images=[saved[1].name, saved[2].name])
     failed = tool_error("read_file", "boom", "call-3")
     batch = ToolBatch(observations=[first, second, failed])
 
     projection.withhold_excess_images(batch)
 
-    assert first.images == (saved[0].path,) and first.content == "image a"
-    assert second.images == (saved[1].path,)
+    assert first.images == (saved[0].name,) and first.content == "image a"
+    assert second.images == (saved[1].name,)
     assert second.content.startswith("page\n[1 image(s) returned by this tool are not shown")
 
     monkeypatch.setattr(projection.Constant.Attachment, "MAX_IMAGES_PER_INPUT", 1)
     projection.withhold_excess_images(batch)
-    assert first.images == (saved[0].path,) and second.images == ()
+    assert first.images == (saved[0].name,) and second.images == ()

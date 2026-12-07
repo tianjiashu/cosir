@@ -34,6 +34,7 @@ import { MARKDOWN_LINK_COMPONENTS, MarkdownLinkScope } from "@/components/links/
 import { LinkSessionContext, useOpenLink, useWebOnlyLinkOpener, type LinkOpener } from "@/components/links/use-open-link";
 import { markdownRehypePlugins } from "@/components/markdown/markdown-rendering-config";
 import { ReferenceBridgeProvider } from "@/components/workspace-references/reference-bridge";
+import { WorkspacePathLink } from "@/components/workspace-references/workspace-path-link";
 import { DockActionsProvider } from "@/lib/dock/dock-actions-context";
 import { useDockStore } from "@/lib/dock/dock-store";
 import { LocalFolderDockTab, WorkspaceFilesDockTab } from "@/lib/dock/dock-tab";
@@ -41,15 +42,15 @@ import { fileBrowser, localBrowserKey, useFileBrowserStore } from "@/lib/files/f
 import { useReadingStateStore } from "@/lib/files/reading-state-store";
 import { HttpError } from "@/lib/http/http-error";
 import { createQueryClient } from "@/lib/query/query-client";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { deliveredDirectory, deliveredFile, deliveredUrl } from "./transport-fixtures";
 
 /** 聚焦的会话：「文件」开在它的右侧面板标签组里。 */
 const FOCUSED_SESSION = 1;
 
-function inWorkspace(node: React.ReactNode) {
+function inWorkspace(node: React.ReactNode, client = createQueryClient()) {
   return (
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <DockActionsProvider sessionId={FOCUSED_SESSION}>
         <ReferenceBridgeProvider target={null} workspaceId={7} workspaceRoot="/repo" workspaceName="repo">
           {node}
@@ -64,13 +65,13 @@ const filesShown = () => {
   return dock.open && dock.bySession[FOCUSED_SESSION]?.active === WorkspaceFilesDockTab.KEY;
 };
 
-function captureOpener(sessionId: number | null): LinkOpener {
+function captureOpener(sessionId: number | null, client?: QueryClient): LinkOpener {
   let opener: LinkOpener | null = null;
   function Probe() {
     opener = useOpenLink("message");
     return null;
   }
-  renderToStaticMarkup(inWorkspace(<LinkSessionContext.Provider value={sessionId}><Probe /></LinkSessionContext.Provider>));
+  renderToStaticMarkup(inWorkspace(<LinkSessionContext.Provider value={sessionId}><Probe /></LinkSessionContext.Provider>, client));
   return opener!;
 }
 
@@ -145,6 +146,28 @@ describe("useOpenLink", () => {
     expect(confirm).not.toHaveBeenCalled();
     expect(windowOpen).not.toHaveBeenCalled();
     expect(useDockStore.getState().open).toBe(false);
+  });
+
+  // 目的：右键菜单明确选了打开位置就照办，外部地址进系统浏览器前仍先确认；潜在缺陷：选了内置浏览器却弹到系统浏览器，
+  // 或绕过外链确认。
+  it("opens web links where the user chose, still confirming external addresses for the system browser", async () => {
+    openUserTab.mockResolvedValue("tab-1");
+    confirm.mockResolvedValue(true);
+    const opener = captureOpener(3);
+    expect(opener.canOpenInBrowser).toBe(true);
+    const external = opener.resolve("https://example.com/a");
+    if (external?.kind !== "web") throw new Error("应解析为网页");
+    opener.openWebIn(external, "browser");
+    await vi.waitFor(() => expect(openUserTab).toHaveBeenCalledWith(3, "https://example.com/a"));
+    expect(confirm).not.toHaveBeenCalled();
+    const local = opener.resolve("http://localhost:5173");
+    if (local?.kind !== "web") throw new Error("应解析为网页");
+    opener.openWebIn(local, "system");
+    await vi.waitFor(() => expect(windowOpen).toHaveBeenCalledWith("http://localhost:5173", "_blank", "noopener,noreferrer"));
+    opener.openWebIn(external, "system");
+    await vi.waitFor(() => expect(windowOpen).toHaveBeenCalledWith("https://example.com/a", "_blank", "noopener,noreferrer"));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(captureOpener(null).canOpenInBrowser).toBe(false);
   });
 
   // 目的：没有所属 Session 的界面不给点了没反应的入口；潜在缺陷：file 地址交给系统浏览器被宿主拦下，静默失败。
@@ -231,7 +254,7 @@ describe("useOpenLink", () => {
   });
 });
 
-function renderMarkdown(text: string, options?: { documentDir?: string; webOnly?: boolean }) {
+function renderMarkdown(text: string, options?: { documentDir?: string; webOnly?: boolean; client?: QueryClient }) {
   function Doc() {
     // 只认网页是一种打开方式（打开器），不是链接组件的开关。
     const web = useWebOnlyLinkOpener("document");
@@ -242,7 +265,7 @@ function renderMarkdown(text: string, options?: { documentDir?: string; webOnly?
       </MarkdownLinkScope>
     );
   }
-  return renderToStaticMarkup(inWorkspace(<Doc />));
+  return renderToStaticMarkup(inWorkspace(<Doc />, options?.client));
 }
 
 // 目的：整条链路（Markdown 识别 → 解析 → 打开器 → 停靠区标签与后端请求）按同一个本机位置口径走；潜在缺陷：工作区内的
@@ -346,6 +369,43 @@ describe("markdown links", () => {
   it("makes file paths in inline code clickable", () => {
     expect(renderMarkdown("see `src/app.ts:42`")).toContain('title="在文件浏览器打开 src/app.ts"');
     expect(renderMarkdown("run `npm test`")).not.toContain("<button");
+  });
+});
+
+// 目的：点过确认不存在的路径不再显示成能点的样子，对话链接、行内代码、工具卡片路径同读一份事实；
+// 潜在缺陷：降级只记在被点的那个组件里，别处同一路径照样可点；无权限等其他读取问题也被当成不存在。
+describe("paths confirmed missing", () => {
+  async function clickMissing(client: QueryClient, href: string) {
+    const opener = captureOpener(3, client);
+    opener.open(opener.resolve(href)!);
+    await vi.waitFor(() => expect(notifyInfo).toHaveBeenCalled());
+  }
+
+  it("render as plain text everywhere once a click finds them missing", async () => {
+    const client = createQueryClient();
+    expect(renderMarkdown("[g](src/gone.ts) `src/gone.ts`", { client })).toContain('title="在文件浏览器打开 src/gone.ts"');
+    await clickMissing(client, "src/gone.ts");
+    const html = renderMarkdown("[g](src/gone.ts) `src/gone.ts:3` [a](src/a.ts)", { client });
+    expect(html).not.toContain("在文件浏览器打开 src/gone.ts");
+    expect(html).toContain('title="在文件浏览器打开 src/a.ts"');
+    const tool = renderToStaticMarkup(inWorkspace(<WorkspacePathLink path="src/gone.ts" />, client));
+    expect(tool).not.toContain("<button");
+  });
+
+  it("stay clickable when the failure is not about existence", async () => {
+    getFileInfo.mockRejectedValue(new HttpError("无法访问", { status: 403, code: "FILE_ACCESS_DENIED" }));
+    const client = createQueryClient();
+    const opener = captureOpener(3, client);
+    opener.open(opener.resolve("src/secret.ts")!);
+    await vi.waitFor(() => expect(useFileBrowserStore.getState().byKey["workspace:7"]?.current).toBe("src/secret.ts"));
+    expect(renderMarkdown("[s](src/secret.ts)", { client })).toContain('title="在文件浏览器打开 src/secret.ts"');
+  });
+
+  it("local paths outside the workspace degrade the same way", async () => {
+    const client = createQueryClient();
+    expect(renderMarkdown("[g](/Users/x/gone.md)", { client })).toContain("<a");
+    await clickMissing(client, "/Users/x/gone.md");
+    expect(renderMarkdown("[g](/Users/x/gone.md)", { client })).not.toContain("<a");
   });
 });
 

@@ -266,7 +266,7 @@ def test_envelope_defaults_and_optional_fields() -> None:
             "type": "run_initialized",
             "session_id": 1,
             "run_id": 1,
-            "image_paths": [],
+            "images": [],
             "created_at": "2026-01-01T00:00:00+00:00",
         },
         {

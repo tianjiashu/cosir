@@ -286,7 +286,7 @@ def test_default_fields_are_required_in_model_request_without_changing_local_def
     schema = strict_parameters_schema(ReadFileArgs)
     with pytest.raises(ValidationError):
         Draft202012Validator(schema).validate({"path": "file.py"})
-    arguments = {"path": "file.py", "offset": 1, "limit": 500}
+    arguments = {"path": "file.py", "offset": 1, "limit": 500, "region": None}
     Draft202012Validator(schema).validate(arguments)
     result = validate_tool_arguments(arguments, schema, ReadFileArgs)
     assert result.ok

@@ -8,7 +8,10 @@ from app.assistant_transport.projection.event_projection import plan_event
 from app.assistant_transport.state.conversation_state_snapshot import empty_snapshot
 from app.common.config.constant import Constant
 from app.core.events import RunInitializedEvent
-from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
+from app.models.message_context.message_metadata.user_message_metadata import (
+    InputImage,
+    UserInputPresentation,
+)
 from app.service.attachment.image_normalizer import (
     ImageNormalizationError,
     normalize_image,
@@ -133,7 +136,10 @@ def test_run_initialized_has_no_messages_and_input_event_projects_image() -> Non
     assert snapshot["messages"] == []
 
     image_part = {"type": "image", "image": "cosir-attachment://" + "1" * 64}
-    presentation = UserInputPresentation(text="", image_paths=[f"attachments/{'1' * 64}.png"])
+    presentation = UserInputPresentation(
+        text="",
+        images=[InputImage(name=f"{'1' * 64}.png", source="/originals/x.png", width=4, height=3)],
+    )
     snapshot = _apply_planned(consumed(1, 1, 1, presentation), snapshot)
     user_message, assistant_message = snapshot["messages"]
     assert user_message["role"] == "user"

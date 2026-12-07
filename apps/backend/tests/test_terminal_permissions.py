@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.common.host_platform import HostPlatform
+from app.core.permission.protected_paths import ProtectedPaths
 from app.core.session_actor import SessionActor
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.tool.terminal_approval.terminal_approval_registry import terminal_approvals
@@ -44,8 +45,11 @@ def terminal(tmp_path, monkeypatch):
     scratch = data / "scratch" / "1"
     scratch.mkdir(parents=True)
     monkeypatch.setattr(policy_module, "system_cosir_dir", lambda: data)
-    monkeypatch.setattr(policy_module, "system_scratch_dir", lambda: data / "scratch")
-    monkeypatch.setattr(policy_module, "system_cosir_skills_dir", lambda: data / "skills")
+    monkeypatch.setattr(
+        ProtectedPaths,
+        "readable_roots",
+        staticmethod(lambda: (data / "skills", data / "scratch", data / "attachments")),
+    )
     monkeypatch.setattr(module, "grants_for_command", lambda: TerminalSandboxGrants())
     monkeypatch.setattr(module, "worker_sandbox", SimpleNamespace(settle=lambda: SandboxCapability(status="supported")))
     monkeypatch.setattr(module.LiveOutputChannel, "open", lambda _: None)
@@ -164,6 +168,27 @@ def test_escalation_opens_network_and_writes_but_keeps_control_data_protected(te
     assert {str(data.resolve()), str((workspace / ".cosir").resolve())} <= readonly
     # 运行后端的解释器也是控制程序：升级授写 ``/`` 时不能被改写。
     assert str(Path(sys.base_prefix).resolve()) in readonly
+
+
+# 目的：沙箱终端的读例外与文件工具同一份登记（``ProtectedPaths.readable_roots``），加一个口子两边一起生效；
+# 潜在缺陷：两边各写一份清单，附件库对文件工具可读、终端却读不到（或反过来）。
+def test_sandbox_read_exceptions_come_from_the_protected_paths_registry(terminal, tmp_path):
+    workspace, _, scratch, _, _ = terminal
+    data = tmp_path / "data"
+    (data / "attachments").mkdir()
+    policy = TerminalExecutionPolicy.for_command(
+        mode="request_approval",
+        workspace=workspace,
+        scratch=scratch,
+        escalation=None,
+        grants=TerminalSandboxGrants(),
+    )
+    # 还不存在的目录（这里的 skills）不交给沙箱：没有东西可读，路径校验也要求真实存在。
+    assert policy.readable_exceptions == tuple(
+        str(path.resolve()) for path in ProtectedPaths.readable_roots() if path.is_dir()
+    )
+    assert str((data / "attachments").resolve()) in policy.readable_exceptions
+    assert str((data / "attachments").resolve()) not in policy.writable_exceptions
 
 
 def test_default_sandbox_keeps_network_off_and_writes_inside_the_root(terminal, tmp_path):

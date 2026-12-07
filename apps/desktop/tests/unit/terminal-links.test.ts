@@ -20,11 +20,14 @@ function write(terminal: Terminal, data: string): Promise<void> {
   return new Promise((resolve) => terminal.write(data, resolve));
 }
 
-async function linksOn(lines: string[], root: string, cols = 80) {
+async function linksOn(lines: string[], root: string, cols = 80, missing: string[] = []) {
   const terminal = new Terminal({ cols, rows: 10, allowProposedApi: true });
   await write(terminal, lines.join("\r\n"));
   const opened: LinkTarget[] = [];
-  const byLine = (lineNumber: number) => workspacePathLinks(terminal.buffer.active, lineNumber, root, (target) => opened.push(target));
+  const byLine = (lineNumber: number) => workspacePathLinks(terminal.buffer.active, lineNumber, root, {
+    onOpenLink: (target) => opened.push(target),
+    knownMissing: (target) => target.kind === "workspace" && missing.includes(target.path),
+  });
   return { terminal, byLine, opened };
 }
 
@@ -126,6 +129,13 @@ describe("工作区路径链接", () => {
     // 「错误」占 4 格，加一个空格，路径从第 6 格开始。
     expect(link.range.start).toEqual({ x: 6, y: 1 });
     expect(link.range.end).toEqual({ x: 6 + "/repo/a.ts".length - 1, y: 1 });
+    terminal.dispose();
+  });
+
+  // 目的：点过确认不存在的路径与对话里一样不再给出入口，同一行里其他路径照常可点。
+  it("已确认不存在的路径不再识别成链接", async () => {
+    const { byLine, terminal } = await linksOn(["/repo/gone.ts /repo/src/a.ts"], "/repo", 80, ["gone.ts"]);
+    expect(byLine(1).map((link) => link.text)).toEqual(["/repo/src/a.ts"]);
     terminal.dispose();
   });
 });

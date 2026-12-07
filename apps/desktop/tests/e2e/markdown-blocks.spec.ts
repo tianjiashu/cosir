@@ -66,6 +66,27 @@ test("表格去掉外框，按钮悬停才出现且可进入全屏", async ({ pa
   await expect(surface).toBeHidden();
 });
 
+// 目的：对话里的表格不限高，整张按原高度铺开。潜在缺陷：沿用库的 300px 默认限高，长表格退化成表内滚动、行被切一半，
+// 虚拟列表的估高（按行数算）和实测也差出一大截。高度上限只在渲染面声明一处（markdown-surface.tsx），这里守它生效。
+test("对话里的表格不限高：整张铺开，表内不再纵向滚动", async ({ page, request }) => {
+  const rows = Array.from({ length: 30 }, (_, index) => `| 第 ${index + 1} 行 | 说明文字 |`);
+  const table = ["| 名称 | 说明 |", "| --- | --- |", ...rows].join("\n");
+  await seedState(request, 100, completedState(70, {
+    id: "markdown-user",
+    parts: [{ type: "text", text: "给个长表格", status: "completed" }],
+  }, [{ type: "text", text: table, status: "completed" }]));
+  await page.reload();
+
+  const scroller = page.locator('.aui-md [data-streamdown="table-wrapper"] > div:last-child').last();
+  await expect(scroller.locator('[data-streamdown="table"]')).toBeVisible();
+  await expect(scroller).toHaveCSS("max-height", "none");
+  // 表头 + 30 行，行高约 39px：放宽到 900 只为排除「被裁在一屏之内」，不钉死行高。
+  expect((await scroller.boundingBox())!.height).toBeGreaterThan(900);
+  expect(await scroller.locator('[data-streamdown="table-row"]').count()).toBeGreaterThanOrEqual(30);
+  // 表内不再有纵向滚动：内容高度等于可视高度。
+  expect(await scroller.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
+});
+
 // 目的：吸底的输入框盖住滚到它下面的消息内容；潜在缺陷：表格的悬浮按钮（以及 Streamdown、xterm 自带的正层级）
 // 压过输入框露在上面。层级档位与「内容区隔离」的规则在 globals.css。
 test("表格滚到输入框下面时，悬浮按钮被输入框盖住", async ({ page, request }) => {

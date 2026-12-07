@@ -131,7 +131,7 @@ for (const upload of ["fails", "succeeds"] as Upload[]) {
       let release!: () => void;
       const gate = new Promise<void>((resolve) => { release = resolve; });
       const assetId = "a".repeat(64);
-      await page.route(`${api}/workspaces/7/attachments`, async (route) => {
+      await page.route(`${api}/attachments`, async (route) => {
         await gate;
         await route.fulfill(upload === "succeeds"
           ? { json: { id: assetId, name: "原图.png", contentType: "image/png", byteSize: 68, width: 320, height: 200, locator: `cosir-attachment://${assetId}`, status: "ready" } }
@@ -148,7 +148,7 @@ for (const upload of ["fails", "succeeds"] as Upload[]) {
       await input.fill("待发送的原文");
       await pasteImages(input, [{ name: "原图.png" }]);
       await expect(cards).toHaveCount(1);
-      const uploading = page.waitForRequest(`${api}/workspaces/7/attachments`);
+      const uploading = page.waitForRequest(`${api}/attachments`);
       await page.getByRole("button", { name: "发送", exact: true }).click();
       await uploading;
       // 消息当场离开输入框：正文与图片都在乐观消息里。
@@ -202,7 +202,7 @@ test("上传中切走再回来：带图的消息还在，回来发的文字等�
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
   const assetId = "c".repeat(64);
-  await page.route(`${api}/workspaces/7/attachments`, async (route) => {
+  await page.route(`${api}/attachments`, async (route) => {
     await gate;
     await route.fulfill({ json: { id: assetId, name: "原图.png", contentType: "image/png", byteSize: 68, width: 320, height: 200, locator: `cosir-attachment://${assetId}`, status: "ready" } });
   });
@@ -216,7 +216,7 @@ test("上传中切走再回来：带图的消息还在，回来发的文字等�
   await expect(page.getByRole("combobox", { name: "选择模型" })).toContainText("demo-model");
   await input.fill("带图的第一条");
   await pasteImages(input, [{ name: "原图.png" }]);
-  const uploading = page.waitForRequest(`${api}/workspaces/7/attachments`);
+  const uploading = page.waitForRequest(`${api}/attachments`);
   await page.getByRole("button", { name: "发送", exact: true }).click();
   await uploading;
 
@@ -240,7 +240,7 @@ test("上传中切走再回来：带图的消息还在，回来发的文字等�
 test("上传失败放回输入框的图片可以直接重发，重发时才上传", async ({ page }) => {
   let attempts = 0;
   const assetId = "b".repeat(64);
-  await page.route(`${api}/workspaces/7/attachments`, async (route) => {
+  await page.route(`${api}/attachments`, async (route) => {
     attempts += 1;
     await route.fulfill(attempts === 1
       ? { status: 503, json: { detail: { code: "UPLOAD_FAILED", message: "测试上传失败", retryable: true } } }

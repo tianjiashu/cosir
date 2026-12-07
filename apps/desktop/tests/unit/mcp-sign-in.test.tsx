@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { BrandTile } from "@/components/brand/brand-tile";
 import { MCPSignInCard } from "@/components/conversation/mcp-sign-in/mcp-sign-in-card";
-import { AttachmentWorkspaceContext } from "@/components/conversation/thread/attachment-context";
+import { ThreadWorkspaceContext } from "@/components/conversation/thread/thread-workspace-context";
 import type { MCPServer, MCPServerConfiguration, MCPServerTestResult } from "@/lib/api/extensions";
 import type { TransportMessagePart } from "@/lib/assistant/contract";
 import { collectMCPSignIns, type MCPSignInEntry } from "@/lib/assistant/turn/mcp-sign-in-layout";
@@ -95,9 +95,9 @@ function renderCard(entries: readonly MCPSignInEntry[], servers: MCPServer[] | u
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <AttachmentWorkspaceContext.Provider value={workspaceId}>
+        <ThreadWorkspaceContext.Provider value={workspaceId}>
           <MCPSignInCard entries={entries} interactive={interactive} />
-        </AttachmentWorkspaceContext.Provider>
+        </ThreadWorkspaceContext.Provider>
       </MemoryRouter>
     </QueryClientProvider>,
   );

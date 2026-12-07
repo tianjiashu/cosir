@@ -76,8 +76,9 @@ describe("activity row outputs", () => {
     const images = html.slice(html.indexOf('data-slot="activity-images"'));
     expect(images.match(/data-slot="image-tile"/g)).toHaveLength(3);
     expect(images).toContain("+2");
-    // 静态渲染没有工作区，方块显示占位图标，替代文本在 aria-label 上。
-    expect(images).toContain('aria-label="e.png"');
-    expect(images).not.toContain('aria-label="a.png"');
+    // 附件地址只按 asset id 拼，不依赖工作区：最近三张都有图片地址。
+    expect(images).toContain('alt="e.png"');
+    expect(images).toContain("/attachments/" + "e".repeat(64) + "/content");
+    expect(images).not.toContain('alt="a.png"');
   });
 });

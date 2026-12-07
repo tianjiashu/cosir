@@ -106,3 +106,20 @@ test("渲染视图选区摘录到对话：分段读取的后一段没有整篇�
   await expect(bar).toContainText("segmented.md");
   await expect(bar).not.toContainText(/L\d/);
 });
+
+// 目的：文件预览里的表格同样不限高，长表格整张铺开、滚动交给预览面板。潜在缺陷：沿用库的 300px 默认限高，
+// 长表格退化成表内滚动、行被切一半。高度上限只在渲染面声明一处（markdown-surface.tsx），这里守文档面那一份。
+test("渲染视图里的长表格不限高：整张铺开，滚动交给预览面板", async ({ page }) => {
+  const surface = await openReadingFile(page, "long-table.md");
+  const scroller = surface.locator('[data-streamdown="table-wrapper"] > div:last-child');
+  await expect(scroller.locator('[data-streamdown="table"]')).toBeVisible();
+  await expect(scroller).toHaveCSS("max-height", "none");
+  expect((await scroller.boundingBox())!.height).toBeGreaterThan(900);
+  expect(await scroller.locator('[data-streamdown="table-row"]').count()).toBeGreaterThanOrEqual(30);
+  expect(await scroller.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
+
+  // 表格之后的段落能滚进视野：滚的是预览面板，不是表格。
+  const after = surface.getByText("表格之后的段落。", { exact: true });
+  await after.scrollIntoViewIfNeeded();
+  await expect(after).toBeVisible();
+});

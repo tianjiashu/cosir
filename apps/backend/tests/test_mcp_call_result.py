@@ -14,10 +14,10 @@ from PIL import Image
 import app.core.workflow.nodes.tool_observation_projection as projection
 import app.tools.mcp.result_images as result_images
 from app.common.config.constant import Constant
+from app.common.path.system_cosir import system_attachments_dir
 from app.core.tool.results.tool_success import tool_success
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.workflow.execution_state.tool_batch import ToolBatch
-from app.service.attachment.attachment_service import AttachmentService
 from app.service.configuration.extension_scope import ExtensionScope
 from app.service.configuration.mcp.configuration import MCPServerConfig, ScopedMCPServer
 from app.tools.mcp.call_result import MCPCallResult, MCPImage
@@ -117,18 +117,9 @@ def test_invalid_base64_is_reported_instead_of_failing() -> None:
     assert "invalid base64" in result.text
 
 
-def _attachments(root: Path) -> AttachmentService:
-    service = AttachmentService.__new__(AttachmentService)
-    service._workspaces = SimpleNamespace(
-        get_workspace=lambda _workspace_id: SimpleNamespace(root_path=str(root))
-    )
-    return service
-
-
 def test_call_observation_stores_images_and_reports_rejected_ones(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(result_images, "AttachmentService", lambda: _attachments(tmp_path))
     server = ScopedMCPServer(ExtensionScope.system(), MCPServerConfig(name="shots", command="x"))
     context = ToolExecutionContext(
         session_id=1, workspace_id=7, workspace_root=tmp_path, step_id="s", run_id=1, turn=1
@@ -143,9 +134,9 @@ def test_call_observation_stores_images_and_reports_rejected_ones(
 
     assert observation.status == "success"
     assert observation.tool_name == "mcp__shots__capture"
-    [path] = observation.images
-    assert path.startswith(".cosir/Attachment/")
-    assert observation.display_data["images"] == [Path(path).stem]
+    [name] = observation.images
+    assert (system_attachments_dir() / name).is_file()
+    assert observation.display_data["images"] == [Path(name).stem]
     lines = observation.content.splitlines()
     # 服务器给的文字在 untrusted 块里；图片说明是本仓写的，在块外；末尾是收尾句。
     assert lines[:3] == ['<mcp_result source="shots" untrusted>', "captured", "</mcp_result>"]
@@ -156,9 +147,9 @@ def test_call_observation_stores_images_and_reports_rejected_ones(
 def test_image_downscaled_on_store_is_reported_with_both_sizes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """服务端给的大图入库时按最长边上限缩小：说明里写原尺寸与缩后尺寸，模型不把图上位置当原图的。"""
+    """服务端给的大图入库时按最长边上限缩小：说明里写原尺寸、缩后尺寸与原图路径，模型不把图上位置当原图的，
+    要看细节按原图裁。"""
 
-    monkeypatch.setattr(result_images, "AttachmentService", lambda: _attachments(tmp_path))
     stream = BytesIO()
     Image.new("RGB", (3440, 1440)).save(stream, format="PNG")
     side = Constant.Attachment.MAX_IMAGE_SIDE_PX
@@ -166,16 +157,20 @@ def test_image_downscaled_on_store_is_reported_with_both_sizes(
 
     stored = result_images.StoredResultImages.store(
         (MCPImage(stream.getvalue(), "image/png"), MCPImage(_png(), "image/png")),
-        workspace_id=7,
         name="mcp-shot",
         log_data={},
     )
 
-    first, _ = stored.paths
-    with Image.open(tmp_path / first) as image:
+    first, _ = stored.names
+    with Image.open(system_attachments_dir() / first) as image:
         assert image.size == (side, height)
+    original = system_attachments_dir() / "originals" / first
+    with Image.open(original) as image:
+        assert image.size == (3440, 1440)
     # 只有被缩的那张有说明。
-    assert stored.notes == [f"[image 1 (image/png) downscaled from 3440×1440 to {side}×{height}]"]
+    assert stored.notes == [
+        f"[image 1 (image/png) downscaled from 3440×1440 to {side}×{height}; original: {original}]"
+    ]
 
 
 def _runtime(supports_image: bool) -> SimpleNamespace:

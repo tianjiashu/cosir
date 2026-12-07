@@ -85,7 +85,7 @@ def test_user_input_rejection_hides_its_diagnostic() -> None:
     ("code", "status", "retryable"),
     [
         ("ATTACHMENT_NOT_FOUND", 404, False),
-        ("ATTACHMENT_NOT_OWNED", 409, False),
+        ("IMAGE_REGION_OUT_OF_BOUNDS", 400, False),
         ("ATTACHMENT_STORAGE_UNAVAILABLE", 503, True),
         ("IMAGE_CONVERSION_FAILED", 400, True),
     ],

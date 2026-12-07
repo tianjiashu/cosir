@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   deriveComposerAction,
   isWithdrawableLatestUserMessage,
+  isWithdrawableRenderedUserMessage,
   messageDelivery,
   queueBarMessageIdsKey,
 } from "@/lib/assistant/composer/action-policy";
@@ -67,6 +68,23 @@ it("queued messages are not withdrawable and do not block withdrawing the latest
   });
   expect(isWithdrawableLatestUserMessage(snapshot, "consumed")).toBe(true);
   expect(isWithdrawableLatestUserMessage(snapshot, "q2")).toBe(false);
+});
+
+it("界面上的撤回：snapshot 允许且仍是最新一条已渲染的用户消息；乐观渲染的新消息挡住旧的，排队与插话不挡", () => {
+  const snapshot = transportState({
+    messages: [userMessage("u1", 1), assistantMessage("assistant-u1", 1)],
+    activity: activity(1, "completed"),
+  });
+  const rendered = (id: string, custom: Record<string, unknown> = {}, role = "user") => ({ id, role, metadata: { custom } });
+  const settled = [rendered("u1"), rendered("assistant-u1", {}, "assistant")];
+  expect(isWithdrawableRenderedUserMessage(snapshot, settled, "u1")).toBe(true);
+  expect(isWithdrawableRenderedUserMessage(snapshot, [...settled, rendered("optimistic", { pending: true })], "u1")).toBe(false);
+  expect(isWithdrawableRenderedUserMessage(snapshot, [
+    ...settled,
+    rendered("q1", { delivery: "next_run" }),
+    rendered("i1", { delivery: "immediate" }),
+  ], "u1")).toBe(true);
+  expect(isWithdrawableRenderedUserMessage({ ...snapshot, activity: activity(1, "running") }, settled, "u1")).toBe(false);
 });
 
 it("还没并入的消息按去向分流：排队的进排队条（含正在提交的），插话与已并入的留在对话流", () => {
