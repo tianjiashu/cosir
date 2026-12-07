@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ansiColor, xtermCardTheme } from "@/components/terminal/xterm-appearance";
 import { frontendLog } from "@/lib/logging/frontend-log";
+import { EXCERPT_LINE_ATTRIBUTE, PLAIN_EXCERPT_BLOCK } from "@/lib/text-selection/excerpt-blocks";
 import { useThemeState } from "@/lib/theme/theme-preference";
 
 import { DetailBudget } from "../detail-budget";
@@ -32,13 +33,16 @@ export function useParsedOutput(output: string): { tail: OutputTail | null; read
   return { tail, readText };
 }
 
-/** 卡片里的输出摘要：末尾几行带颜色的文字（一行极长时按高度上限只露结尾），完整输出与可点的链接在阅读器。 */
+/**
+ * 卡片里的输出摘要：末尾几行带颜色的文字（一行极长时按高度上限只露结尾），完整输出与可点的链接在阅读器。
+ * 整段是可摘录的纯文本块，一行一个行元素（见 `excerpt-blocks`）。
+ */
 export function TerminalOutputPreview({ lines }: { lines: OutputRun[][] }) {
   const { resolvedTheme } = useThemeState();
   const theme = useMemo(() => xtermCardTheme(resolvedTheme), [resolvedTheme]);
   return (
-    <DetailBudget anchor="end"><pre data-terminal-mode="preview" className="font-mono break-words whitespace-pre-wrap" style={{ color: theme.foreground }}>
-      {lines.map((runs, index) => <div key={index} className="min-h-[1lh]">
+    <DetailBudget anchor="end"><pre data-terminal-mode="preview" {...PLAIN_EXCERPT_BLOCK} className="font-mono break-words whitespace-pre-wrap" style={{ color: theme.foreground }}>
+      {lines.map((runs, index) => <div key={index} {...{ [EXCERPT_LINE_ATTRIBUTE]: "" }} className="min-h-[1lh]">
         {runs.map((run, runIndex) => <span key={runIndex} style={{
           color: run.color === null ? undefined : ansiColor(run.color, theme),
           fontWeight: run.bold ? 600 : undefined,

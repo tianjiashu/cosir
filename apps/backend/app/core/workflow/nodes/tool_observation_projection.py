@@ -135,12 +135,11 @@ def withhold_excess_images(batch: ToolBatch) -> None:
     if not with_images:
         return
     attachments = AttachmentService()
-    workspace_id = _message_context().workspace_id
     count = total_bytes = withheld = 0
     for observation in with_images:
         kept: list[str] = []
-        for path in observation.images:
-            size = attachments.resolve_for_model(workspace_id, path).byte_size
+        for name in observation.images:
+            size = attachments.resolve_for_model(name).byte_size
             if (
                 count + 1 > Constant.Attachment.MAX_IMAGES_PER_INPUT
                 or total_bytes + size > Constant.Attachment.INPUT_TOTAL_MAX_BYTES
@@ -148,7 +147,7 @@ def withhold_excess_images(batch: ToolBatch) -> None:
                 continue
             count += 1
             total_bytes += size
-            kept.append(path)
+            kept.append(name)
         dropped = len(observation.images) - len(kept)
         if not dropped:
             continue
@@ -185,6 +184,6 @@ def write_tool_images(batch: ToolBatch) -> None:
         message, metadata = ToolImageBody(
             tool_call_id=observation.tool_call_id,
             tool_name=observation.tool_name,
-            image_paths=list(observation.images),
+            images=list(observation.images),
         ).render()
         context.add_message(message, metadata=metadata, project_to_transport=False)

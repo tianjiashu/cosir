@@ -65,7 +65,7 @@
 | kind | 字段与边界 |
 |---|---|
 | read-file-meta | path、line_range（start/end，end 可为 END/null）、file_size；不含文件正文。一页没读完不另带标记，行范围即说明 |
-| image-read | path、asset_id、width、height（规范化后的尺寸）；一次调用一张，读不成走错误观察 |
+| image-read | path、asset_id、width、height（规范化后的尺寸）、region（只看一块时它在原图上的位置，整张为 null）；一次调用一张，读不成走错误观察 |
 | file-changes | changes[{workspacePath,absolutePath,status,patch,insertions,deletions,net}]（不另带总数，客户端自行合计）；`absolutePath` 是文件身份（解析后的绝对路径，相对、绝对两种写法是同一个），`workspacePath` 是相对工作区根的 POSIX 路径、在工作区外时为 null（改动卡只收工作区里的文件，调用行照常显示）；status 只有 added / modified（删除与移动走终端）；同一文件多次操作保持原序，不代表最终文件内容；patch 为空串表示内容没变，为 null 表示超出展示上限（`DISPLAY_PATCH_MAX_CHARS`）未下发。`net{insertions,deletions,patch?}` 是这个文件从**本回合**内第一次被改之前算起的净变化（回合即一条回复，一个 Run 可含多个回合），改动卡取每个文件最后一次操作的这一份；第一次改到它时净差异与本次 patch 逐字相同，只给计数、不带 `patch` 键（缺键即「等于本次」，`patch: null` 才是超出上限） |
 | content-search-results | pattern、path、matches[{path,line,content,is_match}]、page{offset,total}（按输出行计，含上下文行）、match_count |
 | file-list | files[{path}]、pattern、path、page{offset,total}、match_count；列表条数受 `LIST_RESULT_LIMIT_MAX` 约束 |

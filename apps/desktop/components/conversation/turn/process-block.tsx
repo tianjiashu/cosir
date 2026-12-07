@@ -6,7 +6,6 @@ import type { ActivityFeedback } from "@/lib/assistant/turn/current-activity";
 import { describeCallProblems, describeVerbGroups, type ActivityGroup, type CallItem } from "@/lib/assistant/turn/turn-layout";
 import { CallElapsed } from "../tools/call-elapsed";
 import { ActivityIcon, ActivityStatus, CURRENT_ACTIVITY_SLOT } from "./thinking-label";
-import { useAttachmentWorkspaceId } from "@/components/conversation/thread/attachment-context";
 import { ImageStrip } from "@/components/image/image-strip";
 import { attachmentContentUrl } from "@/lib/assistant/attachments/image-src";
 import type { CallImage } from "@/lib/assistant/tools/call-images";
@@ -60,7 +59,6 @@ export const ProcessBlock = memo(function ProcessBlock({ sessionId, messageId, g
 
 /** 这一段产出的图片：最近 3 张，更早的收成「+N」，点开在整段的图里翻看。容器窄到放不下时整组让位（只剩按钮）。 */
 function ActivityImages({ images }: { images: readonly CallImage[] }) {
-  const workspaceId = useAttachmentWorkspaceId();
-  const pictures = useMemo(() => images.map((image) => ({ src: attachmentContentUrl(image.assetId, workspaceId), alt: image.alt, title: image.alt })), [images, workspaceId]);
+  const pictures = useMemo(() => images.map((image) => ({ src: attachmentContentUrl(image.assetId), alt: image.alt, title: image.alt })), [images]);
   return <div data-slot="activity-images" className="hidden shrink-0 @md:block"><ImageStrip images={pictures} label="这一段的图片" size="inline" limit={3} /></div>;
 }

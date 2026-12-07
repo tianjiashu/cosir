@@ -8,6 +8,7 @@ import { isUnreadableImage } from "@/lib/api/workspace-files";
 import type { TransportDeliverable } from "@/lib/assistant/contract";
 import type { DeliverableEntry, DeliverableImageCard as DeliverableImageCardData } from "@/lib/assistant/turn/deliverable-layout";
 import { useBackendRuntime } from "@/lib/backend/use-backend-runtime";
+import { contextTargetRef } from "@/lib/context-menu/context-targets";
 import { baseName } from "@/lib/files/file-name";
 import { cn } from "@/lib/utils";
 import { confirmResourceFailure, fileResourceUrl, useResourceLoadFailure } from "@/lib/workspace-files/resources";
@@ -38,6 +39,7 @@ function stripImage(
     title: deliverable.caption ? `${deliverable.caption}\n${path}` : path,
     unavailable: unavailable && `${baseName(path)} · ${unavailable}`,
     onError: () => onStale(path, previewSrc ?? src!),
+    file: { kind: "workspace", path, directory: false },
   };
 }
 
@@ -81,6 +83,7 @@ export function DeliverableImageCard({ card }: { card: DeliverableImageCardData 
   return (
     <>
       <button
+        ref={contextTargetRef({ kind: "image", src, file: { kind: "workspace", path, directory: false } })}
         type="button"
         data-slot="deliverable-image-card"
         aria-label={`预览图片 ${image.alt}`}

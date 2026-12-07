@@ -17,6 +17,7 @@ export class MacPlatform extends PosixPlatform {
   readonly hasDock = true;
   readonly trayTemplateImage = true;
   readonly fileCapabilities = { quickLook: true, thumbnail: true };
+  readonly fileManagerName = "访达";
   readonly launchableExtensions: ReadonlySet<string> = new Set([
     ".app", ".command", ".tool", ".terminal", ".sh", ".workflow", ".action", ".fileloc", ".inetloc",
     ".pkg", ".mpkg", ".prefpane", ".saver", ".jar",

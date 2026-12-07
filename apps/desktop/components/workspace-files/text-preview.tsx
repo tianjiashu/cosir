@@ -1,7 +1,8 @@
 import { SelectionToolbar } from "@/components/text-selection/selection-toolbar";
-import { TextSelectionContext, useTextSelection } from "@/components/text-selection/use-text-selection";
+import { clearDomSelection, settlesSelection, TextSelectionContext, useTextSelection, type SettleEvent } from "@/components/text-selection/use-text-selection";
 import { sourceLinesOfRange } from "@/lib/workspace-files/dom-selection-locator";
 import { fileSelectionQuote, renderedMarkdownExcerpt, sourceExcerpt, wholeFileLines } from "@/lib/workspace-files/file-selection-quote";
+import { plainTextExcerpt } from "@/lib/text-selection/selection-excerpt";
 import type { TextSelection } from "@/components/text-viewer/readonly-text-viewer";
 import { AddToChatButton } from "./add-to-chat-button";
 import { userErrorMessage } from "@/lib/errors/user-error-message";
@@ -83,8 +84,9 @@ export function TextPreview({
       go(next);
     },
   });
-  // 源码视图的选区确定（松开鼠标或键盘）时报告：选中的文字包成代码块，位置是行范围。
-  const settleSource = () => {
+  // 源码视图的选区确定（松开左键或键盘，见 `settlesSelection`；带行号打开时没有事件）时报告：选中的文字包成代码块，位置是行范围。
+  const settleSource = (event?: SettleEvent) => {
+    if (event && !settlesSelection(event)) return;
     const value = sourceSelection.current;
     if (rendered || !value || !page.data) return;
     const lines = value.startLine !== undefined && value.endLine !== undefined ? { start: value.startLine, end: value.endLine } : null;
@@ -93,6 +95,7 @@ export function TextPreview({
       quote,
       range: null,
       anchor: { getBoundingClientRect: () => editor.current?.selectionRect() ?? new DOMRect() },
+      clear: clearDomSelection,
     });
   };
   const code = page.data && (
@@ -126,7 +129,7 @@ export function TextPreview({
         // Mermaid 的渲染结果是一张图，没有与源码行对应的块：只取选中的文字、不给行号。
         info.kind === "markdown"
           ? fileSelectionQuote(source.path, renderedMarkdownExcerpt(range, host, page.data.text), wholeFileLines(page.data.offset, sourceLinesOfRange(range, host)))
-          : fileSelectionQuote(source.path, range.toString(), {})
+          : fileSelectionQuote(source.path, plainTextExcerpt(range.toString()), {})
       }
       source={source}
       anchor={position?.anchor}

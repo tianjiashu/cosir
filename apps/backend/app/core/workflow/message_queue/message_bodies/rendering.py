@@ -80,22 +80,22 @@ def render_time() -> str:
 
 
 def user_message_with_images(
-    text: str, image_paths: Sequence[str]
+    text: str, image_names: Sequence[str]
 ) -> ChatCompletionUserMessageParam:
     """文字加附件图片的 user 消息；没有图片时正文就是纯文字。
 
-    图片只写本地定位符 ``cosir-attachment://<workspace 相对路径>``，发请求前才由 ``vision_input``
-    解析成 data URL，context 里不落 base64。用户上传的图片与工具产出的图片共用这一个拼装点。
+    图片只写本地定位符 ``cosir-attachment://<视图文件名>``（附件库里的 ``<asset_id>.<ext>``），发请求前才由
+    ``vision_input`` 解析成 data URL，context 里不落 base64。用户上传的图片与工具产出的图片共用这一个拼装点。
     """
-    if not image_paths:
+    if not image_names:
         return ChatCompletionUserMessageParam(role="user", content=text)
     content: list[ChatCompletionContentPartParam] = []
     if text:
         content.append(ChatCompletionContentPartTextParam(text=text, type="text"))
     content.extend(
         ChatCompletionContentPartImageParam(
-            image_url=ImageURL(url=f"cosir-attachment://{path}"), type="image_url"
+            image_url=ImageURL(url=f"cosir-attachment://{name}"), type="image_url"
         )
-        for path in image_paths
+        for name in image_names
     )
     return ChatCompletionUserMessageParam(role="user", content=content)

@@ -22,7 +22,7 @@ from app.core.context.tool_call_closure import (
 )
 from app.core.workflow.message_queue.message_bodies.background_result import BackgroundResultBody
 from app.models.enums.tool_call_status import ToolCallEventStatus
-from app.models.message_context.message_metadata.base.message_kinds import TURN_INPUT_KINDS
+from app.models.message_context.message_metadata.base.message_kinds import PRESENTED_INPUT_KINDS
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
 from app.models.message_context.message_metadata.user_message_metadata import UserMessageMetadata
 from app.models.message_context.session_context import SessionContextRecord
@@ -175,8 +175,8 @@ class SessionContextService:
     ) -> SessionContextRecord | None:
         """最新一条显示出来的输入是用户输入时返回它（撤回只允许撤它），否则返回 ``None``。
 
-        按 metadata 的 ``kind`` 判断，不解析正文：通知、决定、后台结果同样是 user 角色。最新一条
-        输入是 Agent 消息（含途中到达的）时也返回 ``None``：越过它撤回更早的输入会把它一起撤回，
+        按 metadata 判断，不解析正文：通知、决定、后台结果同样是 user 角色。最新一条输入不是用户亲手打的
+        （Agent 消息、主人交代的工作，含途中到达的）时也返回 ``None``：越过它撤回更早的输入会把它一起撤回，
         前端同样只让最新一条用户消息可撤回。已被撤回移出（不进上下文）的行不算；不投影的输入（卡片操作
         交给模型的那条）界面上没有，也不算——前端只能在显示出来的最新一条上撤回，之后的隐藏回合随它一起撤回。
         """
@@ -184,8 +184,8 @@ class SessionContextService:
             if record.run_id is None or not record.project_to_transport:
                 continue
             metadata = record.metadata
-            if isinstance(metadata, UserMessageMetadata) and metadata.kind in TURN_INPUT_KINDS:
-                return record if metadata.kind == "user_input" else None
+            if isinstance(metadata, UserMessageMetadata) and metadata.kind in PRESENTED_INPUT_KINDS:
+                return record if metadata.from_user else None
         return None
 
     def awaiting_decision_calls(

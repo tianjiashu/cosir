@@ -99,6 +99,11 @@ export abstract class HostPlatform {
   // ---- 文件 ----
   abstract readonly fileCapabilities: FileCapabilities;
   /**
+   * 系统文件管理器给人看的名字（「在 X 中显示」）：macOS 的访达（中文系统里 Finder 的名字，与系统菜单「在访达中显示」一致）、Windows 的资源管理器；Linux 桌面环境各异、
+   * 没有统一的名字，为 null（文案退回「在文件夹中显示」）。
+   */
+  abstract readonly fileManagerName: string | null;
+  /**
    * 交给系统「打开」就会运行的后缀（小写，含点）：程序与安装包、脚本、指向程序的快捷方式，以及会装成系统组件的捆绑包。
    * 宁多勿漏：多列一项只是多一次确认。
    */

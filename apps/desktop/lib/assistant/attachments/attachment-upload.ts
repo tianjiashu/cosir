@@ -47,8 +47,8 @@ export function isSupportedImageFile(file: Pick<File, "name" | "type">): boolean
 const UPLOAD_TIMEOUT_MS = 120_000;
 
 /**
- * 通过 workspace 级 HTTP 接口上传图片；不创建或绑定 Session/Run。
- * 上传成功后返回 workspace 内稳定的 asset locator，调用方再把 locator
+ * 通过系统级附件接口上传图片；不创建或绑定 Session/Run。
+ * 上传成功后返回按内容寻址的稳定 asset locator，调用方再把 locator
  * 放入 Assistant Transport 的 image part。
  *
  * 走 lib/http 的统一请求边界（动态基地址、X-Trace-Id、非 2xx 转 HttpError、失败日志），
@@ -56,13 +56,12 @@ const UPLOAD_TIMEOUT_MS = 120_000;
  * composer 再也无法发送。
  */
 export function uploadAttachment(
-  workspaceId: number,
   file: File,
   traceId?: TraceId,
 ): Promise<UploadedAttachment> {
   const form = new FormData();
   form.append("file", file, file.name);
-  return requestJson<UploadedAttachment>(`/workspaces/${workspaceId}/attachments`, {
+  return requestJson<UploadedAttachment>("/attachments", {
     method: "POST",
     body: form,
     traceId,

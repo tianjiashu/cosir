@@ -91,7 +91,7 @@ class ToolObservation:
             挂起是工作流控制流事实（:attr:`suspend`）：本批观察写入后由 prepare_input 迁移 Run 为
             ``suspended``、不再请求模型，由可唤醒消息继续同一个 Run；不进模型上下文、不随
             ``display_data`` 下发。
-        images: 工具产出给模型看的图片（工作区附件的相对路径，见
+        images: 工具产出给模型看的图片（附件库里的视图文件名，见
             ``AttachmentService.save_image``）。
             tool 消息只能是文本，图片由 observe 节点在整批 tool 消息之后以一条 ``tool_image`` user
             消息直接写进 context（见 ``write_tool_images``）；不进 ``display_data``。

@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 
 import { BrandTile } from "@/components/brand/brand-tile";
 import { useMCPServerTests } from "@/components/configuration/mcp/use-mcp-server-tests";
-import { useAttachmentWorkspaceId } from "@/components/conversation/thread/attachment-context";
+import { useThreadWorkspaceId } from "@/components/conversation/thread/thread-workspace-context";
 import { ThinkingLabel } from "@/components/conversation/turn/thinking-label";
 import { Button } from "@/components/ui/button";
 import type { MCPServer } from "@/lib/api/extensions";
@@ -34,7 +34,7 @@ const SETTLED_LABELS: Partial<Record<MCPServer["status"], string>> = {
  * 的通知（后端 `request_notices`），由用户决定是否继续。只读面（继承的历史、子会话阅读器）只显示状态、不给按钮。
  */
 export function MCPSignInCard({ entries, interactive }: Props) {
-  const workspaceId = useAttachmentWorkspaceId();
+  const workspaceId = useThreadWorkspaceId();
   const navigate = useNavigate();
   // 工作区的服务列表含继承的系统级服务，一次查询就能对上两个作用域。
   const servers = useQuery({ ...mcpServersQueryOptions(workspaceId ?? null), enabled: workspaceId !== undefined });

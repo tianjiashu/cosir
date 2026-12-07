@@ -15,11 +15,8 @@ from pydantic import BaseModel, ConfigDict
 
 from app.common.host_platform import HostPlatform
 from app.common.path.file_identity import FileIdentity, RootDirectory
-from app.common.path.system_cosir import (
-    system_cosir_dir,
-    system_cosir_skills_dir,
-    system_scratch_dir,
-)
+from app.common.path.system_cosir import system_cosir_dir
+from app.core.permission.protected_paths import ProtectedPaths
 from app.models.terminal_permissions import TerminalEscalation, TerminalPermissionMode
 from app.models.terminal_sandbox_grants import TerminalSandboxGrants
 
@@ -112,9 +109,7 @@ class TerminalExecutionPolicy(BaseModel):
             writable_exceptions=(str(scratch.resolve()),),
             denied_read=(str(data),),
             readable_exceptions=tuple(
-                str(p.resolve())
-                for p in (system_cosir_skills_dir(), system_scratch_dir())
-                if p.is_dir()
+                str(p.resolve()) for p in ProtectedPaths.readable_roots() if p.is_dir()
             ),
             readonly_roots=tuple(dict.fromkeys(str(p.resolve()) for p in controls)),
             grants=grants,

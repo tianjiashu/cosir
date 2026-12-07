@@ -30,7 +30,7 @@ export function IgnoreMenuItem({
       <ContextMenu.Separator className="my-1 h-px bg-border" />
       <ContextMenu.Item
         disabled={pending}
-        className={cn(MENU_ITEM_CLASS, "flex items-center gap-2 data-[disabled]:opacity-50")}
+        className={cn(MENU_ITEM_CLASS, "flex items-center gap-2")}
         onSelect={() => onIgnore(paths)}
       >
         <EyeOffIcon className="size-4 text-muted-foreground" />

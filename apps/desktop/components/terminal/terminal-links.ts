@@ -9,6 +9,8 @@ export type TerminalLinkOptions = {
   getWorkspaceRoot: () => string | null | undefined;
   /** 打开入口（`useOpenLink`）：网址与工作区路径都经它，确认与分派不在终端里做。 */
   onOpenLink: (target: LinkTarget) => void;
+  /** 打开器的「已确认不存在」（`LinkOpener.knownMissing`）：点过确认不存在的路径不再识别成链接，与其他界面同一份事实。 */
+  knownMissing: (target: LinkTarget) => boolean;
 };
 
 /**
@@ -31,7 +33,7 @@ export function registerTerminalLinks(terminal: Terminal, options: TerminalLinkO
   const paths = terminal.registerLinkProvider({
     provideLinks: (lineNumber, callback) => {
       const root = options.getWorkspaceRoot();
-      const links = root ? workspacePathLinks(terminal.buffer.active, lineNumber, root, options.onOpenLink) : [];
+      const links = root ? workspacePathLinks(terminal.buffer.active, lineNumber, root, options) : [];
       callback(links.length > 0 ? links : undefined);
     },
   });
@@ -87,20 +89,20 @@ export function workspacePathLinks(
   buffer: IBuffer,
   lineNumber: number,
   workspaceRoot: string,
-  open: (target: LinkTarget) => void,
+  { onOpenLink, knownMissing }: Pick<TerminalLinkOptions, "onOpenLink" | "knownMissing">,
 ): ILink[] {
   const { text, cells } = logicalLine(buffer, lineNumber - 1);
   const links: ILink[] = [];
   for (const candidate of findWorkspacePathCandidates(text, workspaceRoot)) {
     const target = resolvePathText(candidate.text, { workspaceRoot });
-    if (target?.kind !== "workspace") continue;
+    if (target?.kind !== "workspace" || knownMissing(target)) continue;
     const first = cells[candidate.start];
     const last = cells[candidate.start + candidate.text.length - 1];
     if (first === undefined || last === undefined) continue;
     const start = { x: first.x + 1, y: first.y + 1 };
     const end = { x: last.x + last.width, y: last.y + 1 };
     if (end.y < lineNumber || start.y > lineNumber) continue;
-    links.push({ text: candidate.text, range: { start, end }, activate: () => open(target) });
+    links.push({ text: candidate.text, range: { start, end }, activate: () => onOpenLink(target) });
   }
   return links;
 }

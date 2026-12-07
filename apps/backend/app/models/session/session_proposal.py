@@ -28,7 +28,7 @@ class SessionProposal(BaseModel):
     background: str | None = None
 
     def brief(self, source_session_id: int) -> str:
-        """开出时交给新会话的任务说明（同一条 Agent 消息）。全新会话没有继承的对话：背景在前、任务在后（对照 Claude
+        """开出时交给新会话的任务说明（一条带来源的用户输入）。全新会话没有继承的对话：背景在前、任务在后（对照 Claude
         Code），读者先知道前因再看要做什么；带上下文的会话前因就在历史里，只给任务。"""
         if self.background is None:
             return self.message

@@ -1,12 +1,15 @@
 """受保护路径：Agent 的文件工具不得读写的 cosir 自身数据（唯一事实源）。
 
 系统 ``.cosir`` 里有 ``.env`` 与 ``config/models.json``（模型 Key）、MCP 配置、业务库与日志，Agent
-读到就等于拿到凭据与全部对话历史，写进去就能改 cosir 自己的配置，所以整棵子树禁读禁写。两处例外：
+读到就等于拿到凭据与全部对话历史，写进去就能改 cosir 自己的配置，所以整棵子树禁读禁写。三处可读例外
+（:meth:`ProtectedPaths.readable_roots` 是唯一登记处，沙箱终端的读例外也从它推导）：
 
 - cosir 专属 Skill 目录 ``skills/`` 只读放行：Skill 正文过长时，``skill`` 工具会让模型按绝对路径用
   ``read_file`` 读剩下的部分；不放行写，Agent 改不了 cosir 专属 Skill（以后的内置 Skill 也在这一侧）。
 - 会话临时目录 ``scratch/`` 整棵可读（父 Agent 读子 Agent 的中间产物、分叉读来源写过的东西），
   只有调用方传入的「本会话的临时目录」可写。里面只有 Agent 自己的工作产物，没有凭据。
+- 图片附件库 ``attachments/`` 只读：用户消息与工具结果给出原图路径，Agent 按原图裁剪看细节，要处理就复制到
+  自己的临时目录。不放行写：视图与原件按内容寻址，改了就和历史里的引用对不上。
 
 根目录来自路径变量（``system_cosir_dir()`` 随 ``CODING_AGENT_DATA_DIR`` 与测试 ``override`` 变化），每次
 :meth:`ProtectedPaths.current` 现取，不写死、不缓存。终端一侧的对应规则见 ``docs/development/terminal-permissions.md``。
@@ -27,6 +30,7 @@ from pathlib import Path
 
 from app.common.path.file_identity import FileIdentity, RootDirectory
 from app.common.path.system_cosir import (
+    system_attachments_dir,
     system_cosir_dir,
     system_cosir_skills_dir,
     system_scratch_dir,
@@ -51,12 +55,22 @@ class ProtectedPaths:
     """
 
     root: RootDirectory | None
-    # 子树内可读的例外：Skill 目录与全部会话临时目录；还不存在的不在其中。
+    # 子树内可读的例外（见 :meth:`readable_roots`）；还不存在的不在其中。
     readable: tuple[RootDirectory, ...]
+
+    @staticmethod
+    def readable_roots() -> tuple[Path, ...]:
+        """受保护子树里 Agent 可读的目录：Skill 目录、全部会话临时目录与图片附件库。
+
+        唯一登记处：文件工具（:meth:`current`）与沙箱终端的读例外（``ExecutionPolicy``）都从这里取，
+        加一个口子只改这里。
+        """
+
+        return (system_cosir_skills_dir(), system_scratch_dir(), system_attachments_dir())
 
     @classmethod
     def current(cls) -> ProtectedPaths:
-        readable = (_root_or_none(system_cosir_skills_dir()), _root_or_none(system_scratch_dir()))
+        readable = (_root_or_none(path) for path in cls.readable_roots())
         return cls(_root_or_none(system_cosir_dir()), tuple(root for root in readable if root is not None))
 
     def denies_read(self, path: str | Path) -> bool:
@@ -107,8 +121,8 @@ class ProtectedPaths:
         return (
             f"path is inside cosir's own data directory ({root}): {path}. It holds settings, "
             f"API keys and conversation history and cannot be read; only skills under "
-            f"{system_cosir_skills_dir()} and session scratch directories under "
-            f"{system_scratch_dir()} are readable."
+            f"{system_cosir_skills_dir()}, session scratch directories under "
+            f"{system_scratch_dir()} and images under {system_attachments_dir()} are readable."
         )
 
 

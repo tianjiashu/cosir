@@ -17,10 +17,13 @@ from app.assistant_transport.projection.snapshot_rebuild import (
 )
 from app.assistant_transport.state.conversation_state_snapshot import validate_snapshot
 from app.common.config.settings import Settings
+from app.core.context.runtime_message_context_manager import RuntimeMessageContextManager
 from app.core.context.tool_call_closure import ContextProtocolError, plan_tool_call_closures
 from app.models.errors.request_rejected import RejectionKind
 from app.models.message_context.conversation_input import MessageSource
-from app.models.message_context.message_metadata.base.message_kinds import TURN_INPUT_KINDS
+from app.models.message_context.message_metadata.base.message_metadata_base import (
+    EmptyMessageMetadata,
+)
 from app.models.message_context.message_metadata.system_message_metadata import (
     PromptSourceEntry,
     SystemMessageMetadata,
@@ -74,11 +77,7 @@ def fork_store(request, monkeypatch):
 
 
 def _turn_of(store, run, message, metadata, project) -> int:
-    """模拟写入方（``RuntimeMessageContextManager._opens_turn``）给夹具行取回合号。
-
-    夹具绕过写入方直接写行，所以在这里按同一规则算：Run 的第一行与用户输入开回合，Agent 消息只在
-    本 Run 还没有输入与可见回复时开回合，工具结果属于发起调用的回合，其余行留在当前回合。
-    """
+    """夹具复用生产回合分配；仅为故意构造的孤儿工具结果保留归属兜底。"""
     rows = [
         r for r in store.contexts.get(store.session.id, include_in_context=False) if r.sequence > 0
     ]
@@ -95,28 +94,14 @@ def _turn_of(store, run, message, metadata, project) -> int:
             ),
             current,
         )
-    run_rows = [r for r in rows if r.run_id == run.id]
-    if not run_rows:
-        return current + 1
-    is_input = (
-        isinstance(metadata, UserMessageMetadata) and metadata.kind in TURN_INPUT_KINDS and project
+    manager = RuntimeMessageContextManager(
+        current_session_id=store.session.id,
+        context_store=store.context,
+        workspace_id=store.workspace.id,
+        system_entry=store.context.entries_in_context(store.session.id)[0],
     )
-    if not is_input:
-        return run_rows[-1].turn
-    earlier_input = any(
-        isinstance(r.metadata, UserMessageMetadata)
-        and r.metadata.kind in TURN_INPUT_KINDS
-        and r.project_to_transport
-        for r in run_rows
-    )
-    earlier_reply = any(
-        r.message["role"] == "assistant"
-        and (r.message.get("content") or r.message.get("tool_calls"))
-        for r in run_rows
-    )
-    if (isinstance(metadata, UserMessageMetadata) and metadata.kind == "user_input") or not (earlier_input or earlier_reply):
-        return current + 1
-    return run_rows[-1].turn
+    manager.begin_run(run)
+    return manager._turn_for_new_row(message, metadata or EmptyMessageMetadata(), project)
 
 
 def append(store, run, message, *, metadata=None, message_id=None, include=True, project=True):

@@ -32,7 +32,7 @@ from app.core.context.tool_call_closure import (
     build_placeholder_tool_message,
     plan_tool_call_closures,
 )
-from app.core.context.turn_visibility import is_turn_input, is_visible_reply
+from app.core.context.turn_visibility import is_turn_input, is_visible_turn_content
 from app.core.context.vision_input import resolve_messages_for_model
 from app.core.llm_provider.base.model_response import ModelResponse
 from app.core.llm_provider.model_factory import rename_tool_call
@@ -88,7 +88,7 @@ class RuntimeMessageContextManager:
     # 本次响应按 SDK 位置冻结的规范 id：首帧写库前就开始记录，与 ``_draft_response`` 同时清空。
     _response_call_ids: dict[int, str] = field(default_factory=dict, init=False)
     # 回合判定的写入期状态（见 :meth:`_opens_turn`）：Session 已用的最大回合号、本 Run 当前回合（还没写
-    # 任何行时为 None）、本 Run 是否已有可见内容（开回合的输入或可见回复）。
+    # 任何行时为 None）、本 Run 是否已有可见内容（用户输入、来信或可见回复）。
     _max_turn: int = field(default=0, init=False)
     _run_turn: int | None = field(default=None, init=False)
     _run_shown: bool = field(default=False, init=False)
@@ -120,8 +120,7 @@ class RuntimeMessageContextManager:
         # 取最大值而不是最后一行：补给本 Run 早先调用的占位排在最后，却属于更早的回合。
         self._run_turn = max((r.turn for r in written), default=None)
         self._run_shown = any(
-            is_turn_input(r.message, r.metadata, r.project_to_transport)
-            or is_visible_reply(r.message)
+            is_visible_turn_content(r.message, r.metadata, r.project_to_transport)
             for r in written
         )
 
@@ -139,8 +138,8 @@ class RuntimeMessageContextManager:
         """这一行（尚未写入）是否开启新回合：回合规则的唯一实现。
 
         - Run 写下的第一行开启回合：没有输入开头的回复（唤醒、结果续跑）也是一个回合；
-        - 已有可见内容后，用户输入开启下一回合；首个输入沿用前置通知所在回合；
-        - Agent 消息沿用本 Run 当前回合（首行时已由上一条规则开启），是当前回复的一段；
+        - 已有可见内容（用户输入、来信或可见回复）后，用户输入开启下一回合；首个输入沿用前置通知所在回合；
+        - Agent 消息从不开回合：它是当前回复的一段（Run 由它开出时，回合已由第一条规则开启）；
         - 其余行（回复、通知、工具结果与图片、决定与后台结论）留在当前回合。
 
         工具结果不经这里，属于发起调用的那一回合。
@@ -149,8 +148,9 @@ class RuntimeMessageContextManager:
             return True
         if not is_turn_input(message, metadata, project):
             return False
-        # 首条可见输入沿用前置运行通知预占的回合；通知本身不能多制造一轮对话。
-        return self._run_shown and cast(UserMessageMetadata, metadata).kind == "user_input"
+        # 首条可见输入沿用前置运行通知预占的回合；通知本身不能多制造一轮对话。用户输入不论亲手打的还是主人交代的
+        # （带来源）都开回合：主人中途的追加和用户插话一样，是对话里新的一来一回。
+        return self._run_shown
 
     def _turn_for_new_row(
         self, message: ChatCompletionMessageParam, metadata: MessageMetadata, project: bool
@@ -159,8 +159,7 @@ class RuntimeMessageContextManager:
         if self._opens_turn(message, metadata, project):
             self._max_turn += 1
             self._run_turn = self._max_turn
-        if is_turn_input(message, metadata, project) or is_visible_reply(message):
-            self._run_shown = True
+        self._run_shown |= is_visible_turn_content(message, metadata, project)
         return cast(int, self._run_turn)
 
     def _track(self, entry: ContextEntry, *, in_context: bool) -> None:
@@ -505,9 +504,8 @@ class RuntimeMessageContextManager:
             else:
                 self._draft_response = entry
             return entry
-        if is_visible_reply(message):
-            # 草稿首帧常是空的，正文与调用在后续帧才到；回合判定要知道本 Run 已有可见回复。
-            self._run_shown = True
+        # 草稿首帧常是空的，正文与调用在后续帧才到；回合判定要知道本 Run 已有可见回复。
+        self._run_shown |= is_visible_turn_content(message, metadata, True)
         self.context_store.replace_message(
             SessionContextRecord(
                 session_id=self.current_session_id,
@@ -647,10 +645,7 @@ class RuntimeMessageContextManager:
             （``asyncio.to_thread``），不得在事件循环里直接调用。
         """
         self._close_unclosed_tool_calls()
-        return resolve_messages_for_model(
-            [entry.message for entry in self._effective_entries()],
-            workspace_id=self.workspace_id,
-        )
+        return resolve_messages_for_model([entry.message for entry in self._effective_entries()])
 
     def final_reply(self, reply_tools: frozenset[str]) -> tuple[list[int], str]:
         """本 Run 最终回复的回复序号与正文（各段按顺序、空段跳过，以空行相连）；规则见 ``core/context/final_reply``。

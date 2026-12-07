@@ -31,11 +31,19 @@ def build_read_file_display_data(
 
 
 def build_read_image_display_data(
-    path: str, *, asset_id: str, width: int, height: int
+    path: str, *, asset_id: str, width: int, height: int, region: dict[str, int] | None
 ) -> dict[str, Any]:
-    """``read_file`` 读到图片时的展示数据：附件 asset id 与规范化后的尺寸（即模型看到的尺寸）。"""
+    """``read_file`` 读到图片时的展示数据：附件 asset id、规范化后的尺寸（即模型看到的尺寸），只看了一块时
+    带上那一块在原图上的位置（``x`` / ``y`` / ``width`` / ``height``），整张为 ``None``。"""
 
-    return {"kind": "image-read", "path": path, "asset_id": asset_id, "width": width, "height": height}
+    return {
+        "kind": "image-read",
+        "path": path,
+        "asset_id": asset_id,
+        "width": width,
+        "height": height,
+        "region": region,
+    }
 
 
 def build_file_search_display_data(

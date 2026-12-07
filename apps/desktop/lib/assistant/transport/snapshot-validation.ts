@@ -459,24 +459,21 @@ function validateMessages(value: unknown, path: string, ids: Set<string>): void 
   value.forEach((message, index) => validateMessage(message, `${path}[${index}]`, ids));
 }
 
-/** 任务卡只在 Agent 消息上（有 `source`）；字段同后端 `ConversationStateTask`。 */
-function validateSessionTask(message: Record<string, unknown>, path: string): void {
-  if (message.source === null) throw new TransportSnapshotValidationError(path, "只在 Agent 消息上");
-  const task = requireRecord(message.task, path);
-  requireExactKeys(task, ["title", "message", "context", ...("background" in task ? ["background"] : [])], path);
-  if (typeof task.title !== "string" || !task.title) throw new TransportSnapshotValidationError(`${path}.title`, "非空字符串");
-  requireString(task.message, `${path}.message`);
-  if (task.context !== "fresh" && task.context !== "fork") throw new TransportSnapshotValidationError(`${path}.context`, "fresh 或 fork");
-  requireOptionalNonEmptyString(task.background, `${path}.background`);
+function validateOrigin(message: Record<string, unknown>, path: string): void {
+  if (message.origin === null) return;
+  if (message.role !== "user") throw new TransportSnapshotValidationError(path, "assistant 消息上为 null");
+  if ("source" in message && message.source !== null) throw new TransportSnapshotValidationError(path, "与 source 互斥");
+  const origin = requireRecord(message.origin, path);
+  requireExactKeys(origin, ["sessionId", "name", "relation"], path);
+  if (requireNullableNonNegativeInteger(origin.sessionId, `${path}.sessionId`) === null) throw new TransportSnapshotValidationError(`${path}.sessionId`, "非负整数");
+  requireString(origin.name, `${path}.name`);
+  if (origin.relation !== "delegated" && origin.relation !== "started") throw new TransportSnapshotValidationError(`${path}.relation`, "delegated 或 started");
 }
 
 function validateMessage(rawMessage: unknown, messagePath: string, ids: Set<string>): void {
   const message = requireRecord(rawMessage, messagePath);
-  requireExactKeys(message, [
-    "id", "role", "parts", "turn", "inherited", "outcome", "source", "clientMessageId",
-    ...("task" in message ? ["task"] : []),
-  ], messagePath);
-  if ("task" in message) validateSessionTask(message, `${messagePath}.task`);
+  requireExactKeys(message, ["id", "role", "parts", "turn", "inherited", "outcome", "origin", "clientMessageId"], messagePath);
+  validateOrigin(message, `${messagePath}.origin`);
   validateMessageBody(message, messagePath, ids);
   if (requireNullableNonNegativeInteger(message.turn, `${messagePath}.turn`) === null) {
     throw new TransportSnapshotValidationError(`${messagePath}.turn`, "非负整数");
@@ -485,10 +482,6 @@ function validateMessage(rawMessage: unknown, messagePath: string, ids: Set<stri
   if (message.outcome !== null) {
     if (message.role !== "assistant") throw new TransportSnapshotValidationError(`${messagePath}.outcome`, "user 消息上为 null");
     validateOutcome(message.outcome, `${messagePath}.outcome`);
-  }
-  if (message.source !== null) {
-    if (message.role !== "user") throw new TransportSnapshotValidationError(`${messagePath}.source`, "assistant 消息上为 null");
-    validateSource(message.source, `${messagePath}.source`);
   }
   if (message.clientMessageId !== null) {
     if (message.role !== "user") throw new TransportSnapshotValidationError(`${messagePath}.clientMessageId`, "assistant 消息上为 null");
@@ -610,9 +603,10 @@ export function parseTransportState(value: unknown): TransportState {
   state.queuedMessages.forEach((rawMessage, index) => {
     const path = `queuedMessages[${index}]`;
     const message = requireRecord(rawMessage, path);
-    requireExactKeys(message, ["id", "role", "parts", "delivery", "clientMessageId", "source"], path);
+    requireExactKeys(message, ["id", "role", "parts", "delivery", "clientMessageId", "source", "origin"], path);
     if (message.clientMessageId !== null) requireString(message.clientMessageId, `${path}.clientMessageId`);
     if (message.source !== null) validateSource(message.source, `${path}.source`);
+    validateOrigin(message, `${path}.origin`);
     validateMessageBody(message, path, ids);
     if (message.delivery !== "immediate" && message.delivery !== "next_run") throw new TransportSnapshotValidationError(`${path}.delivery`, "immediate 或 next_run");
     if (message.role !== "user") throw new TransportSnapshotValidationError(`${path}.role`, "user");

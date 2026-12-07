@@ -1,6 +1,6 @@
 """Conversation Transport 的消息契约（Session 视角，扁平排列，以回合为单位）。"""
 
-from typing import Literal, NotRequired
+from typing import Literal
 
 from typing_extensions import TypedDict
 
@@ -15,14 +15,12 @@ from app.models.run.run_usage import RunUsage
 MessageRole = Literal["user", "assistant"]
 
 
-class ConversationStateTask(TypedDict):
-    """按提议开出的会话收到的任务说明（只在开启首个回合的那条 Agent 消息上）：前端画成任务卡。投影自展示绑定
-    ``UserInputPresentation.task``，不解析正文。"""
+class ConversationStateInputOrigin(TypedDict):
+    """主人以用户身份交代的工作是谁写的（``InputOrigin``）：前端画成用户气泡，加一行「由 X 委派 / 开出」。"""
 
-    title: str
-    message: str
-    context: Literal["fresh", "fork"]
-    background: NotRequired[str]
+    sessionId: int
+    name: str
+    relation: Literal["delegated", "started"]
 
 
 class ConversationStateOutcome(TypedDict):
@@ -47,9 +45,9 @@ class ConversationStateMessage(TypedDict):
 
     Run 不在 wire 上：``turn`` 是消息所在的回合号（回复的 id 由它编码），``inherited`` 表示这条消息
     来自分叉继承的历史（没有本地 Run，不可交互、不可撤回）。``outcome`` 只在 Run 终态后挂在它最后
-    一个可见回合的回复上，user 消息恒为 ``None``。``source`` 只有开启回合的 Agent 消息非空：它不是
-    用户说的话，前端另行渲染、不可编辑；用户消息与助手消息恒为 ``None``。``parts`` 保留各自的流式与
-    工具执行生命周期。
+    一个可见回合的回复上，user 消息恒为 ``None``。user 消息都是用户输入：Agent 消息不开回合，是回复里的
+    ``agent-message`` part。``origin`` 只有主人交代的工作（带来源的用户输入）非空：前端画成用户气泡加来源行，
+    不可编辑、不可撤回；助手消息恒为 ``None``。``parts`` 保留各自的流式与工具执行生命周期。
     """
 
     id: str
@@ -58,17 +56,16 @@ class ConversationStateMessage(TypedDict):
     turn: int
     inherited: bool
     outcome: ConversationStateOutcome | None
-    source: ConversationStateMessageSource | None
+    origin: ConversationStateInputOrigin | None
     clientMessageId: str | None
-    # 只有带任务说明的 Agent 消息才有（见 :class:`ConversationStateTask`）。
-    task: NotRequired[ConversationStateTask]
 
 
 class ConversationQueuedMessage(TypedDict):
     """尚未被模型边界消费、需投影的排队消息；还没有回合。
 
     ``delivery`` 只供前端区分「下个模型边界并入」与「交给下一个 Run」，事实仍在外部队列。``source`` 只有 Agent
-    消息非空（等着并入的汇报、其他会话发来的消息），它们不可编辑、不认领乐观发送。
+    消息非空（等着并入的汇报、其他会话发来的消息），``origin`` 只有主人交代的工作非空；两者都不可编辑、不认领
+    乐观发送。
     """
 
     id: str
@@ -77,3 +74,4 @@ class ConversationQueuedMessage(TypedDict):
     delivery: Delivery
     clientMessageId: str | None
     source: ConversationStateMessageSource | None
+    origin: ConversationStateInputOrigin | None

@@ -20,6 +20,8 @@ import { useCallRanAWhile } from "../call-elapsed";
 import { ForegroundWaitAction } from "../foreground-wait-action";
 import { ToolStopButton, useStopRequest } from "../tool-stop-button";
 import { baseName } from "@/lib/files/file-name";
+import { PLAIN_EXCERPT_BLOCK } from "@/lib/text-selection/excerpt-blocks";
+import { contextTargetRef } from "@/lib/context-menu/context-targets";
 
 /** 输出按原样保留：纯空白也是输出，不走 `readText`。 */
 function rawOutput(data: Record<string, unknown>): string {
@@ -135,7 +137,7 @@ function TerminalResultBody({ data, context }: { data: Record<string, unknown>; 
       {command && <div>
         <div className="flex items-start gap-2 rounded-lg border border-border/60 px-2.5 py-1.5 font-mono">
           <span className="text-muted-foreground select-none" aria-hidden="true">$</span>
-          <pre ref={commandElement} data-terminal-command="true" className={`min-w-0 flex-1 font-mono break-all whitespace-pre-wrap ${commandOpen ? "" : "line-clamp-2"}`}>{command}</pre>
+          <pre ref={commandElement} data-terminal-command="true" {...PLAIN_EXCERPT_BLOCK} className={`min-w-0 flex-1 font-mono break-all whitespace-pre-wrap ${commandOpen ? "" : "line-clamp-2"}`}>{command}</pre>
           <CopyIconButton label="复制命令" size="xs" className="-my-0.5" getText={() => command} logEvent="terminal_command_copy_failed" logData={{ sessionId, toolCallId }} />
         </div>
         {(commandOpen || commandClipped) && <Button variant="ghost" size="sm" onClick={() => setCommandOpen(!commandOpen)} aria-expanded={commandOpen}>{commandOpen ? "收起命令" : "显示完整命令"}</Button>}
@@ -151,7 +153,7 @@ function TerminalResultBody({ data, context }: { data: Record<string, unknown>; 
       </div> : !live && <p className="text-muted-foreground">无输出</p>}
       {showWorkdir && <p className="text-muted-foreground truncate text-2xs" title={workdir}>
         启动目录：{directoryTarget
-          ? <button type="button" className="hover:text-foreground underline-offset-2 hover:underline" onClick={() => links.open(directoryTarget)} aria-label={`打开启动目录：${directoryName}`}>{directoryName}</button>
+          ? <button ref={contextTargetRef({ kind: "link", target: directoryTarget, directory: true })} type="button" className="hover:text-foreground underline-offset-2 hover:underline" onClick={() => links.open(directoryTarget)} aria-label={`打开启动目录：${directoryName}`}>{directoryName}</button>
           : directoryName}
       </p>}
       <TerminalStatusBar data={data} context={context} />
@@ -176,7 +178,7 @@ function TerminalReaderOverlay({ data, context }: { data: Record<string, unknown
   };
   return <><span ref={anchor} hidden /><TerminalOutputReader finalFocus={finalFocus} sessionId={sessionId} toolCallId={toolCallId} output={rawOutput(data)}
     omittedLines={omittedLines(data)} fullOutputPath={fullOutputPath(data)}
-    links={{ getWorkspaceRoot: () => links.workspaceRoot, onOpenLink: links.open }} open={open} onOpenChange={setOpen}
+    links={{ getWorkspaceRoot: () => links.workspaceRoot, onOpenLink: links.open, knownMissing: links.knownMissing }} open={open} onOpenChange={setOpen}
     command={text(data.command) ?? text(context.args.command)}
     statusLabel={terminalStatusLabel(data, context)} /></>;
 }

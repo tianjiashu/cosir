@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 /**
  * 阅读工具栏的「添加到对话」，同时承接 Ctrl/Cmd+L：阅读器里有选区时打开摘录评论框（选区浮条，见
  * `components/text-selection`），没有选区时添加整个文件（指针，正文由 Agent 按路径自己读：工作区文件是 `<ref>`，
- * 本机文件是 `<file>`，见 `FileScope.wholeFileCapsule`）。
+ * 本机文件是 `<file>`，见 `FileScope.entryCapsule`）。
  * 选区状态由所在阅读器经 `TextSelectionContext` 提供；图片、二进制等没有选区的阅读器只添加整个文件。
  */
 export function AddToChatButton({ source }: { source: FileSource }) {
@@ -21,7 +21,7 @@ export function AddToChatButton({ source }: { source: FileSource }) {
   const selected = !!selection?.pending;
   const add = () => {
     if (selection?.startComment()) return;
-    void bridge?.add(workspace, [source.scope.wholeFileCapsule(source.path)]);
+    void bridge?.add(workspace, [source.scope.entryCapsule(source.path, false)]);
   };
   useReadingCommand("addToChat", add);
   const label = selected ? "摘录选区到对话" : "添加文件到对话";

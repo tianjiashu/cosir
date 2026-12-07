@@ -1,4 +1,6 @@
 import { IgnoreMenuItem, type FileIgnoring } from "./ignore-menu-item";
+import { FileEntryMenuItems } from "./file-entry-menu-items";
+import { FileEntryActions } from "@/lib/files/file-entry-actions";
 import { openKeyboardContextMenu } from "@/components/ui/keyboard-context-menu";
 import { ContextMenu } from "radix-ui";
 import { useReferenceBridge } from "@/components/workspace-references/reference-bridge";
@@ -17,12 +19,12 @@ import { WorkspaceFileIcon } from "@/components/workspace-files/file-icon";
 import { Button } from "@/components/ui/button";
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { currentPlatform } from "@/lib/host-platform/current-platform";
-import { MENU_CONTENT_CLASS, MENU_ITEM_CLASS } from "@/components/ui/menu-tokens";
+import { MENU_CONTENT_CLASS } from "@/components/ui/menu-tokens";
 import { cn } from "@/lib/utils";
 
 /**
  * 文件名搜索的结果列表：搜索时替换目录树（`FileBrowser`），两种来源共用。在树根之下找（本机带树根，见
- * `FileScope.filenameSearchBody`），结果路径是来源自己的写法；点开、多选「添加到对话」、右键忽略与目录树一致。
+ * `FileScope.filenameSearchBody`），结果路径是来源自己的写法；点开、多选「添加到对话」、右键菜单（条目操作与忽略）与目录树一致。
  * 隐藏规则换版本时由外层换 key 重新搜，迟到的旧结果归属于旧请求、不会写进来（`useStreamedSearch`）。
  */
 export function FileSearch({
@@ -90,7 +92,7 @@ export function FileSearch({
         {selected.length > 0 && (
           <AddReferenceButton
             workspaceId={workspaceId}
-            capsules={selected.map((path) => scope.wholeFileCapsule(path))}
+            capsules={selected.map((path) => scope.entryCapsule(path, false))}
             label={`添加到对话（${selected.length}）`}
           />
         )}
@@ -235,21 +237,17 @@ export function FileSearch({
                 </ContextMenu.Trigger>
                 <ContextMenu.Portal>
                   <ContextMenu.Content className={cn(MENU_CONTENT_CLASS, "min-w-40")}>
-                    <ContextMenu.Item
-                      disabled={!bridge?.canAdd(workspaceId)}
-                      className={cn(MENU_ITEM_CLASS, "data-[disabled]:opacity-50")}
-                      onSelect={() =>
-                        bridge?.add(
-                          workspaceId,
-                          (selected.includes(entry.path)
-                            ? selected
-                            : [entry.path]
-                          ).map((path) => scope.wholeFileCapsule(path)),
-                        )
-                      }
-                    >
-                      添加到对话
-                    </ContextMenu.Item>
+                    {/* 搜索只出文件；选中多项时「添加到对话」一次加整组。 */}
+                    <FileEntryMenuItems
+                      parts={ContextMenu}
+                      actions={FileEntryActions.of(scope, { path: entry.path, directory: false }, {
+                        bridge,
+                        source: "file_search",
+                        addEntries: selected.includes(entry.path)
+                          ? selected.map((path) => ({ path, directory: false }))
+                          : undefined,
+                      })}
+                    />
                     <IgnoreMenuItem
                       paths={
                         selected.includes(entry.path) ? selected : [entry.path]

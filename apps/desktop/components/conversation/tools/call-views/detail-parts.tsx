@@ -4,6 +4,7 @@ import { useOpenLink } from "@/components/links/use-open-link";
 import { resolveLink } from "@/lib/links/resolve-link";
 import type { CallPresentation } from "../call-view";
 import { DetailBudget } from "../detail-budget";
+import { contextTargetRef } from "@/lib/context-menu/context-targets";
 
 /** 展开体列表行的几何（搜索命中、目录条目、外链行）；语义样式由各视图自己加。 */
 export const DETAIL_ROW_CLASS = "flex min-h-7 items-center gap-2 py-1 text-xs";
@@ -65,6 +66,7 @@ export function ExternalLinkRow({ rawUrl, title }: { rawUrl: string; title: stri
       {target?.kind === "web"
         ? (
           <a
+            ref={contextTargetRef({ kind: "link", target })}
             href={target.url}
             className="truncate hover:text-foreground"
             title={target.url}

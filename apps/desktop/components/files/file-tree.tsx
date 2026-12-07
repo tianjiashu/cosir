@@ -1,8 +1,8 @@
 import { useElementSize } from "@/hooks/use-element-size";
-import { copyText } from "@/lib/clipboard";
 import { IgnoreMenuItem, type FileIgnoring } from "./ignore-menu-item";
+import { FileEntryMenuItems } from "./file-entry-menu-items";
 import { isContextMenuKey, openContextMenuAt } from "@/components/ui/keyboard-context-menu";
-import { useReferenceBridge } from "@/components/workspace-references/reference-bridge";
+import { useReferenceBridge, type ReferenceBridge } from "@/components/workspace-references/reference-bridge";
 import { userErrorMessage } from "@/lib/errors/user-error-message";
 import {
   useEffect,
@@ -26,10 +26,10 @@ import { HttpError } from "@/lib/http/http-error";
 import { fileBrowser, useFileBrowserStore } from "@/lib/files/file-browser-store";
 import { ancestorsWithin } from "@/lib/files/file-tree-paths";
 import type { FileScope } from "@/lib/files/file-scope";
+import { FileEntryActions, type FileEntryRef } from "@/lib/files/file-entry-actions";
 import { WorkspaceFileIcon } from "@/components/workspace-files/file-icon";
-import type { Capsule } from "@/lib/assistant/capsules";
 import { cn } from "@/lib/utils";
-import { MENU_CONTENT_CLASS, MENU_ITEM_CLASS } from "@/components/ui/menu-tokens";
+import { MENU_CONTENT_CLASS } from "@/components/ui/menu-tokens";
 
 type TreeItem = {
   id: string;
@@ -41,6 +41,7 @@ type TreeItem = {
   ignoredEmpty?: boolean;
 };
 const idOf = (path: string) => `file:${path}`;
+const entryRef = (entry: FileEntry): FileEntryRef => ({ path: entry.path, directory: entry.kind === "directory" });
 
 /**
  * 文件浏览器的目录树：以浏览器状态里的根为根，按来源读目录（工作区与本机同一套），点文件即在同一个浏览器里看它。
@@ -308,8 +309,7 @@ export function FileTree({
                   });
                 },
               }}
-              canAdd={!!bridge?.canAdd(scope.composerWorkspaceId)}
-              addCapsules={(capsules) => bridge?.add(scope.composerWorkspaceId, capsules)}
+              bridge={bridge}
               loadMore={loadMore}
               retry={(path) => {
                 void queryClient.invalidateQueries({
@@ -336,16 +336,14 @@ function FileRow({
   loadMore,
   retry,
   root,
-  canAdd,
-  addCapsules,
   ignoring,
+  bridge,
 }: NodeRendererProps<TreeItem> & {
   scope: FileScope;
   root: string;
   ignoring: { pending: boolean; onManage: () => void; ignore: (paths: string[]) => void };
-  /** 有可用的对话输入框（`bridge.canAdd`）；否则「添加到对话」禁用。 */
-  canAdd: boolean;
-  addCapsules: (capsules: Capsule[]) => void;
+  /** 「添加到对话」的去处（`useReferenceBridge`）；可用与否由条目操作按它判断。 */
+  bridge: ReferenceBridge | null;
   loadMore: (path: string) => Promise<void>;
   retry: (path: string) => void;
 }) {
@@ -353,11 +351,6 @@ function FileRow({
   useEffect(() => {
     if (item.more && !item.error) void loadMore(item.parent!);
   }, [item.more, item.error, item.parent, loadMore]);
-  const copy = (label: string, value: string) => copyText(value, {
-    success: "路径已复制",
-    logEvent: "file_path_copy_failed",
-    logData: { label, source: "file_tree" },
-  });
   if (item.ignoredEmpty)
     return (
       <div
@@ -453,30 +446,20 @@ function FileRow({
           onBlur={(event) => event.stopPropagation()}
           onKeyDown={(event) => event.stopPropagation()}
         >
-          {/* 条目有对应胶囊才能加（本机文件夹没有，见 `FileScope.entryCapsule`）。 */}
-          {item.entry.kind !== "unavailable" && scope.entryCapsule(item.entry) && (
-            <ContextMenu.Item
-              disabled={!canAdd}
-              className={cn(MENU_ITEM_CLASS, "data-[disabled]:opacity-50")}
-              onSelect={() =>
-                addCapsules(
-                  (node.isSelected
-                    ? node.tree.selectedNodes
-                        .filter((n) => n.data.parent === undefined && n.data.entry.kind !== "unavailable")
-                        .map((n) => n.data.entry)
-                    : [item.entry]
-                  ).flatMap((entry) => scope.entryCapsule(entry) ?? []),
-                )
-              }
-            >
-              添加到对话
-            </ContextMenu.Item>
-          )}
-          {scope.copyablePaths(item.entry.path).map(({ label, value }) => (
-            <ContextMenu.Item key={label} className={MENU_ITEM_CLASS} onSelect={() => void copy(label, value)}>
-              {label}
-            </ContextMenu.Item>
-          ))}
+          {/* 菜单打开时才算条目操作；选中多项时「添加到对话」一次加整组（读不了的条目不算）。 */}
+          <FileEntryMenuItems
+            parts={ContextMenu}
+            actions={FileEntryActions.of(scope, entryRef(item.entry), {
+              bridge,
+              source: "file_tree",
+              unavailable: item.entry.kind === "unavailable",
+              addEntries: node.isSelected
+                ? node.tree.selectedNodes
+                  .filter((n) => n.data.parent === undefined && n.data.entry.kind !== "unavailable")
+                  .map((n) => entryRef(n.data.entry))
+                : undefined,
+            })}
+          />
           <IgnoreMenuItem
             paths={(node.isSelected ? node.tree.selectedNodes : [node])
               .filter(

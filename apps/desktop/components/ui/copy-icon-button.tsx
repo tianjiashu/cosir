@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { TooltipIconButton } from "@/components/ui/tooltip-icon-button";
 import { Button } from "@/components/ui/button";
 import type { ComponentProps } from "react";
+import { writeClipboard, type ClipboardContent } from "@/lib/clipboard";
 import { frontendLog } from "@/lib/logging/frontend-log";
 
 const COPIED_RESET_MS = 1_500;
@@ -13,8 +14,8 @@ export type CopyIconButtonProps = Omit<ComponentProps<typeof Button>, "onClick" 
   label: string;
   /** 工具输出使用明确文字；消息操作栏保留图标与 tooltip。 */
   showLabel?: boolean;
-  /** 点击时才取文本：调用方的文本可能来自渲染状态（如终端缓冲），不必每次渲染都算。 */
-  getText: () => string;
+  /** 点击时才取内容：调用方的文本可能来自渲染状态（如终端缓冲、渲染后的正文），不必每次渲染都算。 */
+  getText: () => string | ClipboardContent;
   /** 写剪贴板失败时的日志事件与字段。 */
   logEvent: string;
   logData?: Record<string, unknown>;
@@ -37,9 +38,9 @@ export function CopyIconButton({ label, getText, logEvent, logData, showLabel = 
   const copy = async () => {
     setFailed(false);
     try {
-      const text = getText();
-      if (!text) return;
-      await navigator.clipboard.writeText(text);
+      const content = getText();
+      if (!(typeof content === "string" ? content : content.text)) return;
+      await writeClipboard(content);
       setCopied(true);
     } catch (error) {
       setFailed(true);

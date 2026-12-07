@@ -1,8 +1,8 @@
 """``read_file`` 的图片读取：认出图片文件，并把它交给工具图片通道。
 
-图片规则（格式、方向、尺寸、大小）与存储都不在这里：文件经 ``AttachmentService.import_image`` 按上传
-规则规范化并发布到工作区 ``.cosir/Attachment``，入口再经 ``tool_success(images=...)`` 交给 observe
-节点写进 context——与用户上传、浏览器截图同一条路。
+图片规则（格式、方向、裁剪、尺寸、大小）与存储都不在这里：文件经 ``AttachmentService.import_image`` 按上传
+规则规范化并发布到附件库，入口再经 ``tool_success(images=...)`` 交给 observe 节点写进 context——与用户上传、
+浏览器截图同一条路。被读的文件本身就是原图，``region`` 直接在它上面裁。
 """
 
 from dataclasses import dataclass
@@ -14,7 +14,11 @@ from PIL import Image, UnidentifiedImageError
 from app.common.config.constant import Constant
 from app.common.config.logging.logger import log
 from app.service.attachment.attachment_service import AttachmentService, SavedImage
-from app.service.attachment.image_normalizer import ImageNormalizationError
+from app.service.attachment.image_normalizer import (
+    ImageCrop,
+    ImageNormalizationError,
+    upright_size,
+)
 
 _MB = 1024 * 1024
 
@@ -44,7 +48,7 @@ class ImageFileReader:
             f"the image is larger than {Constant.Attachment.MAX_UPLOAD_BYTES // _MB} MB"
         ),
         "ATTACHMENT_STORAGE_UNAVAILABLE": ImageReadFailure(
-            "the workspace attachment storage is unavailable"
+            "the attachment storage is unavailable"
         ),
     }
     fallback: ClassVar[ImageReadFailure] = ImageReadFailure(
@@ -62,11 +66,11 @@ class ImageFileReader:
 
     @classmethod
     def read(
-        cls, path: Path, *, workspace_id: int, session_id: int
+        cls, path: Path, *, crop: ImageCrop | None, session_id: int
     ) -> SavedImage | ImageReadFailure:
-        """把图片规范化并发布为工作区附件。同步阻塞 IO，只在工具线程调用。"""
+        """把图片（或其中一块）规范化并发布到附件库。同步阻塞 IO，只在工具线程调用。"""
         try:
-            return AttachmentService().import_image(workspace_id, path)
+            return AttachmentService().import_image(path, crop)
         except ImageNormalizationError as exc:
             log.info(
                 "read_file_image_rejected",
@@ -75,4 +79,9 @@ class ImageFileReader:
                     "data": {"session_id": session_id, "code": exc.code},
                 },
             )
+            if exc.code == "IMAGE_REGION_OUT_OF_BOUNDS":
+                width, height = upright_size(path)
+                return ImageReadFailure(
+                    f"the region lies outside the image, which is {width}x{height}"
+                )
             return cls.failures.get(exc.code, cls.fallback)

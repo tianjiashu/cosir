@@ -2,7 +2,6 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { useAui, useAuiState, type Attachment } from "@assistant-ui/react";
 
 import { ComposerImageCard } from "@/components/composer/composer-image-card";
-import { useAttachmentWorkspaceId } from "@/components/conversation/thread/attachment-context";
 import { useImageGallery } from "@/components/image/image-gallery";
 import { useObjectUrls } from "@/hooks/use-object-urls";
 import { resolveTransportImageSrc } from "@/lib/assistant/attachments/image-src";
@@ -10,10 +9,10 @@ import { frontendLog } from "@/lib/logging/frontend-log";
 import { notify } from "@/lib/notify";
 
 /** 本地 File 与恢复的资源定位共用一个地址解析入口，缩略图和灯箱共用解析结果。 */
-function composerImageSrc(attachment: Attachment, urls: ReadonlyMap<File, string>, workspaceId: number | undefined) {
+function composerImageSrc(attachment: Attachment, urls: ReadonlyMap<File, string>) {
   if (attachment.file) return urls.get(attachment.file);
   const image = attachment.content?.find((part) => part.type === "image")?.image;
-  return image ? resolveTransportImageSrc(image, workspaceId) : undefined;
+  return image ? resolveTransportImageSrc(image) : undefined;
 }
 
 /**
@@ -22,11 +21,10 @@ function composerImageSrc(attachment: Attachment, urls: ReadonlyMap<File, string
  */
 export function ComposerImageAttachments() {
   const aui = useAui();
-  const workspaceId = useAttachmentWorkspaceId();
   const attachments = useAuiState((s) => s.composer.attachments);
   const images = useMemo(() => attachments.filter((attachment) => attachment.type === "image"), [attachments]);
   const urls = useObjectUrls(useMemo(() => images.flatMap((image) => image.file ? [image.file] : []), [images]));
-  const pictures = useMemo(() => images.map((image) => ({ src: composerImageSrc(image, urls, workspaceId), alt: image.name })), [images, urls, workspaceId]);
+  const pictures = useMemo(() => images.map((image) => ({ src: composerImageSrc(image, urls), alt: image.name })), [images, urls]);
   const gallery = useImageGallery(pictures);
   const stripRef = useRef<HTMLUListElement>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());

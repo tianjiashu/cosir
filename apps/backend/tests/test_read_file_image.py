@@ -202,11 +202,12 @@ def test_import_is_idempotent_and_leaves_the_source_untouched(tmp_path: Path) ->
 
     first = service.import_image(source)
     again = service.import_image(source)
-    # 导入已发布的附件本身也得到同一个 asset。
+    # 缩图被当作新的原件导入；它与最初的大图不是同一份原件。
     republished = service.import_image(system_attachments_dir() / first.name)
 
     assert first == again
-    assert republished.descriptor.asset_id == first.descriptor.asset_id
+    assert republished.descriptor.asset_id != first.descriptor.asset_id
+    assert service.import_image(system_attachments_dir() / first.name) == republished
     # 被读的文件本身就是原图：不另存原件。
     assert first.source == source
     assert list((system_attachments_dir() / "originals").iterdir()) == []

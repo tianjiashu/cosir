@@ -11,6 +11,7 @@ import { COMPOSER_ICON_BUTTON_CLASS_NAME } from "@/components/composer/composer-
 import { ComposerMenuContent, ComposerMenuRow } from "@/components/composer/composer-menu";
 import { FavoritePromptManager } from "@/components/composer/favorite-prompt-manager";
 import { useComposerFiles } from "@/components/composer/use-composer-files";
+import { localFileCapsule } from "@/lib/assistant/capsules";
 import { desktopHost } from "@/lib/desktop-host";
 import { pickLocalFiles } from "@/lib/desktop-host/pick-local-files";
 import { userErrorMessage } from "@/lib/errors/user-error-message";
@@ -30,11 +31,6 @@ type ComposerAddMenuProps = {
   workspaceId: number;
   disabled?: boolean;
 };
-
-/** 目录胶囊的路径按语法约定以 `/` 结尾；宿主返回的本机路径可能带反斜杠或已有尾斜杠。 */
-function asDirectoryCapsulePath(path: string): string {
-  return `${path.replace(/[\\/]+$/, "")}/`;
-}
 
 /**
  * 输入框的「+」添加菜单：往正文里放内容的唯一入口。
@@ -82,7 +78,7 @@ export function ComposerAddMenu({ images, workspaceRoot, workspaceId, disabled =
         void frontendLog("INFO", "composer_attachment_selection_discarded", "原输入会话已关闭或禁用，忽略迟到的文件夹选择", { data: {} });
         return;
       }
-      insertCapsules(insertion.dispatch, [{ kind: "file", path: asDirectoryCapsulePath(path) }]);
+      insertCapsules(insertion.dispatch, [localFileCapsule(path, true)]);
     } catch (error) {
       if (insertion.isAvailable()) feedback.show(userErrorMessage(error, "选择附件失败，请重试"));
       void frontendLog("ERROR", "attachment_picker_failed", "附件选择失败", { data: { directory }, error });

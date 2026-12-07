@@ -1,10 +1,13 @@
-import type { FileEntry } from "@/lib/api/workspace-files";
-import type { Capsule } from "@/lib/assistant/capsules";
+import { localFileCapsule, type Capsule } from "@/lib/assistant/capsules";
 import { queryKeys } from "@/lib/query/query-keys";
 import { workspaceDirectoryRef, workspaceFileRef } from "@/lib/workspace-references/ref-capsule";
 import { parentPath } from "@/lib/files/file-tree-paths";
 import { LocalPath } from "@/lib/files/local-path";
 import { workspaceRemoval } from "@/lib/removal/removal-registry";
+
+/** 路径的一种复制写法：绝对路径（平台原生写法）、相对工作区根的路径、最后一段名称。 */
+export type CopyablePathKind = "absolute" | "relative" | "name";
+export type CopyablePath = { kind: CopyablePathKind; value: string };
 
 /**
  * 文件从哪来：一个工作区（路径相对它的根）或本机（绝对路径）。预览器只认 `FileSource`（来源 + 路径），文件浏览器
@@ -40,12 +43,16 @@ export abstract class FileScope {
   abstract describeIgnoredPath(absolute: string, root: string): { label: string; inTree: boolean };
   /** 给人看的路径（文件名搜索结果的第二行）：工作区为相对路径，本机为原生绝对路径。 */
   abstract displayPath(path: string): string;
-  /** 不带选区时「添加到对话」整个文件产出的胶囊。 */
-  abstract wholeFileCapsule(path: string): Capsule;
-  /** 目录树里一个条目「添加到对话」的胶囊；没有对应胶囊的条目（本机文件夹：`<file>` 只表示文件）为 null。 */
-  abstract entryCapsule(entry: FileEntry): Capsule | null;
-  /** 一个路径能怎么复制（目录树右键与路径行共用）：工作区给相对与绝对路径，本机只有绝对路径。 */
-  abstract copyablePaths(path: string): { label: string; value: string }[];
+  /**
+   * 一个条目（不带选区）「添加到对话」产出的胶囊：工作区为 `ref`（目录路径带尾斜杠），本机为 `file`
+   * （目录路径以 `/` 结尾，见 `localFileCapsule`）。
+   */
+  abstract entryCapsule(path: string, directory: boolean): Capsule;
+  /**
+   * 一个路径能怎么复制，按「绝对路径、相对路径、名称」的顺序：本机没有相对路径。文案不在这里，
+   * 菜单与路径行都经 `FileEntryActions` 取（`lib/files/file-entry-actions`）。
+   */
+  abstract copyablePaths(path: string): CopyablePath[];
   /**
    * 文档里相对链接与图片的解析基准（`LinkBase.documentDir`）：工作区文档给工作区相对目录，本机文档给绝对目录，
    * 链接解析据此把相对路径拼成工作区路径或本机路径。
@@ -169,16 +176,17 @@ export class WorkspaceFileScope extends FileScope {
     return path;
   }
 
-  wholeFileCapsule(path: string): Capsule {
-    return workspaceFileRef(path);
+  entryCapsule(path: string, directory: boolean): Capsule {
+    return directory ? workspaceDirectoryRef(path) : workspaceFileRef(path);
   }
 
-  entryCapsule(entry: FileEntry): Capsule {
-    return entry.kind === "directory" ? workspaceDirectoryRef(entry.path) : workspaceFileRef(entry.path);
-  }
-
-  copyablePaths(path: string) {
-    return [{ label: "复制相对路径", value: path || "." }, { label: "复制绝对路径", value: this.absolutePath(path) }];
+  copyablePaths(path: string): CopyablePath[] {
+    const absolute = LocalPath.of(this.rootPath).join(path);
+    return [
+      { kind: "absolute", value: absolute.native },
+      { kind: "relative", value: path || "." },
+      { kind: "name", value: absolute.name },
+    ];
   }
 
   documentDir(path: string): string {
@@ -221,16 +229,13 @@ export class LocalFileScope extends FileScope {
     return LocalPath.of(path).native;
   }
 
-  wholeFileCapsule(path: string): Capsule {
-    return { kind: "file", path };
+  entryCapsule(path: string, directory: boolean): Capsule {
+    return localFileCapsule(path, directory);
   }
 
-  entryCapsule(entry: FileEntry): Capsule | null {
-    return entry.kind === "file" ? this.wholeFileCapsule(entry.path) : null;
-  }
-
-  copyablePaths(path: string) {
-    return [{ label: "复制路径", value: this.absolutePath(path) }];
+  copyablePaths(path: string): CopyablePath[] {
+    const location = LocalPath.of(path);
+    return [{ kind: "absolute", value: location.native }, { kind: "name", value: location.name }];
   }
 
   documentDir(path: string): string {

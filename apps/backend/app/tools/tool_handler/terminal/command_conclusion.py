@@ -171,11 +171,7 @@ class CommandConclusion:
         text = self._model_text()
         if self.end == "cancelled":
             observation = tool_cancelled(name, reason=text)
-        elif self.end == "timed_out":
-            observation = tool_error(name, text)
-        elif self.end == "start_failed":
-            observation = tool_error(name, text)
-        elif self.end == "worker_failed":
+        elif self.end == "timed_out" or self.end == "start_failed" or self.end == "worker_failed":
             observation = tool_error(name, text)
         else:
             observation = tool_success(name, text)

@@ -20,6 +20,7 @@ type TerminalSessionPaneProps = {
   onSearchResults: (terminalSessionId: string, result: { index: number; count: number }) => void;
   onOpenSearch: () => void;
   onOpenLink: (target: LinkTarget) => void;
+  knownMissing: (target: LinkTarget) => boolean;
   registerView: (terminalSessionId: string, view: TerminalView | null) => void;
 };
 
@@ -42,6 +43,7 @@ export function TerminalSessionPane({
   onSearchResults,
   onOpenSearch,
   onOpenLink,
+  knownMissing,
   registerView,
 }: TerminalSessionPaneProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -49,8 +51,8 @@ export function TerminalSessionPane({
   const { resolvedTheme } = useThemeState();
   // 回调与工作区根目录经 ref 读取最新值：xterm 与 WS 只按会话身份创建一次，不因父组件重渲染或
   // 根目录变化（如目录加载完成）重建——重建会丢掉超出后端缓冲的历史。
-  const latestRef = useRef({ onRuntime, onSearchResults, onOpenSearch, onOpenLink, onFocused, workspaceRoot });
-  latestRef.current = { onRuntime, onSearchResults, onOpenSearch, onOpenLink, onFocused, workspaceRoot };
+  const latestRef = useRef({ onRuntime, onSearchResults, onOpenSearch, onOpenLink, knownMissing, onFocused, workspaceRoot });
+  latestRef.current = { onRuntime, onSearchResults, onOpenSearch, onOpenLink, knownMissing, onFocused, workspaceRoot };
   const initialThemeRef = useRef(resolvedTheme);
 
   useLayoutEffect(() => {
@@ -65,6 +67,7 @@ export function TerminalSessionPane({
       onSearchResults: (result) => latestRef.current.onSearchResults(terminalSessionId, result),
       onOpenSearch: () => latestRef.current.onOpenSearch(),
       onOpenLink: (target) => latestRef.current.onOpenLink(target),
+      knownMissing: (target) => latestRef.current.knownMissing(target),
     });
     viewRef.current = view;
     registerView(terminalSessionId, view);

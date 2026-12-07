@@ -15,7 +15,7 @@ import type { TerminalView } from "./terminal-view";
 const TERMINAL_MENU_CONTENT_CLASS = cn(MENU_CONTENT_CLASS, "min-w-48 max-w-[calc(100vw-1rem)] text-popover-foreground");
 const TERMINAL_MENU_ITEM_CLASS = cn(
   MENU_ITEM_CLASS,
-  "flex items-center gap-2 select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+  "flex items-center gap-2 select-none data-[disabled]:pointer-events-none",
 );
 
 /** 「+」旁的下拉：选 shell 新建终端（「+」本身直接用默认 shell）。 */

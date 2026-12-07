@@ -224,7 +224,7 @@ class MCPExternalTools:
         execution_context: ToolExecutionContext,
     ) -> ToolObservation:
         """成功结果：服务器给的文字进 untrusted 块（``ExternalContent``），图片说明是本仓写的、在块外；
-        图片存进工作区附件（``StoredResultImages``），经工具图片通道交给模型。
+        图片存进附件库（``StoredResultImages``），经工具图片通道交给模型。
 
         MCP 工具只是有时带图，不能像专门看图的工具那样由门禁整个拒绝；模型看不了图时由 observe 统一改写成
         说明（``withhold_unviewable_images``），这里不判断模型能力。
@@ -232,7 +232,6 @@ class MCPExternalTools:
 
         images = StoredResultImages.store(
             result.images,
-            workspace_id=execution_context.workspace_id,
             name=f"mcp-{server.name}",
             log_data={
                 "session_id": execution_context.session_id,
@@ -251,7 +250,7 @@ class MCPExternalTools:
                 scope=server.scope.kind,
                 images=images.asset_ids,
             ),
-            images=images.paths,
+            images=images.names,
         )
 
 

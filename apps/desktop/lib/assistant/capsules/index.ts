@@ -4,6 +4,7 @@ export {
   capsulePlainText,
   escapeAttribute,
   isDirectoryPath,
+  localFileCapsule,
   QUOTE_TEXT_MAX,
   quoteHeadline,
   serializeCapsule,

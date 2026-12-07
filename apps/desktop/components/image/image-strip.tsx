@@ -2,14 +2,16 @@ import { useImageGallery } from "@/components/image/image-gallery";
 import { ImageTile } from "@/components/image/image-tile";
 import type { LightboxImage } from "@/components/ui/image-lightbox";
 import type { ImageTileSize } from "@/lib/image/tile-size";
+import type { LocalPathLink, WorkspaceLink } from "@/lib/links/resolve-link";
 import { cn } from "@/lib/utils";
 
 /**
  * 一张图：地址已由调用方解析；`title` 是悬停提示（如文件路径）。`previewSrc` 是方块用的小图（不传就用 `src`），
  * 灯箱仍用 `src` 原图；`onError` 让调用方在加载失败时重读文件信息（版本过期换新地址）；`unavailable` 是图已经
- * 不在了的说明（文件被删、无法访问），方块保持原尺寸、换成中性图标，不可点。
+ * 不在了的说明（文件被删、无法访问），方块保持原尺寸、换成中性图标，不可点。`file` 是这张图对应的工作区或本机文件
+ * （交付、读图有），右键菜单据此给文件操作。
  */
-export type StripImage = LightboxImage & { title?: string; previewSrc?: string; onError?: () => void; unavailable?: string };
+export type StripImage = LightboxImage & { title?: string; previewSrc?: string; onError?: () => void; unavailable?: string; file?: WorkspaceLink | LocalPathLink };
 
 /**
  * 工具结果里的一组图片（`read_file` 读到的图、网页截图）：缩略图横排，点任意一张在整组里放大翻看。
@@ -38,6 +40,7 @@ export function ImageStrip({ images, label, size = "regular", limit }: { images:
               unavailable={image.unavailable !== undefined}
               onError={image.onError}
               onOpen={() => gallery.open(hidden + offset)}
+              contextTarget={image.src ? { kind: "image", src: image.src, file: image.file ?? null } : undefined}
             />
           </li>
         ))}

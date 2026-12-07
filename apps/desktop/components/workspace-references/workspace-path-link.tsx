@@ -2,16 +2,19 @@ import type { ReactNode } from "react";
 import { LinkTargetIcon } from "@/components/links/link-target-icon";
 import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { useOpenLink } from "@/components/links/use-open-link";
-import type { LineRange } from "@/lib/links/resolve-link";
+import { useReachableTarget } from "@/components/links/use-reachable-target";
+import { contextTargetRef } from "@/lib/context-menu/context-targets";
+import type { LineRange, WorkspaceLink } from "@/lib/links/resolve-link";
 import { cn } from "@/lib/utils";
 import { useOpenWorkspacePath } from "./use-open-workspace-path";
 
 /**
  * 可在文件浏览器打开的路径文本（工具卡片共用）。
  *
- * 路径不在当前工作区内或没有活动工作区时退化为同样样式的纯文本，不给出点了没反应的入口。
+ * 路径不在当前工作区内、没有活动工作区或点过确认不存在时退化为同样样式的纯文本，不给出点了没反应的入口。
  * `children` 缺省时显示路径（`PathText`：放不下时省略中间目录、保住文件名）；`line` 给出时打开后定位到该行
  * （搜索命中、读取起始行）。
+ * 可点时把目标登记给右键菜单（`context-targets`）。
  * 路径前带对象图标。不放进调用行：行可能整行是按钮，那里打开文件走行尾的「打开」（`OpenFileButton`）。
  */
 export function WorkspacePathLink({
@@ -30,22 +33,27 @@ export function WorkspacePathLink({
 }) {
   const files = useOpenWorkspacePath();
   const links = useOpenLink("tool");
-  const target = files?.resolve(path) ?? null;
+  const resolved = files?.resolve(path) ?? null;
+  const lines: LineRange | undefined = line && !directory ? { start: line, end: line } : undefined;
+  const link = useReachableTarget<WorkspaceLink>(
+    resolved === null ? null : { kind: "workspace", path: resolved, directory, ...(lines ? { lines } : {}) },
+    links.fileScope,
+  );
   const content = (
     <>
       <LinkTargetIcon target={{ kind: "workspace", path, directory }} className="mr-1.5 size-3.5" />
       {children ?? <PathText path={path} />}
     </>
   );
-  if (target === null) {
+  if (link === null) {
     return <span className={cn("truncate", className)} title={path}>{content}</span>;
   }
-  const lines: LineRange | undefined = line && !directory ? { start: line, end: line } : undefined;
   return (
     <button
+      ref={contextTargetRef({ kind: "link", target: link })}
       type="button"
-      title={`在文件浏览器打开 ${target || "."}`}
-      onClick={() => links.open({ kind: "workspace", path: target, directory, lines })}
+      title={`在文件浏览器打开 ${link.path || "."}`}
+      onClick={() => links.open(link)}
       className={cn(
         "min-w-0 truncate text-left underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring",
         className,

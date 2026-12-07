@@ -27,7 +27,10 @@ from app.models.message_context.capsules.grammar.file_capsule import FileCapsule
 from app.models.message_context.capsules.grammar.quote_capsule import QuoteCapsule
 from app.models.message_context.capsules.grammar.ref_capsule import RefCapsule
 from app.models.message_context.capsules.grammar.skill_capsule import SkillCapsule
-from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
+from app.models.message_context.message_metadata.user_message_metadata import (
+    InputImage,
+    UserInputPresentation,
+)
 from app.models.run.run_command import RunCommand
 from app.service.attachment.attachment_service import AttachmentService
 from app.service.configuration.skills.catalog import SkillCatalog
@@ -68,7 +71,7 @@ class UserInputService:
             )
         segments = self._validated_segments(command.text, session.workspace_id)
         text = Segment.serialize_all(segments)
-        image_paths = self._resolve_image_assets(session.workspace_id, command.image_asset_ids)
+        images = self._resolve_image_assets(command.image_asset_ids)
         counts = Counter(
             segment.capsule.kind for segment in segments if isinstance(segment, CapsuleSegment)
         )
@@ -88,7 +91,7 @@ class UserInputService:
         return UserInputBody(
             text=text,
             presentation=UserInputPresentation(
-                text=text, image_paths=image_paths, client_message_id=command.client_message_id
+                text=text, images=images, client_message_id=command.client_message_id
             ),
             launch=RunLaunch(
                 agent_id=agent_id,
@@ -232,9 +235,9 @@ class UserInputService:
         return str(info.skill_file)
 
     @staticmethod
-    def _resolve_image_assets(workspace_id: int, image_asset_ids: list[str]) -> list[str]:
-        """校验本次图片聚合限制，并返回已上传图片的 workspace-relative 路径。"""
+    def _resolve_image_assets(image_asset_ids: list[str]) -> list[InputImage]:
+        """校验本次图片聚合限制，并解析每张图的视图与原图（见 ``InputImage``）。"""
 
         if not image_asset_ids:
             return []
-        return AttachmentService().resolve_input_images(workspace_id, image_asset_ids)
+        return AttachmentService().resolve_input_images(image_asset_ids)

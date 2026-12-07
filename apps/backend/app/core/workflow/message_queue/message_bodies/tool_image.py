@@ -28,7 +28,8 @@ class ToolImageBody(BaseModel):
     PROMPT_GUIDE: ClassVar[str | None] = None
     tool_call_id: str
     tool_name: str
-    image_paths: list[str]
+    # 附件库里的视图文件名（``SavedImage.name``）。
+    images: list[str]
 
     def render(self) -> tuple[ChatCompletionUserMessageParam, UserMessageMetadata]:
         label = tag(
@@ -37,6 +38,6 @@ class ToolImageBody(BaseModel):
             {"time": render_time(), "tool_call_id": self.tool_call_id, "tool_name": self.tool_name},
         )
         return (
-            user_message_with_images(label, self.image_paths),
+            user_message_with_images(label, self.images),
             UserMessageMetadata(kind="tool_image", tool_call_id=self.tool_call_id),
         )

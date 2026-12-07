@@ -10,6 +10,7 @@ from app.core.tool.background_commands import background_commands
 from app.core.tool.placeholder_settlement import RUN_STOPPED_REASON, cancel_placeholders
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
 from app.core.workflow.message_queue.message_bodies.agent_message import AgentMessageBody
+from app.core.workflow.message_queue.message_bodies.user_input import UserInputBody
 from app.core.workflow.message_queue.session_message import SessionMessage
 from app.service import depends as service_depends
 from app.storage.store_engines import main_db_factory
@@ -124,7 +125,7 @@ class SessionRecall:
                     )
 
     def _drop_deriver_messages(self) -> None:
-        """派生方交来、还没并入的消息作废：不然收回发生在它开出 Run 之前（委派刚投完任务说明），或停下的 Run
+        """委派方交来、还没并入的工作作废：不然收回发生在它开出 Run 之前（委派刚投完任务说明），或停下的 Run
         之后，它会在截止之后开出 Run、照常汇报。收回之后派生方再交来的照常处理。
 
         不碰驱动的 mailbox 副本：被停下的驱动若在这之后并入，``ack`` 只写实际删到的行，副本自然跳过。
@@ -137,14 +138,16 @@ class SessionRecall:
             log.info(
                 "session_recall_inputs_dropped",
                 extra={
-                    "msg": "收回时作废派生方交来还没并入的消息",
+                    "msg": "收回时作废委派方交来还没并入的工作",
                     "data": {"session_id": self.session_id, "message_ids": [message.id for message in dropped]},
                 },
             )
 
     @staticmethod
     def _from_deriver(message: SessionMessage) -> bool:
-        return isinstance(message.body, AgentMessageBody) and message.body.source.from_deriver
+        """委派方交给子 Agent 的工作：来源是 ``delegated`` 的用户输入（任务说明与追加）。"""
+        body = message.body
+        return isinstance(body, UserInputBody) and body.origin is not None and body.origin.relation == "delegated"
 
     def _recall_derived(self) -> None:
         """收回全部派生 Session；记收回截止要写库，在工作线程里调用。

@@ -19,6 +19,9 @@ CALL_RESULT_KINDS: frozenset[MessageKind] = frozenset(
 )
 """回答某次工具调用的消息种类：可带 ``tool_call_id``，归属那次调用而不是它所在的那一轮。"""
 
-TURN_INPUT_KINDS: frozenset[MessageKind] = frozenset({"user_input", "agent_message"})
-"""开启一轮的输入：投影成对话里的一条 user 消息，后面跟着它的回复。fork 切分、冷重建与消费投影
-都按它认「一轮的起点」；只有其中的 ``user_input`` 可撤回、会触发标题支线。"""
+PRESENTED_INPUT_KINDS: frozenset[MessageKind] = frozenset({"user_input", "agent_message"})
+"""带展示绑定、在对话里看得见的输入：以队列行 id 为消息身份，并入后发消费事件。用户输入是一条 user 消息、开回合；
+Agent 消息是回复里的一段，不开回合（见 ``TURN_INPUT_KINDS``）。"""
+
+TURN_INPUT_KINDS: frozenset[MessageKind] = frozenset({"user_input"})
+"""开回合的输入：投影成对话里的一条 user 消息，后面跟着它的回复。写入期回合判定与冷重建都按它认「回合的起点」。"""

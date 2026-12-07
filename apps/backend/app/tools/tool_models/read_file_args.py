@@ -3,6 +3,17 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class ImageRegion(BaseModel):
+    """图片上的一块：坐标是原图（转正后）的像素，即读图结果或 ``image_paths`` 给出的原尺寸。"""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    x: int = Field(ge=0, description="Left edge in pixels of the full-size image.")
+    y: int = Field(ge=0, description="Top edge in pixels of the full-size image.")
+    width: int = Field(gt=0, description="Width in pixels of the full-size image.")
+    height: int = Field(gt=0, description="Height in pixels of the full-size image.")
+
+
 class ReadFileArgs(BaseModel):
     """定义 read_file 的参数约束；字段说明面向调用该工具的 Agent。"""
 
@@ -24,4 +35,11 @@ class ReadFileArgs(BaseModel):
         ),
     )
     limit: int = Field(default=500, ge=1, le=2000, description="Text files: maximum number of lines to return. Ignored for images.",
+    )
+    region: ImageRegion | None = Field(
+        default=None,
+        description=(
+            "Images: only this part, at full resolution, to see detail the scaled-down image "
+            "loses. Ignored for text files."
+        ),
     )

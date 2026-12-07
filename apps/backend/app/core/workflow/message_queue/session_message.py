@@ -72,6 +72,12 @@ class SessionMessage:
     project_to_transport: bool = True
     interrupted_work: bool = False
 
+    @property
+    def from_user(self) -> bool:
+        """是不是用户亲手打的输入（``UserInputBody.from_user``）：撤回与删除、打断在途工作、作废提问、起标题
+        只认它。主人以用户身份交代的工作同样是 ``user_input``，所以不能只比较 ``kind``。"""
+        return isinstance(self.body, UserInputBody) and self.body.from_user
+
     def wakes(self, run_id: int | None, *, owes_report: bool = False) -> bool:
         """可否推进指定的活动 Run（驱动中不挂起、挂起中唤醒）；None 表示可否凭此消息新建 Run。
 

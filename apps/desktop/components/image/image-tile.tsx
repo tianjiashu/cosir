@@ -3,6 +3,7 @@ import { ImageIcon, ImageOffIcon } from "lucide-react";
 
 import { ImagePicture } from "@/components/image/image-picture";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { contextTargetRef, type ImageContextTarget } from "@/lib/context-menu/context-targets";
 import { IMAGE_TILE_SIZE, type ImageTileSize } from "@/lib/image/tile-size";
 
 type ImageTileProps = {
@@ -19,6 +20,8 @@ type ImageTileProps = {
   onError?: () => void;
   /** 图已经不在了（文件被删、无法访问）：中性图标、不可点，说明放在 `title`。 */
   unavailable?: boolean;
+  /** 右键菜单要的原图与文件（方块显示的可能是缩略图）；图不可用或地址未就绪时不登记。 */
+  contextTarget?: ImageContextTarget;
 };
 
 /**
@@ -28,10 +31,11 @@ type ImageTileProps = {
  * 信息的是开头。完整的图在灯箱里看（长图按宽度铺满、可滚动）。只负责呈现、加载与失败占位，以及转发
  * 打开意图；地址由调用方提供，加载呈现交给 ImagePicture。尺寸见 `IMAGE_TILE_SIZE`。
  */
-function ImageTileImpl({ src, alt, size = "regular", title, onOpen, onError, unavailable = false }: ImageTileProps) {
+function ImageTileImpl({ src, alt, size = "regular", title, onOpen, onError, unavailable = false, contextTarget }: ImageTileProps) {
   const { width, height } = IMAGE_TILE_SIZE[size];
   const tile = (
     <div
+      ref={contextTarget && src && !unavailable ? contextTargetRef(contextTarget) : undefined}
       data-slot="image-tile"
       data-size={size}
       data-unavailable={unavailable || undefined}

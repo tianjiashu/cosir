@@ -28,7 +28,7 @@ export function DockAddMenu({ sessionId }: { sessionId: number }) {
               <Fragment key={entry.id}>
                 {index > 0 && DOCK_CONTENT_CATALOG[index - 1].group !== entry.group && <DropdownMenu.Separator className="bg-border mx-2 my-1 h-px" />}
                 <DropdownMenu.Item
-                  className={cn(MENU_ITEM_CLASS, "flex h-8 items-center gap-3 rounded-lg px-2.5 data-[disabled]:opacity-50")}
+                  className={cn(MENU_ITEM_CLASS, "flex h-8 items-center gap-3 rounded-lg px-2.5")}
                   disabled={reason !== null}
                   title={reason ?? undefined}
                   onSelect={() => entry.open(sessionId)}

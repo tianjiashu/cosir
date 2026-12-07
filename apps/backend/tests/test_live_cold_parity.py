@@ -597,3 +597,73 @@ async def test_text_then_terminal_then_final_reply_rebuilds_to_the_same_snapshot
         assert live == env.cold()
     finally:
         await env.close()
+
+
+@pytest.mark.parametrize("ending", ["failed", "cancelled"])
+async def test_resume_inbound_only_run_keeps_next_user_turn(
+    backend_env, tmp_path, monkeypatch, ending
+):
+    """来信开出的 Run 尚无可见回复就结束：恢复时到达的用户输入仍应另开回合。
+
+    只用闸门固定到达时序；回合写入、队列、恢复、实时投影与冷重建均走真实链路。
+    """
+    import threading
+
+    from app.core.context.runtime_message_context_manager import RuntimeMessageContextManager
+    from app.models.message_context.message_metadata.user_message_metadata import (
+        UserMessageMetadata,
+    )
+
+    arrived, release = threading.Event(), threading.Event()
+    original = RuntimeMessageContextManager.begin_run
+    calls = 0
+
+    def gate_resume(self, run):
+        nonlocal calls
+        original(self, run)
+        calls += 1
+        if calls == 2:
+            arrived.set()
+            assert release.wait(8), "恢复闸门未释放"
+
+    monkeypatch.setattr(RuntimeMessageContextManager, "begin_run", gate_resume)
+    model_started, model_release = asyncio.Event(), asyncio.Event()
+
+    async def first_model():
+        model_started.set()
+        await model_release.wait()
+        for frame in stream_frames([{"content": "first"}]):
+            yield frame
+
+    first_step = RuntimeError("model down") if ending == "failed" else first_model
+    env = LiveColdEnv(tmp_path, monkeypatch, [first_step, ([{"content": "after"}], "stop")])
+    try:
+        env.send_agent("report")
+        if ending == "cancelled":
+            await asyncio.wait_for(model_started.wait(), 4)
+            await AssistantTransportService().cancel(env.session.id)
+        stopped = await env.parked()
+        assert stopped.status == ending
+        await spaces.get(env.session.id).actor.resume()
+        assert await asyncio.to_thread(arrived.wait, 4)
+        env.send("new request")
+        async with asyncio.timeout(4):
+            while not spaces.get(env.session.id).actor.mailbox.user_input_ids():  # noqa: ASYNC110 - 观测真实邮箱，不改投递实现
+                await asyncio.sleep(0.01)
+        release.set()
+        completed = await env.until("completed")
+        assert completed.id == stopped.id
+        rows = depends.get_session_context_crud().get(env.session.id)
+        turns = [
+            (row.turn, row.metadata.kind)
+            for row in rows
+            if isinstance(row.metadata, UserMessageMetadata)
+            and row.metadata.presentation is not None
+        ]
+        assert turns == [(1, "agent_message"), (2, "user_input")]
+        assert any(message["role"] == "user" for message in env.cold()["messages"])
+        env.assert_parity()
+    finally:
+        release.set()
+        model_release.set()
+        await env.close()

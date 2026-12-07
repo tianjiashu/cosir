@@ -1,9 +1,8 @@
 """完整快照的历史窗口：只把最近一段消息发给前端，更早的按页取。
 
 后端工作副本始终保存完整历史，投影与增量协议都不感知窗口；这里只在完整快照离开后端（HTTP 读取、
-attach 首帧、重新发布）时裁剪，以及按位置切出更早的一页。窗口与页的起点都往前对齐到一条 user
-消息（用户输入或 Agent 消息，都开启回合）：一个回合不被切开，窗口里总有最新回合的输入（是用户
-输入时可编辑、可恢复）。
+attach 首帧、重新发布）时裁剪，以及按位置切出更早的一页。窗口与页的起点都往前对齐到回合的第一条消息：
+一个回合（用户输入加回复，或没有用户输入开头的一条回复）不被切开，窗口里总有最新回合的输入（可撤回、可恢复）。
 """
 
 from __future__ import annotations
@@ -68,11 +67,12 @@ def history_page(
 
 
 def _turn_start(messages: list[ConversationStateMessage], start: int) -> int:
-    """把起点往前移到最近一条用户消息；前面没有用户消息时保持原起点。"""
+    """把起点往前移到它所在回合的第一条消息。按回合号认，不找 user 消息：来信开出的回合只有一条回复，
+    往前找 user 消息会把一长串这样的回合整段拖进窗口。"""
 
     if start <= 0:
         return 0
-    for index in range(start, -1, -1):
-        if messages[index]["role"] == "user":
-            return index
+    turn = messages[start]["turn"]
+    while start > 0 and messages[start - 1]["turn"] == turn:
+        start -= 1
     return start

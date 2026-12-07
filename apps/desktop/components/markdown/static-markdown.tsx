@@ -18,7 +18,7 @@ const staticRehypePlugins = [...markdownRehypePlugins, rehypeSourceLines];
  *
  * 根节点就是 `.aui-md`：排版只在 `styles/markdown.css` 一处定义，调用方的 `className` 只管布局，不写字号、
  * 行高与块间距（与流式的 `MarkdownText` 同一规则）。画在哪个渲染面（对话还是文档）由外层的 `MarkdownSurface`
- * 声明，根节点带 `data-markdown-surface`，代码块的组件与选项随之不同（见 `markdown-surface.tsx`）。
+ * 声明，根节点带 `data-markdown-surface`，代码块、表格的组件与高度选项随之不同（见 `markdown-surface.tsx`）。
  *
  * 链接与行内代码总是用 `MARKDOWN_LINK_COMPONENTS`，交给外层 `MarkdownLinkScope` 的打开器。调用方另给的
  * `components`（如文件预览的图片）必须身份恒定、会变的数据从 context 读：Streamdown 最外层的缓存比较不看

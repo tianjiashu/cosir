@@ -3,7 +3,7 @@ import { XIcon } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { useAttachmentWorkspaceId } from "@/components/conversation/thread/attachment-context";
+import { useThreadWorkspaceId } from "@/components/conversation/thread/thread-workspace-context";
 import { useFollowCreatedSession } from "@/components/links/use-follow-created-session";
 import { awaitingPresentation, executionStatusPresentation, toneTextClass } from "@/components/session-status/session-status-indicator";
 import { Button } from "@/components/ui/button";
@@ -220,7 +220,7 @@ function OpenRow({ entry, sessionId, interactive, beginFollow }: { entry: Sessio
 
 /** 「在这里做」用输入框此刻的发起配置（同发送）；配置不可用时按钮不可点，提示原因。 */
 function DoHereButton({ sessionId, title, disabled, onDo }: { sessionId: number; title: string; disabled: boolean; onDo: (launch: { modelConfigId: string; reasoningEffort: string | null }) => void }) {
-  const workspaceId = useAttachmentWorkspaceId();
+  const workspaceId = useThreadWorkspaceId();
   if (workspaceId === undefined) return null;
   return <DoHereWithLaunch sessionId={sessionId} workspaceId={workspaceId} title={title} disabled={disabled} onDo={onDo} />;
 }

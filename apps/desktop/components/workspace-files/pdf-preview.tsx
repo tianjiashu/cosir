@@ -24,6 +24,7 @@ import { SelectionToolbar } from "@/components/text-selection/selection-toolbar"
 import { TextSelectionContext, useDomSelectionSource, useTextSelection } from "@/components/text-selection/use-text-selection";
 import { pdfPageOfRange } from "@/lib/workspace-files/dom-selection-locator";
 import { fileSelectionQuote } from "@/lib/workspace-files/file-selection-quote";
+import { plainTextExcerpt } from "@/lib/text-selection/selection-excerpt";
 import { useReadingPosition, useReadingStateStore } from "@/lib/files/reading-state-store";
 import { AddToChatButton } from "./add-to-chat-button";
 import { useBackendRuntime } from "@/lib/backend/use-backend-runtime";
@@ -68,7 +69,7 @@ export default function PdfPreview({
   }, []);
   const resolveSelection = useCallback((range: Range) => {
     const page = containerElement && pdfPageOfRange(range, containerElement);
-    return fileSelectionQuote(source.path, range.toString(), page ? { page: String(page) } : {});
+    return fileSelectionQuote(source.path, plainTextExcerpt(range.toString()), page ? { page: String(page) } : {});
   }, [containerElement, source]);
   useDomSelectionSource(containerElement, selection, resolveSelection);
   // 引用带页码打开时跳到该页；跳完清除，之后照常按滚动位置恢复。

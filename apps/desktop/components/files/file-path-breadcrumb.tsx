@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { MENU_CONTENT_CLASS, MENU_ITEM_CLASS } from "@/components/ui/menu-tokens";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
-import { copyText } from "@/lib/clipboard";
+import { FileEntryActions } from "@/lib/files/file-entry-actions";
 import { fileDirectoryQueryOptions } from "@/lib/query/query-options";
 import { cn } from "@/lib/utils";
 import { useFileBrowserStore } from "@/lib/files/file-browser-store";
@@ -90,7 +90,7 @@ function DirectoryEntries({ navigation, path }: { navigation: BreadcrumbTarget; 
         </DropdownMenu.Sub>
       ) : (
         <DropdownMenu.Item key={entry.path} disabled={entry.kind !== "file"} title={entry.hint ?? undefined}
-          className={cn(DIRECTORY_ITEM_CLASS, entry.path === navigation.path && "font-medium", "data-[disabled]:opacity-50")}
+          className={cn(DIRECTORY_ITEM_CLASS, entry.path === navigation.path && "font-medium")}
           onSelect={() => useFileBrowserStore.getState().open(browserKey, entry.path)}>
           <WorkspaceFileIcon name={entry.name} />
           <span className="min-w-0 flex-1 truncate">{entry.name}</span>
@@ -110,15 +110,13 @@ function DirectoryEntries({ navigation, path }: { navigation: BreadcrumbTarget; 
   );
 }
 
-/** 文件名：点开可复制路径（写法由来源给出），或在目录树里定位当前文件。 */
+/** 文件名：点开可复制路径（写法与文案同文件条目菜单，见 `FileEntryActions`），或在目录树里定位当前文件。 */
 function FileNameSegment({ navigation, name }: { navigation: BreadcrumbTarget; name: string }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const copy = (label: string, value: string) => copyText(value, {
-    success: "路径已复制",
-    logEvent: "file_path_copy_failed",
-    logData: { label, source: "reading_toolbar" },
-  });
+  const copies = open
+    ? FileEntryActions.of(navigation.scope, { path: navigation.path, directory: false }, { bridge: null, source: "reading_toolbar" }).copies
+    : [];
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={<button ref={trigger} type="button" data-slot="file-path-current" className={cn(SEGMENT_CLASS, "text-foreground min-w-0 shrink-[0.2] text-left")} />}
@@ -127,8 +125,8 @@ function FileNameSegment({ navigation, name }: { navigation: BreadcrumbTarget; n
       </PopoverTrigger>
       <PopoverContent align="start" finalFocus={() => trigger.current?.getClientRects().length ? trigger.current : false}>
         <PopoverTitle className="break-all">{navigation.path}</PopoverTitle>
-        {navigation.scope.copyablePaths(navigation.path).map(({ label, value }) => (
-          <Button key={label} size="sm" variant="ghost" onClick={() => void copy(label, value)}>{label}</Button>
+        {copies.map((copy) => (
+          <Button key={copy.id} size="sm" variant="ghost" onClick={copy.run}>复制{copy.label}</Button>
         ))}
         <Button size="sm" variant="ghost" onClick={() => { setOpen(false); navigation.revealPath(); }}>在目录中定位当前文件</Button>
       </PopoverContent>

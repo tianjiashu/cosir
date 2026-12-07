@@ -188,8 +188,8 @@ class SystemPromptBuilder:
             lines.append(
                 "- Workspace rules: all code lives under the workspace root. Read-only file tools "
                 "also accept absolute paths outside it, except cosir's own data directory "
-                f"{system_cosir_dir()} (only its skills/ is readable); tools that write, edit, "
-                "delete, or move files only work inside it, and "
+                f"{system_cosir_dir()} (only its skills/ and attachments/ are readable); tools "
+                "that write, edit, delete, or move files only work inside it, and "
                 ".cosir/ is a reserved read-only area (runtime metadata) they refuse. Shell "
                 "commands use the terminal permissions announced for the current Run."
             )
@@ -199,8 +199,8 @@ class SystemPromptBuilder:
                     (
                         "- Workspace rules: all code lives under the workspace root. Read-only file "
                         "tools also accept absolute paths outside it, except cosir's own data "
-                        f"directory {system_cosir_dir()} (only its skills/ and scratch/ are "
-                        "readable); tools that write, edit, delete, or move files only work inside "
+                        f"directory {system_cosir_dir()} (only its skills/, scratch/ and attachments/ "
+                        "are readable); tools that write, edit, delete, or move files only work inside "
                         "it and in your scratch directory, and .cosir/ is a reserved read-only area "
                         "(runtime metadata) they refuse. Shell commands use the terminal permissions "
                         "announced for the current Run."
@@ -369,7 +369,7 @@ class SystemPromptBuilder:
         if TOOL_READ_FILE in tools:
             lines.append(
                 f"- Read `<file>` and `<ref>` capsules from the user with {TOOL_READ_FILE} (PDFs through a "
-                "Skill or script)."
+                "Skill or script), and an `image_paths` original with `region` to see detail."
             )
         if TOOL_SKILL in tools:
             lines.append(

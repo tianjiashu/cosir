@@ -26,6 +26,8 @@ export type OpenFileOutcome = "opened" | "missing" | "superseded";
 export type WorkspacePathOpener = {
   /** 当前工作区根目录；链接解析（`lib/links`）以它为基准。 */
   workspaceRoot: string;
+  /** 当前工作区的文件来源：打开前确认存在的查询记在它下面，「已确认不存在」（`known-missing-target`）也读它。 */
+  fileScope: WorkspaceFileScope;
   /** 换算成工作区相对路径（工作区根本身为 `""`）；不可打开（工作区外、越界）时返回 null。 */
   resolve: (rawPath: string) => string | null;
   /** 在文件浏览器打开文件（替换当前文件）；`path` 须是工作区相对路径。先确认文件存在，不存在的目标不会被打开。 */
@@ -60,6 +62,7 @@ export function useOpenWorkspacePath(): WorkspacePathOpener | null {
     if (workspaceId === null || !workspaceRoot || !isCurrentWorkspace || !dock) return null;
     // 文件浏览器显示当前工作区的浏览状态（`useFileBrowserStore` 按工作区的浏览器键存放），这里只需把它亮出来。
     const { sessionId, openWorkspaceFiles: showFiles } = dock;
+    const fileScope = WorkspaceFileScope.of(workspaceId, workspaceRoot);
     const searchFilename = (query: string, lines?: LineRange) => {
       beginFileNavigation(sessionId).release();
       showFiles();
@@ -67,11 +70,12 @@ export function useOpenWorkspacePath(): WorkspacePathOpener | null {
     };
     return {
       workspaceRoot,
+      fileScope,
       searchFilename,
       resolve: (rawPath) => toWorkspacePath(workspaceRoot, rawPath),
       openFile: async (path, options = {}) => {
         const navigation = beginFileNavigation(sessionId);
-        const source = WorkspaceFileScope.of(workspaceId, workspaceRoot).source(path);
+        const source = fileScope.source(path);
         // 用户点的链接不随发起组件卸载失效（虚拟行滚走、切 Session），只有换工作区或被后续导航取代才放弃。
         const isCurrent = () => isCurrentWorkspace(workspaceId) && navigation.isCurrent();
         try {

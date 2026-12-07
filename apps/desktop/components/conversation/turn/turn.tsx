@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { MessagePrimitive, useAuiState, useScrollLock } from "@assistant-ui/react";
 
 import { MCPSignInCard } from "@/components/conversation/mcp-sign-in/mcp-sign-in-card";
@@ -12,8 +12,9 @@ import { RenderIsolationBoundary } from "@/components/render-isolation/render-is
 import type { TransportActivity, TransportOutcome } from "@/lib/assistant/contract";
 import { STOPPING_FEEDBACK } from "@/lib/assistant/turn/current-activity";
 import { readToolArtifact } from "@/lib/assistant/tools/tool-artifact";
-import { AgentMessageRow } from "@/components/conversation/thread/agent-message";
-import { visibleTurnBlock, type ActivityGroup, type TurnLayout, type CallItem } from "@/lib/assistant/turn/turn-layout";
+import { AgentMessageGroup } from "@/components/conversation/turn/agent-message-group";
+import { turnAnswerMarkdown, visibleTurnBlock, type ActivityGroup, type TurnLayout, type CallItem } from "@/lib/assistant/turn/turn-layout";
+import { turnAnswerClipboard } from "./turn-answer-clipboard";
 import { ReportZone } from "./report-zone";
 import { TEXT_PART_COMPONENTS } from "./markdown-part";
 import { processKey, useDisclosure } from "@/lib/assistant/turn/disclosure-store";
@@ -22,6 +23,7 @@ import { ActivityStatus, CURRENT_ACTIVITY_SLOT } from "./thinking-label";
 import { TurnError } from "./turn-error";
 import { TurnFooter } from "./turn-footer";
 import { LiveTurnHeading } from "./turn-heading";
+import { useMountOnceVisible } from "./use-mount-once-visible";
 
 export type TurnProps = {
   sessionId: number;
@@ -36,8 +38,7 @@ export type TurnProps = {
 const CallRowByIndex = memo(function CallRowByIndex({ index, sessionId, interactive, readonly, sessionCancelling, visible, inherited }: { index: number; sessionId: number; interactive: boolean; readonly: boolean; sessionCancelling: boolean; visible: boolean; inherited: boolean }) {
   const part = useAuiState((state) => state.message.parts[index]);
   const awaitingApproval = useAuiState((state) => part?.type === "tool-call" && (state.message.metadata.custom?.turnLayout as TurnLayout | undefined)?.approvals.has(part.toolCallId) === true);
-  const [mounted, setMounted] = useState(visible);
-  if (visible && !mounted) setMounted(true);
+  const mounted = useMountOnceVisible(visible);
   if (!mounted) return null;
   if (part?.type !== "tool-call") return null;
   return (
@@ -65,8 +66,19 @@ const CallRowByIndex = memo(function CallRowByIndex({ index, sessionId, interact
 });
 
 /**
- * 助手消息按原始 part 顺序保留稳定槽位，工具区间摘要、交付卡与正文交替。正常完成且有最终回复时隐藏过程，
- * 不移动正文 DOM；等你操作的调用在原位置常显（就地画成卡片，见 `CallRow`），文件结果独立保留。布局由 projectTurn 给出，活动计时读取 startedAt，
+ * 一段正文：可见过才挂载（见 `useMountOnceVisible`）。打开落定的会话时，收起的过程里那几段旁白不解析、不渲染；
+ * 回复正文（`layout.answer`）始终挂载，「复制回复」按渲染好的 DOM 取，必须拿得全。
+ */
+function NarrationByIndex({ index, visible, inAnswer }: { index: number; visible: boolean; inAnswer: boolean }) {
+  const mounted = useMountOnceVisible(visible || inAnswer);
+  if (!mounted) return null;
+  return <div className="text-foreground"><MessagePrimitive.PartByIndex index={index} components={TEXT_PART_COMPONENTS} /></div>;
+}
+
+/**
+ * 助手消息按原始 part 顺序保留稳定槽位，工具区间摘要、交付卡与正文交替。正常完成且有最终回复时隐藏过程：
+ * 运行中看过的块落定后只隐藏、不卸载，正文 DOM 不动；没看过的（打开落定的会话时收起的过程）第一次展开才挂载。
+ * 等你操作的调用在原位置常显（就地画成卡片，见 `CallRow`），文件结果独立保留。布局由 projectTurn 给出，活动计时读取 startedAt，
  * 终态读取 outcome.durationMs，不创造挂起原因或猜测模型最终答复。
  */
 export function Turn({ sessionId, readonly, cancelling, footerAction }: TurnProps) {
@@ -78,7 +90,8 @@ export function Turn({ sessionId, readonly, cancelling, footerAction }: TurnProp
   const activity = (custom?.activity ?? null) as TransportActivity | null;
   const layout = custom.turnLayout as TurnLayout;
   const phase = layout.phase;
-  const answerText = useMemo(() => layout.answer.map((item) => item.part.text).join("\n\n"), [layout.answer]);
+  const answerText = useMemo(() => turnAnswerMarkdown(layout), [layout]);
+  const answerIndexes = useMemo(() => new Set(layout.answer.map(({ index }) => index)), [layout]);
   const interactive = !readonly && !inherited;
   const renderCall = useCallback((item: CallItem, visible: boolean) => <CallRowByIndex index={item.index} sessionId={sessionId} interactive={interactive} readonly={readonly} sessionCancelling={cancelling} visible={visible} inherited={inherited} />, [sessionId, interactive, readonly, cancelling, inherited]);
 
@@ -112,9 +125,8 @@ export function Turn({ sessionId, readonly, cancelling, footerAction }: TurnProp
         return <div key={block.kind === "activity" ? `activity:${block.key}` : `part:${block.index}`}
           hidden={hidden}
           data-slot={block.kind === "narration" ? "prose-part" : block.kind === "deliverables" ? "deliverables-part" : "process-part"} data-part-index={block.index} className="min-w-0">
-          {block.kind === "narration" ? <div className="text-foreground">
-            <MessagePrimitive.PartByIndex index={block.index} components={TEXT_PART_COMPONENTS} />
-          </div> : block.kind === "agent" ? <AgentMessageRow id={block.part.id} text={block.part.text} source={block.part.source} sessionId={sessionId} />
+          {block.kind === "narration" ? <NarrationByIndex index={block.index} visible={!hidden} inAnswer={answerIndexes.has(block.index)} />
+            : block.kind === "agents" ? <AgentMessageGroup sessionId={sessionId} messageId={messageId} group={block} />
             : block.kind === "standalone" ? <CallRowByIndex index={block.index} sessionId={sessionId} interactive={interactive} readonly={readonly} sessionCancelling={cancelling} visible={!hidden} inherited={inherited} />
             : block.kind === "deliverables" ? <RenderIsolationBoundary
               scope="part"
@@ -154,7 +166,8 @@ export function Turn({ sessionId, readonly, cancelling, footerAction }: TurnProp
           inherited={inherited}
           outcome={outcome}
           activity={activity}
-          answerText={answerText}
+          hasAnswer={answerText.trim() !== ""}
+          copyAnswer={() => turnAnswerClipboard(root.current!, layout)}
           hasFinalReply={layout.hasFinalReply}
           readonly={readonly}
           action={footerAction}

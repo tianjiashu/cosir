@@ -106,6 +106,30 @@ export class TerminalOutputView {
     return bufferText(this.terminal.buffer.active);
   }
 
+  /** 用户在视口里选中的文字（xterm 自己管选区，浏览器原生选区够不到）；没有选区时为空串。 */
+  selectionText(): string {
+    return this.terminal.getSelection();
+  }
+
+  /**
+   * 选区第一行在屏幕上的矩形（摘录浮条的锚点）：按单元格尺寸从缓冲坐标换算；选区起点已滚出视口时贴住视口顶行。
+   * 没有选区或还没渲染时为 null。
+   */
+  selectionRect(): DOMRect | null {
+    const position = this.terminal.getSelectionPosition();
+    const screen = this.terminal.element?.querySelector<HTMLElement>(".xterm-screen");
+    if (!position || !screen) return null;
+    const bounds = screen.getBoundingClientRect();
+    const cellWidth = bounds.width / this.terminal.cols;
+    const cellHeight = bounds.height / this.terminal.rows;
+    const row = Math.min(Math.max(position.start.y - this.terminal.buffer.active.viewportY, 0), this.terminal.rows - 1);
+    return new DOMRect(bounds.left + position.start.x * cellWidth, bounds.top + row * cellHeight, cellWidth, cellHeight);
+  }
+
+  clearSelection(): void {
+    this.terminal.clearSelection();
+  }
+
   scrollToBottom(): void {
     this.terminal.scrollToBottom();
     this.reportPosition();

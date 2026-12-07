@@ -21,7 +21,7 @@ type MessagePart = UserAddMessageCommand["message"]["parts"][number];
  * 已知边界：放回输入框后又被用户移除的图片不会释放，一张图的内存留到页面关闭。
  */
 const files = new Map<string, File>();
-/** 同一工作区里相同内容的图片只上传一次（同一条消息里贴了两次、或重发同一张）；失败的不留在缓存里。 */
+/** 相同内容的图片只上传一次（同一条消息里贴了两次、或重发同一张）；失败的不留在缓存里。 */
 const uploads = new Map<string, Promise<UploadedAttachment>>();
 
 /** 登记一张待上传的图片，返回它在命令与乐观消息里的地址。 */
@@ -38,15 +38,13 @@ export function holdPendingImage(file: File): string {
  *     UserFacingError: 有图片上传失败（含超时）；消息不应发出，由提交方按提交失败收回乐观消息、放回输入框。
  */
 export async function uploadPendingImages(
-  workspaceId: number | null,
   parts: readonly MessagePart[],
   traceId: TraceId,
 ): Promise<MessagePart[]> {
   return Promise.all(parts.map(async (part) => {
     const file = part.type === "image" ? files.get(part.image) : undefined;
     if (file === undefined) return part;
-    // 没有工作区的 Session 没有附件适配器，命令里不会出现待上传图片。
-    const uploaded = await upload(workspaceId!, file, traceId);
+    const uploaded = await upload(file, traceId);
     return { type: "image" as const, image: `${LOCAL_IMAGE_LOCATOR_PREFIX}${uploaded.id}` };
   }));
 }
@@ -59,11 +57,11 @@ export function releasePendingImages(parts: readonly MessagePart[]): void {
   }
 }
 
-async function upload(workspaceId: number, file: File, traceId: TraceId): Promise<UploadedAttachment> {
-  const key = `${workspaceId}:${await digest(file)}`;
+async function upload(file: File, traceId: TraceId): Promise<UploadedAttachment> {
+  const key = await digest(file);
   let pending = uploads.get(key);
   if (!pending) {
-    pending = uploadAttachment(workspaceId, file, traceId);
+    pending = uploadAttachment(file, traceId);
     uploads.set(key, pending);
     void pending.catch(() => {
       if (uploads.get(key) === pending) uploads.delete(key);
@@ -74,7 +72,7 @@ async function upload(workspaceId: number, file: File, traceId: TraceId): Promis
   } catch (error) {
     void frontendLog("ERROR", "composer_attachment_upload_failed", "发送前图片上传失败，本条消息未发出", {
       traceId,
-      data: { workspaceId, name: file.name, size: file.size },
+      data: { name: file.name, size: file.size },
       error,
     });
     throw new UserFacingError(`图片「${file.name}」上传失败，消息未发出：${userErrorMessage(error, "请重试")}`);

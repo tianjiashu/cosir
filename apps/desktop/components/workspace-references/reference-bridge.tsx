@@ -16,7 +16,7 @@ import { WorkspaceFileScope } from "@/lib/files/file-scope";
 
 /** 输入框一侧收到的胶囊：在光标处插入这些标签（摘录进输入框上方的摘录条）。 */
 type Receiver = (capsules: Capsule[]) => void;
-type Bridge = {
+export type ReferenceBridge = {
   target: string | null;
   workspaceId: number | null;
   workspaceRoot: string;
@@ -38,7 +38,7 @@ type Bridge = {
    */
   add: (workspace: number | null, capsules: Capsule[]) => Promise<void>;
 };
-const Context = createContext<Bridge | null>(null);
+const Context = createContext<ReferenceBridge | null>(null);
 export const ReferenceTargetScope = createContext<string | null>(null);
 export const useReferenceBridge = () => useContext(Context);
 

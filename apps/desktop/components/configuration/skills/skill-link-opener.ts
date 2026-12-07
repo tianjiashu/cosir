@@ -29,6 +29,9 @@ export function useSkillLinkOpener(skill: SkillDetail, openFile: (path: string) 
     };
     return {
       workspaceRoot: skill.directory,
+      // Skill 自己的文件按 Skill 目录解析、打开不先确认存在，不参与「已确认不存在」。
+      fileScope: null,
+      knownMissing: () => false,
       resolve: (href, documentDir) => inSkill(resolveLink(href, { ...base, documentDir })),
       resolveCode: (text, documentDir) => inSkill(inlineCodeLink(text, { ...base, documentDir })),
       resolveDeliverable: web.resolveDeliverable,
@@ -38,6 +41,8 @@ export function useSkillLinkOpener(skill: SkillDetail, openFile: (path: string) 
         if (target.kind === "workspace") openFile(target.path);
         else web.open(target, origin);
       },
+      canOpenInBrowser: web.canOpenInBrowser,
+      openWebIn: web.openWebIn,
     };
   }, [skill, openFile, web]);
 }

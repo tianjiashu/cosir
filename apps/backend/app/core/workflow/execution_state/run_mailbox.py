@@ -107,9 +107,9 @@ class RunMailbox:
     def user_input_ids(self) -> list[int]:
         """已投递、尚未并入的用户输入（外部队列行 id）。在途工作是否为它们让位由
         ``SessionMessageQueue.mark_interrupted_work`` 按事实裁决：闸门外读到的副本可能刚被撤回。
-        Agent 消息不让在途工作让位。"""
+        只有用户亲手打的让在途工作让位：Agent 消息与主人交代的工作（委派方的追加）不打断。"""
         with self._lock:
-            return [cast(int, entry[2].id) for entry in self._heap if entry[2].kind == "user_input"]
+            return [cast(int, entry[2].id) for entry in self._heap if entry[2].from_user]
 
     def discard(self, row_id: int) -> None:
         """拿掉一行已撤回的副本（不在时什么也不做）；去重记录保留，同一行不会再被投进来。"""

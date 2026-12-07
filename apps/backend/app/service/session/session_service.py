@@ -572,7 +572,7 @@ class SessionService:
         :meth:`delete_session_tree` 里停下。在单个 ``BEGIN IMMEDIATE`` 事务内按「子会话先于父会话」
         的后序清理每个会话自身及其产物，保证原子性（全删或全不删）。
         提交后卸载进程内 runtime space。Session 删除不负责
-        删除图片附件，也不触发 workspace 附件孤儿 GC。删除是高风险操作，保留 start / complete
+        删除图片附件（附件库全局共用、永久保留）。删除是高风险操作，保留 start / complete
         审计日志。
 
         参数:

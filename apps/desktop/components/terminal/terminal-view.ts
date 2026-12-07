@@ -44,6 +44,8 @@ export type TerminalViewOptions = {
   onSearchResults: (result: { index: number; count: number }) => void;
   /** 打开识别出的链接（`useOpenLink`）：网址与工作区路径都经这一个入口，确认与分派不在终端里做。 */
   onOpenLink: (target: LinkTarget) => void;
+  /** 打开器的「已确认不存在」：每次识别链接时现问，见 `terminal-links`。 */
+  knownMissing: (target: LinkTarget) => boolean;
 };
 
 const RESIZE_SEND_DELAY_MS = 120;
@@ -124,6 +126,7 @@ export class TerminalView {
       ...registerTerminalLinks(this.terminal, {
         getWorkspaceRoot: () => this.options.getWorkspaceRoot(),
         onOpenLink: (target) => this.options.onOpenLink(target),
+        knownMissing: (target) => this.options.knownMissing(target),
       }),
     );
     container.addEventListener("paste", this.handlePasteEvent, true);

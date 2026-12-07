@@ -5,6 +5,7 @@ import { TurnDiagnosticsActions } from "@/components/conversation-runtime/turn-d
 import { RunUsageDisplay } from "@/components/conversation-runtime/usage-display";
 import { CopyIconButton } from "@/components/ui/copy-icon-button";
 import type { TransportActivity, TransportOutcome } from "@/lib/assistant/contract";
+import type { ClipboardContent } from "@/lib/clipboard";
 
 export type TurnFooterProps = {
   sessionId: number;
@@ -13,8 +14,10 @@ export type TurnFooterProps = {
   inherited: boolean;
   outcome: TransportOutcome | null;
   activity: TransportActivity | null;
-  /** 按消息结局选择的可读正文；无正文时复制不可用。 */
-  answerText: string;
+  /** 有可复制的回复正文；没有时复制不可用。 */
+  hasAnswer: boolean;
+  /** 点击时取「复制回复」的内容（渲染后的富文本 + 纯文本，见 `turnAnswerClipboard`），右键菜单共用。 */
+  copyAnswer: () => ClipboardContent;
   hasFinalReply: boolean;
   readonly: boolean;
   /** 线程提供的回复级操作，由它自己判断是否可用。 */
@@ -30,7 +33,7 @@ export type TurnFooterProps = {
  * 这条消息（`data-reveal-scope`，规则见 globals.css）才出现，弹层打开期间保持可见。只改透明度、不卸载：assistant-ui 的 `autohide`
  * 隐藏时返回 null，悬停会让行高跳动，也会打破估高里按常驻计的 `ASSISTANT_CHROME`。
  */
-export function TurnFooter({ sessionId, messageId, turn, inherited, outcome, activity, answerText, hasFinalReply, readonly, action }: TurnFooterProps) {
+export function TurnFooter({ sessionId, messageId, turn, inherited, outcome, activity, hasAnswer, copyAnswer, hasFinalReply, readonly, action }: TurnFooterProps) {
   const usage = outcome?.usage ?? activity?.usage ?? null;
   const status = outcome?.status ?? activity?.status ?? null;
   const isLast = useAuiState((state) => state.message.isLast);
@@ -44,8 +47,8 @@ export function TurnFooter({ sessionId, messageId, turn, inherited, outcome, act
       <CopyIconButton
         label={hasFinalReply ? "复制回复" : "复制已生成内容"}
         size="sm"
-        disabled={answerText.trim() === ""}
-        getText={() => answerText}
+        disabled={!hasAnswer}
+        getText={copyAnswer}
         logEvent="turn_answer_copy_failed"
         logData={{ sessionId, messageId }}
       />

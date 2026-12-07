@@ -4,7 +4,9 @@ import { Button } from "@/components/ui/button";
 import { CopyIconButton } from "@/components/ui/copy-icon-button";
 import type { TerminalLinkOptions } from "@/components/terminal/terminal-links";
 import { useDisclosureStore } from "@/lib/assistant/turn/disclosure-store";
+import { SelectionToolbar } from "@/components/text-selection/selection-toolbar";
 import { OmittedOutputNotice } from "./omitted-notice";
+import { useTerminalReaderSelection } from "./reader-selection";
 import { TerminalViewport, type TerminalViewportHandle } from "./viewport";
 
 /** 下载卡片保留的原始输出（后端只保留最近一段，更早的在完整输出文件里）；不把有限的 xterm 屏幕缓冲伪称为它。 */
@@ -26,6 +28,8 @@ export function TerminalOutputReader({ sessionId, toolCallId, output, omittedLin
   const [truncated, setTruncated] = useState(false);
   const [pausedAtOutput, setPausedAtOutput] = useState<string | null>(null);
   const position = useDisclosureStore.getState().terminalPositions[sessionId]?.[toolCallId];
+  // 选中输出可摘录进输入框（同一个浮条，见 `reader-selection`）。
+  const { selection, settle } = useTerminalReaderSelection(viewport, open);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent finalFocus={finalFocus} className="flex h-[min(80vh,800px)] w-[min(1100px,calc(100vw-2rem))] max-w-none flex-col overflow-hidden sm:max-w-none">
@@ -42,7 +46,7 @@ export function TerminalOutputReader({ sessionId, toolCallId, output, omittedLin
           {pausedAtOutput !== null && pausedAtOutput !== output && <Button variant="outline" size="sm" onClick={() => viewport.current?.scrollToBottom()}>有新输出 · 回到最新</Button>}
         </div>
         {truncated && <p className="text-muted-foreground text-xs">较早内容已移出显示缓冲；下载可获取卡片保留的全部原始输出（含控制字符）。</p>}
-        <div className="bg-surface min-h-0 flex-1 rounded-lg p-2" data-terminal-reader="true">
+        <div className="bg-surface min-h-0 flex-1 rounded-lg p-2" data-terminal-reader="true" onMouseUp={settle} onKeyUp={settle}>
           <OmittedOutputNotice omittedLines={omittedLines} fullOutputPath={fullOutputPath} links={{ open: links.onOpenLink }} />
           <TerminalViewport ref={viewport} output={output} links={links} initialLine={position} onTruncatedChange={setTruncated}
             onPositionChange={(line, bottom) => {
@@ -51,6 +55,7 @@ export function TerminalOutputReader({ sessionId, toolCallId, output, omittedLin
               setPausedAtOutput((previous) => bottom ? null : previous ?? output);
             }} />
         </div>
+        <SelectionToolbar state={selection} workspaceId={null} source="terminal" />
       </DialogContent>
     </Dialog>
   );

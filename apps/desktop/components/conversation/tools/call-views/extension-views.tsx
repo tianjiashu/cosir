@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { useAttachmentWorkspaceId } from "@/components/conversation/thread/attachment-context";
 import { ImageStrip } from "@/components/image/image-strip";
 import { attachmentContentUrl } from "@/lib/assistant/attachments/image-src";
 import type { CallView } from "../call-view";
@@ -8,10 +7,9 @@ import { DETAIL_ROW_CLASS, listDetail } from "./detail-parts";
 
 /** 结果图片按对话图片的统一外观横排；地址按消息附件同一规则解析。 */
 function MCPResultImages({ assetIds }: { assetIds: string[] }) {
-  const workspaceId = useAttachmentWorkspaceId();
   const images = useMemo(
-    () => assetIds.map((assetId) => ({ src: attachmentContentUrl(assetId, workspaceId), alt: "MCP 工具返回的图片" })),
-    [assetIds, workspaceId],
+    () => assetIds.map((assetId) => ({ src: attachmentContentUrl(assetId), alt: "MCP 工具返回的图片" })),
+    [assetIds],
   );
   return <ImageStrip images={images} label="MCP 工具返回的图片" />;
 }

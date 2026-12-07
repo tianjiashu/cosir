@@ -63,7 +63,10 @@ export function refLocatorText(capsule: RefCapsule): string | undefined {
   return capsule.page !== undefined ? ` · p.${capsule.page}` : undefined;
 }
 
-/** 来自工作区文件的摘录的来源说明（`a.py · L12–14`）；来自对话回复的摘录没有来源，返回 null。 */
+/**
+ * 来自工作区文件的摘录的来源说明（`a.py · L12–14`）；来自对话内容（助手回复、工具输出、用户自己的消息）的摘录
+ * 没有来源，返回 null。
+ */
 export function quoteSourceText(quote: QuoteCapsule): string | null {
   if (quote.path === undefined) return null;
   const ref: RefCapsule = { kind: "ref", path: quote.path, lines: quote.lines, page: quote.page };

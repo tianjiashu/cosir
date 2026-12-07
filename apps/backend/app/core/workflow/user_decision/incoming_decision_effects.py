@@ -29,10 +29,10 @@ class IncomingDecisionEffects:
         """按出队顺序读这批消息（``RunMailbox.ordered``）；决定与输入同优先级、按到达先后并入，所以
         先后有意义。
 
-        只有用户自己的输入算「说了别的话」。别的 Agent 发来的消息（子 Agent 汇报、会话间消息）同样
-        会开启回合，但与用户答不答无关：让它作废提问，卡片就会在用户没操作时消失。
+        只有用户亲手打的输入算「说了别的话」。别的会话发来的（汇报、会话间消息、主人交代的工作）与用户答不答
+        无关：让它作废提问，卡片就会在用户没操作时消失。
         """
-        index = next((i for i, message in enumerate(pending) if message.kind == "user_input"), None)
+        index = next((i for i, message in enumerate(pending) if message.from_user), None)
         return cls(
             user_input=None if index is None else pending[index],
             answered_before_input=cls._decided(pending if index is None else pending[:index]),

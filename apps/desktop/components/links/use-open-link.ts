@@ -1,4 +1,5 @@
 import { createContext, useContext, useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { useOpenWorkspacePath } from "@/components/workspace-references/use-open-workspace-path";
 import { useOpenLocalPath } from "@/components/local-files/use-open-local-path";
@@ -9,8 +10,10 @@ import { fileExit } from "@/lib/desktop-host/file-exits";
 import type { TransportDeliverable } from "@/lib/assistant/contract";
 import {
   inlineCodeLink, resolveDeliverable, resolveLink, resolveToolPath,
-  type LineRange, type LinkTarget, type LocalPathLink, type WorkspaceLink,
+  type LineRange, type LinkTarget, type LocalPathLink, type WebLink, type WorkspaceLink,
 } from "@/lib/links/resolve-link";
+import type { WorkspaceFileScope } from "@/lib/files/file-scope";
+import { isKnownMissing } from "@/lib/links/known-missing-target";
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { notify } from "@/lib/notify";
 
@@ -40,8 +43,22 @@ export type LinkOpener = {
   describe: (target: LinkTarget) => string | undefined;
   /** 当前工作区根目录；没有工作区时为 null，工作区路径一律不可打开。 */
   workspaceRoot: string | null;
+  /**
+   * 工作区路径的存在性记在哪个文件来源下（与打开时确认存在的是同一份）；不按当前工作区解析路径的打开方式为 null，
+   * 它的路径不参与「已确认不存在」。React 界面经 `useReachableTarget` 读，非 React 的识别层（终端）用 `knownMissing`。
+   */
+  fileScope: WorkspaceFileScope | null;
+  /** 目标是否已确认不存在（规则见 `known-missing-target`）；只读缓存、不发请求。 */
+  knownMissing: (target: LinkTarget) => boolean;
   /** `origin` 是被点的元素：页内锚点只在它所在的那篇 Markdown 里找目标（多条消息的脚注 id 会重名）。 */
   open: (target: LinkTarget, origin?: Element) => void;
+  /** 能否在所属 Session 的内置浏览器里打开网页：有所属 Session 且运行在桌面宿主里。 */
+  canOpenInBrowser: boolean;
+  /**
+   * 用户明确选了打开位置（右键菜单）：内置浏览器，或系统浏览器 / 邮件应用。外部地址照样先确认；
+   * `browser` 只在 `canOpenInBrowser` 时可用。
+   */
+  openWebIn: (target: WebLink, where: "browser" | "system") => void;
 };
 
 /**
@@ -49,7 +66,7 @@ export type LinkOpener = {
  *
  * - 页内锚点 → 在链接所在的那篇 Markdown 里滚动到目标（脚注来回跳转）。
  * - 工作区路径 → 文件浏览器（带行号时选中并居中）；目录在文件树里展开。
- * - 「在文件夹中显示」（只来自交付记录）→ 宿主的系统文件管理器；浏览器开发模式没有宿主，解析时就不可点。
+ * - 「在文件管理器中显示」（终端完整输出被省略时的落盘文件）→ 宿主的系统文件管理器；浏览器开发模式没有宿主，解析时就不可点。
  * - 本机与局域网地址、本机网页文件，且有所属 Session、运行在桌面宿主里 → 该 Session 的内置浏览器（Agent 也看得到，
  *   便于一起验证）。打不开内置浏览器时本机网页文件退回文件浏览器（工作区外的在 `resolve` 里就不可点）。
  * - 其余网页与邮件地址 → 先确认，再经 `window.open` 交给宿主用系统浏览器打开（宿主另有协议白名单）；
@@ -58,20 +75,23 @@ export type LinkOpener = {
 export function useOpenLink(source: LinkSource, sessionId?: number | null): LinkOpener {
   const files = useOpenWorkspacePath();
   const localPaths = useOpenLocalPath();
+  const queryClient = useQueryClient();
   const scopedSessionId = useContext(LinkSessionContext);
   const owner = sessionId === undefined ? scopedSessionId : sessionId;
 
   return useMemo(() => {
     const workspaceRoot = files?.workspaceRoot ?? null;
+    const fileScope = files?.fileScope ?? null;
     const log = (target: LinkTarget, data: Record<string, unknown> = {}) =>
       void frontendLog("INFO", "link_opened", "打开链接", {
         data: { source, kind: target.kind, ...data },
       });
     // 能在内置浏览器打开的 Session：有所属 Session 且运行在桌面宿主里（浏览器开发模式没有宿主）。
     const browserSession = owner !== null && desktopHost ? owner : null;
-    const openWeb = async (url: string, local: boolean) => {
-      if (local && browserSession !== null) {
-        await openUserTab(browserSession, url);
+    // 默认打开位置：本机地址进内置浏览器（Agent 也看得到），其余交给系统；右键菜单可以明确指定。
+    const openWeb = async (url: string, local: boolean, where: "browser" | "system" = local && browserSession !== null ? "browser" : "system") => {
+      if (where === "browser") {
+        await openUserTab(browserSession!, url);
         return "browser";
       }
       if (!local && !(await requestConfirmation({ title: "打开外部链接？", description: url, confirmLabel: "打开" }))) {
@@ -88,6 +108,8 @@ export function useOpenLink(source: LinkSource, sessionId?: number | null): Link
           : target?.kind === "local-path" && !localPaths ? null : target;
     return {
       workspaceRoot,
+      fileScope,
+      knownMissing: (target) => isKnownMissing(queryClient, target, fileScope),
       resolve: (href, documentDir) => reachable(resolveLink(href, { workspaceRoot, documentDir })),
       resolveDeliverable: (deliverable) => reachable(resolveDeliverable(deliverable, { workspaceRoot })),
       // 工作区与本机路径经 `reachable` 只会原样返回或变成 null，类型不变。
@@ -147,8 +169,15 @@ export function useOpenLink(source: LinkSource, sessionId?: number | null): Link
           (error: unknown) => notify.error("无法打开链接", { error }),
         );
       },
+      canOpenInBrowser: browserSession !== null,
+      openWebIn: (target, where) => {
+        openWeb(target.url, target.reach === "local", where).then(
+          (via) => log(target, { reach: target.reach, via, chosen: where }),
+          (error: unknown) => notify.error("无法打开链接", { error }),
+        );
+      },
     };
-  }, [files, localPaths, owner, source]);
+  }, [files, localPaths, owner, source, queryClient]);
 }
 
 function describeLinkTarget(target: LinkTarget): string | undefined {
@@ -156,7 +185,7 @@ function describeLinkTarget(target: LinkTarget): string | undefined {
   if (target.kind === "filename-search") return `查找文件 ${target.query}`;
   if (target.kind === "page") return `在内置浏览器打开 ${target.path}`;
   if (target.kind === "web") return target.url;
-  if (target.kind === "reveal") return `在文件夹中显示 ${target.path}`;
+  if (target.kind === "reveal") return `${fileExit("reveal")?.label ?? "在文件夹中显示"} ${target.path}`;
   if (target.kind === "local-path") return `在面板中打开 ${target.path}`;
   return undefined;
 }
@@ -170,6 +199,8 @@ export function useWebOnlyLinkOpener(source: LinkSource): LinkOpener {
   return useMemo(() => ({
     ...opener,
     workspaceRoot: null,
+    fileScope: null,
+    knownMissing: () => false,
     resolve: (href) => resolveLink(href, { workspaceRoot: null }),
     resolveDeliverable: (deliverable) => (deliverable.type === "url" ? opener.resolveDeliverable(deliverable) : null),
     resolveToolPath: () => null,

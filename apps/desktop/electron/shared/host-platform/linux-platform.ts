@@ -19,6 +19,7 @@ export class LinuxPlatform extends PosixPlatform {
   readonly hasDock = false;
   readonly trayTemplateImage = false;
   readonly fileCapabilities = { quickLook: false, thumbnail: false };
+  readonly fileManagerName = null;
   readonly launchableExtensions: ReadonlySet<string> = new Set([".desktop", ".sh", ".run", ".appimage", ".jar"]);
   readonly dataRoot = "appData";
 }

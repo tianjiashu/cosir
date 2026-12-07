@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 
-import { useAttachmentWorkspaceId } from "@/components/conversation/thread/attachment-context";
 import { ImageStrip } from "@/components/image/image-strip";
 import { WebPageIcon } from "@/components/links/link-target-icon";
 import { attachmentContentUrl } from "@/lib/assistant/attachments/image-src";
@@ -40,8 +39,7 @@ function OpenTabAction({ display }: { display: BrowserPageDisplay; }) {
 
 /** 截图按对话图片的统一外观显示缩略图，地址按消息附件同一规则解析。 */
 function Screenshot({ assetId }: { assetId: string; }) {
-  const workspaceId = useAttachmentWorkspaceId();
-  const src = attachmentContentUrl(assetId, workspaceId);
+  const src = attachmentContentUrl(assetId);
   const images = useMemo(() => [{ src, alt: "网页截图" }], [src]);
   return <DetailSurface className="p-2"><ImageStrip images={images} label="网页截图" /></DetailSurface>;
 }

@@ -116,9 +116,7 @@ export type TransportImagePart = {
   image: string;
 };
 
-/**
- * 回合途中到达的 Agent 消息：当前回复过程里的一段，不开新回合。开启回合的 Agent 消息见 `TransportMessage.source`。
- */
+/** 来信（Agent 消息）：回复里的一段，从不开回合。 */
 export type TransportAgentMessagePart = {
   type: "agent-message";
   id: string;
@@ -212,18 +210,13 @@ export type TransportMessage = {
   inherited: boolean;
   /** Run 的结局，只挂在它最后一个可见回合的回复上（Run 终态后非空）；user 消息恒为 null。 */
   outcome: TransportOutcome | null;
-  /**
-   * 仅 Agent 消息（另一个 Agent 交来、开启回合的 user 消息：委派、追加消息、汇报）非空。
-   * 它不是用户说的话：另行渲染、不可编辑，也不认领用户的乐观发送。
-   */
-  source: TransportMessageSource | null;
+  /** 主人交代的工作（委派、追加、开出会话的任务说明）是谁写的；用户亲手打的为 null。 */
+  origin: TransportInputOrigin | null;
   /**
    * 发出这条输入的客户端给它起的身份（乐观消息的命令 id），只有用户从界面发送的输入非空。前端按它把
    * 乐观消息换成正式消息（`reconcilePending`），不按「新出现了几条」推断。
    */
   clientMessageId: string | null;
-  /** 按提议开出的会话收到的任务说明（只在那条 Agent 消息上）：画成任务卡，不解析正文。 */
-  task?: TransportSessionTask;
 };
 
 /** 配置提议一项的结局：`result` 是写入结果，`verification` 是写入后的验证（没验证的为 null）。 */
@@ -245,8 +238,8 @@ export type TransportConfigurationOutcome = {
   items: TransportConfigurationItemOutcome[];
 };
 
-/** 任务卡：提议的标题、任务说明、带不带上下文，全新会话另有背景。 */
-export type TransportSessionTask = { title: string; message: string; context: "fresh" | "fork"; background?: string };
+/** 同后端 `InputOrigin`。 */
+export type TransportInputOrigin = { sessionId: number; name: string; relation: "delegated" | "started" };
 
 /**
  * 当前活动：Session 最新 Run 的状态投影（事实源仍是后端 `RunModel.status`）。对话界面按
@@ -300,8 +293,9 @@ export type TransportQueuedMessage = {
   delivery: InputDelivery;
   /** 同 `TransportMessage.clientMessageId`。 */
   clientMessageId: string | null;
-  /** 等着并入的 Agent 消息（汇报、其他会话发来的）的发送方；用户输入为 null。不可编辑、不认领乐观发送。 */
+  /** 等着并入的来信的发送方；用户输入为 null。不认领乐观发送。 */
   source: TransportMessageSource | null;
+  origin: TransportInputOrigin | null;
 };
 
 /** 终端会话生命周期：`starting` / `running` 为活跃，其余为已结束。 */

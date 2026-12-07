@@ -3,7 +3,6 @@ import { useAuiState } from "@assistant-ui/react";
 import { useShallow } from "zustand/react/shallow";
 import { ImageTile } from "@/components/image/image-tile";
 import { useImageGallery } from "@/components/image/image-gallery";
-import { useAttachmentWorkspaceId } from "@/components/conversation/thread/attachment-context";
 import { ImageStack } from "@/components/conversation/thread/image-stack";
 import { RenderErrorCard } from "@/components/render-isolation/render-error-card";
 import { RenderIsolationBoundary } from "@/components/render-isolation/render-isolation-boundary";
@@ -20,10 +19,9 @@ import { shouldStackImages } from "@/lib/assistant/turn/image-stack-policy";
 export function UserMessageImages() {
   const locators = useAuiState(useShallow((state) => state.message.parts.flatMap((part) => (part.type === "image" ? [part.image] : []))));
   const messageId = useAuiState((state) => state.message.id);
-  const workspaceId = useAttachmentWorkspaceId();
   const images = useMemo(
-    () => locators.map((locator, index) => ({ src: resolveTransportImageSrc(locator, workspaceId), alt: `图片 ${index + 1}` })),
-    [locators, workspaceId],
+    () => locators.map((locator, index) => ({ src: resolveTransportImageSrc(locator), alt: `图片 ${index + 1}` })),
+    [locators],
   );
   const gallery = useImageGallery(images);
 
@@ -38,7 +36,8 @@ export function UserMessageImages() {
         <RenderErrorCard scope="attachment" label="图片附件" onRetry={onRetry} />
       )}
     >
-      <ImageTile src={images[index].src} alt={`图片 ${index + 1}`} onOpen={() => gallery.open(index)} />
+      <ImageTile src={images[index].src} alt={`图片 ${index + 1}`} onOpen={() => gallery.open(index)}
+        contextTarget={images[index].src ? { kind: "image", src: images[index].src, file: null } : undefined} />
     </RenderIsolationBoundary>
   );
 

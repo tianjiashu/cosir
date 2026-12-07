@@ -18,10 +18,8 @@ import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { OutlineButton, revealSourceLine } from "@/components/markdown/outline-button";
 import { getSkill, getSkillFile, type SkillDetail } from "@/lib/api/extensions";
-import { desktopHost } from "@/lib/desktop-host";
+import { fileExit } from "@/lib/desktop-host/file-exits";
 import { userErrorMessage } from "@/lib/errors/user-error-message";
-import { frontendLog } from "@/lib/logging/frontend-log";
-import { notify } from "@/lib/notify";
 import { queryKeys } from "@/lib/query/query-keys";
 import { SKILL_ENTRY_FILE } from "@/lib/skills/skill-file-tree";
 import { cn } from "@/lib/utils";
@@ -35,7 +33,7 @@ const LONG_DESCRIPTION_CHARS = 160;
  *
  * 用户打开它是为了决定「能不能放心启用」：它是什么（描述）、会让 Agent 做什么（正文与随附的脚本、参考文件）。
  * 在哪、谁能看到由列表的分组标题交代（用户从那里点进来），这里不重复。所以页头放名称与操作，下面是「文件清单 + 阅读区」两栏，阅读区占满剩余高度、
- * 只有它自己滚动。全部内容只读：Skill 不在这里编辑或删除，要删用「在文件夹中显示」。
+ * 只有它自己滚动。全部内容只读：Skill 不在这里编辑或删除，要删用「在文件管理器中显示」。
  */
 export function SkillDetailPage({ workspaceId, name }: { workspaceId: number | null; name: string }) {
   const actions = useSkillActions(workspaceId);
@@ -56,13 +54,8 @@ export function SkillDetailPage({ workspaceId, name }: { workspaceId: number | n
   }
 
   const skill = detailQuery.data;
-
-  const reveal = () => {
-    desktopHost!.files.reveal(skill.directory).catch((error: unknown) => {
-      void frontendLog("WARNING", "skill_reveal_failed", "在文件夹中显示 Skill 失败", { data: { skill: skill.name }, error });
-      notify.error("无法在文件夹中显示", { error });
-    });
-  };
+  // 与文件浏览器、条目菜单同一个出口（失败提示与日志在那里）；没有桌面宿主时没有。
+  const reveal = fileExit("reveal");
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -75,8 +68,8 @@ export function SkillDetailPage({ workspaceId, name }: { workspaceId: number | n
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <Switch checked={skill.enabled} aria-label={`${skill.enabled ? "停用" : "启用"} Skill ${skill.name}`} disabled={actions.busy} onClick={() => actions.setEnabled([skill.name], !skill.enabled)} />
-            {desktopHost && (
-              <TooltipIconButton tooltip="在文件夹中显示" className="size-7" onClick={reveal}><FolderOpenIcon /></TooltipIconButton>
+            {reveal && (
+              <TooltipIconButton tooltip={reveal.label} className="size-7" onClick={() => reveal.run(skill.directory)}><FolderOpenIcon /></TooltipIconButton>
             )}
           </div>
         </div>

@@ -7,6 +7,7 @@ import { StaticMarkdown } from "@/components/markdown/static-markdown";
 import { ReferenceChip } from "@/components/workspace-references/reference-chip";
 import { QuoteBlock } from "@/components/conversation/quotes/quote-block";
 import { userMessageSegments } from "@/lib/assistant/turn/user-message-segments";
+import { markdownDocumentExcerpt } from "@/lib/text-selection/excerpt-blocks";
 
 /**
  * 用户消息气泡内的正文与行内胶囊（图片除外，见 `UserMessageImages`）。
@@ -32,10 +33,13 @@ export function UserMessageContent() {
       {segments.map((segment, index) => {
         switch (segment.type) {
           case "text":
+            // 文字片段是可摘录的整篇 Markdown（见 `excerpt-blocks`）；胶囊与摘录块不登记，不进摘录。
             return (
-              <StaticMarkdown key={index} className="contents [&>p]:inline">
-                {segment.text}
-              </StaticMarkdown>
+              <div key={index} {...markdownDocumentExcerpt(segment.text)} className="contents">
+                <StaticMarkdown className="contents [&>p]:inline">
+                  {segment.text}
+                </StaticMarkdown>
+              </div>
             );
           case "ref":
             return <ReferenceChip key={index} capsule={segment.capsule} />;

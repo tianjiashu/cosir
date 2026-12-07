@@ -104,7 +104,9 @@ export const VirtualizedThreadMessages: FC<VirtualizedThreadMessagesProps> = mem
       if (messageId !== undefined && messageId !== FORK_BOUNDARY_ROW) rememberMessageHeight(sessionId, element.clientWidth, messageId, size, messagesById(aui.thread().getState().messages).get(messageId));
     }),
     getItemKey,
-    overscan: 8,
+    // 按行数算、行是整条消息（一轮回复常有几屏高）：两侧各留 2 行就够滚到时已挂好、已量过。原先的 8 行让
+    // 十来轮的会话一打开就全部挂载、解析全部 Markdown，打开会话的耗时随会话长短而不是随视口增长。
+    overscan: 2,
     rangeExtractor: (range) => Array.from(new Set([
       ...defaultRangeExtractor(range),
       ...activeIndexes,

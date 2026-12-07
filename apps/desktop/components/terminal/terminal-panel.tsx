@@ -237,6 +237,7 @@ export function TerminalPanel({ sessionId }: { sessionId: number }) {
                     onSearchResults={handleSearchResults}
                     onOpenSearch={openSearch}
                     onOpenLink={links.open}
+                    knownMissing={links.knownMissing}
                     registerView={registerView}
                   />
                 ))}

@@ -7,10 +7,16 @@ import { xtermCardTheme } from "@/components/terminal/xterm-appearance";
 import { useThemeState } from "@/lib/theme/theme-preference";
 import { TerminalOutputView, type TerminalSnapshot } from "./output-viewport";
 
-/** 视口对外只开放「取已渲染文本」：复制按钮在点击时才读，xterm 实例不出视口。 */
+/**
+ * 视口对外只开放「取已渲染文本」与「读、清用户选区」：复制按钮与摘录在用到时才读，xterm 实例不出视口。
+ * 视口还没挂载时选区读作空。
+ */
 export type TerminalViewportHandle = {
   copyText: () => string;
   scrollToBottom: () => void;
+  selectionText: () => string;
+  selectionRect: () => DOMRect | null;
+  clearSelection: () => void;
 };
 
 type TerminalViewportProps = {
@@ -42,7 +48,13 @@ export function TerminalViewport({ output, links, onTruncatedChange, initialLine
   const initialThemeRef = useRef(resolvedTheme);
   initialThemeRef.current = resolvedTheme;
 
-  useImperativeHandle(ref, () => ({ copyText: () => viewRef.current?.copyText() ?? "", scrollToBottom: () => viewRef.current?.scrollToBottom() }), []);
+  useImperativeHandle(ref, () => ({
+    copyText: () => viewRef.current?.copyText() ?? "",
+    scrollToBottom: () => viewRef.current?.scrollToBottom(),
+    selectionText: () => viewRef.current?.selectionText() ?? "",
+    selectionRect: () => viewRef.current?.selectionRect() ?? null,
+    clearSelection: () => viewRef.current?.clearSelection(),
+  }), []);
 
   useLayoutEffect(() => {
     const container = containerRef.current;
@@ -55,6 +67,7 @@ export function TerminalViewport({ output, links, onTruncatedChange, initialLine
       links: {
         getWorkspaceRoot: () => latestRef.current.links.getWorkspaceRoot(),
         onOpenLink: (target) => latestRef.current.links.onOpenLink(target),
+        knownMissing: (target) => latestRef.current.links.knownMissing(target),
       },
       onTruncatedChange: (truncated) => latestRef.current.onTruncatedChange(truncated),
     });

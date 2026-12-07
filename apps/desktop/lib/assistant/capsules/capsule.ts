@@ -17,6 +17,14 @@ import { baseName } from "@/lib/files/file-name";
  */
 
 export type FileCapsule = { kind: "file"; path: string };
+
+/**
+ * 本机文件附件胶囊：目录的路径按语法约定以 `/` 结尾。宿主与本机来源给的路径可能带反斜杠或已有尾分隔符，
+ * 一律归一成去掉尾分隔符再补一个 `/`；所有产出本机目录胶囊的入口都经这里。
+ */
+export function localFileCapsule(path: string, directory: boolean): FileCapsule {
+  return { kind: "file", path: directory ? `${path.replace(/[\\/]+$/, "")}/` : path };
+}
 /** 工作区里的位置：行范围或 PDF 页码至多一个（`ref` 与来自文件的 `quote` 共用）。 */
 export type WorkspaceLocator = { lines?: string; page?: string };
 export type RefCapsule = { kind: "ref"; path: string } & WorkspaceLocator;
@@ -99,7 +107,7 @@ export function capsuleFromTag(tag: string, attributesText: string): Capsule | n
   if (tag === "quote") {
     const text = raw("text");
     const path = attributes.get("path");
-    // 位置只对文件有意义：有行号或页码就得有路径；来自对话回复的摘录没有路径。
+    // 位置只对文件有意义：有行号或页码就得有路径；来自对话内容（回复、工具输出、用户消息）的摘录没有路径。
     if (!text.trim() || path === "" || (path === undefined && Object.keys(locator).length)) return null;
     const note = attributes.get("note");
     return { kind: "quote", ...(path !== undefined ? { path, ...locator } : {}), text, ...(note ? { note } : {}) };

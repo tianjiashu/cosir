@@ -42,7 +42,7 @@ export function createAttachmentAdapter(): AttachmentAdapter {
       };
     },
     async remove() {
-      // 图片是 workspace 级永久资源；移除动作只改变当前 Composer 的引用。
+      // 图片是系统级永久资源；移除动作只改变当前 Composer 的引用。
       // Run 编辑提交时会通过新的 image_asset_ids 重建 image_paths，不删除物理文件。
     },
   };

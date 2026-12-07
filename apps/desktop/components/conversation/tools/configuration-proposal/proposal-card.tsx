@@ -2,7 +2,7 @@ import { SlidersHorizontalIcon } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
 
 import { AwaitingFooter, AwaitingFrame, AwaitingHeader } from "@/components/conversation/tools/awaiting/awaiting-frame";
-import { useAttachmentWorkspaceId } from "@/components/conversation/thread/attachment-context";
+import { useThreadWorkspaceId } from "@/components/conversation/thread/thread-workspace-context";
 import { useMCPServerTests } from "@/components/configuration/mcp/use-mcp-server-tests";
 import { ThinkingLabel } from "@/components/conversation/turn/thinking-label";
 import { Button } from "@/components/ui/button";
@@ -63,7 +63,7 @@ function ProposalCardBody({ proposal, part, sessionId, interactive, inherited }:
   const outcome = part.configurationOutcome;
   const state = proposalCardState({ outcome, inherited, inFlight: useProposalInFlight(sessionId, toolCallId, outcome) });
   // 只有挂在会话页（有工作区）的时间线可操作；只读阅读器看不到工作区，卡片只展示。
-  const workspaceId = useAttachmentWorkspaceId();
+  const workspaceId = useThreadWorkspaceId();
   const canAct = interactive && workspaceId !== undefined;
   const traceOutcome = outcome?.items.length ? outcome : undefined;
 

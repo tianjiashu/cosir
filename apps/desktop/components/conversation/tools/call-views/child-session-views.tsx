@@ -1,5 +1,6 @@
 import { awaitingPresentation, executionStatusPresentation, toneTextClass } from "@/components/session-status/session-status-indicator";
 import { useSessionStatus } from "@/lib/session-status/session-status-store";
+import { PLAIN_EXCERPT_BLOCK } from "@/lib/text-selection/excerpt-blocks";
 import { cn } from "@/lib/utils";
 import { useOpenSession } from "@/components/links/use-open-session";
 import { CallOpenButton } from "../call-open-button";
@@ -34,7 +35,7 @@ export const delegationView: CallView = (data, context) => {
   return {
     status: openable && !context.inherited ? <ChildSessionProblem childSessionId={display.childSessionId!} /> : undefined,
     actions: openable ? <OpenDelegatedSession sessionId={display.childSessionId!} title={display.title ?? "子 Agent"} /> : undefined,
-    detail: typeof context.args.message === "string" ? { render: () => <DetailSurface className="text-muted-foreground whitespace-pre-wrap break-words">{context.args.message as string}</DetailSurface> } : undefined,
+    detail: typeof context.args.message === "string" ? { render: () => <DetailSurface className="text-muted-foreground whitespace-pre-wrap break-words"><span {...PLAIN_EXCERPT_BLOCK}>{context.args.message as string}</span></DetailSurface> } : undefined,
   };
 };
 
@@ -65,7 +66,7 @@ export const agentSessionResultView: CallView = (data, context) => {
       render: () => (
         <DetailSurface className="space-y-1">
           {result.endReason && <p className="text-warning">{result.endReason}</p>}
-          {result.finalOutput && <p className="text-muted-foreground break-words whitespace-pre-wrap">{result.finalOutput}</p>}
+          {result.finalOutput && <p {...PLAIN_EXCERPT_BLOCK} className="text-muted-foreground break-words whitespace-pre-wrap">{result.finalOutput}</p>}
         </DetailSurface>
       )
     } : undefined,

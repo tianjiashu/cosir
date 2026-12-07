@@ -20,8 +20,9 @@ const PENDING_HIGHLIGHT = "cosir-selection-pending";
 /**
  * 「选中 → 对话」的浮条：选区确定后在选区第一行上方、与选区起点对齐出现「摘录」（放在下方会盖住正往下读的内容，上方放不下时
  * 由弹层自动翻到下方）；点它或按 Cmd+L 在原位展开评论框，回车或发送按钮把摘录连同批注
- * （`note`）经 `reference-bridge` 加进当前会话输入框上方的摘录条，Esc 放弃。对话回复与文件阅读器共用，各界面只
- * 提供选区来源（`useDomSelectionSource` 或编辑器选区）。
+ * （`note`）经 `reference-bridge` 加进当前会话输入框上方的摘录条，Esc 放弃；加入后由来源清掉页面上的选区
+ * （`PendingSelection.clear`）。对话线程、文件阅读器与终端阅读器共用，各界面只提供选区来源（`useDomSelectionSource`、
+ * 编辑器选区或终端选区）。
  *
  * 显隐只看 `state.pending`：按钮状态下弹层的「点到外面」不关它（拖选结束的那次 click 也算点到外面，曾让按钮
  * 一出现就被关掉），选区折叠才消失。评论框里写了字时点到别处不关，空着就关。
@@ -31,10 +32,13 @@ const PENDING_HIGHLIGHT = "cosir-selection-pending";
  */
 export function SelectionToolbar({ state, workspaceId, source }: {
   state: TextSelectionState;
-  /** 摘录要求输入框属于哪个工作区（`FileScope.composerWorkspaceId`）；不绑工作区（本机文件、对话回复）为 null。 */
+  /**
+   * 摘录要求输入框属于哪个工作区（`FileScope.composerWorkspaceId`）；摘录不带工作区路径（本机文件、终端输出）时为
+   * null，任何输入框都能加。对话线程传所在工作区。
+   */
   workspaceId: number | null;
   /** 日志里区分来源界面。 */
-  source: "conversation" | "file";
+  source: "conversation" | "file" | "terminal";
 }) {
   const bridge = useReferenceBridge();
   const [note, setNote] = useState("");
@@ -69,7 +73,7 @@ export function SelectionToolbar({ state, workspaceId, source }: {
     void frontendLog("INFO", "selection_quote_added", "摘录已加入输入框", {
       data: { source, length: pending.quote.text.length, withNote: Boolean(text), path: pending.quote.path },
     });
-    window.getSelection()?.removeAllRanges();
+    pending.clear();
     state.close();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {

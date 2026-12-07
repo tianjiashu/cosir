@@ -1,6 +1,5 @@
-import { moveMessageToComposer } from "@/lib/assistant/composer/move-to-composer";
 import { SplitIcon, ArrowUpIcon, CheckIcon, CopyIcon, Loader2Icon, PlayIcon, Undo2Icon } from "lucide-react";
-import { useContext, createContext, memo, Profiler, useEffect, useMemo, useRef, useState, type FC } from "react";
+import { useContext, memo, Profiler, useEffect, useMemo, useRef, useState, type FC } from "react";
 import {
   AuiIf,
   ActionBarPrimitive,
@@ -27,28 +26,28 @@ import { CurrentActivity } from "@/components/conversation/turn/current-activity
 import { Turn } from "@/components/conversation/turn/turn";
 import { Button } from "@/components/ui/button";
 import { TooltipIconButton } from "@/components/ui/tooltip-icon-button";
-import {
-  deriveComposerAction,
-  isWithdrawableLatestUserMessage,
-  messageDelivery,
-} from "@/lib/assistant/composer/action-policy";
+import { deriveComposerAction, messageDelivery } from "@/lib/assistant/composer/action-policy";
 import { readRuntimeTransportState } from "@/lib/assistant/transport/transport-state-operations";
-import { isActiveRunStatus, type TransportActivity, type TransportMessageSource, type TransportSessionTask } from "@/lib/assistant/contract";
+import { isActiveRunStatus, type TransportInputOrigin, type TransportMessageSource } from "@/lib/assistant/contract";
 import { shortcutLabel } from "@/lib/keyboard/shortcuts";
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { cn } from "@/lib/utils";
 import { COMPOSER_LAUNCH_BLOCKER_TEXT, useComposerLaunch, type ComposerLaunchBlocker } from "@/lib/assistant/composer/composer-launch";
-import { AttachmentWorkspaceContext } from "@/components/conversation/thread/attachment-context";
+import { ThreadWorkspaceContext } from "@/components/conversation/thread/thread-workspace-context";
 import { SessionOrigin } from "@/components/conversation/thread/session-origin";
-import { FORK_BLOCKER_TEXT, useForkBlocker } from "@/lib/session-fork/fork-readiness";
-import { SessionTaskCard } from "@/components/conversation/thread/session-task-card";
+import { ThreadContext, useThreadContext, type ThreadContextValue } from "@/components/conversation/thread/thread-context";
+import { MessageContextMenu } from "@/components/conversation/context-menu/message-context-menu";
+import { AssistantMessageMenuItems, UserMessageMenuItems } from "@/components/conversation/context-menu/message-menu-items";
+import { ForkSessionMenuItems } from "@/components/conversation/context-menu/session-menu-items";
+import { FORK_REPLY_HINT, useForkReply } from "@/components/conversation/thread/use-fork-reply";
+import { useWithdrawMessage, type WithdrawMessage } from "@/components/conversation/thread/use-withdraw-message";
+import { InputOriginLine } from "@/components/conversation/thread/input-origin-line";
 import { VirtualizedThreadMessages } from "@/components/conversation/thread/virtualized-thread-messages";
 import { ConversationAsideSlot } from "@/components/conversation/thread/conversation-aside";
 import { EmptyThreadFrameContext } from "@/components/conversation/thread/empty-thread-frame";
 import { QueuedMessageBar, QueuedMessageRow } from "@/components/conversation/thread/queued-message-bar";
 import { QueuedMessageActions } from "@/components/conversation/thread/queued-message-actions";
 import { AgentInboundMessage } from "@/components/conversation/thread/agent-message";
-import { withdrawSessionMessage } from "@/lib/assistant/session-commands";
 import type { AssistantPerformanceProbe } from "@/lib/assistant/assistant-performance-probe";
 import { UserMessageContent, useHasUserMessageContent } from "@/components/conversation/thread/user-message-content";
 import { UserMessageImages } from "@/components/conversation/thread/user-message-images";
@@ -68,36 +67,15 @@ import { notify } from "@/lib/notify";
 import { LinkSessionContext, useOpenLink } from "@/components/links/use-open-link";
 import { MarkdownLinkScope } from "@/components/links/markdown-links";
 import { MarkdownSurface } from "@/components/markdown/markdown-surface";
-import { ReplySelection } from "@/components/conversation/quotes/reply-selection";
+import { ThreadSelection } from "@/components/conversation/quotes/thread-selection";
 import { ScrollToBottomButton } from "@/components/conversation/thread/scroll-to-bottom-button";
 import { FollowAfterSend } from "@/components/conversation/thread/follow-after-send";
 
-export type ThreadProps = {
-  /** 只渲染 canonical message UI，不提供写入操作。 */
-  readonly?: boolean;
-  sessionId: number;
-  workspaceId: number;
-  workspaceRoot?: string;
-  /** 正在分叉的回复 id。 */
-  forkingMessageId?: string | null;
-  onForkMessage?: (messageId: string) => void;
-  /** 可写对话必传（由 AssistantThreadSurface 提供）；只读对话不渲染 Composer，不需要。 */
-  onResumeBusiness?: () => Promise<void>;
-  /** 用户已请求停止 Session 的当前活动、尚未收敛（Session 级，前端看不到 Run）。 */
-  cancelling?: boolean;
+export type ThreadProps = ThreadContextValue & {
   performanceProbe?: AssistantPerformanceProbe | null;
 };
 
 const RESUME_FEEDBACK_TIMEOUT_MS = 15_000;
-type ThreadContextValue = Pick<ThreadProps, "forkingMessageId" | "onForkMessage" | "onResumeBusiness" | "workspaceRoot" | "cancelling" | "readonly" | "sessionId" | "workspaceId">;
-const ThreadContext = createContext<ThreadContextValue | null>(null);
-
-/** 线程内部组件只在 Thread 下渲染；缺 Provider 是装配错误，直接暴露。 */
-function useThreadContext(): ThreadContextValue {
-  const context = useContext(ThreadContext);
-  if (!context) throw new Error("ThreadContext 只能在 Thread 内使用");
-  return context;
-}
 
 const isNewChatView = (state: AssistantState) => state.thread.messages.length === 0;
 
@@ -111,7 +89,7 @@ export const Thread: FC<ThreadProps> = memo(function Thread({ readonly = false, 
   const messageLinks = useOpenLink("message", sessionId);
   return (
     <ThreadContext.Provider value={{ sessionId, workspaceId, workspaceRoot, forkingMessageId, onForkMessage, onResumeBusiness, cancelling, readonly }}>
-      <AttachmentWorkspaceContext.Provider value={workspaceId}>
+      <ThreadWorkspaceContext.Provider value={workspaceId}>
       <LinkSessionContext.Provider value={sessionId}>
       <MarkdownLinkScope opener={messageLinks} icons>
       <ThreadPrimitive.Root className="aui-root aui-thread-root bg-background flex h-full min-h-0 min-w-0 flex-col">
@@ -126,7 +104,7 @@ export const Thread: FC<ThreadProps> = memo(function Thread({ readonly = false, 
         <SessionOrigin />
         <ThreadPrimitive.Viewport autoScroll={false} scrollToBottomOnRunStart={false} className="relative flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto">
             <div aria-hidden="true" className="scroll-fade-top" />
-            <ReplySelection workspaceId={workspaceId} />
+            <ThreadSelection workspaceId={workspaceId} />
             {!readonly && <FollowAfterSend sessionId={sessionId} />}
             {/* 内容列与对话附注同处一个网格，附注在滚动容器里、滚动条在最外侧（见 ConversationAsideSlot）。 */}
             <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto]">
@@ -168,7 +146,7 @@ export const Thread: FC<ThreadProps> = memo(function Thread({ readonly = false, 
       </ThreadPrimitive.Root>
       </MarkdownLinkScope>
       </LinkSessionContext.Provider>
-      </AttachmentWorkspaceContext.Provider>
+      </ThreadWorkspaceContext.Provider>
     </ThreadContext.Provider>
   );
 });
@@ -351,16 +329,19 @@ const ThreadMessage: FC = () => {
   const { sessionId } = useThreadContext();
   const role = useAuiState((state) => state.message.role);
   const source = useAuiState((state) => messageSource(state.message.metadata.custom));
-  const task = useAuiState((state) => state.message.metadata.custom?.task as TransportSessionTask | undefined);
-  // Agent 消息在这里就分流：它不能进入 UserMessage 的编辑态恢复与排队判定。按提议开出的会话收到的任务说明画成任务卡。
-  if (source !== null) return task ? <SessionTaskCard task={task} source={source} /> : <AgentInboundMessage source={source} sessionId={sessionId} />;
+  // 还没并入的来信不能进入 UserMessage 的编辑态恢复与排队判定。
+  if (source !== null) return <AgentInboundMessage source={source} sessionId={sessionId} />;
   return role === "user" ? <UserMessage /> : <AssistantMessage />;
 };
 
-/** 读 converter 放进 `metadata.custom` 的发送方；只有 Agent 消息非空。 */
 function messageSource(custom: Record<string, unknown> | undefined): TransportMessageSource | null {
   const source = custom?.source;
   return source && typeof source === "object" ? (source as TransportMessageSource) : null;
+}
+
+function messageOrigin(custom: Record<string, unknown> | undefined): TransportInputOrigin | null {
+  const origin = custom?.origin;
+  return origin && typeof origin === "object" ? (origin as TransportInputOrigin) : null;
 }
 
 const UserMessage: FC = () => {
@@ -370,73 +351,34 @@ const UserMessage: FC = () => {
   return queued ? <QueuedMessageRow sessionId={sessionId} /> : <UserMessageView />;
 };
 
-/**
- * 气泡上的「撤回」：撤回这条消息开启的回合，把正文与附件放回输入框（编辑即撤回后改完再发）。只对
- * Session 已停下时的最新一条可用，撤回不通知模型、不撤销已经做过的事。
- */
-const WithdrawMessageButton: FC = () => {
-  const message = useAuiState((state) => state.message);
-  const canonical = useAuiState((state) => readRuntimeTransportState(state.thread.state)?.messages
-    .find((item) => item.id === state.message.id));
-  const { sessionId } = useThreadContext();
-  const [busy, setBusy] = useState(false);
-  const withdraw = async () => {
-    if (busy || message.role !== "user" || !canonical) return;
-    setBusy(true);
-    try {
-      await moveMessageToComposer({
-        sessionId,
-        message,
-        canonical,
-        remove: () => withdrawSessionMessage(sessionId, message.id),
-      });
-      void frontendLog("INFO", "message_withdrawn", "消息已撤回并放回输入框", { data: { sessionId, messageId: message.id } });
-    } catch (error) {
-      notify.error("撤回失败", { error, fallback: "这条消息可能已不是最新一条，请以对话内容为准" });
-      void frontendLog("WARNING", "message_withdraw_failed", "撤回消息失败", { data: { sessionId, messageId: message.id }, error });
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <TooltipIconButton tooltip="撤回（放回输入框）" aria-label="撤回" size="sm" disabled={busy} onClick={() => void withdraw()}>
-      {busy ? <Loader2Icon className="animate-spin" /> : <Undo2Icon />}
-    </TooltipIconButton>
-  );
-};
+/** 气泡上的「撤回」（规则与动作见 `useWithdrawMessage`，右键菜单共用）。 */
+const WithdrawMessageButton: FC<{ withdraw: WithdrawMessage }> = ({ withdraw }) => (
+  <TooltipIconButton tooltip="撤回（放回输入框）" aria-label="撤回" size="sm" disabled={withdraw.busy} onClick={() => void withdraw.run()}>
+    {withdraw.busy ? <Loader2Icon className="animate-spin" /> : <Undo2Icon />}
+  </TooltipIconButton>
+);
 
 const UserMessageView: FC = () => {
   const messageId = useAuiState((state) => state.message.id);
   const pending = useAuiState((state) => state.message.metadata.custom?.pending === true);
   // 后端队列里还没并入的插话：操作同排队条（立即发送、编辑、删除），停止或失败后留下的也由此处理。
   const interjection = useAuiState((state) => !pending && messageDelivery(state.message.metadata.custom) === "immediate");
+  const origin = useAuiState((state) => messageOrigin(state.message.metadata.custom));
   const hasContent = useHasUserMessageContent();
   // 渲染失败时的纯文本兜底：只拼正文，胶囊所在位置留空。
   const userText = useAuiState((state) => state.message.parts.map((part) => part.type === "text" ? part.text : "").join(""));
-  const { readonly: readonlyThread, sessionId } = useThreadContext();
-  const readonly = readonlyThread === true;
-  const canWithdraw = useAuiState((state) => {
-    if (readonly) return false;
-    const transportState = readRuntimeTransportState(state.thread.state);
-    if (!isWithdrawableLatestUserMessage(transportState, messageId)) return false;
-
-    // Transport runtime 可能在 canonical snapshot 到达前乐观渲染新的用户命令；
-    // 此期间不能因为旧 snapshot 仍在，就把上一条用户消息重新标记为可撤回。后端队列里还没并入的消息不算：
-    // 它们排在已并入的消息之后，但不妨碍撤回最新一条已并入的消息。
-    const latestRenderedUserMessageId = [...state.thread.messages]
-      .reverse()
-      .find((message) => message.role === "user"
-        && (message.metadata.custom?.pending === true || messageDelivery(message.metadata.custom) === null))?.id;
-    return latestRenderedUserMessageId === messageId;
-  });
+  const { sessionId } = useThreadContext();
+  const withdraw = useWithdrawMessage();
 
   return (
+    <MessageContextMenu messageItems={<UserMessageMenuItems />}>
     <MessagePrimitive.Root
       data-role="user"
       data-reveal-scope
       className="flex flex-col items-end px-2"
     >
       <div className="flex max-w-[85%] flex-col items-end gap-2">
+        {origin && <InputOriginLine origin={origin} />}
         <UserMessageImages />
         {hasContent && (
           <UserMessageBubble sessionId={sessionId} messageId={messageId}>
@@ -461,11 +403,11 @@ const UserMessageView: FC = () => {
       </div>
       <div className="mt-1 h-6 shrink-0">
         {pending ? <span role="status" className="text-muted-foreground text-xs leading-6">正在发送</span>
-          : interjection ? <QueuedMessageActions sessionId={sessionId} /> : <ActionBarPrimitive.Root
+          : interjection && !origin ? <QueuedMessageActions sessionId={sessionId} /> : <ActionBarPrimitive.Root
           data-reveal
           className="flex h-6 gap-1 transition-opacity"
         >
-          {canWithdraw && <WithdrawMessageButton />}
+          {withdraw && <WithdrawMessageButton withdraw={withdraw} />}
           <ActionBarPrimitive.Copy render={<TooltipIconButton tooltip="复制" aria-label="复制" size="sm" />}>
             <AuiIf condition={(state) => state.message.isCopied}><CheckIcon /></AuiIf>
             <AuiIf condition={(state) => !state.message.isCopied}><CopyIcon /></AuiIf>
@@ -473,6 +415,7 @@ const UserMessageView: FC = () => {
         </ActionBarPrimitive.Root>}
       </div>
     </MessagePrimitive.Root>
+    </MessageContextMenu>
   );
 };
 
@@ -484,29 +427,26 @@ const UserMessageView: FC = () => {
 const AssistantMessage: FC = () => {
   const { cancelling = false, sessionId, readonly = false } = useThreadContext();
   return (
-    <MessagePrimitive.Root data-role="assistant" data-reveal-scope className="relative -mb-6 px-2 pb-6">
-      <div className="text-foreground wrap-break-word">
-        <Turn sessionId={sessionId} readonly={readonly} cancelling={cancelling} footerAction={<ForkReplyAction />} />
-      </div>
-    </MessagePrimitive.Root>
+    <MessageContextMenu messageItems={<AssistantMessageMenuItems />} sessionItems={<ForkSessionMenuItems />}>
+      <MessagePrimitive.Root data-role="assistant" data-reveal-scope className="relative -mb-6 px-2 pb-6">
+        <div className="text-foreground wrap-break-word">
+          <Turn sessionId={sessionId} readonly={readonly} cancelling={cancelling} footerAction={<ForkReplyAction />} />
+        </div>
+      </MessagePrimitive.Root>
+    </MessageContextMenu>
   );
 };
 
 /**
- * 从这条回复往后分叉。这一回合还没了结（回复在进行，或截至这里交出去的后台任务还在跑）时入口不隐藏、置灰，悬停说明
- * 原因（规则见 `fork-readiness`）；用 aria-disabled 而不是 disabled：禁用的按钮收不到悬停，提示条出不来。
+ * 从这条回复往后分叉（规则与动作见 `useForkReply`，右键菜单共用）。不可用时入口不隐藏、置灰并悬停说明原因；
+ * 用 aria-disabled 而不是 disabled：禁用的按钮收不到悬停，提示条出不来。
  */
 function ForkReplyAction() {
-  const { readonly, onForkMessage, forkingMessageId, sessionId } = useThreadContext();
-  const id = useAuiState((state) => state.message.id);
-  const turn = useAuiState((state) => state.message.metadata.custom?.turn as number);
-  const inProgress = useAuiState((state) => isActiveRunStatus((state.message.metadata.custom?.activity as TransportActivity | null | undefined)?.status));
-  const blocker = useForkBlocker(sessionId, turn, inProgress);
-  if (readonly || !onForkMessage) return null;
-  const unavailable = blocker !== null || forkingMessageId != null;
-  return <TooltipIconButton tooltip={blocker !== null ? FORK_BLOCKER_TEXT[blocker] : "从这里分叉：开一个新会话，当前会话保持不变"} aria-label="从这里分叉" size="sm"
-    aria-disabled={unavailable || undefined} className="aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
-    onClick={() => { if (!unavailable) onForkMessage(id); }}>
-    {forkingMessageId === id ? <Loader2Icon className="animate-spin" /> : <SplitIcon />}
+  const fork = useForkReply();
+  if (!fork) return null;
+  return <TooltipIconButton tooltip={fork.blockedReason ?? `从这里分叉：${FORK_REPLY_HINT}`} aria-label="从这里分叉" size="sm"
+    aria-disabled={!fork.available || undefined} className="aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
+    onClick={fork.run}>
+    {fork.forking ? <Loader2Icon className="animate-spin" /> : <SplitIcon />}
   </TooltipIconButton>;
 }

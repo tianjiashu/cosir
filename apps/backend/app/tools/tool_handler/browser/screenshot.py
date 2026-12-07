@@ -22,7 +22,7 @@ from app.tools.tool_models import BrowserScreenshotArgs
 
 
 class BrowserScreenshotTool(BrowserTool):
-    """截图存进工作区附件目录（与用户上传同一套规则），以 ``images`` 交给工具图片通道。
+    """截图存进附件库（与用户上传同一套规则），以 ``images`` 交给工具图片通道。
 
     模型看不了图片时由 observe 节点把图片换成说明（``withhold_unviewable_images``），这里不判断。
     """
@@ -71,16 +71,14 @@ class BrowserScreenshotTool(BrowserTool):
         region: bool,
         full_page: bool,
     ) -> ToolObservation:
-        """截图存成工作区附件，作为工具图片交给模型。
+        """截图存进附件库，作为工具图片交给模型。
 
         宿主出图已不超过图片上限（``fit_scale``），入库不该再缩；真缩了说明两边的上限不一致，图上的像素
         不再是 browser_act 的坐标，记一条警告（上限一致由 ``test_browser_contract_guard.py`` 守着）。
         """
         data = screenshot_bytes(shot)
         try:
-            saved = AttachmentService().save_image(
-                execution_context.workspace_id, data, f"browser-{shot['tab_id']}.jpg"
-            )
+            saved = AttachmentService().save_image(data, f"browser-{shot['tab_id']}.jpg")
         except ImageNormalizationError as exc:
             log.warning(
                 "browser_screenshot_save_failed",
@@ -111,7 +109,7 @@ class BrowserScreenshotTool(BrowserTool):
             display_data=build_browser_page_display_data(
                 shot, screenshot=saved.descriptor.asset_id
             ),
-            images=[saved.path],
+            images=[saved.name],
         )
 
 

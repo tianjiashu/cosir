@@ -29,10 +29,7 @@ export function useRuntimeTransport(
   const catalog = useModelCatalog();
   const catalogRef = useRef(catalog);
   catalogRef.current = catalog;
-  const attachmentAdapter = useMemo(
-    () => context.workspaceId == null ? null : createAttachmentAdapter(),
-    [context.workspaceId],
-  );
+  const attachmentAdapter = useMemo(() => createAttachmentAdapter(), []);
 
   /**
    * 命令提交被拒或未能发出（HTTP 非 2xx、网络失败、附件失效）：内容回到用户手里并说明原因。
@@ -75,7 +72,7 @@ export function useRuntimeTransport(
         throw new UserFacingError(COMPOSER_LAUNCH_BLOCKER_TEXT[launch.blocker]);
       }
       // 正文里的胶囊标签就是机器可读的指针，原样发送；只有待上传图片在这里上传、换成附件 locator。
-      const parts = await uploadPendingImages(context.workspaceId, command.message.parts, context.traceId);
+      const parts = await uploadPendingImages(command.message.parts, context.traceId);
       const message = { ...command.message, parts } as SessionMessageRequest["message"];
       const request: SessionMessageRequest = {
         message,

@@ -455,3 +455,72 @@ def test_notice_and_empty_draft_do_not_steal_the_first_visible_input_turn():
     assert [item["role"] for item in messages] == ["user", "assistant"]
     assert messages[0]["parts"][0]["text"] == "request"
     assert messages[1]["parts"][0]["text"] == "response"
+
+
+@pytest.mark.parametrize("project", [True, False], ids=["shown", "hidden"])
+@pytest.mark.parametrize(
+    ("kind", "visible"),
+    [
+        ("user_input", True),
+        ("assignment", True),
+        ("agent_message", True),
+        ("text", True),
+        ("tool_call", True),
+        ("empty", False),
+        ("notice", False),
+        ("decision", False),
+        ("background_result", False),
+        ("tool_image", False),
+    ],
+)
+def test_live_and_restored_visibility_allocate_the_same_next_turn(
+    monkeypatch, kind, visible, project
+):
+    """恢复只看展示事实；未进入模型上下文的可见草稿也占用回合，隐藏输入与合成通知不占用。"""
+    from app.models.message_context.conversation_input import InputOrigin, MessageSource
+
+    metadata = EmptyMessageMetadata()
+    message = {"role": "user", "content": kind}
+    if kind in ("user_input", "assignment", "agent_message"):
+        metadata = UserMessageMetadata(
+            kind="agent_message" if kind == "agent_message" else "user_input",
+            presentation=UserInputPresentation(text=kind),
+            source=MessageSource(session_id=9, name="sender") if kind == "agent_message" else None,
+            origin=InputOrigin(session_id=9, name="parent", relation="delegated")
+            if kind == "assignment"
+            else None,
+        )
+    elif kind in ("text", "empty", "tool_call"):
+        message = (
+            _ai_message("c1")
+            if kind == "tool_call"
+            else {"role": "assistant", "content": "reply" if kind == "text" else ""}
+        )
+    else:
+        metadata = UserMessageMetadata(kind=kind, tool_call_id=None if kind == "notice" else "c1")
+    live = _manager(_ContextStore(0))
+    assert live._turn_for_new_row(message, metadata, project) == 1
+    store = _ContextStore(1)
+    row = SimpleNamespace(message=message, metadata=metadata, project_to_transport=project, turn=1)
+    monkeypatch.setattr(store, "run_records", lambda *_: [row])
+    monkeypatch.setattr(store, "max_turn", lambda *_: 1)
+    restored = _manager(store)
+    restored.begin_run(SimpleNamespace(session_id=7, id=2))
+    expected = 2 if visible and project else 1
+    for manager in (live, restored):
+        assert (
+            manager._turn_for_new_row({"role": "user", "content": "next"}, _user_meta("next"), True)
+            == expected
+        )
+
+
+def test_empty_draft_becoming_visible_opens_next_input_turn():
+    """同一草稿的后续帧首次带正文时，后来的用户输入必须开启下一回合。"""
+    manager = _manager(_ContextStore(0), next_sequence=1)
+    manager.current_run_id = 2
+    manager.save_model_response(model_response(content=""), include_in_context=False)
+    manager.save_model_response(model_response(content="visible"), include_in_context=False)
+    assert (
+        manager._turn_for_new_row({"role": "user", "content": "next"}, _user_meta("next"), True)
+        == 2
+    )
