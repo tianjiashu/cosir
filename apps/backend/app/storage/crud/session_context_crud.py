@@ -84,12 +84,13 @@ class SessionContextCrud:
     def list_unsettled_placeholders(
         self, session_id: int | None = None, db: DbSession | None = None
     ) -> list[SessionContextRecord]:
-        """还在等结果的占位行：仍为 ``pending`` 的后台占位（metadata ``background`` 是工作记录），
-        以及已接收决定、执行中（``running``）的 HITL 等待占位。
+        """查询未结算占位：``pending`` 且 metadata 带 ``background`` 的后台占位，以及仍为 ``running`` 的行。
 
-        tool 行只有这两类会以非终态落库（普通观察写入即终态），所以按状态即可识别。``session_id`` 为
-        ``None`` 时跨全部 Session（重启收尾用）。按 metadata JSON 过滤，不改表结构。只看仍在上下文
-        里的行：与决定入口、后台等待判定同一口径。
+        ``pending`` 且无后台记录的用户等待占位不在其中：它仍可等待用户回答，不能被后台工作中断或
+        重启收尾一并取消；等待判定另见 ``awaiting_user``。当前决定并入直接结算为 ``completed``，
+        ``running`` 分支是按持久状态兜底，不表示决定需要重放执行。
+        ``session_id`` 为 ``None`` 时跨全部 Session（重启收尾用）。只读有本地 Run 且仍在上下文里的行，
+        继承和已撤回的行不参与结算。
         """
 
         metadata_json = SessionContextModel.metadata_json

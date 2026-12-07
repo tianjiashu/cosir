@@ -38,7 +38,8 @@ class ToolCallCreatedEvent(WorkflowEventEnvelope):
 class ToolCallArgumentsEvent(WorkflowEventEnvelope):
     """模型流收口后的调用参数（展示用解码）；不代表准入或执行，不改变调用状态。
 
-    只来自模型输出，与冷重建同源：被拒绝的调用不会有 running，Hook 改写的业务参数也不是调用事实。
+    参数只来自模型输出，与冷重建同源；执行层校验、转换后的参数不能回写成模型调用事实，否则实时
+    展示与历史重建会不一致。收到本事件不代表工具已执行，被准入拒绝的调用不会发出 ``running``。
     """
 
     type: Literal["tool_call_arguments"] = "tool_call_arguments"

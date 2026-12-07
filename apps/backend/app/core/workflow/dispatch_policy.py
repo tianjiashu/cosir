@@ -26,8 +26,8 @@ Phase = Literal["driving", "suspended", "idle"]
 
 由 ``SessionActor`` 依当前 Run 与执行登记得出，本模块只消费：
 
-- ``driving``：有执行者。以执行登记为准而不看 Run 状态：workflow 先写终态或挂起，执行者还要跑完
-  STOP Hook、收束工具调用才释放，这段时间仍算 ``driving``——此时另开执行会出现两个执行者。
+- ``driving``：有执行者。Run 已终态或挂起不代表驱动已退出：标题支线、模型 client 与失败调用还可能
+  在收尾。以 ``SessionExecution`` 的登记为准，注销前仍算 ``driving``，否则可能同时出现两个执行者。
 - ``suspended``：没有执行者且 Run 挂起，等可唤醒消息。
 - ``idle``：没有执行者且 Run 已到终态，或尚无 Run。
 """

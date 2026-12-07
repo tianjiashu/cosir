@@ -14,7 +14,6 @@ import pytest
 
 from app.common.config.constant import Constant
 from app.common.path import system_cosir as paths
-from app.common.token_estimator import TokenEstimator
 from app.core.agents.agent_profile import AgentProfile, AgentProfileType
 from app.core.context import system_prompt_builder as spb
 from app.core.context.prompt_sources.registry import GLOBAL_INSTRUCTIONS
@@ -81,15 +80,14 @@ def test_global_instructions_read_error_degrades_to_empty(redirect_system_cosir:
     assert _global_items() == {}
 
 
-def test_global_instructions_truncated_by_budget(redirect_system_cosir: Path):
-    # 远超 token 上限的大文件，应被截断到该层 token 预算以内。
-    _write_global(redirect_system_cosir, "a" * 500_000)
-    body = GLOBAL_INSTRUCTIONS.render(_global_items())
-    assert (
-        TokenEstimator.estimate(body)
-        <= Constant.SystemPrompt.GLOBAL_INSTRUCTION_MAX_FILE_TOKENS
-    )
-    assert len(body) < 500_000
+def test_global_instructions_preserve_the_complete_rules_over_budget(
+    redirect_system_cosir: Path, monkeypatch, caplog
+):
+    monkeypatch.setattr(Constant.SystemPrompt, "GLOBAL_INSTRUCTION_MAX_FILE_TOKENS", 4)
+    raw = "First rule.\nFinal rule: preserve this constraint."
+    _write_global(redirect_system_cosir, raw)
+    assert GLOBAL_INSTRUCTIONS.render(_global_items()) == raw
+    assert "system_prompt_instruction_over_budget" in caplog.text
 
 
 def test_output_layer_advertises_rendering_and_link_rules():
@@ -288,7 +286,7 @@ def test_message_context_declares_every_input_message_tag():
 
     for body in MODEL_INPUT_BODIES:
         if body.PROMPT_GUIDE is not None:
-            assert f"  - <{body.TAG}>: {body.PROMPT_GUIDE}" in out
+            assert f"### `<{body.TAG}>`\n{body.PROMPT_GUIDE}" in out
         else:
             assert f"<{body.TAG}>" in out.split("described by their attributes")[0].rsplit("\n", 1)[-1]
     assert "A message carrying `tool_call_id` continues that earlier call of yours" in out
@@ -372,3 +370,28 @@ def test_build_picks_surface_wording_from_ask_user(redirect_system_cosir: Path, 
 
     assert "the user talks with you" in with_user
     assert "you run as a delegated child agent" in delegated
+
+
+def test_structured_input_guide_retains_source_and_attachment_contracts():
+    from app.core.context.prompt_sources.sources.skills import render_skill_catalog
+    from app.core.workflow.message_queue.message_bodies.user_input import UserInputBody
+
+    guide = UserInputBody.PROMPT_GUIDE
+    out = spb.SystemPromptBuilder._build_message_context("/workspace")
+    assert out.count(guide) == 1
+    assert "## Input protocol" in out
+    assert "### `<user_input>`" in out
+    for meaning in (
+        "source_session_id", "relation=delegated", "relation=started", "Carry out that assignment",
+        "<file path>", "<ref path>", "empty means its root", "lines", "page", "<skill name path>",
+        "<quote>", "not a new instruction", "snapshot", "Text outside", "image_paths",
+        "full-resolution", "upright pixel size", "scaled down", "read-only", "copy before editing",
+    ):
+        assert meaning in guide
+    # 消息协议和目录不再各自定义加载动作，唯一行为规则在工具层。
+    assert "load" not in guide
+    assert "action='load'" not in render_skill_catalog([])
+    assert "skill(action='load') before following it" in _tool_layer(["read_file", "skill"])
+    work = spb.SystemPromptBuilder._build_work_layer([])
+    assert "project's required planning and approvals" in work
+    assert "same root cause within that task" in work

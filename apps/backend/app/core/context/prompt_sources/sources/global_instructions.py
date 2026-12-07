@@ -14,8 +14,8 @@ from app.common.config.logging.logger import log
 from app.common.file_signature import stat_signature
 from app.common.file_utils import read_text_file
 from app.common.path.system_cosir import system_instruction_file
-from app.common.token_estimator import TokenEstimator
 from app.core.context.prompt_sources.cache import projection_cache
+from app.core.context.prompt_sources.instruction_budget import warn_instruction_budget
 from app.core.context.prompt_sources.source import (
     ItemDiff,
     PromptSource,
@@ -59,12 +59,12 @@ class GlobalInstructionsSource(PromptSource):
                 extra={"msg": "全局指令读取失败", "data": {"path": str(path), "error": str(exc)}},
             )
             return {}
-        content = TokenEstimator.truncate(
-            raw, Constant.SystemPrompt.GLOBAL_INSTRUCTION_MAX_FILE_TOKENS
+        warn_instruction_budget(
+            raw, source=str(path), max_tokens=Constant.SystemPrompt.GLOBAL_INSTRUCTION_MAX_FILE_TOKENS
         )
-        if not content.strip():
+        if not raw.strip():
             return {}
-        return {_ITEM_KEY: SourceItem(fingerprint(content), content)}
+        return {_ITEM_KEY: SourceItem(fingerprint(raw), raw)}
 
     def render(self, items: SourceItems) -> str:
         return "\n".join(item.text for item in items.values())

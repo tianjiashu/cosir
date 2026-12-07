@@ -92,8 +92,10 @@ class SessionProposalService:
 
         ``fork`` 复制到提议调用为止，``fresh`` 建一个带主 Agent 工具面的新会话并写身份声明。会话归用户（不是
         派生），只经 ``started_by`` 汇报给提议方。判重、建会话、身份声明与任务说明在工作区闸门内同一个写事务里
-        完成；同一次调用已开出过就返回那一个。任务说明以提议方的 Agent 消息投递，配置取提议所在的 Run。提交后
-        拉起 actor、推送目录失效，并刷新提议方快照里的 ``started_sessions``。
+        完成；同一次调用已开出过就返回那一个。任务说明经 ``prepare_assignment`` 投递为带提议方来源
+        （``InputOrigin.relation="started"``）的用户输入，配置取提议所在的 Run：它是新会话要执行的任务，
+        不可改成普通 Agent 来信，也不可冒充用户亲手输入。提交后拉起 actor、推送目录失效，并刷新提议方
+        快照里的 ``started_sessions``。
         """
         proposer = self._session_crud.get(session_id)
         started: SessionProposal | None = None

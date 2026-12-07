@@ -13,8 +13,8 @@ from app.common.config.constant import Constant
 from app.common.config.logging.logger import log
 from app.common.file_signature import stat_signature
 from app.common.file_utils import read_text_file
-from app.common.token_estimator import TokenEstimator
 from app.core.context.prompt_sources.cache import projection_cache, workspace_scope
+from app.core.context.prompt_sources.instruction_budget import warn_instruction_budget
 from app.core.context.prompt_sources.source import (
     ItemDiff,
     PromptSource,
@@ -61,11 +61,11 @@ class WorkspaceInstructionsSource(PromptSource):
                 },
             )
             return {}
-        content = TokenEstimator.truncate(
-            raw, Constant.SystemPrompt.WORKSPACE_INSTRUCTION_MAX_FILE_TOKENS
+        warn_instruction_budget(
+            raw, source=str(absolute), max_tokens=Constant.SystemPrompt.WORKSPACE_INSTRUCTION_MAX_FILE_TOKENS
         )
         key = relative.as_posix()
-        text = f"{_HEADER}./{key}\n{content}"
+        text = f"{_HEADER}./{key}\n{raw}"
         return {key: SourceItem(fingerprint(text), text)}
 
     def render(self, items: SourceItems) -> str:

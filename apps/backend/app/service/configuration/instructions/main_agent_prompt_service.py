@@ -74,7 +74,7 @@ class MainAgentPromptConfigurationService:
         返回：
             当前实际供主 Agent 使用的提示词及其来源元数据；用户尚未配置时 ``content`` 为空串，
             ``token_length`` 为 0。读取侧不做空白与 token 预算校验：空白是合法的「未配置」状态，
-            超预算正文由 ``SystemPromptBuilder`` 注入 ``<agent_layer>`` 时按同一预算截断。
+            超预算正文由 ``SystemPromptBuilder`` 注入 ``<agent_layer>`` 时完整保留并按同一预算告警。
 
         异常：
             ConfigurationPathError: 用户配置路径不在受信任根目录内，或路径命中符号链接边界。
@@ -170,7 +170,7 @@ class MainAgentPromptConfigurationService:
         """把正文转换为带预算元数据的文档（不执行空白或预算校验）。
 
         校验职责分离：读取侧接受空白与超预算正文（空白表示未配置，超预算由系统提示词构建层
-        注入时截断），写入侧由 :meth:`_assert_writable` 先行拒绝不可运行的内容。
+        注入时告警并保留全文），写入侧由 :meth:`_assert_writable` 先行拒绝超预算内容。
         """
 
         return MainAgentPromptDocument(

@@ -366,6 +366,7 @@ def test_manual_only_skills_stay_out_of_the_model_catalog_but_load(
     assert loaded.content.endswith("发布步骤\n")
     assert "- review: " in layer
     assert "deploy" not in layer
+    assert "exact Skill name supplied by the user" in SkillTool.description
 
 
 def test_skill_linked_into_protected_cosir_data_is_skipped(tmp_path, system_shared) -> None:
@@ -530,3 +531,28 @@ def test_import_rejects_a_builtin_name(client, tmp_path, builtin, system_own) ->
     assert response.status_code == 400
     assert "内置" in response.json()["detail"]["message"]
     assert not (system_own / "cosir-guide").exists()
+
+
+def test_catalog_and_list_preserve_description_tail_and_track_its_changes(system_shared, workspace):
+    description = "Review code changes. Use for concurrency and restart races."
+    directory = _skill(system_shared / "review", description=description)
+    source = SourceContext.locate(str(workspace), frozenset({TOOL_SKILL}), main_agent())
+    before = SKILLS.project(source)
+    text = SKILLS.render(before)
+    assert f"- review: {description}" in text
+    context = ToolExecutionContext(
+        session_id=1, workspace_id=1, workspace_root=workspace, step_id="step", run_id=1, turn=1
+    )
+    listing = SkillTool().execute(action="list", execution_context=context)
+    assert json.loads(listing.content) == [{"name": "review", "description": description}]
+    # 描述尾部的适用条件既要展示，也要进入配置对账。
+    path = directory / "SKILL.md"
+    path.write_text(
+        path.read_text().replace("restart races", "cancellation and recovery races")
+    )
+    after = SKILLS.project(source)
+    assert "cancellation and recovery races" in after["review"].text
+    assert before["review"].fingerprint != after["review"].fingerprint
+    assert SkillCatalogView.build(workspace).agent_tokens == TokenEstimator.estimate(
+        SKILLS.render(after)
+    )

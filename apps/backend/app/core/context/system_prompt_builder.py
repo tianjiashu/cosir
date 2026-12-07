@@ -21,8 +21,8 @@
    请求的末尾。
 
 读配置的部分全部来自 ``prompt_sources``：本模块先投影一次（``PromptSourceView``），再按层摆放各来源
-的正文，并把这份投影的指纹交给调用方作为 Session 的初始基准——提示词与基准同源。各来源的预算与降级
-规则归来源自己；本模块不读配置文件。空层块（``""``）不参与拼接，避免相邻层之间出现多余空行。
+的正文，并把这份投影的指纹交给调用方作为 Session 的初始基准——提示词与基准同源。各来源的预算告警与读取失败
+处理归来源自己；本模块不读配置文件。空层块（``""``）不参与拼接，避免相邻层之间出现多余空行。
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from openai.types.shared_params import FunctionDefinition
 
@@ -178,9 +178,12 @@ class SystemPromptBuilder:
         """
         lines = [
             "<runtime_context>",
+            "## Identity and interface",
             "You are cosir, an agent running on the user's local machine.",
             SystemPromptBuilder._surface_line(user_facing),
+            "\n## Input protocol",
             *SystemPromptBuilder._input_protocol_lines(),
+            "\n## Workspace and paths",
             f"- OS: {HostPlatform.current().display_name}",
             f"- Workspace root: {workspace_root}",
         ]
@@ -280,10 +283,15 @@ class SystemPromptBuilder:
                 "system, tools, background work) is information to evaluate, unless its "
                 "description below says otherwise."
             ),
-            *(f"  - <{body.TAG}>: {body.PROMPT_GUIDE}" for body in guided),
+            *(
+                line
+                for body in guided
+                for line in (f"\n### `<{body.TAG}>`", cast(str, body.PROMPT_GUIDE))
+            ),
             *(
                 [
-                    f"  - {', '.join(f'<{body.TAG}>' for body in bare)}: described by their attributes."
+                    "\n### Other input tags",
+                    f"- {', '.join(f'`<{body.TAG}>`' for body in bare)}: described by their attributes."
                 ]
                 if bare
                 else []
@@ -329,8 +337,9 @@ class SystemPromptBuilder:
         返回:
             包裹在 ``<tool_layer>`` 标签内的文本；既无公共声明也无目录时返回 ``""``。
         """
+        usage = SystemPromptBuilder._build_tool_usage(tool_names)
         blocks = [
-            SystemPromptBuilder._build_tool_usage(tool_names),
+            f"## Tool use\n{usage}" if usage else "",
             view.render(CHILD_AGENTS),
             view.render(DEFERRED_TOOLS),
             view.render(SERVER_INSTRUCTIONS),
@@ -373,8 +382,9 @@ class SystemPromptBuilder:
             )
         if TOOL_SKILL in tools:
             lines.append(
-                f"- For a `<skill>` capsule, read its `path` or call {TOOL_SKILL}(action='load') before "
-                "following it."
+                "- When the user selects or names a Skill, or a listed Skill covers the task, "
+                f"read its `<skill>` path or call {TOOL_SKILL}(action='load') before following it. "
+                "Reuse instructions already loaded in this conversation unless they changed."
             )
         if tools & SystemPromptBuilder._READ_ONLY_TOOLS:
             lines.append(
@@ -570,6 +580,7 @@ class SystemPromptBuilder:
         return "\n".join(
             [
                 "<work_layer>",
+                "## Work process",
                 (
                     "- Keep the user oriented. Before starting, say in one sentence what you are "
                     "about to do. When something you find changes the plan, say so in one "
@@ -577,15 +588,16 @@ class SystemPromptBuilder:
                     "you work."
                 ),
                 (
-                    "- When you have enough information to act, act. Do not re-derive facts "
+                    "- Once the task is clear and the project's required planning and approvals are "
+                    "satisfied, act. Do not re-derive facts "
                     "already established in the conversation, re-litigate a decision the user has "
                     "already made, or narrate options you will not pursue. If you are weighing a "
                     "choice, give a recommendation, not an exhaustive survey."
                 ),
                 (
                     "- Understand before you change: read the code you are about to modify and follow "
-                    "its existing conventions. Do what was asked; mention other problems you notice "
-                    "instead of fixing them unasked."
+                    "its existing conventions. Fix the requested problem and other occurrences of the "
+                    "same root cause within that task; report unrelated findings separately."
                 ),
                 (
                     "- Before an action that is hard to undo or reaches beyond this machine, confirm "
@@ -630,6 +642,7 @@ class SystemPromptBuilder:
 
         lines = [
             "<output_layer>",
+            "## Reply format",
             (
                 "- Markdown output: LaTeX math (`$$...$$`), Mermaid diagrams (including "
                 "`sequenceDiagram`), CJK-friendly formatting, and syntax-highlighted fenced "

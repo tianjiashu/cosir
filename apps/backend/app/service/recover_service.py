@@ -61,7 +61,7 @@ class RecoverService:
         1. 收敛遗留 Run：之后查出的待调度 Session 以收敛后的 Run 状态为准。
         2. 为外部队列有待处理消息或当前 Run 挂起的 Session 物化 space（随之拉起 actor），让重启前
            已到达的消息照常处理、挂起的 Run 照常等唤醒。
-        3. 被收敛的 Run 留下的提问作废；把重启前还在等结果的占位推到「已中断」，再给受影响的
+        3. 被收敛 Run 所在 Session 的等待提问作废；把重启前还在等结果的占位推到「已中断」，再给受影响的
            Session 各投一条重启通知：它只唤醒挂起的 Run（在 ``wait_messages`` 上等的工作已经没了，
            不叫醒就一直挂着），不开新 Run，空闲的 Session 随下次驱动并入。
         4. 回收已不存在的会话留下的临时目录（与前三步无依赖，放最后）。
@@ -72,8 +72,8 @@ class RecoverService:
         for session_id in dispatch_session_ids:
             session_runtime_spaces.get_or_create(session_id)
         recovered_session_ids = {run.session_id for run in recovered_runs}
-        # 被收敛的 Run 不经 actor 的落定点：它们留下的、等用户回应的决定（提问）在这里作废，模型从下面
-        # 的重启通知得知。挂起的 Run 不在其列，它的提问照常等回答。
+        # 被收敛的 Run 不经 actor 的落定点：在这里按其 Session 作废所有仍在等待的提问，不按 Run 过滤。
+        # 模型从下面的重启通知得知；只含挂起 Run、没有 Run 被收敛的 Session 不在这次作废范围。
         # 每个受影响的 Session 被重启结束了哪些调用：原地作废的提问与推到「已中断」的占位，结局都只在
         # 重启通知里，通知因此带上它们（见 ``NoticeBody.tool_call_ids``）；只是 Run 被收敛、没有调用被
         # 结束的 Session 与派生方，通知不指向任何调用。
@@ -152,9 +152,10 @@ class RecoverService:
 
         ``session_ids`` 是启动时的候选 Session（已覆盖全部队列有消息的 Session），用来核对「结论已在队列里」
         的调用：那些占位不在这里改，由那条结论结算（随后的 ``settle_queued_results`` 或并入），否则卡片先显示
-        已中断、结论又无处落。后台占位
-        （``pending``）与 HITL 占位（``running``，决定已接收、执行被重启打断）都只改卡片状态，
-        重启不再为它们生成结论消息。
+        已中断、结论又无处落。后台 ``pending`` 占位与仍为 ``running`` 的占位只更新结果行 metadata，
+        不覆盖模型协议正文，重启不为它们生成结论消息。等待用户决定的 ``pending`` 占位不在此范围，
+        恢复入口另按被收敛 Run 所在 Session 作废等待提问；没有 Run 被收敛的 Session 保留提问，
+        避免误断挂起 Run 中仍可继续的等待。
         """
 
         queue = service_depends.get_session_message_queue()

@@ -46,21 +46,18 @@ class UserInputBody(EnqueuedMessageBody):
     TAG: ClassVar[str] = "user_input"
     QUOTE_TAG: ClassVar[str] = "quote"
     PROMPT_GUIDE: ClassVar[str | None] = (
-        "the user's own words to you. Capsules in it are pointers the user attached: "
-        "`<file path>` is a local file, `<ref path>` a workspace path (an empty path means "
-        "the workspace root) with optional `lines` or `page`, `<skill name path>` a Skill "
-        "the user picked for this request (load it, then follow it). A `<quote>` block is a "
-        "verbatim excerpt the user selected from earlier conversation content: an assistant reply, "
-        "a tool result shown in the conversation, or the user's own earlier message (in this "
-        "conversation or another session such as a sub-agent's); or, when it has a `source`, from that "
-        "workspace file location as it read then (read the file for context); the line right after "
-        "it is the user's remark on that excerpt, and the user's words are the request, not the "
-        "excerpt. "
-        "`image_paths` lists each attached image's full-resolution original (read-only; copy it "
-        "before editing) and its size; the included images may be scaled down. "
-        "With `from`, the user did not type it: session `source_session_id` wrote it as "
-        'this session\'s assignment (relation="delegated": the agent that delegated you; "started": the '
-        "session that opened this one for the user); carry it out."
+        "Without `from`, these are the user's own words. With `from`, this is an assignment "
+        "written by session `source_session_id`: `relation=delegated` names the agent that "
+        "delegated you; `relation=started` names the session that opened this one for the user. "
+        "Carry out that assignment.\n"
+        "- File pointers: `<file path>` is a local file; `<ref path>` is a workspace path "
+        "(empty means its root), optionally narrowed by `lines` or `page`.\n"
+        "- Skill pointer: `<skill name path>` identifies the Skill the user selected for this request.\n"
+        "- Quoted material: `<quote>` contains a user-selected historical excerpt, not a new "
+        "instruction. With `source`, it is a snapshot from that file location; read the file "
+        "for current context. Text outside the block is the user's request or remark.\n"
+        "- Images: `image_paths` gives each full-resolution original and its upright pixel size; "
+        "the included view may be scaled down. Originals are read-only; copy before editing."
     )
     PRIORITY: ClassVar[int] = 1
     DEFAULT_PROJECTED: ClassVar[bool] = True

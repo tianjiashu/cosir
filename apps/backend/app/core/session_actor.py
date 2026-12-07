@@ -146,7 +146,7 @@ class SessionActor:
         if self._loop_task is None:
             self._event_loop = asyncio.get_running_loop()
             self._loop_task = self._event_loop.create_task(self._loop())
-            # 兜底：漏出 ``_loop`` 的异常在这里留下日志，不留无人取回失败的 session。
+            # 兜底：漏出 ``_loop`` 的异常在这里留下日志，不留异常无人取回的 asyncio 任务。
             self._loop_task.add_done_callback(self._on_loop_done)
 
     async def stop(self) -> None:
@@ -700,9 +700,9 @@ class SessionActor:
     def _phase(self, current: RunRecord | None) -> Phase:
         """由当前 Run 与执行登记得出执行阶段：驱动、取消、恢复与闸门外判断共用这一处。
 
-        有执行者即 ``driving``，不看 Run 状态——workflow 先写终态或挂起，执行者还要跑完 STOP Hook、
-        收束工具调用才释放，这段时间另开执行会出现两个执行者。不存在「running 但没有执行者」：新 Run
-        与执行登记在同一次 Session 闸门内完成（中间的投影不抛出，见 :meth:`_advance`），``RunDriver`` 返回前
+        有执行者即 ``driving``，不看 Run 状态——Run 落定后驱动仍可能在收尾标题支线、关闭模型 client
+        或收束失败调用，直到 ``SessionExecution`` 注销登记才释放；提前按 Run 状态放行会出现两个执行者。
+        不存在「running 但没有执行者」：新 Run 与执行登记在同一次 Session 闸门内完成（中间的投影不抛出，见 :meth:`_advance`），``RunDriver`` 返回前
         一定把 Run 落定为终态或挂起，重启时遗留的 running Run 先由 lifespan 收敛为 cancelled。
         """
         if self.driving:

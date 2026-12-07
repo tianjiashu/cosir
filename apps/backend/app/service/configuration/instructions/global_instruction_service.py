@@ -1,6 +1,6 @@
 """系统级全局 ``AGENTS.md`` 配置 service。
 
-负责该指令文件的读取、token 预算校验与原子写入。不负责系统提示词的分层构建与运行期截断（分别见
+负责该指令文件的读取、token 预算校验与原子写入。不负责系统提示词的分层构建与运行期预算告警（分别见
 ``SystemPromptBuilder`` 与 ``Constant.SystemPrompt``），也不改写已运行 Run 的上下文。
 """
 

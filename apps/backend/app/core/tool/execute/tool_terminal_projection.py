@@ -134,8 +134,8 @@ def terminal_event(
     一直停在 ``running``。
     """
 
-    # HITL 等待占位与后台结果的后台占位都不是终态：用户决定后执行完成、或后台结论并入 / 撤销时，
-    # 才把展示状态推到终态。
+    # 等待占位在决定并入时结算为 completed，或在提问作废时取消；不重放原调用。
+    # 后台占位等结论并入或撤销才结算；这里保留 pending，不能把观察成功误作等待已结束。
     status: ToolCallEventStatus = (
         "pending"
         if observation.awaiting_decision or observation.background

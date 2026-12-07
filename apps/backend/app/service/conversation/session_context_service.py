@@ -72,7 +72,10 @@ class SessionContextService:
         )
 
     def claimed_decisions(self, session_id: int) -> list[str]:
-        """决定已认领、还在执行的 HITL 调用（占位 ``running``）；后台占位是 ``pending``，不在其中。"""
+        """筛出仍为 ``running`` 的未结算占位，供 Run 失败时中断收尾；不含 ``pending`` 的后台占位。
+
+        名称不代表当前决定流程：决定并入时直接结算为 ``completed``，不能据此给 HITL 增加重放执行阶段。
+        """
         return [
             str(record.message["tool_call_id"])
             for record in self._crud.list_unsettled_placeholders(session_id)
@@ -89,8 +92,10 @@ class SessionContextService:
         exclude: frozenset[tuple[int, str]] = frozenset(),
         displays: dict[str, dict[str, object] | None] | None = None,
     ) -> list[SessionContextRecord]:
-        """把还在等结果的占位行（``pending`` 的后台占位与 HITL 等待占位）推到终态，返回
-        实际改写的行（新 metadata）。
+        """把 ``pending`` 的后台占位及仍为 ``running`` 的占位推到终态，返回实际改写的行（新 metadata）。
+
+        不结算 ``pending`` 且无后台记录的用户等待占位；否则重启会误把挂起 Run 的提问作废。需作废的
+        提问由调用方点名交给 ``expire_awaiting_decisions``，查询范围归 ``list_unsettled_placeholders``。
 
         Run 之外的结算（撤销、重启）走这里；Run 内的结论并入由 workflow 经 context manager 结算。
         ``session_id`` 为 ``None`` 表示全部 Session，``tool_call_ids`` 为 ``None`` 表示不按调用过滤，
@@ -193,9 +198,9 @@ class SessionContextService:
     ) -> dict[str, tuple[str, str]]:
         """Session 里仍在等用户决定的调用：调用 id → 原调用的「工具名、参数 JSON」。
 
-        等待与否的事实源是工具结果行：HITL 工具首次调用写入的等待占位 metadata 为 ``pending``；
-        ``prepare_input`` 接收决定时在同一事务把它推到 ``running``，执行后由结算推到终态。所以
-        「已决定、执行中」也不算等待，迟到的重复决定不会让原调用再重放一次。判定规则只在
+        等待与否的事实源是工具结果行：决定入队时占位仍为 ``pending``，同调用未处理的决定由入队处去重；
+        ``prepare_input`` 确认队列消息、把占位结算为 ``completed``、写入决定消息在同一事务内完成。
+        决定作为新消息交给模型，不重放原工具；并入时已不在等待的决定只确认、不写入。等待判定只在
         ``SessionContextRecord.awaits_user``（与侧栏「等你操作」同一条）。工具名与参数取自发起
         这次调用的 assistant 消息，不依赖工具自己的业务事实；参数供决定入口校验
         带载荷的决定（所选项是否属于这次调用）。

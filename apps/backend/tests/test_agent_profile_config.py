@@ -93,12 +93,12 @@ def test_system_agent_config_dir_creates_empty_workspace_when_no_packaged_defaul
     assert registry.list_system_sub_agents() == []
 
 
-def test_configured_prompt_enters_agent_layer_and_truncation_logs_agent_id(
+def test_configured_prompt_is_complete_and_budget_warning_is_cached(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """配置型提示词进入系统提示词层；超预算时只记录 profile ID。"""
+    """配置型提示词完整进入系统层；超预算按来源告警，原文不变时不重复记录。"""
 
     _write_config(tmp_path, "local-reader")
     profile = AgentProfile.vaild_agent_profile(tmp_path / "local-reader.json")
@@ -106,14 +106,16 @@ def test_configured_prompt_enters_agent_layer_and_truncation_logs_agent_id(
 
     context = SourceContext.locate("ws", frozenset(), profile)
     body = AGENT_PRESET.render(AGENT_PRESET.project(context))
-    # 每步对账都会再投影一次：原文没变就复用截断结果，不重复告警。
+    # 每步对账都会再投影一次：原文没变就复用投影，不重复告警。
     AGENT_PRESET.project(context)
 
-    assert 0 < TokenEstimator.estimate(body) <= 3
-    assert body != profile.system_prompt
-    assert "agent_system_prompt_truncated" in caplog.text
-    assert caplog.records[0].data == {"agent_id": "local-reader"}
-    assert [record.message for record in caplog.records].count("agent_system_prompt_truncated") == 1
+    assert body == profile.system_prompt
+    assert TokenEstimator.estimate(body) > 3
+    records = [r for r in caplog.records if r.message == "system_prompt_instruction_over_budget"]
+    assert len(records) == 1
+    assert records[0].data == {
+        "source": "agent:local-reader", "estimated_tokens": TokenEstimator.estimate(body), "max_tokens": 3
+    }
 
 
 @pytest.mark.parametrize(

@@ -17,7 +17,8 @@ class DecisionBody(EnqueuedMessageBody):
     """用户对一次等待决定的工具调用（HITL）作出的决定。
 
     决定作为消息交给模型，并入的同一事务把等待占位推到 ``completed``（见 ``prepare_input``）。
-    用户主动作出的决定可以唤醒挂起的 Run，也能在 Run 已完成、取消或失败后开出新 Run。
+    用户主动作出的决定可以唤醒挂起的 Run；正常完成保留提问，之后的回答可开新 Run。停止或失败由
+    actor 作废提问；决定恰在作废前入队也不保证有效，并入时必须复查等待占位，失效的只确认、不写入。
 
     工具声明了载荷（``ToolDefinition.decision_model``）时，决定入口校验后把载荷放进 ``data``、把
     工具渲染好的回执放进 ``reply``：正文在入队时定稿，渲染不必再读注册表；``data`` 只用于并入时

@@ -15,6 +15,7 @@ from unittest import mock
 
 import pytest
 
+from app.common.config.constant import Constant
 from app.common.file_signature import stat_signature
 from app.common.path import system_cosir as paths
 from app.common.workspace_instruction import find_workspace_instruction_file
@@ -119,12 +120,13 @@ def test_no_change_means_no_notice(workspace: Path) -> None:
     assert configuration_change_notice(workspace, baseline) is None
 
 
-def test_changed_workspace_rules_are_sent_in_full(workspace: Path) -> None:
+def test_changed_workspace_rules_are_sent_in_full(workspace: Path, monkeypatch) -> None:
     """文档发整份当前全文、替换先前那份：Agent 不必回到旧版本上自己拼补丁。"""
 
+    monkeypatch.setattr(Constant.SystemPrompt, "WORKSPACE_INSTRUCTION_MAX_FILE_TOKENS", 3)
     _write_agents_md(workspace, _LONG_RULES)
     baseline = _baseline_now(workspace)
-    changed = _LONG_RULES.replace("rule 20: keep this", "rule 20: changed")
+    changed = _LONG_RULES.replace("rule 39: keep this", "rule 39: changed")
     _write_agents_md(workspace, changed)
 
     notice = configuration_change_notice(workspace, baseline)
@@ -137,7 +139,7 @@ def test_changed_workspace_rules_are_sent_in_full(workspace: Path) -> None:
     )
     assert "workspace AGENTS.md (<workspace_layer>) changed. Full current text:\n" + changed in notice.content
     # 不发补丁：没有删除行，没改的行也在全文里。
-    assert "-rule 20: keep this" not in notice.content
+    assert "-rule 39: keep this" not in notice.content
     assert "rule 1: keep this" in notice.content
     # 只说变了的来源：语言、预设、全局指令没变，不出现。
     assert "language" not in notice.content

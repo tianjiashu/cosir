@@ -72,7 +72,7 @@ class SessionExecution:
 
         ``preceding_run`` 原样交给驱动（见 ``RuntimeContext.preceding_run``）。
 
-        执行作为独立的子 session 运行，调用方不等它：调度 loop 要继续监听（运行中到达的消息才能及时
+        执行作为独立的 ``asyncio.Task`` 运行，调用方不等它：调度 loop 要继续监听（运行中到达的消息才能及时
         投进 mailbox），闸门也不能被整个 Run 占住。
 
         异常:
@@ -86,7 +86,7 @@ class SessionExecution:
         self._run = run
         task = asyncio.get_running_loop().create_task(self._drive(run, preceding_run))
         self._tasks.add(task)
-        # 移出存活集合；兜底：释放边界之外的异常在这里留下日志，不留无人取回失败的 session。
+        # 移出存活集合；兜底：释放边界之外的异常在这里留下日志，不留异常无人取回的 asyncio 任务。
         task.add_done_callback(self._on_drive_done)
 
     def cancel(self, reason: CancelReason) -> bool:
@@ -169,7 +169,7 @@ class SessionExecution:
         await self._on_released(run, reason)
 
     def _on_drive_done(self, done: asyncio.Task[None]) -> None:
-        """驱动任务（含释放回调）结束：移出存活集合；异常退出在这里落一条日志，不留无人取回失败的 session。"""
+        """驱动任务（含释放回调）结束：移出存活集合；异常退出在这里落一条日志，不留异常无人取回的 asyncio 任务。"""
         self._tasks.discard(done)
         if done.cancelled():
             return

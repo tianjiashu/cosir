@@ -80,8 +80,9 @@ class ToolObservation:
             「等决定」同时又是后台占位这类组合在类型上写不出来：
 
             - :class:`AwaitDecision`：HITL 工具的等待占位（见 :func:`tool_awaiting_decision`）。模型协议上
-              它就是这次调用的最终结果，用户决定后的执行结果另行追加为消息、不覆盖它；投影为非终态
-              ``pending``，执行完成后只更新展示状态。Agent 挂起。
+              它就是这次调用的最终结果；用户决定另作为消息追加，不重放原调用、不覆盖原结果正文。
+              展示先为 ``pending``，决定并入时在同一事务把占位结算为 ``completed`` 并更新展示数据；
+              等待期间 Agent 挂起，不能把等待占位当成尚未执行的工具。
             - :class:`RunInBackground`：后台占位，结论稍后以 ``background_result`` 回投（见
               ``tools/tool_handler/terminal/command_results``）。同样投影为 ``pending``，工作记录原样
               持久化为占位行 metadata 的 ``background``，卡片与看板据此显示；开始时间由
