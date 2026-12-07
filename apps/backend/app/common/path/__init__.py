@@ -29,19 +29,16 @@ from app.common.path.system_cosir import (
 )
 from app.common.path.workspace_cosir import (
     COSIR_AGENT_CONFIG_DIR_NAME,
-    COSIR_ATTACHMENT_DIR_NAME,
     COSIR_DIR_NAME,
     COSIR_ENV_FILE_NAME,
     COSIR_INSTRUCTION_FILE_NAME,
     COSIR_MAIN_AGENT_PROMPT_FILE_NAME,
     workspace_agent_config_dir,
-    workspace_attachment_dir,
     workspace_cosir_dir,
 )
 
 __all__ = [
     "COSIR_AGENT_CONFIG_DIR_NAME",
-    "COSIR_ATTACHMENT_DIR_NAME",
     "COSIR_DIR_NAME",
     "COSIR_ENV_FILE_NAME",
     "COSIR_INSTRUCTION_FILE_NAME",
@@ -66,6 +63,5 @@ __all__ = [
     "system_model_config_file",
     "system_skills_config_file",
     "workspace_agent_config_dir",
-    "workspace_attachment_dir",
     "workspace_cosir_dir",
 ]

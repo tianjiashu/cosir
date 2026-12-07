@@ -17,6 +17,7 @@
 ``<DATA_DIR>/.cosir/config/file_browser_visibility.json``（文件浏览器隐藏的本机绝对路径）
 ``<DATA_DIR>/.cosir/skills/``（cosir 专属 Skill；共享的 ``.agents/skills`` 见 ``app.common.path.shared_skills``）
 ``<DATA_DIR>/.cosir/scratch/<session_id>/``（会话临时目录，见 ``app.service.session.session_scratch``）
+``<DATA_DIR>/.cosir/attachments/``（图片附件与 ``originals/`` 原件，见 ``app.service.attachment``）
 
 本模块只做路径推导，不创建目录、不读写文件。目录创建由桌面宿主、日志配置和存储初始化
 各自负责；``Settings.load`` 在加载系统 ``.env`` 后调用 ``reset``，使环境变量与固定路径重新对齐。
@@ -53,6 +54,7 @@ _TERMINAL_SANDBOX_GRANTS_FILE_NAME: Final[str] = "terminal_sandbox_grants.json"
 _FILE_BROWSER_VISIBILITY_FILE_NAME: Final[str] = "file_browser_visibility.json"
 _DATABASE_FILE_NAME: Final[str] = "app.sqlite3"
 _SCRATCH_DIR_NAME: Final[str] = "scratch"
+_ATTACHMENTS_DIR_NAME: Final[str] = "attachments"
 LOG_FILE_NAME: Final[str] = "backend.log"
 
 
@@ -231,6 +233,15 @@ def system_scratch_dir() -> Path:
     return system_cosir_dir() / _SCRATCH_DIR_NAME
 
 
+def system_attachments_dir() -> Path:
+    """返回图片附件库（``<system_cosir_dir>/attachments``）：全部会话共用，按内容寻址、永久保留。
+
+    Agent 文件工具与沙箱终端对它只读（见 ``ProtectedPaths``）；目录的创建与文件布局归 ``AttachmentService``。
+    """
+
+    return system_cosir_dir() / _ATTACHMENTS_DIR_NAME
+
+
 def session_scratch_dir(session_id: int) -> Path:
     """返回某个会话的临时目录：只由会话 id 推导，不入库。
 
@@ -292,6 +303,7 @@ __all__ = [
     "system_mcp_machine_state_file",
     "system_cosir_skills_dir",
     "system_scratch_dir",
+    "system_attachments_dir",
     "session_scratch_dir",
     "system_skills_config_file",
     "system_agent_config_dir",

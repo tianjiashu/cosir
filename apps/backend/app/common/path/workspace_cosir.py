@@ -1,13 +1,13 @@
 """Workspace 级 ``.cosir`` 目录路径计算（leaf 层纯路径工具）。
 
-单一职责：给出 workspace 内 ``.cosir`` 目录及其子目录与文件（附件、浏览器下载、工具产物、
+单一职责：给出 workspace 内 ``.cosir`` 目录及其子目录与文件（浏览器下载、工具产物、
 Agent 配置、cosir 专属 Skill、Skill 启停、MCP 配置等）的路径；共享 Skill 目录见
 ``shared_skills``。只做路径运算，**不创建目录、不读写文件、不依赖业务模型**。
 
-为什么集中：``.cosir`` 基名与子目录规则此前在 ``workspace_service``、``attachment_service`` 等
+为什么集中：``.cosir`` 基名与子目录规则此前在 ``workspace_service`` 等
 多个模块各自拼接，口径容易漂移；本模块是唯一允许拼接 ``.cosir`` 基名的位置。
 
-不负责：目录创建（见 ``WorkspaceService``）、附件与工具产物 artifact 的实际读写、系统级
+不负责：目录创建（见 ``WorkspaceService``）、工具产物的实际读写、系统级
 路径落点（见 ``app.common.path.system_cosir``）。
 """
 
@@ -16,7 +16,6 @@ from __future__ import annotations
 from pathlib import Path, PurePath
 
 COSIR_DIR_NAME: str = ".cosir"
-COSIR_ATTACHMENT_DIR_NAME: str = "Attachment"
 COSIR_DOWNLOAD_DIR_NAME: str = "Download"
 COSIR_AGENT_CONFIG_DIR_NAME: str = "agents"
 COSIR_INSTRUCTION_FILE_NAME: str = "AGENTS.md"
@@ -58,12 +57,6 @@ def workspace_cosir_dir(workspace_root: str | Path) -> Path:
     return Path(workspace_root) / COSIR_DIR_NAME
 
 
-def workspace_attachment_dir(workspace_root: str | Path) -> Path:
-    """返回 workspace 附件目录路径（``<workspace>/.cosir/Attachment``）。"""
-
-    return workspace_cosir_dir(workspace_root) / COSIR_ATTACHMENT_DIR_NAME
-
-
 def workspace_download_dir(workspace_root: str | Path) -> Path:
     """返回 workspace 下载目录路径（``<workspace>/.cosir/Download``）：内置浏览器的下载落盘处。"""
 
@@ -101,7 +94,6 @@ def workspace_mcp_servers_file(workspace_root: str | Path) -> Path:
 
 __all__ = [
     "COSIR_AGENT_CONFIG_DIR_NAME",
-    "COSIR_ATTACHMENT_DIR_NAME",
     "COSIR_CONFIG_DIR_NAME",
     "COSIR_DIR_NAME",
     "COSIR_DOWNLOAD_DIR_NAME",
@@ -112,7 +104,6 @@ __all__ = [
     "COSIR_SKILLS_CONFIG_FILE_NAME",
     "COSIR_SKILLS_DIR_NAME",
     "workspace_agent_config_dir",
-    "workspace_attachment_dir",
     "workspace_cosir_dir",
     "workspace_cosir_skills_dir",
     "workspace_download_dir",
