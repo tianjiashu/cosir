@@ -65,7 +65,8 @@ class SourceItem:
     ``describe`` 加，不进 ``text``，例如工作区 AGENTS.md 的路径标题、MCP 服务说明的外部内容块；目录行这类
     展示文本可以作 ``text``，但指纹另取事实字段（子 Agent 取 id 与描述，Skill 取名称、描述与 ``SKILL.md``
     的内容指纹 ``SkillInfo.fingerprint``）。违反时装饰会混进比对：等价规则管不到，或改了展示措辞就被当成
-    配置变了。指纹用 ``common/text_fingerprint`` 算（只改空白排版不算变化）。
+    配置变了。文本用 ``common/text_fingerprint``（只改空白排版不算变化），结构化值用
+    ``common/value_fingerprint``。
     """
 
     fingerprint: str

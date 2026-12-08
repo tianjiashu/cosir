@@ -13,8 +13,6 @@ Windows 盘符大写、UNC 根 ``//server/share``，与前端 ``LocalPath.text``
 
 from __future__ import annotations
 
-import hashlib
-import json
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path, PurePosixPath
@@ -25,6 +23,7 @@ from app.common.config.logging.logger import log
 from app.common.host_platform import HostPlatform
 from app.common.path.relative_path import has_nul
 from app.common.path.system_cosir import system_cosir_dir, system_file_browser_visibility_file
+from app.common.value_fingerprint import value_fingerprint
 from app.service.configuration import file_store
 
 
@@ -137,5 +136,6 @@ class FileBrowserVisibility:
     @classmethod
     def _of(cls, document: _Document) -> FileBrowserVisibility:
         paths = tuple(document.ignored_paths)
-        revision = hashlib.sha256(json.dumps(paths, ensure_ascii=False).encode()).hexdigest()
+        # 列表按原序比较：同一组路径换了顺序也算设置变了，续页的旧快照作废，宁可多重取一次。
+        revision = value_fingerprint(list(paths))
         return cls(paths, revision)

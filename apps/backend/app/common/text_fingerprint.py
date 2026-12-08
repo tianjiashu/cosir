@@ -10,7 +10,8 @@
   与「不要，删除」）；漏报的代价（Agent 照旧规则做事）远大于多报一次。
 - 首行缩进同理保留，所以只去首尾空行，不对整份 ``strip()``。
 
-只用于内容等价判定。版本或冲突检测必须逐字节（只改空格也是一次真实写入），不得用它：配置文件的
+只用于文本内容等价判定；结构化值（配置对象、工具定义）用 ``common/value_fingerprint.py``。
+版本或冲突检测必须逐字节（只改空格也是一次真实写入），不得用它：配置文件的
 ``base_revision``（``service/configuration/file_store.py``）、配置提议的 ``before_fingerprint``；文件元数据签名
 （要不要重读）见 ``common/file_signature.py``。
 """

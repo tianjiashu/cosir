@@ -21,7 +21,6 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import difflib
-import json
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,6 +30,7 @@ from pydantic import JsonValue
 from sqlalchemy.orm.session import Session as DbSession
 
 from app.common.config.logging.logger import log
+from app.common.value_fingerprint import value_fingerprint
 from app.core.tool.placeholder_settlement import publish_settled
 from app.core.workflow.message_queue.message_bodies.rendering import MESSAGE_TAGS, escape_tags, tag
 from app.core.workflow.message_queue.session_message import NoticeBody, SessionMessage
@@ -303,7 +303,7 @@ class ConfigurationProposalService:
             "scope": item.scope,
             "name": item.payload["source_path"],
         }
-        return json.dumps(identity, sort_keys=True)
+        return value_fingerprint(identity)
 
     # ── 应用 ──────────────────────────────────────────────────────────────
 

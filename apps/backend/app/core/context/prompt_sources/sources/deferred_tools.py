@@ -11,11 +11,11 @@ available」。「available again」那一句要知道某个名字更早被告�
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping
 
 from app.common.config.logging.logger import log
 from app.common.text_fingerprint import text_fingerprint
+from app.common.value_fingerprint import value_fingerprint
 from app.core.context.prompt_sources.source import (
     ItemDiff,
     PromptSource,
@@ -42,7 +42,7 @@ class DeferredToolsSource(PromptSource):
         catalog = DeferredCatalog.read(context.deferred_tools, context.workspace_root)
         items = {
             entry.name: SourceItem(
-                text_fingerprint(json.dumps(entry.function, sort_keys=True, ensure_ascii=False)),
+                value_fingerprint(entry.function),
                 entry.name,
             )
             for entry in catalog.entries

@@ -13,14 +13,13 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 from abc import ABC, abstractmethod
 from contextlib import AbstractContextManager
 from pathlib import Path
 
 from pydantic import JsonValue
 
+from app.common.value_fingerprint import value_fingerprint
 from app.models.configuration_proposal import ItemVerification
 from app.service.configuration import file_store
 
@@ -56,10 +55,7 @@ class ConfigurationTarget(ABC):
     def fingerprint(self, state: State | None) -> str:
         """``state`` 可比对部分的指纹；``None``（目标不存在）也有固定指纹，于是「本来没有」同样能判过期。"""
 
-        canonical = json.dumps(
-            self.comparable(state), ensure_ascii=False, sort_keys=True, separators=(",", ":")
-        )
-        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        return value_fingerprint(self.comparable(state))
 
     def locked(self) -> AbstractContextManager[None]:
         """目标文件的锁（可重入）：比对指纹与写入在同一把锁里。"""

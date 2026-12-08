@@ -9,8 +9,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -27,6 +25,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.common.value_fingerprint import value_fingerprint
 from app.common.workspace_scope import SYSTEM_SCOPE, normalize_scope_path
 from app.service.configuration import file_store
 from app.service.configuration.extension_scope import ExtensionScope
@@ -332,7 +331,7 @@ class ScopedMCPServer:
         用户批准的是「这个服务连哪、会读哪些变量」，所以换 Key 不用重测，改了变量名或改了引用位置要重测。
         """
 
-        return _fingerprint(self.config)
+        return self._fingerprint(self.config)
 
     def connection_config(self) -> MCPServerConfig:
         """建连用的配置：变量按当前进程环境展开（每次现取，换 Key 后下一次建连即生效）。
@@ -350,7 +349,16 @@ class ScopedMCPServer:
             MissingVariablesError: 引用的变量未设置且没有默认值。
         """
 
-        return _fingerprint(self.connection_config())
+        return self._fingerprint(self.connection_config())
+
+    @staticmethod
+    def _fingerprint(config: MCPServerConfig) -> str:
+        """连接参数的结构化值指纹；启停开关不参与（启停不需要重新测试，也不需要重建连接）。
+
+        定义指纹存在本机测试记录里，规范化规则归 ``value_fingerprint``，不得在这里另写。
+        """
+
+        return value_fingerprint(config.model_dump(mode="json", exclude={"enabled"}))
 
 
 def visible_servers(workspace_root: str | Path | None) -> list[ScopedMCPServer]:
@@ -386,11 +394,3 @@ def available_servers(workspace_root: str | Path | None) -> list[ScopedMCPServer
         for server in visible_servers(workspace_root)
         if server.config.enabled and machine.passed(server)
     ]
-
-
-def _fingerprint(server: MCPServerConfig) -> str:
-    """按连接参数生成稳定标识；启停开关不参与（启停不需要重新测试，也不需要重建连接）。"""
-
-    connection = server.model_dump(mode="json", exclude={"enabled"})
-    serialized = json.dumps(connection, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
