@@ -8,13 +8,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from app.common.config.settings import Settings
+from app.common.text_fingerprint import text_fingerprint
 from app.core.context.prompt_sources.source import (
     ItemDiff,
     PromptSource,
     SourceContext,
     SourceItem,
     SourceItems,
-    fingerprint,
 )
 from app.models.message_context.message_metadata.system_message_metadata import PromptSourceEntry
 
@@ -33,7 +33,7 @@ class ReplyLanguageSource(PromptSource):
             f"- User language: {language}. Reply in that language in a friendly tone; do "
             "not use emoji unless the user asks."
         )
-        return {_ITEM_KEY: SourceItem(fingerprint(language), text)}
+        return {_ITEM_KEY: SourceItem(text_fingerprint(language), text)}
 
     def render(self, items: SourceItems) -> str:
         return "\n".join(item.text for item in items.values())

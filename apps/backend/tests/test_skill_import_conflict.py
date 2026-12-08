@@ -71,6 +71,21 @@ def test_identical_effective_skill_is_not_imported_again(client, tmp_path, own, 
     assert not (own / "review").exists()
 
 
+def test_skill_differing_only_in_whitespace_counts_as_identical(client, tmp_path, own, shared) -> None:
+    _skill(shared / "review", "review", "审查")
+    source = _skill(tmp_path / "source" / "review", "review", "审查")
+    path = source / "SKILL.md"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("正文\n", "正文\t \n\n\n"), encoding="utf-8"
+    )
+
+    response = _import(client, source)
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["conflict"]["relation"] == "identical"
+    assert not (own / "review").exists()
+
+
 def test_override_needs_confirmation_and_keeps_the_other_copy(
     client, tmp_path, own, shared
 ) -> None:

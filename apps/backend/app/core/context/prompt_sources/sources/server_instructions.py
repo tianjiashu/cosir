@@ -19,13 +19,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from app.common.text_fingerprint import text_fingerprint
 from app.core.context.prompt_sources.source import (
     ItemDiff,
     PromptSource,
     SourceContext,
     SourceItem,
     SourceItems,
-    fingerprint,
     with_ambient,
 )
 from app.core.tool.external_tools import ExternalCatalogUnavailable, external_tools
@@ -58,8 +58,8 @@ class ServerInstructionsSource(PromptSource):
             instructions = external_tools().instructions(context.workspace_root)
         except ExternalCatalogUnavailable as exc:
             # 日志由延迟工具目录在同一次投影里记过，这里不重复。
-            return {UNAVAILABLE_KEY: SourceItem(fingerprint(str(exc)), "")}
-        return {item.source: SourceItem(fingerprint(item.text), item.text) for item in instructions}
+            return {UNAVAILABLE_KEY: SourceItem(text_fingerprint(str(exc)), "")}
+        return {item.source: SourceItem(text_fingerprint(item.text), item.text) for item in instructions}
 
     def render(self, items: SourceItems) -> str:
         servers = {name: item.text for name, item in items.items() if name != UNAVAILABLE_KEY}

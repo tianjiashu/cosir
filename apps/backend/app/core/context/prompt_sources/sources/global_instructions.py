@@ -14,6 +14,7 @@ from app.common.config.logging.logger import log
 from app.common.file_signature import stat_signature
 from app.common.file_utils import read_text_file
 from app.common.path.system_cosir import system_instruction_file
+from app.common.text_fingerprint import text_fingerprint
 from app.core.context.prompt_sources.cache import projection_cache
 from app.core.context.prompt_sources.instruction_budget import warn_instruction_budget
 from app.core.context.prompt_sources.source import (
@@ -23,7 +24,6 @@ from app.core.context.prompt_sources.source import (
     SourceItem,
     SourceItems,
     current_text,
-    fingerprint,
 )
 from app.models.message_context.message_metadata.system_message_metadata import PromptSourceEntry
 from app.service.configuration import file_store
@@ -64,7 +64,7 @@ class GlobalInstructionsSource(PromptSource):
         )
         if not raw.strip():
             return {}
-        return {_ITEM_KEY: SourceItem(fingerprint(raw), raw)}
+        return {_ITEM_KEY: SourceItem(text_fingerprint(raw), raw)}
 
     def render(self, items: SourceItems) -> str:
         return "\n".join(item.text for item in items.values())

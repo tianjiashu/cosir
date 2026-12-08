@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from app.common.text_fingerprint import text_fingerprint
 from app.core.agents.agent_profile import AgentProfileType
 from app.core.context.prompt_sources.source import (
     ItemDiff,
@@ -19,7 +20,6 @@ from app.core.context.prompt_sources.source import (
     SourceContext,
     SourceItem,
     SourceItems,
-    fingerprint,
 )
 from app.core.context.prompt_sources.sources.metadata_encoding import prompt_line
 from app.core.tool.schemas.tool_names import TOOL_DELEGATE_TASK
@@ -47,7 +47,7 @@ class ChildAgentsSource(PromptSource):
                 continue
             description = profile.description or ""
             text = f"- {prompt_line(profile.agent_id)}: {prompt_line(description)}"
-            items[profile.agent_id] = SourceItem(fingerprint(profile.agent_id, description), text)
+            items[profile.agent_id] = SourceItem(text_fingerprint(profile.agent_id, description), text)
         return items
 
     def render(self, items: SourceItems) -> str:

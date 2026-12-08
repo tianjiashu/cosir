@@ -17,7 +17,6 @@ cosir 自己导入时仍按严格标准拒绝（见 ``SkillConfigurationService`
 
 from __future__ import annotations
 
-import hashlib
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
@@ -27,6 +26,7 @@ import yaml
 
 from app.common.config.logging.logger import log
 from app.common.path.file_identity import RootDirectory
+from app.common.text_fingerprint import text_fingerprint
 from app.core.permission.protected_paths import ProtectedPaths
 from app.service.configuration.extension_scope import ExtensionScope
 from app.service.configuration.skills.configuration import SkillConfiguration
@@ -47,7 +47,8 @@ _MODEL_BODY_RESERVE = 1024
 class SkillInfo:
     """一个 Skill 的元数据、所在根目录与启用状态。
 
-    ``fingerprint``：``SKILL.md`` 内容的哈希（统一换行），同名同指纹即同一份 Skill。
+    ``fingerprint``：``SKILL.md`` 的内容指纹（``text_fingerprint``，只差空白排版或换行风格的算同一份），同名同指纹
+    即同一份 Skill。只看 ``SKILL.md``：它是 Agent 读到的说明本身；随附文件不同而说明相同的情况很少，按同一份处理。
     ``overrides``：它遮住了优先级更低的、指纹不同的同名 Skill。``also_at``：同一份（同指纹）在优先级更低的
     根目录里的其他位置，合并后只列这一条。
     ``manual_only``：作者声明了 ``disable-model-invocation: true``（Claude Code 的扩展字段），只给用户
@@ -410,22 +411,11 @@ def read_skill_metadata(
         # 内置是 cosir 自身能力，停用名单里写了它也不算。
         enabled=root.kind == "builtin" or configuration.skill_enabled(name),
         root=root,
-        fingerprint=_fingerprint(content),
+        fingerprint=text_fingerprint(content),
         warnings=tuple(warnings),
         manual_only=metadata.get("disable-model-invocation") is True,
         has_scripts=(directory / _SCRIPTS_DIR_NAME).is_dir(),
     )
-
-
-def _fingerprint(content: str) -> str:
-    """``SKILL.md`` 的内容指纹：统一换行后取哈希，Windows 复制来的同一份（CRLF）也算相同。
-
-    只看 ``SKILL.md``：它是 Agent 读到的说明本身，扫描时本来就要读；随附文件不同而说明相同的情况
-    很少，按同一份处理可以接受。
-    """
-
-    normalized = content.replace("\r\n", "\n").replace("\r", "\n")
-    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
 def _is_single_line_name(name: str) -> bool:

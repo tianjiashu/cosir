@@ -1,7 +1,8 @@
 """Skill 目录来源：本工作区可见、启用且提供给模型的 Skill（名称与完整描述）。
 
 只在 Session 固化了 ``skill`` 工具时出现。正文由 ``skill(action='load')`` 按需加载，不进目录；但条目
-指纹取 ``SKILL.md`` 全文的哈希（``SkillInfo.fingerprint``）：正文改了，加载过它的 Agent 也该知道。
+指纹带上 ``SKILL.md`` 的内容指纹（``SkillInfo.fingerprint``）：正文改了，加载过它的 Agent 也该知道；
+只改空白排版不算（规则见 ``common/text_fingerprint``）。
 仅限手动的 Skill（``disable-model-invocation``）不列出，见 ``SkillInfo.offered_to_model``。
 """
 
@@ -12,6 +13,7 @@ from pathlib import Path
 
 from app.common.config.logging.logger import log
 from app.common.file_signature import directory_entries, stat_signature
+from app.common.text_fingerprint import text_fingerprint
 from app.core.context.prompt_sources.cache import projection_cache, workspace_scope
 from app.core.context.prompt_sources.source import (
     ItemDiff,
@@ -19,7 +21,6 @@ from app.core.context.prompt_sources.source import (
     SourceContext,
     SourceItem,
     SourceItems,
-    fingerprint,
 )
 from app.core.context.prompt_sources.sources.metadata_encoding import prompt_line
 from app.core.tool.schemas.tool_names import TOOL_SKILL
@@ -65,10 +66,10 @@ class SkillsSource(PromptSource):
                 "system_prompt_skill_catalog_unavailable",
                 extra={"msg": "Skill 目录读取失败", "data": {"error_type": type(exc).__name__}},
             )
-            return {UNAVAILABLE_KEY: SourceItem(fingerprint(_UNAVAILABLE_TEXT), _UNAVAILABLE_TEXT)}
+            return {UNAVAILABLE_KEY: SourceItem(text_fingerprint(_UNAVAILABLE_TEXT), _UNAVAILABLE_TEXT)}
         return {
             skill.name: SourceItem(
-                fingerprint(skill.name, skill.description, skill.fingerprint),
+                text_fingerprint(skill.name, skill.description, skill.fingerprint),
                 _entry_line(skill.name, skill.description),
             )
             for skill in skills

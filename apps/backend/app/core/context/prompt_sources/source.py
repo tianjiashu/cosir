@@ -10,7 +10,6 @@
 
 from __future__ import annotations
 
-import hashlib
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -60,10 +59,13 @@ class SourceContext:
 
 @dataclass(frozen=True)
 class SourceItem:
-    """一个条目：``fingerprint`` 判断它变没变，``text`` 是它在提示词里的样子。
+    """一个条目：``fingerprint`` 判断它变没变，``text`` 是条目本身（文档正文，或目录里它的那一行）。
 
-    指纹不一定由 ``text`` 算出：Skill 目录只展示名称与描述，正文变了也要算变化，指纹取 ``SKILL.md``
-    全文的哈希。
+    约定：**指纹只取事实，不取展示装饰**。来源级的框架（来源标题、untrusted 包装块）由来源的 ``render`` /
+    ``describe`` 加，不进 ``text``，例如工作区 AGENTS.md 的路径标题、MCP 服务说明的外部内容块；目录行这类
+    展示文本可以作 ``text``，但指纹另取事实字段（子 Agent 取 id 与描述，Skill 取名称、描述与 ``SKILL.md``
+    的内容指纹 ``SkillInfo.fingerprint``）。违反时装饰会混进比对：等价规则管不到，或改了展示措辞就被当成
+    配置变了。指纹用 ``common/text_fingerprint`` 算（只改空白排版不算变化）。
     """
 
     fingerprint: str
@@ -145,16 +147,6 @@ def with_ambient(text: str) -> str:
     """在背景信息末尾追加「不要主动讲给用户」一句；空文本原样返回（没有内容就不提醒）。"""
 
     return f"{text}\n\n{_AMBIENT}" if text else ""
-
-
-def fingerprint(*parts: str) -> str:
-    """条目指纹：内容的 SHA-256 前 16 位，只用于比较是否变化。"""
-
-    digest = hashlib.sha256()
-    for part in parts:
-        digest.update(part.encode("utf-8"))
-        digest.update(b"\0")
-    return digest.hexdigest()[:16]
 
 
 def current_text(text: str) -> str:

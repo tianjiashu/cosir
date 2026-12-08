@@ -163,6 +163,25 @@ def test_same_fingerprint_is_one_skill_listed_once(client, system_own, system_sh
     ]
 
 
+def test_copy_differing_only_in_whitespace_is_the_same_skill(system_own, system_shared) -> None:
+    """只差空白排版（行尾空格、多余空行）的同名副本算同一份，不算互相遮住。"""
+
+    _skill(system_shared / "review")
+    (system_own / "review").mkdir(parents=True)
+    original = (system_shared / "review" / "SKILL.md").read_text(encoding="utf-8")
+    (system_own / "review" / "SKILL.md").write_text(
+        original.replace("---\n\n", "---\n\n\n\n").replace("正文\n", "正文   \n\n"), encoding="utf-8"
+    )
+
+    (info,) = SkillCatalog.visible_from(None).list_skills()
+
+    assert (info.root.kind, info.overrides, info.also_at) == (
+        "cosir",
+        False,
+        (system_shared / "review",),
+    )
+
+
 def test_different_fingerprint_lets_cosir_win_in_the_same_scope(
     client, system_own, system_shared
 ) -> None:

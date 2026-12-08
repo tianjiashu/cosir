@@ -15,13 +15,13 @@ import json
 from collections.abc import Mapping
 
 from app.common.config.logging.logger import log
+from app.common.text_fingerprint import text_fingerprint
 from app.core.context.prompt_sources.source import (
     ItemDiff,
     PromptSource,
     SourceContext,
     SourceItem,
     SourceItems,
-    fingerprint,
     with_ambient,
 )
 from app.core.tool.handler.deferred.deferred_catalog import DeferredCatalog
@@ -42,7 +42,7 @@ class DeferredToolsSource(PromptSource):
         catalog = DeferredCatalog.read(context.deferred_tools, context.workspace_root)
         items = {
             entry.name: SourceItem(
-                fingerprint(json.dumps(entry.function, sort_keys=True, ensure_ascii=False)),
+                text_fingerprint(json.dumps(entry.function, sort_keys=True, ensure_ascii=False)),
                 entry.name,
             )
             for entry in catalog.entries
@@ -53,7 +53,7 @@ class DeferredToolsSource(PromptSource):
                 extra={"msg": "外部工具目录读取失败", "data": {"error": catalog.unavailable}},
             )
             items[UNAVAILABLE_KEY] = SourceItem(
-                fingerprint(catalog.unavailable), catalog.unavailable
+                text_fingerprint(catalog.unavailable), catalog.unavailable
             )
         return items
 

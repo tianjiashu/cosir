@@ -26,6 +26,18 @@ def _layer(root: Path) -> str:
     return WORKSPACE_INSTRUCTIONS.render(items)
 
 
+def test_rendered_layer_puts_the_path_header_before_the_untouched_body(tmp_path: Path) -> None:
+    """来源标题在渲染时加：提示词里这一层逐字节是「标题行 + 文件原文」，正文首尾空行原样保留（缓存前缀不变）。"""
+
+    (tmp_path / INSTRUCTION_FILE_NAME).write_text("\n\nroot rules\n\n", encoding="utf-8")
+    assert _layer(tmp_path) == "# Loaded AGENTS.md from workspace path: ./AGENTS.md\n\n\nroot rules\n\n"
+
+    nested = tmp_path / "nested"
+    (nested / "pkg").mkdir(parents=True)
+    (nested / "pkg" / INSTRUCTION_FILE_NAME).write_text("deep rules", encoding="utf-8")
+    assert _layer(nested) == "# Loaded AGENTS.md from workspace path: ./pkg/AGENTS.md\ndeep rules"
+
+
 def test_other_instruction_files_are_not_candidates(tmp_path: Path) -> None:
     """只认 AGENTS.md：CLAUDE.md 不是候选，深层 AGENTS.md 仍然胜出。"""
 

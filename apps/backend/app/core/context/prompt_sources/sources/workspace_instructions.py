@@ -1,7 +1,7 @@
 """工作区指令来源：按目录层级择优选出的唯一 ``AGENTS.md``（定位规则见 ``workspace_instruction``）。
 
 条目键是选中文件的工作区相对路径：换成了另一个文件（例如更浅处新建了 AGENTS.md）也算变化。
-文本首行标明来源路径；无命中或读取失败时没有条目。
+条目文本是文件正文，提示词里首行的来源路径由 ``render`` 加；无命中或读取失败时没有条目。
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from app.common.config.constant import Constant
 from app.common.config.logging.logger import log
 from app.common.file_signature import stat_signature
 from app.common.file_utils import read_text_file
+from app.common.text_fingerprint import text_fingerprint
 from app.core.context.prompt_sources.cache import projection_cache, workspace_scope
 from app.core.context.prompt_sources.instruction_budget import warn_instruction_budget
 from app.core.context.prompt_sources.source import (
@@ -22,7 +23,6 @@ from app.core.context.prompt_sources.source import (
     SourceItem,
     SourceItems,
     current_text,
-    fingerprint,
 )
 from app.models.message_context.message_metadata.system_message_metadata import PromptSourceEntry
 
@@ -64,12 +64,12 @@ class WorkspaceInstructionsSource(PromptSource):
         warn_instruction_budget(
             raw, source=str(absolute), max_tokens=Constant.SystemPrompt.WORKSPACE_INSTRUCTION_MAX_FILE_TOKENS
         )
-        key = relative.as_posix()
-        text = f"{_HEADER}./{key}\n{raw}"
-        return {key: SourceItem(fingerprint(text), text)}
+        return {relative.as_posix(): SourceItem(text_fingerprint(raw), raw)}
 
     def render(self, items: SourceItems) -> str:
-        return "\n".join(item.text for item in items.values())
+        """来源标题在这里加，不进条目：条目只放正文，指纹因此只取正文（路径是条目键，换文件另有说明）。"""
+
+        return "\n".join(f"{_HEADER}./{path}\n{item.text}" for path, item in items.items())
 
     def describe(
         self, diff: ItemDiff, items: SourceItems, previous: Mapping[str, PromptSourceEntry]
@@ -79,7 +79,7 @@ class WorkspaceInstructionsSource(PromptSource):
         if not items:
             return "- The workspace AGENTS.md (<workspace_layer>) is gone; drop its rules."
         ((path, item),) = items.items()
-        new = current_text(_body(item.text))
+        new = current_text(item.text)
         if not previous:
             return f"- The workspace AGENTS.md is now ./{path}. " + new
         (old_path,) = previous
@@ -88,9 +88,3 @@ class WorkspaceInstructionsSource(PromptSource):
 
 
 _HEADER = "# Loaded AGENTS.md from workspace path: "
-
-
-def _body(text: str) -> str:
-    """条目文本去掉首行来源标题：路径变化另外说明，diff 只比正文。"""
-
-    return text.split("\n", 1)[1] if text.startswith(_HEADER) else text

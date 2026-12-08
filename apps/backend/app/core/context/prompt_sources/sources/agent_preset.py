@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from app.common.config.constant import Constant
+from app.common.text_fingerprint import text_fingerprint
 from app.core.context.prompt_sources.cache import projection_cache
 from app.core.context.prompt_sources.instruction_budget import warn_instruction_budget
 from app.core.context.prompt_sources.source import (
@@ -18,7 +19,6 @@ from app.core.context.prompt_sources.source import (
     SourceItem,
     SourceItems,
     current_text,
-    fingerprint,
 )
 from app.models.message_context.message_metadata.system_message_metadata import PromptSourceEntry
 
@@ -48,7 +48,7 @@ class AgentPresetSource(PromptSource):
         warn_instruction_budget(
             raw, source=f"agent:{agent_id}", max_tokens=Constant.SystemPrompt.AGENT_PERSONA_MAX_TOKENS
         )
-        return {agent_id: SourceItem(fingerprint(raw), raw)}
+        return {agent_id: SourceItem(text_fingerprint(raw), raw)}
 
     def render(self, items: SourceItems) -> str:
         return "\n".join(item.text for item in items.values())

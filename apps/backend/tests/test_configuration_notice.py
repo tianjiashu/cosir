@@ -1,6 +1,6 @@
 """配置对账：Agent 看到的配置与当前配置不同时投净差异通知，基准随通知推进。
 
-覆盖：没变化不说；文档发整份当前全文、替换先前那份；改回去不说；不适用的来源不比较；新来源告知一次；
+覆盖：没变化不说；文档发整份当前全文、替换先前那份；改回去不说；只改空白排版不说、改标点照说；不适用的来源不比较；新来源告知一次；
 目录只报增删改（含从「不可用」恢复）；Skill 更新提醒重新加载；基准取上下文里最近一条通知（没有就取系统行），
 撤回移出通知后回退；工作区指令文件每次驱动定位一次；投影缓存按文件签名重读。对账经
 ``request_notices`` 的真实接线、替身 rc 与上下文。
@@ -171,6 +171,51 @@ def test_changed_and_reverted_says_nothing(workspace: Path) -> None:
     _write_agents_md(workspace, "rule v1")
 
     assert configuration_change_notice(workspace, baseline) is None
+
+
+def test_whitespace_only_edit_says_nothing_but_punctuation_does(workspace: Path) -> None:
+    """编辑器去行尾空格、调空行不该让 Agent 重读整份规则；标点可能改变含义，照说。"""
+
+    _write_agents_md(workspace, "rule one.\n\nrule two.\n")
+    baseline = _baseline_now(workspace)
+
+    _write_agents_md(workspace, "rule one.   \n\n\nrule two.\r\n\n")
+    assert configuration_change_notice(workspace, baseline) is None
+
+    _write_agents_md(workspace, "rule one,\n\nrule two.\n")
+    notice = configuration_change_notice(workspace, baseline)
+    assert notice is not None
+    assert "Full current text:\n" in notice.content and "rule one," in notice.content
+
+
+@pytest.mark.parametrize("where", ["workspace", "global"])
+def test_leading_blank_lines_are_not_a_change_for_either_agents_md(workspace: Path, where: str) -> None:
+    """两份 AGENTS.md 同一口径：工作区那份的来源标题只在渲染时加，不混进指纹，开头加空行也不算变化。"""
+
+    target = workspace / "AGENTS.md" if where == "workspace" else paths.system_instruction_file()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("rule one\n\nrule two\n", encoding="utf-8")
+    baseline = _baseline_now(workspace)
+
+    target.write_text("\n\n\nrule one\n\nrule two\n", encoding="utf-8")
+
+    assert configuration_change_notice(workspace, baseline) is None
+
+
+def test_change_after_a_silent_whitespace_edit_sends_the_raw_current_text(workspace: Path) -> None:
+    """没告知的空白差异不累积：下一次真变化发磁盘上的原文全文（含那次空白修改）。"""
+
+    _write_agents_md(workspace, "rule one\n\nrule two")
+    baseline = _baseline_now(workspace)
+    _write_agents_md(workspace, "rule one  \n\n\nrule two")
+    assert configuration_change_notice(workspace, baseline) is None
+
+    current = "rule one  \n\n\nrule 2"
+    _write_agents_md(workspace, current)
+    notice = configuration_change_notice(workspace, baseline)
+
+    assert notice is not None
+    assert "Full current text:\n" + current in notice.content
 
 
 def test_removed_workspace_rules_are_announced(workspace: Path) -> None:
