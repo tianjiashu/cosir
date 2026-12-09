@@ -199,6 +199,6 @@ async def run_batch(rc: Any, calls: list[Any]) -> list[Any]:
             for call in calls
         ]
     )
-    with execution_scope(rc, SimpleNamespace(visible_tool_facts=tuple, current_turn=1)):
+    with execution_scope(rc, SimpleNamespace(visible_result_facts=tuple, current_turn=1)):
         patch = await _tools_node(ReactExecutionState(step_count=1, batch=batch))
     return patch["batch"].observations
