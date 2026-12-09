@@ -1,6 +1,7 @@
 """文件工具的写前检查（先读、读全文、版本未变），以及写入期间对目标的占用：两个文件工具不会同时改同一处。
 
-终端对文件系统不透明，不参与检查与占用，写入范围只由 OS 沙箱划定。
+终端写入不参与检查与占用，写入范围只由 OS 沙箱划定；终端输出只在逐字显示了文件当前行时交出读取证据
+（``reads_in_output``），与 ``read_file`` 一样经 ``knowledge`` 折叠，这里不区分来源。
 """
 
 from __future__ import annotations
@@ -45,6 +46,13 @@ class WriteRefused(ValueError):
 
 
 class FileWritePolicy:
+    # 下一步首推 read_file：终端输出只在逐字、未截断地显示了当前行时才认（``reads_in_output`` 宁漏勿错），
+    # 模型据「终端也算」去 cat 很可能又认不出，所以把条件说全、别让它反复试。
+    _reread = (
+        "Read it with read_file (terminal output counts only if it showed the file's current lines "
+        "verbatim and untruncated), wait for the result, then make the change again."
+    )
+
     def __init__(self) -> None:
         self._lock = Lock()
         self._active: dict[object, WriteTarget] = {}
@@ -63,6 +71,18 @@ class FileWritePolicy:
             with self._lock:
                 del self._active[lease]
 
+    def confirm_read(self, target: WriteTarget, read: FileVersion | None, context: ToolExecutionContext) -> None:
+        """占用期间读到的内容须仍是检查过的那一版，否则拒绝（抛 :class:`WriteRefused`）。
+
+        占用只挡文件工具，终端与其他进程照样能在检查之后改它；写入方基于读到的内容拼新文件
+        （``edit_file``），读到的已不是检查过的那一版，写回就会覆盖别人的改动。``read`` 为 ``None`` 表示读的
+        过程中文件变了（``FileLines.read``）。
+        """
+
+        if read is not None and read == target.version:
+            return
+        self._refuse(target.path, self._changed_while_preparing(target.path), context)
+
     @staticmethod
     def _occupied(path: Path) -> bool:
         """路径上已经有东西（失效的链接也算）。``lstat`` 的其他失败（如没有权限）上浮，由写工具作为 ``OSError``
@@ -75,19 +95,15 @@ class FileWritePolicy:
         return True
 
     def _check(self, target: WriteTarget, knowledge: FileKnowledge, context: ToolExecutionContext) -> None:
-        call_id = context.tool_call_id
         path = target.path
         version = FileVersion.of(path)
         # 每条都是完整的一句：先说发生了什么、路径在句中，再给下一步。路径放句首时模型要读完一长串路径才知道
-        # 是什么错；「读」一律指 read_file，终端输出不算（已读资格只从 read_file 的结果折叠）。
-        reread = (
-            "Read it with read_file (terminal output does not count), wait for the result, then make "
-            "the change again."
-        )
+        # 是什么错。
+        reread = self._reread
         if target.action == "create" and self._occupied(path):
             reason = f"{path} appeared while this call was creating it. {reread}"
         elif version != target.version:
-            reason = f"{path} changed while this call was preparing to write it. {reread}"
+            reason = self._changed_while_preparing(path)
         elif any(self._overlaps(target, active) for active in self._active.values()):
             reason = f"Another tool call is modifying {path}. Wait for it to finish or stop it."
         elif version is not None and target.action != "create" and not knowledge.has_read(version):
@@ -103,11 +119,19 @@ class FileWritePolicy:
             reason = f"Read all of {path} with read_file before replacing it."
         else:
             return
+        self._refuse(path, reason, context)
+
+    @classmethod
+    def _changed_while_preparing(cls, path: Path) -> str:
+        return f"{path} changed while this call was preparing to write it. {cls._reread}"
+
+    @staticmethod
+    def _refuse(path: Path, reason: str, context: ToolExecutionContext) -> None:
         log.info(
             "file_write_refused",
             extra={
                 "msg": "文件写入被拒",
-                "data": {"tool_call_id": call_id, "path": str(path), "reason": reason},
+                "data": {"tool_call_id": context.tool_call_id, "path": str(path), "reason": reason},
             },
         )
         raise WriteRefused(reason)

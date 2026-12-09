@@ -11,9 +11,10 @@
 from __future__ import annotations
 
 import time
+from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 from app.tools.terminal_runtime.errors import TerminalError
 from app.tools.terminal_runtime.observation.line_buffer import TerminalLineBuffer
@@ -49,12 +50,15 @@ class TerminalCommand:
     returned 时有值；``reason`` 只在 ended / tracking_ended 时有值。
     ``started_by`` 取命令开始时最近一次被接受输入的来源（会话启动脚本等无输入时为 None）：集成事件
     不带发起方，而回车一定先于 ``command_started`` 送达，所以「最近一次输入」就是发起命令的那次。
+    ``cwd`` 是命令开始时 shell 所在目录（最近一次提示符报告的；运行中的命令是它的执行目录），命令原文里的
+    相对路径按它解析（终端输出的已读证据用）；还没收到过提示符时为 None。
     """
 
     number: int
     command: str
     start_line: int
     started_by: InputSource | None
+    cwd: str | None
     status: CommandStatus = "executing"
     result: dict[str, Any] | None = None
     reason: str | None = None
@@ -66,6 +70,13 @@ class TerminalCommand:
         end = self.end_line
         return (self.start_line, end) if end is not None and end >= self.start_line else None
 
+    def has_output_in(self, first: int, last: int) -> bool:
+        """命令的输出与逻辑行区间 ``first..last`` 相交；执行中的命令输出从起始行一直延伸到末尾。"""
+        if self.status == "executing":
+            return self.start_line <= last
+        output = self.output_lines
+        return output is not None and output[0] <= last and first <= output[1]
+
 
 class TerminalObservation:
     """逻辑行 + shell 状态；``information_version`` 在任何 Agent 可见变化时推进。
@@ -75,7 +86,12 @@ class TerminalObservation:
     与「Agent 填的命令用户还没碰过」的事实（:attr:`prefill_pending`），所以用一个值、不拆成两个标志。
     它只在 ``shell_prompt`` 到达时复位，与屏幕内容无关；复位时用户还有没回车的键入（命令运行时预先敲的，
     还在 tty 里等行编辑器读）就记为 ``user``，见 :meth:`note_user_input`。
+
+    最近的命令保留 :attr:`kept_commands` 条（:meth:`commands_with_output_in`）：一次读取可能同时看到好几条
+    命令的输出，已读证据要知道这些输出各是哪条命令打印的；更早的命令认不出只是少记已读，不影响其他事实。
     """
+
+    kept_commands: ClassVar[int] = 64
 
     def __init__(self, shell_kind: str, integration: str) -> None:
         self.shell_kind = shell_kind
@@ -85,7 +101,7 @@ class TerminalObservation:
         self.phase = "unknown"
         self.cwd: str | None = None
         self.command_counter = 0
-        self.latest_command: TerminalCommand | None = None
+        self._commands: deque[TerminalCommand] = deque(maxlen=self.kept_commands)
         self.integration_status = "starting" if integration == "auto" else "off"
         self.prompt_input: PromptInput | None = None
         # 用户最近一次回车之后送进 tty、还没被消费的键入字节数（近似，见 :meth:`note_user_input`）。
@@ -95,6 +111,14 @@ class TerminalObservation:
     def prefill_pending(self) -> bool:
         """Agent 填入的命令还停在提示符上、用户没碰过：在等用户回车。"""
         return self.phase == "editing" and self.prompt_input == "agent"
+
+    @property
+    def latest_command(self) -> TerminalCommand | None:
+        return self._commands[-1] if self._commands else None
+
+    def commands_with_output_in(self, first: int, last: int) -> list[TerminalCommand]:
+        """保留的命令里输出与逻辑行区间 ``first..last`` 相交的，按开始先后。"""
+        return [command for command in self._commands if command.has_output_in(first, last)]
 
     @property
     def active_command(self) -> TerminalCommand | None:
@@ -142,11 +166,14 @@ class TerminalObservation:
                 self.end_command("unexpected_command_boundary")
             self.command_counter += 1
             self.phase = "executing"
-            self.latest_command = TerminalCommand(
-                number=self.command_counter,
-                command=event["command"][:1024],
-                start_line=self.buffer.cursor_line,
-                started_by=last_input_by,
+            self._commands.append(
+                TerminalCommand(
+                    number=self.command_counter,
+                    command=event["command"][:1024],
+                    start_line=self.buffer.cursor_line,
+                    started_by=last_input_by,
+                    cwd=self.cwd,
+                )
             )
         elif kind == "command_returned":
             command = self.active_command

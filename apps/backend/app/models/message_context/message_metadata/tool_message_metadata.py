@@ -43,7 +43,8 @@ class BackgroundWork(BaseModel):
 
 
 class ToolResultFacts(BaseModel):
-    """一次前台工具调用交出的后端事实集合，挂在结果行的 ``ToolMessageMetadata.facts`` 上。
+    """一次前台工具调用交出的后端事实集合，挂在结果行的 ``ToolMessageMetadata.facts`` 上；后台终端命令的
+    结论在 ``background_result`` 行上才被模型看到，它的事实挂在那一行（``UserMessageMetadata.facts``）。
 
     它只给后端规则、投影与清单读：既不进模型正文（模型只看观察的 ``content``），也不进卡片展示
     （那归 ``display_data``）。这些事实也不能从正文反解——正文要过输出预算、可能被截断，也不带执行

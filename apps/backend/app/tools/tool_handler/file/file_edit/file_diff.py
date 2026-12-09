@@ -42,24 +42,16 @@ class FileDiffResult:
 
 
 def _to_diff_lines(text: str) -> list[str]:
-    """把文本切成逐行列表，并保证每行以换行结尾。
+    """把模型看到的文本（``FileLines.text``）切成每行以 ``\\n`` 结尾的列表，供 ``difflib.unified_diff`` 逐行比较。
 
-    参数:
-        text: 原始文本（可能无结尾换行）。
-
-    返回:
-        每行以 ``\\n`` 结尾的列表，供 ``difflib.unified_diff`` 产出正确的逐行格式；
-        空文本返回空列表。
-
-    异常:
-        无。
-
-    副作用:
-        无。
+    只按 ``\\n`` 切、末尾换行不另起空行，与 ``FileLines`` 同一切法：``splitlines`` 还会在 ``\\f``、``\\u2028``
+    等处断行，diff 的行号就和 ``read_file`` 对不上了。空文本返回空列表。
     """
 
-    lines = text.splitlines(keepends=True)
-    return [line if line.endswith("\n") else line + "\n" for line in lines]
+    lines = text.split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    return [line + "\n" for line in lines]
 
 
 def _unified_diff(old_text: str, new_text: str, path: str) -> str:
@@ -136,7 +128,7 @@ def _count_added(diff: str) -> int:
     """统计 unified diff 中新增行数（不含 ``+++`` 头与 ``@@`` 提示）。"""
 
     return sum(
-        1 for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++")
+        1 for line in diff.split("\n") if line.startswith("+") and not line.startswith("+++")
     )
 
 
@@ -144,7 +136,7 @@ def _count_removed(diff: str) -> int:
     """统计 unified diff 中删除行数（不含 ``---`` 头与 ``@@`` 提示）。"""
 
     return sum(
-        1 for line in diff.splitlines() if line.startswith("-") and not line.startswith("---")
+        1 for line in diff.split("\n") if line.startswith("-") and not line.startswith("---")
     )
 
 

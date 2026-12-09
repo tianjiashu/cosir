@@ -10,6 +10,7 @@ from app.models.message_context.message_metadata.base.message_kinds import (
 )
 from app.models.message_context.message_metadata.base.message_metadata_base import MessageMetadata
 from app.models.message_context.message_metadata.system_message_metadata import PromptSourceBaseline
+from app.models.message_context.message_metadata.tool_message_metadata import ToolResultFacts
 from app.models.terminal_permissions import TerminalPermissionMode
 from app.models.terminal_sandbox_grants import TerminalSandboxGrants
 
@@ -107,6 +108,10 @@ class UserMessageMetadata(MessageMetadata):
       之后的回合才并入，撤回据它判断这行回答的是哪次调用（见 ``turn_withdrawal_service``）。
     - ``notices``：合成通知行（``notice``）里的每条通知。分叉交接、后端重启这类 Session 级通知只投递
       一次，所在的回合被撤回时要据此重新投递，否则之后的 Run 永远看不到。
+    - ``facts``：后台结论行（``background_result``）里的结果事实（目前只有终端输出认出的读取证据）。
+      挂在这一行而不是原调用的占位行上：模型是在这一行看到结论的，占位行在上下文里更早，挂在那里会让
+      ``FileKnowledge`` 按上下文顺序折叠出错的「最近读到的版本」；读取证据也是按这一行的转义正文算的。
+      随行继承（分叉）、移出（撤回）与重建（重启），收集见 ``RuntimeMessageContextManager.visible_result_facts``。
     """
 
     kind: MessageKind
@@ -115,6 +120,7 @@ class UserMessageMetadata(MessageMetadata):
     origin: InputOrigin | None = None
     tool_call_id: str | None = None
     notices: list[NoticeEntry] = Field(default_factory=list)
+    facts: ToolResultFacts | None = None
 
     @property
     def from_user(self) -> bool:
@@ -148,4 +154,6 @@ class UserMessageMetadata(MessageMetadata):
             raise ValueError("tool_call_id is required for call results and forbidden otherwise")
         if self.notices and self.kind != "notice":
             raise ValueError("notices are only allowed for notice messages")
+        if self.facts is not None and self.kind != "background_result":
+            raise ValueError("facts are only allowed for background_result")
         return self

@@ -1,4 +1,4 @@
-"""文件的原子替换协议与文本格式检测（通用文件工具）。
+"""文件的原子替换协议（通用文件工具）。
 
 本模块是「同目录唯一临时文件 → fsync → ``os.replace`` → 目录项持久化」的唯一实现：任何写盘点都经
 :func:`atomic_write_bytes`，不再各自抄一份（曾有三份，且已漂移）。本模块不解析任何业务语义。
@@ -6,10 +6,7 @@
 设计边界：
 - ``atomic_write_bytes``：把字节安全落盘；失败清理临时文件，目标保持原内容。提供
   ``containment_root`` 时在建目录后与替换前各校验一次路径仍在根内。
-- ``atomic_write_text``：在原子替换前按目标文件既有 BOM/CRLF 保留行尾与 BOM，避免 Windows
-  文件被 LF 化。
 - ``sync_directory_after_change``：替换或删除后把目录项持久化，失败只记日志。
-- ``detect_line_ending``：检测文本行尾。
 """
 
 import errno
@@ -17,7 +14,6 @@ import os
 import tempfile
 from pathlib import Path
 
-from app.common.config.constant import Constant
 from app.common.config.logging.logger import log
 from app.common.host_platform import HostPlatform
 from app.common.path.file_identity import RootDirectory
@@ -106,52 +102,6 @@ def sync_directory_after_change(directory: Path) -> None:
         )
 
 
-def atomic_write_text(
-    path: Path,
-    content: str,
-    *,
-    containment_root: Path | None = None,
-) -> None:
-    """把文本原子写入目标路径，按目标文件既有 BOM/CRLF 保留格式。
-
-    参数:
-        path: 已解析到项目根内的目标文件路径。
-        content: 待写入的文本内容，写入前按目标文件既有行尾与 BOM 归一。
-        containment_root: 可选的写边界根目录；提供时在建目录后和替换前重新校验。
-
-    返回:
-        无。
-
-    异常:
-        OSError: 当目录创建或文件写入失败时向上抛出。
-
-    副作用:
-        在 ``path`` 同目录创建临时文件并通过 ``os.replace`` 原子替换为目标；
-        必要时创建父目录。
-    """
-
-    target = Path(path)
-    target_bom = False
-    target_eol: str = "\n"
-    if target.exists():
-        with target.open("rb") as file:
-            sample = file.read(8192).decode("utf-8", errors="replace")
-        target_bom = _has_bom(sample)
-        target_eol = detect_line_ending(sample)
-    else:
-        # 新建文件按 content 自身检测 BOM/CRLF 保留（方案 4.2）。
-        target_bom = _has_bom(content)
-        target_eol = detect_line_ending(content)
-
-    text = content.replace("\r\n", "\n")
-    text = text.replace("\n", target_eol)
-    if target_bom and not text.startswith(Constant.Text.UTF8_BOM):
-        text = Constant.Text.UTF8_BOM + text
-    elif not target_bom and text.startswith(Constant.Text.UTF8_BOM):
-        text = text[1:]
-    atomic_write_bytes(target, text.encode("utf-8"), containment_root=containment_root)
-
-
 def _assert_contained(path: Path, containment_root: Path | None) -> None:
     """确认 ``path``（解析链接与 ``..`` 后）仍在 containment 根内；为 None 时跳过。
 
@@ -170,28 +120,3 @@ def _assert_contained(path: Path, containment_root: Path | None) -> None:
         raise OSError(errno.EPERM, f"write path escaped containment root: {path}") from exc
     if not inside:
         raise OSError(errno.EPERM, f"write path escaped containment root: {path}")
-
-
-def detect_line_ending(text: str) -> str:
-    """检测文本使用的行尾风格。
-
-    参数:
-        text: 待检测文本。
-
-    返回:
-        含回车换行则为 ``"\\r\\n"``，否则为 ``"\\n"``。
-
-    异常:
-        无。
-
-    副作用:
-        无。
-    """
-
-    return "\r\n" if "\r\n" in text else "\n"
-
-
-def _has_bom(text: str) -> bool:
-    """文本首部是否带 UTF-8 BOM。"""
-
-    return text.startswith(Constant.Text.UTF8_BOM)

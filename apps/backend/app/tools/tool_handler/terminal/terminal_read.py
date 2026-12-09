@@ -66,7 +66,7 @@ class TerminalReadTool(HandlerBase):
                 is not None,
                 budget_chars=execution_context.output_budget_chars,
             )
-            return observation_result(self.name, result)
+            return observation_result(self.name, result, execution_context)
 
         return with_terminal_errors(self.name, action)
 

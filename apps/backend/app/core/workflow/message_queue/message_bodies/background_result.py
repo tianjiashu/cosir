@@ -18,6 +18,7 @@ from app.core.workflow.message_queue.message_bodies.rendering import (
 from app.models.message_context.message_metadata.tool_message_metadata import (
     BackgroundWork,
     ToolMessageMetadata,
+    ToolResultFacts,
 )
 from app.models.message_context.message_metadata.user_message_metadata import UserMessageMetadata
 
@@ -34,6 +35,8 @@ class BackgroundResultBody(EnqueuedMessageBody):
     ``placeholder_display_data`` 只供结算这次调用的后台占位卡片（终端命令的完整输出等），不渲染给模型；
     没有卡片终态的工作为 ``None``。卡片怎么由结论结算只在 :meth:`settled_placeholder`。
     不投影：结论落在原调用的卡片上，终端状态走 snapshot ``terminal.sessions``。
+    ``facts`` 是按模型在这一行实际看到的正文（:meth:`shown_result`）算出的结果事实，并入时原样写到这一行的
+    metadata 上（见 ``UserMessageMetadata.facts``）；随队列持久化，所以必须可 JSON 往返。
     """
 
     KIND: ClassVar[SessionMessageKind] = "background_result"
@@ -53,6 +56,7 @@ class BackgroundResultBody(EnqueuedMessageBody):
     placeholder_status: Literal["completed", "cancelled"] = "completed"
     placeholder_cancel_reason: str | None = None
     placeholder_display_data: dict[str, object] | None = None
+    facts: ToolResultFacts | None = None
     # 结论产生并回投的时刻，随队列持久化；消费可能晚得多，不能届时重取墙钟。
     ended_at: str
 
@@ -70,13 +74,24 @@ class BackgroundResultBody(EnqueuedMessageBody):
     def wake_scope(self) -> WakeScope:
         return "owed" if self.placeholder_status == "cancelled" else "new_or_active"
 
+    @staticmethod
+    def shown_result(tool_result: str) -> str:
+        """``tool_result`` 在这条消息里给模型看到的样子（防伪造消息标签的转义）。
+
+        正文在标签里独占若干整行（``tag`` 的 ``block``），所以这段文本的每一行就是模型看到的行；按正文算事实的
+        生产方（终端输出认已读）必须比对它而不是转义前的原文，两处只经这一个方法，转义规则改了不会分叉。
+        """
+        return escape_tags(tool_result, MESSAGE_TAGS)
+
     def render(self) -> tuple[ChatCompletionUserMessageParam, UserMessageMetadata]:
         content = tag(
             self.TAG,
-            escape_tags(self.tool_result, MESSAGE_TAGS),
+            self.shown_result(self.tool_result),
             {"time": render_time(), "tool_call_id": self.tool_call_id, "tool_name": self.tool_name},
         )
         return (
             ChatCompletionUserMessageParam(role="user", content=content),
-            UserMessageMetadata(kind="background_result", tool_call_id=self.tool_call_id),
+            UserMessageMetadata(
+                kind="background_result", tool_call_id=self.tool_call_id, facts=self.facts
+            ),
         )

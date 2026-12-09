@@ -9,21 +9,30 @@ from collections.abc import Callable
 
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.results.tool_success import tool_success
-from app.core.tool.schemas import ToolObservation
+from app.core.tool.schemas import ToolExecutionContext, ToolObservation
 from app.tools.display.terminal_display import build_terminal_observation_display_data
 from app.tools.terminal_runtime.errors import (
     TerminalError,
 )
 from app.tools.terminal_runtime.observation.render import TerminalObservationResult
+from app.tools.tool_handler.terminal.terminal_output_reads import TerminalOutputReads
 
 
-def observation_result(tool_name: str, result: TerminalObservationResult) -> ToolObservation:
-    """read / write 的观察文本原样交给模型，展示数据投影动作行。"""
+def observation_result(
+    tool_name: str, result: TerminalObservationResult, execution_context: ToolExecutionContext
+) -> ToolObservation:
+    """read / write 的观察文本原样交给模型，展示数据投影动作行；画面里的文件原文记为已读证据。
 
+    比对用 runtime 按命令切好的 ``shown_outputs``（模型逐字看到的行），不从 ``text`` 里剥前缀：行号前缀、
+    表头与裁剪规则只有渲染方知道，在这里重新解析一遍就成了第二份事实。
+    """
+
+    facts = TerminalOutputReads.facts(result.shown_outputs, execution_context) if result.shown_outputs else None
     return tool_success(
         tool_name=tool_name,
         content=result.text,
         display_data=build_terminal_observation_display_data(result),
+        facts=facts,
     )
 
 

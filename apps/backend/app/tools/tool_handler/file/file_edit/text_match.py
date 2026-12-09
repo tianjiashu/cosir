@@ -19,10 +19,12 @@ class TextMatchError(ValueError):
     """原文没有命中或命中多处；消息是给模型的完整说明（含下一步），调用方原样转交、不再往后追加。"""
 
 
-def replace_exact(content: str, old: str, new: str, *, replace_all: bool = False) -> tuple[str, int]:
-    """把 ``content`` 里的 ``old`` 原样替换为 ``new``，返回新内容与替换处数。
+def locate_exact(content: str, old: str, *, replace_all: bool = False) -> tuple[tuple[int, int], ...]:
+    """``old`` 在 ``content`` 里原样出现的位置，按 ``[start, end)`` 升序、互不重叠（与 ``str.replace`` 同口径）。
 
-    ``replace_all`` 为 False 时要求 ``old`` 恰好出现一次。``old`` 为空由调用方保证不会出现。
+    ``content`` 是模型看到的文本（``FileLines.text``）；替换由 ``FileLines.replaced`` 在原文上做，这里只定位，
+    否则替换会落在丢了原终止符的文本上。``replace_all`` 为 False 时要求恰好出现一次。``old`` 为空由调用方
+    保证不会出现。
 
     异常:
         TextMatchError: 没有命中，或不允许多处时命中多处。
@@ -49,7 +51,12 @@ def replace_exact(content: str, old: str, new: str, *, replace_all: bool = False
             "Add surrounding lines to make it unique, or set replace_all to true to replace "
             "every occurrence."
         )
-    return content.replace(old, new), count
+    spans: list[tuple[int, int]] = []
+    start = content.find(old)
+    while start != -1:
+        spans.append((start, start + len(old)))
+        start = content.find(old, start + len(old))
+    return tuple(spans)
 
 
 def _occurrence_lines(content: str, old: str, count: int, shown: int = 5) -> str:
@@ -94,8 +101,10 @@ def find_closest_lines(
     if not old_string or not content:
         return ""
 
-    old_lines = old_string.splitlines()
-    content_lines = content.splitlines()
+    # 按 ``\n`` 切，与 ``FileLines`` 同一切法：``splitlines`` 还会在 ``\f``、``\u2028`` 等处断行，
+    # 提示里的行号就和 ``read_file`` 对不上了。
+    old_lines = _lines_of(old_string)
+    content_lines = _lines_of(content)
 
     if not old_lines or not content_lines:
         return ""
@@ -140,6 +149,15 @@ def find_closest_lines(
         return ""
 
     return "\n---\n".join(parts)
+
+
+def _lines_of(text: str) -> list[str]:
+    """按 ``\n`` 切成行；末尾的换行不另起空行（与 ``FileLines`` 一致）。"""
+
+    lines = text.split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    return lines
 
 
 def _indentation_mismatch(old: str, content: str) -> str:

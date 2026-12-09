@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from app.core.tool.results.tool_error import os_error_message
+from app.tools.file_system.file_lines import FileLines
 from app.tools.tool_handler.file.numbered_line import render_line
 from app.tools.tool_models.text_read_result import TextReadResult
 
@@ -50,7 +51,6 @@ class TextPageReader:
     page_frame_reserve = 200
     max_line_chars = 2_000
     binary_sample_bytes = 4_096
-    utf8_bom = "\ufeff"
     # 单文件体积硬上限：超过此值的文件一律禁止读取，分页也不放行。
     max_file_bytes = 5_000_000
 
@@ -138,39 +138,30 @@ class TextPageReader:
         total_lines = 0
         current_chars = 0
         try:
-            with path.open("r", encoding="utf-8", errors="strict") as file:
-                # 整文件扫到底：页头要报文件总行数，而文件已限制在 5 MB 内，多扫一遍的代价
-                # 远小于模型另起一次调用去数行数。本页选够之后只计数、不再渲染。
-                for line_number, raw_line in enumerate(file, start=1):
-                    total_lines = line_number
-                    if line_number < offset or next_offset is not None:
-                        continue
-                    if len(selected) >= limit:
-                        next_offset = line_number
-                        continue
+            # 整文件切行：页头要报文件总行数，而文件已限制在 5 MB 内，多扫一遍的代价远小于模型另起一次
+            # 调用去数行数。切法与其他读取来源同一份（``FileLines``），行号与总行数才拼得起来。
+            # 版本不在这里比：入口 ``ReadFileTool`` 自己在读前读后取版本。
+            lines = FileLines.read(path).lines
+            total_lines = len(lines)
+            for line_number, line in enumerate(lines, start=1):
+                if line_number < offset:
+                    continue
+                if len(selected) >= limit:
+                    next_offset = line_number
+                    break
 
-                    line = raw_line.rstrip("\r\n")
-                    if line_number == 1 and line.startswith(self.utf8_bom):
-                        line = line[len(self.utf8_bom) :]
+                rendered = self._render_line(line_number, line)
+                addition = len(rendered) + (1 if selected else 0)
+                if current_chars + addition > max_content_chars:
+                    next_offset = line_number
+                    truncated = True
+                    break
 
-                    rendered = self._render_line(line_number, line)
-                    addition = len(rendered) + (1 if selected else 0)
-                    if current_chars + addition > max_content_chars:
-                        next_offset = line_number
-                        truncated = True
-                        continue
-
-                    selected.append((line_number, line))
-                    end_line = line_number
-                    current_chars += addition
+                selected.append((line_number, line))
+                end_line = line_number
+                current_chars += addition
         except UnicodeDecodeError:
-            return TextReadResult(
-                error=(
-                    "File is not valid UTF-8 and cannot be read as text. It may use a "
-                    "different encoding (e.g. GBK on Windows) or be a binary file. "
-                    "Re-save it as UTF-8, or use a tool that supports its encoding."
-                ),
-            )
+            return TextReadResult(error="File is not a UTF-8 file.")
         except OSError as exc:
             return TextReadResult(
                 error=os_error_message(exc, "read the file"),

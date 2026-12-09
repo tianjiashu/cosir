@@ -79,7 +79,7 @@ def _read_files_changed() -> NoticeBody | None:
     latest = context.latest_notice("read_files_changed")
     baseline = (latest[1].stale_reads or []) if latest is not None else []
     return file_change_notices().notice(
-        _runtime_context().session.id, context.visible_tool_facts(), baseline
+        _runtime_context().session.id, context.visible_result_facts(), baseline
     )
 
 
@@ -94,7 +94,7 @@ def _mcp_signed_in() -> NoticeBody | None:
 
     context = _message_context()
     failures = Counter(
-        facts.mcp_sign_in.key for facts in context.visible_tool_facts() if facts.mcp_sign_in is not None
+        facts.mcp_sign_in.key for facts in context.visible_result_facts() if facts.mcp_sign_in is not None
     )
     if not failures:
         return None

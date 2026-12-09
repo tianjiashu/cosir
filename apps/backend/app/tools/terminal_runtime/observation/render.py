@@ -10,6 +10,9 @@
 分属两套编号，模型不会把重绘中的屏幕行当作可按行号引用的历史；按 start_line 读取仍读冻结的主屏
 逻辑行。全屏程序原地重绘、不追加行，因此默认读取给整屏而不是按行窗口裁剪。
 
+观察结果同时按命令交出「模型看到的输出段」（``ShownCommandOutput``）：终端输出里若有文件原文，tool handler
+据此记为已读证据（``TerminalOutputReads``）。这里只给事实、不读文件，因为 runtime 不依赖 tool handler。
+
 纯函数，不持有状态、不做 IO：会话侧只读事实由 runtime 在会话锁内取成 ``TerminalFacts`` 传入，
 「交付后清空用户输入标注」这类写操作留在 runtime。
 """
@@ -18,10 +21,12 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Literal
 
 from app.common.config.constant import Constant
 from app.common.linear_regex import LinearRegex
+from app.tools.terminal_runtime.observation.shown_command_output import ShownCommandOutput
 from app.tools.terminal_runtime.observation.terminal_observation import TerminalObservation
 
 Line = tuple[int, str]
@@ -36,9 +41,14 @@ _PREFILL_NOTE = "filled into the prompt; it runs only if the user presses Enter"
 
 @dataclass(frozen=True)
 class RenderedLines:
-    """渲染结果：正文行、实际返回的首末行号，以及 ``head`` 截断后下一次的起始行。"""
+    """渲染结果：正文行、实际返回的首末行号，以及 ``head`` 截断后下一次的起始行。
+
+    ``texts`` 与 ``body`` 逐行对应，是去掉 ``行号│`` 前缀、已按 :func:`clip` 裁过的文本，即模型在每行
+    看到的内容本身。
+    """
 
     body: tuple[str, ...]
+    texts: tuple[str, ...]
     first: int | None
     last: int | None
     truncated_after: int | None
@@ -51,8 +61,8 @@ def clip(text: str) -> str:
     return f"{text[:limit]}…(+{len(text) - limit} chars)"
 
 
-def _row(line: Line, prefix: str = "") -> str:
-    return f"{prefix}{line[0]}{_SEPARATOR}{clip(line[1])}"
+def _row(number: int, text: str, prefix: str) -> str:
+    return f"{prefix}{number}{_SEPARATOR}{text}"
 
 
 def render_lines(
@@ -63,8 +73,9 @@ def render_lines(
     ``prefix`` 区分编号体系：逻辑行无前缀，屏幕视图为 ``s``。
     """
     if not lines:
-        return RenderedLines((), None, None, None)
-    rows = [_row(line, prefix) for line in lines]
+        return RenderedLines((), (), None, None, None)
+    texts = [clip(text) for _, text in lines]
+    rows = [_row(number, text, prefix) for (number, _), text in zip(lines, texts, strict=True)]
     used = 0
     if mode == "tail":
         start = len(rows)
@@ -72,14 +83,18 @@ def render_lines(
             start -= 1
             used += len(rows[start]) + 1
         start = min(start, len(rows) - 1)  # 至少保留最后一行（单行已由 clip 限长）
-        return RenderedLines(tuple(rows[start:]), lines[start][0], lines[-1][0], None)
+        return RenderedLines(
+            tuple(rows[start:]), tuple(texts[start:]), lines[start][0], lines[-1][0], None
+        )
     end = 0
     while end < len(rows) and used + len(rows[end]) + 1 <= budget:
         used += len(rows[end]) + 1
         end += 1
     end = max(end, 1)
     truncated = lines[end][0] if end < len(lines) else None
-    return RenderedLines(tuple(rows[:end]), lines[0][0], lines[end - 1][0], truncated)
+    return RenderedLines(
+        tuple(rows[:end]), tuple(texts[:end]), lines[0][0], lines[end - 1][0], truncated
+    )
 
 
 @dataclass(frozen=True)
@@ -103,6 +118,8 @@ class TerminalObservationResult:
     wait_result: dict[str, object] | None = None
     # Agent 填入提示符的那一行命令（只有 write 有）；展示数据投影为 ``input_summary``。
     prefilled: str | None = None
+    # 可作已读证据的输出，按命令分段；没有可归属的命令、搜索结果或「无变化」提示时为空（见 ``_shown_outputs``）。
+    shown_outputs: tuple[ShownCommandOutput, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -172,6 +189,7 @@ def render_observation(
         if not screen and rendered.first is not None and rendered.last is not None
         else None
     )
+    shown_outputs = () if search is not None else _shown_outputs(observation, rendered, screen=screen)
     return TerminalObservationResult(
         terminal_id=facts.terminal_id,
         status=facts.status,
@@ -180,7 +198,45 @@ def render_observation(
         screen=screen,
         wait_result=wait_result,
         prefilled=prefilled,
+        shown_outputs=shown_outputs,
     )
+
+
+def _shown_outputs(
+    observation: TerminalObservation, rendered: RenderedLines, *, screen: bool
+) -> tuple[ShownCommandOutput, ...]:
+    """这次画面里每条命令的输出段：只含该命令输出区间与画面相交的那几行。
+
+    逻辑行按命令的输出区间切（一次读取可能跨好几条命令；提示符与命令行本身不在任何输出区间里）。整段
+    输出都在画面内、且命令已由 shell 报告返回时才算完整：仍在执行、被停下（``ended``）或跟丢了的命令只
+    给出了一部分。屏幕视图的行号与命令输出区间不是一套编号，整屏只归给正在执行的那条（``less file``、
+    ``vim file`` 这类全屏程序），不算完整。不知道开始目录的命令不给：相对路径无从解析，宁可认不出。
+    搜索结果不在这里给：命中行按行号跳着排，画面上相邻的两行在终端里并不相邻，连续比对会把它们当成
+    文件里相邻的行。
+    """
+    first, last = rendered.first, rendered.last
+    if first is None or last is None:
+        return ()
+    if screen:
+        active = observation.active_command
+        if active is None or active.cwd is None:
+            return ()
+        return (ShownCommandOutput(active.command, Path(active.cwd), rendered.texts, complete=False),)
+    outputs: list[ShownCommandOutput] = []
+    for command in observation.commands_with_output_in(first, last):
+        if command.cwd is None:
+            continue
+        start, end = command.output_lines or (command.start_line, last)
+        low, high = max(start, first), min(end, last)
+        outputs.append(
+            ShownCommandOutput(
+                command.command,
+                Path(command.cwd),
+                rendered.texts[low - first : high - first + 1],
+                complete=command.status == "returned" and first <= start and end <= last,
+            )
+        )
+    return tuple(outputs)
 
 
 def terminal_state_parts(facts: TerminalFacts, observation: TerminalObservation) -> list[str]:

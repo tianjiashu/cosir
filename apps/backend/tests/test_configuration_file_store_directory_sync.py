@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from app.common.atomic_write import atomic_write_text
+from app.common.atomic_write import atomic_write_bytes
 from app.common.host_platform import HostPlatform
 from app.service.configuration import file_store
 from tests.platform_marks import cross_platform
@@ -44,7 +44,7 @@ def test_write_succeeds_when_directory_sync_fails(
     monkeypatch.setattr(HostPlatform.current(), "sync_directory", _failing_sync)
 
     file_store.write_text_atomic(target, "{}\n", root=tmp_path)
-    atomic_write_text(tmp_path / "other.txt", "x")
+    atomic_write_bytes(tmp_path / "other.txt", b"x")
 
     assert target.read_text(encoding="utf-8") == "{}\n"
     assert (tmp_path / "other.txt").read_text(encoding="utf-8") == "x"

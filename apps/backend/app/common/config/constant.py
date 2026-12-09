@@ -336,14 +336,6 @@ class Constant:
         # 应用已优雅停止（关闭期）。
         STOPPED: str = "stopped"
 
-    class Text:
-        """文本编码相关的共享常量。"""
-
-        # UTF-8 字节顺序标记字符。
-        UTF8_BOM: str = "﻿"
-        # UTF-8 BOM 的字节形式（用于二进制写入探测）。
-        UTF8_BOM_BYTES: bytes = b"\xef\xbb\xbf"
-
     class Tools:
         """工具执行相关的共享正则与约束。"""
 

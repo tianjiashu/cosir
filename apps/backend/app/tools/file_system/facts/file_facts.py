@@ -26,7 +26,7 @@ class FileFacts(BaseModel):
 
     core 只见它的 JSON 形态（``ToolResultFacts.file_facts``），存放、透传、随上下文继承与移出，不解析；
     所以形态的生产与解析都在本类（:meth:`as_result` / :meth:`of_payload`）。没读到、没写成文件时不交
-    （``None``）。终端对文件系统不透明，不交文件事实。
+    （``None``）。终端只交读取证据（输出逐字显示了文件当前行，见 ``reads_in_output``），不交写入事实。
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)

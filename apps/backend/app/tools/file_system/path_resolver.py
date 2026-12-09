@@ -14,7 +14,7 @@
   环境变量写法不展开，照常按相对路径处理。前端链接解析遵守同一约定（``lib/links/resolve-link.ts``）。
 - 设备与伪文件的判定规则在 ``app.core.permission.device_files``（界面读取共用），两个入口都在解析链接**之前**
   按拼好的绝对路径判一次：Windows 解析链接会打开目标，POSIX 的判定自己跟随链接。
-- 后端自行拼出的内部落盘路径（工具产物）不经本解析器，越界防护由 ``atomic_write_text`` 的
+- 后端自行拼出的内部落盘路径（工具产物）不经本解析器，越界防护由 ``atomic_write_bytes`` 的
   ``containment_root`` 承担。
 """
 

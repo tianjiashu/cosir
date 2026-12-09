@@ -91,7 +91,7 @@ async def _tools_node(state: ReactExecutionState) -> dict[str, Any]:
         # 准入与发出这次请求时的工具集同源；整批共用一份，批内调用的结果不改变本批准入。
         context = _message_context()
         request_tools = rc.request_tools(context)
-        visible = context.visible_tool_facts()
+        visible = context.visible_result_facts()
         batch_facts: list[ToolResultFacts] = []
         # 这一批调用的结果都落在当前回合的那条回复里（``_opens_turn``：工具结果属于发起调用的那一回合），
         # 执行前取一次快照：按回合聚合的展示投影据它分组，不能拿 Run 代替（一个 Run 可含多个回合）。

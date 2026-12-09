@@ -355,13 +355,22 @@ class RuntimeMessageContextManager:
         """上下文里 ``tool_search`` 加载过的内置延迟工具名；定义取 Session 工具面固化的那一份。"""
         return {name for facts in self._tool_facts() for name in facts.loaded_builtin_tools or ()}
 
-    def visible_tool_facts(self) -> tuple[ToolResultFacts, ...]:
-        """模型请求使用的同一批有效消息里的结果事实（上下文顺序）：原样交给工具层，core 不解读。"""
-        return tuple(
-            entry.metadata.facts
-            for entry in self._effective_entries()
-            if isinstance(entry.metadata, ToolMessageMetadata) and entry.metadata.facts is not None
-        )
+    def visible_result_facts(self) -> tuple[ToolResultFacts, ...]:
+        """模型请求使用的同一批有效消息里的结果事实（上下文顺序）：原样交给工具层，core 不解读。
+
+        core 层向工具层提供"模型当前能看到哪些工具执行过的事实"的查询接口
+        来源有两种行：工具结果行，与后台结论行（``background_result``，结论在那一行才被模型看到，见
+        ``UserMessageMetadata.facts``）。按上下文顺序交出是契约：文件系统按顺序折叠「最近读到的版本」。
+        """
+        facts: list[ToolResultFacts] = []
+        for entry in self._effective_entries():
+            metadata = entry.metadata
+            if (
+                isinstance(metadata, ToolMessageMetadata | UserMessageMetadata)
+                and metadata.facts is not None
+            ):
+                facts.append(metadata.facts)
+        return tuple(facts)
 
     def _tool_facts(self) -> list[ToolResultFacts]:
         return [

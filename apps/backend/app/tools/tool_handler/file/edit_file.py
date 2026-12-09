@@ -1,9 +1,10 @@
 """edit_file：在已有文件里做原文替换。
 
-修改前校验模型已读版本，匹配原文后原子写入。结果携带确定的变更事实与展示 diff。
+修改前校验模型已读版本；在模型看到的文本上定位、在磁盘原文上替换（``FileLines``），命中范围以外的字节
+（各行原来的终止符、BOM）一字不动，再原子写入。结果携带确定的变更事实与展示 diff。
 """
 
-from app.common.atomic_write import atomic_write_text
+from app.common.atomic_write import atomic_write_bytes
 from app.core.tool.results.tool_cancelled import tool_cancelled
 from app.core.tool.results.tool_error import os_error_message, tool_error
 from app.core.tool.results.tool_success import tool_success
@@ -20,6 +21,7 @@ from app.tools.display.file_change_display import build_file_change_display_data
 from app.tools.file_system.facts.file_facts import FileFacts
 from app.tools.file_system.facts.file_mutation import FileMutation
 from app.tools.file_system.facts.file_version import FileVersion
+from app.tools.file_system.file_lines import FileLines, MergedLineBreaks
 from app.tools.file_system.path_resolver import PathResolver
 from app.tools.file_system.write_attribution import write_attribution
 from app.tools.file_system.write_policy import WriteRefused, WriteTarget, file_write_policy
@@ -28,7 +30,7 @@ from app.tools.tool_handler.file.file_edit.syntax_check import (
     check_source_syntax,
     format_syntax_reason,
 )
-from app.tools.tool_handler.file.file_edit.text_match import TextMatchError, replace_exact
+from app.tools.tool_handler.file.file_edit.text_match import TextMatchError, locate_exact
 from app.tools.tool_handler.file.numbered_line import looks_line_numbered
 from app.tools.tool_models.edit_file_args import EditFileArgs
 
@@ -82,10 +84,10 @@ class EditFileTool(HandlerBase):
         target = WriteTarget(resolved, "modify", before)
         try:
             with file_write_policy.reserve(target, execution_context):
-                original = resolved.read_text(encoding="utf-8")
-                new_content, _ = replace_exact(
-                    original, old_string, new_string, replace_all=replace_all
-                )
+                current = FileLines.read(resolved)
+                file_write_policy.confirm_read(target, current.version, execution_context)
+                spans = locate_exact(current.text, old_string, replace_all=replace_all)
+                edited = current.replaced(spans, new_string)
                 # 查模型写的 new_string，不查替换后的整个文件：大文件里换几行，污染占比永远到不了阈值。
                 if looks_line_numbered(new_string):
                     return tool_error(
@@ -95,8 +97,8 @@ class EditFileTool(HandlerBase):
                     )
                 if cancellation_registry.is_cancelled(execution_context.session_id):
                     return tool_cancelled(tool_name=self.name)
-                atomic_write_text(
-                    resolved, new_content, containment_root=resolver.write_containment(resolved)
+                atomic_write_bytes(
+                    resolved, edited.encoded(), containment_root=resolver.write_containment(resolved)
                 )
                 written = FileFacts(
                     mutations=(
@@ -112,27 +114,29 @@ class EditFileTool(HandlerBase):
                 facts = written.as_result(execution_context)
         except WriteRefused as exc:
             return tool_error(self.name, str(exc))
+        except MergedLineBreaks:
+            return tool_error(
+                self.name,
+                f"could not edit {path}: a bare carriage return line break next to this spot would merge "
+                "with the following line break, losing a line. Include the adjacent line in old_string and "
+                "new_string so its line break is replaced too.",
+            )
         except TextMatchError as exc:
             # 消息自带下一步且以可照抄的片段结尾，不能再往后追加文字（见 ``text_match``）。
             return tool_error(self.name, f"could not edit {path}: {exc}")
         except UnicodeDecodeError:
-            return tool_error(
-                self.name,
-                f"could not edit {path}: it is not valid UTF-8 text. It may use a different encoding "
-                "(e.g. GBK on Windows) or be a binary file; edit_file only changes UTF-8 text, so "
-                "change it with execute_terminal instead.",
-            )
+            return tool_error(self.name, f"could not edit {path}: it is not a UTF-8 file.")
         except OSError as exc:
             return tool_error(self.name, os_error_message(exc, "edit the file"))
         display_data = build_file_change_display_data(
             [
                 FileDiffResult(
-                    path=path, resolved=resolved, status="modified", before=original, after=new_content
+                    path=path, resolved=resolved, status="modified", before=current.text, after=edited.text
                 )
             ],
             execution_context,
         )
-        result = check_source_syntax(str(resolved), new_content)
+        result = check_source_syntax(str(resolved), edited.text)
         return tool_success(
             tool_name=self.name,
             content=("success\nsyntax warning:\n" + format_syntax_reason(result))

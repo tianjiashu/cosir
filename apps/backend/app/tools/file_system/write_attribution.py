@@ -69,8 +69,16 @@ class WriteAttribution:
             return self._writers.get(path if version is None else version)
 
     def _put(self, key: FileVersion | Path, writer: FileWriter) -> None:
+        """登记一条；同一键上确定的记录不被 ``by_command`` 的猜测覆盖，反过来可以。
+
+        命令只在结束时核对，会把运行期间别的会话用文件工具写成的版本也揽到自己名下：会话 B 的命令跑着时
+        会话 A ``edit_file`` 写成 F，B 的命令结束后若覆盖，别的会话就会被告知「很可能是 B 的命令」改的。
+        同一键是同一次写入的结果，文件工具的登记才是实情。被保留的记录照样刷新为最近使用。
+        """
         with self._lock:
-            self._writers[key] = writer
+            current = self._writers.get(key)
+            if current is None or not (writer.by_command and not current.by_command):
+                self._writers[key] = writer
             self._writers.move_to_end(key)
             while len(self._writers) > self._LIMIT:
                 self._writers.popitem(last=False)

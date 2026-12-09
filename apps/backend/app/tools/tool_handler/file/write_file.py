@@ -1,7 +1,7 @@
 """write_file 工具实现。
 
-本模块只承载 write_file 这一个工具。写盘经由 ``app.common.atomic_write`` 做原子写
-并保留目标文件既有 BOM/CRLF；落盘前做行号污染门禁（拒绝把 read_file 的带行号
+本模块只承载 write_file 这一个工具。覆盖已有文件时新内容换成原文件的格式（BOM、出现最多的
+行终止符，见 ``FileLines.conformed``），新建文件按模型给的原样，经 ``atomic_write_bytes`` 原子写；落盘前做行号污染门禁（拒绝把 read_file 的带行号
 输出回写）；覆盖已有文件前要求本 Session 看过它且之后没被改过，
 成功后返回文件变更展示数据。落盘后的语法检查只在发现问题时通过
 success content 提供简短警告，不改变写入成功状态。
@@ -15,7 +15,7 @@ success content 提供简短警告，不改变写入成功状态。
 import os
 from typing import Literal
 
-from app.common.atomic_write import atomic_write_text
+from app.common.atomic_write import atomic_write_bytes
 from app.core.tool.results.tool_cancelled import tool_cancelled
 from app.core.tool.results.tool_error import (
     os_error_message,
@@ -37,6 +37,7 @@ from app.tools.display.file_change_display import (
 from app.tools.file_system.facts.file_facts import FileFacts
 from app.tools.file_system.facts.file_mutation import FileMutation
 from app.tools.file_system.facts.file_version import FileVersion
+from app.tools.file_system.file_lines import FileLines
 from app.tools.file_system.path_resolver import PathResolver
 from app.tools.file_system.write_attribution import write_attribution
 from app.tools.file_system.write_policy import WriteRefused, WriteTarget, file_write_policy
@@ -142,7 +143,7 @@ class WriteFileTool(HandlerBase):
             return tool_error(
                 self.name, os_error_message(exc, "write the file")
             )
-        original = ""
+        existing: FileLines | None = None
         before = FileVersion.of(resolved)
         # 写入结果（新建 / 修改）给 FileMutation；写入意图（整体替换 / 新建）给写前检查：覆盖已有
         # 文件要求模型读过全文，两者取值不同步，不能互相代入。
@@ -151,11 +152,15 @@ class WriteFileTool(HandlerBase):
         try:
             with file_write_policy.reserve(target, execution_context):
                 if existed:
-                    original = resolved.read_text(encoding="utf-8", errors="replace")
+                    # 覆盖前要求读过这一版全文，它必是 UTF-8；宽松解码只为检查之后被终端等换掉时不在解码上崩，
+                    # 交给 confirm_read 按版本拒绝。原文只取格式与展示用的修改前内容，不拼进新文件。
+                    existing = FileLines.read(resolved, errors="replace")
+                    file_write_policy.confirm_read(target, existing.version, execution_context)
+                new_lines = existing.conformed(content) if existing else FileLines.from_text(content)
                 if cancellation_registry.is_cancelled(execution_context.session_id):
                     return tool_cancelled(tool_name=self.name)
-                atomic_write_text(
-                    resolved, content, containment_root=resolver.write_containment(resolved)
+                atomic_write_bytes(
+                    resolved, new_lines.encoded(), containment_root=resolver.write_containment(resolved)
                 )
                 written = FileFacts(
                     mutations=(
@@ -179,12 +184,16 @@ class WriteFileTool(HandlerBase):
 
         status = "modified" if existed else "added"
         snapshot = FileDiffResult(
-            path=path, resolved=resolved, status=status, before=original, after=content
+            path=path,
+            resolved=resolved,
+            status=status,
+            before=existing.text if existing else "",
+            after=new_lines.text,
         )
         display_data = build_file_change_display_data([snapshot], execution_context)
 
         # 语法检查是模型侧诊断，不改变文件写入成功的 UI 状态；前端只看到统一文件 Diff。
-        result = check_source_syntax(str(resolved), content)
+        result = check_source_syntax(str(resolved), new_lines.text)
         if result.has_error:
             return tool_success(
                 tool_name=self.name,

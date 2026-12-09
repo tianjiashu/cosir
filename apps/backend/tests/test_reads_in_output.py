@@ -10,7 +10,7 @@ import io
 import os
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
-from typing import BinaryIO
+from typing import TextIO
 
 import pytest
 
@@ -346,14 +346,14 @@ def test_c1_control_char_lines_never_count(tmp_path: Path, bad: str) -> None:
 def test_file_changed_while_being_read_produces_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     lines = _numbered(5)
     target = _write_lines(tmp_path / "a.py", lines)
-    original = FileLines.iterate.__func__  # type: ignore[attr-defined]
+    original = FileLines._split
 
-    def iterate_then_change(cls: type[FileLines], file: BinaryIO) -> Iterator[str]:
+    def split_then_change(stream: TextIO) -> Iterator[tuple[str, str]]:
         with target.open("a", encoding="utf-8") as appended:
             appended.write("appended = True\n")
-        yield from original(cls, file)
+        yield from original(stream)
 
-    monkeypatch.setattr(FileLines, "iterate", classmethod(iterate_then_change))
+    monkeypatch.setattr(FileLines, "_split", staticmethod(split_then_change))
 
     assert _find(tmp_path, lines, "a.py") == ()
 
@@ -363,14 +363,14 @@ def test_file_replaced_by_rename_while_being_read_produces_nothing(
 ) -> None:
     lines = _numbered(5)
     target = _write_lines(tmp_path / "a.py", lines)
-    original = FileLines.iterate.__func__  # type: ignore[attr-defined]
+    original = FileLines._split
 
-    def iterate_then_replace(cls: type[FileLines], file: BinaryIO) -> Iterator[str]:
+    def split_then_replace(stream: TextIO) -> Iterator[tuple[str, str]]:
         replacement = _write_lines(tmp_path / "a.py.new", lines)  # 同内容、同大小，换 inode
         os.replace(replacement, target)
-        yield from original(cls, file)
+        yield from original(stream)
 
-    monkeypatch.setattr(FileLines, "iterate", classmethod(iterate_then_replace))
+    monkeypatch.setattr(FileLines, "_split", staticmethod(split_then_replace))
 
     assert _find(tmp_path, lines, "a.py") == ()
 

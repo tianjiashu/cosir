@@ -8,7 +8,7 @@ import pytest
 
 from app.core.tool.schemas import ToolExecutionContext
 from app.tools.tool_handler.file.edit_file import EditFileTool
-from app.tools.tool_handler.file.file_edit.text_match import TextMatchError, replace_exact
+from app.tools.tool_handler.file.file_edit.text_match import TextMatchError, locate_exact
 from app.tools.tool_handler.file.read_file import ReadFileTool
 from tests.file_knowledge_support import with_workspace_reads
 
@@ -23,13 +23,13 @@ def _edit(root: Path, **kwargs):
     return EditFileTool().execute(execution_context=with_workspace_reads(_ctx(root)), **kwargs)
 
 
-def test_replace_exact_requires_a_unique_verbatim_match() -> None:
-    assert replace_exact("a = 1\nb = 2\n", "b = 2", "b = 3") == ("a = 1\nb = 3\n", 1)
-    assert replace_exact("x\nx\n", "x", "y", replace_all=True) == ("y\ny\n", 2)
+def test_locate_exact_requires_a_unique_verbatim_match() -> None:
+    assert locate_exact("a = 1\nb = 2\n", "b = 2") == ((6, 11),)
+    assert locate_exact("x\nx\n", "x", replace_all=True) == ((0, 1), (2, 3))
     with pytest.raises(TextMatchError, match="matches 2 places"):
-        replace_exact("x\nx\n", "x", "y")
+        locate_exact("x\nx\n", "x")
     with pytest.raises(TextMatchError, match="most similar sections"):
-        replace_exact("    value = compute()\n", "value = compute(  )", "v")
+        locate_exact("    value = compute()\n", "value = compute(  )")
 
 
 @pytest.mark.parametrize(
@@ -88,7 +88,7 @@ def test_indentation_only_mismatch_names_the_line_and_both_indents() -> None:
     """seq 232 的形状：每行多一个空格。报错点明哪一行、文件里几个、你写了几个，并给出可照抄的原文。"""
     content = '      },\n      "when": {\n       "zh": "a",\n       "en": "b"\n'
     with pytest.raises(TextMatchError) as raised:
-        replace_exact(content, '        "zh": "a",\n        "en": "b"', "x")
+        locate_exact(content, '        "zh": "a",\n        "en": "b"')
 
     message = str(raised.value)
     assert "lines 3-4 match once leading whitespace is ignored" in message
@@ -127,7 +127,7 @@ def test_a_failed_match_ends_with_the_copyable_section_and_nothing_glued_to_it(t
 
 def test_multiple_matches_name_their_lines_and_the_replace_all_parameter() -> None:
     with pytest.raises(TextMatchError) as raised:
-        replace_exact("x = 1\ny = 2\nx = 1\n", "x = 1", "x = 3")
+        locate_exact("x = 1\ny = 2\nx = 1\n", "x = 1")
 
     message = str(raised.value)
     assert "matches 2 places in the file (lines 1, 3)" in message

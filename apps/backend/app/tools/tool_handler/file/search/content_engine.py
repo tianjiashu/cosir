@@ -7,11 +7,12 @@ from pathlib import Path
 
 from app.common.linear_regex import LinearRegex
 from app.tools.file_system.facts.file_version import FileVersion
+from app.tools.file_system.file_lines import FileLines
 from app.tools.tool_handler.file.search.ignore_matcher import IgnoredPaths
 from app.tools.tool_handler.file.search.result import ContentSearchPage, SearchMatch
 from app.tools.tool_handler.file.search.scope import SearchScope
 
-MAX_SEARCH_LINE_BYTES = 1024 * 1024
+MAX_SEARCH_LINE_CHARS = 1024 * 1024
 
 
 def search_content(
@@ -91,23 +92,20 @@ def _read_lines(
     file_path: Path,
     scope: SearchScope,
 ) -> tuple[list[str], FileVersion | None] | None:
-    """按行读取 UTF-8 文本；二进制或超长单行返回 None。"""
+    """按 ``FileLines`` 的规则逐行读出（行号与 ``read_file`` 一致）；二进制或超长单行返回 None。
+
+    逐行读而不整读：搜索不限文件体积，每行检查一次取消与超时，大文件读到一半也能停下，内存也只留行列表。
+    """
 
     with file_path.open("rb") as file:
         version = FileVersion.from_stat(os.fstat(file.fileno()))
-        sample = file.read(4096)
-        if b"\x00" in sample:
+        if b"\x00" in file.read(4096):
             return None
         file.seek(0)
         lines: list[str] = []
-        for raw_line in file:
+        for line in FileLines.iterate(file):
             scope.check_cancel_and_timeout()
-            if len(raw_line) > MAX_SEARCH_LINE_BYTES:
+            if len(line) > MAX_SEARCH_LINE_CHARS:
                 return None
-            line = raw_line.decode("utf-8", errors="strict")
-            if line.endswith("\n"):
-                line = line[:-1]
-            if line.endswith("\r"):
-                line = line[:-1]
             lines.append(line)
-        return lines, version if FileVersion.of(file_path) == version else None
+    return lines, version if FileVersion.of(file_path) == version else None

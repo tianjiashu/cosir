@@ -103,7 +103,7 @@ class TerminalWriteTool(HandlerBase):
                         f"because no terminal was idle at an empty prompt\n{result.text}"
                     ),
                 )
-            return observation_result(self.name, result)
+            return observation_result(self.name, result, execution_context)
 
         return with_terminal_errors(self.name, action)
 

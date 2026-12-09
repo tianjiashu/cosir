@@ -92,8 +92,9 @@ from app.tools.tool_models.terminal.execute_terminal_args import (
 # - 没有 stdin、也没有终端：要输入的程序会读到输入结束、通常直接失败，要终端的程序（密码提示、
 #   全屏程序、git rebase -i / git add -i 这类交互参数）跑不起来。带上 --yes 之类的非交互参数。
 # - 用户在调用卡片上只看到输出的最后一段；要紧的结果写进回复。
-# - 用终端移动、删除文件（mv / rm，PowerShell 用 Move-Item / Remove-Item）。改动现有文件前先读，
-#   覆盖前先读全文。
+# - 输出逐字显示了文件当前行（cat、head、sed -n 之类）算读过这些行；仍优先 read_file（带行号、可分页）。
+#   命令改了文件后，之前的读取不再算数。移动、删除、覆盖文件前先看它当前的内容。
+# - 用终端移动、删除文件（mv / rm，PowerShell 用 Move-Item / Remove-Item）。
 # - 前台调用会一直占着这一步，直到命令退出或超时。可能跑 1 分钟以上的（构建、测试套件）设
 #   background=true，继续做别的事；不要反复 terminal_read 轮询，非等结果不可时用 wait_messages。
 #   给出时长门槛，「长」才有可操作的判断标准；门槛与前台跑满后的结果提醒同源（LONG_FOREGROUND_S）。
@@ -116,9 +117,10 @@ _DESCRIPTION = (
     "flags such as --yes.\n"
     "- The user sees only the tail of the output on the call card; state the results that "
     "matter in your reply.\n"
-    "- Output here never counts as having read a file: file tools only edit what you read with "
-    "read_file. After a command changes a file, read it again with read_file before editing it. "
-    "Check a file's current contents before you move, delete, or overwrite it here.\n"
+    "- Output that shows a file's current lines verbatim (cat, head, sed -n) counts as reading "
+    "those lines; read_file is still preferred (line numbers, paging). After a command changes a "
+    "file, your earlier reads of it no longer count. Check a file's current contents before you "
+    "move, delete, or overwrite it here.\n"
     "- Move and delete files here (mv / rm, or Move-Item / Remove-Item in PowerShell).\n"
     "- A foreground call holds this step until the command exits or times out. For anything "
     f"likely to run longer than about {LONG_FOREGROUND_S:g} seconds (builds, test suites), set "
@@ -310,9 +312,10 @@ class ExecuteTerminalTool(HandlerBase):
             不主动向上抛出；均转换为结构化 ``ToolObservation``。
 
         副作用:
-            经 Terminal Worker 在本条命令的有效策略（OS 沙箱）下执行；终端对文件系统不透明，不建立
-            也不推进已读资格（见 ``app.tools.file_system``）。实时输出持续推给前端（含转后台后的占位
-            卡片），作业按调用标识登记在 ``command_results``。
+            经 Terminal Worker 在本条命令的有效策略（OS 沙箱）下执行；结论里逐字显示的文件当前行交出读取
+            证据（``CommandConclusion.with_output_reads``），命令写了什么只在结束时按磁盘版本核对读过的
+            文件（``FileKnowledge.changed_by_command``），不交写入事实。实时输出持续推给前端（含转后台后的
+            占位卡片），作业按调用标识登记在 ``command_results``。
         """
         log.info(
             "terminal_command_requested",
@@ -526,13 +529,14 @@ class ExecuteTerminalTool(HandlerBase):
                 },
             )
             changed = FileKnowledge.changed_by_command(execution_context.session_id, reads_at_start)
+            # 读取证据在命令结束时按此刻的文件版本认：之后文件再变，由读后变化通知照常说明。
             return CommandConclusion.of_execution(
                 result,
                 summary,
                 changed,
                 self._display_data(command, cwd, result, summary),
                 budget_chars=execution_context.output_budget_chars,
-            )
+            ).with_output_reads(command, cwd, execution_context)
 
         # 撤销经唤醒回调直接停下命令（``backend.stop``），结论仍由 ``work`` 带着已收集输出返回。
         try:

@@ -5,6 +5,10 @@
 （:meth:`to_background_result`）。两条路给模型的是同一段文字（前台观察的 ``content``；只有前台跑满门槛的多一句
 提醒，见 :meth:`held_in_foreground`），观察状态、占位终态、
 卡片短提示与唤醒范围都只从 ``end`` 与 ``stop_cause`` 推出，不从文案反推。
+
+输出里逐字显示的文件当前行算模型读过（``TerminalOutputReads``），所以两条去路各带一份读取证据，各按模型在
+那条去路上看到的命令输出算（:meth:`with_output_reads`）：前台是正文里的输出部分，后台是消息里转义过的输出。
+只比对输出部分：结局标记、提醒、失败原因与结局提示是本工具写的字，不是命令打印的文件内容。
 """
 
 from __future__ import annotations
@@ -12,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import cast
 
 from app.core.tool.execute.tool_output_budget import clip_head_tail
@@ -19,12 +24,15 @@ from app.core.tool.placeholder_settlement import RUN_STOPPED_REASON, USER_CANCEL
 from app.core.tool.results.tool_cancelled import tool_cancelled
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.results.tool_success import tool_success
-from app.core.tool.schemas import TOOL_EXECUTE_TERMINAL, ToolObservation
+from app.core.tool.schemas import TOOL_EXECUTE_TERMINAL, ToolExecutionContext, ToolObservation
 from app.core.workflow.cancel.stop_cause import StopCause, StopPhase
 from app.core.workflow.message_queue.message_bodies.background_result import BackgroundResultBody
+from app.models.message_context.message_metadata.tool_message_metadata import ToolResultFacts
 from app.tools.file_system.facts.file_version import FileVersion
 from app.tools.terminal_runtime.command.command_output import CommandOutputSummary
 from app.tools.terminal_runtime.command.execution_result import CommandEnd, ExecutionResult
+from app.tools.terminal_runtime.observation.shown_command_output import ShownCommandOutput
+from app.tools.tool_handler.terminal.terminal_output_reads import TerminalOutputReads
 from app.tools.tool_models.terminal.execute_terminal_args import (
     LONG_FOREGROUND_S,
     MAX_COMMAND_TIMEOUT_S,
@@ -55,7 +63,7 @@ _END_HINTS: dict[str, str] = {
 # 取消的命令才有（一句），也落在这份余量里。
 _RESULT_FRAME_RESERVE = 512
 
-# 命令改动了本会话读过的文件时，结局标记后附一行提醒（终端对文件系统不透明，只核对读过的文件）。
+# 命令改动了本会话读过的文件时，结局标记后附一行提醒（终端写了什么只能事后按磁盘版本核对读过的文件）。
 # 同样在命令开始时就从输出预算里预留；份额下限（``MIN_OUTPUT_CHARS``）远大于两份预留之和，固定预留即可。
 _CHANGED_READS_NOTE_BUDGET = 800
 _CHANGED_READS_LISTED = 8
@@ -71,6 +79,10 @@ class CommandConclusion:
     ``content`` 是结局标记打头的正文（已在模型预算内）；``display_data`` 是卡片终态（原始输出的最近一段，
     UI 契约，不进模型、不截断），没有时卡片沿用原展示数据；``stop_cause`` 只在 ``end == "cancelled"`` 时
     由作业记上（:meth:`stopped`），说明谁停的；``held_s`` 只在前台跑满门槛时由工具记上（:meth:`held_in_foreground`）。
+    ``output_pieces`` 是正文里模型看到的命令输出：没溢出时一整段，溢出时是截断标记两侧的头与尾两段（标记
+    本身与它前后的空行是本工具写的字，不是命令输出，混进比对会把文件里紧挨省略区的空行连进相邻的块）；
+    ``output_complete`` 表示它就是命令自己正常退出时的全部输出、没被截断；``reads`` / ``background_reads``
+    是从它认出的读取证据，分别对应前台观察与后台消息（:meth:`with_output_reads`）。
     """
 
     end: CommandEnd
@@ -78,6 +90,10 @@ class CommandConclusion:
     display_data: dict[str, object] | None = None
     stop_cause: StopCause | None = None
     held_s: float | None = None
+    output_pieces: tuple[str, ...] = ()
+    output_complete: bool = False
+    reads: ToolResultFacts | None = None
+    background_reads: ToolResultFacts | None = None
 
     @classmethod
     def of_execution(
@@ -105,14 +121,17 @@ class CommandConclusion:
         if result.failure:
             lines.append(result.failure)
         content = "\n".join(lines)
-        output = cls._bounded_output(summary, budget_chars)
+        pieces, output = cls._bounded_output(summary, budget_chars)
         if output:
             content = f"{content}\n{output}"
         hint = _END_HINTS.get(result.end)
         if hint is not None:
             # 整理后的输出逐行带换行结尾，提示直接接在后面；没有输出时另起一行。
             content = f"{content}{hint}" if content.endswith("\n") else f"{content}\n{hint}"
-        return cls(result.end, content, display_data)
+        # 只有命令自己正常退出（``exited``）才是全部输出：超时、被停、被信号结束、启动失败都可能只打印了一部分，
+        # 即使没溢出也不算（与终端观察里只认 shell 报告返回的命令同一口径）。
+        complete = result.end == "exited" and not summary.overflowed
+        return cls(result.end, content, display_data, output_pieces=pieces, output_complete=complete)
 
     @classmethod
     def lost(cls, reason: str) -> CommandConclusion:
@@ -128,6 +147,45 @@ class CommandConclusion:
         ``CommandOutput`` 按它决定何时落盘、头尾各留多少，:meth:`of_execution` 按它裁剪，两处同一个数。
         """
         return budget_chars - _RESULT_FRAME_RESERVE - _CHANGED_READS_NOTE_BUDGET
+
+    def with_output_reads(
+        self, command: str, cwd: Path, execution_context: ToolExecutionContext
+    ) -> CommandConclusion:
+        """按两条去路上模型各自看到的输出认出读取证据；会读候选文件，在作业线程里命令结束时调用。
+
+        结论此时还不知道走哪条去路（转后台可能与结论到达同时发生），所以两份都算。输出部分在两条去路上
+        逐字不变（前台只在正文前面加整行说明、给结局标记行加前缀），只有后台消息的转义
+        （``BackgroundResultBody.shown_result``）会改写含消息标签的行，模型看到的已不是原文，必须按转义后的
+        输出另算；转义没改动任何字符时两份相同，不重复读文件。
+        """
+        foreground = self._reads_in(self.output_pieces, command, cwd, execution_context)
+        shown = tuple(BackgroundResultBody.shown_result(piece) for piece in self.output_pieces)
+        background = (
+            foreground
+            if shown == self.output_pieces
+            else self._reads_in(shown, command, cwd, execution_context)
+        )
+        return replace(self, reads=foreground, background_reads=background)
+
+    def _reads_in(
+        self,
+        pieces: tuple[str, ...],
+        command: str,
+        cwd: Path,
+        execution_context: ToolExecutionContext,
+    ) -> ToolResultFacts | None:
+        # 整理后的输出逐行带换行结尾：末尾那个换行不是一行空输出。
+        outputs = [
+            ShownCommandOutput(
+                command=command,
+                cwd=cwd,
+                lines=tuple(piece.removesuffix("\n").split("\n")),
+                complete=self.output_complete,
+            )
+            for piece in pieces
+            if piece
+        ]
+        return TerminalOutputReads.facts(outputs, execution_context) if outputs else None
 
     def stopped(self, cause: StopCause) -> CommandConclusion:
         """结局是被停下时记上停止原因；其余结局（正常退出、超时、失败）原样返回。"""
@@ -165,7 +223,8 @@ class CommandConclusion:
         """前台拿到结论时的观察：观察状态只按结局映射，这是结局到状态的唯一一处。
 
         命令自己结束（含非零退出、被信号结束）为 ``success``，超时、启动失败与结果未知为 ``error``，被停下为
-        ``cancelled``。展示数据保留执行器实际收集的输出，不从模型正文还原。
+        ``cancelled``。展示数据保留执行器实际收集的输出，不从模型正文还原。读取证据不分状态都带上：超时或被
+        停下的部分输出模型同样看到了。
         """
         name = TOOL_EXECUTE_TERMINAL
         text = self._model_text()
@@ -176,6 +235,7 @@ class CommandConclusion:
         else:
             observation = tool_success(name, text)
         observation.display_data = {**(self.display_data or {}), **(observation.display_data or {})}
+        observation.facts = self.reads
         return observation
 
     def to_background_result(self, tool_call_id: str) -> BackgroundResultBody:
@@ -194,6 +254,7 @@ class CommandConclusion:
             placeholder_display_data=self.display_data,
             placeholder_status="cancelled" if cancelled else "completed",
             placeholder_cancel_reason=self._cancel_reason() if cancelled else None,
+            facts=self.background_reads,
             ended_at=datetime.now(UTC).isoformat(),
         )
 
@@ -203,17 +264,19 @@ class CommandConclusion:
         return USER_CANCELLED_REASON
 
     @classmethod
-    def _bounded_output(cls, summary: CommandOutputSummary, budget_chars: int) -> str:
+    def _bounded_output(cls, summary: CommandOutputSummary, budget_chars: int) -> tuple[tuple[str, ...], str]:
+        """模型看到的输出段与拼进正文的文本：没溢出时一整段；溢出时头、尾两段，正文为「头 + 截断标记 + 尾」。"""
         if not summary.overflowed:
-            return summary.model_head
-        return clip_head_tail(
+            return (summary.model_head,), summary.model_head
+        clipped = clip_head_tail(
             summary.model_head,
             summary.model_tail,
             total_chars=summary.model_total_chars,
             total_lines=summary.model_total_lines,
             location=summary.full_output_location,
             max_chars=cls.output_budget(budget_chars),
-        ).text
+        )
+        return (clipped.head, clipped.tail), clipped.text
 
     @staticmethod
     def _changed_reads_note(changed: Sequence[tuple[str, FileVersion | None]]) -> str:
