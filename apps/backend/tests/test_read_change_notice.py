@@ -103,7 +103,7 @@ def test_deletion_is_reported(tmp_path, attribution) -> None:
 
 
 def test_own_file_tool_write_is_not_reported(tmp_path, attribution) -> None:
-    """只有文件工具确认的写入算本会话的；终端改动对文件系统不透明，照样会报。"""
+    """只有文件工具确认的写入算本会话的；终端改动不是工具确认的写入，照样会报。"""
     edited = tmp_path / "edited.py"
     edited.write_text("one")
     visible: list[ToolResultFacts] = []
@@ -173,6 +173,47 @@ def test_attribution_is_bounded(tmp_path) -> None:
     assert registry.writer_of(Path("unused"), versions[0]) is None
     writer = registry.writer_of(Path("unused"), versions[2])
     assert writer is not None and writer.session_id == _OTHER
+
+
+def test_command_guess_does_not_replace_a_file_tool_write(tmp_path) -> None:
+    """B 的命令运行期间 A 用文件工具写成 F：B 的命令结束核对到这一版，不能把 A 的确定记录改成 B 的猜测。"""
+    registry = WriteAttribution()
+    path = tmp_path / "f.py"
+    path.write_text("one")
+    version = _rewrite(path, "two")
+    registry.record(_SELF, _modified(path, None, version))
+    registry.record_command(_OTHER, [(str(path), version)])
+    writer = registry.writer_of(path, version)
+    assert writer is not None and writer.session_id == _SELF and not writer.by_command
+
+
+def test_file_tool_write_replaces_a_command_guess(tmp_path) -> None:
+    registry = WriteAttribution()
+    path = tmp_path / "f.py"
+    path.write_text("one")
+    version = _rewrite(path, "two")
+    registry.record_command(_OTHER, [(str(path), version)])
+    registry.record(_SELF, _modified(path, None, version))
+    writer = registry.writer_of(path, version)
+    assert writer is not None and writer.session_id == _SELF and not writer.by_command
+
+
+def test_kept_record_is_refreshed_for_the_bound(tmp_path) -> None:
+    """被保留的确定记录也算最近使用：随后的登记挤掉的是更早的那条。"""
+    registry = WriteAttribution()
+    registry._LIMIT = 2
+    versions = []
+    for index in range(3):
+        path = tmp_path / f"{index}.py"
+        path.write_text("x")
+        versions.append(FileVersion.of(path))
+    registry.record(_SELF, _modified(tmp_path / "0.py", None, versions[0]))
+    registry.record(_SELF, _modified(tmp_path / "1.py", None, versions[1]))
+    registry.record_command(_OTHER, [(str(tmp_path / "0.py"), versions[0])])
+    registry.record(_SELF, _modified(tmp_path / "2.py", None, versions[2]))
+    assert registry.writer_of(Path("unused"), versions[1]) is None
+    kept = registry.writer_of(Path("unused"), versions[0])
+    assert kept is not None and kept.session_id == _SELF and not kept.by_command
 
 
 def test_own_command_changes_are_not_reported_again(tmp_path, attribution) -> None:

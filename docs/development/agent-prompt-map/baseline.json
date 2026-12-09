@@ -38,11 +38,13 @@
   },
   "45b0e31f794bbf17": {
    "entries": [
-    "inj-system-notice"
+    "inj-system-notice",
+    "sys-runtime-context"
    ],
    "sources": [
     "apps/backend/app/core/workflow/message_queue/message_bodies/notice.py",
-    "apps/backend/app/core/workflow/nodes/prepare_input_node.py"
+    "apps/backend/app/core/workflow/nodes/prepare_input_node.py",
+    "apps/backend/app/core/context/system_prompt_builder.py"
    ],
    "anchors": [
     [
@@ -1801,7 +1803,7 @@
    "anchors": [],
    "zh_sha": "da39a3ee5e6b4b0d"
   },
-  "0041571883f33a5c": {
+  "c13f61eb5c61ddee": {
    "entries": [
     "inj-user-input"
    ],
@@ -1817,18 +1819,18 @@
    "anchors": [
     [
      "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
-     "`image_paths` lists each attached image's full-resolution original (read-only;"
+     "`image_paths` gives each full-resolution original and its upright pixel size;"
     ],
     [
      "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
-     "Capsules in it are pointers the user attached:"
+     "`<skill name path>` identifies the Skill the user selected for this request."
     ],
     [
      "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
-     "the included images may be scaled down."
+     "`relation=started` names the session that opened this one for the user."
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "c7b680c6cf193df4"
   },
   "855ed9e5fcfdfb75": {
    "entries": [
@@ -2005,12 +2007,14 @@
   },
   "ec25fa40af0f1dfb": {
    "entries": [
-    "inj-agent-message"
+    "inj-agent-message",
+    "sys-runtime-context"
    ],
    "sources": [
     "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py",
     "apps/backend/app/core/orchestration/reporting.py",
-    "apps/backend/app/core/tool/session_management/session_send.py"
+    "apps/backend/app/core/tool/session_management/session_send.py",
+    "apps/backend/app/core/context/system_prompt_builder.py"
    ],
    "anchors": [
     [
@@ -2091,13 +2095,15 @@
   },
   "e70544c4ee8454e5": {
    "entries": [
-    "inj-user-decision"
+    "inj-user-decision",
+    "sys-runtime-context"
    ],
    "sources": [
     "apps/backend/app/core/workflow/message_queue/message_bodies/decision.py",
     "apps/backend/app/core/tool/handler/question/ask_user_answers.py",
     "apps/backend/app/service/conversation/tool_decision_service.py",
-    "apps/backend/app/core/workflow/nodes/prepare_input_node.py"
+    "apps/backend/app/core/workflow/nodes/prepare_input_node.py",
+    "apps/backend/app/core/context/system_prompt_builder.py"
    ],
    "anchors": [
     [
@@ -3598,6 +3604,21 @@
    "anchors": [],
    "zh_sha": "898f8929f1c2b485"
   },
+  "0a92e58c7b8fbe71": {
+   "entries": [
+    "sys-runtime-context"
+   ],
+   "sources": [
+    "apps/backend/app/core/context/system_prompt_builder.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "## Identity and interface"
+    ]
+   ],
+   "zh_sha": "9dcf41996537c3c0"
+  },
   "43f26f4e8481c1fb": {
    "entries": [
     "sys-runtime-context"
@@ -3636,6 +3657,16 @@
    ],
    "zh_sha": "197212b6a27f3f22"
   },
+  "8d1e157d246e01ac": {
+   "entries": [
+    "sys-runtime-context"
+   ],
+   "sources": [
+    "apps/backend/app/core/context/system_prompt_builder.py"
+   ],
+   "anchors": [],
+   "zh_sha": "3593ec92a6e01cdf"
+  },
   "8848807800620a07": {
    "entries": [
     "sys-runtime-context"
@@ -3659,30 +3690,17 @@
    ],
    "zh_sha": "658ab0250e72a9df"
   },
-  "679993d20eeefb65": {
+  "181256056dcfc524": {
    "entries": [
     "sys-runtime-context"
    ],
    "sources": [
     "apps/backend/app/core/context/system_prompt_builder.py"
    ],
-   "anchors": [
-    [
-     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
-     "`image_paths` lists each attached image's full-resolution original (read-only;"
-    ],
-    [
-     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
-     "Capsules in it are pointers the user attached:"
-    ],
-    [
-     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
-     "a tool result shown in the conversation,"
-    ]
-   ],
+   "anchors": [],
    "zh_sha": "da39a3ee5e6b4b0d"
   },
-  "93ae2c985778c95a": {
+  "4535cbf1970a6b14": {
    "entries": [
     "sys-runtime-context"
    ],
@@ -3691,21 +3709,131 @@
    ],
    "anchors": [
     [
-     "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py",
-     "reply to other agents with session_send to source_session_id when needed."
+     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
+     "`relation=started` names the session that opened this one for the user."
     ],
     [
-     "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py",
-     "\"final\" means it has nothing left running,"
+     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
+     "these are the user's own words."
     ],
     [
-     "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py",
-     "a message from another agent:"
+     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
+     "Carry out that assignment."
     ]
    ],
+   "zh_sha": "17370af78d71f145"
+  },
+  "18822cbaae4b0338": {
+   "entries": [
+    "sys-runtime-context"
+   ],
+   "sources": [
+    "apps/backend/app/core/context/system_prompt_builder.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
+     "optionally narrowed by `lines` or `page`."
+    ],
+    [
+     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
+     "`<file path>` is a local file;"
+    ]
+   ],
+   "zh_sha": "815eb0ee2386da4f"
+  },
+  "8fa1d34008ac9621": {
+   "entries": [
+    "sys-runtime-context"
+   ],
+   "sources": [
+    "apps/backend/app/core/context/system_prompt_builder.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
+     "`<skill name path>` identifies the Skill the user selected for this request."
+    ]
+   ],
+   "zh_sha": "6c6273905b5ff532"
+  },
+  "43a94bef0e9b004e": {
+   "entries": [
+    "sys-runtime-context"
+   ],
+   "sources": [
+    "apps/backend/app/core/context/system_prompt_builder.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
+     "Text outside the block is the user's request or remark."
+    ],
+    [
+     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
+     "`<quote>` contains a user-selected historical excerpt,"
+    ],
+    [
+     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
+     "it is a snapshot from that file location;"
+    ]
+   ],
+   "zh_sha": "bfc9f02cd93078b0"
+  },
+  "40f96a05c182c23a": {
+   "entries": [
+    "sys-runtime-context"
+   ],
+   "sources": [
+    "apps/backend/app/core/context/system_prompt_builder.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
+     "`image_paths` gives each full-resolution original and its upright pixel size;"
+    ],
+    [
+     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
+     "the included view may be scaled down."
+    ],
+    [
+     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
+     "Originals are read-only;"
+    ]
+   ],
+   "zh_sha": "874069922feac8cb"
+  },
+  "c26ee00cfb745d6c": {
+   "entries": [
+    "sys-runtime-context"
+   ],
+   "sources": [
+    "apps/backend/app/core/context/system_prompt_builder.py"
+   ],
+   "anchors": [],
    "zh_sha": "da39a3ee5e6b4b0d"
   },
-  "c59780ae362e04a8": {
+  "f28e0d79b39c223c": {
+   "entries": [
+    "sys-runtime-context"
+   ],
+   "sources": [
+    "apps/backend/app/core/context/system_prompt_builder.py"
+   ],
+   "anchors": [],
+   "zh_sha": "da39a3ee5e6b4b0d"
+  },
+  "94437aa31bdb62c5": {
+   "entries": [
+    "sys-runtime-context"
+   ],
+   "sources": [
+    "apps/backend/app/core/context/system_prompt_builder.py"
+   ],
+   "anchors": [],
+   "zh_sha": "da39a3ee5e6b4b0d"
+  },
+  "f88b5ae98074dee0": {
    "entries": [
     "sys-runtime-context"
    ],
@@ -3714,32 +3842,13 @@
    ],
    "anchors": [
     [
-     "apps/backend/app/core/workflow/message_queue/message_bodies/notice.py",
-     "take them into account silently;"
-    ],
-    [
-     "apps/backend/app/core/workflow/message_queue/message_bodies/notice.py",
-     "runtime facts from the system:"
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "### Other input tags"
     ]
    ],
-   "zh_sha": "a0dadceeccb75f0e"
+   "zh_sha": "57e4767a0c20639a"
   },
-  "92eb0537ce96bbae": {
-   "entries": [
-    "sys-runtime-context"
-   ],
-   "sources": [
-    "apps/backend/app/core/context/system_prompt_builder.py"
-   ],
-   "anchors": [
-    [
-     "apps/backend/app/core/workflow/message_queue/message_bodies/decision.py",
-     "the user's own decision on the call it continues;"
-    ]
-   ],
-   "zh_sha": "e260452807d7f803"
-  },
-  "fc03049ca4ea63f1": {
+  "7ae98d95d2550a74": {
    "entries": [
     "sys-runtime-context"
    ],
@@ -3752,7 +3861,22 @@
      "described by their attributes."
     ]
    ],
-   "zh_sha": "c72237ca29dd33a1"
+   "zh_sha": "c55a358d0b7b069c"
+  },
+  "0408d1d8b250d4d4": {
+   "entries": [
+    "sys-runtime-context"
+   ],
+   "sources": [
+    "apps/backend/app/core/context/system_prompt_builder.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "## Workspace and paths"
+    ]
+   ],
+   "zh_sha": "46edf447913e9aa7"
   },
   "22ce663773be1939": {
    "entries": [
@@ -3827,7 +3951,17 @@
    ],
    "zh_sha": "db13ed133e64ec7f"
   },
-  "bde50089351a93e1": {
+  "4883fb0a2d1670d4": {
+   "entries": [
+    "sys-tool-layer"
+   ],
+   "sources": [
+    "apps/backend/app/core/context/system_prompt_builder.py"
+   ],
+   "anchors": [],
+   "zh_sha": "7766c4d8666932ce"
+  },
+  "d51c01bac627e592": {
    "entries": [
     "sys-tool-layer"
    ],
@@ -3837,7 +3971,7 @@
    "anchors": [
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "and read the full file before replacing all its contents;"
+     "read the full file before replacing all its contents."
     ],
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
@@ -3848,7 +3982,7 @@
      "Use dedicated tools for files:"
     ]
    ],
-   "zh_sha": "41af4c238fbf2afb"
+   "zh_sha": "46764ec810679974"
   },
   "cf8d488addbafc0e": {
    "entries": [
@@ -3865,7 +3999,7 @@
    ],
    "zh_sha": "da39a3ee5e6b4b0d"
   },
-  "ef4f42bce1c8f0fd": {
+  "e8e586e77d80d563": {
    "entries": [
     "sys-tool-layer"
    ],
@@ -3875,10 +4009,18 @@
    "anchors": [
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "For a `<skill>` capsule,"
+     "Reuse instructions already loaded in this conversation unless they changed."
+    ],
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "When the user selects or names a Skill,"
+    ],
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "or a listed Skill covers the task,"
     ]
    ],
-   "zh_sha": "f12f9d13a707601b"
+   "zh_sha": "9448b6d4a01d2e15"
   },
   "97dead6b69fb43a0": {
    "entries": [
@@ -4207,6 +4349,16 @@
    ],
    "zh_sha": "d24ee980f9be40e0"
   },
+  "bf28d1b1e8b6b697": {
+   "entries": [
+    "sys-work-layer"
+   ],
+   "sources": [
+    "apps/backend/app/core/context/system_prompt_builder.py"
+   ],
+   "anchors": [],
+   "zh_sha": "24ca8ad89b451844"
+  },
   "5b54231e8fe9a315": {
    "entries": [
     "sys-work-layer"
@@ -4230,7 +4382,7 @@
    ],
    "zh_sha": "0528cf8429fc9e86"
   },
-  "6658a44bb0662b4f": {
+  "71600709dcc320ba": {
    "entries": [
     "sys-work-layer"
    ],
@@ -4238,10 +4390,6 @@
     "apps/backend/app/core/context/system_prompt_builder.py"
    ],
    "anchors": [
-    [
-     "apps/backend/app/core/context/system_prompt_builder.py",
-     "When you have enough information to act,"
-    ],
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
      "or narrate options you will not pursue."
@@ -4249,11 +4397,15 @@
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
      "not an exhaustive survey."
+    ],
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "give a recommendation,"
     ]
    ],
-   "zh_sha": "c5a977ef6c7e4283"
+   "zh_sha": "503f6cccf678784f"
   },
-  "3f5ac64a60002df3": {
+  "15f44edbb5ad0b46": {
    "entries": [
     "sys-work-layer"
    ],
@@ -4263,10 +4415,14 @@
    "anchors": [
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
+     "report unrelated findings separately."
+    ],
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
      "Understand before you change:"
     ]
    ],
-   "zh_sha": "04b1014007ec0896"
+   "zh_sha": "3477fd7a3e6895e8"
   },
   "fc46677cea4b501d": {
    "entries": [
@@ -4378,6 +4534,16 @@
     ]
    ],
    "zh_sha": "82f3b0d7f05c3639"
+  },
+  "6048b9b69aec0bae": {
+   "entries": [
+    "sys-output-layer"
+   ],
+   "sources": [
+    "apps/backend/app/core/context/system_prompt_builder.py"
+   ],
+   "anchors": [],
+   "zh_sha": "8a74ba0557d8512a"
   },
   "9b48f3cbe6d4757e": {
    "entries": [
@@ -5009,7 +5175,7 @@
    ],
    "zh_sha": "a10412a943c7e4fa"
   },
-  "cf8a701691d6d33b": {
+  "791d3fb3c2f98988": {
    "entries": [
     "tool-execute_terminal"
    ],
@@ -5031,7 +5197,7 @@
      "interactive flags such as git rebase -i or git add -i) cannot run."
     ]
    ],
-   "zh_sha": "eff9b0c4cb542384"
+   "zh_sha": "814d13429654cf84"
   },
   "13b0d5d2431905d6": {
    "entries": [
@@ -7613,7 +7779,7 @@
    ],
    "zh_sha": "f4a00c38673a261c"
   },
-  "51a5c13b44bb6481": {
+  "e2c4a14d8fef2b6c": {
    "entries": [
     "tool-skill"
    ],
@@ -7624,18 +7790,18 @@
    "anchors": [
     [
      "apps/backend/app/tools/tool_handler/skill_tool.py",
-     "The available skills are listed with their descriptions in your instructions."
+     "Run a Skill's scripts with execute_terminal when its instructions require it."
     ],
     [
      "apps/backend/app/tools/tool_handler/skill_tool.py",
-     "A skill you already loaded in this conversation is still above:"
+     "Read the Skills available in this workspace."
     ],
     [
      "apps/backend/app/tools/tool_handler/skill_tool.py",
-     "When the task at hand is one a listed skill covers,"
+     "refreshing the catalog in your instructions."
     ]
    ],
-   "zh_sha": "22dda1ec5fd98915"
+   "zh_sha": "d66ab0bd5fa056fa"
   },
   "870ba928d3875860": {
    "entries": [
@@ -7764,26 +7930,26 @@
  },
  "files": {
   "apps/backend/app/assistant_transport/service/assistant_transport_service.py": "2df79a142f8b8441",
-  "apps/backend/app/core/context/prompt_sources/cache.py": "5e2d0425788f1fbe",
+  "apps/backend/app/core/context/prompt_sources/cache.py": "8bb2307327e49ed5",
   "apps/backend/app/core/context/prompt_sources/registry.py": "73151e4a54defc57",
-  "apps/backend/app/core/context/prompt_sources/source.py": "ac4f394eadfc8832",
-  "apps/backend/app/core/context/prompt_sources/sources/agent_preset.py": "47de3e071a9860b2",
-  "apps/backend/app/core/context/prompt_sources/sources/child_agents.py": "710e5714cd9a2577",
-  "apps/backend/app/core/context/prompt_sources/sources/deferred_tools.py": "4c3ef36c0aafd64f",
-  "apps/backend/app/core/context/prompt_sources/sources/global_instructions.py": "54c3937c10b55585",
-  "apps/backend/app/core/context/prompt_sources/sources/reply_language.py": "fe5dd54b55b793c9",
-  "apps/backend/app/core/context/prompt_sources/sources/server_instructions.py": "21080216da07c500",
-  "apps/backend/app/core/context/prompt_sources/sources/skills.py": "87bdbc8bb5917d06",
-  "apps/backend/app/core/context/prompt_sources/sources/workspace_instructions.py": "39d023ff52fa6d84",
+  "apps/backend/app/core/context/prompt_sources/source.py": "229dc5aca7578238",
+  "apps/backend/app/core/context/prompt_sources/sources/agent_preset.py": "63238d13bad01637",
+  "apps/backend/app/core/context/prompt_sources/sources/child_agents.py": "b2b81977185ff6d0",
+  "apps/backend/app/core/context/prompt_sources/sources/deferred_tools.py": "5da94dd8bb6ce9ba",
+  "apps/backend/app/core/context/prompt_sources/sources/global_instructions.py": "37e40577b3827524",
+  "apps/backend/app/core/context/prompt_sources/sources/reply_language.py": "8fa027e53f568863",
+  "apps/backend/app/core/context/prompt_sources/sources/server_instructions.py": "7bf8b37b7fe2c5c6",
+  "apps/backend/app/core/context/prompt_sources/sources/skills.py": "483fef52910533cc",
+  "apps/backend/app/core/context/prompt_sources/sources/workspace_instructions.py": "44a21a72c347d10f",
   "apps/backend/app/core/context/prompt_sources/view.py": "d365161d27cab7a7",
-  "apps/backend/app/core/context/runtime_message_context_manager.py": "0e7a8a248e6c8044",
-  "apps/backend/app/core/context/system_prompt_builder.py": "d1336a8cb265bd99",
+  "apps/backend/app/core/context/runtime_message_context_manager.py": "e99a475a022da0ff",
+  "apps/backend/app/core/context/system_prompt_builder.py": "793971c1852b0911",
   "apps/backend/app/core/context/tool_call_closure.py": "6ce3bce77d77844e",
   "apps/backend/app/core/llm_provider/anthropic/anthropic_messages.py": "1e9385c9127e2a0a",
   "apps/backend/app/core/orchestration/reporting.py": "c91a889e41c01c05",
   "apps/backend/app/core/orchestration/stop_policy.py": "4ec0c964a21e9836",
-  "apps/backend/app/core/session_actor.py": "924dd01b01fe0283",
-  "apps/backend/app/core/session_execution.py": "d83ee74471fc4b1c",
+  "apps/backend/app/core/session_actor.py": "5efe61b61149e15d",
+  "apps/backend/app/core/session_execution.py": "265a6f5a728b1f39",
   "apps/backend/app/core/tool/execute/full_output_file.py": "89a55b97439a17f5",
   "apps/backend/app/core/tool/execute/tool_access_gate.py": "a1809410b71e1115",
   "apps/backend/app/core/tool/execute/tool_executor.py": "0b8d35064f0cbb2b",
@@ -7834,22 +8000,22 @@
   "apps/backend/app/core/workflow/execution_state/react_route.py": "81bf0ef38b87fd9d",
   "apps/backend/app/core/workflow/message_queue/message_bodies/__init__.py": "8b306e4afbf71411",
   "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py": "d5643b27ee9809bc",
-  "apps/backend/app/core/workflow/message_queue/message_bodies/background_result.py": "3aecb236c577f3f7",
-  "apps/backend/app/core/workflow/message_queue/message_bodies/decision.py": "7caeccb705e82386",
+  "apps/backend/app/core/workflow/message_queue/message_bodies/background_result.py": "0c9da4dd815bb4db",
+  "apps/backend/app/core/workflow/message_queue/message_bodies/decision.py": "df5d060af6668807",
   "apps/backend/app/core/workflow/message_queue/message_bodies/notice.py": "d45f5ec5d628f2c5",
   "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py": "d00198f00e255214",
   "apps/backend/app/core/workflow/message_queue/message_bodies/tool_image.py": "d3432ab8c2cd4e7a",
-  "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py": "ce9f7c0f530d69a2",
+  "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py": "deb487da0e4663ea",
   "apps/backend/app/core/workflow/nodes/finalize_max_steps.py": "dd5eb6a1b4d7ff8a",
   "apps/backend/app/core/workflow/nodes/model_node.py": "112bcc8ac640e890",
   "apps/backend/app/core/workflow/nodes/prepare_input_node.py": "7981e82a2690ba28",
   "apps/backend/app/core/workflow/nodes/structured_output_node.py": "8623a7d95db5ea09",
   "apps/backend/app/core/workflow/nodes/tool_observation_projection.py": "6696c951009c4420",
-  "apps/backend/app/core/workflow/nodes/tools_node.py": "2080836daa82839a",
+  "apps/backend/app/core/workflow/nodes/tools_node.py": "fdbeb1e7f629791b",
   "apps/backend/app/core/workflow/notices/drive_notices.py": "2b4d0d310ad90af0",
   "apps/backend/app/core/workflow/notices/finish_reminder.py": "054cb29cd0af6783",
-  "apps/backend/app/core/workflow/notices/request_notices.py": "9b99ca8de5f13e79",
-  "apps/backend/app/core/workflow/run_driver.py": "d3461d79398dde0d",
+  "apps/backend/app/core/workflow/notices/request_notices.py": "7426733a5a4661ed",
+  "apps/backend/app/core/workflow/run_driver.py": "801f2f579684c13f",
   "apps/backend/app/core/workflow/run_failure.py": "dd7307b36a90710b",
   "apps/backend/app/core/workflow/run_outcome_for_model.py": "fe9a17c062df4bd9",
   "apps/backend/app/core/workflow/user_decision/decision_expiry.py": "23c3b44658bc7209",
@@ -7857,15 +8023,15 @@
   "apps/backend/app/models/configuration_proposal.py": "09613e3d8b45fcaa",
   "apps/backend/app/models/message_context/capsules/grammar/capsule.py": "2450d62ef17f3d29",
   "apps/backend/app/models/session/session_proposal.py": "9e58450b8dede6f2",
-  "apps/backend/app/service/configuration/proposal/configuration_proposal_service.py": "2effd7918fab96c0",
-  "apps/backend/app/service/conversation/session_context_service.py": "aa8cb0ca80a5cd82",
-  "apps/backend/app/service/conversation/tool_decision_service.py": "6b42e777b0ad4a01",
-  "apps/backend/app/service/recover_service.py": "2fa5787684302647",
+  "apps/backend/app/service/configuration/proposal/configuration_proposal_service.py": "8b5d3564a2ea44e2",
+  "apps/backend/app/service/conversation/session_context_service.py": "181ad57871c69909",
+  "apps/backend/app/service/conversation/tool_decision_service.py": "ec1f8c9285dc7983",
+  "apps/backend/app/service/recover_service.py": "fca398326bf2c723",
   "apps/backend/app/service/session/fork_source.py": "4dd53c90814c8be9",
-  "apps/backend/app/service/session/session_proposal_service.py": "c3309e8aba3461e9",
+  "apps/backend/app/service/session/session_proposal_service.py": "50e546ba755d5e44",
   "apps/backend/app/service/session/started_session_identity.py": "a5422182dbe3d0f3",
   "apps/backend/app/tools/file_system/read_changes.py": "c4e19c5baebf9c8a",
-  "apps/backend/app/tools/file_system/write_attribution.py": "af952fa87762b40d",
+  "apps/backend/app/tools/file_system/write_attribution.py": "c3087409b4f13aaa",
   "apps/backend/app/tools/host/host_call.py": "254896d50b7b31b4",
   "apps/backend/app/tools/mcp/failure.py": "07c8f939c41fa5ca",
   "apps/backend/app/tools/mcp/mcp_tools.py": "cd6621b7c4959908",
@@ -7889,13 +8055,13 @@
   "apps/backend/app/tools/tool_handler/file/search_content.py": "f7fa3da4d035d6ec",
   "apps/backend/app/tools/tool_handler/file/write_file.py": "4dc25f164740f129",
   "apps/backend/app/tools/tool_handler/present_deliverables.py": "c4ae1dd871189080",
-  "apps/backend/app/tools/tool_handler/skill_tool.py": "68caf820f60305c3",
-  "apps/backend/app/tools/tool_handler/terminal/command_conclusion.py": "72c6d845ec43bba6",
-  "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py": "60f88b49c12e2b49",
+  "apps/backend/app/tools/tool_handler/skill_tool.py": "e9b461d1df6cd056",
+  "apps/backend/app/tools/tool_handler/terminal/command_conclusion.py": "aaaf803bd1c72c00",
+  "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py": "df84dc5d72d73fee",
   "apps/backend/app/tools/tool_handler/terminal/terminal_list.py": "755054eb862bc685",
-  "apps/backend/app/tools/tool_handler/terminal/terminal_read.py": "b17c03b39324ab2c",
+  "apps/backend/app/tools/tool_handler/terminal/terminal_read.py": "899de7a5eddeddaa",
   "apps/backend/app/tools/tool_handler/terminal/terminal_stop.py": "39dfe4741a9e3146",
-  "apps/backend/app/tools/tool_handler/terminal/terminal_write.py": "615e70cfdc9f74f3",
+  "apps/backend/app/tools/tool_handler/terminal/terminal_write.py": "67320dbb3bc31e2c",
   "apps/backend/app/tools/tool_models/browser_args/_shared.py": "27bfc21b520f79ea",
   "apps/backend/app/tools/tool_models/browser_args/act.py": "0f3256ed42bff6d4",
   "apps/backend/app/tools/tool_models/browser_args/evaluate.py": "82344659e5ee7fcc",
@@ -7946,6 +8112,7 @@
   "apps/backend/app/core/context/prompt_sources": [
    "__init__.py",
    "cache.py",
+   "instruction_budget.py",
    "registry.py",
    "source.py",
    "view.py"
@@ -8199,9 +8366,11 @@
   "apps/backend/app/tools/file_system": [
    "__init__.py",
    "delivered_file_observation.py",
+   "file_lines.py",
    "knowledge.py",
    "path_resolver.py",
    "read_changes.py",
+   "reads_in_output.py",
    "write_attribution.py",
    "write_policy.py"
   ],
@@ -8285,6 +8454,7 @@
    "live_output_channel.py",
    "session_terminals.py",
    "terminal_list.py",
+   "terminal_output_reads.py",
    "terminal_read.py",
    "terminal_stop.py",
    "terminal_tool_result.py",
@@ -8323,5 +8493,5 @@
    "terminal_write_args.py"
   ]
  },
- "tools_sha": "96d784d66dcf598a"
+ "tools_sha": "d32858f41f8f32de"
 }

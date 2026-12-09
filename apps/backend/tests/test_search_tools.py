@@ -246,3 +246,22 @@ def test_list_tools_reject_limits_above_the_shared_maximum() -> None:
         SearchContentArgs(pattern="x", path=".", limit=top + 1)
     with pytest.raises(ValidationError):
         FindFilesArgs(pattern="*", path=".", limit=top + 1)
+
+
+def test_search_stops_inside_a_large_file_not_only_between_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """搜索不限文件体积：逐行检查取消与超时，大文件读到一半也能停下（曾因整读只在文件之间检查）。"""
+    source = tmp_path / "big.log"
+    source.write_text("line\n" * 1_000, encoding="utf-8")
+    scope = SearchScope.from_path(tmp_path, source, session_id=1, deadline=monotonic() + 5)
+    checks = count()
+
+    def stop_midway(self: SearchScope) -> None:
+        if next(checks) == 10:
+            raise SearchTimedOut("search timed out")
+
+    monkeypatch.setattr(SearchScope, "check_cancel_and_timeout", stop_midway)
+
+    with pytest.raises(SearchTimedOut):
+        search_content(scope, "line")

@@ -8,25 +8,39 @@ from __future__ import annotations
 
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from app.common.path.system_cosir import session_scratch_dir
+from app.core.context.runtime_message_context_manager import RuntimeMessageContextManager
 from app.core.tool.schemas import ToolExecutionContext
 from app.core.workflow.cancel.stop_cause import StopCause
+from app.core.workflow.message_queue.message_bodies.background_result import BackgroundResultBody
+from app.models.message_context.message_metadata.system_message_metadata import (
+    SystemMessageMetadata,
+)
+from app.models.message_context.message_metadata.tool_message_metadata import (
+    ToolMessageMetadata,
+    ToolResultFacts,
+)
+from app.models.message_context.message_metadata.user_message_metadata import UserMessageMetadata
+from app.tools.file_system.facts.file_facts import FileFacts
 from app.tools.file_system.facts.file_version import FileVersion
 from app.tools.file_system.write_attribution import write_attribution
 from app.tools.terminal_runtime.command.command_output import CommandOutput as _CommandOutput
 from app.tools.terminal_runtime.command.local_backend import LocalExecutionBackend
 from app.tools.terminal_runtime.permissions.execution_policy import TerminalExecutionPolicy
+from app.tools.tool_handler.file.edit_file import EditFileTool
 from app.tools.tool_handler.file.write_file import WriteFileTool
 from app.tools.tool_handler.terminal.command_conclusion import CommandConclusion
 from app.tools.tool_handler.terminal.command_results import command_results
 from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
 from tests.command_job_fakes import patch_enqueue
-from tests.file_knowledge_support import with_read_files
+from tests.file_knowledge_support import in_batch, seen, with_read_files
 from tests.live_cold_support import registered
 from tests.platform_marks import skip_on
 from tests.terminal_test_support import requires_terminal_worker
@@ -163,8 +177,6 @@ def test_cancelling_a_background_command_kills_its_process_tree(tmp_path, delive
 
 def test_background_payload_fits_the_tools_own_budget(tmp_path, delivered) -> None:
     """后台结论通道没有执行器的通用预算：正文由工具裁一次，标记指向命令自己的全文文件。"""
-    from dataclasses import replace
-
     from app.common.config.constant import Constant
 
     # 同批调用多时的最小份额：结论回投时仍按命令启动时的这一份裁。
@@ -268,17 +280,18 @@ def test_changes_made_before_the_command_are_not_blamed_on_it(tmp_path) -> None:
     assert write_attribution.writer_of(target.resolve(), FileVersion.of(target)) is None
 
 
-def test_terminal_is_opaque_to_the_file_system(tmp_path) -> None:
-    """终端不建立也不推进已读资格：读写都照常执行，不交文件事实；改了读过的文件当场提醒并登记写入者，
-    之后的文件工具仍按磁盘版本判断。"""
+def test_terminal_output_counts_as_reading_but_writes_only_advance_by_disk(tmp_path) -> None:
+    """输出逐字显示了文件当前行就交出读取证据；命令写了什么不交写入事实：改了读过的文件当场提醒并登记
+    写入者，之前的读取（含终端读到的）不能再拿来编辑，文件工具仍按磁盘版本判断。"""
     target = tmp_path / "file.txt"
     target.write_text("original", encoding="utf-8")
-    context = with_read_files(_context(tmp_path, "opaque"), "file.txt")
+    context = with_read_files(_context(tmp_path, "terminal-reads"), "file.txt")
     tool = ExecuteTerminalTool()
 
     read = tool.execute(command="cat file.txt", execution_context=context)
-    assert read.status == "success" and read.facts is None
+    assert read.status == "success" and read.facts is not None
     assert "changed or removed files you read earlier" not in read.content
+    context = seen(context, read)
     write = tool.execute(command="echo changed > file.txt", execution_context=context)
     assert write.status == "success" and write.facts is None
     assert target.read_text() == "changed\n"
@@ -290,3 +303,158 @@ def test_terminal_is_opaque_to_the_file_system(tmp_path) -> None:
     refused = WriteFileTool().execute("file.txt", "new", context)
     assert refused.display_data is None
     assert "likely by one of your own commands" in refused.content
+
+
+_SOURCE = "def f():\n    a = 1\n    b = 2\n    return a + b\n\n\nprint(f())\n"
+
+
+def test_foreground_cat_lets_the_next_step_edit_and_overwrite(tmp_path) -> None:
+    """前台 ``cat`` 的结论进入上下文后，下一步 ``edit_file`` / ``write_file`` 照「读过全文」放行。"""
+    (tmp_path / "f.py").write_text(_SOURCE, encoding="utf-8")
+    context = _context(tmp_path, "cat-fg")
+    shown = ExecuteTerminalTool().execute(command="cat f.py", execution_context=context)
+    assert shown.status == "success" and shown.facts is not None and not shown.facts.content_truncated
+
+    # 同批里刚交出的读取还没给模型看过，不算。
+    assert WriteFileTool().execute("f.py", "x\n", in_batch(context, shown)).status == "error"
+
+    context = seen(context, shown)
+    edited = EditFileTool().execute(context, "f.py", "a = 1", "a = 10")
+    assert edited.status == "success", edited.content
+    context = seen(context, edited)
+    written = WriteFileTool().execute("f.py", "print(1)\n", context)
+    assert written.status == "success", written.content
+    assert (tmp_path / "f.py").read_text() == "print(1)\n"
+
+
+def test_grep_output_is_not_a_read(tmp_path) -> None:
+    """只显示一两行（``grep``）不够连续、也不是全文：不交读取证据，写入照旧拒绝。"""
+    (tmp_path / "f.py").write_text(_SOURCE, encoding="utf-8")
+    context = _context(tmp_path, "grep")
+    shown = ExecuteTerminalTool().execute(command="grep -n 'b = 2' f.py", execution_context=context)
+    assert shown.status == "success" and "b = 2" in shown.content and shown.facts is None
+    context = seen(context, shown)
+    assert EditFileTool().execute(context, "f.py", "b = 2", "b = 3").status == "error"
+    assert WriteFileTool().execute("f.py", "x\n", context).status == "error"
+
+
+def test_tool_frame_lines_never_count_as_file_content(tmp_path, delivered) -> None:
+    """曾经的缺陷：整段正文参与比对，只含结局标记或一个空行的文件，经 ``wc -l`` 这类命令被记成整读。
+    只比对命令自己的输出后，前台与后台都不再交证据；``cat VERSION`` 这种完整输出恰好是小文件的仍算读全。"""
+    (tmp_path / "marker.txt").write_text("[exit_code=0]\n", encoding="utf-8")
+    (tmp_path / "blank.txt").write_text("\n", encoding="utf-8")
+    (tmp_path / "VERSION").write_text("1.2.3\n", encoding="utf-8")
+    context = _context(tmp_path, "frame")
+    tool = ExecuteTerminalTool()
+
+    for name in ("marker.txt", "blank.txt"):
+        counted = tool.execute(command=f"wc -l {name}", execution_context=context)
+        assert counted.status == "success" and counted.facts is None
+        assert WriteFileTool().execute(name, "x\n", seen(context, counted)).status == "error"
+
+    shown = tool.execute(command="cat VERSION", execution_context=context)
+    assert _read_paths(shown.facts) == {str((tmp_path / "VERSION").resolve())}
+    assert WriteFileTool().execute("VERSION", "1.2.4\n", seen(context, shown)).status == "success"
+
+    tool.execute(command="wc -l blank.txt", background=True, execution_context=_context(tmp_path, "frame-bg"))
+    _wait_for(lambda: len(delivered) == 1)
+    assert delivered[0][2].to_background_result("frame-bg").facts is None
+
+
+def test_background_reads_follow_the_escaped_text_the_model_sees(tmp_path, delivered) -> None:
+    """后台回投的正文经消息标签转义：含 ``<user_input`` 的行模型看到的不是原文，不算；前台原样显示则算。"""
+    (tmp_path / "tags.txt").write_text("one\ntwo\n<user_input>\nthree\nfour\n", encoding="utf-8")
+    (tmp_path / "plain.txt").write_text("a\nb\nc\n", encoding="utf-8")
+    context = _context(tmp_path, "call-tags")
+
+    foreground = ExecuteTerminalTool().execute(command="cat tags.txt", execution_context=context)
+    assert _read_paths(foreground.facts) == {str((tmp_path / "tags.txt").resolve())}
+
+    ExecuteTerminalTool().execute(command="cat tags.txt", background=True, execution_context=context)
+    _wait_for(lambda: len(delivered) == 1)
+    body = delivered[0][2].to_background_result("call-tags")
+    assert "&lt;user_input>" in body.render()[0]["content"]
+    # 转义打断后只剩两段各两行：不够连续，也不是全文。
+    assert body.facts is None
+
+    context = _context(tmp_path, "call-plain")
+    ExecuteTerminalTool().execute(command="cat plain.txt", background=True, execution_context=context)
+    _wait_for(lambda: len(delivered) == 2)
+    body = delivered[1][2].to_background_result("call-plain")
+    assert _read_paths(body.facts) == {str((tmp_path / "plain.txt").resolve())}
+
+
+def test_background_reads_land_on_the_merged_result_row(tmp_path, delivered, canonical_store) -> None:
+    """后台结论的读取证据随消息持久化，并入后挂在 ``background_result`` 行上（不是更早的占位行），
+    经 ``visible_result_facts`` 交给下一次调用；从库重建（重启）照样可见，下一步可直接改这个文件。"""
+    store = canonical_store
+    (tmp_path / "f.py").write_text(_SOURCE, encoding="utf-8")
+    context = _context(tmp_path, "call-merge")
+    placeholder = ExecuteTerminalTool().execute(
+        command="cat f.py", background=True, execution_context=context
+    )
+    assert placeholder.background and placeholder.facts is None
+    _wait_for(lambda: len(delivered) == 1)
+    queued = delivered[0][2].to_background_result("call-merge")
+    # 队列持久化是 JSON 往返。
+    body = BackgroundResultBody.model_validate(queued.model_dump(mode="json"))
+    assert body.facts == queued.facts and body.facts is not None
+
+    run = store.runs.create(store.session.id, status="running")
+    manager = _manager(store, run)
+    manager.add_message(
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [
+                {
+                    "id": "call-merge",
+                    "type": "function",
+                    "function": {"name": "execute_terminal", "arguments": "{}"},
+                }
+            ],
+        }
+    )
+    manager.add_message(
+        {"role": "tool", "tool_call_id": "call-merge", "content": placeholder.content},
+        metadata=ToolMessageMetadata(status="pending"),
+    )
+    message, metadata = body.render()
+    assert metadata.facts == body.facts
+    manager.add_message(message, metadata=metadata, project_to_transport=False)
+    assert manager.visible_result_facts() == (body.facts,)
+
+    rebuilt = _manager(store, run).visible_result_facts()
+    assert rebuilt == (body.facts,)
+    edited = EditFileTool().execute(
+        replace(context, visible_facts=rebuilt), "f.py", "a = 1", "a = 10"
+    )
+    assert edited.status == "success", edited.content
+
+
+def test_only_background_result_rows_carry_facts() -> None:
+    facts = ToolResultFacts(content_truncated=True)
+    assert UserMessageMetadata(kind="background_result", tool_call_id="c", facts=facts).facts == facts
+    with pytest.raises(ValidationError):
+        UserMessageMetadata(kind="decision", tool_call_id="c", facts=facts)
+
+
+def _read_paths(facts: ToolResultFacts | None) -> set[str]:
+    assert facts is not None and facts.file_facts is not None
+    return {read.path for read in FileFacts.of_payload(facts.file_facts).reads}
+
+
+def _manager(store, run) -> RuntimeMessageContextManager:
+    """从库重建的上下文工作副本（与重启后 ``begin_run`` 同一条路径）。"""
+    entries = store.context.entries_in_context(store.session.id)
+    system_entry = entries[0] if entries else store.context.create_system_prompt(
+        store.session.id, {"role": "system", "content": "system"}, SystemMessageMetadata(prompt_sources={})
+    )
+    manager = RuntimeMessageContextManager(
+        current_session_id=store.session.id,
+        context_store=store.context,
+        workspace_id=store.workspace.id,
+        system_entry=system_entry,
+    )
+    manager.begin_run(run)
+    return manager

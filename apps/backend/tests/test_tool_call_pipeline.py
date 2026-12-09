@@ -104,7 +104,7 @@ def test_tools_node_passes_raw_arguments_and_records_observations(monkeypatch) -
     )
     monkeypatch.setattr(tools_node, "_runtime_context", lambda: runtime)
     monkeypatch.setattr(
-        tools_node, "_message_context", lambda: SimpleNamespace(visible_tool_facts=tuple, current_turn=1)
+        tools_node, "_message_context", lambda: SimpleNamespace(visible_result_facts=tuple, current_turn=1)
     )
     install_runtime_singletons(runtime)
     monkeypatch.setattr(tools_node, "_execute_call", run_call)
@@ -144,7 +144,7 @@ def test_tools_node_hands_banned_registered_call_to_batch(monkeypatch) -> None:
     )
     monkeypatch.setattr(tools_node, "_runtime_context", lambda: runtime)
     monkeypatch.setattr(
-        tools_node, "_message_context", lambda: SimpleNamespace(visible_tool_facts=tuple, current_turn=1)
+        tools_node, "_message_context", lambda: SimpleNamespace(visible_result_facts=tuple, current_turn=1)
     )
     install_runtime_singletons(runtime)
     monkeypatch.setattr(tools_node, "_execute_call", run_call)
@@ -274,7 +274,7 @@ def test_any_suspending_call_marks_the_whole_batch(monkeypatch) -> None:
     )
     monkeypatch.setattr(tools_node, "_runtime_context", lambda: runtime)
     monkeypatch.setattr(
-        tools_node, "_message_context", lambda: SimpleNamespace(visible_tool_facts=tuple, current_turn=1)
+        tools_node, "_message_context", lambda: SimpleNamespace(visible_result_facts=tuple, current_turn=1)
     )
     install_runtime_singletons(runtime)
     monkeypatch.setattr(tools_node, "_execute_call", run_call)
@@ -480,7 +480,7 @@ def test_malformed_json_reaches_executor_unparsed(monkeypatch) -> None:
     )
     monkeypatch.setattr(tools_node, "_runtime_context", lambda: runtime)
     monkeypatch.setattr(
-        tools_node, "_message_context", lambda: SimpleNamespace(visible_tool_facts=tuple, current_turn=1)
+        tools_node, "_message_context", lambda: SimpleNamespace(visible_result_facts=tuple, current_turn=1)
     )
     install_runtime_singletons(runtime)
     monkeypatch.setattr(tools_node, "_execute_call", run_call)
@@ -554,7 +554,7 @@ def test_new_user_input_closes_remaining_calls_without_replaying_or_changing_run
         runtime.mailbox.post(message)
     monkeypatch.setattr(tools_node, "_runtime_context", lambda: runtime)
     monkeypatch.setattr(
-        tools_node, "_message_context", lambda: SimpleNamespace(visible_tool_facts=tuple, current_turn=1)
+        tools_node, "_message_context", lambda: SimpleNamespace(visible_result_facts=tuple, current_turn=1)
     )
     monkeypatch.setattr(tools_node, "_execute_call", run_call)
     monkeypatch.setattr(tools_node, "emit", events.append)
@@ -587,7 +587,7 @@ def test_background_notice_does_not_supersede_a_tool_batch(monkeypatch):
 
     monkeypatch.setattr(tools_node, "_runtime_context", lambda: runtime)
     monkeypatch.setattr(
-        tools_node, "_message_context", lambda: SimpleNamespace(visible_tool_facts=tuple, current_turn=1)
+        tools_node, "_message_context", lambda: SimpleNamespace(visible_result_facts=tuple, current_turn=1)
     )
     monkeypatch.setattr(tools_node, "_execute_call", run_call)
     asyncio.run(tools_node._tools_node(_state(ToolBatch(calls=[_raw("first"), _raw("second")]))))

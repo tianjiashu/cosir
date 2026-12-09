@@ -15,7 +15,7 @@
 
 用户放行（系统级 `config/terminal_sandbox_grants.json`，配置页「终端沙箱」，`service/configuration/terminal_sandbox_grants.py`）让请求批准模式下的每条命令不经批准就能连这些目标：Mach 服务（全名或 `com.x.*` 前缀，`com.apple.` 只能写全名）、Unix socket 路径（可写 `${SSH_AUTH_SOCK}`，命令启动时展开并解析真实路径）、localhost、Apple Events。只在系统级、Agent 只能只读查看，文件坏了按没有放行处理；只有 macOS 能落实，其他平台为空；能否落实是沙箱能力 `GET /terminal/sandbox` 的 `grants_enforceable`（只看平台），为假时系统配置不显示这一项。
 
-路径在批准前解析，Rust 启动前重新验证实际路径。工作目录可以是可读的外部目录，工作目录不是权限边界。终端对文件系统不透明：不解析命令的读写目标，也不建立已读资格，写入范围只由 OS 沙箱限制；改到读过的文件由读后变更通知告知模型。
+路径在批准前解析，Rust 启动前重新验证实际路径。工作目录可以是可读的外部目录，工作目录不是权限边界。终端不交写入事实，写入范围只由 OS 沙箱限制；改到读过的文件由读后变更通知告知模型。终端输出逐字、未截断地显示了文件当前行时算模型读过这些行（`app/tools/file_system/reads_in_output.py`，按内容比对、宁漏勿错，命令原文只用来挑候选路径），与 `read_file` 的读取同一套已读规则。
 
 ## 事实与进程边界
 

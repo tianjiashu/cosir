@@ -83,7 +83,7 @@ def test_every_call_in_a_batch_runs_with_the_batch_share(monkeypatch: pytest.Mon
     )
     monkeypatch.setattr(tools_node, "_runtime_context", lambda: runtime)
     monkeypatch.setattr(
-        tools_node, "_message_context", lambda: SimpleNamespace(visible_tool_facts=tuple, current_turn=1)
+        tools_node, "_message_context", lambda: SimpleNamespace(visible_result_facts=tuple, current_turn=1)
     )
     install_runtime_singletons(runtime)
     monkeypatch.setattr(tools_node, "_execute_call", run_call)
@@ -193,7 +193,7 @@ def test_calls_that_yield_to_new_input_do_not_enlarge_the_share_of_those_that_ra
     install_runtime_singletons(runtime)
     monkeypatch.setattr(tools_node, "_runtime_context", lambda: runtime)
     monkeypatch.setattr(
-        tools_node, "_message_context", lambda: SimpleNamespace(visible_tool_facts=tuple, current_turn=1)
+        tools_node, "_message_context", lambda: SimpleNamespace(visible_result_facts=tuple, current_turn=1)
     )
     monkeypatch.setattr(tools_node, "_execute_call", run_call)
     monkeypatch.setattr(tools_node, "emit", lambda _event: None)

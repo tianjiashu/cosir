@@ -480,7 +480,7 @@ class _Context:
         self.facts: list = []
         self.notice = None
 
-    def visible_tool_facts(self):
+    def visible_result_facts(self):
         return tuple(self.facts)
 
     def latest_notice(self, kind: str):

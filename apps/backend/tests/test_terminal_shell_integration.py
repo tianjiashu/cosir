@@ -27,6 +27,7 @@ from app.common.config.constant import Constant
 from app.common.host_platform import HostPlatform
 from app.core.tool.schemas import ToolExecutionContext
 from app.service import depends
+from app.tools.file_system.reads_in_output import OutputSegment, ReadsInOutput
 from app.tools.terminal_runtime.errors import TerminalPrefillRejectedError
 from app.tools.terminal_runtime.observation.wait import TerminalWait
 from app.tools.terminal_runtime.session.session_service import TerminalSessionService
@@ -126,6 +127,22 @@ def test_integration_ready_and_command_output_range(terminal: _Terminal) -> None
     # 原生程序非零退出、不输出：PowerShell 的 $? 为假。
     failed = terminal.run_user("cmd /c exit 1" if _WINDOWS else "false")
     assert ("failed" if _WINDOWS else "exit 1") in failed.text and "no output" in failed.text, failed.text
+
+
+def test_command_output_segment_is_exactly_what_the_command_printed(
+    terminal: _Terminal, tmp_path: Path
+) -> None:
+    """真实 shell：观察按命令切出的输出段不含提示符与命令行，完整的 ``cat VERSION`` 让小文件认作读全。
+
+    已读证据的「小文件只认完整输出」依赖这里：集成报告的命令开始行必须是输出起点。"""
+    version = tmp_path / "VERSION"
+    version.write_text("1.2.3\n", encoding="utf-8")
+    result = terminal.run_user("cat VERSION")
+    [shown] = [output for output in result.shown_outputs if output.command == "cat VERSION"]
+    assert shown.lines == ("1.2.3",) and shown.complete, result.text
+    segment = OutputSegment(lines=shown.lines, complete=True, words=("VERSION",), cwd=shown.cwd)
+    [read] = ReadsInOutput.find([segment], workspace_root=tmp_path)
+    assert read.whole and Path(read.path) == version.resolve()
 
 
 def test_line_numbers_survive_scroll_and_clear(terminal: _Terminal) -> None:
