@@ -1,8 +1,8 @@
 import { MessagePrimitive, useAuiState, useScrollLock } from "@assistant-ui/react";
 import { BotIcon } from "lucide-react";
 import { useMemo, useRef } from "react";
-import { MessageContextMenu } from "@/components/conversation/context-menu/message-context-menu";
 import { AgentMessageMenuItems } from "@/components/conversation/context-menu/message-menu-items";
+import { ObjectContextMenu } from "@/components/object-actions/object-context-menu";
 import { useOpenSession } from "@/components/links/use-open-session";
 import { StaticMarkdown } from "@/components/markdown/static-markdown";
 import { CopyIconButton } from "@/components/ui/copy-icon-button";
@@ -11,6 +11,7 @@ import type { TransportAgentReport, TransportMessageSource } from "@/lib/assista
 import { messageDelivery } from "@/lib/assistant/composer/action-policy";
 import { agentKey, useDisclosure } from "@/lib/assistant/turn/disclosure-store";
 import { markdownDocumentExcerpt } from "@/lib/text-selection/excerpt-blocks";
+import { excerptSession, excerptSource } from "@/lib/text-selection/excerpt-origin";
 
 /** 还没并入的来信：与回复里的来信同一个样子，并入时机不对用户说。`data-waiting` 只供测试与诊断。 */
 export function AgentInboundMessage({ source, sessionId }: { source: TransportMessageSource; sessionId: number }) {
@@ -18,22 +19,25 @@ export function AgentInboundMessage({ source, sessionId }: { source: TransportMe
   const parts = useAuiState((state) => state.message.parts);
   const waiting = useAuiState((state) => messageDelivery(state.message.metadata.custom) !== null);
   const text = useMemo(() => parts.map((part) => part.type === "text" ? part.text : "").filter(Boolean).join("\n\n"), [parts]);
-  return <MessageContextMenu messageItems={<AgentMessageMenuItems text={text} />}>
-    <MessagePrimitive.Root data-role="agent-message" data-waiting={waiting || undefined} className="px-2">
-      <AgentMessageRow hostId={id} id={id} text={text} source={source} sessionId={sessionId} />
-    </MessagePrimitive.Root>
-  </MessageContextMenu>;
+  return <MessagePrimitive.Root data-role="agent-message" data-waiting={waiting || undefined} className="px-2">
+    <AgentMessageRow hostId={id} id={id} text={text} source={source} sessionId={sessionId} />
+  </MessagePrimitive.Root>;
 }
 
 /**
  * 一封来信。汇报的结局读 `source.report`，不从正文猜。`hostId` 是所在消息：开合按它分桶，行高缓存据此失效。
+ *
+ * 右键菜单归来信这一行自己（对象 → 选区 → 「复制消息原文」），单独成条（还没并入）与并入回复后同一个菜单：来信不是
+ * 回复，「复制回复」「从这里分叉」说的是助手回复，不该在来信上出现。并入后这一行嵌在回复的消息菜单里，右键事件在这里
+ * 截住、不再冒泡到外层：外层只认 `defaultPrevented` 不再打开，但仍会记一条误导的「打开菜单」日志。
  */
 export function AgentMessageRow({ hostId, id, text, source, sessionId }: { hostId: string; id: string; text: string; source: TransportMessageSource; sessionId: number }) {
   const openSession = useOpenSession();
   const [open, setOpen] = useDisclosure(sessionId, agentKey(hostId, id), false);
   const ref = useRef<HTMLDivElement>(null);
   const lock = useScrollLock(ref, 0);
-  return <div ref={ref} data-slot="agent-message" className="flex min-w-0 flex-col gap-3">
+  return <ObjectContextMenu surface="agent_message" linkSource="message" items={<AgentMessageMenuItems id={id} text={text} />}>
+  <div ref={ref} data-slot="agent-message" {...excerptSource("reply")} {...excerptSession(source.sessionId, source.name)} className="flex min-w-0 flex-col gap-3" onContextMenu={(event) => event.stopPropagation()}>
     <button type="button" data-slot="agent-message-toggle" aria-expanded={open}
       onClick={() => { lock(); setOpen(!open); }} className="text-muted-foreground hover:text-foreground flex min-w-0 items-center gap-1.5 text-left text-2sm leading-6">
       <BotIcon className="size-3.5 shrink-0" aria-hidden />
@@ -49,7 +53,8 @@ export function AgentMessageRow({ hostId, id, text, source, sessionId }: { hostI
         <button type="button" className="hover:text-foreground" onClick={() => void openSession(source.sessionId, source.name)}>打开来源会话</button>
       </div>
     </div>}
-  </div>;
+  </div>
+  </ObjectContextMenu>;
 }
 
 /**

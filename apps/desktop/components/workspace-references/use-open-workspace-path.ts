@@ -10,7 +10,7 @@ import { toWorkspacePath } from "@/lib/links/resolve-link";
 import { useFileBrowserStore, workspaceBrowserKey } from "@/lib/files/file-browser-store";
 import { WorkspaceFileScope } from "@/lib/files/file-scope";
 import { useReadingStateStore } from "@/lib/files/reading-state-store";
-import { useReferenceBridge } from "./reference-bridge";
+import { useAddToConversation } from "@/components/add-to-conversation/add-to-conversation";
 import { baseName } from "@/lib/files/file-name";
 
 export type OpenFileOptions = {
@@ -41,7 +41,7 @@ export type WorkspacePathOpener = {
 /**
  * 在文件浏览器里打开当前工作区路径的唯一入口（对话链接、行内代码、工具卡片、终端路径、引用胶囊、文档链接共用）。
  *
- * 当前工作区来自 `ReferenceBridgeProvider`，亮出「文件」用聚焦会话的右侧面板（`useDockActions`）；没有活动工作区
+ * 当前工作区来自 `AddToConversationProvider`，亮出「文件」用聚焦会话的右侧面板（`useDockActions`）；没有活动工作区
  * 或没有聚焦会话时返回 null，调用方渲染为纯文本。
  *
  * 打开文件前先读一次文件信息（与阅读器同一份查询缓存）确认目标存在：链接来自模型输出、工具结果、终端或
@@ -50,7 +50,7 @@ export type WorkspacePathOpener = {
  * 阅读器展示真实错误。目录不预先确认：打开不存在的目录只是在文件树里展开不到内容。
  */
 export function useOpenWorkspacePath(): WorkspacePathOpener | null {
-  const bridge = useReferenceBridge();
+  const bridge = useAddToConversation();
   const workspaceId = bridge?.workspaceId ?? null;
   const workspaceRoot = bridge?.workspaceRoot ?? "";
 

@@ -1,4 +1,4 @@
-import { contextTargetRef } from "@/lib/context-menu/context-targets";
+import { objectTargetRef } from "@/lib/object-actions/object-targets";
 import { desktopHost } from "@/lib/desktop-host";
 import type { LinkTarget } from "@/lib/links/resolve-link";
 
@@ -28,7 +28,7 @@ export function OmittedOutputNotice({
   return (
     <p className="text-muted-foreground flex flex-wrap items-center gap-2 text-xs" data-terminal-output-omitted={omittedLines}>
       <span>前面省略 {omittedLines} 行</span>
-      {target && <button ref={contextTargetRef({ kind: "link", target })} type="button" className="hover:text-foreground underline-offset-2 hover:underline" onClick={() => links.open(target)}>在文件夹中显示完整输出</button>}
+      {target && <button ref={objectTargetRef({ kind: "link", target })} type="button" className="hover:text-foreground underline-offset-2 hover:underline" onClick={() => links.open(target)}>在文件夹中显示完整输出</button>}
     </p>
   );
 }

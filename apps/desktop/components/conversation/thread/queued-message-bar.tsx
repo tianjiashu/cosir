@@ -5,6 +5,7 @@ import { QueuedMessageActions } from "@/components/conversation/thread/queued-me
 import { UserMessageContent, useHasUserMessageContent } from "@/components/conversation/thread/user-message-content";
 import type { MessageComponents } from "@/components/conversation/thread/virtualized-thread-message-row";
 import { queueBarMessageIdsKey } from "@/lib/assistant/composer/action-policy";
+import { excerptSource } from "@/lib/text-selection/excerpt-origin";
 import { cn } from "@/lib/utils";
 
 type QueuedMessageBarProps = {
@@ -41,7 +42,7 @@ export const QueuedMessageRow: FC<{ sessionId: number }> = ({ sessionId }) => {
   const submitting = useAuiState((state) => state.message.metadata.custom?.pending === true);
   const hasContent = useHasUserMessageContent();
   return (
-    <MessagePrimitive.Root data-role="user" data-queued="next_run" className={cn("flex min-h-9 min-w-0 items-center gap-3 px-2.5", submitting && "opacity-60")}>
+    <MessagePrimitive.Root data-role="user" {...excerptSource("user")} data-queued="next_run" className={cn("flex min-h-9 min-w-0 items-center gap-3 px-2.5", submitting && "opacity-60")}>
       {/* 正文是 Markdown 块，压成行内再单行截断，长消息不撑高排队条。 */}
       <div className="text-foreground line-clamp-1 min-w-0 flex-1 text-sm break-all [&_*]:inline">
         {hasContent ? <UserMessageContent /> : "图片"}

@@ -1,12 +1,19 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
-import { fileExits } from "@/lib/desktop-host/file-exits";
+import type { ReactNode } from "react";
 import { CheckIcon, MoreHorizontalIcon } from "lucide-react";
+import { DropdownMenu } from "radix-ui";
+
+import { useAddToConversation } from "@/components/add-to-conversation/add-to-conversation";
+import { MENU_SEPARATOR_CLASS, ObjectMenuItems } from "@/components/object-actions/object-menu-items";
+import { useObjectActions } from "@/components/object-actions/use-object-actions";
+import { Button } from "@/components/ui/button";
+import { MENU_CONTENT_CLASS, MENU_ITEM_CLASS } from "@/components/ui/menu-tokens";
+import type { FileInfo } from "@/lib/api/workspace-files";
+import type { FileSource } from "@/lib/files/file-scope";
 import { formatByteSize } from "@/lib/format/byte-size";
 import { formatRelativeTime } from "@/lib/format/relative-time";
-import type { FileSource } from "@/lib/files/file-scope";
-import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import type { FileInfo } from "@/lib/api/workspace-files";
+import { ObjectActions } from "@/lib/object-actions/object-actions";
+import type { ObjectTarget } from "@/lib/object-actions/object-targets";
+import { cn } from "@/lib/utils";
 
 /**
  * 文件浏览器的第一行：目录栏的文件名搜索与阅读栏的工具栏共用同一行高，左右两栏因此对齐。
@@ -27,63 +34,86 @@ export type ReadingNavigation = {
   searchByName: (name: string) => void;
 };
 
+/** 「更多」里的菜单项外观：与对象菜单同一套（`MENU_ITEM_CLASS`），开关的勾与快捷键靠右。 */
+const READING_ITEM_CLASS = cn(MENU_ITEM_CLASS, "flex items-center gap-2");
+
 /**
  * 阅读器共用的唯一一条操作栏：左边是外层给的路径行（`navigation.pathBar`），右侧依次是视图切换、
- * 预览器自身的操作与「更多」弹层。各预览器（文本、图片、PDF）自己渲染它并只往槽位里放自身控件，不再另起一行工具栏。
+ * 预览器自身的操作与「更多」菜单。各预览器（文本、图片、PDF）自己渲染它并只往槽位里放自身控件，不再另起一行工具栏。
  *
- * 「更多」从上到下三组，各组为空就不出现：怎么看（`options`，用 `ReadingMenuItem`）、把文件交给系统、
- * 文件信息（大小与修改时间，`details` 接在后面：编码、图片尺寸这类关于文件本身的事实）。快捷键不写成说明文字，
- * 有快捷键的操作在菜单项右侧或按钮提示里经登记表展示。
+ * 「更多」是一个下拉菜单，从上到下三组，各组为空就不出现：
+ * - 怎么看（`options`，用 `ReadingMenuItem`）；
+ * - 这个文件能做的事：对象动作（`ObjectActions`：添加到对话、复制 ▸、另存为、打开方式 ▸、在 X 中显示），与目录树右键、
+ *   路径行文件名菜单同一份，不在这里另写出口。`object` 缺省是文件本身；图片预览传图片对象（复制图片、另存为、作为图片
+ *   添加，再接文件那一组）。身在文件浏览器里，文件本身不给「在文件浏览器中打开」；
+ * - 文件信息：大小与修改时间，`details` 接在后面（图片尺寸这类关于文件本身的事实）。文本编码不在这里：由后端识别，用户不用知道也不能改。
+ *
+ * 用菜单（而不是弹层里放按钮）是为了让对象动作的子菜单（复制 ▸、打开方式 ▸）与右键菜单同一个部件渲染
+ * （`ObjectMenuItems` 只接 Radix 菜单部件）。快捷键不写成说明文字，有快捷键的操作在菜单项右侧或按钮提示里经登记表展示。
  */
-export function ReadingToolbar({ navigation, info, view, actions, options, details }: {
+export function ReadingToolbar({ navigation, info, view, actions, options, details, object }: {
   navigation: ReadingNavigation;
   info?: FileInfo;
   view?: ReactNode;
   actions?: ReactNode;
   options?: ReactNode;
   details?: ReactNode;
+  /** 「更多」里对象动作的对象；缺省是 `navigation.source` 这个文件本身。 */
+  object?: ObjectTarget;
 }) {
-  const [moreOpen, setMoreOpen] = useState(false);
   return (
     <div className={READING_ROW_CLASS} aria-label="文件阅读工具栏">
       <div className="flex min-w-0 flex-1 items-center gap-1">{navigation.pathBar}</div>
       <div className="flex shrink-0 items-center gap-0.5 text-xs">{view}{actions}</div>
       {info && (
-        <Popover open={moreOpen} onOpenChange={setMoreOpen}>
-          <PopoverTrigger render={<Button size="icon-sm" variant="ghost" />} aria-label="更多阅读选项" title="更多阅读选项">
-            <MoreHorizontalIcon />
-          </PopoverTrigger>
-          <PopoverContent align="end" aria-label="更多阅读选项" className="w-64 gap-0 p-1">
-            <CloseMenuContext.Provider value={() => setMoreOpen(false)}>
-              {options && <div className={MENU_GROUP_CLASS}>{options}</div>}
-              {/* 任何文件都能交给系统：想用 Excel 打开一个 CSV，不必先去访达里找。 */}
-              {fileExits().length > 0 && (
-                <div className={MENU_GROUP_CLASS}>
-                  {fileExits().map((exit) => (
-                    <ReadingMenuItem key={exit.id}
-                      onClick={() => exit.run(navigation.source.absolutePath)}>{exit.label}</ReadingMenuItem>
-                  ))}
-                </div>
-              )}
+        <DropdownMenu.Root modal={false}>
+          <DropdownMenu.Trigger asChild>
+            <Button size="icon-sm" variant="ghost" aria-label="更多阅读选项" title="更多阅读选项">
+              <MoreHorizontalIcon />
+            </Button>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content
+              align="end"
+              sideOffset={4}
+              aria-label="更多阅读选项"
+              className={cn(MENU_CONTENT_CLASS, "w-64")}
+              // 动作把焦点交给了别处（跳转到行的输入框、对话输入框）时不抢回触发按钮；其余照常还给触发按钮。
+              onCloseAutoFocus={(event) => {
+                const focused = document.activeElement;
+                if (focused instanceof HTMLElement && focused !== document.body && !focused.closest("[data-radix-menu-content]"))
+                  event.preventDefault();
+              }}
+            >
+              {options && <>{options}<DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} /></>}
+              {object ? <ObjectItems object={object} /> : <FileItems source={navigation.source} />}
+              <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
               <FileFacts info={info}>{details}</FileFacts>
-            </CloseMenuContext.Provider>
-          </PopoverContent>
-        </Popover>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
       )}
     </div>
   );
 }
 
-/** 「更多」里的一组：组与组之间一条细线，第一组不画。 */
-const MENU_GROUP_CLASS = "flex flex-col border-t py-1 first:border-t-0 first:pt-0";
+/** 文件本身的对象动作。菜单内容打开时才挂载，订阅对话通道不让工具栏随之重渲染。 */
+function FileItems({ source }: { source: FileSource }) {
+  const conversation = useAddToConversation();
+  const actions = ObjectActions.forFileEntry(source.scope, { path: source.path, directory: false }, { conversation, source: "reading_toolbar" });
+  return <ObjectMenuItems actions={actions} parts={DropdownMenu} />;
+}
 
-/** 「更多」菜单的收起动作；只在 `ReadingToolbar` 的弹层里有值，用在别处直接报错，而不是点了不收起。 */
-const CloseMenuContext = createContext<(() => void) | null>(null);
+/** 调用方给的对象（图片预览的这张图，就是当前文件）：链接与文件定位按文档里的打开器（与内容区右键同一个）。 */
+function ObjectItems({ object }: { object: ObjectTarget }) {
+  const actions = useObjectActions(object, { linkSource: "document", source: "reading_toolbar", currentFile: true });
+  return <ObjectMenuItems actions={actions} parts={DropdownMenu} />;
+}
 
 /**
- * 「更多」里的一项：左对齐整行可点。`checked` 给出时是开关（打开时右侧一个勾、`aria-pressed`；勾放右侧，
- * 文字才与其他项左对齐），`shortcut` 是右侧的按键提示，文字只经 `shortcutLabel` / `formatKeys` 生成。
- * 动作项点完收起菜单；开关与 `keepOpen`（连续点的，如缩放）留着，方便看效果或再点。
+ * 「更多」里「怎么看」的一项。`checked` 给出时是开关（勾在右侧，文字与其他项左对齐），`shortcut` 是右侧的按键提示，
+ * 文字只经 `shortcutLabel` / `formatKeys` 生成。动作项点完菜单收起；开关与 `keepOpen`（连续点的，如缩放）留着，
+ * 方便看效果或再点。只能放在 `ReadingToolbar` 的「更多」里（Radix 菜单项离开菜单会直接报错）。
  */
 export function ReadingMenuItem({ checked, shortcut, keepOpen = false, onClick, children }: {
   checked?: boolean;
@@ -92,27 +122,42 @@ export function ReadingMenuItem({ checked, shortcut, keepOpen = false, onClick, 
   onClick: () => void;
   children: ReactNode;
 }) {
-  const close = useContext(CloseMenuContext);
-  if (!close) throw new Error("ReadingMenuItem 只能放在 ReadingToolbar 的「更多」菜单里");
-  const stays = keepOpen || checked !== undefined;
+  const label = (
+    <>
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      {shortcut && <span className="text-muted-foreground text-xs">{shortcut}</span>}
+    </>
+  );
+  if (checked !== undefined)
+    return (
+      <DropdownMenu.CheckboxItem checked={checked} className={READING_ITEM_CLASS}
+        onSelect={(event) => {
+          event.preventDefault();
+          onClick();
+        }}>
+        {label}
+        <DropdownMenu.ItemIndicator><CheckIcon aria-hidden="true" className="size-3.5" /></DropdownMenu.ItemIndicator>
+      </DropdownMenu.CheckboxItem>
+    );
   return (
-    <Button size="sm" variant="ghost" className="w-full justify-start gap-2 px-2 font-normal" aria-pressed={checked}
-      onClick={() => {
-        if (!stays) close();
+    <DropdownMenu.Item className={READING_ITEM_CLASS}
+      onSelect={(event) => {
+        if (keepOpen) event.preventDefault();
         onClick();
       }}>
-      <span className="min-w-0 flex-1 truncate text-left">{children}</span>
-      {shortcut && <span className="text-muted-foreground text-xs">{shortcut}</span>}
-      {checked && <CheckIcon aria-hidden="true" className="size-3.5" />}
-    </Button>
+      {label}
+    </DropdownMenu.Item>
   );
 }
 
-/** 关于文件本身的事实：大小、修改时间，加上阅读器给的（编码、图片尺寸）。悬停看精确字节数与时间。 */
+/**
+ * 关于文件本身的事实：大小、修改时间，加上阅读器给的（图片尺寸）。悬停看精确字节数与时间。只读文字不是菜单项，
+ * 键盘导航跳过它。
+ */
 function FileFacts({ info, children }: { info: FileInfo; children?: ReactNode }) {
   const modified = new Date(info.modified_ns / 1_000_000);
   return (
-    <div className="text-muted-foreground flex flex-col gap-1 border-t px-2 pt-2 pb-1 text-xs first:border-t-0 first:pt-1">
+    <div className="text-muted-foreground flex flex-col text-xs [&>p]:px-2 [&>p]:py-1">
       <p title={`${info.size.toLocaleString()} 字节 · ${modified.toLocaleString()}`}>
         {formatByteSize(info.size)} · 修改于 {formatRelativeTime(modified)}
       </p>

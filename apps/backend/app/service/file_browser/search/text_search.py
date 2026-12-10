@@ -1,14 +1,13 @@
 """全文查找使用分段解码；跨段保留查询长度的重叠区，不把整个大文件装入内存。"""
 
-import codecs
 import re
 import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import TypedDict
 
-from app.service.file_browser.content.file_content import read_text
-from app.service.file_browser.content.file_handle import regular_file
+from app.common.text_encoding import TextEncoding
+from app.service.file_browser.content.file_content import encoding_for_reading, read_segment
 
 
 class TextMatch(TypedDict):
@@ -24,46 +23,31 @@ class TextSearchBatch(TypedDict):
 def search_text(
     path: Path,
     query: str,
-    encoding: str,
     version: str,
     cancelled: threading.Event,
 ) -> Iterator[TextSearchBatch]:
     pattern = re.compile(re.escape(query), re.IGNORECASE)
-    effective_encoding = "utf-8" if encoding == "utf-8-sig" else encoding
-    with regular_file(path) as source:
-        head = source.read(4)
-    bom_size = next(
-        (
-            len(marker)
-            for marker in (
-                codecs.BOM_UTF32_LE,
-                codecs.BOM_UTF32_BE,
-                codecs.BOM_UTF8,
-                codecs.BOM_UTF16_LE,
-                codecs.BOM_UTF16_BE,
-            )
-            if head.startswith(marker)
-        ),
-        0,
-    )
+    encoding = encoding_for_reading(path, version)
     offset = 0
     overlap = ""
     overlap_offset = 0
     while not cancelled.is_set():
-        page = read_text(path, offset, encoding, version, cancelled=cancelled)
+        page = read_segment(path, offset, version, cancelled=cancelled)
         text = overlap + page.text
-        base_offset = overlap_offset if overlap else offset + (bom_size if offset == 0 else 0)
+        base_offset = overlap_offset if overlap else offset + (len(encoding.bom) if offset == 0 else 0)
         matches: list[TextMatch] = []
         byte_offset, character_offset = base_offset, 0
         for match in pattern.finditer(text):
             if match.end() <= len(overlap):
                 continue
-            byte_offset += len(text[character_offset : match.start()].encode(effective_encoding))
+            byte_offset += encoding.byte_length(text[character_offset : match.start()])
             character_offset = match.start()
             matches.append(
                 {
                     "offset": byte_offset,
-                    "snippet": text[max(0, match.start() - 40) : match.end() + 100],
+                    "snippet": TextEncoding.displayable(
+                        text[max(0, match.start() - 40) : match.end() + 100]
+                    ),
                 }
             )
             if len(matches) >= 100:
@@ -75,5 +59,5 @@ def search_text(
         if page.next_offset is None:
             return
         overlap = text[-(len(query) - 1) :] if len(query) > 1 else ""
-        overlap_offset = page.next_offset - len(overlap.encode(effective_encoding))
+        overlap_offset = page.next_offset - encoding.byte_length(overlap)
         offset = page.next_offset

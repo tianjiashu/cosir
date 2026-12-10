@@ -29,8 +29,8 @@
   --font-mono: var(--app-font-mono);
   --font-heading: var(--app-font-sans);
   /* 对话栏（消息流、输入框、新会话空态）的唯一宽度：各处共用，发出首条消息时输入框不跳宽。 */
-  --container-conversation: 48rem;
-  /* 对话流里带边框卡片（等你操作、另开会话、任务）的统一宽度上限：约对话栏的八成，卡片不铺满整栏。 */
+  --container-conversation: 52rem;
+  /* 对话流里带边框卡片（等你操作、另开会话、任务）的统一宽度上限：约对话栏的七成，卡片不铺满整栏。 */
   --container-flow-card: 36rem;
   /* 交付物胶囊的类型角标（大写后缀），只此一处用 */
   --text-3xs: 0.59375rem;
@@ -124,7 +124,7 @@
  * - 档位定「同一层叠上下文里谁压谁」：
  *   - raised：块内抬高，压住同一块里的兄弟（按钮条、查找框、表头、拖动中的卡片、盖住会话层的页面层）。
  *   - sticky：滚动区的吸附层（顶部渐隐、输入框页脚、配置页吸顶栏）。
- *   - floating：浮在滚动区上的面板（会话侧栏悬浮态）。
+ *   - floating：浮在滚动区上的面板（会话侧栏所在的那一层）。
  *   - drawer：窄屏侧栏抽屉与遮罩。
  *   - overlay：挂到 body 的弹层（菜单、提示、弹出框、对话框、灯箱、代码块全屏）。同档按打开顺序叠放：对话框里
  *     打开的菜单必须在对话框之上，弹层与对话框不能分档。
@@ -453,7 +453,7 @@ body > :not(#root) > * {
   background-color: var(--find-match-current);
 }
 /* 全应用一个选区色。浏览器不给行内元素的内边距上选区色，选中的行内代码由 `useDomSelectionSource` 打上
-   data-selected、整块上色，否则代码块两侧留灰边。评论框打开期间原选区的替身同色（components/text-selection）。 */
+   data-selected、整块上色，否则代码块两侧留灰边。 */
 ::selection {
   background-color: var(--selection);
 }
@@ -463,9 +463,6 @@ body > :not(#root) > * {
 /* 整块已上色，里面的文字不再叠一层选区色（半透明叠加会更深）。 */
 [data-streamdown="inline-code"][data-selected]::selection {
   background-color: transparent;
-}
-::highlight(cosir-selection-pending) {
-  background-color: var(--selection);
 }
 
 /* 与 Button / Input 一致的键盘焦点环；自绘控件统一使用，避免各自发明 ring 样式。 */

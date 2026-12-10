@@ -21,7 +21,9 @@ import { ForegroundWaitAction } from "../foreground-wait-action";
 import { ToolStopButton, useStopRequest } from "../tool-stop-button";
 import { baseName } from "@/lib/files/file-name";
 import { PLAIN_EXCERPT_BLOCK } from "@/lib/text-selection/excerpt-blocks";
-import { contextTargetRef } from "@/lib/context-menu/context-targets";
+import { excerptSource } from "@/lib/text-selection/excerpt-origin";
+import { objectTargetRef } from "@/lib/object-actions/object-targets";
+import { useObjectDrag } from "@/components/object-actions/use-object-drag";
 
 /** 输出按原样保留：纯空白也是输出，不走 `readText`。 */
 function rawOutput(data: Record<string, unknown>): string {
@@ -125,6 +127,7 @@ function TerminalResultBody({ data, context }: { data: Record<string, unknown>; 
   const links = useOpenLink("tool", sessionId);
   const directoryTarget = workdir ? resolvePathText(`${workdir}/`, { workspaceRoot: links.workspaceRoot }) : null;
   const directoryName = workdir && baseName(workdir);
+  const directoryDrag = useObjectDrag(directoryTarget && { kind: "link", target: directoryTarget, directory: true });
   // 在工作区根目录跑命令是常态，只有换了目录才值得说；是不是根按链接解析同一口径判（根本身解析为 `""`）。
   const showWorkdir = workdir !== undefined && directoryTarget?.path !== "";
   const { tail, readText } = useParsedOutput(output);
@@ -133,7 +136,7 @@ function TerminalResultBody({ data, context }: { data: Record<string, unknown>; 
   const commandElement = useRef<HTMLPreElement>(null);
   const commandClipped = useClipped(commandElement, !commandOpen, [command]);
   return (
-    <div data-slot="terminal-card" data-reveal-scope className="bg-card space-y-2 rounded-xl border border-border/60 px-3 pt-2.5 pb-1.5 text-xs leading-relaxed">
+    <div data-slot="terminal-card" {...excerptSource("terminal")} data-reveal-scope className="bg-card space-y-2 rounded-xl border border-border/60 px-3 pt-2.5 pb-1.5 text-xs leading-relaxed">
       {command && <div>
         <div className="flex items-start gap-2 rounded-lg border border-border/60 px-2.5 py-1.5 font-mono">
           <span className="text-muted-foreground select-none" aria-hidden="true">$</span>
@@ -153,7 +156,7 @@ function TerminalResultBody({ data, context }: { data: Record<string, unknown>; 
       </div> : !live && <p className="text-muted-foreground">无输出</p>}
       {showWorkdir && <p className="text-muted-foreground truncate text-2xs" title={workdir}>
         启动目录：{directoryTarget
-          ? <button ref={contextTargetRef({ kind: "link", target: directoryTarget, directory: true })} type="button" className="hover:text-foreground underline-offset-2 hover:underline" onClick={() => links.open(directoryTarget)} aria-label={`打开启动目录：${directoryName}`}>{directoryName}</button>
+          ? <button ref={objectTargetRef({ kind: "link", target: directoryTarget, directory: true })} {...directoryDrag} type="button" className="hover:text-foreground underline-offset-2 hover:underline" onClick={() => links.open(directoryTarget)} aria-label={`打开启动目录：${directoryName}`}>{directoryName}</button>
           : directoryName}
       </p>}
       <TerminalStatusBar data={data} context={context} />

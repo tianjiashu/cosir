@@ -1,4 +1,4 @@
-import { SplitIcon, ArrowUpIcon, CheckIcon, CopyIcon, Loader2Icon, PlayIcon, Undo2Icon } from "lucide-react";
+import { SplitIcon, ArrowUpIcon, CheckIcon, CopyIcon, Loader2Icon, PencilIcon, PlayIcon, Undo2Icon } from "lucide-react";
 import { useContext, memo, Profiler, useEffect, useMemo, useRef, useState, type FC } from "react";
 import {
   AuiIf,
@@ -41,6 +41,7 @@ import { AssistantMessageMenuItems, UserMessageMenuItems } from "@/components/co
 import { ForkSessionMenuItems } from "@/components/conversation/context-menu/session-menu-items";
 import { FORK_REPLY_HINT, useForkReply } from "@/components/conversation/thread/use-fork-reply";
 import { useWithdrawMessage, type WithdrawMessage } from "@/components/conversation/thread/use-withdraw-message";
+import { useEditMessageAgain } from "@/components/conversation/thread/use-edit-message-again";
 import { InputOriginLine } from "@/components/conversation/thread/input-origin-line";
 import { VirtualizedThreadMessages } from "@/components/conversation/thread/virtualized-thread-messages";
 import { ConversationAsideSlot } from "@/components/conversation/thread/conversation-aside";
@@ -55,7 +56,6 @@ import { UserMessageBubble } from "@/components/conversation/thread/user-message
 import {
   ComposerSendButton,
   InlineComposerInput,
-  useComposerImageSink,
 } from "@/components/composer/assistant-composer";
 import { ComposerImageAttachments } from "@/components/composer/composer-image-attachments";
 import { COMPOSER_EDITOR_CLASS_NAME, COMPOSER_PLACEHOLDER } from "@/components/composer/composer-editor";
@@ -69,6 +69,7 @@ import { MarkdownLinkScope } from "@/components/links/markdown-links";
 import { MarkdownSurface } from "@/components/markdown/markdown-surface";
 import { ThreadSelection } from "@/components/conversation/quotes/thread-selection";
 import { ScrollToBottomButton } from "@/components/conversation/thread/scroll-to-bottom-button";
+import { excerptSession, excerptSource } from "@/lib/text-selection/excerpt-origin";
 import { FollowAfterSend } from "@/components/conversation/thread/follow-after-send";
 
 export type ThreadProps = ThreadContextValue & {
@@ -79,7 +80,7 @@ const RESUME_FEEDBACK_TIMEOUT_MS = 15_000;
 
 const isNewChatView = (state: AssistantState) => state.thread.messages.length === 0;
 
-export const Thread: FC<ThreadProps> = memo(function Thread({ readonly = false, sessionId, workspaceId, workspaceRoot, forkingMessageId = null, onForkMessage, onResumeBusiness, cancelling = false, performanceProbe = null }) {
+export const Thread: FC<ThreadProps> = memo(function Thread({ readonly = false, sessionId, sessionName, workspaceId, workspaceRoot, forkingMessageId = null, onForkMessage, onResumeBusiness, cancelling = false, performanceProbe = null }) {
   const isEmpty = useAuiState(isNewChatView);
   // 空对话有外框提供方时（未开始的会话），输入框交给它摆放；只读阅读器没有输入框，不走这里。
   const emptyFrame = useContext(EmptyThreadFrameContext);
@@ -88,7 +89,7 @@ export const Thread: FC<ThreadProps> = memo(function Thread({ readonly = false, 
   // 线程里所有消息（助手回复、用户消息、Agent 来信）共用一个链接作用域：所属 Session 就是这个线程的。
   const messageLinks = useOpenLink("message", sessionId);
   return (
-    <ThreadContext.Provider value={{ sessionId, workspaceId, workspaceRoot, forkingMessageId, onForkMessage, onResumeBusiness, cancelling, readonly }}>
+    <ThreadContext.Provider value={{ sessionId, sessionName, workspaceId, workspaceRoot, forkingMessageId, onForkMessage, onResumeBusiness, cancelling, readonly }}>
       <ThreadWorkspaceContext.Provider value={workspaceId}>
       <LinkSessionContext.Provider value={sessionId}>
       <MarkdownLinkScope opener={messageLinks} icons>
@@ -102,13 +103,14 @@ export const Thread: FC<ThreadProps> = memo(function Thread({ readonly = false, 
         */}
         {framed ? framed(<ComposerBoundary performanceProbe={performanceProbe} />) : (<>
         <SessionOrigin />
-        <ThreadPrimitive.Viewport autoScroll={false} scrollToBottomOnRunStart={false} className="relative flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto">
+        <div className="group/conversation relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <ThreadPrimitive.Viewport {...excerptSession(sessionId, sessionName)} autoScroll={false} scrollToBottomOnRunStart={false} className="relative flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto">
             <div aria-hidden="true" className="scroll-fade-top" />
-            <ThreadSelection workspaceId={workspaceId} />
+            <ThreadSelection />
             {!readonly && <FollowAfterSend sessionId={sessionId} />}
-            {/* 内容列与对话附注同处一个网格，附注在滚动容器里、滚动条在最外侧（见 ConversationAsideSlot）。 */}
-            <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto]">
-              <div className={cn("col-start-1 row-start-1 mx-auto flex min-w-0 w-full max-w-conversation flex-col pt-6", readonly ? "px-3" : "px-4", isEmpty && "justify-center")}>
+            {/* 附注固定时内容列在右侧让出它的宽度；附注在滚动容器外面（见 ConversationAsideSlot）。 */}
+            <div className="flex min-w-0 flex-1 group-has-[[data-conversation-aside=docked]]/conversation:pr-(--conversation-aside-width)">
+              <div className={cn("mx-auto flex min-w-0 w-full max-w-conversation flex-col pt-6", readonly ? "px-3" : "px-4", isEmpty && "justify-center")}>
                 {/*
                   消息内容区隔离成一层：表格按钮、图表操作条、终端输出卡片（Streamdown、xterm 自带正层级）只在区内比较，
                   吸底的输入框页脚与悬浮侧栏照常盖在上面（档位规则见 globals.css）。隔离整片、不隔离单条消息：
@@ -139,9 +141,10 @@ export const Thread: FC<ThreadProps> = memo(function Thread({ readonly = false, 
                   </ThreadPrimitive.ViewportFooter>
                 )}
               </div>
-              <ConversationAsideSlot />
             </div>
         </ThreadPrimitive.Viewport>
+        <ConversationAsideSlot />
+        </div>
         </>)}
       </ThreadPrimitive.Root>
       </MarkdownLinkScope>
@@ -217,7 +220,7 @@ const Composer = memo(function Composer() {
 const ThreadComposerAddMenu: FC<{ workspaceRoot?: string }> = ({ workspaceRoot }) => {
   const composer = unstable_useComposerInput();
   const { workspaceId } = useThreadContext();
-  return <ComposerAddMenu images={useComposerImageSink()} workspaceRoot={workspaceRoot} workspaceId={workspaceId} disabled={composer.isDisabled} />;
+  return <ComposerAddMenu workspaceRoot={workspaceRoot} workspaceId={workspaceId} disabled={composer.isDisabled} />;
 };
 
 /** `sendBlocker`：模型还不能用的原因（见 `useComposerLaunch`），有值时发送按钮禁用并说明原因。 */
@@ -358,6 +361,13 @@ const WithdrawMessageButton: FC<{ withdraw: WithdrawMessage }> = ({ withdraw }) 
   </TooltipIconButton>
 );
 
+/** 气泡上的「再次编辑」：内容复制回输入框、原消息不动（见 `useEditMessageAgain`，右键菜单共用）。 */
+const EditAgainButton: FC<{ run: () => void }> = ({ run }) => (
+  <TooltipIconButton tooltip="再次编辑（复制到输入框）" aria-label="再次编辑" size="sm" onClick={run}>
+    <PencilIcon />
+  </TooltipIconButton>
+);
+
 const UserMessageView: FC = () => {
   const messageId = useAuiState((state) => state.message.id);
   const pending = useAuiState((state) => state.message.metadata.custom?.pending === true);
@@ -367,18 +377,21 @@ const UserMessageView: FC = () => {
   const hasContent = useHasUserMessageContent();
   // 渲染失败时的纯文本兜底：只拼正文，胶囊所在位置留空。
   const userText = useAuiState((state) => state.message.parts.map((part) => part.type === "text" ? part.text : "").join(""));
-  const { sessionId } = useThreadContext();
+  const { sessionId, readonly = false } = useThreadContext();
   const withdraw = useWithdrawMessage();
+  const editAgain = useEditMessageAgain();
 
   return (
     <MessageContextMenu messageItems={<UserMessageMenuItems />}>
     <MessagePrimitive.Root
       data-role="user"
+      // 主人交代的任务画成用户气泡，但话是那个会话的 Agent 写的。
+      {...(origin ? { ...excerptSource("reply"), ...excerptSession(origin.sessionId, origin.name) } : excerptSource("user"))}
       data-reveal-scope
       className="flex flex-col items-end px-2"
     >
       <div className="flex max-w-[85%] flex-col items-end gap-2">
-        {origin && <InputOriginLine origin={origin} />}
+        {origin && !readonly && <InputOriginLine origin={origin} />}
         <UserMessageImages />
         {hasContent && (
           <UserMessageBubble sessionId={sessionId} messageId={messageId}>
@@ -396,7 +409,7 @@ const UserMessageView: FC = () => {
                 />
               )}
             >
-              <UserMessageContent />
+              <UserMessageContent chipMenu="surface" />
             </RenderIsolationBoundary>
           </UserMessageBubble>
         )}
@@ -408,6 +421,7 @@ const UserMessageView: FC = () => {
           className="flex h-6 gap-1 transition-opacity"
         >
           {withdraw && <WithdrawMessageButton withdraw={withdraw} />}
+          {editAgain && <EditAgainButton run={editAgain} />}
           <ActionBarPrimitive.Copy render={<TooltipIconButton tooltip="复制" aria-label="复制" size="sm" />}>
             <AuiIf condition={(state) => state.message.isCopied}><CheckIcon /></AuiIf>
             <AuiIf condition={(state) => !state.message.isCopied}><CopyIcon /></AuiIf>
@@ -428,7 +442,7 @@ const AssistantMessage: FC = () => {
   const { cancelling = false, sessionId, readonly = false } = useThreadContext();
   return (
     <MessageContextMenu messageItems={<AssistantMessageMenuItems />} sessionItems={<ForkSessionMenuItems />}>
-      <MessagePrimitive.Root data-role="assistant" data-reveal-scope className="relative -mb-6 px-2 pb-6">
+      <MessagePrimitive.Root data-role="assistant" {...excerptSource("reply")} data-reveal-scope className="relative -mb-6 px-2 pb-6">
         <div className="text-foreground wrap-break-word">
           <Turn sessionId={sessionId} readonly={readonly} cancelling={cancelling} footerAction={<ForkReplyAction />} />
         </div>

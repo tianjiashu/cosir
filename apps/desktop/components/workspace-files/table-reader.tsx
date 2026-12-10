@@ -9,7 +9,6 @@ import { useReadingCommand } from "@/lib/workspace-files/reading-commands";
 import { useTextPage } from "@/lib/workspace-files/use-text-page";
 import { useReadingStateStore } from "@/lib/files/reading-state-store";
 import { AddToChatButton } from "./add-to-chat-button";
-import { EncodingControl } from "./encoding-control";
 import { ReadingToolbar, type ReadingNavigation } from "./reading-toolbar";
 import { TablePreview } from "./table-preview";
 
@@ -32,7 +31,7 @@ export function TableReader({
   /** 表格解析抛错时上报，由 `FilePreview` 降级到「看不了的文件」。 */
   onUnviewable: (reason: string) => void;
 }) {
-  const { page, encoding, manualEncoding, go, setEncoding, resetEncoding } = useTextPage(navigation.source, info);
+  const { page, go } = useTextPage(navigation.source, info);
   const setPreference = useReadingStateStore((s) => s.preference);
   const filter = useRef<HTMLInputElement>(null);
   useReadingCommand("find", () => {
@@ -43,7 +42,6 @@ export function TableReader({
     <div className="flex h-full min-h-0 flex-col">
       <ReadingToolbar navigation={navigation} info={info} view={view}
         actions={<AddToChatButton source={navigation.source} />}
-        details={<EncodingControl encoding={encoding} detected={info.encoding} manual={manualEncoding} onChange={setEncoding} onReset={resetEncoding} />}
       />
       <div className="min-h-0 min-w-0 flex-1">
         {page.error ? (
@@ -53,7 +51,7 @@ export function TableReader({
         ) : page.data.offset === 0 ? (
           <RenderIsolationBoundary
             scope="part"
-            resetKey={`table:${info.version}:${encoding}`}
+            resetKey={`table:${info.version}`}
             metadata={{ renderer: "table-preview", path: info.path }}
             fallback={() => <TableFailure onFailure={onUnviewable} />}
           >

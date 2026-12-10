@@ -1,17 +1,15 @@
 import { useMemo } from "react";
 import { ImageStrip } from "@/components/image/image-strip";
 import { attachmentContentUrl } from "@/lib/assistant/attachments/image-src";
+import { callImages, type CallImage } from "@/lib/assistant/tools/call-images";
 import type { CallView } from "../call-view";
 import { readArray, readRecords } from "../display-data-readers";
 import { DETAIL_ROW_CLASS, listDetail } from "./detail-parts";
 
-/** 结果图片按对话图片的统一外观横排；地址按消息附件同一规则解析。 */
-function MCPResultImages({ assetIds }: { assetIds: string[] }) {
-  const images = useMemo(
-    () => assetIds.map((assetId) => ({ src: attachmentContentUrl(assetId), alt: "MCP 工具返回的图片" })),
-    [assetIds],
-  );
-  return <ImageStrip images={images} label="MCP 工具返回的图片" />;
+/** 结果图片按对话图片的统一外观横排；地址按消息附件同一规则解析。图片只在附件库里、没有对应文件（不给 `file`）。 */
+function MCPResultImages({ images }: { images: readonly CallImage[] }) {
+  const pictures = useMemo(() => images.map(({ assetId, name }) => ({ src: attachmentContentUrl(assetId), alt: "MCP 工具返回的图片", name })), [images]);
+  return <ImageStrip images={pictures} label="MCP 工具返回的图片" />;
 }
 
 /**
@@ -19,10 +17,10 @@ function MCPResultImages({ assetIds }: { assetIds: string[] }) {
  * 「工作区」（服务定义在工作区自己的配置里）与图片张数；结果带图片（`images` 为附件 asset id）时展开可看缩略图。
  */
 export const mcpView: CallView = (data) => {
-  const images = readArray(data.images).filter((item): item is string => typeof item === "string");
+  const images = callImages(data);
   return {
     meta: [data.scope === "workspace" ? "工作区" : null, images.length > 0 ? `${images.length} 张图片` : null].filter(Boolean).join(" · ") || undefined,
-    detail: images.length > 0 ? { render: () => <MCPResultImages assetIds={images} /> } : undefined,
+    detail: images.length > 0 ? { render: () => <MCPResultImages images={images} /> } : undefined,
   };
 };
 

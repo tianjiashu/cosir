@@ -7,6 +7,7 @@ import { describeCallProblems, describeVerbGroups, type ActivityGroup, type Call
 import { CallElapsed } from "../tools/call-elapsed";
 import { ActivityIcon, ActivityStatus, CURRENT_ACTIVITY_SLOT } from "./thinking-label";
 import { ImageStrip } from "@/components/image/image-strip";
+import { useOpenLink } from "@/components/links/use-open-link";
 import { attachmentContentUrl } from "@/lib/assistant/attachments/image-src";
 import type { CallImage } from "@/lib/assistant/tools/call-images";
 import { cn } from "@/lib/utils";
@@ -59,6 +60,11 @@ export const ProcessBlock = memo(function ProcessBlock({ sessionId, messageId, g
 
 /** 这一段产出的图片：最近 3 张，更早的收成「+N」，点开在整段的图里翻看。容器窄到放不下时整组让位（只剩按钮）。 */
 function ActivityImages({ images }: { images: readonly CallImage[] }) {
-  const pictures = useMemo(() => images.map((image) => ({ src: attachmentContentUrl(image.assetId), alt: image.alt, title: image.alt })), [images]);
+  const links = useOpenLink("tool");
+  // 读到的图片对应回原文件（去向规则同调用详情，`resolveToolPath`）：右键与灯箱给出文件那一组，可拖出。
+  const pictures = useMemo(() => images.map((image) => {
+    const file = image.path ? links.resolveToolPath(image.path) ?? undefined : undefined;
+    return { src: attachmentContentUrl(image.assetId), alt: image.alt, name: image.name, title: image.alt, file };
+  }), [images, links]);
   return <div data-slot="activity-images" className="hidden shrink-0 @md:block"><ImageStrip images={pictures} label="这一段的图片" size="inline" limit={3} /></div>;
 }

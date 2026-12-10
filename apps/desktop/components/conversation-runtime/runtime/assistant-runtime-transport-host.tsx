@@ -1,6 +1,7 @@
 import { AssistantRuntimeProvider } from "@assistant-ui/react";
-import { memo } from "react";
+import { memo, useMemo } from "react";
 
+import { ComposerImages, ComposerImagesContext } from "@/components/composer/composer-images";
 import { AssistantThreadSurface } from "@/components/conversation-runtime/runtime/assistant-thread-surface";
 import { useRuntimeTransport } from "@/components/conversation-runtime/runtime/use-runtime-transport";
 import type { RuntimeSessionContext } from "@/components/conversation-runtime/runtime/runtime-types";
@@ -31,10 +32,12 @@ export const AssistantRuntimeTransportHost = memo(function AssistantRuntimeTrans
   performanceProbe,
 }: AssistantRuntimeTransportHostProps) {
   const { runtime, loadEarlierHistory } = useRuntimeTransport(context);
+  const composerImages = useMemo(() => new ComposerImages(() => runtime.thread.composer), [runtime]);
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <TransportHistoryContext.Provider value={loadEarlierHistory}>
+      <ComposerImagesContext.Provider value={composerImages}>
       <AssistantThreadSurface
         sessionId={context.sessionId}
         workspaceId={context.workspaceId}
@@ -45,6 +48,7 @@ export const AssistantRuntimeTransportHost = memo(function AssistantRuntimeTrans
         cancelling={cancelling}
         performanceProbe={performanceProbe}
       />
+      </ComposerImagesContext.Provider>
       </TransportHistoryContext.Provider>
     </AssistantRuntimeProvider>
   );

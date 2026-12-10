@@ -11,7 +11,6 @@ class TextResponse(BaseModel):
     next_offset: int | None
     size: int
     version: str
-    encoding: str
 
     @classmethod
     def from_domain(cls, page: TextPage) -> "TextResponse":
@@ -21,5 +20,4 @@ class TextResponse(BaseModel):
             next_offset=page.next_offset,
             size=page.size,
             version=page.version,
-            encoding=page.encoding,
         )

@@ -28,6 +28,12 @@ _ATTRIBUTE_ESCAPES: tuple[tuple[str, str], ...] = (
 )
 
 
+# 语法里的「空白」：ECMAScript 的 WhiteSpace 与 LineTerminator，即前端正则 ``\s`` 与 ``String.prototype.trim`` 认的那一组。
+# 不用 Python 的 ``\s`` / ``str.strip()``：它们多认 U+001C–U+001F、U+0085，少认 U+FEFF，同一段正文前后端会对「是不是
+# 胶囊」判定不一（输入框显示为文字，模型却看到胶囊，或反过来）。跨语言用例里有这些字符，见 ``capsule-grammar-cases.json``。
+_WHITESPACE = "\t\n\v\f\r \u00a0\u1680" + "".join(chr(code) for code in range(0x2000, 0x200B)) + "\u2028\u2029\u202f\u205f\u3000\ufeff"
+
+
 @dataclass(frozen=True, slots=True)
 class Capsule:
     """胶囊：文本 ↔ 段落的解析见 ``capsule_grammar``，子类声明标签名、属性白名单、取值校验与写法。
@@ -38,8 +44,11 @@ class Capsule:
     kind: ClassVar[str]
     REQUIRED: ClassVar[frozenset[str]]
     OPTIONAL: ClassVar[frozenset[str]] = frozenset()
-    _LINES: ClassVar[re.Pattern[str]] = re.compile(r"^(\d+)(?:-(\d+))?$")
-    _PAGE: ClassVar[re.Pattern[str]] = re.compile(r"^[1-9]\d*$")
+    # 正则里的空白类，标签的分隔用它（``capsule_grammar.CAPSULE_TAG_PATTERN``）；规则见 ``_WHITESPACE``。
+    WHITESPACE_CLASS: ClassVar[str] = f"[{re.escape(_WHITESPACE)}]"
+    # 行号、页码只认 ASCII 数字（与前端 JS 的 ``\d`` 一致）；Python 的 ``\d`` 还认 ``١`` 这类其他文字的数字。
+    _LINES: ClassVar[re.Pattern[str]] = re.compile(r"^([0-9]+)(?:-([0-9]+))?$")
+    _PAGE: ClassVar[re.Pattern[str]] = re.compile(r"^[1-9][0-9]*$")
 
     # 成熟 Markdown 解析器判定围栏与行内代码；只认 commonmark，不引入额外排版语义。不识别 HTML 块（与前端
     # ``markdownSegments`` 一致）：独占一行的胶囊标签会被当成 HTML 块，紧跟着的围栏就不再是代码。
@@ -149,6 +158,12 @@ class Capsule:
             f' {name}="{self.escape_attribute(value)}"' for name, value in attributes if value is not None
         )
         return f"<{self.kind}{written} />"
+
+    @staticmethod
+    def is_blank(value: str) -> bool:
+        """按语法的空白集合（``_WHITESPACE``）判断是否只有空白。"""
+
+        return not value.strip(_WHITESPACE)
 
     @staticmethod
     def escape_attribute(value: str) -> str:

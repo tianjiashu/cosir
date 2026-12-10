@@ -5,8 +5,8 @@
 - ``<file path="/abs/notes.md" />``：本机文件附件（绝对路径；目录以 ``/`` 结尾）。
 - ``<ref path="src/a.py" lines="12-14" />``：工作区引用（相对路径；PDF 用 ``page``）。
 - ``<skill name="review-code" path="/abs/…/SKILL.md" />``：用户为本条消息选择的 Skill。
-- ``<quote path="src/a.py" lines="3-4" text="…" note="…" />``：选中的原文与批注（``path`` 是工作区相对路径或本机
-  绝对路径，见 ``QuoteCapsule``）。
+- ``<quote path="src/a.py" lines="3-4" text="…" note="…" />``：选中的原文与批注；出处是文件位置（``path`` 是工作区
+  相对路径或本机绝对路径）或 ``source``（对话、工具结果、终端、网页），见 ``QuoteCapsule``。
 
 属性值按 XML 实体转义（换行、反引号等也转成数字实体，见 ``Capsule.escape_attribute``）；
 标签只在代码块/行内代码之外生效（``Capsule.find_outside_code`` 负责跳过代码）。
@@ -25,8 +25,13 @@ from app.models.message_context.capsules.grammar.quote_capsule import QuoteCapsu
 from app.models.message_context.capsules.grammar.ref_capsule import RefCapsule
 from app.models.message_context.capsules.grammar.skill_capsule import SkillCapsule
 
-# 与前端 ``CAPSULE_TAG_PATTERN`` 完全一致；属性值里不会出现裸双引号（``"`` 已转义）。
-CAPSULE_TAG_PATTERN = re.compile(r'<(file|ref|skill|quote)\s+([a-z]+="[^"]*"(?:\s+[a-z]+="[^"]*")*)\s*/>')
+# 与前端 ``CAPSULE_TAG_PATTERN`` 同形；空白取前端 ``\s`` 的那一组（``Capsule.WHITESPACE_CLASS``），不用 Python 的 ``\s``。
+# 属性值里不会出现裸双引号（``"`` 已转义）。
+CAPSULE_SPACE = Capsule.WHITESPACE_CLASS
+CAPSULE_TAG_PATTERN = re.compile(
+    r"<(file|ref|skill|quote)" + CAPSULE_SPACE + r'+([a-z]+="[^"]*"(?:' + CAPSULE_SPACE + r'+[a-z]+="[^"]*")*)'
+    + CAPSULE_SPACE + r"*/>"
+)
 _ATTRIBUTE_PATTERN = re.compile(r'([a-z]+)="([^"]*)"')
 
 # 标签名 → 胶囊类型；与上面正则的分支一一对应。

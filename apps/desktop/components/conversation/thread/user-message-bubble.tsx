@@ -18,6 +18,9 @@ import { cn } from "@/lib/utils";
  * 渐隐用遮罩：收起的气泡是不滚动的小盒子，不踩 `scroll-fade-top` 那条长滚动区的顾虑，深浅主题与
  * 胶囊也一起正确淡出。开合记在 Session 分桶的开合状态里，虚拟列表卸载再挂载不丢；估高读同一个键与
  * 同一组尺寸（`user-message-clamp`）。复制取消息全文，与收起无关。
+ *
+ * 气泡按内容定宽（外层列 `items-end`），`max-w-full` 不能省：没有它，内容的最小宽度会把气泡撑出列外，左半截连同
+ * 「显示全部」一起落到视口外，里面的表格、公式也因为没有边界而不会自己滚动。
  */
 export function UserMessageBubble({ sessionId, messageId, children }: { sessionId: number; messageId: string; children: ReactNode }) {
   const [open, setOpen] = useDisclosure(sessionId, userMessageKey(messageId), false);
@@ -26,7 +29,7 @@ export function UserMessageBubble({ sessionId, messageId, children }: { sessionI
   const contentId = useId();
   const collapsed = clipped && !open;
   return (
-    <div data-slot="user-message-bubble" className="bg-muted text-foreground rounded-2xl px-4 py-3 text-chat wrap-break-word [--inline-code-background:color-mix(in_oklab,currentColor_10%,transparent)]">
+    <div data-slot="user-message-bubble" className="bg-muted text-foreground max-w-full rounded-2xl px-4 py-3 text-chat wrap-break-word [--inline-code-background:color-mix(in_oklab,currentColor_10%,transparent)]">
       <div
         ref={contentRef}
         id={contentId}

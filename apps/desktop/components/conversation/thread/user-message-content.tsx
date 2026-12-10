@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { MessagePrimitive, useAuiState, type ThreadUserMessage } from "@assistant-ui/react";
 
-import { FileChip, SkillChip } from "@/components/composer/token-chips";
+import { FileChip, SkillChip, type ChipMenu } from "@/components/composer/token-chips";
 import { MarkdownText } from "@/components/markdown/markdown-text";
 import { StaticMarkdown } from "@/components/markdown/static-markdown";
 import { ReferenceChip } from "@/components/workspace-references/reference-chip";
@@ -15,8 +15,11 @@ import { markdownDocumentExcerpt } from "@/lib/text-selection/excerpt-blocks";
  * 文件、引用、Skill、摘录是正文里的胶囊标签，由 `userMessageSegments` 一处解析成与输入框同款的胶囊，
  * 发送前后外观一致；摘录是块级引文（原文 + 批注），排在正文前。没有胶囊时整段走 `MarkdownText`，保留完整 Markdown 排版；有胶囊时按片段渲染，
  * 段落改为行内以便胶囊与文字同行（与输入框里的排版一致）。
+ *
+ * 文件、引用与 Skill 胶囊是对象（可打开、可拖出、有文件菜单）。`chipMenu` 说胶囊的右键菜单归谁（见 `ChipMenu`）：
+ * 消息气泡外面包着消息右键菜单，传 `surface`；排队条没有，用缺省的 `own`。
  */
-export function UserMessageContent() {
+export function UserMessageContent({ chipMenu = "own" }: { chipMenu?: ChipMenu }) {
   // 本组件只挂在用户消息下，parts 恒为用户消息的内容形状。
   const parts = useAuiState((state) => state.message.parts) as ThreadUserMessage["content"];
   const segments = useMemo(() => userMessageSegments(parts), [parts]);
@@ -42,11 +45,11 @@ export function UserMessageContent() {
               </div>
             );
           case "ref":
-            return <ReferenceChip key={index} capsule={segment.capsule} />;
+            return <ReferenceChip key={index} capsule={segment.capsule} menu={chipMenu} />;
           case "skill":
-            return <SkillChip key={index} name={segment.capsule.name} />;
+            return <SkillChip key={index} name={segment.capsule.name} path={segment.capsule.path} menu={chipMenu} />;
           case "file":
-            return <FileChip key={index} path={segment.capsule.path} />;
+            return <FileChip key={index} path={segment.capsule.path} menu={chipMenu} />;
           case "quote":
             return <QuoteBlock key={index} capsule={segment.capsule} />;
         }

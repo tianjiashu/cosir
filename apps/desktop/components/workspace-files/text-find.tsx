@@ -19,10 +19,9 @@ import { useStreamedSearch } from "@/lib/files/use-streamed-search";
  * 只有分段读取的大文件（`wholeFile` 为假）才需要后端：查找条多一个「在整个文件中查找」，结果列表点开对应
  * 分段（`onJump`）。整份加载的文件从不请求后端，也就不会出现「从匹配处截断、行号从 1 重新计」的跳转。
  */
-export function useTextFind({ source, info, encoding, rendered, wholeFile, contentKey, editor, markdownHost, trigger, onJump }: {
+export function useTextFind({ source, info, rendered, wholeFile, contentKey, editor, markdownHost, trigger, onJump }: {
   source: FileSource;
   info: FileInfo;
-  encoding: string;
   rendered: boolean;
   wholeFile: boolean;
   /** 显示的内容变了（换视图、换分段、换版本）就按当前词重查，高亮不停留在旧内容上。 */
@@ -48,7 +47,7 @@ export function useTextFind({ source, info, encoding, rendered, wholeFile, conte
     scope: source.scope,
     operation: "find-text",
     request: submitted && {
-      body: { path: source.path, query: submitted.query, encoding, version: info.version },
+      body: { path: source.path, query: submitted.query, version: info.version },
       generation: submitted.generation,
     },
     decode: parseFindTextBatch,

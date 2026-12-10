@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { SecretSlot } from "@/lib/configuration-proposal/proposal-display";
 import { setSecretReplacing, setSecretValue, useProposalDraft } from "@/lib/configuration-proposal/proposal-draft-store";
-import { contextTargetRef } from "@/lib/context-menu/context-targets";
+import { objectTargetRef } from "@/lib/object-actions/object-targets";
 
 /** 密钥槽下面固定的一句（设计 3.3）：值去了哪里、谁看得到。 */
 const SECRET_PRIVACY_NOTE = "只保存在这台电脑上，Cosir 和模型都看不到。";
@@ -45,7 +45,7 @@ export function SecretSlotField({ sessionId, toolCallId, slot, disabled = false,
         <label htmlFor={inputId} className="text-foreground text-2sm font-medium">{slot.label}</label>
         {slot.hint && <span id={hintId} className="text-muted-foreground text-xs">{slot.hint}</span>}
         {help && (
-          <button ref={contextTargetRef({ kind: "link", target: help })} type="button" className="text-(--link) focus-ring rounded-sm text-xs hover:underline" onClick={(event) => opener.open(help, event.currentTarget)}>
+          <button ref={objectTargetRef({ kind: "link", target: help })} type="button" className="text-(--link) focus-ring rounded-sm text-xs hover:underline" onClick={(event) => opener.open(help, event.currentTarget)}>
             去哪里获取 ↗
           </button>
         )}

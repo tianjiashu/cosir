@@ -25,10 +25,10 @@ function fenceFor(code: string): string {
 }
 
 /**
- * 代码块全屏：铺满窗口的浮层，只看这一块。长行在这里按窗口宽度折行（正文里不折、横向滚动）。
+ * 代码块全屏：铺满窗口的浮层，只看这一块。更宽的窗口让长行少折几次。
  *
  * 内容由调用方持有（对话里的代码块），流式输出时浮层里跟着更新。焦点锁定、Esc 关闭、焦点归还、背景不可交互与
- * 滚动锁定交给 base-ui Dialog；退出靠右上角的按钮或 Esc。渲染面标成 `code-block-fullscreen`，外框、语言名与折行
+ * 滚动锁定交给 base-ui Dialog；退出靠右上角的按钮或 Esc。渲染面标成 `code-block-fullscreen`，外框与语言名
  * 由它自己的样式给（`styles/markdown.css`），不按对话里的代码块排。
  */
 export function CodeBlockFullscreen({ open, onOpenChange, code, language, label }: {

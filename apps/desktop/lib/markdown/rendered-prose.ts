@@ -4,10 +4,15 @@ import type { Nodes } from "mdast";
 import type { ClipboardContent } from "@/lib/clipboard";
 import { excerptBlocksIn } from "@/lib/text-selection/excerpt-blocks";
 
-/** 摘录与复制回复共用的正文边界：代码块语言标签、按钮、表格和图表工具条不属于正文。 */
-export const PROSE_CHROME_SELECTOR = 'button, [data-streamdown$="-header"], [data-streamdown$="-actions"]';
+import { joinCodeLines, renderedCodeLines } from "./rendered-code-text";
 
-const COPY_DECORATION_SELECTOR = '[data-reveal], [data-reveal-conceal], [aria-hidden="true"], svg';
+/**
+ * 摘录与复制回复共用的正文边界：代码块语言标签、按钮、表格和图表工具条，以及悬停时出现或让位的元素（对话代码块的
+ * 语言名）不属于正文。漏掉一个，整块选中就会被判成没选全：它的文字选不到。
+ */
+export const PROSE_CHROME_SELECTOR = 'button, [data-streamdown$="-header"], [data-streamdown$="-actions"], [data-reveal], [data-reveal-conceal]';
+
+const COPY_DECORATION_SELECTOR = '[aria-hidden="true"], svg';
 
 /**
  * 回复复制的唯一语义出口。先把渲染器的行、公式和图表换成独立于应用 CSS 的正文，再从同一份正文生成两种 MIME。
@@ -58,14 +63,16 @@ function portableProse(block: HTMLElement): HTMLElement {
     if (math) katex.replaceWith(math);
   }
   for (const code of copy.querySelectorAll("pre > code")) {
-    const lines = code.querySelectorAll(":scope > span");
-    if (lines.length) code.textContent = [...lines].map((line) => line.textContent).join("\n");
+    const lines = renderedCodeLines(code);
+    if (lines.length) code.textContent = joinCodeLines(lines);
   }
   for (const element of copy.querySelectorAll('[data-streamdown="strong"]')) {
     const strong = document.createElement("strong");
     strong.append(...element.childNodes);
     element.replaceWith(strong);
   }
+  // 链接里的图片换成说明文字：地址是本次运行的本机资源，贴到别处是破图；整张去掉则只剩一个空链接。
+  for (const image of copy.querySelectorAll<HTMLImageElement>("a img")) image.replaceWith(image.alt);
   for (const node of copy.querySelectorAll(`${PROSE_CHROME_SELECTOR}, ${COPY_DECORATION_SELECTOR}`)) node.remove();
   // content-visibility / containment 与高亮样式属于渲染器，不能随 HTML 带进接收方。
   for (const element of [copy, ...copy.querySelectorAll("*")]) {

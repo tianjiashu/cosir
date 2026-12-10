@@ -1,7 +1,7 @@
 """edit_file：在已有文件里做原文替换。
 
-修改前校验模型已读版本；在模型看到的文本上定位、在磁盘原文上替换（``FileLines``），命中范围以外的字节
-（各行原来的终止符、BOM）一字不动，再原子写入。结果携带确定的变更事实与展示 diff。
+修改前校验模型已读版本；在模型看到的文本上定位、在磁盘字节上替换（``FileLines``），编码跟随原文件，命中范围以外的
+字节（各行原来的终止符、BOM、坏字节）一个不动，再原子写入。结果携带确定的变更事实与展示 diff。
 """
 
 from app.common.atomic_write import atomic_write_bytes
@@ -21,7 +21,12 @@ from app.tools.display.file_change_display import build_file_change_display_data
 from app.tools.file_system.facts.file_facts import FileFacts
 from app.tools.file_system.facts.file_mutation import FileMutation
 from app.tools.file_system.facts.file_version import FileVersion
-from app.tools.file_system.file_lines import FileLines, MergedLineBreaks
+from app.tools.file_system.file_lines import (
+    FileLines,
+    MergedLineBreaks,
+    NotTextFile,
+    UnwritableText,
+)
 from app.tools.file_system.path_resolver import PathResolver
 from app.tools.file_system.write_attribution import write_attribution
 from app.tools.file_system.write_policy import WriteRefused, WriteTarget, file_write_policy
@@ -98,7 +103,7 @@ class EditFileTool(HandlerBase):
                 if cancellation_registry.is_cancelled(execution_context.session_id):
                     return tool_cancelled(tool_name=self.name)
                 atomic_write_bytes(
-                    resolved, edited.encoded(), containment_root=resolver.write_containment(resolved)
+                    resolved, edited.source, containment_root=resolver.write_containment(resolved)
                 )
                 written = FileFacts(
                     mutations=(
@@ -124,8 +129,10 @@ class EditFileTool(HandlerBase):
         except TextMatchError as exc:
             # 消息自带下一步且以可照抄的片段结尾，不能再往后追加文字（见 ``text_match``）。
             return tool_error(self.name, f"could not edit {path}: {exc}")
-        except UnicodeDecodeError:
-            return tool_error(self.name, f"could not edit {path}: it is not a UTF-8 file.")
+        except NotTextFile:
+            return tool_error(self.name, f"could not edit {path}: it is not a text file.")
+        except UnwritableText as exc:
+            return tool_error(self.name, f"could not edit {path}: {exc.for_model()}")
         except OSError as exc:
             return tool_error(self.name, os_error_message(exc, "edit the file"))
         display_data = build_file_change_display_data(

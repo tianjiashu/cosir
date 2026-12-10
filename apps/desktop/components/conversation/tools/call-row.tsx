@@ -11,6 +11,7 @@ import { DISCLOSURE_ANIMATION_MS, DISCLOSURE_CONTENT_CLASS } from "@/components/
 import { callKey, useDisclosure } from "@/lib/assistant/turn/disclosure-store";
 import { toolHeading, toolIconName } from "@/lib/assistant/tools/tool-catalog";
 import type { ToolArtifact } from "@/lib/assistant/tools/tool-artifact";
+import { excerptSource } from "@/lib/text-selection/excerpt-origin";
 import { cn } from "@/lib/utils";
 import { useBackgroundTasksStore } from "@/lib/background-tasks/background-tasks-store";
 import type { BackgroundTaskEntry } from "@/lib/assistant/contract";
@@ -165,7 +166,7 @@ function CallRowContent({ sessionId, toolCallId, toolName, args, artifact, inter
   );
 
   return (
-    <div data-tool-call-id={toolCallId} data-tool-status={status} className={cn("min-w-0", artifact.awaitingUser && "rounded-xl border border-border/60 px-3 py-2")}>
+    <div data-tool-call-id={toolCallId} data-tool-status={status} {...excerptSource("tool")} className={cn("min-w-0", artifact.awaitingUser && "rounded-xl border border-border/60 px-3 py-2")}>
       {expandable ? (
         <Collapsible
           ref={collapsibleRef}

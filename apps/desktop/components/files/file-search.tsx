@@ -1,9 +1,10 @@
 import { IgnoreMenuItem, type FileIgnoring } from "./ignore-menu-item";
-import { FileEntryMenuItems } from "./file-entry-menu-items";
-import { FileEntryActions } from "@/lib/files/file-entry-actions";
+import { ObjectMenuItems } from "@/components/object-actions/object-menu-items";
+import { fileDragProps } from "@/components/object-actions/use-object-drag";
+import { ObjectActions } from "@/lib/object-actions/object-actions";
 import { openKeyboardContextMenu } from "@/components/ui/keyboard-context-menu";
 import { ContextMenu } from "radix-ui";
-import { useReferenceBridge } from "@/components/workspace-references/reference-bridge";
+import { useAddToConversation } from "@/components/add-to-conversation/add-to-conversation";
 import { AddReferenceButton } from "@/components/workspace-references/add-reference-button";
 import { userErrorMessage } from "@/lib/errors/user-error-message";
 import { useEffect, useRef, useState, type RefObject } from "react";
@@ -50,7 +51,7 @@ export function FileSearch({
 }) {
   const workspaceId = scope.composerWorkspaceId;
   const { change, pending, onManage } = ignoring;
-  const bridge = useReferenceBridge();
+  const conversation = useAddToConversation();
   const [selected, setSelected] = useState<string[]>([]);
   const anchor = useRef(0);
   const search = useStreamedSearch({
@@ -194,6 +195,8 @@ export function FileSearch({
                     style={{ top: item.start, height: item.size }}
                     aria-pressed={selected.includes(entry.path)}
                     onKeyDown={(event) => openKeyboardContextMenu(event)}
+                    // 拖到访达或其他应用得到文件本身；选中多项时拖整组。
+                    {...fileDragProps(() => (selected.includes(entry.path) ? selected : [entry.path]).map((path) => scope.absolutePath(path)))}
                     onClick={(event) => {
                       if (event.shiftKey)
                         setSelected(
@@ -237,13 +240,13 @@ export function FileSearch({
                 </ContextMenu.Trigger>
                 <ContextMenu.Portal>
                   <ContextMenu.Content className={cn(MENU_CONTENT_CLASS, "min-w-40")}>
-                    {/* 搜索只出文件；选中多项时「添加到对话」一次加整组。 */}
-                    <FileEntryMenuItems
+                    {/* 搜索只出文件；选中多项时「添加到对话」「复制文件本身」一次作用于整组。 */}
+                    <ObjectMenuItems
                       parts={ContextMenu}
-                      actions={FileEntryActions.of(scope, { path: entry.path, directory: false }, {
-                        bridge,
+                      actions={ObjectActions.forFileEntry(scope, { path: entry.path, directory: false }, {
+                        conversation,
                         source: "file_search",
-                        addEntries: selected.includes(entry.path)
+                        selection: selected.includes(entry.path)
                           ? selected.map((path) => ({ path, directory: false }))
                           : undefined,
                       })}

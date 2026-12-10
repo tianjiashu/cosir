@@ -34,14 +34,14 @@ export function collectDeliverableBatches(calls: ReadonlyArray<{ index: number; 
 }
 
 /** 方块一行按对话内容列宽度下的枚数估高（120 宽、间距 8）。 */
-export const TILES_PER_ROW = 5;
+export const TILES_PER_ROW = 6;
 
 /**
- * 排版类别：工作区内的位图与 SVG 是方块（有画面可看），其余是胶囊。工作区外的图片也是胶囊：文件浏览器读不了工作区外
- * 的文件，没有图源。类别只看交付时的记录，不等现读，回合布局与估高都不必先读文件信息。
+ * 排版类别：位图与 SVG 是方块（有画面可看），其余是胶囊；工作区内外一样，图源按来源取（`useDeliverableFile`）。
+ * 类别只看交付时的记录，不等现读，回合布局与估高都不必先读文件信息。
  */
 export function isTile(deliverable: TransportDeliverable): boolean {
-  return deliverable.type === "file" && deliverable.workspacePath !== null && (deliverable.kind === "image" || deliverable.kind === "svg");
+  return deliverable.type === "file" && (deliverable.kind === "image" || deliverable.kind === "svg");
 }
 
 /** 胶囊高（px）：胶囊本身（`deliverable-capsule`）与估高共用，改高度只改这里。 */

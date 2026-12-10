@@ -25,11 +25,16 @@ export const HOST_CHANNEL = {
   browserNavigate: "cosir:browser.navigate",
   browserClose: "cosir:browser.close",
   browserAnswerDialog: "cosir:browser.answer-dialog",
-  browserRevealDownload: "cosir:browser.reveal-download",
   filesReveal: "cosir:files.reveal",
   filesOpenExternally: "cosir:files.open-externally",
   filesQuickLook: "cosir:files.quick-look",
   filesThumbnail: "cosir:files.thumbnail",
+  filesCopy: "cosir:files.copy",
+  filesSaveAs: "cosir:files.save-as",
+  /** 渲染进程 → main 的单向消息（`ipcRenderer.send`）：系统拖动必须在 dragstart 的同一轮里由 main 发起，不能等 invoke 往返。 */
+  filesStartDrag: "cosir:files.start-drag",
+  /** main → 渲染进程的推送：用户在网页右键菜单里选了要交给对话的动作（选中文字、网页截图）。 */
+  browserPageAction: "cosir:browser.page-action",
 } as const;
 
 /**
@@ -174,6 +179,22 @@ export type BrowserTabLimits = { perSession: number; total: number };
  */
 export type BrowserTabContext = { limits: BrowserTabLimits; downloadDir: string; displaySessionId: number };
 
+/**
+ * 「另存为」的来源：本机文件或目录按路径由宿主复制；没有对应文件的内容（用户附件、截图等应用资源）由渲染进程读出字节交来，
+ * `name` 是建议文件名（含后缀）。
+ */
+export type SaveAsSource = { path: string } | { bytes: Uint8Array; name: string };
+
+/**
+ * 网页右键菜单里交给对话的动作，宿主推给渲染进程，由它送进 `sessionId` 那个会话页的输入框（不可见时提示）。
+ * `sessionId` 是标签的显示会话（`BrowserTabSummary.displaySessionId`：标签显示在哪个会话页上，子 Agent 的标签是最近的
+ * 面向用户的会话），不是标签的所属 Session——子 Agent 对用户只读，用户的输入只能进会话页。
+ * `url` / `title` 是动作发生时的页面，作摘录来源与截图说明；截图是按图片上限缩放的 JPEG data URL。
+ */
+export type BrowserPageAction =
+  | { kind: "quote"; tabId: string; sessionId: number; text: string; url: string; title: string }
+  | { kind: "screenshot"; tabId: string; sessionId: number; dataUrl: string; url: string; title: string };
+
 export const THEME_SOURCES = ["system", "light", "dark"] as const;
 type ThemeSource = (typeof THEME_SOURCES)[number];
 
@@ -225,8 +246,8 @@ export type CosirHost = {
     close(tabId: string): Promise<void>;
     /** 回答标签上 `dialogId` 这个弹窗；它已不是当前弹窗（被 Agent 答过、换成了新的）时什么也不做。 */
     answerDialog(tabId: string, dialogId: number, answer: BrowserDialogAnswer): Promise<void>;
-    /** 在系统文件管理器里显示某次下载（按 id 寻址，不接受任意路径）。 */
-    revealDownload(downloadId: string): Promise<void>;
+    /** 订阅网页右键菜单交给对话的动作，返回取消订阅函数。 */
+    onPageAction(listener: (action: BrowserPageAction) => void): () => void;
   };
   files: {
     /**
@@ -245,5 +266,14 @@ export type CosirHost = {
     quickLook(absolutePath: string): Promise<void>;
     /** 系统缩略图（macOS、Windows），返回 PNG 的 data URL；`edge` 是最长边像素。只对系统可预览的文件调用。 */
     thumbnail(absolutePath: string, edge: number): Promise<string>;
+    /**
+     * 把文件或目录本身放进系统剪贴板（粘贴到访达、聊天软件得到的是文件，不是路径）；平台不支持时界面不给这一项
+     * （`HostPlatform.fileCapabilities.copyFiles`）。路径都须是存在的绝对路径。
+     */
+    copy(absolutePaths: string[]): Promise<void>;
+    /** 原生「存储为」对话框后复制一份到用户选的位置；返回保存到的路径，用户取消为 null。 */
+    saveAs(source: SaveAsSource): Promise<string | null>;
+    /** 从页面的 dragstart 发起系统拖动，把这些本机文件拖到访达或其他应用；不等结果（拖动由系统接管）。 */
+    startDrag(absolutePaths: string[]): void;
   };
 };

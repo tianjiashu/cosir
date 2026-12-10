@@ -2,8 +2,9 @@ import { memo } from "react";
 import { ImageIcon, ImageOffIcon } from "lucide-react";
 
 import { ImagePicture } from "@/components/image/image-picture";
+import { useObjectDrag } from "@/components/object-actions/use-object-drag";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { contextTargetRef, type ImageContextTarget } from "@/lib/context-menu/context-targets";
+import { objectTargetRef, type ImageObjectTarget } from "@/lib/object-actions/object-targets";
 import { IMAGE_TILE_SIZE, type ImageTileSize } from "@/lib/image/tile-size";
 
 type ImageTileProps = {
@@ -20,8 +21,8 @@ type ImageTileProps = {
   onError?: () => void;
   /** 图已经不在了（文件被删、无法访问）：中性图标、不可点，说明放在 `title`。 */
   unavailable?: boolean;
-  /** 右键菜单要的原图与文件（方块显示的可能是缩略图）；图不可用或地址未就绪时不登记。 */
-  contextTarget?: ImageContextTarget;
+  /** 右键菜单与拖出要的原图与文件（方块显示的可能是缩略图），与灯箱里这张图是同一个对象；图不可用或地址未就绪时不登记。 */
+  objectTarget?: ImageObjectTarget;
 };
 
 /**
@@ -30,12 +31,18 @@ type ImageTileProps = {
  * 裁切而不是按比例完整显示：整页截图这类长图完整塞进小框只剩一条细线；保留顶部是因为截图与文档最有
  * 信息的是开头。完整的图在灯箱里看（长图按宽度铺满、可滚动）。只负责呈现、加载与失败占位，以及转发
  * 打开意图；地址由调用方提供，加载呈现交给 ImagePicture。尺寸见 `IMAGE_TILE_SIZE`。
+ *
+ * 对象对应着文件时（交付、读图）方块可拖到访达或其他应用，拖出的是文件本身（`useObjectDrag`）；用户附件、截图没有文件，
+ * 不可拖。
  */
-function ImageTileImpl({ src, alt, size = "regular", title, onOpen, onError, unavailable = false, contextTarget }: ImageTileProps) {
+function ImageTileImpl({ src, alt, size = "regular", title, onOpen, onError, unavailable = false, objectTarget }: ImageTileProps) {
   const { width, height } = IMAGE_TILE_SIZE[size];
+  const object = objectTarget && src && !unavailable ? objectTarget : null;
+  const drag = useObjectDrag(object);
   const tile = (
     <div
-      ref={contextTarget && src && !unavailable ? contextTargetRef(contextTarget) : undefined}
+      ref={object ? objectTargetRef(object) : undefined}
+      {...drag}
       data-slot="image-tile"
       data-size={size}
       data-unavailable={unavailable || undefined}

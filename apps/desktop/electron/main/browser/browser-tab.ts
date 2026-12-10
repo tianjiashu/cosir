@@ -1,4 +1,4 @@
-import { WebContentsView, type Rectangle, type WebContents, type WindowOpenHandlerResponse } from "electron";
+import { WebContentsView, type ContextMenuParams, type Rectangle, type WebContents, type WindowOpenHandlerResponse } from "electron";
 
 import { logDesktopEvent } from "../desktop-log";
 import { HostMethodError } from "../host-link/method-registry";
@@ -29,6 +29,7 @@ import { isPageUrl } from "./page-url";
 import { SettleNotes } from "./settle-notes";
 import { abortable } from "./abortable";
 import { observeTabNetwork } from "./diagnostics/tab-network";
+import { codePointPrefix } from "../../shared/code-point-prefix";
 
 const NAVIGATION_TIMEOUT_MS = 30_000;
 /** 动作之后先等一下再看是否在加载：点击触发的导航是异步开始的。 */
@@ -101,6 +102,8 @@ export type TabEvents = {
    * 画不画高亮、网页自己打开的选文件框弹给用户还是拦下。不从设备模拟的占位矩形推断——那只是摆放参数。
    */
   isAttached: () => boolean;
+  /** 用户在网页上右键（页面没有自己处理）：`BrowserHost` 弹出网页右键菜单（`page-context-menu.ts`）。 */
+  onContextMenu: (params: ContextMenuParams) => void;
 };
 
 export type TabOptions = {
@@ -251,19 +254,27 @@ export class BrowserTab {
       changed();
     });
     contents.on("console-message", (details) => this.consoleMessage(details));
+    contents.on("context-menu", (_event, params) => events.onContextMenu(params));
     contents.ipc.on(BROWSER_PAGE_DIALOG_CHANNEL, (event, request: BrowserPageDialogRequest) => this.dialogRequested(event, request));
     // CDP 合成的鼠标与文字输入不触发 before-input-event，但合成键盘事件可能触发（实测：提交表单时回车的
     // keyUp）。仅在合成键盘派发后的短时间窗抑制误判；它只是近期键盘输入启发式，不是锁。
     contents.on("before-input-event", () => {
       if (Date.now() < this.agentKeyUntil) return;
-      this.lastUserInputAt = Date.now();
-      // `USER_ACTIVE` 只挡住紧接着的修改；窗口过后用户造成的页面变化 Agent 看不出原因，下次观察时说一句。
-      this.log.noteSinceLastLook("the user typed on this page since your last look");
+      this.userEdited();
     });
     contents.on("input-event", () => { this.lastActivityAt = Date.now(); });
     contents.once("destroyed", () => events.onGone());
     this.subscribeCdp();
     observeTabNetwork(this.session, contents, { tabId, sessionId });
+  }
+
+  /**
+   * 用户改了页面上的输入：键盘输入（`before-input-event`），以及右键菜单的剪切、粘贴等编辑命令（它们不经过输入事件）。
+   * 记下时间供 `USER_ACTIVE` 挡住紧接着的 Agent 修改；窗口过后用户造成的页面变化 Agent 看不出原因，下次观察时说一句。
+   */
+  userEdited(): void {
+    this.lastUserInputAt = Date.now();
+    this.log.noteSinceLastLook("the user typed on this page since your last look");
   }
 
   get dialog(): BrowserDialog | null {
@@ -710,7 +721,7 @@ export class BrowserTab {
         const { marks, removed } = outlineChanges(previous, current);
         const first = marks.keys().next();
         const example = first.done ? removed[0]?.text ?? null : current.entries[first.value].text;
-        return { count: marks.size + removed.length, example: example && example.slice(0, EXAMPLE_MAX_CHARS) };
+        return { count: marks.size + removed.length, example: example && codePointPrefix(example, EXAMPLE_MAX_CHARS) };
       },
     }, { intervalMs: STABLE_INTERVAL_MS, timeoutMs, until });
     logDesktopEvent("INFO", "browser", "browser_page_settled", { tab_id: this.tabId, session_id: this.sessionId, by: outcome.by, waited_ms: outcome.waitedMs, reads: outcome.reads, background_ignored: ignored });

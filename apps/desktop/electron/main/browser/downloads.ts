@@ -95,10 +95,6 @@ export class BrowserDownloads {
     return this.entries.map(({ download }) => ({ ...download }));
   }
 
-  pathOf(downloadId: string): string | undefined {
-    return this.entries.find(({ download }) => download.id === downloadId)?.download.path;
-  }
-
   /** 还有下载记录的 Session（链路连上时对账回收用，见 `BrowserHost.sessionIds`）。 */
   sessionIds(): number[] {
     return this.entries.map(({ download }) => download.sessionId);

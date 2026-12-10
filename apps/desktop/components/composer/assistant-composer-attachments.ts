@@ -1,44 +1,52 @@
-import type { FileCapsule } from "@/lib/assistant/capsules";
-import { classifyComposerExternalFiles, type ComposerExternalFileResult } from "./composer-external-files";
-import { MAX_IMAGES_PER_MESSAGE } from "@/lib/assistant/attachments/attachment-upload";
+import type { FileCapsule, RefCapsule } from "@/lib/assistant/capsules";
+import { classifyComposerExternalFiles, type ComposerExternalFileResult, type ComposerIntake } from "./composer-external-files";
+import type { ComposerImages } from "./composer-images";
+import { isSupportedImageFile } from "@/lib/assistant/attachments/attachment-upload";
+import { fetchImageFile } from "@/lib/assistant/attachments/image-src";
 import { frontendLog } from "@/lib/logging/frontend-log";
 
-/** 输入框的图片集合：新会话草稿或 assistant-ui composer 各自提供添加与当前数量。 */
-export type ComposerImageSink = {
-  add: (file: File) => void | Promise<void>;
-  count: () => number;
-};
-
 /**
- * 所有附件入口共用分类与接纳顺序。本机普通文件直接成为 `<file>` 胶囊（路径就是正文里的指针，
- * 后端按路径读取，前端不再登记附件元数据）；图片交给宿主添加，超出单条消息图片上限的按顺序跳过
- * 并记为问题。每个异步步骤后确认原编辑会话仍存在，避免迟到结果写入另一草稿。
+ * 所有附件入口共用分类与接纳顺序。本机普通文件直接成为 `<file>` 胶囊，落在当前工作区里的成为 `<ref>`（路径就是
+ * 正文里的指针，后端按路径读取，前端不再登记附件元数据）；图片交给宿主添加，对话里已有的图片（「添加到对话」交来的
+ * 地址）先取原图字节再走同一条路，超出单条消息图片上限（见 `ComposerImages`）的按顺序跳过并记为
+ * 问题。每个异步步骤后确认原编辑会话仍存在，避免迟到结果写入另一草稿。
  */
 export async function addComposerFiles(
-  files: readonly File[],
-  port: { images: ComposerImageSink; isCurrent: () => boolean },
-): Promise<ComposerExternalFileResult<FileCapsule>> {
-  const { accepted, problems } = classifyComposerExternalFiles(files);
-  const capsules: FileCapsule[] = [];
-  // 开始时取一次余量：宿主的数量不一定在每次添加后同步更新（assistant-ui 的添加是异步的）。
-  let remainingImages = MAX_IMAGES_PER_MESSAGE - port.images.count();
+  items: readonly ComposerIntake[],
+  port: { images: Pick<ComposerImages, "full" | "addIfRoom">; isCurrent: () => boolean; workspaceRoot: string | null },
+): Promise<ComposerExternalFileResult<FileCapsule | RefCapsule>> {
+  const { accepted, problems } = classifyComposerExternalFiles(items, port.workspaceRoot);
+  const capsules: (FileCapsule | RefCapsule)[] = [];
   for (const item of accepted) {
     if (!port.isCurrent()) return { capsules: [], problems: [] };
-    if (item.kind === "file") {
-      capsules.push({ kind: "file", path: item.path });
+    if (item.kind === "capsule") {
+      capsules.push(item.capsule);
       continue;
     }
-    if (remainingImages <= 0) {
-      problems.push({ name: item.file.name, reason: "image-limit" });
+    const name = item.kind === "image" ? item.file.name : item.image.name;
+    // 已满就不必取字节；余量最终由 `addIfRoom` 判定。
+    if (port.images.full) {
+      problems.push({ name, reason: "image-limit" });
       continue;
     }
     try {
-      await port.images.add(item.file);
-      remainingImages -= 1;
+      let file: File;
+      if (item.kind === "image") file = item.file;
+      else {
+        file = await fetchImageFile(item.image.src, name);
+        if (!port.isCurrent()) return { capsules: [], problems: [] };
+        // 对话里的图片可能是附件协议不收的格式（如回复里的 SVG），取到字节才知道。
+        if (!isSupportedImageFile(file)) {
+          problems.push({ name, reason: "unsupported-image" });
+          continue;
+        }
+      }
+      if (!(await port.images.addIfRoom(file))) problems.push({ name, reason: "image-limit" });
     } catch (error) {
-      problems.push({ name: item.file.name, reason: "add-failed" });
+      problems.push({ name, reason: "add-failed" });
       void frontendLog("ERROR", "composer_attachment_intake_failed", "添加图片附件失败", {
-        data: { name: item.file.name, contentType: item.file.type }, error,
+        data: { name, source: item.kind === "image" ? "file" : "conversation", contentType: item.kind === "image" ? item.file.type : undefined },
+        error,
       });
     }
   }

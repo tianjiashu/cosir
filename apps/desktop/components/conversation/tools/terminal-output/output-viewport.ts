@@ -10,6 +10,7 @@ import { xtermCardTheme, xtermPaneFont } from "@/components/terminal/xterm-appea
 import { reconcileTerminalOutput } from "./reconciler";
 import { bufferText, SCROLLBACK_ROWS } from "./text";
 import { TerminalWriteScheduler } from "./write-scheduler";
+import { xtermSelectionRect } from "@/lib/terminal/xterm-selection-rect";
 
 export type TerminalSnapshot = {
   output: string;
@@ -69,6 +70,8 @@ export class TerminalOutputView {
     this.terminal.loadAddon(new Unicode11Addon());
     this.terminal.unicode.activeVersion = "11";
     this.terminal.open(container);
+    // 只读输出不用 Esc：留给外层弹窗关闭，否则选中文字后焦点在 xterm 里，按 Esc 关不掉阅读器。
+    this.terminal.attachCustomKeyEventHandler((event) => event.key !== "Escape");
     this.disposables.push(this.terminal.onScroll(() => this.reportPosition()));
     if (options.links) this.disposables.push(...registerTerminalLinks(this.terminal, options.links));
     this.writeScheduler = new TerminalWriteScheduler((done) => {
@@ -116,14 +119,7 @@ export class TerminalOutputView {
    * 没有选区或还没渲染时为 null。
    */
   selectionRect(): DOMRect | null {
-    const position = this.terminal.getSelectionPosition();
-    const screen = this.terminal.element?.querySelector<HTMLElement>(".xterm-screen");
-    if (!position || !screen) return null;
-    const bounds = screen.getBoundingClientRect();
-    const cellWidth = bounds.width / this.terminal.cols;
-    const cellHeight = bounds.height / this.terminal.rows;
-    const row = Math.min(Math.max(position.start.y - this.terminal.buffer.active.viewportY, 0), this.terminal.rows - 1);
-    return new DOMRect(bounds.left + position.start.x * cellWidth, bounds.top + row * cellHeight, cellWidth, cellHeight);
+    return xtermSelectionRect(this.terminal);
   }
 
   clearSelection(): void {

@@ -65,7 +65,7 @@ export function ComposerImageAttachments() {
 
   return (
     <>
-      <ul ref={stripRef} data-slot="image-attachment-strip" aria-label="待发送图片" className="flex min-w-0 flex-nowrap gap-2 overflow-x-auto overflow-y-hidden px-2 py-1 empty:hidden">
+      <ul ref={stripRef} data-slot="image-attachment-strip" aria-label="待发送图片" className="flex min-w-0 flex-nowrap gap-2 overflow-x-auto overflow-y-hidden px-2 pt-1 pb-2 empty:hidden">
         {images.map((image, index) => (
           <ComposerImageCard
             key={image.id}

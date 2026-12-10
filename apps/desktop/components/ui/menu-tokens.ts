@@ -6,4 +6,13 @@
  */
 export const MENU_CONTENT_CLASS = "z-overlay rounded-md bg-popover p-1 text-sm shadow-floating";
 
-export const MENU_ITEM_CLASS = "cursor-default rounded px-2 py-1.5 outline-none focus:bg-muted data-[disabled]:opacity-50";
+/**
+ * 禁用态变淡：整项减半；带说明（`MENU_ITEM_HINT_ATTRIBUTE`，如置灰的原因）的项只让说明以外的直接子元素减半——说明正是告诉
+ * 用户为什么不能用，要和正常文字一样读得清，不能随置灰一起淡化（opacity 会乘到子元素上，子元素无法自己恢复）。
+ * 所以带说明的项要把标签包进一个元素，不能把文字直接放在项里。
+ */
+export const MENU_ITEM_CLASS = "cursor-default rounded px-2 py-1.5 outline-none focus:bg-muted [&[data-disabled]:not(:has(>[data-menu-hint]))]:opacity-50 [&[data-disabled]:has(>[data-menu-hint])>:not([data-menu-hint])]:opacity-50";
+
+/** 菜单项下方一行说明的标记与外观（见 `MENU_ITEM_CLASS` 的禁用态）。 */
+export const MENU_ITEM_HINT_ATTRIBUTE = "data-menu-hint";
+export const MENU_ITEM_HINT_CLASS = "block text-xs text-muted-foreground";

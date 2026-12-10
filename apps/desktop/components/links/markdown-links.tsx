@@ -2,7 +2,8 @@ import { SearchIcon } from "lucide-react";
 import { createContext, useContext, useMemo, type ComponentProps, type ReactNode } from "react";
 import type { ExtraProps } from "streamdown";
 
-import { contextTargetRef } from "@/lib/context-menu/context-targets";
+import { useObjectDrag } from "@/components/object-actions/use-object-drag";
+import { objectTargetRef } from "@/lib/object-actions/object-targets";
 import { cn } from "@/lib/utils";
 import { LinkTargetIcon } from "./link-target-icon";
 import { useReachableTarget } from "./use-reachable-target";
@@ -10,8 +11,12 @@ import type { LinkOpener } from "./use-open-link";
 
 const InsideMarkdownLink = createContext(false);
 
-/** 字重继承所在文字；颜色与下划线在 styles/markdown.css 统一定义。 */
-const LINK_CLASS = "wrap-anywhere";
+/**
+ * 是否在可打开的 Markdown 链接里。链接里的内容只负责显示：点击、右键与拖动都归外层链接，行内代码与图片据此不再自带交互
+ * （链接里套按钮时一次操作会同时触发两者，弹层里的点击也会沿 React 树冒泡到链接）。打不开的链接渲染为普通文字，不算。
+ */
+export const useInsideMarkdownLink = (): boolean => useContext(InsideMarkdownLink);
+
 // 字号在 `styles/markdown.css` 的正文排版里（随所在文字缩放），这里只管外观。
 const INLINE_CODE_CLASS = "rounded bg-[var(--inline-code-background,var(--muted))] px-1.5 py-0.5 font-mono";
 
@@ -49,23 +54,26 @@ export function useMarkdownLinkScope(): MarkdownLinkScopeValue {
 
 /**
  * Markdown 的链接组件（`a` 与行内代码），所有 Streamdown 实例共用、身份恒定。可点的链接把目标登记给右键菜单
- * （`context-targets`），点击与右键用同一个目标。只负责识别：解析不出目标的
+ * （`object-targets`），点击与右键用同一个目标。只负责识别：解析不出目标的
  * 链接（其他协议、工作区外路径）与点过确认不存在的路径（`useReachableTarget`）渲染为纯文本，不给出点了没反应的入口。保留 `<a href>` 语义便于键盘访问，
- * 点击时拦下默认导航。行内代码是字面内容，不带图标。
+ * 点击时拦下默认导航。行内代码是字面内容，不带图标。字重与折行继承所在文字，颜色与下划线在 `styles/markdown.css` 统一定义。
  */
 function MarkdownLink({ href, children, className, node, ...props }: ComponentProps<"a"> & ExtraProps) {
   void node; // hast 节点只供渲染器内部使用，不能透传成 DOM 属性。
   const { opener, documentDir, icons } = useMarkdownLinkScope();
   const target = useReachableTarget(href ? opener.resolve(href, documentDir) : null, opener.fileScope);
+  const drag = useObjectDrag(target && { kind: "link", target });
   if (!target) return <span className={className}>{children}</span>;
   return (
     <a
       {...props}
-      ref={contextTargetRef({ kind: "link", target })}
+      ref={objectTargetRef({ kind: "link", target })}
+      // 指向文件的链接拖出的是文件本身（与其他各处同一个对象）；网址等不可拖的不写 `draggable`，保留浏览器拖出链接地址。
+      {...(drag.draggable ? drag : {})}
       href={href}
       data-streamdown="link"
       title={opener.describe(target)}
-      className={cn(LINK_CLASS, className)}
+      className={className}
       onClick={(event) => {
         event.preventDefault();
         opener.open(target, event.currentTarget);
@@ -84,8 +92,9 @@ function MarkdownLink({ href, children, className, node, ...props }: ComponentPr
 function InlineCode({ className, children, node, ...props }: ComponentProps<"code"> & ExtraProps) {
   void node;
   const { opener, documentDir } = useMarkdownLinkScope();
-  const insideLink = useContext(InsideMarkdownLink);
+  const insideLink = useInsideMarkdownLink();
   const target = useReachableTarget(typeof children === "string" && !insideLink ? opener.resolveCode(children, documentDir) : null, opener.fileScope);
+  const drag = useObjectDrag(target && target.kind !== "filename-search" ? { kind: "link", target } : null);
   const code = (
     <code className={cn(INLINE_CODE_CLASS, className)} data-streamdown="inline-code" {...props}>
       {children}
@@ -109,7 +118,8 @@ function InlineCode({ className, children, node, ...props }: ComponentProps<"cod
   );
   return (
     <span
-      ref={contextTargetRef({ kind: "link", target })}
+      ref={objectTargetRef({ kind: "link", target })}
+      {...drag}
       role="button"
       tabIndex={0}
       data-slot="workspace-code-link"

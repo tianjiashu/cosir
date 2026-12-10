@@ -1,12 +1,13 @@
-import { useRef, useState } from "react";
+import { useCallback, useContext, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { CopyIconButton } from "@/components/ui/copy-icon-button";
 import type { TerminalLinkOptions } from "@/components/terminal/terminal-links";
 import { useDisclosureStore } from "@/lib/assistant/turn/disclosure-store";
+import { ThreadContext } from "@/components/conversation/thread/thread-context";
 import { SelectionToolbar } from "@/components/text-selection/selection-toolbar";
 import { OmittedOutputNotice } from "./omitted-notice";
-import { useTerminalReaderSelection } from "./reader-selection";
+import { useXtermSelection } from "@/components/text-selection/use-xterm-selection";
 import { TerminalViewport, type TerminalViewportHandle } from "./viewport";
 
 /** 下载卡片保留的原始输出（后端只保留最近一段，更早的在完整输出文件里）；不把有限的 xterm 屏幕缓冲伪称为它。 */
@@ -28,8 +29,11 @@ export function TerminalOutputReader({ sessionId, toolCallId, output, omittedLin
   const [truncated, setTruncated] = useState(false);
   const [pausedAtOutput, setPausedAtOutput] = useState<string | null>(null);
   const position = useDisclosureStore.getState().terminalPositions[sessionId]?.[toolCallId];
-  // 选中输出可摘录进输入框（同一个浮条，见 `reader-selection`）。
-  const { selection, settle } = useTerminalReaderSelection(viewport, open);
+  // 选中输出可摘录进输入框（与交互终端同一个 xterm 选区来源与浮条，见 `useXtermSelection`）；关闭时放弃选区。
+  // 子 Agent 详情里的命令属于那个会话；看板列表里的没有线程，就是当前会话的。
+  const threadSessionName = useContext(ThreadContext)?.sessionName;
+  const getViewport = useCallback(() => viewport.current, []);
+  const { selection, settle } = useXtermSelection(getViewport, open, { session: String(sessionId), name: threadSessionName });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent finalFocus={finalFocus} className="flex h-[min(80vh,800px)] w-[min(1100px,calc(100vw-2rem))] max-w-none flex-col overflow-hidden sm:max-w-none">
@@ -55,7 +59,7 @@ export function TerminalOutputReader({ sessionId, toolCallId, output, omittedLin
               setPausedAtOutput((previous) => bottom ? null : previous ?? output);
             }} />
         </div>
-        <SelectionToolbar state={selection} workspaceId={null} source="terminal" />
+        <SelectionToolbar state={selection} />
       </DialogContent>
     </Dialog>
   );

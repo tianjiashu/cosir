@@ -1,7 +1,9 @@
 import {
-  ReferenceTargetScope,
-  useReferenceBridge,
-} from "@/components/workspace-references/reference-bridge";
+  AddToConversationTarget,
+  useAddToConversation,
+} from "@/components/add-to-conversation/add-to-conversation";
+import type { ConversationImage } from "@/lib/assistant/composer/conversation-item";
+import type { ComposerIntake } from "@/components/composer/composer-external-files";
 import { serializeCapsule, parseCapsules, hasCapsules, type QuoteCapsule } from "@/lib/assistant/capsules";
 import { splitQuoteCards } from "@/lib/assistant/composer/quote-cards";
 import { CapsuleToken } from "./extensions/capsule-token";
@@ -53,7 +55,8 @@ type ComposerEditorProps = {
    */
   onAddQuotes: (quotes: readonly QuoteCapsule[], rest: string) => void;
   onSubmit: (intent: ComposerSubmitIntent) => void;
-  onExternalFiles: (files: readonly File[]) => void | Promise<void>;
+  /** 拖放、粘贴的文件与「添加到对话」交来的图片：交给统一的附件接纳入口（`useComposerFiles`）。 */
+  onExternalFiles: (items: readonly ComposerIntake[]) => void | Promise<void>;
   placeholder?: string;
   autoFocus?: boolean;
   disabled?: boolean;
@@ -103,8 +106,8 @@ export function ComposerEditor({
   "aria-label": ariaLabel,
 }: ComposerEditorProps) {
   const insertion = useComposerInsertion();
-  const referenceBridge = useReferenceBridge();
-  const explicitTarget = useContext(ReferenceTargetScope);
+  const referenceBridge = useAddToConversation();
+  const explicitTarget = useContext(AddToConversationTarget);
   const target = explicitTarget ?? referenceBridge?.target;
   const feedback = useComposerFeedback();
   const showFeedback = feedback.show;
@@ -302,10 +305,16 @@ export function ComposerEditor({
         showFeedback("输入框暂不可编辑，请稍后添加引用");
         return;
       }
-      // 摘录不插进编辑器、焦点不动：进卡片区（排在最后），其余照旧插在光标处。
-      const quotes = added.filter((capsule) => capsule.kind === "quote");
-      const capsules = added.filter((capsule) => capsule.kind !== "quote");
+      // 摘录不插进编辑器：进卡片区（排在最后）；图片进附件（与拖放同一条接纳链路，守单条消息的图片上限）；
+      // 其余照旧插在光标处。
+      const images = added.filter((item): item is ConversationImage => item.kind === "image");
+      const quotes = added.filter((item): item is QuoteCapsule => item.kind === "quote");
+      const capsules = added.filter((item): item is Exclude<typeof item, ConversationImage | QuoteCapsule> =>
+        item.kind !== "image" && item.kind !== "quote");
       appendQuoteCards(quotes);
+      // 与胶囊一致，加完光标就在输入框里，接着写问题；输入框被模态弹层挡着（全屏的输出阅读器里摘录）时不抢焦点。
+      if (quotes.length && !capsules.length && !editor.view.dom.closest('[aria-hidden="true"], [inert]')) editor.commands.focus(hasCapturedSelectionRef.current ? null : "end");
+      if (images.length) void propsRef.current.onExternalFiles(images);
       if (!capsules.length) return;
       const existing = new Set(
         parseCapsules(serializeComposerDocument(editor.getJSON())).flatMap(

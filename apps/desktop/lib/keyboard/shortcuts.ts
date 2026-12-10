@@ -95,7 +95,7 @@ export const SHORTCUTS = {
   toggleSidebar: { keys: "mod+b", label: "切换侧栏", scope: "global" },
   openConfiguration: { keys: "mod+comma", label: "打开系统配置", scope: "global" },
   commandPalette: { keys: "mod+k", label: "命令面板", scope: "global" },
-  // 与 Cursor 的「Add to Chat」一致：有选区时打开摘录评论框（`components/text-selection`）；文件阅读器里没有选区时
+  // 与 Cursor 的「Add to Chat」一致：有选区时加入摘录（`components/text-selection`）；文件阅读器里没有选区时
   // 添加整个文件（阅读器在捕获阶段先接住，见 `reading-commands`）。
   addToChat: { keys: "mod+l", label: "添加到对话", scope: "global" },
   // 与 VS Code 一致：所有平台都是 Ctrl+`（macOS 的 ⌘` 是系统切换窗口）。终端把它让给应用，不送入 shell。

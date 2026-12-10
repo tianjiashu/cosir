@@ -1,5 +1,5 @@
 import { OPERATION_DRAIN_MS } from "./operation";
-import { dialog, shell, type BrowserWindow, type DownloadItem, type Rectangle, type WebContents, type WindowOpenHandlerResponse } from "electron";
+import { dialog, type BrowserWindow, type DownloadItem, type Rectangle, type WebContents, type WindowOpenHandlerResponse } from "electron";
 
 import { logDesktopEvent } from "../desktop-log";
 import type { HostMethodError } from "../host-link/method-registry";
@@ -7,6 +7,7 @@ import type {
   BrowserDialog,
   BrowserDialogAnswer,
   BrowserNavigation,
+  BrowserPageAction,
   BrowserPlacement,
   BrowserState,
   BrowserTabContext,
@@ -28,6 +29,7 @@ import { changesView, pageTextView, snapshotView, type SnapshotView } from "./sn
 import { isPageUrl } from "./page-url";
 import type { Capture } from "./page-capture";
 import { TabParkingWindow } from "./tab-parking-window";
+import { showPageContextMenu } from "./page-context-menu";
 
 /** 页面类结果（页面、动作、日志、执行 JS、截图）共用的页头：标签、地址、加载、主文档状态码与生效的模拟。线上形状见 `wire.ts`。 */
 export type PageHead = { tabId: string; url: string; title: string; loading: boolean; status: number | null; emulation: Emulation };
@@ -100,6 +102,7 @@ export class BrowserHost implements BrowserSessionEvents {
   private sequence = 0;
   private closed = false;
   private readonly listeners = new Set<(state: BrowserState) => void>();
+  private readonly pageActionListeners = new Set<(action: BrowserPageAction) => void>();
   private attached: BrowserTab | null = null;
   private readonly parking = new TabParkingWindow();
   /** 已绑定文档生命周期的主窗口页面（`followRenderer`），同一个只绑一次。 */
@@ -283,6 +286,12 @@ export class BrowserHost implements BrowserSessionEvents {
     return () => this.listeners.delete(listener);
   }
 
+  /** 订阅网页右键菜单交给对话的动作（`page-context-menu.ts`）；由 `app.ts` 转推给主窗口。 */
+  onPageAction(listener: (action: BrowserPageAction) => void): () => void {
+    this.pageActionListeners.add(listener);
+    return () => this.pageActionListeners.delete(listener);
+  }
+
   /**
    * 把标签挂到主窗口的给定矩形（视图在其中按视口等比摆放）；`null` 摘下。只由主窗口里的面板调用，窗口必然在。
    * 摘下已关闭的标签什么也不做（关闭时已摘下）。面板卸载时会摘下，但整页刷新与渲染进程崩溃不执行卸载，
@@ -343,13 +352,6 @@ export class BrowserHost implements BrowserSessionEvents {
   /** 用户在面板里回答弹窗；它已不是当前弹窗（Agent 答过、换成了新的）或标签已关闭时什么也不做。 */
   userAnswerDialog(tabId: string, dialogId: number, answer: BrowserDialogAnswer): void {
     this.find(tabId, "answer_dialog")?.tab.answerDialog(dialogId, answer, "user");
-  }
-
-  /** 在文件夹中显示下载；记录已被挤出列表（Session 删除、只留最近几次）时什么也不做。 */
-  revealDownload(downloadId: string): void {
-    const target = this.downloads.pathOf(downloadId);
-    if (target) shell.showItemInFolder(target);
-    else logDesktopEvent("INFO", "browser", "browser_user_action_skipped", { action: "reveal_download", download_id: downloadId });
   }
 
   // ---------------------------------------------------------------------------
@@ -524,6 +526,12 @@ export class BrowserHost implements BrowserSessionEvents {
         pausedBy: () => this.pausedBy(tab),
         chooseFiles: (multiple) => this.chooseFiles(multiple),
         isAttached: () => this.attached === tab,
+        // 右键只会发生在挂到面板上的标签（停靠窗口不可见），菜单弹在主窗口上。
+        onContextMenu: (params) => showPageContextMenu(tab, params, {
+          window: () => this.window() ?? undefined,
+          navigate: (target, action) => this.userNavigate(target.tabId, { action }),
+          pageAction: (action) => { for (const listener of this.pageActionListeners) listener(action); },
+        }),
       },
     });
     const controller = new AbortController();

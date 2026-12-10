@@ -1,3 +1,4 @@
+import { ObjectContextMenu } from "@/components/object-actions/object-context-menu";
 import { SelectionToolbar } from "@/components/text-selection/selection-toolbar";
 import { clearDomSelection, settlesSelection, TextSelectionContext, useTextSelection, type SettleEvent } from "@/components/text-selection/use-text-selection";
 import { sourceLinesOfRange } from "@/lib/workspace-files/dom-selection-locator";
@@ -12,7 +13,6 @@ import { useReadingPreference, useReadingStateStore } from "@/lib/files/reading-
 import { useTextPage } from "@/lib/workspace-files/use-text-page";
 import { ErrorState, LoadingState } from "@/components/ui/state-panel";
 import { Button } from "@/components/ui/button";
-import { EncodingControl } from "./encoding-control";
 import { shortcutLabel, withShortcut } from "@/lib/keyboard/shortcuts";
 import { SearchIcon } from "lucide-react";
 import { TooltipIconButton } from "@/components/ui/tooltip-icon-button";
@@ -25,10 +25,13 @@ import { MarkdownPreview } from "./markdown-preview";
 import { mermaidDocument } from "@/lib/workspace-files/mermaid-document";
 
 /**
- * 文本类文件的阅读器：分段读取（`useTextPage`）、全文件查找、编码与换行，源码用只读编辑器显示。渲染视图（`rendered`）
+ * 文本类文件的阅读器：分段读取（`useTextPage`）、全文件查找与换行，源码用只读编辑器显示。渲染视图（`rendered`）
  * 用同一份文本按类型得出：Markdown 与 Mermaid（包成一个 mermaid 代码块）交给 Markdown 渲染；表格的渲染视图是
  * `TableReader`，不在这里。看渲染还是源码由 `FilePreview` 决定并传入，这里只在点击别的分段的查找结果时把偏好切回源码。
  * 只有 Markdown 有大纲。
+ *
+ * 正文区（渲染与源码视图，不含查找条）包在对象右键菜单里（`ObjectContextMenu`）：正文里的链接与图片走对象层，
+ * 选中的文字走选区层（复制、添加到对话，后者与浮条同一个动作）。查找条在菜单之外，输入框的右键仍归宿主原生菜单。
  */
 export function TextPreview({
   info,
@@ -42,10 +45,10 @@ export function TextPreview({
   view?: ReactNode;
 }) {
   // 选区 → 摘录（带文件位置），交给选区浮条与「添加到对话」（见 `components/text-selection`）。
-  const selection = useTextSelection();
   const sourceSelection = useRef<TextSelection | null>(null);
   const { source } = navigation;
-  const { page, position, offset, encoding, manualEncoding, tail, before, go, setEncoding, resetEncoding, setPosition } = useTextPage(source, info);
+  const selection = useTextSelection({ workspaceId: source.scope.composerWorkspaceId, source: "file" });
+  const { page, position, offset, tail, before, go, setPosition } = useTextPage(source, info);
   const preference = useReadingPreference(source);
   const setPreference = useReadingStateStore((s) => s.preference);
   const wrap = preference?.wrap ?? false;
@@ -56,7 +59,7 @@ export function TextPreview({
   useEffect(() => {
     sourceSelection.current = null;
     closeSelection();
-  }, [closeSelection, info.version, encoding, offset, tail, before]);
+  }, [closeSelection, info.version, offset, tail, before]);
   // 带行号打开（`ReadingPosition.reveal`）：整份加载的文件在源码里选中并居中；分段读取的大文件没有
   // 行号到字节偏移的换算，只停在开头并说明。切到源码视图由 `FilePreview` 负责。
   const reveal = position?.reveal;
@@ -71,10 +74,9 @@ export function TextPreview({
   const find = useTextFind({
     source,
     info,
-    encoding,
     rendered,
     wholeFile,
-    contentKey: `${rendered}:${info.version}:${encoding}:${page.data?.offset}`,
+    contentKey: `${rendered}:${info.version}:${page.data?.offset}`,
     editor,
     markdownHost,
     trigger: searchTrigger,
@@ -93,7 +95,7 @@ export function TextPreview({
     const quote = fileSelectionQuote(source.path, sourceExcerpt(info.path, value.text), wholeFileLines(page.data.offset, lines));
     selection.report(quote && {
       quote,
-      range: null,
+      text: value.text,
       anchor: { getBoundingClientRect: () => editor.current?.selectionRect() ?? new DOMRect() },
       clear: clearDomSelection,
     });
@@ -170,9 +172,8 @@ export function TextPreview({
           <ReadingMenuItem checked={wrap} onClick={() => setPreference(source, { wrap: !wrap })}>自动换行</ReadingMenuItem>
           <ReadingMenuItem shortcut={shortcutLabel("goToLine")} onClick={() => editor.current?.goToLine()}>跳转到行…</ReadingMenuItem>
         </>}
-        details={<EncodingControl encoding={encoding} detected={info.encoding} manual={manualEncoding} onChange={setEncoding} onReset={resetEncoding} />}
       />
-      {/* 查找浮层挂在不随读取状态变化的容器上：换编码、换分段时查找条与输入的词都保留。 */}
+      {/* 查找浮层挂在不随读取状态变化的容器上：换分段时查找条与输入的词都保留。 */}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {find.overlay}
         {page.error ? (
@@ -185,9 +186,11 @@ export function TextPreview({
           <LoadingState label="正在读取文件…" />
         ) : (
           // 隔离：查找浮层盖在内容上，Markdown 里表格、图表自带的层级只在区内比较（档位规则见 globals.css）。
-          <div className="isolate min-h-0 min-w-0 flex-1" onMouseUp={settleSource} onKeyUp={settleSource}>
-            {rendered ? markdown : code}
-          </div>
+          <ObjectContextMenu linkSource="document" surface="file_preview" describe={() => ({ rendered, kind: info.kind })}>
+            <div className="isolate min-h-0 min-w-0 flex-1" onMouseUp={settleSource} onKeyUp={settleSource}>
+              {rendered ? markdown : code}
+            </div>
+          </ObjectContextMenu>
         )}
       </div>
       {info.size > 2 * 1024 * 1024 && (
@@ -228,7 +231,7 @@ export function TextPreview({
           </Button>
         </div>
       )}
-      <SelectionToolbar state={selection} workspaceId={source.scope.composerWorkspaceId} source="file" />
+      <SelectionToolbar state={selection} />
     </div>
     </TextSelectionContext.Provider>
   );

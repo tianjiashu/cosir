@@ -1,4 +1,5 @@
 import { HostMethodError } from "../host-link/method-registry";
+import { codePointPrefix } from "../../shared/code-point-prefix";
 
 /** 执行 JS 的时限（含等 Promise）：页面本身没卡住，超时是脚本的结果，不是页面无响应。 */
 const EVALUATE_TIMEOUT_MS = 15_000;
@@ -126,12 +127,12 @@ async function serialize(send: Send, result: RemoteObject, signal: AbortSignal):
 /** 抛出的是 Error 时用它的描述（含堆栈）；抛出原始值（如 `Promise.reject("nope")`）时没有描述，补上值本身。 */
 function describeException({ text, exception }: NonNullable<EvaluateResponse["exceptionDetails"]>): string {
   const thrown = exception?.description ?? (exception?.value === undefined ? text : `${text} ${JSON.stringify(exception.value)}`);
-  return thrown.slice(0, VALUE_MAX_CHARS);
+  return codePointPrefix(thrown, VALUE_MAX_CHARS);
 }
 
 function clipped(text: string): Evaluation {
   return text.length > VALUE_MAX_CHARS
-    ? { value: `${text.slice(0, VALUE_MAX_CHARS)}…`, truncated: true, error: null }
+    ? { value: `${codePointPrefix(text, VALUE_MAX_CHARS)}…`, truncated: true, error: null }
     : { value: text, truncated: false, error: null };
 }
 

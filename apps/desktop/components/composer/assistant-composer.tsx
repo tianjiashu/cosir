@@ -3,21 +3,11 @@ import { unstable_useComposerInput, useAuiState, useAui } from "@assistant-ui/re
 
 import { Button } from "@/components/ui/button";
 import { useComposerFiles } from "@/components/composer/use-composer-files";
-import type { ComposerImageSink } from "@/components/composer/assistant-composer-attachments";
 import { useSessionComposerDraft } from "@/components/composer/use-composer-draft";
 import { ComposerEditor } from "@/components/composer/composer-editor";
 import type { ComposerSubmitIntent } from "@/components/composer/composer-editor-policy";
 import { QuoteBar } from "@/components/conversation/quotes/quote-bar";
 import { joinQuoteCards, splitQuoteCards } from "@/lib/assistant/composer/quote-cards";
-
-/** assistant-ui composer 作为附件入口的图片集合（输入框编辑器与「+」菜单共用）；数量现读 composer 状态，不订阅。 */
-export function useComposerImageSink(): ComposerImageSink {
-  const aui = useAui();
-  return {
-    add: (file) => aui.composer.addAttachment(file),
-    count: () => aui.composer().getState().attachments.filter((attachment) => attachment.type === "image").length,
-  };
-}
 
 /**
  * 输入框的提交开关：回车与发送按钮共用。
@@ -85,7 +75,7 @@ export const InlineComposerInput: FC<InlineComposerInputProps> = ({
 }) => {
   const composer = unstable_useComposerInput();
   const restoringDraft = useSessionComposerDraft(persistSessionDraft);
-  const addFiles = useComposerFiles(useComposerImageSink());
+  const addFiles = useComposerFiles();
   const { canSubmit, submit } = useComposerSubmit(submitDisabled);
   // 正文里的摘录画成编辑器上方的摘录条，编辑器只拿其余正文；两边的改动都合回同一份正文（见 `quote-cards`）。
   const { quotes, rest } = useMemo(() => splitQuoteCards(composer.value), [composer.value]);

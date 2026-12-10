@@ -14,6 +14,11 @@ const SESSION_COMPOSER_LABEL = "消息输入";
  */
 export async function prefillSessionComposer(sessionId: number, text: string): Promise<void> {
   await recoverComposerDraft(sessionDraftKey(sessionId), { text, attachments: [] });
+  focusSessionComposer();
+}
+
+/** 内容刚放回主输入框（预填、再次编辑）后聚焦它，光标在末尾；输入框还在恢复时逐帧等到可编辑为止。 */
+export function focusSessionComposer(): void {
   focusVisibleComposer(performance.now() + FOCUS_WAIT_MS);
 }
 

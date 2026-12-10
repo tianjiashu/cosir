@@ -1,11 +1,13 @@
 import { awaitingPresentation, executionStatusPresentation, toneTextClass } from "@/components/session-status/session-status-indicator";
 import { useSessionStatus } from "@/lib/session-status/session-status-store";
 import { PLAIN_EXCERPT_BLOCK } from "@/lib/text-selection/excerpt-blocks";
+import { excerptSession, excerptSource } from "@/lib/text-selection/excerpt-origin";
 import { cn } from "@/lib/utils";
 import { useOpenSession } from "@/components/links/use-open-session";
 import { CallOpenButton } from "../call-open-button";
 import type { CallView } from "../call-view";
 import { DetailSurface } from "./detail-parts";
+import { ResultCopyScope } from "../result-copy";
 import { readAgentSessionResultDisplay, readDelegationDisplay, type AgentSessionResultDisplay } from "../child-agent-display";
 
 /**
@@ -35,7 +37,7 @@ export const delegationView: CallView = (data, context) => {
   return {
     status: openable && !context.inherited ? <ChildSessionProblem childSessionId={display.childSessionId!} /> : undefined,
     actions: openable ? <OpenDelegatedSession sessionId={display.childSessionId!} title={display.title ?? "子 Agent"} /> : undefined,
-    detail: typeof context.args.message === "string" ? { render: () => <DetailSurface className="text-muted-foreground whitespace-pre-wrap break-words"><span {...PLAIN_EXCERPT_BLOCK}>{context.args.message as string}</span></DetailSurface> } : undefined,
+    detail: typeof context.args.message === "string" ? { render: () => <DetailSurface className="text-muted-foreground whitespace-pre-wrap break-words"><span {...PLAIN_EXCERPT_BLOCK} {...excerptSource("reply")}>{context.args.message as string}</span></DetailSurface> } : undefined,
   };
 };
 
@@ -52,7 +54,8 @@ function AgentSessionActions({ display }: { display: AgentSessionResultDisplay; 
 }
 
 /**
- * `agent-session-result`（`session_send` / `session_read` / `session_stop`）：展开体是对方落定后的最终输出（读取进度时才有）。
+ * `agent-session-result`（`session_send` / `session_read` / `session_stop`）：展开体是对方落定后的最终输出（读取进度时才有），
+ * 可选中摘录（出处是对方的回复），右上角悬停出「复制输出」。
  * 「打开会话」总在（只是跳过去看）；对方此刻的状态只在自己读取时显示，继承记录不显示来源时代之后的实时状态。
  */
 export const agentSessionResultView: CallView = (data, context) => {
@@ -63,12 +66,21 @@ export const agentSessionResultView: CallView = (data, context) => {
     meta: live ? undefined : result.agentName,
     status: live ? <ChildSessionProblem childSessionId={result.sessionId} /> : undefined,
     detail: result.finalOutput || result.endReason ? {
-      render: () => (
-        <DetailSurface className="space-y-1">
-          {result.endReason && <p className="text-warning">{result.endReason}</p>}
-          {result.finalOutput && <p {...PLAIN_EXCERPT_BLOCK} className="text-muted-foreground break-words whitespace-pre-wrap">{result.finalOutput}</p>}
-        </DetailSurface>
-      )
+      render: () => {
+        const surface = (
+          <DetailSurface className="space-y-1">
+            {result.endReason && <p className="text-warning">{result.endReason}</p>}
+            {result.finalOutput && <p {...PLAIN_EXCERPT_BLOCK} {...excerptSource("reply")} {...excerptSession(result.sessionId, result.agentName)} className="text-muted-foreground break-words whitespace-pre-wrap">{result.finalOutput}</p>}
+          </DetailSurface>
+        );
+        // 复制的是最终输出原文；只有结束原因（没有输出）时没有可复制的正文。
+        const output = result.finalOutput;
+        return output ? (
+          <ResultCopyScope buttonClassName="bg-surface top-1 right-1" copy={{ label: "复制输出", getText: () => output, logEvent: "agent_session_output_copy_failed", logData: { sessionId: result.sessionId, toolCallId: context.toolCallId } }}>
+            {surface}
+          </ResultCopyScope>
+        ) : surface;
+      },
     } : undefined,
     actions: <AgentSessionActions display={result} />,
   };

@@ -7,6 +7,7 @@ import "katex/dist/katex.min.css";
 import { useThemeState, type ThemeState } from "@/lib/theme/theme-preference";
 import { codeHighlightPlugin } from "./code-highlight-plugin";
 import { rehypeRemoteImageLinks } from "./remote-image-links";
+import { rehypeTableCellContent } from "./table-cell-content";
 
 /**
  * 所有 Markdown 渲染面共用的 Streamdown 插件配置（流式的 `MarkdownText` 与整篇渲染的 `StaticMarkdown`）。
@@ -33,11 +34,12 @@ export const markdownPlugins = {
  * `/` 开头的路径（`../a.md` 变成 `/a.md`），丢掉相对关系，而它额外的协议拦截已由打开入口覆盖。同理，
  * 流式路径的适配器 `@assistant-ui/react-streamdown` 固定在 0.3.13：0.3.23 起它在流式路径无条件前置
  * rehype-harden（旧版只在使用方传 `security` 时才加），会把对话里的相对链接直接换成占位文本。网站图片换成
- * 链接（`remote-image-links.ts`），界面不直接请求网站。
+ * 链接（`remote-image-links.ts`），界面不直接请求网站；单元格内容包一层供列宽计算（`table-cell-content.ts`）。
  */
 export const markdownRehypePlugins = [
   ...Object.values(defaultRehypePlugins).filter((plugin) => plugin !== defaultRehypePlugins.harden),
   rehypeRemoteImageLinks,
+  rehypeTableCellContent,
 ] as NonNullable<StreamdownProps["rehypePlugins"]>;
 
 type ResolvedTheme = ThemeState["resolvedTheme"];

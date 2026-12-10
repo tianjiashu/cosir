@@ -13,6 +13,8 @@ export {
   type CapsuleSegment,
   type FileCapsule,
   type QuoteCapsule,
+  QUOTE_SOURCES,
+  type QuoteSource,
   type RefCapsule,
   type SkillCapsule,
   type WorkspaceLocator,

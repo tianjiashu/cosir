@@ -75,14 +75,13 @@ class FileBrowserService:
         self,
         location: FileLocation,
         offset: int,
-        encoding: str,
         version: str | None,
         tail: bool,
         before: int | None = None,
         cancelled: threading.Event | None = None,
     ) -> TextPage:
         return read_text(
-            location.target(), offset, encoding, version, tail, before=before, cancelled=cancelled
+            location.target(), offset, version, tail, before=before, cancelled=cancelled
         )
 
     def search_pages(
@@ -111,7 +110,6 @@ class FileBrowserService:
         self,
         location: FileLocation,
         query: str,
-        encoding: str,
         version: str,
         offset: int,
         limit: int,
@@ -120,7 +118,7 @@ class FileBrowserService:
         """文件内查找的分页窗口；路径在返回迭代器之前解析，错误因此在流开始前返回。"""
         path = location.target()
         return text_search_pages(
-            search_text(path, query, encoding, version, cancelled), offset, limit, cancelled
+            search_text(path, query, version, cancelled), offset, limit, cancelled
         )
 
     def visibility(self) -> FileBrowserVisibility:

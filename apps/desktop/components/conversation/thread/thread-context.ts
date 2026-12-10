@@ -5,6 +5,8 @@ export type ThreadContextValue = {
   /** 只渲染 canonical message UI，不提供写入操作。 */
   readonly?: boolean;
   sessionId: number;
+  /** 看的是别的会话（子 Agent 详情）时它的名字：从这里摘录的出处写它；自己的会话不用给。 */
+  sessionName?: string;
   workspaceId: number;
   workspaceRoot?: string;
   /** 正在分叉的回复 id。 */

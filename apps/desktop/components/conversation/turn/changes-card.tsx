@@ -4,8 +4,13 @@ import { PencilLineIcon } from "lucide-react";
 import { DisclosureChevron } from "@/components/ui/disclosure-chevron";
 import { fileChangeTag } from "@/components/conversation/tools/call-views/file-changes-view";
 import { DiffStat, FileDiff } from "@/components/conversation/tools/file-diff";
+import { CallOpenButton } from "@/components/conversation/tools/call-open-button";
+import { useToolFileTarget } from "@/components/conversation/tools/tool-file-link";
+import { useObjectDrag } from "@/components/object-actions/use-object-drag";
+import { objectTargetRef, type ObjectTarget } from "@/lib/object-actions/object-targets";
 import type { ChangedFile, ChangesCard as ChangesCardLayout } from "@/lib/assistant/turn/turn-layout";
 import { changesKey, fileKey, fileOperationsKey, useDisclosure, useDisclosureStore } from "@/lib/assistant/turn/disclosure-store";
+import { excerptSource } from "@/lib/text-selection/excerpt-origin";
 import { cn } from "@/lib/utils";
 import { SURFACE_CARD_CLASS } from "./turn-tokens";
 
@@ -46,6 +51,11 @@ function OperationHistory({ file, sessionId, messageId }: FileRowProps) {
   </div>;
 }
 
+/**
+ * 一个文件一行：点行展开这个文件的净 diff（改动卡的主用途是看改了什么，行不改成打开文件）；打开文件在行尾悬停出现的
+ * 「打开」，与调用行同一个入口样式。行本身登记为这个文件的对象：右键是完整的文件菜单，可拖到访达或其他应用。
+ * 打开、右键与拖出指向同一个文件，去向与可达性见 `useToolFileTarget`；打不开（没有工作区、确认不存在）时只剩展开。
+ */
 function FileHistory({
   file,
   sessionId,
@@ -53,24 +63,32 @@ function FileHistory({
   onOpen,
 }: FileRowProps & { onOpen: () => void }) {
   const [open, setOpen] = useDisclosure(sessionId, fileKey(messageId, file.path), false);
+  const { links, target } = useToolFileTarget(file.path);
+  const object: ObjectTarget | null = target && { kind: "link", target };
+  const drag = useObjectDrag(object);
   const tag = fileChangeTag(file.status);
   return <li className="min-w-0">
-    <button
-      type="button"
-      aria-expanded={open}
-      onClick={() => {
-        // 卡片被高度上限截住时，打开某个文件的 diff 看不到内容：一并放开整张卡。
-        if (!open) onOpen();
-        setOpen(!open);
-      }}
-      className="hover:bg-muted flex min-h-8 w-full items-center gap-2 px-3 text-left text-2sm"
-    >
-      <DisclosureChevron open={open} className="size-3" />
-      <span className="min-w-0 flex-1 truncate font-mono" title={file.path}>{file.path}</span>
-      {/* 「修改」是常态不标，标签为空时整个元素不渲染：留个空节点会被 flex 的 gap 撑出一段空白。 */}
-      {tag && <span className="text-muted-foreground">{tag}</span>}
-      <DiffStat insertions={file.net.insertions} deletions={file.net.deletions} />
-    </button>
+    <div data-reveal-scope className={cn("hover:bg-muted flex min-h-8 items-center", target && "pr-1.5")}>
+      <button
+        ref={object ? objectTargetRef(object) : undefined}
+        {...drag}
+        type="button"
+        aria-expanded={open}
+        onClick={() => {
+          // 卡片被高度上限截住时，打开某个文件的 diff 看不到内容：一并放开整张卡。
+          if (!open) onOpen();
+          setOpen(!open);
+        }}
+        className="flex min-h-8 min-w-0 flex-1 items-center gap-2 px-3 text-left text-2sm"
+      >
+        <DisclosureChevron open={open} className="size-3" />
+        <span className="min-w-0 flex-1 truncate font-mono" title={file.path}>{file.path}</span>
+        {/* 「修改」是常态不标，标签为空时整个元素不渲染：留个空节点会被 flex 的 gap 撑出一段空白。 */}
+        {tag && <span className="text-muted-foreground">{tag}</span>}
+        <DiffStat insertions={file.net.insertions} deletions={file.net.deletions} />
+      </button>
+      {target && <CallOpenButton label={`在文件浏览器打开 ${target.path}`} onClick={() => links.open(target)} objectTarget={object!} />}
+    </div>
     <div hidden={!open}><DeferredDetail visible={open} render={() => <div className="px-3 pb-3 pl-7">
       <FileDiff patch={file.net.patch} path={file.path} />
       {file.operations.length > 1 && <OperationHistory file={file} sessionId={sessionId} messageId={messageId} />}
@@ -85,7 +103,7 @@ export const ChangesCard = memo(function ChangesCard(props: ChangesCardProps) {
   const needsClamp = card.files.length > COLLAPSED_ROWS;
   const clamped = needsClamp && !expanded;
   const hidden = card.files.length - COLLAPSED_ROWS;
-  return <section data-slot="changes-card" aria-label="文件操作记录" className={cn(SURFACE_CARD_CLASS, "py-2")}>
+  return <section data-slot="changes-card" {...excerptSource("tool")} aria-label="文件操作记录" className={cn(SURFACE_CARD_CLASS, "py-2")}>
     <header className="text-muted-foreground flex items-center gap-2 px-3 pb-1 text-2sm">
       <PencilLineIcon className="size-3.5 shrink-0" aria-hidden />文件操作
       <span className="ml-auto" title={TOTALS_TITLE}>

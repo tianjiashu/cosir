@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import path from "node:path";
 import { dialog, nativeImage, shell, type MessageBoxOptions } from "electron";
 
@@ -71,17 +70,4 @@ export async function thumbnail(target: string, edge: number): Promise<string> {
   const image = await nativeImage.createThumbnailFromPath(target, { width: edge, height: edge });
   if (image.isEmpty()) throw new HostUserError("系统没有给出这个文件的缩略图");
   return image.toDataURL();
-}
-
-/** 入参校验：存在的绝对路径（显示、打开、快速查看对不存在的路径都会「没反应」或开出空白窗口）。 */
-export function parseExistingPath(value: unknown): string {
-  if (typeof value !== "string" || value.length > 4096 || !path.isAbsolute(value)) throw new HostUserError("文件路径不合法");
-  if (!fs.existsSync(value)) throw new HostUserError("文件已不存在");
-  return value;
-}
-
-/** 缩略图边长：渲染进程只按显示尺寸的两倍要，限制在合理范围内，避免一次生成超大图。 */
-export function parseThumbnailEdge(value: unknown): number {
-  if (!Number.isSafeInteger(value) || (value as number) < 16 || (value as number) > 1024) throw new HostUserError("缩略图尺寸不合法");
-  return value as number;
 }

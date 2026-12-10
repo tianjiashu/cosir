@@ -12,8 +12,10 @@ export type PlatformVariants<T> = { mac: T; other: T; linux?: T };
  * 能把本机文件交给系统的哪些能力。「用系统应用打开」与「在文件夹中显示」各平台都有，不在这里。
  * - 快速查看：Electron 的 `previewFile` 只有 macOS 实现。
  * - 系统缩略图：`nativeImage.createThumbnailFromPath` 只支持 macOS 与 Windows。
+ * - 复制文件本身进剪贴板：Electron 的 `text/uri-list` 剪贴板项由 Chromium 换成各平台的「已复制文件」格式（macOS
+ *   `NSFilenamesPboardType`、Windows `CF_HDROP`、Linux `text/uri-list`），三平台都有。
  */
-export type FileCapabilities = { quickLook: boolean; thumbnail: boolean };
+export type FileCapabilities = { quickLook: boolean; thumbnail: boolean; copyFiles: boolean };
 
 /**
  * macOS 原生红绿灯：宿主按 `x` / `y` 摆放（`trafficLightPosition`），页面按 `x + width` 让出左侧安全区（`src/main.tsx`
@@ -98,6 +100,11 @@ export abstract class HostPlatform {
 
   // ---- 文件 ----
   abstract readonly fileCapabilities: FileCapabilities;
+  /**
+   * 复制文件时剪贴板上另写一份 `x-special/gnome-copied-files`：GNOME 系文件管理器（Nautilus 及其派生）粘贴只认它，
+   * 不认 Chromium 写的 `text/uri-list`。只有 Linux 桌面需要；其他平台写了只是多一个没人读的私有格式。
+   */
+  abstract readonly gnomeCopiedFiles: boolean;
   /**
    * 系统文件管理器给人看的名字（「在 X 中显示」）：macOS 的访达（中文系统里 Finder 的名字，与系统菜单「在访达中显示」一致）、Windows 的资源管理器；Linux 桌面环境各异、
    * 没有统一的名字，为 null（文案退回「在文件夹中显示」）。

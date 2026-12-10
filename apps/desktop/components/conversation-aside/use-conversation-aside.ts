@@ -12,7 +12,7 @@ import { useConversationAsideHasContent } from "./aside-card-registry";
  *
  * - 开关不随 Session 切换：宽屏是全局偏好（默认显示），窄屏浮层只响应用户操作（见 `useConversationAsideStore`）；
  *   `sessionId` 为 null（不在对话页）时快捷键停用，侧栏与按钮由调用方不渲染。
- * - 摆放不在这里：侧栏在对话视口里，按视口宽度自己决定（见 `ConversationAsidePanel`）。
+ * - 摆放不在这里：侧栏叠在对话视口上，按视口宽度自己决定（见 `ConversationAsidePanel`）。
  * - `close` 用于侧栏内部的关闭（浮层 Esc、崩溃兜底的离开按钮）：焦点原本在即将卸载的侧栏里，
  *   不交还就会落到 body，所以关闭后把焦点交给挂了 `buttonRef` 的页头按钮。
  * - `runningCount` 是页头角标：当前 Session 运行中的后台工作数（后台命令与子 Agent）；有新条目时不自动打开侧栏。

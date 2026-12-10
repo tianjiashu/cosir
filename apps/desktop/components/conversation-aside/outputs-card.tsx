@@ -2,9 +2,13 @@ import { useState } from "react";
 
 import { DeliverableBadge, describeDeliverable } from "@/components/deliverables/deliverable-label";
 import { unavailableReason, useDeliverableFile } from "@/components/deliverables/use-deliverable-file";
-import { useOpenLink } from "@/components/links/use-open-link";
+import { LinkSessionContext, useOpenLink } from "@/components/links/use-open-link";
+import { ObjectContextMenu } from "@/components/object-actions/object-context-menu";
+import { ObjectMoreButton } from "@/components/object-actions/object-more-button";
+import { useObjectDrag } from "@/components/object-actions/use-object-drag";
 import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import type { TransportDeliverable } from "@/lib/assistant/contract";
+import { objectTargetRef, type ObjectTarget } from "@/lib/object-actions/object-targets";
 import { useSessionOutputs } from "@/lib/outputs/outputs-store";
 import { cn } from "@/lib/utils";
 
@@ -17,6 +21,11 @@ const VISIBLE_COUNT = 5;
  * （中间截断、不显示大小），点击与对话里点胶囊去同一个地方（`resolveDeliverable`）。文件现状与胶囊同一份
  * （`useDeliverableFile`，查询缓存共用，监听见 `useSessionOutputWatch`）：已不存在、无法访问的条目留在清单里（产出过
  * 就是事实），置灰、划线、写明原因、不可点，不让用户点了才发现。只有渲染出来的行才现读（默认五条）。有过产出才出现。
+ *
+ * 每行与对话里的交付胶囊是同一个对象（`ObjectTarget`，规则同 `DeliverableCapsule`）：能打开的行登记对象，右键是对象菜单
+ * （`ObjectContextMenu`），文件与目录悬停出「⋯」（`ObjectMoreButton`）、可拖到访达（`useObjectDrag`）；网址只有右键里的
+ * 网址动作。打开器的所属 Session 由卡片一处给出（`LinkSessionContext`），行、右键菜单与「⋯」共用，本机网页因此在这个
+ * 会话的内置浏览器里打开。
  */
 
 export function useOutputsHasContent(sessionId: number | null): boolean {
@@ -28,14 +37,18 @@ export function OutputsSummary({ sessionId }: { sessionId: number }) {
   return <>{useSessionOutputs(sessionId).length}</>;
 }
 
-function OutputRow({ deliverable, sessionId }: { deliverable: TransportDeliverable; sessionId: number }) {
-  const links = useOpenLink("tool", sessionId);
+function OutputRow({ deliverable }: { deliverable: TransportDeliverable }) {
+  const links = useOpenLink("tool");
   const { name, path, badge } = describeDeliverable(deliverable);
-  const reason = unavailableReason(useDeliverableFile(deliverable));
+  const reason = unavailableReason(useDeliverableFile(deliverable).state);
   const target = reason ? null : links.resolveDeliverable(deliverable);
+  const object: ObjectTarget | null = target && { kind: "link", target, directory: deliverable.type === "directory" };
+  // 文件与目录有「⋯」并可拖出；网址、读不了的、当前界面打不开的条目没有（与交付胶囊一致）。
+  const menu = object !== null && deliverable.type !== "url";
+  const drag = useObjectDrag(menu ? object : null);
   const title = deliverable.caption ? `${deliverable.caption}\n${path}` : path;
   return (
-    <li>
+    <li ref={object ? objectTargetRef(object) : undefined} {...drag} data-reveal-scope className="relative">
       <button
         type="button"
         data-slot="aside-output"
@@ -44,12 +57,19 @@ function OutputRow({ deliverable, sessionId }: { deliverable: TransportDeliverab
         aria-disabled={!target || undefined}
         title={reason ? `${reason}\n${title}` : title}
         onClick={() => target && links.open(target)}
-        className="hover:bg-muted focus-visible:ring-ring flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm outline-none focus-visible:ring-2 aria-disabled:cursor-default aria-disabled:hover:bg-transparent"
+        className={cn(
+          "hover:bg-muted focus-visible:ring-ring flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm outline-none focus-visible:ring-2 aria-disabled:cursor-default aria-disabled:hover:bg-transparent",
+          // 给悬停出现的「⋯」留位，名称不被它盖住。
+          menu && "pr-8",
+        )}
       >
         <DeliverableBadge>{badge}</DeliverableBadge>
         <MiddleTruncate text={name} className={cn("min-w-0 flex-1", reason && "text-muted-foreground line-through")} />
         {reason && <span className="text-muted-foreground shrink-0 text-xs">{reason}</span>}
       </button>
+      {menu && (
+        <ObjectMoreButton target={object} name={name} linkSource="tool" source="outputs" className="absolute top-1/2 right-0.5 size-6 -translate-y-1/2" />
+      )}
     </li>
   );
 }
@@ -59,10 +79,12 @@ export function OutputsBody({ sessionId }: { sessionId: number }) {
   const [expanded, setExpanded] = useState(false);
   const visible = expanded ? entries : entries.slice(0, VISIBLE_COUNT);
   return (
-    <>
-      <ul className="flex flex-col gap-0.5">
-        {visible.map((output) => <OutputRow key={output.key} deliverable={output} sessionId={sessionId} />)}
-      </ul>
+    <LinkSessionContext.Provider value={sessionId}>
+      <ObjectContextMenu linkSource="tool" surface="outputs">
+        <ul className="flex flex-col gap-0.5">
+          {visible.map((output) => <OutputRow key={output.key} deliverable={output} />)}
+        </ul>
+      </ObjectContextMenu>
       {entries.length > VISIBLE_COUNT && (
         <button
           type="button"
@@ -73,6 +95,6 @@ export function OutputsBody({ sessionId }: { sessionId: number }) {
           {expanded ? "收起" : `显示更多（${entries.length - VISIBLE_COUNT}）`}
         </button>
       )}
-    </>
+    </LinkSessionContext.Provider>
   );
 }

@@ -1,7 +1,7 @@
 import { useQueries, type UseQueryOptions } from "@tanstack/react-query";
 
 import type { LinkOpener } from "@/components/links/use-open-link";
-import { presenceKey, provesMissing } from "@/lib/links/known-missing-target";
+import { presenceKeys, provesMissing } from "@/lib/links/known-missing-target";
 import type { LinkTarget } from "@/lib/links/resolve-link";
 
 /**
@@ -14,9 +14,16 @@ import type { LinkTarget } from "@/lib/links/resolve-link";
  * 链接离开屏幕超过缓存回收时间再回来时恢复可点，再点一次会重新确认。
  */
 export function useReachableTarget<T extends LinkTarget>(target: T | null, scope: LinkOpener["fileScope"]): T | null {
-  const key = target === null ? null : presenceKey(target, scope);
-  // 停用的观察者不需要 queryFn：它从不发请求，缓存里那条查询的 queryFn 由打开入口的 `fetchQuery` 带入。
-  const queries: UseQueryOptions[] = key === null ? [] : [{ queryKey: key, enabled: false }];
-  const [state] = useQueries({ queries });
-  return state !== undefined && provesMissing(state) ? null : target;
+  return useKnownMissing(target, scope) ? null : target;
+}
+
+/**
+ * 目标是否已确认不存在（规则见 `known-missing-target`）。以停用的观察者挂在存在性查询上：只读不发请求，同时让
+ * 「不存在」在显示期间不被缓存回收。交付物现读也经它合入链接留下的事实，两处对同一个文件说法一致。
+ */
+export function useKnownMissing(target: LinkTarget | null, scope: LinkOpener["fileScope"]): boolean {
+  const keys = target === null ? [] : presenceKeys(target, scope);
+  // 停用的观察者不需要 queryFn：它从不发请求，缓存里那条查询的 queryFn 由读取它的入口带入。
+  const queries: UseQueryOptions[] = keys.map((queryKey) => ({ queryKey, enabled: false }));
+  return provesMissing(useQueries({ queries }));
 }

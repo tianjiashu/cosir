@@ -11,7 +11,6 @@ export type ReadingPosition = {
   tail?: boolean;
   /** 阅读位置（按行，渲染与源码视图共用；见 `ReadingAnchor`）；没有时从这一段的开头读。 */
   anchor?: ReadingAnchor;
-  encoding?: string;
   /** 待定位的行范围（链接带行号打开时写入）；文本预览选中并居中后清除，之后照常按 `anchor` 恢复。 */
   reveal?: LineRange;
   /** 待定位的 PDF 页码（引用带页码打开时写入）；PDF 预览跳转后清除。 */

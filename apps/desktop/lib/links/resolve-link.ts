@@ -159,22 +159,26 @@ class PathPlace {
 }
 
 /**
- * 交付记录的打开目标：记录是工具观察过的事实（规范路径、是否在工作区内），归属直接用后端给的 `workspacePath`，
- * 不再按字符串判定；绝对路径（后端的原生写法）只换成本机唯一写法（`LocalPath.text`）供本机标签使用。
+ * 交付记录的打开目标：文件与目录是哪一个由 `deliverableLocation` 定，这里只加网页的去向。
  * 与 `resolveLink` 同一套去向：工作区内文件进文件浏览器（`.html` 进内置浏览器）、目录在文件树里展开、网址按网页规则；
  * 工作区外的 `.html` 进内置浏览器，其余工作区外的文件与目录进本机标签。
- * 没有工作区的界面不认工作区路径。
  */
 export function resolveDeliverable(deliverable: TransportDeliverable, base: LinkBase): LinkTarget | null {
   if (deliverable.type === "url") return webLink(deliverable.url);
-  const { absolutePath } = deliverable;
-  const location = LocalPath.of(absolutePath);
-  const isPage = deliverable.type === "file" && PAGE_FILE.test(absolutePath);
-  const workspace: WorkspaceLink | null = deliverable.workspacePath !== null && base.workspaceRoot !== null
+  const location = deliverableLocation(deliverable, base);
+  if (deliverable.type === "file" && PAGE_FILE.test(deliverable.absolutePath))
+    return { kind: "page", url: LocalPath.of(deliverable.absolutePath).fileUrl, path: deliverable.absolutePath, workspace: location.kind === "workspace" ? location : null };
+  return location;
+}
+
+/**
+ * 交付的文件或目录是哪一个：交付物的打开、现读、监听、图源与右键目标都从这里取，「工作区内还是工作区外」只在这里判定。
+ * 归属用后端观察到的 `workspacePath`，不按字符串猜；没有工作区的界面不认工作区路径，同一个文件按本机路径看（本机来源也读得到）。
+ */
+export function deliverableLocation(deliverable: Exclude<TransportDeliverable, { type: "url" }>, base: LinkBase): WorkspaceLink | LocalPathLink {
+  return deliverable.workspacePath !== null && base.workspaceRoot !== null
     ? { kind: "workspace", path: deliverable.workspacePath === "." ? "" : deliverable.workspacePath, directory: deliverable.type === "directory" }
-    : null;
-  if (isPage) return { kind: "page", url: location.fileUrl, path: absolutePath, workspace };
-  return workspace ?? { kind: "local-path", path: location.text };
+    : { kind: "local-path", path: LocalPath.of(deliverable.absolutePath).text };
 }
 
 /** 原始路径按字面处理，仅识别 :行[:列] 后缀，不进行 URL 解码。 */
@@ -242,9 +246,15 @@ function expandHome(path: string): string | null {
   return HOME_DIR === null ? null : `${HOME_DIR.replace(/[\\/]+$/, "")}/${path.slice(2)}`;
 }
 
-function lineRange(start: string, end?: string): LineRange {
+/**
+ * 数字串换成行范围（倒序取起点）；行号超出安全整数时不带位置（undefined）。行号是这里由文本变成数字的：
+ * `Number` 换不准的大数写回时成了 `1e+22`，`<ref lines>` 不再合法、整个引用退化成普通文本，所以在这一处挡下，
+ * 下游（引用、摘录位置、打开到行）都只拿到可写回的行号。胶囊上的行号读回来也经这里（`refLineRange`）。
+ */
+export function lineRange(start: string, end?: string): LineRange | undefined {
   const first = Number(start);
   const last = end ? Number(end) : first;
+  if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last)) return undefined;
   return { start: first, end: Math.max(first, last) };
 }
 

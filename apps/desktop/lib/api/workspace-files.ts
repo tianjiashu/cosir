@@ -32,7 +32,6 @@ export type FileInfo = {
   version: string;
   kind: FileKind;
   mime: string;
-  encoding: string | null;
   /** 位图的原图尺寸（后端只读文件头）；非位图为 null，位图读不出（过大、损坏）也为 null。 */
   width: number | null;
   height: number | null;
@@ -53,7 +52,6 @@ export type TextPage = {
   next_offset: number | null;
   size: number;
   version: string;
-  encoding: string;
 };
 export type SearchBatch = {
   entries: FileEntry[];
@@ -153,14 +151,13 @@ export const getText = (
   scope: FileScope,
   path: string,
   offset: number,
-  encoding: string,
   version: string,
   tail: boolean,
   before: number | undefined,
   signal?: AbortSignal,
 ) =>
   requestJson<TextPage>(
-    scope.url("text", { path, offset, encoding, version, tail, before }),
+    scope.url("text", { path, offset, version, tail, before }),
     { signal },
   );
 

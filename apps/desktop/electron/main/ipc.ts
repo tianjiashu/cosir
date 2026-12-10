@@ -7,7 +7,11 @@ import { tabContextOf } from "./browser/params";
 import { pageUrl } from "./browser/page-url";
 import { BROWSER_USER_WORDING, type BrowserErrorCode } from "./browser/errors";
 import { appendJsonLine, logDesktopEvent } from "./desktop-log";
-import { openExternally, parseExistingPath, parseThumbnailEdge, quickLook, revealFile, thumbnail } from "./files/file-actions";
+import { openExternally, quickLook, revealFile, thumbnail } from "./files/file-actions";
+import { copyFilesToClipboard } from "./files/file-clipboard";
+import { startFileDrag } from "./files/file-drag";
+import { parseExistingPath, parseExistingPaths, parseSaveAsSource, parseThumbnailEdge } from "./files/file-params";
+import { saveAs } from "./files/save-as";
 import { HostMethodError } from "./host-link/method-registry";
 import { HostUserError } from "./host-user-error";
 import { appLogDir } from "./paths";
@@ -64,11 +68,20 @@ export function registerHostIpc(supervisor: BackendSupervisor, browser: BrowserH
     parseDialogId(dialogId),
     parseDialogAnswer(answer),
   ));
-  handle(HOST_CHANNEL.browserRevealDownload, (_event, downloadId) => browser.revealDownload(parseDownloadId(downloadId)));
   handle(HOST_CHANNEL.filesReveal, (_event, absolutePath) => revealFile(parseExistingPath(absolutePath)));
   handle(HOST_CHANNEL.filesOpenExternally, (_event, absolutePath) => openExternally(parseExistingPath(absolutePath)));
   handle(HOST_CHANNEL.filesQuickLook, (_event, absolutePath) => quickLook(parseExistingPath(absolutePath)));
   handle(HOST_CHANNEL.filesThumbnail, (_event, absolutePath, edge) => thumbnail(parseExistingPath(absolutePath), parseThumbnailEdge(edge)));
+  handle(HOST_CHANNEL.filesCopy, (_event, absolutePaths) => copyFilesToClipboard(parseExistingPaths(absolutePaths)));
+  handle(HOST_CHANNEL.filesSaveAs, (_event, source) => saveAs(parseSaveAsSource(source)));
+  // 单向消息：系统拖动要在 dragstart 的同一轮里发起，没有应答可回，失败只能落日志（拖动不开始就是用户看到的结果）。
+  ipcMain.on(HOST_CHANNEL.filesStartDrag, (event, absolutePaths: unknown) => {
+    try {
+      startFileDrag(event.sender, parseExistingPaths(absolutePaths));
+    } catch (error) {
+      failureMessage(HOST_CHANNEL.filesStartDrag, error);
+    }
+  });
 }
 
 /** 地址栏输入：与 Agent 打开同一条规则（`pageUrl`），被拒的浏览器错误码由 `failureMessage` 换成用户说法。 */
@@ -106,11 +119,6 @@ function parseDialogAnswer(value: unknown): BrowserDialogAnswer {
 
 function parseDialogId(value: unknown): number {
   if (typeof value !== "number") throw new HostUserError("弹窗标识不合法");
-  return value;
-}
-
-function parseDownloadId(value: unknown): string {
-  if (typeof value !== "string") throw new HostUserError("下载标识不合法");
   return value;
 }
 

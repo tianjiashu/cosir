@@ -6,7 +6,7 @@ const CONVERSATION_MIN_WIDTH = 640;
 export type ConversationAsidePlacement = "docked" | "floating";
 
 /**
- * 侧栏的摆放方式。`viewportWidth` 是对话视口（滚动容器）的宽度：侧栏是视口里的附注，固定与否都不改变
+ * 侧栏的摆放方式。`viewportWidth` 是对话视口（滚动容器）的宽度：侧栏叠在视口上，固定与否都不改变
  * 视口宽度，所以按它判断不会来回抖动。打开右侧面板与窗口变窄都只是让视口变窄。
  */
 export function conversationAsidePlacement(viewportWidth: number): ConversationAsidePlacement {

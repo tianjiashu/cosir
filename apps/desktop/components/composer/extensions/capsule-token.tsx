@@ -41,6 +41,7 @@ function CapsuleTokenView({ node, editor, getPos }: NodeViewProps) {
       ) : capsule.kind === "skill" ? (
         <SkillChip
           name={capsule.name}
+          path={capsule.path}
           remove={{ label: `移除 Skill ${capsule.name}`, onClick: remove }}
           disabled={context.disabled}
         />

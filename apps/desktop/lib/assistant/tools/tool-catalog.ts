@@ -13,6 +13,7 @@
  * 状态或结果判断。
  */
 import { baseName } from "@/lib/files/file-name";
+import { codePointPrefix } from "@/electron/shared/code-point-prefix";
 
 /** 调用行标题：动词（或意图）+ 目标，如 `读取文件` + `src/a.ts`；没写意图的命令在目标里露首行、全文归展开体。 */
 export type ToolHeading = {
@@ -63,7 +64,7 @@ function withMore(values: unknown): string | null {
 
 /** 长文本（脚本表达式）只取开头一段，超出用省略号。 */
 function clipped(value: string | null, max: number): string | null {
-  return value !== null && value.length > max ? `${value.slice(0, max)}…` : value;
+  return value !== null && value.length > max ? `${codePointPrefix(value, max)}…` : value;
 }
 
 function joined(...parts: (string | null)[]): string | null {

@@ -21,7 +21,7 @@ import { projectTurnHeading, TURN_HEADING_HEIGHT } from "./turn-heading";
  * 都会按「真实 − 估计」补偿滚动位置，固定常量（曾为 120px，而回答常见 700px 以上）会让补偿量
  * 达到数百像素，惯性滚动会因此被打断（最初在已移除的 WKWebView 宿主上观察到）。真实高度仍以测量为准，这里只逐行区分 Markdown
  * 的块类型（标题、列表、表格、代码、正文）与用户附件；过程区和工具组读取用户开合覆盖（未传 Session 时
- * 按默认值计），调用行展开体、公式与 Mermaid 不建模。正文常量用单一特性的消息在 `max-w-3xl` 对话列宽
+ * 按默认值计），调用行展开体、公式与 Mermaid 不建模。正文常量用单一特性的消息在标定行宽
  * （`CALIBRATED_WIDTH`）下逐项实测得出；`width` 是行宽（停靠面板会让它变窄），每行容纳的字数按它与标定列宽之比
  * 换算——行高记忆按列宽分桶，列宽一变整桶作废、全部回到这里，所以估算也必须认列宽。还没布局、拿不到列宽时按标定列宽算。
  */
@@ -34,7 +34,7 @@ export function estimateMessageHeight(message: ThreadMessage | undefined, sessio
       : userHeight(message, scale, sessionId));
 }
 
-/** 正文常量标定时的行宽（`max-w-3xl` 对话列的内容宽度）。 */
+/** 正文常量实测标定时的行宽，只作换算基准，不是当前对话列宽（那归 `--container-conversation`）；重新标定常量时才改。 */
 const CALIBRATED_WIDTH = 736;
 
 /** `text` 是按 `scale` 折行的正文高度，列宽变了只重算这一项。 */
@@ -249,23 +249,34 @@ const HEADING = /^\s*(#{1,6})\s/;
 // 列表项：正文行高加项距（0.25em）。
 const LIST_ITEM_HEIGHT = 30;
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s/;
+// 表格：单行的行高，之后每多折一行加一个正文行（`text-sm`）。宽度单位是 15px 的全角字，每列左右内边距共 32px。
 const TABLE_ROW_HEIGHT = 39;
+const TABLE_LINE_HEIGHT = 22;
+const TABLE_LINE_UNITS = 49;
+const TABLE_CELL_PADDING_UNITS = 2.1;
+// 列宽下限 5.5rem（`markdown.css` 的 `[data-table-cell-content]`）。
+const TABLE_COLUMN_FLOOR_UNITS = 5.9;
+// 单元格里不占宽度的 Markdown 记号：链接只留文字，去掉行内代码与强调的标记。
+const TABLE_LINK = /\[([^\]]*)\]\([^)]*\)/g;
+const TABLE_MARKS = /[`*]/g;
 const TABLE_CHROME = 3;
 const TABLE_ROW = /^\s*\|/;
 const TABLE_DIVIDER = /^\s*\|?\s*:?-{3,}/;
-// 代码块按 Chromium 实测：对话里的代码块由应用画（conversation-code-block.tsx），固定部分是边框加上下内边距，每行 23px。
-const CODE_LINE_HEIGHT = 23;
+// 代码块按 Chromium 实测：对话里的代码块由应用画（conversation-code-block.tsx），固定部分是边框加上下内边距，每行 22px（`--text-code--line-height`）。
+// 长行折行，行号与内边距之外每行约 78 个等宽字符，按 `textLines` 的半角宽度折成单位。
+const CODE_LINE_HEIGHT = 22;
 const CODE_BLOCK_CHROME = 58;
+const CODE_LINE_UNITS = 43;
 
 /** 块间距只在块与块之间（`markdown.css` 的 `> :not(:last-child)`），最后一块之后没有。 */
 function markdownHeight(text: string, scale: number): number {
   const lineUnits = PROSE_LINE_UNITS * scale;
   let height = 0;
   let codeLines = -1;
-  let tableRows = 0;
+  let tableRows: string[] = [];
   const closeTable = () => {
-    if (tableRows > 0) height += TABLE_CHROME + tableRows * TABLE_ROW_HEIGHT;
-    tableRows = 0;
+    if (tableRows.length > 0) height += tableHeight(tableRows, scale);
+    tableRows = [];
   };
   for (const block of text.split(/\n{2,}/)) {
     for (const line of block.split("\n")) {
@@ -278,11 +289,11 @@ function markdownHeight(text: string, scale: number): number {
         continue;
       }
       if (codeLines >= 0) {
-        codeLines += 1;
+        codeLines += textLines(line, CODE_LINE_UNITS * scale);
         continue;
       }
       if (TABLE_ROW.test(line)) {
-        if (!TABLE_DIVIDER.test(line)) tableRows += 1;
+        if (!TABLE_DIVIDER.test(line)) tableRows.push(line);
         continue;
       }
       closeTable();
@@ -300,15 +311,40 @@ function markdownHeight(text: string, scale: number): number {
   return height;
 }
 
-/** 折行后的行数：全角字符计 1 个宽度单位，其余计 0.55。空行算一行。 */
+/**
+ * 表格高度：单元格都折行（`markdown.css`），一行的高度由折得最多的单元格决定。列宽近似浏览器的自动布局：每列先给下限
+ * （内容宽与定值取小），剩下的按各列还差多少分；下限都放不下时表格横向滚动，各列就是下限。
+ */
+function tableHeight(rows: string[], scale: number): number {
+  const cells = rows.map((row) => row.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/)
+    .map((cell) => textUnits(cell.trim().replace(TABLE_LINK, "$1").replace(TABLE_MARKS, ""))));
+  const columns = cells[0].map((_, column) => {
+    const content = cells.reduce((widest, row) => Math.max(widest, row[column] ?? 0), 0);
+    return { content, floor: Math.min(content, TABLE_COLUMN_FLOOR_UNITS) };
+  });
+  const floors = columns.reduce((sum, column) => sum + column.floor, 0);
+  const missing = columns.reduce((sum, column) => sum + column.content - column.floor, 0);
+  const spare = TABLE_LINE_UNITS * scale - columns.length * TABLE_CELL_PADDING_UNITS - floors;
+  const share = missing === 0 ? 0 : Math.min(1, Math.max(0, spare / missing));
+  return cells.reduce((height, row) => {
+    const lines = columns.reduce((most, { content, floor }, column) => {
+      const units = row[column] ?? 0;
+      return units === 0 ? most : Math.max(most, Math.ceil(units / (floor + (content - floor) * share)));
+    }, 1);
+    return height + TABLE_ROW_HEIGHT + (lines - 1) * TABLE_LINE_HEIGHT;
+  }, TABLE_CHROME);
+}
+
+/** 一段文字的宽度：全角字符计 1 个单位，其余计 0.55。 */
+function textUnits(text: string): number {
+  let units = 0;
+  for (const char of text) units += char.charCodeAt(0) > 0x2e7f ? 1 : 0.55;
+  return units;
+}
+
+/** 折行后的行数。空行算一行。 */
 function textLines(text: string, unitsPerLine: number): number {
-  let lines = 0;
-  for (const line of text.split("\n")) {
-    let units = 0;
-    for (const char of line) units += char.charCodeAt(0) > 0x2e7f ? 1 : 0.55;
-    lines += Math.max(1, Math.ceil(units / unitsPerLine));
-  }
-  return lines;
+  return text.split("\n").reduce((lines, line) => lines + Math.max(1, Math.ceil(textUnits(line) / unitsPerLine)), 0);
 }
 
 function proposalCardHeight(part: TransportToolCallPart): number {

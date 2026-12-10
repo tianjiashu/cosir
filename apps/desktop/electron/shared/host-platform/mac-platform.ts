@@ -16,7 +16,8 @@ export class MacPlatform extends PosixPlatform {
   readonly trafficLights = { x: 20, y: 22, width: 52 };
   readonly hasDock = true;
   readonly trayTemplateImage = true;
-  readonly fileCapabilities = { quickLook: true, thumbnail: true };
+  readonly fileCapabilities = { quickLook: true, thumbnail: true, copyFiles: true };
+  readonly gnomeCopiedFiles = false;
   readonly fileManagerName = "访达";
   readonly launchableExtensions: ReadonlySet<string> = new Set([
     ".app", ".command", ".tool", ".terminal", ".sh", ".workflow", ".action", ".fileloc", ".inetloc",

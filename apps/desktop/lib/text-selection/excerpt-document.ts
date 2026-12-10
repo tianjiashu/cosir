@@ -1,3 +1,4 @@
+import { codePointPrefix } from "@/electron/shared/code-point-prefix";
 import { QUOTE_TEXT_MAX } from "@/lib/assistant/capsules";
 import type { Nodes, Root, RootContent } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
@@ -6,9 +7,15 @@ import { gfmTableToMarkdown } from "mdast-util-gfm-table";
 import { toMarkdown } from "mdast-util-to-markdown";
 import { gfmTable } from "micromark-extension-gfm-table";
 
+/**
+ * 摘录的一段：`markdown` 是 Markdown 源文（按语法树截断）；`code` 包成代码块；`text` 是不带结构的纯文本（网页选中的
+ * 文字、页面标题、渲染后段落里选中的字），原样保留，超长时直接截前缀——它没有语法可言，按 Markdown 解析反而会把
+ * 形似 HTML 的字当成标签、整段舍弃。
+ */
 export type ExcerptPart =
   | { kind: "markdown"; text: string }
-  | { kind: "code"; text: string; language?: string };
+  | { kind: "code"; text: string; language?: string }
+  | { kind: "text"; text: string };
 
 const TRUNCATED_MARK = "…（已截断）";
 const SEPARATOR = "\n\n";
@@ -60,10 +67,11 @@ function fitMarkdown(source: string, budget: number): string {
       let best = "";
       while (low <= high) {
         const middle = Math.floor((low + high) / 2);
-        const candidate = { ...node, value: node.value.slice(0, middle) } as RootContent;
+        const prefix = codePointPrefix(node.value, middle);
+        const candidate = { ...node, value: prefix } as RootContent;
         siblings.push(candidate);
         if (fits()) {
-          best = node.value.slice(0, middle);
+          best = prefix;
           low = middle + 1;
         } else {
           high = middle - 1;
@@ -80,15 +88,17 @@ function fitMarkdown(source: string, budget: number): string {
 }
 
 /**
- * 摘录的唯一输出边界：短 Markdown 保留原样，代码经序列化闭合流式围栏；超长时按 AST 裁剪。
- * 代码在内容内部裁剪，含 HTML 的超长片段整体舍弃，避免切断跨节点标签。HTML 渲染能力保持不变。
- * 上限计算包含块间空行、动态围栏和截断标记，返回值不再经字符串切片。
+ * 摘录的唯一输出边界（所有摘录胶囊的原文都经这里，上限与后端 `QuoteCapsule.MAX_TEXT_LENGTH` 同值）：短 Markdown 与
+ * 纯文本保留原样，代码经序列化闭合流式围栏；超长时 Markdown 按 AST 裁剪，纯文本截前缀。
+ * 代码在内容内部裁剪，含 HTML 的超长 Markdown 片段整体舍弃，避免切断跨节点标签。HTML 渲染能力保持不变。
+ * 上限计算包含块间空行、动态围栏和截断标记；一切截断都在码点边界（`codePointPrefix`），不留落单的代理项。
  */
 export function excerptDocument(parts: readonly ExcerptPart[], max = QUOTE_TEXT_MAX): string | null {
   const nonempty = parts.filter((part) => part.text.trim());
   if (!nonempty.length) return null;
   const serialized = nonempty.map((part) => {
     if (part.kind === "code") return code(part.text, part.language);
+    if (part.kind === "text") return part.text.trim();
     const tree = markdown(part.text);
     return containsNode(tree, "code") ? serialize(tree) : part.text.trim();
   });
@@ -110,7 +120,7 @@ export function excerptDocument(parts: readonly ExcerptPart[], max = QUOTE_TEXT_
       let best = "";
       while (low <= high) {
         const middle = Math.floor((low + high) / 2);
-        const candidate = code(part.text.slice(0, middle) + "\n" + TRUNCATED_MARK, part.language);
+        const candidate = code(codePointPrefix(part.text, middle) + "\n" + TRUNCATED_MARK, part.language);
         if (candidate.length <= remaining) {
           best = candidate;
           low = middle + 1;
@@ -118,7 +128,8 @@ export function excerptDocument(parts: readonly ExcerptPart[], max = QUOTE_TEXT_
       }
       if (best) output.push(best);
     } else {
-      const prefix = fitMarkdown(part.text, Math.max(0, remaining - SEPARATOR.length - TRUNCATED_MARK.length));
+      const budget = Math.max(0, remaining - SEPARATOR.length - TRUNCATED_MARK.length);
+      const prefix = part.kind === "text" ? codePointPrefix(whole, budget).trimEnd() : fitMarkdown(part.text, budget);
       const suffix = prefix ? SEPARATOR : "";
       if (prefix.length + suffix.length + TRUNCATED_MARK.length <= remaining)
         output.push(prefix + suffix + TRUNCATED_MARK);

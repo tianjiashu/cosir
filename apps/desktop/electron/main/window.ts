@@ -1,11 +1,13 @@
 import path from "node:path";
-import { app, BrowserWindow, nativeTheme, session, shell } from "electron";
+import { app, BrowserWindow, nativeTheme, session } from "electron";
 
 import { HOME_DIR_ARGUMENT } from "../shared/host-contract";
 import { iconPath } from "./app-icon";
 import { currentPlatform } from "./host-platform";
 import { APP_ORIGIN } from "./app-protocol";
 import { logDesktopEvent } from "./desktop-log";
+import { openExternalUrl } from "./external-url";
+import { installMainWindowMenu } from "./context-menu/main-window-menu";
 
 const devServerUrl = process.env.COSIR_RENDERER_URL;
 const rendererUrl = devServerUrl ?? `${APP_ORIGIN}/`;
@@ -48,6 +50,7 @@ export function createMainWindow(): BrowserWindow {
     },
   });
   restrictNavigation(window);
+  installMainWindowMenu(window);
   logRendererFailures(window);
   window.on("close", (event) => {
     if (quitting) return;
@@ -124,28 +127,19 @@ function titleBarOverlay(): Electron.TitleBarOverlayOptions {
 }
 
 /**
- * 页面只能停留在自身来源：站外链接交给系统浏览器打开，新窗口一律拒绝。
+ * 页面只能停留在自身来源：站外链接交给默认浏览器打开（`external-url.ts`），新窗口一律拒绝。
  * 渲染进程拿不到 Node 能力，这一层保证它也不会被导航到不受信任的页面。
  */
 function restrictNavigation(window: BrowserWindow): void {
   window.webContents.on("will-navigate", (event, url) => {
     if (new URL(url).origin === rendererOrigin) return;
     event.preventDefault();
-    openExternally(url);
+    void openExternalUrl(url, window);
   });
   window.webContents.setWindowOpenHandler(({ url }) => {
-    openExternally(url);
+    void openExternalUrl(url, window);
     return { action: "deny" };
   });
-}
-
-function openExternally(url: string): void {
-  const protocol = new URL(url).protocol;
-  if (protocol !== "http:" && protocol !== "https:" && protocol !== "mailto:") {
-    logDesktopEvent("WARNING", "main_window", "external_url_blocked", { protocol });
-    return;
-  }
-  void shell.openExternal(url);
 }
 
 function logRendererFailures(window: BrowserWindow): void {

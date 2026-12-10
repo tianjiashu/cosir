@@ -1,8 +1,9 @@
 """write_file 工具实现。
 
-本模块只承载 write_file 这一个工具。覆盖已有文件时新内容换成原文件的格式（BOM、出现最多的
-行终止符，见 ``FileLines.conformed``），新建文件按模型给的原样，经 ``atomic_write_bytes`` 原子写；落盘前做行号污染门禁（拒绝把 read_file 的带行号
-输出回写）；覆盖已有文件前要求本 Session 看过它且之后没被改过，
+本模块只承载 write_file 这一个工具。覆盖已有文件时新内容换成原文件的格式（编码、BOM、出现最多的
+行终止符，见 ``FileLines.conformed``），新建文件按模型给的原样写成 UTF-8，经
+``atomic_write_bytes`` 原子写；落盘前做行号污染门禁（拒绝把 read_file 的带行号输出回写）；
+覆盖已有文件前要求本 Session 看过它且之后没被改过，
 成功后返回文件变更展示数据。落盘后的语法检查只在发现问题时通过
 success content 提供简短警告，不改变写入成功状态。
 
@@ -37,7 +38,7 @@ from app.tools.display.file_change_display import (
 from app.tools.file_system.facts.file_facts import FileFacts
 from app.tools.file_system.facts.file_mutation import FileMutation
 from app.tools.file_system.facts.file_version import FileVersion
-from app.tools.file_system.file_lines import FileLines
+from app.tools.file_system.file_lines import FileLines, NotTextFile, UnwritableText
 from app.tools.file_system.path_resolver import PathResolver
 from app.tools.file_system.write_attribution import write_attribution
 from app.tools.file_system.write_policy import WriteRefused, WriteTarget, file_write_policy
@@ -152,15 +153,19 @@ class WriteFileTool(HandlerBase):
         try:
             with file_write_policy.reserve(target, execution_context):
                 if existed:
-                    # 覆盖前要求读过这一版全文，它必是 UTF-8；宽松解码只为检查之后被终端等换掉时不在解码上崩，
-                    # 交给 confirm_read 按版本拒绝。原文只取格式与展示用的修改前内容，不拼进新文件。
-                    existing = FileLines.read(resolved, errors="replace")
-                    file_write_policy.confirm_read(target, existing.version, execution_context)
+                    # 原文只取格式与展示用的修改前内容，不拼进新文件。不是文本就没有格式可跟随，按新建写；检查之后
+                    # 才被终端等换掉的，由 confirm_read 按版本拒绝。
+                    try:
+                        existing = FileLines.read(resolved)
+                        read_version = existing.version
+                    except NotTextFile as exc:
+                        read_version = exc.version
+                    file_write_policy.confirm_read(target, read_version, execution_context)
                 new_lines = existing.conformed(content) if existing else FileLines.from_text(content)
                 if cancellation_registry.is_cancelled(execution_context.session_id):
                     return tool_cancelled(tool_name=self.name)
                 atomic_write_bytes(
-                    resolved, new_lines.encoded(), containment_root=resolver.write_containment(resolved)
+                    resolved, new_lines.source, containment_root=resolver.write_containment(resolved)
                 )
                 written = FileFacts(
                     mutations=(
@@ -177,6 +182,8 @@ class WriteFileTool(HandlerBase):
                 facts = written.as_result(execution_context)
         except WriteRefused as exc:
             return tool_error(self.name, str(exc))
+        except UnwritableText as exc:
+            return tool_error(self.name, f"could not write {path}: {exc.for_model()}")
         except OSError as exc:
             return tool_error(
                 self.name, os_error_message(exc, "write the file")

@@ -1,16 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
+import { useAddToConversation } from "@/components/add-to-conversation/add-to-conversation";
 import type { QuoteCapsule } from "@/lib/assistant/capsules";
+import { frontendLog } from "@/lib/logging/frontend-log";
 import { activeSelection } from "@/lib/text-selection/active-selection";
 
 /** 浮条锚点：选区第一行的矩形（浮条放在它上方），随滚动现算（floating-ui 的虚拟元素）。 */
 export type SelectionAnchor = { getBoundingClientRect: () => DOMRect; contextElement?: Element };
 
 /**
- * 一次已确定的选区：能换成的摘录与浮条锚点；`range` 只在 DOM 选区时有（评论框打开期间用它画替身高亮）。
- * `clear` 由来源给出：摘录加进输入框后清掉页面上的选区（DOM 选区与终端自己的选区清法不同）。
+ * 一次已确定的选区：能换成的摘录与浮条锚点。
+ * `text` 是选中的原样文字，浮条的「复制」只写它（摘录 `quote.text` 已按出处重组成 Markdown、可能包了围栏，不是
+ * 用户选中的样子）。`clear` 由来源给出：摘录加进输入框后清掉页面上的选区（DOM 选区与终端自己的选区清法不同）。
  */
-export type PendingSelection = { quote: QuoteCapsule; anchor: SelectionAnchor; range: Range | null; clear: () => void };
+export type PendingSelection = { quote: QuoteCapsule; text: string; anchor: SelectionAnchor; clear: () => void };
 
 /**
  * 这次松开是否确定选区：只认主键（左键）松开与键盘。右键松开不算——右键是打开菜单，macOS 上右键还会先选中
@@ -23,61 +26,78 @@ export function settlesSelection(event: SettleEvent): boolean {
 /** 松开鼠标或键盘的事件（DOM 或 React 的都行）：鼠标带 `button`，键盘没有。 */
 export type SettleEvent = { type: string; button?: number };
 
+/** 选区所在界面：摘录要求输入框属于哪个工作区（`FileScope.composerWorkspaceId`，不绑工作区为 null），以及日志里的来源。 */
+export type TextSelectionOrigin = { workspaceId: number | null; source: "conversation" | "file" | "terminal" };
+
 export type TextSelectionState = {
   pending: PendingSelection | null;
-  commenting: boolean;
-  /** 选区来源报告选区确定或消失；评论框打开期间选区归评论框，报告被忽略。 */
+  origin: TextSelectionOrigin;
+  /** 此刻不能添加到对话的原因，能加为 null；浮条、⌘L 与右键菜单同一个说法。 */
+  unavailable: string | null;
+  /** 选区来源报告选区确定或消失。 */
   report: (selection: PendingSelection | null) => void;
-  /** 打开评论框；没有选区时返回 false（调用方可退回别的动作，如阅读器添加整个文件）。 */
-  startComment: () => boolean;
+  /** 把选区作为摘录加进当前会话的输入框；没有选区或此刻不能加时返回 false，由入口说明。 */
+  addToConversation: () => boolean;
   close: () => void;
 };
 
 /**
- * 一个界面的「选中 → 对话」状态：选区来源（DOM 或编辑器）报告选区，浮条与快捷键据此显示与打开评论框。
- * 浮条显隐只看这里的 `pending`——选区这一个事实，不另设「点到外面就关」的第二个判定。
+ * 一个界面的「选中 → 对话」状态：选区来源（DOM、编辑器或终端）报告选区，浮条、⌘L、阅读工具栏与右键菜单都经
+ * `addToConversation` 加进输入框——只有这一个动作，不在入口各写一份。批注在输入框的摘录条上补（`QuoteBar`）。
  *
- * 全应用同一时刻只有一个来源的选区有效（`activeSelection`）：报告新选区即认领，别的来源认领时放弃自己还没打开
- * 评论框的选区；评论框里可能已写了批注，不替用户丢掉。
+ * 全应用同一时刻只有一个来源的选区有效（`activeSelection`）：报告新选区即认领，别的来源认领时放弃自己的选区。
  */
-export function useTextSelection(): TextSelectionState {
+export function useTextSelection({ workspaceId, source }: TextSelectionOrigin): TextSelectionState {
+  const bridge = useAddToConversation();
   const [pending, setPending] = useState<PendingSelection | null>(null);
-  const [commenting, setCommenting] = useState(false);
   const [owner] = useState(() => Symbol("text-selection"));
-  // 选区监听在 effect 里，读最新状态。
-  const latest = useRef({ pending, commenting });
-  latest.current = { pending, commenting };
+  // 没有提供方（不在应用布局里）与没有前台会话是同一回事。
+  const unavailable = bridge ? bridge.unavailableReason(workspaceId) : "先打开一个会话";
+  const latest = useRef({ pending, bridge, unavailable });
+  latest.current = { pending, bridge, unavailable };
+
+  const close = useCallback(() => {
+    latest.current.pending = null;
+    setPending(null);
+    activeSelection.release(owner);
+  }, [owner]);
+  const addToConversation = useCallback(() => {
+    const { pending: selection, bridge: conversation, unavailable: reason } = latest.current;
+    if (!selection || !conversation || reason !== null) return false;
+    // 先清页面选区再添加：添加会把光标放进输入框，反过来清的就是输入框的光标。
+    selection.clear();
+    close();
+    void conversation.add(workspaceId, [selection.quote]);
+    void frontendLog("INFO", "selection_quote_added", "摘录已加入输入框", {
+      data: { source, length: selection.quote.text.length, path: selection.quote.path, quoteSource: selection.quote.source },
+    });
+    return true;
+  }, [close, workspaceId, source]);
   const report = useCallback((selection: PendingSelection | null) => {
-    if (latest.current.commenting) return;
-    if (selection) activeSelection.claim(owner);
+    // 认领时 `latest` 还没有这个选区（下一次渲染才有），先写进去，右键菜单紧接着添加也读得到。
+    latest.current.pending = selection;
+    if (selection) activeSelection.claim(owner, { addToConversation, unavailableReason: () => latest.current.unavailable });
     else activeSelection.release(owner);
     setPending(selection);
-  }, [owner]);
+  }, [owner, addToConversation]);
+
   useEffect(() => {
     const unsubscribe = activeSelection.subscribe((next) => {
-      if (next !== owner && !latest.current.commenting) setPending(null);
+      if (next !== owner) setPending(null);
     });
     return () => {
       unsubscribe();
       activeSelection.release(owner);
     };
   }, [owner]);
-  const startComment = useCallback(() => {
-    if (!latest.current.pending) return false;
-    latest.current.commenting = true;
-    setCommenting(true);
-    return true;
-  }, []);
-  const close = useCallback(() => {
-    latest.current.commenting = false;
-    setCommenting(false);
-    setPending(null);
-    activeSelection.release(owner);
-  }, [owner]);
-  return useMemo(() => ({ pending, commenting, report, startComment, close }), [pending, commenting, report, startComment, close]);
+
+  return useMemo(
+    () => ({ pending, origin: { workspaceId, source }, unavailable, report, addToConversation, close }),
+    [pending, workspaceId, source, unavailable, report, addToConversation, close],
+  );
 }
 
-/** 文件阅读器里的选区状态，交给工具栏的「添加到对话」与 Cmd+L（有选区打开评论框，没有就加整个文件）。 */
+/** 文件阅读器里的选区状态，交给工具栏的「添加到对话」与 Cmd+L（有选区加摘录，没有就加整个文件）。 */
 export const TextSelectionContext = createContext<TextSelectionState | null>(null);
 export const useTextSelectionContext = () => useContext(TextSelectionContext);
 
@@ -107,8 +127,9 @@ export function useDomSelectionSource(
       if (event.target instanceof Node && !host.contains(event.target)) return;
       const range = current();
       const quote = range && latest.current.resolve(range);
+      // 原样文字取浏览器对选区的纯文本（与 Cmd+C 一致，块之间有换行）；`Range.toString` 只拼文本节点，段落会粘在一起。
       latest.current.report(range && quote
-        ? { quote, range: range.cloneRange(), anchor: rangeAnchor(range.cloneRange(), host), clear: clearDomSelection }
+        ? { quote, text: window.getSelection()?.toString() ?? "", anchor: rangeAnchor(range.cloneRange(), host), clear: clearDomSelection }
         : null);
     };
     let frame = 0;

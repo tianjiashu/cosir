@@ -4,12 +4,14 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import { StaticMarkdown } from "@/components/markdown/static-markdown";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { quoteHeadline, type QuoteCapsule } from "@/lib/assistant/capsules";
-import { quoteSourceText } from "@/lib/workspace-references/ref-capsule";
 import { isImeComposing } from "@/lib/keyboard/ime";
+import { quoteSourceLabel } from "@/lib/text-selection/quote-source";
+
+import { QuoteSourceTag } from "./quote-source-tag";
 
 /**
- * 输入框上方的一条摘录：一行显示来源（来自文件时）与原文首行，有批注时带「带批注」角标，✕ 删除；点开是对话框，上面是完整原文，
- * 下面改批注（改动即时写回胶囊的 `note`，见 `quote-cards`）。原文不可编辑——改了就不是原话。
+ * 输入框上方的一条摘录：一行显示原文首行，来自别处的前面写出处（`QuoteSourceTag`，文件、网页与别的会话可点回原处），有批注时带「带批注」角标，✕ 删除；
+ * 点原文是对话框，上面是完整原文，下面改批注（改动即时写回胶囊的 `note`，见 `quote-cards`）。原文不可编辑——改了就不是原话。
  *
  * 批注里回车只是「完成」（关掉对话框），Shift+回车换行；发送仍在输入框里。
  */
@@ -22,7 +24,7 @@ export function QuoteBar({ capsule, disabled, onNoteChange, onRemove }: {
   const [open, setOpen] = useState(false);
   const composing = useRef(false);
   const headline = quoteHeadline(capsule.text);
-  const source = quoteSourceText(capsule);
+  const source = quoteSourceLabel(capsule)?.label;
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== "Enter" || event.shiftKey || isImeComposing(event, composing.current)) return;
     event.preventDefault();
@@ -30,14 +32,15 @@ export function QuoteBar({ capsule, disabled, onNoteChange, onRemove }: {
   };
   return (
     <div data-quote-bar="true" className="bg-muted/60 text-muted-foreground flex h-9 min-w-0 items-center gap-2 rounded-lg pr-1 pl-3 text-sm">
+      <ReplyIcon className="size-4 shrink-0" aria-hidden="true" />
+      {/* 出处与「查看摘录」是并列的两个按钮：出处回到原处，原文打开对话框。 */}
+      <QuoteSourceTag capsule={capsule} className="text-foreground shrink-0" />
       <button
         type="button"
         aria-label={`查看摘录 ${headline}`}
         className="hover:text-foreground flex min-w-0 flex-1 items-center gap-2 text-left"
         onClick={() => setOpen(true)}
       >
-        <ReplyIcon className="size-4 shrink-0" aria-hidden="true" />
-        {source && <span className="text-foreground shrink-0">{source}</span>}
         <span className="min-w-0 truncate">“{headline}”</span>
         {capsule.note && <span className="bg-background/80 shrink-0 rounded-full px-2 py-0.5 text-xs">带批注</span>}
       </button>

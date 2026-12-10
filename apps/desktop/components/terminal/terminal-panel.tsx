@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TooltipIconButton } from "@/components/ui/tooltip-icon-button";
 import { Button } from "@/components/ui/button";
 import { PANEL_HEADER_CLASS } from "@/components/ui/panel-tokens";
-import { useReferenceBridge } from "@/components/workspace-references/reference-bridge";
+import { useAddToConversation } from "@/components/add-to-conversation/add-to-conversation";
 import { useOpenLink } from "@/components/links/use-open-link";
 import { queryKeys } from "@/lib/query/query-keys";
 import { listTerminalShells } from "@/lib/terminal/terminal-api";
@@ -22,11 +22,13 @@ import { cn } from "@/lib/utils";
 
 import { TerminalContextMenu, TerminalEndedMenu } from "./terminal-menus";
 import { FindBar } from "@/components/ui/find-bar";
+import { SelectionToolbar } from "@/components/text-selection/selection-toolbar";
 import { TerminalSessionPane } from "./terminal-session-pane";
 import { TerminalTabBar } from "./terminal-tab-bar";
 import type { TerminalView, TerminalViewRuntime } from "./terminal-view";
 import { TerminalPanelSlot } from "./terminal-panel-slot";
 import { useTerminalPanelHeight } from "./use-terminal-panel-height";
+import { useXtermSelection } from "@/components/text-selection/use-xterm-selection";
 import { useTerminalSessionActions } from "./use-terminal-session-actions";
 
 /**
@@ -38,11 +40,14 @@ import { useTerminalSessionActions } from "./use-terminal-session-actions";
  * 每个会话的 xterm + WS 由 `TerminalSessionPane` 承载，挂载 / 释放规则见 `mountedTerminalSessionIds`
  * （活跃会话常驻、面板收起只隐藏；已结束会话只在查看时存在）。窗格卸载即销毁 xterm 与 WS，并删掉
  * 该会话的运行期状态。首次打开面板之前什么都不挂载。
+ *
+ * 选中终端里的文字出选区浮条（复制、添加到对话 ⌘L，摘录出处为终端，见 `useXtermSelection`），右键菜单里也有同一个
+ * 「添加到对话」；选区只跟随可见会话，切走或收起面板即放弃。
  */
 export function TerminalPanel({ sessionId }: { sessionId: number }) {
   const state = useTerminalPanelStore(selectTerminalSession(sessionId));
   const { sessions, open, activeSessionId, focusPending, autoCreate } = state;
-  const bridge = useReferenceBridge();
+  const bridge = useAddToConversation();
   const [everOpened, setEverOpened] = useState(open);
   const [mounted, setMounted] = useState<readonly string[]>([]);
   const [runtimes, setRuntimes] = useState<Record<string, TerminalViewRuntime>>({});
@@ -129,6 +134,12 @@ export function TerminalPanel({ sessionId }: { sessionId: number }) {
     }
   }, [activeSessionId]);
   const links = useOpenLink("terminal", sessionId);
+  // 读最新的活动会话（不随渲染闭包过期）：选区在下一轮任务里读，菜单在打开时读。
+  const getActiveView = useCallback(() => {
+    const id = useTerminalPanelStore.getState().bySession[sessionId]?.activeSessionId;
+    return id ? viewsRef.current.get(id) : undefined;
+  }, [sessionId]);
+  const terminalSelection = useXtermSelection(getActiveView, `${open}:${activeSessionId}`);
   const consumeFocus = useCallback(() => useTerminalPanelStore.getState().consumeFocus(sessionId), [sessionId]);
 
   const selectSession = (terminalSessionId: string) => {
@@ -217,13 +228,16 @@ export function TerminalPanel({ sessionId }: { sessionId: number }) {
           )}
           <div className="relative min-h-0 flex-1">
             <TerminalContextMenu
-              getView={() => (activeSessionId ? viewsRef.current.get(activeSessionId) : undefined)}
+              getView={getActiveView}
               disabled={activeView === undefined}
               connected={activeRuntime?.connection === "connected"}
               onOpenSearch={openSearch}
+              onQuote={terminalSelection.quoteFromMenu}
+              // 终端输出不绑工作区，任何会话都能加；与浮条同一个原因。
+              quoteUnavailable={bridge ? bridge.unavailableReason(null) : "先打开一个会话"}
             >
               {/* 隔离：xterm 自带正层级（滚动条 11），不隔离会压过盖在上面的查找浮层（档位规则见 globals.css）。 */}
-              <div className="absolute inset-0 isolate" data-testid="terminal-panes">
+              <div className="absolute inset-0 isolate" data-testid="terminal-panes" onMouseUp={terminalSelection.settle} onKeyUp={terminalSelection.settle}>
                 {mounted.map((terminalSessionId) => (
                   <TerminalSessionPane
                     key={terminalSessionId}
@@ -259,6 +273,7 @@ export function TerminalPanel({ sessionId }: { sessionId: number }) {
               />
             )}
           </div>
+          <SelectionToolbar state={terminalSelection.selection} />
         </section>
       </TerminalPanelSlot>
     </div>

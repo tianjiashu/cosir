@@ -8,10 +8,11 @@ import { baseName } from "@/lib/files/file-name";
  * - `<file path="/abs/notes.md" />`：本机文件附件（绝对路径；目录以 `/` 结尾）。
  * - `<ref path="src/a.py" lines="12-14" />`：工作区引用（相对路径；PDF 用 `page`）。
  * - `<skill name="review-code" path="/abs/…/SKILL.md" />`：用户为本条消息选择的 Skill。
- * - `<quote path="src/a.py" lines="12-14" text="…" note="…" />`：用户选中的一段原文与对它的批注（对话回复、
- *   工作区文件的选区都产出它，见 `components/text-selection`）。原文随胶囊走——回复读不回来（可能被撤回、来自
- *   别的会话），文件之后可能变；来自工作区文件时另带位置（规则同 `ref`），模型可按位置读上下文。批注与原文是
- *   一个整体，同在一个胶囊里（输入框与气泡把它们画在一起，见 `quote-cards`）。后端展开成 `<quote>` 块给模型看。
+ * - `<quote path="src/a.py" lines="12-14" text="…" note="…" />`：用户选中的一段原文与对它的批注（对话、文件、
+ *   终端、网页的选区都产出它，见 `components/text-selection`）。原文随胶囊走——回复读不回来（可能被撤回、来自
+ *   别的会话），文件之后可能变。出处二选一：来自文件时带位置（规则同 `ref`），模型可按位置读上下文；否则带
+ *   `source`（`QuoteSource`，网页可再带 `url`；来自别的会话时带 `session` 与 `name`）。批注与原文是一个整体，同在一个胶囊里（输入框与气泡把它们画在
+ *   一起，见 `quote-cards`）。后端展开成只带一项出处的 `<quote>` 块给模型看。
  *
  * 属性值按实体转义（见 `ATTRIBUTE_ESCAPES`）；标签只在代码块/行内代码之外生效（见 `parse-capsules`）。
  */
@@ -29,7 +30,28 @@ export function localFileCapsule(path: string, directory: boolean): FileCapsule 
 export type WorkspaceLocator = { lines?: string; page?: string };
 export type RefCapsule = { kind: "ref"; path: string } & WorkspaceLocator;
 export type SkillCapsule = { kind: "skill"; name: string; path?: string };
-export type QuoteCapsule = { kind: "quote"; text: string; note?: string; path?: string } & WorkspaceLocator;
+/**
+ * 不来自文件的摘录是什么：Agent 写的话、用户消息、工具结果、终端输出、网页（与后端 `QuoteSource` 同一份）。
+ * 属于哪个会话由 `QuoteCapsule.session` 另说：别的 Agent 的来信就是「另一个会话的回复」，不另立种类。
+ */
+export const QUOTE_SOURCES = ["reply", "user", "tool", "terminal", "web"] as const;
+export type QuoteSource = (typeof QUOTE_SOURCES)[number];
+/**
+ * 摘录：`path`（及位置）与 `source` 是两种出处，至多一个；`url` 只跟 `source: "web"`。都没有的是早先不记出处的摘录。
+ *
+ * `session` 是这段内容所属会话的编号，不写表示就是消息所在的这个会话（添加时去掉，见 `AddToConversation.add`）：
+ * 「回复」「用户消息」离开原会话就不再是「你说的」，必须写明是哪个会话。`name` 是它当时的名字，只给界面看。网页不属于会话。
+ */
+export type QuoteCapsule = {
+  kind: "quote";
+  text: string;
+  note?: string;
+  path?: string;
+  source?: QuoteSource;
+  url?: string;
+  session?: string;
+  name?: string;
+} & WorkspaceLocator;
 export type Capsule = FileCapsule | RefCapsule | SkillCapsule | QuoteCapsule;
 
 /** 摘录原文的长度上限（与后端 `QuoteCapsule.MAX_TEXT_LENGTH` 同值，跨语言用例 `limits` 守着）。 */
@@ -47,12 +69,13 @@ export const CAPSULE_TAG_PATTERN =
 const ATTRIBUTE_PATTERN = /([a-z]+)="([^"]*)"/g;
 const LINES_PATTERN = /^(\d+)(?:-(\d+))?$/;
 const PAGE_PATTERN = /^[1-9]\d*$/;
+const SESSION_PATTERN = /^[1-9]\d*$/;
 
 const ALLOWED_ATTRIBUTES: Record<Capsule["kind"], { required: readonly string[]; optional: readonly string[] }> = {
   file: { required: ["path"], optional: [] },
   ref: { required: ["path"], optional: ["lines", "page"] },
   skill: { required: ["name"], optional: ["path"] },
-  quote: { required: ["text"], optional: ["path", "lines", "page", "note"] },
+  quote: { required: ["text"], optional: ["path", "lines", "page", "source", "url", "session", "name", "note"] },
 };
 
 /**
@@ -107,16 +130,38 @@ export function capsuleFromTag(tag: string, attributesText: string): Capsule | n
   if (tag === "quote") {
     const text = raw("text");
     const path = attributes.get("path");
-    // 位置只对文件有意义：有行号或页码就得有路径；来自对话内容（回复、工具输出、用户消息）的摘录没有路径。
+    const source = attributes.get("source");
+    const url = attributes.get("url");
+    // 位置只对文件有意义：有行号或页码就得有路径。文件位置与 `source` 是两种出处，至多一个；`url` 只属于网页。
     if (!text.trim() || path === "" || (path === undefined && Object.keys(locator).length)) return null;
+    if (source !== undefined && (!isQuoteSource(source) || path !== undefined)) return null;
+    if (url !== undefined && (source !== "web" || !url)) return null;
+    const session = attributes.get("session");
+    const sessionName = attributes.get("name");
+    // 会话跟着种类走，网页不属于会话；名字只是会话编号的说明，没有编号就没有意义。
+    if (session !== undefined && (source === undefined || source === "web" || !SESSION_PATTERN.test(session))) return null;
+    if (sessionName !== undefined && (session === undefined || !sessionName)) return null;
     const note = attributes.get("note");
-    return { kind: "quote", ...(path !== undefined ? { path, ...locator } : {}), text, ...(note ? { note } : {}) };
+    return {
+      kind: "quote",
+      ...(path !== undefined ? { path, ...locator } : {}),
+      ...(source !== undefined ? { source } : {}),
+      ...(url !== undefined ? { url } : {}),
+      ...(session !== undefined ? { session } : {}),
+      ...(sessionName !== undefined ? { name: sessionName } : {}),
+      text,
+      ...(note ? { note } : {}),
+    };
   }
   const name = raw("name");
   if (!name) return null;
   const path = attributes.get("path");
   if (path !== undefined && !path) return null;
   return { kind: "skill", name, ...(path !== undefined ? { path } : {}) };
+}
+
+function isQuoteSource(value: string): value is QuoteSource {
+  return (QUOTE_SOURCES as readonly string[]).includes(value);
 }
 
 /** 行范围或页码（至多一个、格式合法）；不合法时为 null。 */
@@ -137,6 +182,11 @@ function locatorAttribute(locator: WorkspaceLocator): string {
       : "";
 }
 
+function sessionAttributes({ session, name }: QuoteCapsule): string {
+  if (session === undefined) return "";
+  return ` session="${escapeAttribute(session)}"${name ? ` name="${escapeAttribute(name)}"` : ""}`;
+}
+
 function validLineRange(lines: string): boolean {
   const match = LINES_PATTERN.exec(lines);
   if (!match) return false;
@@ -150,9 +200,13 @@ export function serializeCapsule(capsule: Capsule): string {
   if (capsule.kind === "ref")
     return `<ref path="${escapeAttribute(capsule.path)}"${locatorAttribute(capsule)} />`;
   if (capsule.kind === "quote") {
-    const source = capsule.path !== undefined ? ` path="${escapeAttribute(capsule.path)}"${locatorAttribute(capsule)}` : "";
+    const origin = capsule.path !== undefined
+      ? ` path="${escapeAttribute(capsule.path)}"${locatorAttribute(capsule)}`
+      : capsule.source !== undefined
+        ? ` source="${capsule.source}"${capsule.url ? ` url="${escapeAttribute(capsule.url)}"` : ""}${sessionAttributes(capsule)}`
+        : "";
     const note = capsule.note ? ` note="${escapeAttribute(capsule.note)}"` : "";
-    return `<quote${source} text="${escapeAttribute(capsule.text)}"${note} />`;
+    return `<quote${origin} text="${escapeAttribute(capsule.text)}"${note} />`;
   }
   const path = capsule.path !== undefined ? ` path="${escapeAttribute(capsule.path)}"` : "";
   return `<skill name="${escapeAttribute(capsule.name)}"${path} />`;

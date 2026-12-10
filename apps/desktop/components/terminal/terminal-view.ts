@@ -20,6 +20,7 @@ import { registerTerminalLinks } from "./terminal-links";
 import { suppressTerminalQueryReplies } from "./terminal-query-replies";
 import { TerminalResizeController } from "./terminal-resize-controller";
 import { xtermPaneFont } from "./xterm-appearance";
+import { xtermSelectionRect } from "@/lib/terminal/xterm-selection-rect";
 
 /**
  * 视图向 React 报告的连接期状态。退出码是会话事实，只读 snapshot（`terminal.sessions`），这里不持有第二份。
@@ -162,6 +163,41 @@ export class TerminalView {
 
   hasSelection(): boolean {
     return this.terminal.hasSelection();
+  }
+
+  /** 用户选中的文字（xterm 自己管选区，浏览器原生选区够不到）；没有选区时为空串。 */
+  selectionText(): string {
+    return this.terminal.getSelection();
+  }
+
+  /**
+   * 选区第一行在屏幕上的矩形（摘录浮条的锚点）：按单元格尺寸从缓冲坐标换算；选区起点已滚出视口时贴住视口顶行。
+   * 没有选区或还没渲染时为 null（换算见 `xtermSelectionRect`）。
+   */
+  selectionRect(): DOMRect | null {
+    return xtermSelectionRect(this.terminal);
+  }
+
+  clearSelection(): void {
+    this.terminal.clearSelection();
+  }
+
+  /**
+   * 缓冲区里的全部文字（右键「复制全部输出」）：当前缓冲（全屏程序开着时是它的画面）从滚动区第一行到末尾，自动折行的
+   * 行接回原来的一行，行尾空白与末尾空行去掉。只含前端缓冲（`scrollback` 上限内）；更早的输出已不在这里。
+   */
+  bufferText(): string {
+    const buffer = this.terminal.buffer.active;
+    const lines: string[] = [];
+    for (let index = 0; index < buffer.length; index++) {
+      const line = buffer.getLine(index);
+      if (!line) continue;
+      // 下一行是这一行折过去的：这一行写满了整行，行尾空白是内容的一部分，不裁。
+      const text = line.translateToString(!buffer.getLine(index + 1)?.isWrapped);
+      if (line.isWrapped && lines.length > 0) lines[lines.length - 1] += text;
+      else lines.push(text);
+    }
+    return lines.join("\n").replace(/\s+$/, "");
   }
 
   /** 前台程序开了鼠标上报（htop、tmux、`mouse=a` 的 vim）：右键属于它，不弹应用菜单。 */

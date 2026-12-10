@@ -24,8 +24,8 @@ function languageLabel(language: string): string | null {
 
 /**
  * 对话里的代码块：库的代码块（高亮正文）加应用自己的角标——右上角的语言名，和悬停才出现的复制、下载、全屏
- * （显隐规则在 globals.css 的「悬停才出现」一处；悬停时语言名让位给按钮）。正文里不限高、长行不折，放不下时
- * 横向滚动、右缘渐隐（`styles/markdown.css`）。
+ * （显隐规则在 globals.css 的「悬停才出现」一处；悬停时语言名让位给按钮）。正文里不限高、长行折行
+ * （`styles/markdown.css`）。
  *
  * 行内代码与 Mermaid 图表也走 `code` 组件，原样交还给库。复制与下载复用库的按钮，剪贴板与文件命名同其他渲染面一致。
  */
@@ -53,7 +53,6 @@ export function ConversationCodeBlock({ node, className, children, ...props }: C
           <Maximize2Icon size={14} aria-hidden="true" />
         </button>
       </div>
-      <span data-conversation-code-block-end-fade aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-linear-to-l from-background to-transparent" />
       <CodeBlockFullscreen open={fullscreen} onOpenChange={setFullscreen} code={code} language={language} label={label} />
     </div>
   );

@@ -1,12 +1,12 @@
 import { ChevronRightIcon } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import { Fragment, useRef, useState } from "react";
+import { Fragment } from "react";
 import { useQuery } from "@tanstack/react-query";
 
-import { Button } from "@/components/ui/button";
+import { useAddToConversation } from "@/components/add-to-conversation/add-to-conversation";
+import { MENU_SEPARATOR_CLASS, ObjectMenuItems } from "@/components/object-actions/object-menu-items";
 import { MENU_CONTENT_CLASS, MENU_ITEM_CLASS } from "@/components/ui/menu-tokens";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
-import { FileEntryActions } from "@/lib/files/file-entry-actions";
+import { ObjectActions } from "@/lib/object-actions/object-actions";
 import { fileDirectoryQueryOptions } from "@/lib/query/query-options";
 import { cn } from "@/lib/utils";
 import { useFileBrowserStore } from "@/lib/files/file-browser-store";
@@ -20,7 +20,7 @@ const DIRECTORY_ITEM_CLASS = cn(MENU_ITEM_CLASS, "flex items-center gap-2 data-[
 
 /**
  * 阅读栏的文件路径：根下每一段目录都能点开，列出这个目录里的内容（文件夹带子菜单、按需读取），点文件就换成看它；
- * 最后一段是文件名，点开可复制路径或在目录中定位。路径从根下第一层开始，不写根（目录树的根节点已经写了）。
+ * 最后一段是文件名，点开是这个文件的对象菜单（与目录树右键同一份）加「在目录中定位当前文件」。路径从根下第一层开始，不写根（目录树的根节点已经写了）。
  *
  * 目录内容与目录树读的是同一份查询（`fileDirectoryQueryOptions`），忽略规则、文件变化后的刷新两处一致。
  * 放不下时目录段先收窄（悬停看全名），文件名最后收窄。
@@ -110,26 +110,35 @@ function DirectoryEntries({ navigation, path }: { navigation: BreadcrumbTarget; 
   );
 }
 
-/** 文件名：点开可复制路径（写法与文案同文件条目菜单，见 `FileEntryActions`），或在目录树里定位当前文件。 */
+/**
+ * 文件名：点开是当前文件的对象菜单（添加到对话、复制 ▸、另存为、打开方式 ▸、在 X 中显示，见 `ObjectActions`），
+ * 最后是「在目录中定位当前文件」。已经身在文件浏览器里，不给「在文件浏览器中打开」。完整路径在悬停提示里。
+ */
 function FileNameSegment({ navigation, name }: { navigation: BreadcrumbTarget; name: string }) {
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const copies = open
-    ? FileEntryActions.of(navigation.scope, { path: navigation.path, directory: false }, { bridge: null, source: "reading_toolbar" }).copies
-    : [];
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<button ref={trigger} type="button" data-slot="file-path-current" className={cn(SEGMENT_CLASS, "text-foreground min-w-0 shrink-[0.2] text-left")} />}
+    <DropdownMenu.Root modal={false}>
+      <DropdownMenu.Trigger data-slot="file-path-current" className={cn(SEGMENT_CLASS, "text-foreground min-w-0 shrink-[0.2] text-left")}
         title={navigation.path} aria-label={`文件路径 ${navigation.path}`}>
         {name}
-      </PopoverTrigger>
-      <PopoverContent align="start" finalFocus={() => trigger.current?.getClientRects().length ? trigger.current : false}>
-        <PopoverTitle className="break-all">{navigation.path}</PopoverTitle>
-        {copies.map((copy) => (
-          <Button key={copy.id} size="sm" variant="ghost" onClick={copy.run}>复制{copy.label}</Button>
-        ))}
-        <Button size="sm" variant="ghost" onClick={() => { setOpen(false); navigation.revealPath(); }}>在目录中定位当前文件</Button>
-      </PopoverContent>
-    </Popover>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="start" sideOffset={4} className={cn(MENU_CONTENT_CLASS, "min-w-48 max-w-80")}>
+          <CurrentFileItems navigation={navigation} />
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
+/** 菜单打开时才挂载、才算对象动作。 */
+function CurrentFileItems({ navigation }: { navigation: BreadcrumbTarget }) {
+  const conversation = useAddToConversation();
+  const actions = ObjectActions.forFileEntry(navigation.scope, { path: navigation.path, directory: false }, { conversation, source: "reading_toolbar" });
+  return (
+    <>
+      <ObjectMenuItems actions={actions} parts={DropdownMenu} />
+      <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
+      <DropdownMenu.Item className={MENU_ITEM_CLASS} onSelect={navigation.revealPath}>在目录中定位当前文件</DropdownMenu.Item>
+    </>
   );
 }

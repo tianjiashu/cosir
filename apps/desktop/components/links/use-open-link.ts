@@ -4,7 +4,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useOpenWorkspacePath } from "@/components/workspace-references/use-open-workspace-path";
 import { useOpenLocalPath } from "@/components/local-files/use-open-local-path";
 import { openUserTab } from "@/lib/browser/user-tab-commands";
-import { requestConfirmation } from "@/lib/confirm/confirm-store";
 import { desktopHost } from "@/lib/desktop-host";
 import { fileExit } from "@/lib/desktop-host/file-exits";
 import type { TransportDeliverable } from "@/lib/assistant/contract";
@@ -22,7 +21,7 @@ export type LinkSource = "message" | "document" | "terminal" | "tool" | "configu
 
 /**
  * 链接所属的 Session。对话线程、终端会话属于某个 Session，本机与局域网地址、本机网页文件据此在该 Session 的内置浏览器打开；
- * 没有 Session 的界面（文件浏览器、配置页）不提供：本机地址交给系统浏览器，本机网页文件退回文件浏览器。
+ * 没有 Session 的界面（文件浏览器、配置页）不提供：本机地址交给默认浏览器，本机网页文件退回文件浏览器。
  */
 export const LinkSessionContext = createContext<number | null>(null);
 
@@ -55,7 +54,7 @@ export type LinkOpener = {
   /** 能否在所属 Session 的内置浏览器里打开网页：有所属 Session 且运行在桌面宿主里。 */
   canOpenInBrowser: boolean;
   /**
-   * 用户明确选了打开位置（右键菜单）：内置浏览器，或系统浏览器 / 邮件应用。外部地址照样先确认；
+   * 用户明确选了打开位置（右键菜单）：内置浏览器，或默认浏览器 / 邮件应用；
    * `browser` 只在 `canOpenInBrowser` 时可用。
    */
   openWebIn: (target: WebLink, where: "browser" | "system") => void;
@@ -69,8 +68,8 @@ export type LinkOpener = {
  * - 「在文件管理器中显示」（终端完整输出被省略时的落盘文件）→ 宿主的系统文件管理器；浏览器开发模式没有宿主，解析时就不可点。
  * - 本机与局域网地址、本机网页文件，且有所属 Session、运行在桌面宿主里 → 该 Session 的内置浏览器（Agent 也看得到，
  *   便于一起验证）。打不开内置浏览器时本机网页文件退回文件浏览器（工作区外的在 `resolve` 里就不可点）。
- * - 其余网页与邮件地址 → 先确认，再经 `window.open` 交给宿主用系统浏览器打开（宿主另有协议白名单）；
- *   本机地址不确认。链接来自模型输出或工作区文件，都不可信，所以外部地址一律在这一处确认。
+ * - 其余网页与邮件地址 → 经 `window.open` 交给宿主，用默认浏览器或邮件应用直接打开。不另外询问：点击就是用户的意思，
+ *   真实地址在悬停提示里；链接来自模型输出或工作区文件，不可信，安全边界是宿主的协议白名单（`electron/main/external-url.ts`）。
  */
 export function useOpenLink(source: LinkSource, sessionId?: number | null): LinkOpener {
   const files = useOpenWorkspacePath();
@@ -93,9 +92,6 @@ export function useOpenLink(source: LinkSource, sessionId?: number | null): Link
       if (where === "browser") {
         await openUserTab(browserSession!, url);
         return "browser";
-      }
-      if (!local && !(await requestConfirmation({ title: "打开外部链接？", description: url, confirmLabel: "打开" }))) {
-        return "declined";
       }
       window.open(url, "_blank", "noopener,noreferrer");
       return "system";

@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 import {
   HOST_CHANNEL,
   type BackendSnapshot,
+  type BrowserPageAction,
   type BrowserState,
   type CosirHost,
   type HostReply,
@@ -56,7 +57,11 @@ const host: CosirHost = {
     navigate: (tabId, navigation) => call(HOST_CHANNEL.browserNavigate, tabId, navigation),
     close: (tabId) => call(HOST_CHANNEL.browserClose, tabId),
     answerDialog: (tabId, dialogId, answer) => call(HOST_CHANNEL.browserAnswerDialog, tabId, dialogId, answer),
-    revealDownload: (downloadId) => call(HOST_CHANNEL.browserRevealDownload, downloadId),
+    onPageAction: (listener) => {
+      const forward = (_event: Electron.IpcRendererEvent, action: BrowserPageAction) => listener(action);
+      ipcRenderer.on(HOST_CHANNEL.browserPageAction, forward);
+      return () => ipcRenderer.removeListener(HOST_CHANNEL.browserPageAction, forward);
+    },
   },
   files: {
     pathOf: (file) => webUtils.getPathForFile(file),
@@ -64,6 +69,9 @@ const host: CosirHost = {
     openExternally: (absolutePath) => call(HOST_CHANNEL.filesOpenExternally, absolutePath),
     quickLook: (absolutePath) => call(HOST_CHANNEL.filesQuickLook, absolutePath),
     thumbnail: (absolutePath, edge) => call(HOST_CHANNEL.filesThumbnail, absolutePath, edge),
+    copy: (absolutePaths) => call(HOST_CHANNEL.filesCopy, absolutePaths),
+    saveAs: (source) => call(HOST_CHANNEL.filesSaveAs, source),
+    startDrag: (absolutePaths) => ipcRenderer.send(HOST_CHANNEL.filesStartDrag, absolutePaths),
   },
 };
 

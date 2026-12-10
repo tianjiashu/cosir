@@ -1,3 +1,5 @@
+import { codePointPrefix } from "../../../shared/code-point-prefix";
+
 /**
  * 长正文拆行：快照的两种投影（大纲 `outline.ts`、正文 `page-text.ts`）都不截断正文，超长的一段按句读拆成相邻几行，
  * 篇幅交给视图的分页预算（`views.ts`），`find` 也能按行命中。
@@ -13,8 +15,9 @@ export function chunks(text: string): string[] {
   const result: string[] = [];
   let rest = text;
   while (rest.length > TEXT_CHUNK_CHARS) {
-    const window = rest.slice(0, TEXT_CHUNK_CHARS);
-    let at = TEXT_CHUNK_CHARS;
+    const window = codePointPrefix(rest, TEXT_CHUNK_CHARS);
+    // 硬切也只断在完整字符处，相邻两行各拿半个 emoji 都是乱码。
+    let at = window.length;
     for (const breaks of CHUNK_BREAKS) {
       const end = Math.max(...breaks.map((mark) => {
         const index = window.lastIndexOf(mark);

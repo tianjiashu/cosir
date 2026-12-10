@@ -13,7 +13,6 @@ class FileInfoResponse(BaseModel):
     version: str
     kind: str
     mime: str
-    encoding: str | None
     width: int | None
     height: int | None
     system_preview: bool
@@ -28,7 +27,6 @@ class FileInfoResponse(BaseModel):
             version=info.version,
             kind=info.kind,
             mime=info.mime,
-            encoding=info.encoding,
             width=info.width,
             height=info.height,
             system_preview=info.system_preview,

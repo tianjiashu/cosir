@@ -123,8 +123,8 @@ def system_preview(path: Path, kind: FileKind) -> bool:
     return kind in {"pdf", "video"} or path.suffix.lower() in _SYSTEM_PREVIEW_SUFFIXES
 
 
-def classify(path: Path, sample: bytes, encoding: str | None) -> tuple[FileKind, str]:
-    """按文件头样本、后缀与解码结果给出 ``(kind, mime)``。``encoding`` 为 None 表示样本不能解码为文本。"""
+def classify(path: Path, sample: bytes, is_text: bool) -> tuple[FileKind, str]:
+    """按文件头样本、后缀与是不是文本（``TextEncoding`` 认得出编码）给出 ``(kind, mime)``。"""
 
     suffix = path.suffix.lower()
     if sample.startswith(b"%PDF-"):
@@ -138,7 +138,7 @@ def classify(path: Path, sample: bytes, encoding: str | None) -> tuple[FileKind,
         return "image", "image/tiff"
     if suffix in _MEDIA:
         return _MEDIA[suffix]
-    if encoding is None:
+    if not is_text:
         return "binary", BINARY_MIME
     return _TEXT.get(suffix, ("text", TEXT_MIME))
 

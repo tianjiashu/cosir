@@ -5,6 +5,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { MENU_CONTENT_CLASS, MENU_ITEM_CLASS } from "@/components/ui/menu-tokens";
 import type { TerminalSessionEntry } from "@/lib/assistant/contract";
+import { copyText } from "@/lib/clipboard";
 import { shortcutLabel } from "@/lib/keyboard/shortcuts";
 import type { TerminalShell } from "@/lib/terminal/terminal-api";
 import { terminalStatusPresentation } from "@/lib/terminal/terminal-sessions";
@@ -45,11 +46,11 @@ export function TerminalShellMenu({
               key={shell.kind}
               className={TERMINAL_MENU_ITEM_CLASS}
               onSelect={() => onCreate(shell.kind)}
-              title={shell.integrationSupported ? undefined : "该 shell 无集成：不支持「命令返回」等待、命令输出区间、退出码与 cwd 跟踪，Agent 也无法往这里填入命令；按行读取不受影响"}
+              title={shell.integrationSupported ? undefined : "可正常手动使用；Agent 无法填入命令，也无法判断命令何时结束"}
             >
               <span className="flex-1">{shell.label}</span>
               {shell.isDefault && <span className="text-muted-foreground text-2xs">默认</span>}
-              {!shell.integrationSupported && <span className="text-warning text-2xs">功能受限</span>}
+              {!shell.integrationSupported && <span className="text-muted-foreground text-2xs">Agent 协作受限</span>}
             </DropdownMenu.Item>
           ))}
         </DropdownMenu.Content>
@@ -101,19 +102,23 @@ export function TerminalEndedMenu({
 }
 
 /**
- * 终端窗格的右键菜单：复制、粘贴、查找——低频操作的唯一落点，不在页头加按钮。两个平台行为一致：
- * 不采用 Windows Terminal 的「右键即粘贴」，终端里的命令常来自模型，误粘贴即执行的代价更高。
+ * 终端窗格的右键菜单：复制、添加到对话（有选区时）、粘贴、查找、复制全部输出——低频操作的唯一落点，不在页头加按钮。
+ * 两个平台行为一致：不采用 Windows Terminal 的「右键即粘贴」，终端里的命令常来自模型，误粘贴即执行的代价更高。
  *
  * 操作对象是打开菜单时的活动会话（`getView`）。选区在打开时读：macOS 上 xterm 先在右键处选中一个词再
- * 弹菜单（与 VS Code 一致）。菜单关闭后焦点交回终端；选「查找」时等菜单关闭后才打开查找条——菜单开着时
- * 它的焦点陷阱会把查找条抢到的焦点拉回菜单。前台程序开了鼠标上报（htop、tmux、`mouse=a` 的 vim）时右键
- * 归程序，不弹菜单（在右键那一刻读，模式随程序进出而变）。不做键盘唤起：Shift+F10 与菜单键在终端里属于 shell。
+ * 弹菜单（与 VS Code 一致）。「添加到对话」交给面板的选区状态（`onQuote`，与浮条、⌘L 同一个动作），不能加时置灰并
+ * 写出原因（`quoteUnavailable`）；「复制全部输出」复制当前会话缓冲区里的全部文字（`TerminalView.bufferText`）。
+ * 菜单关闭后焦点交回终端；选「查找」「添加到对话」时等菜单关闭后才执行——菜单开着时它的焦点陷阱会把
+ * 它们抢到的焦点拉回菜单。前台程序开了鼠标上报（htop、tmux、`mouse=a` 的 vim）时右键归程序，不弹菜单（在右键
+ * 那一刻读，模式随程序进出而变）。不做键盘唤起：Shift+F10 与菜单键在终端里属于 shell。
  */
 export function TerminalContextMenu({
   getView,
   disabled,
   connected,
   onOpenSearch,
+  onQuote,
+  quoteUnavailable,
   children,
 }: {
   getView: () => TerminalView | undefined;
@@ -121,10 +126,21 @@ export function TerminalContextMenu({
   disabled: boolean;
   connected: boolean;
   onOpenSearch: () => void;
+  /** 把当前选区加进输入框；返回是否加上了。 */
+  onQuote: () => boolean;
+  /** 此刻不能添加到对话的原因；能加为 null。 */
+  quoteUnavailable: string | null;
   children: ReactNode;
 }) {
   const [hasSelection, setHasSelection] = useState(false);
   const searchAfterClose = useRef(false);
+  // 「添加到对话」同「查找」等菜单关闭后才执行：菜单开着时它的焦点陷阱会把输入框抢到的焦点拉回菜单。
+  const quoteAfterClose = useRef(false);
+  const copyAll = () => {
+    const text = getView()?.bufferText() ?? "";
+    if (!text) return;
+    void copyText(text, { success: "已复制全部输出", logEvent: "terminal_copy_all_failed", logData: { length: text.length } });
+  };
   return (
     <ContextMenu.Root onOpenChange={(open) => {
       if (open) setHasSelection(getView()?.hasSelection() ?? false);
@@ -148,6 +164,10 @@ export function TerminalContextMenu({
             if (searchAfterClose.current) {
               searchAfterClose.current = false;
               onOpenSearch();
+            } else if (quoteAfterClose.current) {
+              quoteAfterClose.current = false;
+              // 加上后焦点归输入框；选区已没了（极少见）时照常还给终端。
+              if (!onQuote()) getView()?.focus();
             } else {
               getView()?.focus();
             }
@@ -157,6 +177,14 @@ export function TerminalContextMenu({
             <span className="flex-1">复制</span>
             <span className="text-muted-foreground text-2xs">{shortcutLabel("terminalCopy")}</span>
           </ContextMenu.Item>
+          {hasSelection && (
+            <ContextMenu.Item className={cn(TERMINAL_MENU_ITEM_CLASS, "flex-wrap")} disabled={quoteUnavailable !== null}
+              onSelect={() => { quoteAfterClose.current = true; }}>
+              <span className="flex-1">添加到对话</span>
+              <span className="text-muted-foreground text-2xs">{shortcutLabel("addToChat")}</span>
+              {quoteUnavailable !== null && <span className="text-muted-foreground block w-full text-2xs">{quoteUnavailable}</span>}
+            </ContextMenu.Item>
+          )}
           <ContextMenu.Item className={TERMINAL_MENU_ITEM_CLASS} disabled={!connected} onSelect={() => void getView()?.pasteFromClipboard()}>
             <span className="flex-1">粘贴</span>
             <span className="text-muted-foreground text-2xs">{shortcutLabel("terminalPaste")}</span>
@@ -169,6 +197,10 @@ export function TerminalContextMenu({
           >
             <span className="flex-1">查找</span>
             <span className="text-muted-foreground text-2xs">{shortcutLabel("terminalSearch")}</span>
+          </ContextMenu.Item>
+          <ContextMenu.Separator className="bg-border my-1 h-px" />
+          <ContextMenu.Item className={TERMINAL_MENU_ITEM_CLASS} onSelect={copyAll}>
+            <span className="flex-1">复制全部输出</span>
           </ContextMenu.Item>
         </ContextMenu.Content>
       </ContextMenu.Portal>

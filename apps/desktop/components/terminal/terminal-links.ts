@@ -7,14 +7,14 @@ import { resolveLink, resolvePathText, type LinkTarget } from "@/lib/links/resol
 export type TerminalLinkOptions = {
   /** 每次识别时现读：视图只按身份创建一次，根目录到达或变化不重建 xterm。 */
   getWorkspaceRoot: () => string | null | undefined;
-  /** 打开入口（`useOpenLink`）：网址与工作区路径都经它，确认与分派不在终端里做。 */
+  /** 打开入口（`useOpenLink`）：网址与工作区路径都经它，分派不在终端里做。 */
   onOpenLink: (target: LinkTarget) => void;
   /** 打开器的「已确认不存在」（`LinkOpener.knownMissing`）：点过确认不存在的路径不再识别成链接，与其他界面同一份事实。 */
   knownMissing: (target: LinkTarget) => boolean;
 };
 
 /**
- * 给一个 xterm 实例接上链接识别：网页地址（`WebLinksAddon`）与工作区内的绝对路径。底部终端与对话里的
+ * 给一个 xterm 实例接上链接识别：网页地址（`WebLinksAddon`）、程序自己标出的带文字超链接（OSC 8）与工作区内的绝对路径。底部终端与对话里的
  * 命令卡片共用这一处，两边点到的东西一致。
  *
  * 链接按「识别 → 解析 → 打开」分层：这里只找候选，「根目录在文本里长什么样」由 `LocalPath.textPattern`
@@ -24,12 +24,20 @@ export type TerminalLinkOptions = {
  * 返回的 disposable 随视图释放。
  */
 export function registerTerminalLinks(terminal: Terminal, options: TerminalLinkOptions): IDisposable[] {
-  const web = new WebLinksAddon((event, uri) => {
+  const openWeb = (event: MouseEvent, uri: string) => {
     event.preventDefault();
     const target = resolveLink(uri, { workspaceRoot: null });
     if (target) options.onOpenLink(target);
-  });
+  };
+  const web = new WebLinksAddon(openWeb);
   terminal.loadAddon(web);
+  // OSC 8 必须由这里接管：缺省时 xterm 弹自带的英文 confirm，再先开空白窗口后跳转，空白窗口会被宿主拦下。它显示的文字
+  // 可以与地址不同，悬停时把真实地址写进提示。xterm 只交来 http(s) 地址。
+  terminal.options.linkHandler = {
+    activate: openWeb,
+    hover: (_event, uri) => terminal.element?.setAttribute("title", uri),
+    leave: () => terminal.element?.removeAttribute("title"),
+  };
   const paths = terminal.registerLinkProvider({
     provideLinks: (lineNumber, callback) => {
       const root = options.getWorkspaceRoot();

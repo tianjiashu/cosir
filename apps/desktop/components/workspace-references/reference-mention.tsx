@@ -5,7 +5,7 @@ import { parseSearchBatch, type SearchBatch, type FileEntry } from "@/lib/api/wo
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { WorkspaceFileScope } from "@/lib/files/file-scope";
 import { useStreamedSearch } from "@/lib/files/use-streamed-search";
-import { useReferenceBridge } from "./reference-bridge";
+import { useAddToConversation } from "@/components/add-to-conversation/add-to-conversation";
 import { workspaceDirectoryRef, workspaceFileRef } from "@/lib/workspace-references/ref-capsule";
 import { WorkspaceFileIcon } from "@/components/workspace-files/file-icon";
 import { Popover, PopoverContent } from "@/components/ui/popover";
@@ -29,7 +29,7 @@ export function ReferenceMention({
   target,
 }: {
   editor: Editor | null;
-  bridge: ReturnType<typeof useReferenceBridge>;
+  bridge: ReturnType<typeof useAddToConversation>;
   target: string | null;
 }) {
   const [mention, setMention] = useState<{

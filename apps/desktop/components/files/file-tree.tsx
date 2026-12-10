@@ -1,8 +1,9 @@
 import { useElementSize } from "@/hooks/use-element-size";
 import { IgnoreMenuItem, type FileIgnoring } from "./ignore-menu-item";
-import { FileEntryMenuItems } from "./file-entry-menu-items";
 import { isContextMenuKey, openContextMenuAt } from "@/components/ui/keyboard-context-menu";
-import { useReferenceBridge, type ReferenceBridge } from "@/components/workspace-references/reference-bridge";
+import { useAddToConversation, type AddToConversation } from "@/components/add-to-conversation/add-to-conversation";
+import { ObjectMenuItems } from "@/components/object-actions/object-menu-items";
+import { fileDragProps } from "@/components/object-actions/use-object-drag";
 import { userErrorMessage } from "@/lib/errors/user-error-message";
 import {
   useEffect,
@@ -12,7 +13,7 @@ import {
   useCallback,
 } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { Tree, type TreeApi, type NodeRendererProps } from "react-arborist";
+import { Tree, type NodeApi, type TreeApi, type NodeRendererProps } from "react-arborist";
 import { ContextMenu } from "radix-ui";
 import { ChevronDownIcon, ChevronRightIcon, LinkIcon } from "lucide-react";
 import {
@@ -26,7 +27,8 @@ import { HttpError } from "@/lib/http/http-error";
 import { fileBrowser, useFileBrowserStore } from "@/lib/files/file-browser-store";
 import { ancestorsWithin } from "@/lib/files/file-tree-paths";
 import type { FileScope } from "@/lib/files/file-scope";
-import { FileEntryActions, type FileEntryRef } from "@/lib/files/file-entry-actions";
+import type { FileEntryRef } from "@/lib/files/file-entry-actions";
+import { ObjectActions } from "@/lib/object-actions/object-actions";
 import { WorkspaceFileIcon } from "@/components/workspace-files/file-icon";
 import { cn } from "@/lib/utils";
 import { MENU_CONTENT_CLASS } from "@/components/ui/menu-tokens";
@@ -42,6 +44,10 @@ type TreeItem = {
 };
 const idOf = (path: string) => `file:${path}`;
 const entryRef = (entry: FileEntry): FileEntryRef => ({ path: entry.path, directory: entry.kind === "directory" });
+/** 多选时整组作用的条目：真实条目（不是「加载更多」「重试」行）里读得了的。右键菜单与拖出共用这一份。 */
+const readableSelection = (node: NodeApi<TreeItem>): FileEntryRef[] => node.tree.selectedNodes
+  .filter((selected) => selected.data.parent === undefined && selected.data.entry.kind !== "unavailable")
+  .map((selected) => entryRef(selected.data.entry));
 
 /**
  * 文件浏览器的目录树：以浏览器状态里的根为根，按来源读目录（工作区与本机同一套），点文件即在同一个浏览器里看它。
@@ -68,7 +74,7 @@ export function FileTree({
   ignoring: FileIgnoring;
 }) {
   const pendingFocus = useRef<string | null>(null);
-  const bridge = useReferenceBridge();
+  const conversation = useAddToConversation();
   const files = useFileBrowserStore((s) => fileBrowser(s.byKey, browserKey));
   const patch = useFileBrowserStore((s) => s.patch);
   const open = useFileBrowserStore((s) => s.open);
@@ -309,7 +315,7 @@ export function FileTree({
                   });
                 },
               }}
-              bridge={bridge}
+              conversation={conversation}
               loadMore={loadMore}
               retry={(path) => {
                 void queryClient.invalidateQueries({
@@ -337,13 +343,13 @@ function FileRow({
   retry,
   root,
   ignoring,
-  bridge,
+  conversation,
 }: NodeRendererProps<TreeItem> & {
   scope: FileScope;
   root: string;
   ignoring: { pending: boolean; onManage: () => void; ignore: (paths: string[]) => void };
-  /** 「添加到对话」的去处（`useReferenceBridge`）；可用与否由条目操作按它判断。 */
-  bridge: ReferenceBridge | null;
+  /** 「添加到对话」的去处（`useAddToConversation`）；可用与否由对象动作按它判断。 */
+  conversation: AddToConversation | null;
   loadMore: (path: string) => Promise<void>;
   retry: (path: string) => void;
 }) {
@@ -390,6 +396,9 @@ function FileRow({
           style={style}
           data-file-path={item.entry.path}
           title={item.entry.hint ?? scope.absolutePath(item.entry.path)}
+          // 拖到访达或其他应用得到文件本身；选中多项时拖整组。读不了的条目不可拖。
+          {...fileDragProps(item.entry.kind === "unavailable" ? null : () =>
+            (node.isSelected ? readableSelection(node) : [entryRef(item.entry)]).map((entry) => scope.absolutePath(entry.path)))}
           className={cn(
             "flex cursor-default items-center gap-1.5 rounded-md px-1 text-sm hover:bg-muted/60",
             node.isSelected && "bg-muted",
@@ -446,18 +455,14 @@ function FileRow({
           onBlur={(event) => event.stopPropagation()}
           onKeyDown={(event) => event.stopPropagation()}
         >
-          {/* 菜单打开时才算条目操作；选中多项时「添加到对话」一次加整组（读不了的条目不算）。 */}
-          <FileEntryMenuItems
+          {/* 菜单打开时才算对象动作；选中多项时「添加到对话」「复制文件本身」一次作用于整组（读不了的条目不算）。 */}
+          <ObjectMenuItems
             parts={ContextMenu}
-            actions={FileEntryActions.of(scope, entryRef(item.entry), {
-              bridge,
+            actions={ObjectActions.forFileEntry(scope, entryRef(item.entry), {
+              conversation,
               source: "file_tree",
               unavailable: item.entry.kind === "unavailable",
-              addEntries: node.isSelected
-                ? node.tree.selectedNodes
-                  .filter((n) => n.data.parent === undefined && n.data.entry.kind !== "unavailable")
-                  .map((n) => entryRef(n.data.entry))
-                : undefined,
+              selection: node.isSelected ? readableSelection(node) : undefined,
             })}
           />
           <IgnoreMenuItem

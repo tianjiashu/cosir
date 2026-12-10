@@ -31,8 +31,6 @@ def file_errors() -> Iterator[None]:
         raise api_error(403, "FILE_ACCESS_DENIED", "无法访问文件：系统拒绝读取") from exc
     except FileConflictError as exc:
         raise api_error(409, "FILE_CHANGED", str(exc), retryable=True) from exc
-    except UnicodeError as exc:
-        raise api_error(422, "FILE_DECODE_FAILED", "文本解码失败，请选择其他编码") from exc
     except (ValueError, RuntimeError) as exc:
         raise api_error(400, "FILE_NOT_READABLE", str(exc)) from exc
     except OSError as exc:

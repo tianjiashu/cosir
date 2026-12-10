@@ -22,7 +22,7 @@ export const queryKeys = {
   fileDirectory: (scope: FileScope, root: string, path: string, revision: string) =>
     [...scope.queryKey, "directory", root, path, revision] as const,
   fileInfo: (scope: FileScope, path: string) => [...scope.queryKey, "info", path] as const,
-  fileText: (scope: FileScope, path: string, version: string, encoding: string, offset: number, tail: boolean, before?: number) => [...scope.queryKey, "text", path, version, encoding, offset, tail, before] as const,
+  fileText: (scope: FileScope, path: string, version: string, offset: number, tail: boolean, before?: number) => [...scope.queryKey, "text", path, version, offset, tail, before] as const,
   agents: (workspaceId: number | null) => ["cosir", "agents", workspaceId ?? "system"] as const,
   instruction: (kind: "global" | "main-agent-prompt" | "workspace", workspaceId?: number) =>
     ["cosir", "instruction", kind, workspaceId ?? null] as const,

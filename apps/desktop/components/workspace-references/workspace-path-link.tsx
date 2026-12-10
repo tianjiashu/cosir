@@ -3,7 +3,8 @@ import { LinkTargetIcon } from "@/components/links/link-target-icon";
 import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { useOpenLink } from "@/components/links/use-open-link";
 import { useReachableTarget } from "@/components/links/use-reachable-target";
-import { contextTargetRef } from "@/lib/context-menu/context-targets";
+import { useObjectDrag } from "@/components/object-actions/use-object-drag";
+import { objectTargetRef } from "@/lib/object-actions/object-targets";
 import type { LineRange, WorkspaceLink } from "@/lib/links/resolve-link";
 import { cn } from "@/lib/utils";
 import { useOpenWorkspacePath } from "./use-open-workspace-path";
@@ -14,7 +15,8 @@ import { useOpenWorkspacePath } from "./use-open-workspace-path";
  * 路径不在当前工作区内、没有活动工作区或点过确认不存在时退化为同样样式的纯文本，不给出点了没反应的入口。
  * `children` 缺省时显示路径（`PathText`：放不下时省略中间目录、保住文件名）；`line` 给出时打开后定位到该行
  * （搜索命中、读取起始行）。
- * 可点时把目标登记给右键菜单（`context-targets`）。
+ * 可点时把目标登记给右键菜单（`object-targets`），并可拖到访达或其他应用（`useObjectDrag`：按当前工作区换出绝对路径，
+ * 换不出或没有桌面宿主时不可拖），与其他文件对象同一组表现。
  * 路径前带对象图标。不放进调用行：行可能整行是按钮，那里打开文件走行尾的「打开」（`OpenFileButton`）。
  */
 export function WorkspacePathLink({
@@ -39,6 +41,7 @@ export function WorkspacePathLink({
     resolved === null ? null : { kind: "workspace", path: resolved, directory, ...(lines ? { lines } : {}) },
     links.fileScope,
   );
+  const drag = useObjectDrag(link && { kind: "link", target: link });
   const content = (
     <>
       <LinkTargetIcon target={{ kind: "workspace", path, directory }} className="mr-1.5 size-3.5" />
@@ -50,7 +53,8 @@ export function WorkspacePathLink({
   }
   return (
     <button
-      ref={contextTargetRef({ kind: "link", target: link })}
+      ref={objectTargetRef({ kind: "link", target: link })}
+      {...drag}
       type="button"
       title={`在文件浏览器打开 ${link.path || "."}`}
       onClick={() => links.open(link)}

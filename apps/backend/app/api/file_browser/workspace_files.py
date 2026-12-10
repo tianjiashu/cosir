@@ -63,7 +63,6 @@ async def text(
     files: Files,
     path: str,
     offset: int = Query(0, ge=0),
-    encoding: str = "utf-8",
     version: str | None = None,
     tail: bool = False,
     before: int | None = Query(None, ge=0),
@@ -73,7 +72,7 @@ async def text(
         await run_cancellable_read(
             request,
             lambda cancelled: files.text(
-                location, offset, encoding, version, tail, before, cancelled
+                location, offset, version, tail, before, cancelled
             ),
         )
     )
@@ -129,7 +128,6 @@ async def find_text(
         lambda: files.find_text_pages(
             location,
             payload.query,
-            payload.encoding,
             payload.version,
             payload.offset,
             500,

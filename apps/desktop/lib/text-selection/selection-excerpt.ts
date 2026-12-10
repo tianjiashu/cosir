@@ -1,3 +1,4 @@
+import { joinCodeLines, renderedCodeLines } from "@/lib/markdown/rendered-code-text";
 import { PROSE_CHROME_SELECTOR } from "@/lib/markdown/rendered-prose";
 
 import { EXCERPT_LINE_ATTRIBUTE, type ExcerptBlock } from "./excerpt-blocks";
@@ -41,6 +42,12 @@ export function selectionExcerpt(range: Range, blocks: readonly ExcerptBlock[]):
     plain ? { ...excerpt, text: excerpt.text.replace(/^\n+|\s+$/g, "") } : excerpt));
 }
 
+/** 真选中了文字的块。只碰到边界的不算：三击选一段时，选区终点落在下一块的开头。 */
+export function blocksWithSelectedText(range: Range, blocks: readonly ExcerptBlock[]): ExcerptBlock[] {
+  return blocks.filter(({ element, kind }) =>
+    range.intersectsNode(element) && selectedText(element, range, kind === "plain" ? PLAIN_SKIP_SELECTOR : undefined).trim());
+}
+
 /**
  * 一段纯文本的摘录形态：包成 ```text 代码块。摘录条、气泡按 Markdown 渲染原文，纯文本不包会被吃掉换行、
  * 误认成标题或列表；对模型而言围栏也说明这是原样的输出。终端阅读器（xterm 选区）同样经过这里。
@@ -77,15 +84,22 @@ function selfOrInner<T extends Element>(block: HTMLElement, selector: string): T
   return block.matches(selector) ? (block as unknown as T) : block.querySelector<T>(selector);
 }
 
+const CODE_BLOCK_SELECTOR = '[data-streamdown="code-block"]';
+
 function partialExcerpt(block: HTMLElement, range: Range): ExcerptPart {
+  // 选区完全在一个代码块里时按代码取，不管它嵌在列表还是引文里；先按外层处理会把代码压成一行。
+  const common = range.commonAncestorContainer;
+  const selectedCode = (common instanceof Element ? common : common.parentElement)?.closest<HTMLElement>(CODE_BLOCK_SELECTOR);
+  if (selectedCode && block.contains(selectedCode)) return codeExcerpt(selectedCode, range);
   const table = selfOrInner<HTMLTableElement>(block, "table");
   if (table) return { kind: "markdown", text: tableExcerpt(table, range).trim() };
   const list = block.matches("ol, ul") ? block as HTMLOListElement | HTMLUListElement
     : block.querySelector<HTMLOListElement | HTMLUListElement>(":scope > ol, :scope > ul");
   if (list) return { kind: "markdown", text: listExcerpt(list, range).trim() };
-  const code = block.closest<HTMLElement>('[data-streamdown="code-block"]') ?? block.querySelector<HTMLElement>('[data-streamdown="code-block"]');
+  const code = block.closest<HTMLElement>(CODE_BLOCK_SELECTOR) ?? block.querySelector<HTMLElement>(CODE_BLOCK_SELECTOR);
   if (code) return codeExcerpt(code, range);
-  return { kind: "markdown", text: selectedText(block, range).trim() };
+  // 段落里选中的是渲染后的字，不是 Markdown 源文：按纯文本收，超长时截前缀而不按语法树（会把形似标签的字整段舍弃）。
+  return { kind: "text", text: selectedText(block, range).trim() };
 }
 
 /** 选区是否盖住块里第一个到最后一个正文字符（界面元素不算）；按字符判断，拖选从行首开始也算整块。 */
@@ -143,12 +157,11 @@ function listExcerpt(list: HTMLOListElement | HTMLUListElement, range: Range): s
     .join("\n");
 }
 
-/** 代码块每行是 `pre > code` 下的一个 span，行之间没有换行字符，所以逐行截取再拼回。 */
+/** 逐行取选中的文字再拼回原文（行的表示见 `rendered-code-text`）。 */
 function codeExcerpt(code: HTMLElement, range: Range): ExcerptPart {
   const language = code.dataset.language ?? "";
-  const text = [...code.querySelectorAll("pre > code > span")]
-    .filter((line) => range.intersectsNode(line))
-    .map((line) => selectedText(line, range))
-    .join("\n");
+  const body = code.querySelector("pre > code");
+  const lines = body ? renderedCodeLines(body).filter((line) => range.intersectsNode(line)) : [];
+  const text = joinCodeLines(lines, (line) => selectedText(line, range));
   return { kind: "code", text: text.trim() ? text : "", language };
 }

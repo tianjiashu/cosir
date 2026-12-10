@@ -14,7 +14,8 @@ export class WindowsPlatform extends HostPlatform {
   readonly trafficLights = null;
   readonly hasDock = false;
   readonly trayTemplateImage = false;
-  readonly fileCapabilities = { quickLook: false, thumbnail: true };
+  readonly fileCapabilities = { quickLook: false, thumbnail: true, copyFiles: true };
+  readonly gnomeCopiedFiles = false;
   readonly fileManagerName = "资源管理器";
   readonly launchableExtensions: ReadonlySet<string> = new Set([
     ".exe", ".com", ".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".msi", ".msp",

@@ -5,7 +5,7 @@ export type TerminalShell = {
   kind: string;
   label: string;
   isDefault: boolean;
-  /** 无集成的 shell 不支持命令返回等待、命令输出区间、退出码与 cwd 跟踪，UI 标「功能受限」。 */
+  /** 无集成的 shell 不支持命令返回等待、命令输出区间、退出码与 cwd 跟踪，UI 标「Agent 协作受限」。 */
   integrationSupported: boolean;
 };
 

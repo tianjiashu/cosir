@@ -41,7 +41,7 @@ from typing import ClassVar
 from app.common.config.logging.logger import log
 from app.tools.file_system.facts.file_read import FileRead
 from app.tools.file_system.facts.file_version import FileVersion
-from app.tools.file_system.file_lines import FileLines
+from app.tools.file_system.file_lines import FileLines, NotTextFile
 from app.tools.file_system.path_resolver import PathResolver
 
 
@@ -115,14 +115,13 @@ class ReadsInOutput:
     # 终端会删掉或改写的控制字符（Unicode ``Cc`` 类：C0、DEL、C1），制表符除外。C1 不能漏：U+0085 会被
     # ``rstrip`` 当空白去掉，U+009B 是 CSI。用正则而不是逐字符查 Unicode 类别：后者在大文件上是主要开销。
     _control: ClassVar[re.Pattern[str]] = re.compile("[\x00-\x08\x0a-\x1f\x7f-\x9f]")
-    _binary_sample_bytes: ClassVar[int] = 4_096
 
     @classmethod
     def find(cls, segments: Sequence[OutputSegment], *, workspace_root: Path) -> tuple[FileRead, ...]:
         """在每段输出里认出它的候选文件，返回认出的读取（同一文件在几段里都认出就各记一条）。
 
         候选经 ``read_file`` 同一个读取入口解析（受保护路径、设备文件照样拒绝）；解析不了、不是普通文件、
-        过大、二进制或不是 UTF-8 的静默跳过；一次调用里同一文件只读一次。
+        过大或二进制的静默跳过；一次调用里同一文件只读一次。
         """
 
         resolver = PathResolver(workspace_root)
@@ -186,16 +185,13 @@ class ReadsInOutput:
 
     @classmethod
     def _content(cls, path: Path, budget: _Budget) -> tuple[FileVersion, tuple[str, ...]] | None:
-        """候选的当前版本与各行；超出字节额度、二进制、不是 UTF-8、读的过程中变了或是空文件时为 ``None``。"""
+        """候选的当前版本与各行；超出字节额度、二进制、读的过程中变了或是空文件时为 ``None``。"""
 
         try:
             if not budget.spend_bytes(path, path.stat().st_size):
                 return None
-            with path.open("rb") as file:
-                if b"\x00" in file.read(cls._binary_sample_bytes):
-                    return None
             content = FileLines.read(path)
-        except (OSError, UnicodeDecodeError):
+        except (OSError, NotTextFile):
             return None
         if content.version is None or not content.lines:
             return None

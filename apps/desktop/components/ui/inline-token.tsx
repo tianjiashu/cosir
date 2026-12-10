@@ -46,7 +46,10 @@ export function InlineToken({
             aria-label={open.label}
             aria-describedby={descriptionId}
             disabled={open.disabled}
-            onMouseDown={(event) => event.preventDefault()}
+            // 左键按下不 preventDefault：那样 Chromium 不会从这里开始拖动，而胶囊几乎整块都是这个按钮，登记为对象的胶囊就拖
+            // 不出去（拖到访达、拖回输入框）；点开本就把注意力交给面板，输入框失焦可以接受。其余键（右键）仍拦下：放过时编辑器
+            // 会按下键改选区、重绘胶囊，刚打开的右键菜单随触发元素卸载而关掉。移除按钮照旧不让输入框失焦。
+            onMouseDown={(event) => { if (event.button !== 0) event.preventDefault(); }}
             onClick={open.onClick}
           >{label}</button>
         ) : <span className="cosir-inline-token-label">{label}</span>}

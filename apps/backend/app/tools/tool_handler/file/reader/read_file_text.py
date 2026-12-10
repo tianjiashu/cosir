@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from app.core.tool.results.tool_error import os_error_message
-from app.tools.file_system.file_lines import FileLines
+from app.tools.file_system.file_lines import FileLines, NotTextFile
 from app.tools.tool_handler.file.numbered_line import render_line
 from app.tools.tool_models.text_read_result import TextReadResult
 
@@ -20,6 +20,7 @@ from app.tools.tool_models.text_read_result import TextReadResult
 class TextPageReader:
     """只读文件系统，不写入任何文件；失败以 ``TextReadResult.error`` 返回，不向上抛。"""
 
+    # 内容识别（``FileLines.read``）之外再按后缀挡一道：不读进内存就能拒绝，且个别 PDF 的开头像文本。
     binary_extensions: ClassVar[set[str]] = {
         ".7z",
         ".avi",
@@ -50,7 +51,6 @@ class TextPageReader:
     # ``ToolOutputBudget`` 中段截断。
     page_frame_reserve = 200
     max_line_chars = 2_000
-    binary_sample_bytes = 4_096
     # 单文件体积硬上限：超过此值的文件一律禁止读取，分页也不放行。
     max_file_bytes = 5_000_000
 
@@ -93,7 +93,7 @@ class TextPageReader:
 
         返回:
             ``TextReadResult``。成功时 ``content`` 为带页头页尾的行号文本（格式见
-            ``_page_content``）；失败（超过 5MB 体积上限、二进制或编码错误）时 ``error`` 非空。
+            ``_page_content``）；失败（超过 5MB 体积上限、二进制）时 ``error`` 非空。
             本页在 ``limit`` 行或字符预算（:meth:`content_chars`）
             先到者处停下，只有后者记为 ``truncated``。
 
@@ -119,16 +119,8 @@ class TextPageReader:
                 ),
             )
 
-        if self._is_likely_binary(path):
-            return TextReadResult(
-                file_size=self._safe_file_size(path),
-                error=(
-                    "Binary file cannot be displayed as text (detected by extension or NUL "
-                    "bytes). read_file reads text files and images (JPEG, PNG, GIF, WebP, plus "
-                    "BMP, TIFF, ICO and MPO, which are converted); formats Pillow cannot decode, "
-                    "such as HEIC or AVIF, must be converted first."
-                ),
-            )
+        if path.suffix.lower() in self.binary_extensions:
+            return self._binary(path)
 
         offset, limit = self.normalize_pagination(offset, limit)
         selected: list[tuple[int, str]] = []
@@ -141,7 +133,8 @@ class TextPageReader:
             # 整文件切行：页头要报文件总行数，而文件已限制在 5 MB 内，多扫一遍的代价远小于模型另起一次
             # 调用去数行数。切法与其他读取来源同一份（``FileLines``），行号与总行数才拼得起来。
             # 版本不在这里比：入口 ``ReadFileTool`` 自己在读前读后取版本。
-            lines = FileLines.read(path).lines
+            read = FileLines.read(path)
+            lines = read.lines
             total_lines = len(lines)
             for line_number, line in enumerate(lines, start=1):
                 if line_number < offset:
@@ -160,8 +153,8 @@ class TextPageReader:
                 selected.append((line_number, line))
                 end_line = line_number
                 current_chars += addition
-        except UnicodeDecodeError:
-            return TextReadResult(error="File is not a UTF-8 file.")
+        except NotTextFile:
+            return self._binary(path)
         except OSError as exc:
             return TextReadResult(
                 error=os_error_message(exc, "read the file"),
@@ -174,6 +167,7 @@ class TextPageReader:
                 total_lines=total_lines,
                 next_offset=next_offset,
                 truncated=truncated,
+                codec=read.encoding.codec,
             ),
             total_lines=total_lines,
             line_range=(selected[0][0], selected[-1][0]) if selected else None,
@@ -191,8 +185,9 @@ class TextPageReader:
         total_lines: int,
         next_offset: int | None,
         truncated: bool,
+        codec: str,
     ) -> str:
-        """组装一页的模型可见文本：页头 ``[lines a-b of N]``、带行号正文、页尾。
+        """组装一页的模型可见文本：页头 ``[lines a-b of N]``（不是 UTF-8 时再写编码）、带行号正文、页尾。
 
         页尾只有两种：``[end of file]`` 或下一段的 offset（因字符预算停下时注明原因，模型据此
         知道本页没到 ``limit`` 不是文件短）。空文件与 offset 越界各给一行事实代替正文，避免
@@ -208,7 +203,9 @@ class TextPageReader:
             )
         first, _ = selected[0]
         last, _ = selected[-1]
-        header = f"[lines {first}-{last} of {total_lines}]"
+        # 写编码是因为终端命令、它写的脚本都默认 UTF-8，碰这个文件时要自己指定；文件工具不用管。
+        encoding = "" if codec == "utf-8" else f", {codec}"
+        header = f"[lines {first}-{last} of {total_lines}{encoding}]"
         if next_offset is None:
             footer = "[end of file]"
         elif truncated:
@@ -217,30 +214,18 @@ class TextPageReader:
             footer = f"[continue with offset={next_offset}]"
         return f"{header}\n{self._line_numbered_content(selected)}\n{footer}"
 
-    def _is_likely_binary(self, path: Path) -> bool:
-        """判断文件是否像二进制文件。
+    def _binary(self, path: Path) -> TextReadResult:
+        """二进制文件的拒绝：按后缀与按内容判出来的是同一句。"""
 
-        参数:
-            path: 待检测文件路径。
-
-        返回:
-            True 表示应拒绝按文本展示；False 表示可以尝试按 UTF-8 文本读取。
-
-        异常:
-            不向上抛出。采样失败时返回 False，让真正读取阶段给出更准确错误。
-
-        副作用:
-            只读取文件开头少量字节。
-        """
-
-        if path.suffix.lower() in self.binary_extensions:
-            return True
-        try:
-            with path.open("rb") as file:
-                sample = file.read(self.binary_sample_bytes)
-        except OSError:
-            return False
-        return b"\x00" in sample
+        return TextReadResult(
+            file_size=self._safe_file_size(path),
+            error=(
+                "Binary file cannot be displayed as text (detected by extension or content). "
+                "read_file reads text files and images (JPEG, PNG, GIF, WebP, plus "
+                "BMP, TIFF, ICO and MPO, which are converted); formats Pillow cannot decode, "
+                "such as HEIC or AVIF, must be converted first."
+            ),
+        )
 
     def _line_numbered_content(self, lines: list[tuple[int, str]]) -> str:
         """把多行文本渲染成带行号的工具输出。

@@ -4,18 +4,21 @@ import { useRef, useState } from "react";
 import { StaticMarkdown } from "@/components/markdown/static-markdown";
 import { useClipped } from "@/hooks/use-clipped";
 import type { QuoteCapsule } from "@/lib/assistant/capsules";
-import { quoteSourceText } from "@/lib/workspace-references/ref-capsule";
 import { cn } from "@/lib/utils";
 
-/** 已发送消息里的一段摘录：来源（来自文件时）、左竖线引文（默认 3 行，可展开），批注紧跟其下；原文与批注读起来是一组。 */
+import { QuoteSourceTag } from "./quote-source-tag";
+
+/**
+ * 已发送消息里的一段摘录：出处（`QuoteSourceTag`，文件与网页可点回原处）、左竖线引文（默认 3 行，可展开），批注紧跟其下；
+ * 原文与批注读起来是一组。
+ */
 export function QuoteBlock({ capsule }: { capsule: QuoteCapsule }) {
   const body = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const clipped = useClipped(body, !open, [capsule.text]);
-  const source = quoteSourceText(capsule);
   return (
     <div data-quote-block="true" className="mb-2 flex min-w-0 flex-col gap-1">
-      {source && <div className="text-muted-foreground text-xs">{source}</div>}
+      <QuoteSourceTag capsule={capsule} className="text-muted-foreground w-fit text-xs" />
       <div
         ref={body}
         className={cn("text-muted-foreground min-w-0 border-l-2 pl-3", !open && "max-h-[calc(var(--prose-line-height)*3)] overflow-hidden")}

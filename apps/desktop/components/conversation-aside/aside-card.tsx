@@ -26,7 +26,8 @@ export function AsideCard({ id, sessionId }: { id: AsideCardId; sessionId: numbe
   return (
     <section
       ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
+      // 只取位移：dnd-kit 拖动时给的缩放是「变成目标卡片那么高」，各卡高度不同，套用会把卡片压扁或拉长。
+      style={{ transform: CSS.Translate.toString(transform), transition }}
       aria-label={title}
       data-aside-card={id}
       className={cn("rounded-xl px-2 py-1.5 text-sm", isDragging && "bg-background relative z-raised shadow-panel")}

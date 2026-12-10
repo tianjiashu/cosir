@@ -23,6 +23,8 @@
  *   不写字号、行高与块间距；与正文混排的非 Markdown 文字（气泡里的胶囊与批注）取下面的变量，不另定数值。
  * - Streamdown 给元素自带 Tailwind 排版类（标题字号、列表 inside、li 内边距、根节点 space-y-4），这里统一压掉；
  *   未分层样式才能胜过 utilities 层（见文件头）。
+ * - 放不下一行时只有一条规则：文字（含代码、表格）折行；断不开的（列太多的表、分式与矩阵）在自己的区域内横向滚动；
+ *   任何内容都不撑破容器。元素与组件不另写折行类（由 e2e markdown-content-overflow 走遍各渲染面守护）。
  * - 虚拟列表的估高常量镜像这些数值（`lib/assistant/turn/message-height-estimate.ts`），改值时同步。
  */
 :root {
@@ -35,7 +37,7 @@
 .aui-md {
   font-size: var(--prose-font-size);
   line-height: var(--prose-line-height);
-  /* 一行放不下的长词（路径、哈希、可点的行内代码）才在词内断开；不影响表格等按最小内容定宽的布局。 */
+  /* 一行放不下的长词（路径、哈希、可点的行内代码、网址）才在词内断开。 */
   overflow-wrap: break-word;
 }
 
@@ -170,9 +172,35 @@
 }
 
 /*
+ * 代码长行折行（软换行：只影响显示，复制与摘录仍是原来的一行），各渲染面与全屏同一条。每行是库画的块级 span，行号是
+ * 它的 `::before`；行号脱离文字流、代码让出 2.5rem，续行才与代码起点对齐。行号不能留在文字流里：它后面就是断行机会，
+ * 以长串（网址、base64）开头的行会整行换到下面，行号对着空白。空行只有行号，行高要另给。不显示行号时 `code` 上没有
+ * 计数器类，也就不让位。
+ */
+.aui-md [data-streamdown="code-block-body"] pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.aui-md [data-streamdown="code-block-body"] code > span {
+  min-height: 1lh;
+}
+
+.aui-md [data-streamdown="code-block-body"] code[class*="counter-reset"] > span {
+  position: relative;
+  padding-inline-start: 2.5rem;
+}
+
+.aui-md [data-streamdown="code-block-body"] code > span::before {
+  position: absolute;
+  inset-inline-start: 0;
+  white-space: nowrap;
+}
+
+/*
  * 对话里的代码块：白底、细边框、10px 圆角，没有标题行和分隔线；语言名是右上角的小字，复制、下载、全屏悬停才
  * 出现（结构与显隐见 conversation-code-block.tsx 与 globals.css）。正文不限高（Streamdown 选项里取消），顶部
- * 留出一行给角标；长行不折，放不下时横向滚动、右缘渐隐。块的外边距挂在应用自己的包装层上，Streamdown 根节点
+ * 留出一行给角标。块的外边距挂在应用自己的包装层上，Streamdown 根节点
  * 给首尾块去边距的规则才作用得到。虚拟列表的估高常量镜像这里的固定部分（message-height-estimate.ts），改值时同步。
  */
 [data-markdown-surface="conversation"] [data-streamdown="code-block"] {
@@ -185,36 +213,13 @@
   display: none;
 }
 
-/*
- * 长行放不下时右缘渐隐，提示还能往右滚。滚动区是库画的，加不了元素，只让它声明一条横向滚动时间线；包装层上
- * 叠一条窄的渐隐条，透明度随时间线变化——没溢出时时间线不生效、透明度留在 0，滚到头时淡出。不用 JS 监听滚动，
- * 也不给整个代码块加遮罩：不限高之后它可能很长，整块遮罩会让它全部参与合成。
- */
 [data-markdown-surface="conversation"] [data-streamdown="code-block-body"] {
   padding: 2.5rem 1rem 1rem;
-  scroll-timeline: --code-block-inline inline;
-}
-
-[data-conversation-code-block] {
-  timeline-scope: --code-block-inline;
-}
-
-[data-conversation-code-block-end-fade] {
-  opacity: 0;
-  animation: code-block-end-fade linear both;
-  /* `animation` 简写会重置 `animation-timeline`，时间线必须写在它后面。 */
-  animation-timeline: --code-block-inline;
-  animation-range: calc(100% - 2rem) 100%;
-}
-
-@keyframes code-block-end-fade {
-  from { opacity: 1; }
-  to { opacity: 0; }
 }
 
 /*
- * 代码块全屏（code-block-fullscreen.tsx）：铺满窗口的浮层，外框、语言名与退出按钮由浮层给，代码块去掉自己的；
- * 长行按窗口宽度折行，由浮层滚动。
+ * 代码块全屏（code-block-fullscreen.tsx）：铺满窗口的浮层，外框、语言名与退出按钮由浮层给，代码块去掉自己的，
+ * 由浮层滚动。
  */
 [data-markdown-surface="code-block-fullscreen"] [data-streamdown="code-block"] {
   margin: 0;
@@ -229,11 +234,6 @@
 
 [data-markdown-surface="code-block-fullscreen"] [data-streamdown="code-block-body"] {
   background: transparent;
-}
-
-[data-markdown-surface="code-block-fullscreen"] pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 /*
@@ -280,6 +280,64 @@
 
 .aui-md [data-streamdown="table-row"]:hover {
   background: color-mix(in oklab, var(--accent) 52%, transparent);
+}
+
+/*
+ * 单元格的折行只在这里定，里面的链接、行内代码、文字不另设：列宽按各列「最小内容」分配，某种元素可任意断、另一种按
+ * 整词算时，前者的列会被压成一字一行，后者把整张表撑宽。一律可断，再给每列留一个下限：内容宽与 5.5rem 取小——短列
+ * 只占自己的宽度，日期与常见的英文单词不被拆开，六列长文本在对话栏里仍放得下。列多到下限都放不下才由表格自己的容器横向滚动。
+ * 下限写在内容那一层（`table-cell-content.ts`）。不限定在 `.aui-md` 下：库的表格全屏层画在它之外。
+ */
+[data-streamdown="table-cell"],
+[data-streamdown="table-header-cell"] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* 行内级而不是块级：原生复制按渲染样式取文字，块级会让单元格之间的制表符变成换行。 */
+[data-table-cell-content] {
+  display: inline-block;
+  width: 100%;
+  min-width: calc-size(max-content, min(size, 5.5rem));
+}
+
+/*
+ * 公式：在顶层运算符处断行（KaTeX 的独立公式默认整条不断），分式、矩阵这类断不开的在自己的区域内横向滚动。
+ * 设了 overflow-x 后纵向也会裁切，大括号、积分号的墨迹略高出行盒，上下各留一点，再从外边距里扣。
+ * 左右的 2px 收下 KaTeX 行尾的占位：不留时放得下的公式也算溢出，常显滚动条的系统上会多出一条滚动条。
+ */
+.aui-md .katex-display {
+  margin-block: calc(1em - 0.25rem);
+  padding: 0.25rem 2px;
+  overflow: auto hidden;
+}
+
+.aui-md .katex-display > .katex {
+  white-space: normal;
+}
+
+/* 自动编号每篇从 (1) 起；KaTeX 在 body 上计数，会跨消息累加，上方消息被虚拟列表卸载时编号还会变。 */
+.aui-md {
+  counter-reset: katexEqnNo mmlEqnNo;
+}
+
+/*
+ * 编号（`\tag`、自动编号）浮在右侧：末行放得下时与公式同行，放不下时落到下一行。KaTeX 默认绝对定位、不占位置，会压在
+ * 公式上；公式折行或滚动时还会落到裁切区之外，滚也滚不到。
+ */
+.aui-md .katex-display > .katex > .katex-html > .tag {
+  position: static;
+  float: right;
+  margin-inline-start: 1em;
+}
+
+/* 行内公式自成一块：放得下时与文字同一基线，比一行还长时在块内断行或滚动。用弹性容器是因为滚动容器里只有它保留首行基线。 */
+.aui-md .katex:not(.katex-display > .katex) {
+  display: inline-flex;
+  max-width: 100%;
+  margin-block: -0.25rem;
+  padding: 0.25rem 2px;
+  overflow: auto hidden;
 }
 
 /*

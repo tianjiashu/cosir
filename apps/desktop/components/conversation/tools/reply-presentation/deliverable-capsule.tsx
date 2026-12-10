@@ -1,18 +1,14 @@
-import { ArrowUpRightIcon, MoreHorizontalIcon } from "lucide-react";
-import { DropdownMenu } from "radix-ui";
+import { ArrowUpRightIcon } from "lucide-react";
 
-import { FileEntryMenuItems } from "@/components/files/file-entry-menu-items";
 import type { LinkOpener } from "@/components/links/use-open-link";
+import { ObjectMoreButton } from "@/components/object-actions/object-more-button";
+import { useObjectDrag } from "@/components/object-actions/use-object-drag";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { MiddleTruncate } from "@/components/ui/middle-truncate";
-import { useReferenceBridge } from "@/components/workspace-references/reference-bridge";
 import type { TransportDeliverable } from "@/lib/assistant/contract";
-import { MENU_CONTENT_CLASS } from "@/components/ui/menu-tokens";
 import { CAPSULE_HEIGHT } from "@/lib/assistant/turn/deliverable-layout";
-import { contextTargetRef } from "@/lib/context-menu/context-targets";
-import { FileEntryActions } from "@/lib/files/file-entry-actions";
+import { objectTargetRef, type ObjectTarget } from "@/lib/object-actions/object-targets";
 import { formatByteSize } from "@/lib/format/byte-size";
-import type { LinkTarget } from "@/lib/links/resolve-link";
 import { cn } from "@/lib/utils";
 import { DeliverableBadge, describeDeliverable } from "@/components/deliverables/deliverable-label";
 import { unavailableReason, useDeliverableFile } from "@/components/deliverables/use-deliverable-file";
@@ -25,27 +21,30 @@ const FOCUS_CLASS = "outline-none focus-visible:ring-2 focus-visible:ring-ring f
 
 /**
  * 一枚交付物胶囊：容器里并列主按钮（角标、名称、大小）与次按钮（出口菜单），不嵌套按钮。
- * 工作区内的文件现读信息：大小随文件变化更新；文件被删、无法访问时虚线边框、名称划线、不可点（不用警示色，
- * 文件被移走是正常事）。目录、网址与工作区外的条目沿用交付时的记录。
- * 主按钮的去向只来自打开器（`resolveDeliverable`）；打不开的条目（浏览器开发模式下的工作区外文件）不可点。
- * 次按钮是文件条目菜单（`FileEntryActions`：添加到对话、复制路径、打开方式、在文件管理器中显示），给文件与目录，
- * 工作区外的也给；网址与打不开的条目没有。次按钮悬停、取得焦点或菜单开着时出现，叠在大小那一格上，胶囊宽度不变；
- * Tab 先到主按钮再到次按钮。能打开的胶囊把目标登记给对话右键菜单（`context-targets`），右键与「更多」是同一份条目菜单。
+ * 文件（工作区内外一样）现读信息：大小随文件变化更新；文件被删、无法访问时虚线边框、名称划线、不可点（不用警示色，
+ * 文件被移走是正常事）。目录与网址沿用交付时的记录。
+ * 主按钮的去向只来自打开器（`resolveDeliverable`）；打不开的条目（没有右侧面板的界面里的工作区外条目）不可点。
+ * 次按钮是对象的「⋯」菜单（`ObjectMoreButton`：添加到对话、复制 ▸、另存为、打开方式 ▸、在文件管理器中显示），给文件与
+ * 目录，工作区外的也给；网址与打不开的条目没有。次按钮悬停、取得焦点或菜单开着时出现，叠在大小那一格上，胶囊宽度不变；
+ * Tab 先到主按钮再到次按钮。能打开的胶囊把对象登记给对话右键菜单（`object-targets`），右键与「⋯」是同一份对象动作；
+ * 文件与目录的胶囊可拖到访达或其他应用（`useObjectDrag`）。
  */
 export function DeliverableCapsule({ deliverable, links }: { deliverable: TransportDeliverable; links: LinkOpener }) {
   // 大小先取交付时的记录，现读到了再换（`useDeliverableFile`）。
   const recorded = describeDeliverable(deliverable);
   const { name, path, badge } = recorded;
-  const file = useDeliverableFile(deliverable);
+  const file = useDeliverableFile(deliverable).state;
   const reason = unavailableReason(file);
   const unavailable = reason !== null;
   // 大小一格：打不开写原因，其余读取故障写「—」。
   const meta = reason ?? (file.problem ? "—" : file.info ? formatByteSize(file.info.size) : recorded.meta);
   const target = unavailable ? null : links.resolveDeliverable(deliverable);
-  // 文件与目录有条目菜单；网址、读不了的条目、当前界面打不开的条目（浏览器开发模式下的工作区外文件）没有。
-  const menu = target !== null && deliverable.type !== "url";
+  const object: ObjectTarget | null = target && { kind: "link", target, directory: deliverable.type === "directory" };
+  // 文件与目录有「⋯」菜单并可拖出；网址、读不了的条目、当前界面打不开的条目（没有右侧面板时的工作区外条目）没有。
+  const menu = object !== null && deliverable.type !== "url";
+  const drag = useObjectDrag(menu ? object : null);
   return (
-    <div ref={target ? contextTargetRef({ kind: "link", target, directory: deliverable.type === "directory" }) : undefined}
+    <div ref={object ? objectTargetRef(object) : undefined} {...drag}
       data-slot="deliverable-capsule" data-reveal-scope data-unavailable={unavailable || undefined} style={{ height: CAPSULE_HEIGHT }} className={cn(CAPSULE_CLASS, unavailable && UNAVAILABLE_CLASS)}>
       <Tooltip>
         <TooltipTrigger
@@ -74,42 +73,8 @@ export function DeliverableCapsule({ deliverable, links }: { deliverable: Transp
           </span>
         </TooltipContent>
       </Tooltip>
-      {menu && (
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger asChild>
-            <button
-              type="button"
-              aria-label={`更多操作 ${name}`}
-              title="更多操作"
-              data-reveal
-              className={cn("text-muted-foreground hover:text-foreground hover:bg-foreground/8 data-[state=open]:bg-foreground/8 absolute right-1 grid size-7 place-items-center rounded-md", FOCUS_CLASS)}
-            >
-              <MoreHorizontalIcon className="size-3.5" />
-            </button>
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Portal>
-            <DropdownMenu.Content align="end" sideOffset={4} className={cn(MENU_CONTENT_CLASS, "min-w-40")}>
-              <DeliverableEntryItems deliverable={deliverable} target={target} links={links} />
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>
-      )}
+      {/* 打开器与卡片点击时同一类界面（`DeliverablesCard` 的 `useOpenLink("tool")`，Session 取自线程）。 */}
+      {menu && <ObjectMoreButton target={object} name={name} linkSource="tool" source="deliverable" className="absolute right-1" />}
     </div>
   );
-}
-
-/**
- * 「更多」菜单的内容：同对话里文件链接的条目菜单（`FileEntryActions`）。菜单打开时才挂载、才算；「在文件浏览器中打开」
- * 只给工作区内与工作区外的文件和目录（本机网页的主操作是内置浏览器，这一项打开它在工作区里的位置）。
- */
-function DeliverableEntryItems({ deliverable, target, links }: { deliverable: TransportDeliverable; target: LinkTarget; links: LinkOpener }) {
-  const bridge = useReferenceBridge();
-  const browsable = target.kind === "page" ? target.workspace : target.kind === "workspace" || target.kind === "local-path" ? target : null;
-  const actions = FileEntryActions.forTarget(target, bridge?.fileScope ?? null, {
-    bridge,
-    directory: deliverable.type === "directory",
-    openInFileBrowser: browsable ? () => links.open(browsable) : undefined,
-    source: "deliverable",
-  });
-  return actions ? <FileEntryMenuItems actions={actions} parts={DropdownMenu} /> : null;
 }

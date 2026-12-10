@@ -20,6 +20,7 @@ import { ErrorState } from "@/components/ui/state-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TooltipIconButton } from "@/components/ui/tooltip-icon-button";
+import { ObjectContextMenu } from "@/components/object-actions/object-context-menu";
 import { SelectionToolbar } from "@/components/text-selection/selection-toolbar";
 import { TextSelectionContext, useDomSelectionSource, useTextSelection } from "@/components/text-selection/use-text-selection";
 import { pdfPageOfRange } from "@/lib/workspace-files/dom-selection-locator";
@@ -61,7 +62,7 @@ export default function PdfPreview({
   const [pages, setPages] = useState(0);
   const [error, setError] = useState("");
   // 文本层里选中的文字是摘录，位置是起点所在页；选区来源要元素本身，`container` 这个 ref 仍交给 pdf.js。
-  const selection = useTextSelection();
+  const selection = useTextSelection({ workspaceId: source.scope.composerWorkspaceId, source: "file" });
   const [containerElement, setContainerElement] = useState<HTMLDivElement | null>(null);
   const attachContainer = useCallback((node: HTMLDivElement | null) => {
     container.current = node;
@@ -255,10 +256,13 @@ export default function PdfPreview({
             onSearch={find} onClose={closeSearch} focusKey={focusKey} />
         )}
         {/* 隔离：pdf.js 的页面层自带层级（文本层、批注层），只在区内比较，不压过查找浮层（档位规则见 globals.css）。 */}
-        <div ref={attachContainer} className="absolute inset-0 isolate overflow-auto">
-          <div ref={viewerElement} className="pdfViewer" />
-        </div>
-        <SelectionToolbar state={selection} workspaceId={source.scope.composerWorkspaceId} source="file" />
+        {/* 右键：选中的文字走选区层（复制、添加到对话）；PDF 里的链接由 pdf.js 渲染，不是登记的对象。 */}
+        <ObjectContextMenu linkSource="document" surface="pdf_preview">
+          <div ref={attachContainer} className="absolute inset-0 isolate overflow-auto">
+            <div ref={viewerElement} className="pdfViewer" />
+          </div>
+        </ObjectContextMenu>
+        <SelectionToolbar state={selection} />
       </div>
     </div>
     </TextSelectionContext.Provider>

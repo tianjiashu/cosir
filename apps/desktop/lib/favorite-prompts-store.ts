@@ -15,6 +15,11 @@ type FavoritePromptsState = FavoritePrompts & {
   /** 新建（不带 id）或按 id 改写一条；名称与内容由调用方先去掉首尾空白并确认非空。 */
   save: (prompt: { id?: string; title: string; content: string }) => void;
   remove: (id: string) => void;
+  /**
+   * 收进一条新提示词；正文（去首尾空白后）与已有某条相同时不重复收，返回 false 由调用方提示已存在。按正文判重：
+   * 同名不同文是两条提示词，同文不同名再存一份只会让列表里出现两条一样的插入内容。
+   */
+  addIfAbsent: (prompt: { title: string; content: string }) => boolean;
 };
 
 function isFavoritePrompt(value: unknown): value is FavoritePrompt {
@@ -39,7 +44,7 @@ export function normalizeFavoritePrompts(raw: unknown): FavoritePrompts {
  * 也不负责插入输入框（`favorite-prompt-page.tsx`）。
  */
 export const useFavoritePromptsStore = create<FavoritePromptsState>()(persist(
-  (set) => ({
+  (set, get) => ({
     prompts: [],
     save: ({ id, title, content }) => set((state) => ({
       prompts: id === undefined
@@ -47,6 +52,11 @@ export const useFavoritePromptsStore = create<FavoritePromptsState>()(persist(
         : state.prompts.map((prompt) => (prompt.id === id ? { ...prompt, title, content } : prompt)),
     })),
     remove: (id) => set((state) => ({ prompts: state.prompts.filter((prompt) => prompt.id !== id) })),
+    addIfAbsent: ({ title, content }) => {
+      if (get().prompts.some((prompt) => prompt.content.trim() === content.trim())) return false;
+      set((state) => ({ prompts: [...state.prompts, { id: crypto.randomUUID(), title, content }] }));
+      return true;
+    },
   }),
   {
     name: "cosir:favorite-prompts",

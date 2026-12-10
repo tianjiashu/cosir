@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { Decoration, Diff, Hunk, parseDiff } from "react-diff-view";
-import type { FileData, HunkData, HunkTokens, RenderToken, TokenNode } from "react-diff-view";
+import type { FileData, HunkData, HunkTokens, RenderGutter, RenderToken, TokenNode } from "react-diff-view";
 
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { highlightLanguageOf } from "@/lib/syntax/code-language";
 import { languageHighlighter, type LanguageHighlighter } from "@/lib/syntax/highlighter";
 import { diffTokens } from "@/lib/syntax/diff-tokens";
+import { EXCERPT_LINE_ATTRIBUTE, PLAIN_EXCERPT_BLOCK } from "@/lib/text-selection/excerpt-blocks";
 import { cn } from "@/lib/utils";
 import { DetailBudget } from "./detail-budget";
+import { ResultCopyScope } from "./result-copy";
 
 type ParsedFileDiff =
   | { kind: "ready"; file: FileData; }
@@ -39,14 +41,21 @@ export function parseFileDiff(patch: string | null): ParsedFileDiff {
   }
 }
 
-/** 一个文件的 diff 正文；调用行展开体与改动卡点开文件时共用。 */
+/**
+ * 一个文件的 diff 正文；调用行展开体与改动卡点开文件时共用。右上角悬停出「复制补丁」，复制的是后端下发的整份
+ * Git 补丁原文（可直接 `git apply`），不是界面上的行；只有画出了 diff 才给，没有差异、超限未下发或解析失败时没有可复制的。
+ */
 export function FileDiff({ patch, path }: { patch: string | null; path: string; }) {
   const parsed = useMemo(() => parseFileDiff(patch), [patch]);
   if (parsed.kind === "empty") return <p className="text-muted-foreground px-3 py-2 text-xs">没有文本差异</p>;
   if (parsed.kind === "unavailable") {
     return <p className="text-muted-foreground px-3 py-2 text-xs">{parsed.reason === "omitted" ? "改动过大，卡片里不保留 diff，可在文件浏览器查看" : "Diff 解析失败"}</p>;
   }
-  return <ParsedDiff file={parsed.file} path={path} />;
+  return (
+    <ResultCopyScope buttonClassName="bg-card" copy={{ label: "复制补丁", getText: () => patch ?? "", logEvent: "diff_patch_copy_failed", logData: { path } }}>
+      <ParsedDiff file={parsed.file} path={path} />
+    </ResultCopyScope>
+  );
 }
 
 /** 行内 `+a −b`；没有增删时不显示。 */
@@ -65,15 +74,23 @@ export function DiffStat({ insertions, deletions, className }: { insertions: num
  * 上下统一视图：对话列宽约 700px，左右分栏每侧只剩一半，长行几乎都要横向滚动。高度上限归 `DetailBudget`。
  *
  * 着色与代码块、文件阅读器同源（着色服务，按文件名认语言）；语法异步加载，加载前先只标字级改动。
+ *
+ * 整份 diff 是一个可摘录的纯文本块（`excerpt-blocks`），一行代码一个行元素：选中几行添加到对话，得到的是带
+ * `+` / `-` / 空格前缀的 unified diff 片段，行号与两段之间的「跳过 N 行」不进摘录（见 `renderGutter`）。
+ * 行元素是库画的 `<tr>`，库不收自定义属性，只能挂载后补打标记：diff 或着色变化时库可能换出新行，所以随两者重打。
  */
 function ParsedDiff({ file, path }: { file: FileData; path: string; }) {
   const highlighter = useHighlighter(path);
   const tokens = useMemo(() => tokensOrPlain(file.hunks, highlighter, path), [file, highlighter, path]);
   const style = { "--diff-gutter-digits": String(maxLineNumber(file.hunks)).length } as CSSProperties;
+  const block = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    block.current?.querySelectorAll("tr.diff-line").forEach((row) => row.setAttribute(EXCERPT_LINE_ATTRIBUTE, ""));
+  }, [file, tokens]);
   return (
     <DetailBudget>
-      <div style={style}>
-        <Diff viewType="unified" diffType={file.type} hunks={file.hunks} tokens={tokens} renderToken={renderToken} className="aui-diff-view text-xs">
+      <div ref={block} style={style} {...PLAIN_EXCERPT_BLOCK}>
+        <Diff viewType="unified" diffType={file.type} hunks={file.hunks} tokens={tokens} renderToken={renderToken} renderGutter={renderGutter} className="aui-diff-view text-xs">
           {(hunks) => hunks.flatMap((hunk, index) => {
             const row: ReactElement[] = index > 0 ? [<Decoration key={`gap:${hunk.newStart}`}><HunkGap previous={hunks[index - 1]} hunk={hunk} /></Decoration>] : [];
             return [...row, <Hunk key={`${hunk.oldStart}:${hunk.newStart}:${index}`} hunk={hunk} />];
@@ -108,6 +125,18 @@ function useHighlighter(path: string): LanguageHighlighter | null {
   }, [path]);
   return loaded?.path === path ? loaded.highlighter : null;
 }
+
+/**
+ * 行号栏：行号只给眼睛看（`aria-hidden`，摘录也跳过它），新侧那格另带一个读屏可见、视觉隐藏的 `+` / `-` / 空格，
+ * 摘录与读屏据此知道这一行是增、删还是上下文——界面上的 `+` / `−` 是 CSS 伪元素，不在文字里。
+ */
+const DIFF_SIGN = { insert: "+", delete: "-", normal: " " } as const;
+const renderGutter: RenderGutter = ({ change, side, renderDefault }) => (
+  <>
+    <span aria-hidden="true">{renderDefault()}</span>
+    {side === "new" && <span className="sr-only">{DIFF_SIGN[change.type]}</span>}
+  </>
+);
 
 /**
  * 画 diff 的词元：着色区间按 `properties.style` 写浅色与深色（深色由 `.shiki-token` 在 CSS 里切换），字级改动

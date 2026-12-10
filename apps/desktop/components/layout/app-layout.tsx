@@ -1,6 +1,7 @@
-import { ReferenceBridgeProvider, ReferenceTargetScope } from "@/components/workspace-references/reference-bridge";
+import { AddToConversationProvider, AddToConversationTarget } from "@/components/add-to-conversation/add-to-conversation";
 
 import { FileWatches } from "@/components/files/file-watches";
+import { BrowserPageActionRouting } from "@/components/browser/browser-page-action-routing";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
   Outlet,
@@ -163,14 +164,14 @@ export function AppLayout() {
 
   // ---- 会话侧栏：开关、摆放、页头角标与快捷键见 useConversationAside ----
   const rail = useConversationAside(conversationSessionId);
-  // 对话页始终给视口一个附注：显隐要看视口量出的摆放，由 ConversationAsidePanel 自己决定；崩溃兜底占网格右列，与固定时的位置一致。
+  // 对话页始终给视口一个附注：显隐要看视口量出的摆放，由 ConversationAsidePanel 自己决定；崩溃兜底是同一位置上的浮动卡片。
   const conversationAside = useMemo<ConversationAside | null>(
     () => conversationSessionId === null ? null : (viewport) => (
       <IsolatedRegion
         region="conversation-aside"
         label="会话侧栏"
         resetKey={`conversation-aside:${conversationSessionId}`}
-        fallbackClassName="panel-card bg-background col-start-2 row-start-1 m-2 w-(--conversation-aside-width) self-start p-3"
+        fallbackClassName="panel-card bg-background m-2 w-(--conversation-aside-width) p-3"
         escape={{ label: "收起会话侧栏", onClick: (reset) => { rail.close(); reset(); } }}
       >
         <ConversationAsidePanel sessionId={conversationSessionId} viewport={viewport} onClose={rail.close} />
@@ -273,11 +274,12 @@ export function AppLayout() {
 
   // 引用跳转与停靠区共用同一个工作区来源：文件总是打开到聚焦会话所在的工作区。
   return (
-    <ReferenceBridgeProvider workspaceRoot={sessionWorkspace?.root_path ?? ""} workspaceName={sessionWorkspace?.name ?? "工作区"} target={filesVisible && routeSessionId ? `session:${routeSessionId}` : null} workspaceId={sessionWorkspaceId}>
+    <AddToConversationProvider workspaceRoot={sessionWorkspace?.root_path ?? ""} workspaceName={sessionWorkspace?.name ?? "工作区"} target={filesVisible && routeSessionId ? `session:${routeSessionId}` : null} workspaceId={sessionWorkspaceId}>
     <DockActionsProvider sessionId={focusedSessionId}>
       {/* 根是下沉的窗口底色，侧栏直接铺在上面；主区与停靠卡片在 bg-background 上，二者靠明度差分隔，不画线。 */}
       <div className="bg-canvas relative flex h-dvh min-h-0 overflow-hidden">
         <FileWatches />
+        <BrowserPageActionRouting />
         {/* 收起时宽度过渡到 0 而不是卸载：有收起动画，侧栏滚动位置与展开状态也保留；inert 让它不可聚焦。 */}
         {!narrow && (
           <aside
@@ -362,8 +364,8 @@ export function AppLayout() {
           />
           {!dock.maximized && <BackendStatusBanner />}
           {/*
-            会话侧栏不在这里占列：它是对话画布上的附注，经 ConversationAsideContext 交给对话视口，
-            与内容列同在滚动容器的网格里（见 conversation-aside.tsx）。崩溃兜底只能给 class，经
+            会话侧栏不在这里占列：它是对话区上的附注，经 ConversationAsideContext 交给线程，叠在对话视口上
+            （见 conversation-aside.tsx）。侧栏固定时内容列让出的宽度与崩溃兜底的宽度只能写在 class 里，经
             `--conversation-aside-width` 与侧栏取同一个宽度常量。
           */}
           <div style={{ "--conversation-aside-width": `${CONVERSATION_ASIDE_WIDTH}px` } as CSSProperties} className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
@@ -372,7 +374,7 @@ export function AppLayout() {
               <div className="isolate h-full" inert={!showSessionLayer} aria-hidden={!showSessionLayer || undefined}>
                 <ConversationAsideContext.Provider value={conversationAside}>
                 <EmptyThreadFrameContext.Provider value={newConversationFrame}>
-                <ReferenceTargetScope.Provider value={`session:${focusedSessionId}`}><SessionPage
+                <AddToConversationTarget.Provider value={`session:${focusedSessionId}`}><SessionPage
                   key={focusedSessionId}
                   sessionId={focusedSessionId}
                   initialSession={focusedSession}
@@ -380,7 +382,7 @@ export function AppLayout() {
                   forkingMessageId={actions.forkingMessageId}
                   onForkMessage={actions.forkMessage}
                   onSessionLoaded={catalog.handleSessionLoaded}
-                /></ReferenceTargetScope.Provider>
+                /></AddToConversationTarget.Provider>
                 </EmptyThreadFrameContext.Provider>
                 </ConversationAsideContext.Provider>
               </div>
@@ -423,6 +425,6 @@ export function AppLayout() {
         onNavigate={navigate}
         onRestartBackend={canRestartBackendRuntime() ? () => confirmBackendRestart("command_palette") : undefined}
       />
-    </DockActionsProvider></ReferenceBridgeProvider>
+    </DockActionsProvider></AddToConversationProvider>
   );
 }

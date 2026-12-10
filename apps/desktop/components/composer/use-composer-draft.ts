@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { useAui, useAuiState } from "@assistant-ui/react";
 import { toast } from "sonner";
-import { ReferenceTargetScope } from "@/components/workspace-references/reference-bridge";
+import { AddToConversationTarget } from "@/components/add-to-conversation/add-to-conversation";
 import {
   bindComposerDraft,
   readComposerDraft,
@@ -119,6 +119,6 @@ function useComposerDraft(key: string | null): boolean {
 
 /** 主输入框：草稿 key 就是它所在的 Session。 */
 export function useSessionComposerDraft(enabled: boolean): boolean {
-  const target = useContext(ReferenceTargetScope);
+  const target = useContext(AddToConversationTarget);
   return useComposerDraft(enabled && target?.startsWith("session:") ? target : null);
 }

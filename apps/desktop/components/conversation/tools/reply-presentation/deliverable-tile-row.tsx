@@ -3,43 +3,48 @@ import { ImageOffIcon } from "lucide-react";
 
 import { useImageGallery } from "@/components/image/image-gallery";
 import { ImageStrip, type StripImage } from "@/components/image/image-strip";
-import { useReferenceBridge } from "@/components/workspace-references/reference-bridge";
+import { useObjectDrag } from "@/components/object-actions/use-object-drag";
 import { isUnreadableImage } from "@/lib/api/workspace-files";
-import type { TransportDeliverable } from "@/lib/assistant/contract";
 import type { DeliverableEntry, DeliverableImageCard as DeliverableImageCardData } from "@/lib/assistant/turn/deliverable-layout";
 import { useBackendRuntime } from "@/lib/backend/use-backend-runtime";
-import { contextTargetRef } from "@/lib/context-menu/context-targets";
+import { objectTargetRef, type ImageObjectTarget } from "@/lib/object-actions/object-targets";
 import { baseName } from "@/lib/files/file-name";
 import { cn } from "@/lib/utils";
 import { confirmResourceFailure, fileResourceUrl, useResourceLoadFailure } from "@/lib/workspace-files/resources";
-import type { WorkspaceFileScope } from "@/lib/files/file-scope";
-import { unavailableReason, useDeliverableFile, useDeliverableFiles, type DeliverableFileState } from "@/components/deliverables/use-deliverable-file";
+import { unavailableReason, useDeliverableFile, useDeliverableFiles, type DeliverableFileState, type DeliverableFileView, type DeliveredFileRef } from "@/components/deliverables/use-deliverable-file";
 
-type FileDeliverable = Extract<TransportDeliverable, { type: "file" }>;
+/** 方块与大图卡都是文件：布局只把文件排成方块（`isTile`），文件一定有来源。 */
+function tileFile(view: DeliverableFileView): DeliveredFileRef {
+  return view.file!;
+}
 
-/** 方块上不写文件名，提示条给出说明与路径；图已经不在时给出原因。 */
-function stripImage(
-  deliverable: FileDeliverable,
-  state: DeliverableFileState,
-  scope: WorkspaceFileScope | null,
-  onStale: (path: string, src: string) => void,
-): StripImage {
-  const path = deliverable.workspacePath!;
+/** 提示条与无障碍名称：方块上不写文件名，提示条给出说明与完整路径。 */
+function imageLabel(caption: string | null, file: DeliveredFileRef): { alt: string; name: string; title: string } {
+  const path = file.source.scope.displayPath(file.source.path);
+  const name = baseName(path);
+  return { alt: name, name, title: caption ? `${caption}\n${path}` : path };
+}
+
+/** 一张方块：图已经不在时给出原因。 */
+function stripImage(entry: DeliverableEntry, view: DeliverableFileView, onStale: (file: DeliveredFileRef, src: string) => void): StripImage {
+  const file = tileFile(view);
+  const { state } = view;
   const version = state.info?.version;
-  const source = scope?.source(path);
-  const src = version !== undefined && source ? fileResourceUrl(source, version) : undefined;
+  const src = version !== undefined ? fileResourceUrl(file.source, version) : undefined;
   // SVG 不经 Pillow：方块与灯箱都用原始地址。
-  const previewSrc = src && source && deliverable.kind === "image" ? fileResourceUrl(source, version!, "tile") : undefined;
+  const previewSrc = src && entry.deliverable.type === "file" && entry.deliverable.kind === "image" ? fileResourceUrl(file.source, version!, "tile") : undefined;
   const unreadable = state.info !== null && isUnreadableImage(state.info);
   const unavailable = unavailableReason(state) ?? (unreadable ? "无法预览" : undefined);
+  const { alt, name, title } = imageLabel(entry.deliverable.caption, file);
   return {
     src,
     previewSrc,
-    alt: baseName(path),
-    title: deliverable.caption ? `${deliverable.caption}\n${path}` : path,
-    unavailable: unavailable && `${baseName(path)} · ${unavailable}`,
-    onError: () => onStale(path, previewSrc ?? src!),
-    file: { kind: "workspace", path, directory: false },
+    alt,
+    name,
+    title,
+    unavailable: unavailable && `${alt} · ${unavailable}`,
+    onError: () => onStale(file, previewSrc ?? src!),
+    file: file.location,
   };
 }
 
@@ -57,19 +62,21 @@ function cardProblem(state: DeliverableFileState, failed: boolean): string | nul
  */
 export function DeliverableImageCard({ card }: { card: DeliverableImageCardData }) {
   useBackendRuntime();
-  const deliverable = card.entry.deliverable as FileDeliverable;
-  const path = deliverable.workspacePath!;
-  const source = (useReferenceBridge()?.fileScope ?? null)?.source(path) ?? null;
-  const state = useDeliverableFile(deliverable);
+  const view = useDeliverableFile(card.entry.deliverable);
+  const { state } = view;
+  const file = tileFile(view);
   const version = state.info?.version;
-  const src = version !== undefined && source ? fileResourceUrl(source, version) : undefined;
-  const cardSrc = version !== undefined && source ? fileResourceUrl(source, version, "card") : undefined;
-  const failure = useResourceLoadFailure(source, cardSrc);
+  const src = version !== undefined ? fileResourceUrl(file.source, version) : undefined;
+  const cardSrc = version !== undefined ? fileResourceUrl(file.source, version, "card") : undefined;
+  const failure = useResourceLoadFailure(file.source, cardSrc);
   const problem = cardProblem(state, failure.failed);
-  const image: StripImage = { src, alt: baseName(path), title: deliverable.caption ? `${deliverable.caption}\n${path}` : path };
-  const gallery = useImageGallery([image]);
+  const image: StripImage = { src, ...imageLabel(card.entry.deliverable.caption, file) };
+  // 右键、拖出与灯箱用原图与它对应的文件（卡上显示的是 `card` 尺寸的预览）；拖出得到文件本身。
+  const object: ImageObjectTarget | null = problem || !src ? null : { kind: "image", src, name: image.name, file: file.location };
+  const gallery = useImageGallery([object ? { ...image, object } : image]);
+  const drag = useObjectDrag(object);
   const frame = "bg-muted/40 border-border/70 block max-w-full overflow-hidden rounded-lg border";
-  if (problem || !src)
+  if (!object)
     return (
       <div data-slot="deliverable-image-card" data-unavailable={problem ? "true" : undefined} title={problem ? `${image.alt} · ${problem}` : image.title} style={card.size} className={cn(frame, "relative")}>
         {problem && (
@@ -83,7 +90,8 @@ export function DeliverableImageCard({ card }: { card: DeliverableImageCardData 
   return (
     <>
       <button
-        ref={contextTargetRef({ kind: "image", src, file: { kind: "workspace", path, directory: false } })}
+        ref={objectTargetRef(object)}
+        {...drag}
         type="button"
         data-slot="deliverable-image-card"
         aria-label={`预览图片 ${image.alt}`}
@@ -100,18 +108,15 @@ export function DeliverableImageCard({ card }: { card: DeliverableImageCardData 
 }
 
 /**
- * 交付物里的一组图片（工作区内的位图与 SVG）：复用 `ImageStrip`，方块用 `preview=tile` 小图、灯箱用原图。资源地址带
+ * 交付物里的一组图片（位图与 SVG，工作区内外一样）：复用 `ImageStrip`，方块用 `preview=tile` 小图、灯箱用原图。资源地址带
  * 现读的版本；加载失败时经 `confirmResourceFailure` 判定（版本过期就换新地址），破图标由方块按地址自己显示。
  * 图被删或无法访问时保持方块、换中性图标，高度不变。只有一张且能成卡时由布局交给 `DeliverableImageCard`。
  */
 export function DeliverableTileRow({ entries }: { entries: readonly DeliverableEntry[] }) {
   useBackendRuntime();
   const client = useQueryClient();
-  const deliverables = entries.map((entry) => entry.deliverable as FileDeliverable);
-  const { scope, states } = useDeliverableFiles(deliverables);
-  const onStale = (path: string, src: string) => {
-    if (scope !== null) void confirmResourceFailure(client, scope.source(path), src);
-  };
-  const images = deliverables.map((deliverable, index) => stripImage(deliverable, states[index], scope, onStale));
+  const views = useDeliverableFiles(entries.map((entry) => entry.deliverable));
+  const onStale = (file: DeliveredFileRef, src: string) => void confirmResourceFailure(client, file.source, src);
+  const images = entries.map((entry, index) => stripImage(entry, views[index], onStale));
   return <ImageStrip images={images} label="交付的图片" />;
 }

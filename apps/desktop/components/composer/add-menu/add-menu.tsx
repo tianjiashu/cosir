@@ -4,7 +4,6 @@ import { FilePlusIcon, FolderOpenIcon, MessageSquareQuoteIcon, PlusIcon, PuzzleI
 import { Button } from "@/components/ui/button";
 import { Command, CommandList } from "@/components/ui/command";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
-import type { ComposerImageSink } from "@/components/composer/assistant-composer-attachments";
 import { useComposerFeedback } from "@/components/composer/composer-feedback";
 import { insertCapsules, useComposerInsertion } from "@/components/composer/composer-insertion-context";
 import { COMPOSER_ICON_BUTTON_CLASS_NAME } from "@/components/composer/composer-surface";
@@ -23,8 +22,6 @@ import { SkillPage } from "./skill-page";
 type AddMenuPage = "root" | "skills" | "prompts";
 
 type ComposerAddMenuProps = {
-  /** 图片交给 assistant-ui composer 的附件；普通文件与文件夹以 `<file>` 胶囊插入正文。 */
-  images: ComposerImageSink;
   /** 文件夹对话框的起点。 */
   workspaceRoot?: string;
   /** Skill 页列出这个工作区看得到的 Skill（系统级与工作区级合并）。 */
@@ -42,14 +39,14 @@ type ComposerAddMenuProps = {
  * 打开选择框前先收起菜单；选择框迟到返回时输入框可能已关闭或禁用，此时只记录、不写草稿。
  * 提示词库的管理对话框由菜单持有：从提示词页点「管理」后菜单收起，对话框仍在。
  */
-export function ComposerAddMenu({ images, workspaceRoot, workspaceId, disabled = false }: ComposerAddMenuProps) {
+export function ComposerAddMenu({ workspaceRoot, workspaceId, disabled = false }: ComposerAddMenuProps) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<AddMenuPage>("root");
   const [picking, setPicking] = useState(false);
   const [managerOpen, setManagerOpen] = useState(false);
   const insertion = useComposerInsertion();
   const feedback = useComposerFeedback();
-  const addFiles = useComposerFiles(images);
+  const addFiles = useComposerFiles();
   // 打开时的焦点由 `ComposerMenuContent` 交给菜单；从二级页返回第一层时（第一层没有输入框）由这里放回 cmdk 根节点。
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {

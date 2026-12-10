@@ -1,13 +1,17 @@
 import { localFileCapsule, type Capsule } from "@/lib/assistant/capsules";
 import { queryKeys } from "@/lib/query/query-keys";
-import { workspaceDirectoryRef, workspaceFileRef } from "@/lib/workspace-references/ref-capsule";
+import { workspaceDirectoryRef, workspaceFileRef, workspacePageRef } from "@/lib/workspace-references/ref-capsule";
 import { parentPath } from "@/lib/files/file-tree-paths";
 import { LocalPath } from "@/lib/files/local-path";
+import type { LineRange, LocalPathLink, WorkspaceLink } from "@/lib/links/resolve-link";
 import { workspaceRemoval } from "@/lib/removal/removal-registry";
 
 /** 路径的一种复制写法：绝对路径（平台原生写法）、相对工作区根的路径、最后一段名称。 */
 export type CopyablePathKind = "absolute" | "relative" | "name";
 export type CopyablePath = { kind: CopyablePathKind; value: string };
+
+/** 条目里的位置：源码行范围或 PDF 页码，至多给一个（链接带的 `#L12`、阅读器所在页）；目录没有位置。 */
+export type EntryLocator = { lines?: LineRange; page?: number };
 
 /**
  * 文件从哪来：一个工作区（路径相对它的根）或本机（绝对路径）。预览器只认 `FileSource`（来源 + 路径），文件浏览器
@@ -45,12 +49,13 @@ export abstract class FileScope {
   abstract displayPath(path: string): string;
   /**
    * 一个条目（不带选区）「添加到对话」产出的胶囊：工作区为 `ref`（目录路径带尾斜杠），本机为 `file`
-   * （目录路径以 `/` 结尾，见 `localFileCapsule`）。
+   * （目录路径以 `/` 结尾，见 `localFileCapsule`）。`locator` 是条目里的位置：工作区 `ref` 带上行范围或页码，
+   * 模型按它直接读那一段；本机 `file` 的语法没有位置属性，只能给整个文件。
    */
-  abstract entryCapsule(path: string, directory: boolean): Capsule;
+  abstract entryCapsule(path: string, directory: boolean, locator?: EntryLocator): Capsule;
   /**
    * 一个路径能怎么复制，按「绝对路径、相对路径、名称」的顺序：本机没有相对路径。文案不在这里，
-   * 菜单与路径行都经 `FileEntryActions` 取（`lib/files/file-entry-actions`）。
+   * 由条目菜单（`FileEntryActions`，`lib/files/file-entry-actions`）给出。
    */
   abstract copyablePaths(path: string): CopyablePath[];
   /**
@@ -176,8 +181,9 @@ export class WorkspaceFileScope extends FileScope {
     return path;
   }
 
-  entryCapsule(path: string, directory: boolean): Capsule {
-    return directory ? workspaceDirectoryRef(path) : workspaceFileRef(path);
+  entryCapsule(path: string, directory: boolean, locator: EntryLocator = {}): Capsule {
+    if (directory) return workspaceDirectoryRef(path);
+    return locator.page !== undefined ? workspacePageRef(path, locator.page) : workspaceFileRef(path, locator.lines);
   }
 
   copyablePaths(path: string): CopyablePath[] {
@@ -250,6 +256,15 @@ export class LocalFileScope extends FileScope {
 /** 一个文件：来源加来源里的路径（工作区为相对路径，本机为绝对路径）。 */
 export class FileSource {
   constructor(readonly scope: FileScope, readonly path: string) {}
+
+  /**
+   * 链接指向的文件从哪个来源读：工作区路径读当前工作区（与文件浏览器同一份缓存与监听），本机路径读本机来源。
+   * 工作区路径要求有当前工作区，没有时为 null。文档里的图片与交付物共用这一条，两处读图规则一致。
+   */
+  static of(target: WorkspaceLink | LocalPathLink, workspace: WorkspaceFileScope | null): FileSource | null {
+    if (target.kind === "local-path") return LocalFileScope.instance.source(target.path);
+    return workspace?.source(target.path) ?? null;
+  }
 
   /** 稳定身份：阅读状态按它记。 */
   get key(): string {

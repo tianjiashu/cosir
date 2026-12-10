@@ -34,12 +34,12 @@ const ANNOUNCEMENTS: Announcements = {
 const FLOATING_MAX_HEIGHT_RATIO = 0.6;
 
 /**
- * 会话侧栏：当前会话的状态摘要卡片栈（目前只有「后台任务」），任何卡片都没有内容时不渲染。它是对话画布上的附注，不是窗格：
- * AppLayout 经 `ConversationAsideContext` 把它交给线程视口，放在与内容列同一个网格里、粘在顶部
- * （见 `conversation-aside.tsx`），所以滚动条在视口最外侧，底部终端也不必给它让宽度。
+ * 会话侧栏：当前会话的状态摘要卡片栈，任何卡片都没有内容时不渲染。它是对话区上的附注，不是窗格：AppLayout 经
+ * `ConversationAsideContext` 把它交给线程，叠在对话视口右上角、与视口各自滚动（见 `conversation-aside.tsx`），
+ * 所以滚动条在对话区最外侧，底部终端也不必给它让宽度。
  *
- * 摆放按对话视口宽度决定（`conversationAsidePlacement`）：`docked` 占网格右列，`floating` 与内容列叠在同一格
- * 右上角、不占宽度。固定时默认显示；浮层会盖住对话，只在用户点开（或定位条目）时出现，从不自动弹出，
+ * 摆放按对话视口宽度决定（`conversationAsidePlacement`）：`docked` 时内容列在右侧让出它的宽度，`floating` 盖在
+ * 内容上、不占宽度。固定时默认显示；浮层会盖住对话，只在用户点开（或定位条目）时出现，从不自动弹出，
  * 所以这个组件在对话页常驻，靠它量出的摆放决定显示哪一种，也把摆放告诉页头开关。
  * 浮层是非模态的：点对话区不会关闭它（侧栏里是要盯着看的进度）；焦点在侧栏内时按 Esc 关闭，
  * 拖动中按 Esc 是 dnd-kit 的取消拖动，不关闭侧栏；关闭后焦点交还页头按钮由调用方负责（见 `useConversationAside`）。
@@ -86,10 +86,10 @@ export function ConversationAsidePanel({ sessionId, viewport, onClose }: { sessi
       }}
       onKeyDown={onKeyDown}
       className={cn(
-        "row-start-1 z-floating flex min-h-0 flex-col gap-3 self-start overflow-y-auto",
+        "flex min-h-0 flex-col gap-3 overflow-y-auto",
         floating
-          ? "panel-card bg-background sticky top-2 col-start-1 mt-2 mr-2 justify-self-end p-2"
-          : "sticky top-0 col-start-2 py-2 pr-2",
+          ? "panel-card bg-background mt-2 mr-2 p-2"
+          : "py-2 pr-2",
       )}
     >
       <DndContext
