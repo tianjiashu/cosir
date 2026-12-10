@@ -40,16 +40,18 @@ describe("collectDeliverableBatches", () => {
     expect(deliverableRows(one(items))).toEqual({ tileRows: 0, cardHeight: 0, capsuleRows: 2 });
   });
 
-  // 潜在缺陷：工作区外的图片被排成方块却没有图源；只有一张图时仍是小方块。
-  it("工作区内的位图与 SVG 是方块、其余胶囊；只有一张有宽高的图时是单张大图卡", () => {
+  // 潜在缺陷：工作区外的图片被当成胶囊（与工作区内分两套排版）；只有一张图时仍是小方块。
+  it("位图与 SVG 是方块、其余胶囊，工作区内外一样；只有一张有宽高的图时是单张大图卡", () => {
     const image = deliveredFile("a.png", { kind: "image", width: 800, height: 400 });
     const svg = deliveredFile("b.svg", { kind: "svg" });
     const outside = deliveredFile(null, { absolutePath: "/x/c.png", kind: "image" });
     const doc = deliveredFile("d.md");
     const groups = deliverableGroups(one([doc, image, outside]));
-    expect(groups.tiles).toEqual([]);
-    expect(groups.card).toEqual({ entry: { deliverable: image, toolCallId: "p" }, size: { width: 360, height: 180 } });
-    expect(groups.capsules.map((entry) => entry.deliverable)).toEqual([doc, outside]);
+    expect(groups.card).toBeNull();
+    expect(groups.tiles.map((entry) => entry.deliverable)).toEqual([image, outside]);
+    expect(groups.capsules.map((entry) => entry.deliverable)).toEqual([doc]);
+    const outsideWide = deliveredFile(null, { absolutePath: "/x/wide.png", kind: "image", width: 800, height: 400 });
+    expect(deliverableGroups(one([doc, outsideWide])).card).toEqual({ entry: { deliverable: outsideWide, toolCallId: "p" }, size: { width: 360, height: 180 } });
     const two = one([image, svg, doc]);
     expect(deliverableGroups(two).card).toBeNull();
     expect(deliverableRows(two)).toEqual({ tileRows: 1, cardHeight: 0, capsuleRows: 1 });

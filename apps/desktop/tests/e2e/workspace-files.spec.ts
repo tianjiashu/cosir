@@ -177,8 +177,10 @@ test("目录、只读预览、一次一个文件、路径导航、未展开目�
   await path.getByRole("button", { name: "目录 src", exact: true }).click();
   await expect(page.getByRole("menuitem")).toHaveText(["nested.json"]);
   await page.keyboard.press("Escape");
+  // 文件名一段是当前文件的对象菜单（与目录树右键同一份），最后一项在目录中定位。
   await path.getByRole("button", { name: "文件路径 src/nested.json", exact: true }).click();
-  await page.getByRole("button", { name: "在目录中定位当前文件", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "添加到对话", exact: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "在目录中定位当前文件", exact: true }).click();
   await expect(
     surface.getByTestId("workspace-file-tree").getByText("nested.json"),
   ).toBeVisible();
@@ -215,7 +217,7 @@ test("Markdown、图片和 PDF.js 离线阅读器", async ({ page }) => {
   await surface.getByRole("button", { name: "大纲", exact: true }).click();
   await page.getByRole("navigation", { name: "文档大纲" }).getByRole("button", { name: "Workspace preview" }).click();
   // 大纲跳转只是定位，不算用户选区：「添加到对话」仍是添加整个文件。
-  await expect(surface.getByRole("button", { name: "添加文件到对话", exact: true })).toBeVisible();
+  await expect(surface.getByRole("button", { name: "添加到对话", exact: true })).not.toHaveAttribute("data-selection");
   await surface.getByRole("button", { name: "查看预览", exact: true }).click();
   // 铺满：右侧面板占满对话区、主区隐藏，够宽时目录与正文并排；「显示会话」后回到停靠宽度。
   // 铺满与还原不得卸载重挂文件内容：同一个预览节点一直在（重挂会丢阅读状态，宽度观察也会失效）。
@@ -256,7 +258,7 @@ test("阅读优先、每文件偏好随换文件保留、查找与搜索恢复",
   await expect(surface.getByRole("textbox", { name: "搜索文件名" })).toHaveCount(0);
   await surface.getByRole("button", { name: "查看源码", exact: true }).click();
   await surface.getByRole("button", { name: "更多阅读选项", exact: true }).click();
-  await page.getByRole("button", { name: "自动换行", exact: true }).click();
+  await page.getByRole("menuitemcheckbox", { name: "自动换行", exact: true }).click();
   await page.keyboard.press("Escape");
   await surface.getByRole("button", { name: "切换目录面板", exact: true }).click();
   await surface.getByRole("treeitem", { name: "main.py", exact: true }).click();
@@ -272,8 +274,8 @@ test("阅读优先、每文件偏好随换文件保留、查找与搜索恢复",
   await expect(surface.getByRole("button", { name: "查看预览", exact: true })).toBeVisible();
   await surface.getByRole("button", { name: "更多阅读选项", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "自动换行", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+    page.getByRole("menuitemcheckbox", { name: "自动换行", exact: true }),
+  ).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
   await openFromTree("main.py");
   await surface.locator(".cm-content").click();
@@ -486,12 +488,23 @@ test("搜索停止重试、未扫描原因与编码变更重跑查找", async ({
   await surface.getByRole("button", { name: "在整个文件中查找", exact: true }).click();
   await expect.poll(() => findStarted).toBe(true);
   await surface.getByRole("button", { name: "更多阅读选项", exact: true }).click();
-  // 编码平时只说识别结果，点「更改」才出下拉；手动选过之后显示「恢复自动」。
-  await expect(page.getByText("编码 UTF-8 · 自动识别")).toBeVisible();
-  await page.getByRole("button", { name: "更改", exact: true }).click();
-  await page.getByLabel("文本编码").selectOption("cp1252");
-  await expect(page.getByRole("button", { name: "恢复自动", exact: true })).toBeVisible();
+  // 编码平时只说识别结果，展开子菜单才列出可选编码；手动选过之后有「恢复自动」。
+  const encodingTrigger = page.getByRole("menuitem", { name: "编码 UTF-8 · 自动识别" });
+  await encodingTrigger.hover();
+  // 像用户一样先横着移进子菜单、再往下找（斜着划出菜单之外，Radix 会收起子菜单）。
+  const cp1252 = page.getByRole("menu").last().getByRole("menuitemradio", { name: "CP1252", exact: true });
+  const from = (await encodingTrigger.boundingBox())!;
+  const to = (await cp1252.boundingBox())!;
+  await page.mouse.move(to.x + to.width / 2, from.y + from.height / 2, { steps: 8 });
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+  await cp1252.click();
+  await surface.getByRole("button", { name: "更多阅读选项", exact: true }).click();
+  await page.getByRole("menuitem", { name: "编码 CP1252 · 手动选择" }).hover();
+  await expect(page.getByRole("menuitemradio", { name: "CP1252", exact: true })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("menuitem", { name: "恢复自动", exact: true })).toBeVisible();
+  // 子菜单里按 Esc 收起整个菜单。
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
   // 换编码后查找按新编码重跑：旧请求被中止，结果来自新编码。
   await expect.poll(() => findEncodings.at(-1)).toBe("cp1252");
   await expect(surface.getByText("新编码结果", { exact: true })).toBeVisible();
@@ -531,8 +544,9 @@ test("阅读工具栏在窄宽度保持单行，菜单与搜索焦点独立", as
   }
   await surface.getByRole("button", { name: "查找文件内容", exact: true }).click();
   await surface.getByRole("button", { name: "更多阅读选项", exact: true }).click();
+  await expect(page.getByRole("menu", { name: "更多阅读选项" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByLabel("文本编码")).toBeHidden();
+  await expect(page.getByRole("menu", { name: "更多阅读选项" })).toBeHidden();
   await expect(surface.getByLabel("在文件中查找")).toBeVisible();
   await surface.getByLabel("在文件中查找").focus();
   await page.keyboard.press("Escape");
@@ -667,7 +681,7 @@ test("对话正文的文件链接在文件浏览器打开并定位到行，外�
   const editor = page.getByRole("textbox", { name: "只读文件 main.py" });
   await expect(editor).toBeVisible();
   // 第 2–3 行被选中：Ctrl/Cmd+L 打开摘录评论框，回车后输入框上方多一条带这个行范围的摘录。
-  await expect(page.getByRole("button", { name: "摘录选区到对话", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "添加到对话", exact: true }).and(page.locator("[data-selection]"))).toBeVisible();
   await editor.focus();
   await page.keyboard.press((await appKeys(page)).shortcut("addToChat"));
   await page.getByLabel("写批注").press("Enter");

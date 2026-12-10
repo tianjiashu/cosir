@@ -23,6 +23,8 @@ describe("胶囊文本语法", () => {
       expect(segments).toEqual(item.segments);
       expect(capsuleTextToPlainText(item.text)).toBe(item.plain);
       expect(canonicalOf(segments)).toBe(item.canonical);
+      // 规范写法再解析一次仍是同一组片段（往返稳定）。
+      expect(parseCapsules(item.canonical)).toEqual(item.segments);
     });
   }
 

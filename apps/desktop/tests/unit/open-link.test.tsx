@@ -33,7 +33,7 @@ import { ExternalLinkRow } from "@/components/conversation/tools/call-views/deta
 import { MARKDOWN_LINK_COMPONENTS, MarkdownLinkScope } from "@/components/links/markdown-links";
 import { LinkSessionContext, useOpenLink, useWebOnlyLinkOpener, type LinkOpener } from "@/components/links/use-open-link";
 import { markdownRehypePlugins } from "@/components/markdown/markdown-rendering-config";
-import { ReferenceBridgeProvider } from "@/components/workspace-references/reference-bridge";
+import { AddToConversationProvider } from "@/components/add-to-conversation/add-to-conversation";
 import { WorkspacePathLink } from "@/components/workspace-references/workspace-path-link";
 import { DockActionsProvider } from "@/lib/dock/dock-actions-context";
 import { useDockStore } from "@/lib/dock/dock-store";
@@ -52,9 +52,9 @@ function inWorkspace(node: React.ReactNode, client = createQueryClient()) {
   return (
     <QueryClientProvider client={client}>
       <DockActionsProvider sessionId={FOCUSED_SESSION}>
-        <ReferenceBridgeProvider target={null} workspaceId={7} workspaceRoot="/repo" workspaceName="repo">
+        <AddToConversationProvider target={null} workspaceId={7} workspaceRoot="/repo" workspaceName="repo">
           {node}
-        </ReferenceBridgeProvider>
+        </AddToConversationProvider>
       </DockActionsProvider>
     </QueryClientProvider>
   );
@@ -186,9 +186,9 @@ describe("useOpenLink", () => {
     }
     renderToStaticMarkup(
       <QueryClientProvider client={createQueryClient()}>
-        <ReferenceBridgeProvider target={null} workspaceId={7} workspaceRoot="/repo" workspaceName="repo">
+        <AddToConversationProvider target={null} workspaceId={7} workspaceRoot="/repo" workspaceName="repo">
           <Probe />
-        </ReferenceBridgeProvider>
+        </AddToConversationProvider>
       </QueryClientProvider>,
     );
     expect(opener!.workspaceRoot).toBeNull();

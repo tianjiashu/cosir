@@ -94,8 +94,8 @@ Electron 桌面应用
 React 与 Electron main 只通过 preload 暴露的 `window.cosirHost` 交互。IPC 通道和载荷类型以 `electron/shared/host-contract.ts` 为准；main 在 `electron/main/ipc.ts` 校验渲染进程入参并统一处理宿主错误。渲染侧只经 `lib/desktop-host/` 使用契约，业务组件不直接读取 `window.cosirHost`。新能力先按运行时依赖判定归宿主控制面还是后端业务接口；归宿主时同步更新契约与 main 的入口校验。
 
 - `backend` 提供完整状态快照、重启和变化推送；前端只使用带 `generation` 的宿主快照确定后端地址，并丢弃旧代状态。`log.write` 落盘前端结构化日志，`window.setThemeSource` 同步原生外观。
-- `dialog.openDirectory` 通过原生对话框授权目录。选文件由页面的 `<input type="file">` 交给宿主的 `files.pathOf(file)` 取得本机路径；页面不自行读取工作区文件。`files.reveal`、`openExternally`、`quickLook`、`thumbnail` 是文件出口：main 确认路径存在且为绝对路径，可运行文件打开前由宿主原生确认，平台支持项取自 `HostPlatform.fileCapabilities`。
-- `browser` 让用户在 Session 内开标签、导航、关闭、回答指定弹窗、显示下载，并把一个原生标签画面摆进面板占位区域或取冻结帧。用户新开标签的上下文由后端解析后转交宿主；标签仍归该 Session，Agent 可见、可操作。标签和下载的状态以宿主为事实源，渲染侧 `lib/browser/host-state-store.ts` 只读镜像，不写入后端对话 snapshot；同一时刻只有一个标签画面被摆到面板。
+- `dialog.openDirectory` 通过原生对话框授权目录。选文件由页面的 `<input type="file">` 交给宿主的 `files.pathOf(file)` 取得本机路径；页面不自行读取工作区文件。`files` 的显示、打开、快速查看、缩略图、复制、另存为与拖出是文件出口：main 确认路径存在且为绝对路径，可运行文件打开前由宿主原生确认，平台支持项取自 `HostPlatform.fileCapabilities`。
+- `browser` 让用户在 Session 内开标签、导航、关闭、回答指定弹窗，并把一个原生标签画面摆进面板占位区域或取冻结帧；网页右键交给对话的选中文字与截图经 `onPageAction` 推回，只进标签显示会话的可见输入框。用户新开标签的上下文由后端解析后转交宿主；标签仍归该 Session，Agent 可见、可操作。标签和下载的状态以宿主为事实源，渲染侧 `lib/browser/host-state-store.ts` 只读镜像，不写入后端对话 snapshot；同一时刻只有一个标签画面被摆到面板。
 
 #### 平台与窗口
 
@@ -225,7 +225,7 @@ Assistant UI wire schema 只属于 `assistant_transport/`，不进入 workflow�
 
 - 会话侧栏是对话视口内当前 Session 的状态摘要；右侧面板是按会话组织的内容标签与定位器，两者不互相承载。面板标签不拥有内容事实：网页归 Electron 宿主，文件由文件浏览服务读取，后台工作归 Session，配置提议归后端；面板 store 只保存顺序、选中项和布局偏好。打开内容经 `useDockActions` 绑定当前会话；委派会话详情进入后台任务看板。面板离开对话页时隐藏，已访问的非网页内容按所属身份保留，隐藏内容经可见性上下文停掉无意义的工作；浏览器只挂当前激活的网页内容，原生网页画面必须显式摘下，不能只靠 CSS 隐藏。
 - 工作区文件和工作区外本机文件共用浏览与预览能力，来源差异收在 `FileScope` 和后端 `service/file_browser/` 的位置对象；规范化后落在工作区内的路径归工作区「文件」。本机路径的写法、比较和归属由 `LocalPath` 统一判断；打开路径经 `components/local-files/use-open-local-path.ts`。前端不自行读取工作区文件。
-- 链接分识别、解析、打开：各内容面只识别，`lib/links/resolve-link.ts` 统一解析，`components/links/use-open-link.ts` 按目标选择面板、内置浏览器或系统浏览器。Markdown 的对话面与文档面由 `components/markdown/markdown-surface.tsx` 统一判定，选中文本进入对话由 `components/text-selection/` 统一处理；整文件引用与摘录保持不同语义。
+- 链接分识别、解析、打开：各内容面只识别，`lib/links/resolve-link.ts` 统一解析，`components/links/use-open-link.ts` 按目标选择面板、内置浏览器或系统浏览器。可点的文件、图片、网址登记为对象（`lib/object-actions/object-targets.ts`），右键、「⋯」、灯箱与拖出的动作只来自 `ObjectActions`，各内容面不写菜单；一切「添加到对话」只经 `components/add-to-conversation/`。Markdown 的对话面与文档面由 `components/markdown/markdown-surface.tsx` 统一判定，选中文本由 `components/text-selection/` 统一处理；整文件引用与摘录保持不同语义。
 
 ## 工具 UI 渲染边界
 

@@ -43,11 +43,15 @@ async function select(page: Page, from: string, to: string) {
   await dragSelect(page, page.locator('[data-role="assistant"]'), from, to);
 }
 
-/** 摘录进输入框：点「摘录」、写批注、回车；评论框关掉、输入框上方多一条摘录。 */
+/** 选区浮条里的按钮（评论框里的提交按钮同名「添加到对话」）。 */
+const toolbarButton = (page: Page, name: string) =>
+  page.locator('[data-slot="selection-toolbar"]').getByRole("button", { name, exact: true });
+
+/** 摘录进输入框：点「添加到对话」、写批注、回车；评论框关掉、输入框上方多一条摘录。 */
 async function quote(page: Page, note: string) {
   const cards = page.locator('[data-slot="composer-quotes"] [data-quote-bar]');
   const before = await cards.count();
-  await page.getByRole("button", { name: "摘录", exact: true }).click();
+  await toolbarButton(page, "添加到对话").click();
   const box = page.getByLabel("写批注");
   await box.fill(note);
   await box.press("Enter");
@@ -55,7 +59,7 @@ async function quote(page: Page, note: string) {
   await expect(cards).toHaveCount(before + 1);
 }
 
-type SentQuote = { text: string; note?: string };
+type SentQuote = { text: string; note?: string; source?: string };
 const ENTITIES: [string, string][] = [["&#126;", "~"], ["&#96;", "`"], ["&#9;", "\t"], ["&#13;", "\r"], ["&#10;", "\n"], ["&quot;", '"'], ["&gt;", ">"], ["&lt;", "<"], ["&amp;", "&"]];
 const unescape = (value: string) => ENTITIES.reduce((text, [entity, raw]) => text.replaceAll(entity, raw), value);
 
@@ -73,7 +77,7 @@ test("选区跨段落与列表：没选全的段落取选中文字，列表取�
   await select(page, "说明文字", "第二项");
   await quote(page, "这两点展开说说");
   await expect(page.locator("[data-quote-bar]")).toContainText("带批注");
-  expect((await send(page)).quotes).toEqual([{ text: "说明文字，包含加粗内容。\n\n1. 第一项\n2. 第二项", note: "这两点展开说说" }]);
+  expect((await send(page)).quotes).toEqual([{ source: "reply", text: "说明文字，包含加粗内容。\n\n1. 第一项\n2. 第二项", note: "这两点展开说说" }]);
 });
 
 test("整块选中取 Markdown 源文；表格只选两行时带上表头重组；多条摘录按添加顺序", async ({ page }) => {
@@ -112,21 +116,41 @@ test("浮条在选区第一行上方，批注卡原位展开；发送按钮与�
   expect((await bar.boundingBox())!.y + (await bar.boundingBox())!.height).toBeLessThanOrEqual(firstLine!.y);
   await page.screenshot({ path: test.info().outputPath("selection-toolbar.png") });
 
-  await page.getByRole("button", { name: "摘录", exact: true }).click();
+  await toolbarButton(page, "添加到对话").click();
   await expect(page.getByLabel("写批注")).toBeVisible();
   await settled();
   const card = await bar.boundingBox();
   expect(card!.y + card!.height).toBeLessThanOrEqual(firstLine!.y);
   await page.getByLabel("写批注").fill("按钮提交");
   await page.screenshot({ path: test.info().outputPath("selection-comment-card.png") });
-  await page.getByRole("button", { name: "添加到输入框" }).click();
+  await toolbarButton(page, "添加到对话").click();
   await expect(page.getByLabel("写批注")).toHaveCount(0);
-  expect((await send(page)).quotes).toEqual([{ text: "1. 第一项\n2. 第二项\n3. 第三项", note: "按钮提交" }]);
+  expect((await send(page)).quotes).toEqual([{ source: "reply", text: "1. 第一项\n2. 第二项\n3. 第三项", note: "按钮提交" }]);
+});
+
+// 目的：浮条除了加进对话还能复制，且只复制选中的文字；潜在缺陷：复制成摘录的 Markdown 重组结果或带上批注。
+test("浮条「复制」只写选中的原样文字，浮条留着还能添加", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await select(page, "第一项", "第二项");
+  const selected = await page.evaluate(() => window.getSelection()!.toString());
+  await toolbarButton(page, "复制").click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(selected);
+  expect(selected).not.toContain("1.");
+  await expect(toolbarButton(page, "添加到对话")).toBeVisible();
+});
+
+// 目的：摘录看得出出自哪里；潜在缺陷：对话摘录在输入框与气泡里都没有出处，模型也不知道是回复里的原话。
+test("对话摘录带出处：摘录条与发出后的引文块都写着「Agent 回复」", async ({ page }) => {
+  await select(page, "第一项", "第一项");
+  await quote(page, "");
+  await expect(page.locator('[data-slot="composer-quotes"] [data-quote-bar]')).toContainText("Agent 回复");
+  await send(page);
+  await expect(page.locator('[data-role="user"]').last().locator("[data-quote-block]")).toContainText("Agent 回复");
 });
 
 test("Esc 放弃：不加摘录", async ({ page }) => {
   await select(page, "第一项", "第一项");
-  await page.getByRole("button", { name: "摘录", exact: true }).click();
+  await toolbarButton(page, "添加到对话").click();
   await page.getByLabel("写批注").fill("不要了");
   await page.keyboard.press("Escape");
   await expect(page.getByLabel("写批注")).toHaveCount(0);
@@ -150,7 +174,7 @@ test("点摘录条在对话框里改批注、✕ 删除，都改正文；与正�
   await page.getByLabel("消息输入", { exact: true }).click();
   await page.keyboard.type("整体再看看");
   const sent = await send(page);
-  expect(sent.quotes).toEqual([{ text: "1. 第一项", note: "新批注" }]);
+  expect(sent.quotes).toEqual([{ source: "reply", text: "1. 第一项", note: "新批注" }]);
   expect(sent.rest).toBe("整体再看看");
 });
 
@@ -177,10 +201,11 @@ test("发出后气泡里是引文（原文 + 批注）；撤回后摘录与批�
 test("用户消息也能摘录；跨两条消息不出浮条", async ({ page }) => {
   await dragSelect(page, page.locator('[data-role="user"]'), "给个", "方案");
   await quote(page, "");
-  expect((await send(page)).quotes[0]?.text).toBe("给个方案");
+  await expect(page.locator("[data-quote-bar]")).toContainText("我的消息");
+  expect((await send(page)).quotes[0]).toEqual({ source: "user", text: "给个方案" });
 
   await dragSelect(page, page.locator(".aui-thread-root"), "给个", "第一段");
-  await expect(page.getByRole("button", { name: "摘录", exact: true })).toHaveCount(0);
+  await expect(page.locator('[data-slot="selection-toolbar"]')).toHaveCount(0);
 });
 
 // 目的：右键是打开菜单，不该弹出摘录浮条；潜在缺陷：右键松开也确定选区，浮条与菜单同时出现。
@@ -189,14 +214,16 @@ test("右键不弹出摘录浮条", async ({ page }) => {
   const box = (await word.boundingBox())!;
   await page.mouse.click(box.x + 8, box.y + box.height / 2, { button: "right" });
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "摘录", exact: true })).toHaveCount(0);
+  await expect(page.locator('[data-slot="selection-toolbar"]')).toHaveCount(0);
 });
 
 test("Cmd/Ctrl+L 打开评论框；写了字时点到别处不关，空着点到别处就关", async ({ page }) => {
   await select(page, "第一项", "第一项");
-  await expect(page.getByRole("button", { name: "摘录", exact: true })).toBeVisible();
+  await expect(toolbarButton(page, "添加到对话")).toBeVisible();
   await page.keyboard.press((await appKeys(page)).shortcut("addToChat"));
   const box = page.getByLabel("写批注");
+  // 评论框一打开就接住焦点：直接打字就是批注。
+  await expect(box).toBeFocused();
   await box.fill("写了一半");
   await page.locator('[data-role="user"]').first().click();
   await expect(box).toHaveValue("写了一半");
@@ -227,7 +254,7 @@ for (const [name, lines] of CODE_ENDINGS) {
     await select(page, "第一段说明文字", "第一段说明文字");
     await quote(page, "解释一下");
     const sent = await send(page);
-    expect(sent.quotes).toEqual([{ text: "第一段说明文字", note: "解释一下" }]);
+    expect(sent.quotes).toEqual([{ source: "reply", text: "第一段说明文字", note: "解释一下" }]);
     expect(sent.rest).toBe(lines.join("\n"));
   });
 }

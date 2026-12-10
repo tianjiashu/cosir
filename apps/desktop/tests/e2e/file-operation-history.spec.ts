@@ -19,7 +19,8 @@ test("同路径多次操作：卡片给本回合净变化，逐次操作降一�
   await page.goto("/sessions/49");
   const card = page.locator('[data-slot="changes-card"]');
   // 展开文件看到的是从回合起点算起的一份 diff：没有中间那次的痕迹。
-  await card.getByRole("button").click();
+  // 文件行是展开按钮（带 aria-expanded），行尾另有「打开」文件。
+  await card.locator("button[aria-expanded]", { hasText: "a.ts" }).click();
   await expect(card).toContainText("final");
   await expect(card).not.toContainText("middle");
   // 逐次操作降一层，点开才看得到中间状态。

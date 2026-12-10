@@ -24,7 +24,7 @@ let emit: (method: string, params: unknown) => void;
 function events(): TabEvents {
   return {
     onWindowOpen: () => ({ action: "deny" }), onChange: vi.fn(), onGone: vi.fn(), onDialogOpened: vi.fn(), onDialogClosed: vi.fn(),
-    pausedBy: () => paused, chooseFiles: vi.fn(async () => null), isAttached: () => false,
+    pausedBy: () => paused, chooseFiles: vi.fn(async () => null), isAttached: () => false, onContextMenu: vi.fn(),
   };
 }
 

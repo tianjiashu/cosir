@@ -80,12 +80,12 @@ test("渲染视图查找：查找浮层盖在表格的悬浮按钮之上", async
   expect(hit).toEqual({ onTable: false, inBar: true });
 });
 
-/** 真实鼠标选中一段 → 浮条「摘录」→ 回车：输入框上方多一条带来源的摘录。 */
+/** 真实鼠标选中一段 → 浮条「添加到对话」→ 回车：输入框上方多一条带来源的摘录。 */
 async function quoteSelection(page: Page, surface: ReturnType<Page["getByTestId"]>, text: string) {
   const target = surface.getByText(text, { exact: true });
   await expect(target).toBeVisible();
   await dragSelectElement(page, target);
-  await page.getByRole("button", { name: "摘录", exact: true }).click();
+  await page.locator('[data-slot="selection-toolbar"]').getByRole("button", { name: "添加到对话", exact: true }).click();
   await page.getByLabel("写批注").press("Enter");
   const bar = page.locator('[data-slot="composer-quotes"] [data-quote-bar]');
   await expect(bar).toHaveCount(1);

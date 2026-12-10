@@ -309,6 +309,25 @@ def test_file_quote_checks_path_and_shows_source_to_model(workspace: Path, monke
         _prepare(_service(monkeypatch, workspace), QuoteCapsule(text="x", path="missing.py").serialize())
 
 
+def test_conversation_and_web_quotes_show_one_short_source_to_model(
+    workspace: Path, monkeypatch
+) -> None:
+    """不来自文件的摘录：模型只多看到一项最短的出处，网页有地址时就是地址；不查任何路径。"""
+    workspace.mkdir()
+    reply = QuoteCapsule(text="结论", source="reply")
+    page = QuoteCapsule(text="价格", source="web", url="https://example.com/p?a=1&b=2")
+    bare = QuoteCapsule(text="无地址", source="web")
+
+    content, _metadata = _prepare(
+        _service(monkeypatch, workspace), f"{reply.serialize()}{page.serialize()}{bare.serialize()}"
+    ).render()
+
+    text = str(content["content"])
+    assert '<quote source="assistant reply">\n结论\n</quote>' in text
+    assert '<quote source="https://example.com/p?a=1&amp;b=2">\n价格\n</quote>' in text
+    assert '<quote source="web page">\n无地址\n</quote>' in text
+
+
 def test_local_file_quote_checks_absolute_path(workspace: Path, tmp_path: Path, monkeypatch) -> None:
     """来自工作区外本机文件的摘录带绝对路径，按 ``file`` 校验（存在即接受），不被当成越界的工作区引用拒绝。"""
     workspace.mkdir()

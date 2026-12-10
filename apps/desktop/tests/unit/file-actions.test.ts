@@ -24,8 +24,7 @@ vi.mock("@/electron/main/host-platform", async () => {
   return { currentPlatform: () => HostPlatform.of(host.platform) };
 });
 
-import { openExternally, parseExistingPath, parseThumbnailEdge, quickLook, thumbnail } from "@/electron/main/files/file-actions";
-import { HostUserError } from "@/electron/main/host-user-error";
+import { openExternally, quickLook, thumbnail } from "@/electron/main/files/file-actions";
 
 const onPlatform = (platform: string) => {
   host.platform = platform;
@@ -33,20 +32,6 @@ const onPlatform = (platform: string) => {
 afterEach(() => {
   onPlatform(process.platform);
   vi.clearAllMocks();
-});
-
-// 目的：渲染进程给的路径在宿主这一处校验；潜在缺陷：对不存在的路径照样调系统，用户看到「没反应」或空白的快速查看窗口。
-describe("文件出口的入参", () => {
-  it("只接受存在的绝对路径，缩略图边长限制在 16–1024", () => {
-    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "file-actions-")), "a.docx");
-    fs.writeFileSync(file, "x");
-    expect(parseExistingPath(file)).toBe(file);
-    expect(() => parseExistingPath("relative/a.docx")).toThrow(HostUserError);
-    expect(() => parseExistingPath(`${file}.gone`)).toThrow("文件已不存在");
-    expect(() => parseExistingPath(42)).toThrow("文件路径不合法");
-    expect(parseThumbnailEdge(272)).toBe(272);
-    for (const edge of [8, 2048, 1.5, "272"]) expect(() => parseThumbnailEdge(edge)).toThrow("缩略图尺寸不合法");
-  });
 });
 
 describe("文件出口", () => {

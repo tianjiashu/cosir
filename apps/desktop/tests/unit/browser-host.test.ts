@@ -209,7 +209,6 @@ describe("BrowserHost 资源生命周期", () => {
     expect(() => host.userClose("t1")).not.toThrow();
     expect(() => host.place("t1", null)).not.toThrow();
     expect(() => host.userAnswerDialog("t1", 3, { accept: true })).not.toThrow();
-    expect(() => host.revealDownload("d9")).not.toThrow();
     expect(() => host.place("t1", { x: 0, y: 0, width: 100, height: 100 })).toThrow(expect.objectContaining({ code: "TAB_NOT_FOUND" }));
     expect(tab().close).toHaveBeenCalledTimes(1);
   });

@@ -63,7 +63,8 @@ test("an expandable file row keeps opening the file outside the row button", asy
   await expect(row).toHaveAttribute("aria-expanded", "false");
   await expect(row.locator("button, a, [role=button]")).toHaveCount(0);
   await page.locator('[data-tool-call-id="change"]').hover();
-  await page.getByRole("button", { name: "在文件浏览器打开 src/router.ts" }).click();
+  // 回合改动卡的文件行也有同名的「打开」，这里只点调用行尾那个。
+  await page.locator('[data-tool-call-id="change"]').getByRole("button", { name: "在文件浏览器打开 src/router.ts" }).click();
   await expect(page.getByTestId("workspace-files-surface")).toBeVisible();
   await expect(row).toHaveAttribute("aria-expanded", "false");
 });

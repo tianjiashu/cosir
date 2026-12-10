@@ -52,6 +52,8 @@ def _capsule_doc(capsule: Capsule) -> dict[str, object]:
             **({"path": capsule.path} if capsule.path is not None else {}),
             **({"lines": capsule.lines} if capsule.lines is not None else {}),
             **({"page": capsule.page} if capsule.page is not None else {}),
+            **({"source": capsule.source} if capsule.source is not None else {}),
+            **({"url": capsule.url} if capsule.url is not None else {}),
             "text": capsule.text,
             **({"note": capsule.note} if capsule.note is not None else {}),
         }
@@ -72,6 +74,8 @@ def test_capsule_case(case: dict[str, object]) -> None:
     segments = Segment.parse(text)
     assert [_segment_doc(segment) for segment in segments] == case["segments"]
     assert Segment.serialize_all(segments) == case["canonical"]
+    # 规范写法再解析一次仍是同一组片段（往返稳定）。
+    assert [_segment_doc(segment) for segment in Segment.parse(str(case["canonical"]))] == case["segments"]
 
 
 @pytest.mark.parametrize("text", _CASES["notCapsules"])

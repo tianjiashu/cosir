@@ -202,7 +202,8 @@ test("交替序列：结束后过程收起带计数，结论、改动卡与等�
   await assistant.screenshot({ path: `${SHOTS}/impl-expanded.png`, animations: "disabled" });
 
   // 改动卡点开文件展开 diff。
-  await changes.getByRole("button", { name: /src\/config\.ts/ }).click();
+  // 行尾另有「在文件浏览器打开 …」；展开 diff 的是行本身，名字以路径开头。
+  await changes.getByRole("button", { name: /^src\/config\.ts/ }).click();
   await expect(changes.locator(".aui-diff-view")).toBeVisible();
 });
 

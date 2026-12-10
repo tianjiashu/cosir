@@ -257,7 +257,7 @@ describe("活动段汇总的产出", () => {
     ]);
     expect(g.summary.diff).toEqual({ insertions: 6, deletions: 5 });
     expect(g.summary.images).toEqual([
-      { assetId: SHA("a"), alt: "img/r1-0.png" }, { assetId: SHA("b"), alt: "img/r1-1.png" }, { assetId: SHA("c"), alt: "示例" },
+      { assetId: SHA("a"), alt: "img/r1-0.png", path: "img/r1-0.png" }, { assetId: SHA("b"), alt: "img/r1-1.png", path: "img/r1-1.png" }, { assetId: SHA("c"), alt: "示例" },
       { assetId: SHA("d"), alt: "figma / render" },
     ]);
   });

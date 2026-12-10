@@ -62,8 +62,21 @@ const STUB_FILES: Record<string, StubFile> = {
   "photo.png": { size: 3387, kind: "image", width: 800, height: 600 },
   "long.png": { size: 2789, kind: "image", width: 300, height: 1200 },
   "gone.png": "missing",
+  "/Users/demo/Desktop/供应商报价单.xlsx": { size: 47_104 },
+  "/Users/demo/Desktop/预览.html": { size: 3_100 },
+  "/Users/demo/Desktop/chart.png": { size: 1413, kind: "image", width: 640, height: 400 },
+  "/Users/demo/Desktop/photo.png": { size: 3387, kind: "image", width: 800, height: 600 },
+  "/Users/demo/Desktop/已删除的报价单.xlsx": "missing",
 };
-const IMAGES = Object.fromEntries(["chart.png", "photo.png", "long.png"].map((name) => [name, path.join(FIXTURES, name)]));
+const IMAGES = {
+  ...Object.fromEntries(["chart.png", "photo.png", "long.png"].map((name) => [name, path.join(FIXTURES, name)])),
+  ...Object.fromEntries(["chart.png", "photo.png"].map((name) => [`/Users/demo/Desktop/${name}`, path.join(FIXTURES, name)])),
+};
+/** 工作区外的图片：记录与现读同一份桩（按绝对路径）。 */
+const outsideImage = (name: string): TransportDeliverable => {
+  const stub = STUB_FILES[`/Users/demo/Desktop/${name}`] as { width: number; height: number };
+  return { ...file(null, `/Users/demo/Desktop/${name}`, 2048), kind: "image", width: stub.width, height: stub.height } as TransportDeliverable;
+};
 
 async function open(page: Page, theme: "light" | "dark", snapshot: TransportState, options: { host?: boolean; width?: number; aside?: boolean } = {}) {
   await page.setViewportSize({ width: options.width ?? 1280, height: 800 });
@@ -135,13 +148,13 @@ for (const theme of ["light", "dark"] as const) {
       const target = capsule(page, "季度复盘报告");
       await target.hover();
       await target.getByRole("button", { name: /更多操作/ }).click();
-      // 文件条目菜单的第一层：添加到对话、复制、打开方式、在访达中显示。
-      await expect(page.getByRole("menuitem")).toHaveCount(4);
-      // 底边留够菜单的高度（四项加一条分隔线），整个第一层都在截图里。
-      await expect(page).toHaveScreenshot(`exit-menu-${theme}.png`, { clip: await clipAround(page, '[data-slot="deliverables-card"]', { top: 16, side: 24, bottom: 180 }) });
+      // 对象菜单的第一层（文件那一组）：添加到对话、复制、另存为、打开方式、在访达中显示。
+      await expect(page.getByRole("menuitem")).toHaveCount(5);
+      // 底边留够菜单的高度（五项加一条分隔线），整个第一层都在截图里。
+      await expect(page).toHaveScreenshot(`exit-menu-${theme}.png`, { clip: await clipAround(page, '[data-slot="deliverables-card"]', { top: 16, side: 24, bottom: 216 }) });
     });
 
-    test("V4 工作区外的条目：主操作是在文件夹中显示，也有出口菜单；大小是交付时的值", async ({ page }) => {
+    test("V4 工作区外的条目：主操作是在文件夹中显示，也有出口菜单；大小与工作区内一样现读", async ({ page }) => {
       const card = await open(page, theme, state(OUTSIDE));
       await capsule(page, "供应商报价单").hover();
       await expect(capsule(page, "供应商报价单").getByRole("button")).toHaveCount(2);
@@ -199,6 +212,15 @@ for (const theme of ["light", "dark"] as const) {
         await expect.poll(() => picture.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0)).toBe(true);
         await expect(card).toHaveScreenshot(`single-${label}-${theme}.png`);
       }
+    });
+
+    test("V15 工作区外的图片同样成方块，被删的工作区外文件置灰", async ({ page }) => {
+      const card = await open(page, theme, state([outsideImage("chart.png"), outsideImage("photo.png"), file(null, "/Users/demo/Desktop/已删除的报价单.xlsx", 9_000)]));
+      const tiles = card.locator('[data-slot="image-tile"] img');
+      await expect(tiles).toHaveCount(2);
+      for (const index of [0, 1]) await expect.poll(() => tiles.nth(index).evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0)).toBe(true);
+      await expect(capsule(page, "已删除的报价单")).toHaveAttribute("data-unavailable", "true");
+      await expect(card).toHaveScreenshot(`outside-images-${theme}.png`);
     });
 
     test("V13 侧栏「产出」卡：角标加名称、中间截断、显示更多", async ({ page }) => {

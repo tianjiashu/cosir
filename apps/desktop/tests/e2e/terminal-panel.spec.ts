@@ -194,7 +194,7 @@ test("搜索只跟随可见会话：切换标签或收起面板即关闭", async
   await expect(search).toHaveCount(0);
 });
 
-test("右键菜单给出复制、粘贴、查找；已打开的查找条再按 Ctrl/Cmd+F 会重新聚焦", async ({ page }) => {
+test("右键菜单给出复制、粘贴、查找、复制全部输出；已打开的查找条再按 Ctrl/Cmd+F 会重新聚焦", async ({ page }) => {
   await page.goto("/sessions/42");
   await page.getByRole("button", { name: /^终端，/ }).click();
   await expect(screen(page, "term-1")).toContainText("term-1 $");
@@ -204,8 +204,9 @@ test("右键菜单给出复制、粘贴、查找；已打开的查找条再按 C
   const box = await pane.boundingBox();
   await page.mouse.click(box!.x + box!.width - 20, box!.y + box!.height - 20, { button: "right" });
   const menu = page.getByRole("menu");
-  await expect(menu.getByRole("menuitem")).toHaveText([/^复制/, /^粘贴/, /^查找/]);
-  await expect(menu.getByRole("menuitem", { name: /^复制/ })).toHaveAttribute("data-disabled", "");
+  // 没有选区时没有「添加到对话」。
+  await expect(menu.getByRole("menuitem")).toHaveText([/^复制/, /^粘贴/, /^查找/, "复制全部输出"]);
+  await expect(menu.getByRole("menuitem", { name: /^复制(?!全部)/ })).toHaveAttribute("data-disabled", "");
   await expect(menu.getByRole("menuitem", { name: /^粘贴/ })).not.toHaveAttribute("data-disabled", "");
 
   await menu.getByRole("menuitem", { name: /^查找/ }).click();
@@ -295,4 +296,63 @@ test("Agent 填入命令展开面板、选中那个终端，但焦点留在输�
   // 用户自己切标签仍然拿焦点。
   await panel(page).getByRole("tab").first().click();
   await expect(page.locator(`[data-terminal-session="${first}"] .xterm-helper-textarea`)).toBeFocused();
+});
+
+/** 三击终端第一行（xterm 自己的选区，整行选中）；返回这一行的位置。行元素由 xterm 渲染，按坐标点击。 */
+async function tripleClickFirstRow(page: Page) {
+  const row = (await screen(page, "term-1").locator("> div").first().boundingBox())!;
+  await page.mouse.click(row.x + 30, row.y + row.height / 2, { clickCount: 3 });
+  return row;
+}
+
+// 目的：终端里看到的输出能交给对话；潜在缺陷：xterm 的选区浏览器原生选区够不到，浮条不出现、⌘L 不接；摘录不带出处。
+test("选中终端文字出浮条：⌘L 打开评论框，回车加入输入框，摘录出处为终端输出", async ({ page }) => {
+  await page.goto("/sessions/42");
+  await page.getByRole("button", { name: /^终端，/ }).click();
+  await expect(screen(page, "term-1")).toContainText("term-1 $");
+  await page.keyboard.type("echo hello-terminal");
+  await page.keyboard.press("Enter");
+  await expect(screen(page, "term-1")).toContainText("term-1 $ echo hello-terminal");
+
+  // 三击选中第一行（xterm 自己的选区）。
+  await tripleClickFirstRow(page);
+  const toolbar = page.locator('[data-slot="selection-toolbar"]');
+  await expect(toolbar.getByRole("button", { name: "添加到对话" })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("terminal-selection-toolbar.png") });
+  await page.keyboard.press((await appKeys(page)).shortcut("addToChat"));
+  await page.getByLabel("写批注").fill("这里报错了吗");
+  await page.getByLabel("写批注").press("Enter");
+  const quote = page.locator('[data-slot="composer-quotes"] [data-quote-bar]');
+  await expect(quote).toContainText("终端输出");
+  await expect(quote).toContainText("term-1 $");
+  await expect(toolbar).toHaveCount(0);
+});
+
+// 目的：右键菜单与浮条是同一个评论框；「复制全部输出」复制缓冲区里的全部文字。
+test("右键「添加到对话」打开同一个评论框；「复制全部输出」复制整个缓冲区", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/sessions/42");
+  await page.getByRole("button", { name: /^终端，/ }).click();
+  await expect(screen(page, "term-1")).toContainText("term-1 $");
+  await page.keyboard.type("echo first-line");
+  await page.keyboard.press("Enter");
+  await expect(screen(page, "term-1")).toContainText("echo first-line");
+
+  const row = await tripleClickFirstRow(page);
+  await page.mouse.click(row.x + 30, row.y + row.height / 2, { button: "right" });
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem")).toHaveText([/^复制/, /^添加到对话/, /^粘贴/, /^查找/, "复制全部输出"]);
+  await menu.getByRole("menuitem", { name: /^添加到对话/ }).click();
+  await expect(page.getByLabel("写批注")).toBeFocused();
+  await page.getByLabel("写批注").press("Enter");
+  await expect(page.locator('[data-slot="composer-quotes"] [data-quote-bar]')).toContainText("终端输出");
+
+  const pane = page.locator('[data-terminal-session="term-1"]');
+  const box = (await pane.boundingBox())!;
+  await page.mouse.click(box.x + box.width - 20, box.y + box.height - 20, { button: "right" });
+  await page.getByRole("menuitem", { name: "复制全部输出" }).click();
+  await expect(page.getByText("已复制全部输出")).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain("term-1 $ echo first-line");
+  expect(copied).not.toMatch(/\s$/);
 });

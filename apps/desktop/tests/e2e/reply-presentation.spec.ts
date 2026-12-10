@@ -66,8 +66,12 @@ test.beforeEach(async ({ page, request }) => {
   await page.addInitScript(() => window.localStorage.clear());
 });
 
-/** 快照里的工作区内文件：卡片现读的信息与文件浏览器打开时用的同一份桩。 */
-const STUB_FILES = { "docs/report.md": { size: 1229, kind: "markdown" as const } };
+/** 快照里交付的文件（工作区内按相对路径、工作区外按绝对路径）：卡片现读的信息与面板打开时用的同一份桩。 */
+const STUB_FILES = {
+  "docs/report.md": { size: 1229, kind: "markdown" as const },
+  "/tmp/outside/chart.csv": { size: 1229 },
+  "/tmp/outside/page.html": { size: 1229 },
+};
 const DIRECTORIES = { "": ["dist", "docs"] };
 
 const capsule = (page: Page, name: string) => page.locator('[data-slot="deliverable-capsule"]').filter({ hasText: name });
@@ -217,6 +221,49 @@ test("多张图片排成方块（缩略图），点开灯箱看原图；被删�
   await expect(lightbox.locator("img").first()).toHaveAttribute("src", /resource\?path=a\.png&version=v1$/);
 });
 
+// 潜在缺陷：工作区外的图片排成胶囊、没有缩略图；工作区外的文件被删后仍像能点开；本机来源没登记监听，文件变了不刷新。
+test("工作区外的交付同样现读：图片成方块、灯箱读本机原图，被删的文件置灰；本机来源另开一条监听", async ({ page, request }) => {
+  const desktop = "/Users/demo/Desktop";
+  const stub = await stubWorkspaceFiles(page, {
+    files: {
+      [`${desktop}/a.png`]: { size: 900, kind: "image", width: 800, height: 400 },
+      [`${desktop}/b.png`]: { size: 900, kind: "image", width: 40, height: 40 },
+      [`${desktop}/gone.csv`]: "missing",
+    },
+  });
+  const outsideImage = (name: string, width: number, height: number) => ({ ...file(null, `${desktop}/${name}`), kind: "image" as const, width, height });
+  await open(page, request, deliverablesOnly([outsideImage("a.png", 800, 400), outsideImage("b.png", 40, 40), file(null, `${desktop}/gone.csv`)]));
+  const tiles = page.locator('[data-slot="deliverables-card"] [data-slot="image-tile"]');
+  await expect(tiles).toHaveCount(2);
+  await expect(tiles.nth(0).locator("img")).toHaveAttribute("src", /\/local-files\/resource\?path=%2FUsers%2Fdemo%2FDesktop%2Fa\.png&version=v1&preview=tile$/);
+  await expect(capsule(page, "gone.csv")).toHaveAttribute("data-unavailable", "true");
+  await expect(capsule(page, "gone.csv")).toContainText("已不存在");
+  await tiles.nth(0).getByRole("button").click();
+  await expect(page.getByRole("dialog").locator("img").first()).toHaveAttribute("src", /\/local-files\/resource\?path=%2FUsers%2Fdemo%2FDesktop%2Fa\.png&version=v1$/);
+  await expect.poll(stub.watchCount).toBe(1);
+});
+
+// 潜在缺陷：「已确认不存在」在本机文件上分两处记（链接的条目查询、交付物的现读），交付胶囊已置灰，正文里指向同一文件的链接仍可点。
+test("工作区外文件经交付物确认不存在后，正文里指向它的链接也成纯文本；还在的文件照常是链接", async ({ page, request }) => {
+  await installFakeDesktopHost(page);
+  const desktop = "/Users/demo/Desktop";
+  await stubWorkspaceFiles(page, { files: { [`${desktop}/gone.csv`]: "missing", [`${desktop}/here.csv`]: { size: 10 } } });
+  const part: TransportMessagePart = {
+    ...(FILES as Extract<TransportMessagePart, { type: "tool-call" }>),
+    args: { items: [{ target: `${desktop}/gone.csv` }, { target: `${desktop}/here.csv` }] },
+    deliverables: [file(null, `${desktop}/gone.csv`), file(null, `${desktop}/here.csv`)],
+  };
+  const state = completedState(1, { id: "u-1", parts: [{ type: "text", text: "交付", status: "completed" }] }, [
+    part, { type: "text", text: `报告写好了。见[报价单](${desktop}/gone.csv)与[明细](${desktop}/here.csv)。`, status: "completed", finalReply: true },
+  ]);
+  await open(page, request, { ...state, activity: { ...state.activity!, launch: LAUNCH } });
+  await expect(capsule(page, "gone.csv")).toHaveAttribute("data-unavailable", "true");
+  const reply = page.locator('[data-role="assistant"]').last();
+  await expect(reply.getByRole("link", { name: "明细" })).toBeVisible();
+  await expect(reply.getByText("报价单")).toBeVisible();
+  await expect(reply.getByRole("link", { name: "报价单" })).toHaveCount(0);
+});
+
 test("只有一张图时是单张大图卡：按原图比例装进 360×240", async ({ page, request }) => {
   await stubWorkspaceFiles(page, { files: { "chart.png": { size: 900, kind: "image", width: 800, height: 400 }, "notes.md": { size: 10 } } });
   await open(page, request, deliverablesOnly([image("chart.png", 800, 400), file("notes.md", `${ROOT}/notes.md`)]));
@@ -326,17 +373,40 @@ test("打不开的胶囊仍能用 Tab 聚焦并显示提示条，点击无效", 
   await expect(page.getByTestId("workspace-files-surface")).toHaveCount(0);
 });
 
-test("胶囊菜单：同文件条目菜单，macOS 上打开方式里有快速查看，选中即交给宿主", async ({ page, request }) => {
+test("胶囊「⋯」：同一份对象动作，macOS 上打开方式里有快速查看；复制文件本身、另存为、快速查看都交给宿主", async ({ page, request }) => {
   await installFakeDesktopHost(page, { platform: "darwin" });
   await open(page, request, deliveredState());
-  await capsule(page, "report.md").hover();
-  await capsule(page, "report.md").getByRole("button", { name: "更多操作 report.md" }).click();
-  await expect(page.getByRole("menuitem")).toHaveText(["添加到对话", "复制", "打开方式", "在访达中显示"]);
+  const more = async () => {
+    await capsule(page, "report.md").hover();
+    await capsule(page, "report.md").getByRole("button", { name: "更多操作 report.md" }).click();
+  };
+  await more();
+  await expect(page.getByRole("menuitem")).toHaveText(["添加到对话", "复制", "另存为", "打开方式", "在访达中显示"]);
+  await page.getByRole("menuitem", { name: "复制" }).click();
+  await expect(page.getByRole("menu").last().getByRole("menuitem")).toHaveText(["文件本身", "绝对路径", "相对路径", "文件名"]);
+  await page.getByRole("menuitem", { name: "文件本身" }).click();
+  await more();
+  await page.getByRole("menuitem", { name: "另存为" }).click();
+  await more();
   await page.getByRole("menuitem", { name: "打开方式" }).click();
   await expect(page.getByRole("menu").last().getByRole("menuitem")).toHaveText(["在文件浏览器中打开", "快速查看", "用系统应用打开"]);
   await page.getByRole("menuitem", { name: "快速查看" }).click();
   await expect.poll(async () => (await fakeBrowserCalls(page)).filter((call) => call.method.startsWith("files."))).toEqual([
+    { method: "files.copy", args: [[`${ROOT}/docs/report.md`]] },
+    { method: "files.saveAs", args: [{ path: `${ROOT}/docs/report.md` }] },
     { method: "files.quickLook", args: [`${ROOT}/docs/report.md`] },
+  ]);
+});
+
+test("胶囊可拖出：dragstart 交给宿主发起系统拖动，拖出的是文件本身", async ({ page, request }) => {
+  await installFakeDesktopHost(page, { platform: "darwin" });
+  await open(page, request, deliveredState());
+  await expect(capsule(page, "report.md")).toHaveAttribute("draggable", "true");
+  // 网址没有文件，不可拖。
+  await expect(capsule(page, "本地预览")).not.toHaveAttribute("draggable", "true");
+  await capsule(page, "report.md").dispatchEvent("dragstart");
+  await expect.poll(async () => (await fakeBrowserCalls(page)).filter((call) => call.method === "files.startDrag")).toEqual([
+    { method: "files.startDrag", args: [[`${ROOT}/docs/report.md`]] },
   ]);
 });
 

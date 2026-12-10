@@ -145,7 +145,7 @@ async function referenceWorkspace(
   return openWorkspaceFiles(page);
 }
 
-test("引用：文件指针打开当前文件，文件删除后提示，拒绝发送保留胶囊与撤销", async ({
+test("引用：文件指针打开当前文件，文件删除后入口置灰，拒绝发送保留胶囊与撤销", async ({
   page,
   request,
 }) => {
@@ -157,7 +157,7 @@ test("引用：文件指针打开当前文件，文件删除后提示，拒绝�
     .click();
   await surface.getByRole("treeitem", { name: "main.py", exact: true }).click();
   // 没有选区时「添加到对话」添加整个文件：`<ref>` 指针，不携带正文。
-  await surface.getByRole("button", { name: "添加文件到对话", exact: true }).click();
+  await surface.getByRole("button", { name: "添加到对话", exact: true }).click();
   const input = page.getByLabel("消息输入");
   const capsule = input.locator("[data-workspace-reference]");
   await expect(capsule).toHaveCount(1);
@@ -167,11 +167,13 @@ test("引用：文件指针打开当前文件，文件删除后提示，拒绝�
   await capsule.getByRole("button").first().click();
   await expect(surface.locator(".cm-content")).toContainText("after update");
   await expect(surface.getByText("消息里的引用片段", { exact: false })).toHaveCount(0);
-  // 文件被删后点击引用：提示不存在，不打开坏页面。
+  // 文件被删后：阅读器的监听确认了不存在，引用的打开入口随之置灰（与链接「已确认不存在」同一条规则，见
+  // `useCapsuleOpening`），不会再打开坏页面；胶囊本身保留，它是用户自己加的引用。点了不存在的目标才提示的那条路径由
+  // `input-recovery`、`workspace-files` 覆盖。
   await backend.api.post("/__test__/files/delete");
   await surface.getByRole("button", { name: "关闭文件" }).click();
-  await capsule.getByRole("button").first().click();
-  await expect(page.getByText("工作区里没有 src/main.py")).toBeVisible();
+  await expect(capsule.getByRole("button", { name: "查看引用 main.py" })).toBeDisabled();
+  await expect(capsule).toHaveCount(1);
   const sent: unknown[] = [];
   await page.route("**/sessions/*/messages", (route) => {
     sent.push(route.request().postDataJSON());
@@ -434,7 +436,7 @@ test("引用：目录与文件通过右键添加；源码选区摘录并写批�
     .locator(".cm-lineNumbers .cm-gutterElement")
     .filter({ hasText: /^1$/ })
     .click();
-  await page.getByRole("button", { name: "摘录", exact: true }).click();
+  await page.locator('[data-slot="selection-toolbar"]').getByRole("button", { name: "添加到对话", exact: true }).click();
   await page.getByLabel("写批注").fill("这行做什么");
   await page.getByLabel("写批注").press("Enter");
   const quote = page.locator('[data-slot="composer-quotes"] [data-quote-bar]');
@@ -669,7 +671,7 @@ test("真实后端：文件地址与文件名查找分离，候选定位和字�
   const editor = surface.getByRole("textbox", { name: "只读文件 API.md" });
   await expect(editor).toBeVisible();
   // 带行号打开选中的行算选区：Ctrl/Cmd+L 打开摘录评论框，回车成为带位置的摘录。
-  await expect(surface.getByRole("button", { name: "摘录选区到对话", exact: true })).toBeVisible();
+  await expect(surface.getByRole("button", { name: "添加到对话", exact: true })).toHaveAttribute("data-selection", "true");
   await editor.focus();
   await page.keyboard.press((await appKeys(page)).shortcut("addToChat"));
   await page.getByLabel("写批注").press("Enter");

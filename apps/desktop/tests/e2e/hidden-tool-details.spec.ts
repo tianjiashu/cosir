@@ -54,7 +54,7 @@ for (const source of ["call", "artifact"] as const) test(`${source}: Diff keeps 
   await page.goto("/sessions/42");
   if (source === "call") await page.locator('[data-slot="activity-head"]').click();
   const owner = page.locator(source === "call" ? '[data-tool-call-id="write"]' : '[data-slot="changes-card"]');
-  const trigger = source === "call" ? owner.locator('[data-slot="call-row"]') : owner.getByRole("button", { name: /a.ts/ });
+  const trigger = source === "call" ? owner.locator('[data-slot="call-row"]') : owner.locator("button[aria-expanded]", { hasText: "a.ts" });
   await trigger.click();
   // 高度上限归 DetailBudget：收起时截断（不在框内滚动），折叠整条再打开沿用同一份 DOM。
   const diff = owner.locator(".diff");

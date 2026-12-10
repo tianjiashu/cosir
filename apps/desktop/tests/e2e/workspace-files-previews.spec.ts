@@ -169,7 +169,7 @@ test("看不了的文件：系统认识的格式有缩略图与快速查看，�
   const binary = surface.locator('[data-slot="binary-preview"]');
   await expect(binary).toContainText("这种文件没有内置预览");
   await expect(binary.locator('[data-slot="system-thumbnail"]')).toHaveAttribute("src", THUMBNAIL);
-  await expect(binary.getByRole("button")).toHaveText(["快速查看", "用系统应用打开", "在文件夹中显示", "以文本方式查看"]);
+  await expect(binary.getByRole("button")).toHaveText(["快速查看", "用系统应用打开", "在访达中显示", "以文本方式查看"]);
   await binary.getByRole("button", { name: "用系统应用打开" }).click();
   await expect.poll(() => fileCalls(page)).toEqual([
     { method: "files.thumbnail", args: [expect.stringMatching(/previews[\\/]report\.docx$/), 272] },
@@ -184,7 +184,7 @@ test("看不了的文件：系统不认识的格式不要缩略图，出口与�
   const surface = await openPreview(page, "archive.zip");
   const binary = surface.locator('[data-slot="binary-preview"]');
   await expect(binary).toContainText("这个文件不是文本，无法预览");
-  await expect(binary.getByRole("button")).toHaveText(["快速查看", "用系统应用打开", "在文件夹中显示", "以文本方式查看"]);
+  await expect(binary.getByRole("button")).toHaveText(["快速查看", "用系统应用打开", "在访达中显示", "以文本方式查看"]);
   expect(await fileCalls(page)).toEqual([]);
 });
 
@@ -199,10 +199,24 @@ test("Linux 上没有快速查看与缩略图；没有宿主时只剩以文本�
   await plain.close();
 });
 
-test("任何文件的「更多」里都有把文件交给系统的出口", async ({ page }) => {
+test("任何文件的「更多」里都是这个文件的对象动作：添加到对话、复制、另存为、打开方式、在访达中显示，外加大小与修改时间", async ({ page }) => {
   await installFakeDesktopHost(page, { platform: "darwin" });
   const surface = await openPreview(page, "cities.csv");
   await surface.getByRole("button", { name: "更多阅读选项" }).click();
-  await page.getByRole("button", { name: "用系统应用打开" }).click();
+  const menu = page.getByRole("menu", { name: "更多阅读选项" });
+  // 身在文件浏览器里，不给「在文件浏览器中打开」。
+  await expect(menu.getByRole("menuitem")).toHaveText(["添加到对话", "复制", "另存为", "打开方式", "在访达中显示", /^编码 /]);
+  await expect(menu).toContainText(/修改于/);
+  const openWith = menu.getByRole("menuitem", { name: "打开方式" });
+  await openWith.hover();
+  const submenu = page.getByRole("menu").last();
+  await expect(submenu.getByRole("menuitem")).toHaveText(["快速查看", "用系统应用打开"]);
+  // 像用户一样先横着移进子菜单再点（斜着划出菜单之外，Radix 会收起子菜单）。
+  const item = submenu.getByRole("menuitem", { name: "用系统应用打开" });
+  const from = (await openWith.boundingBox())!;
+  const to = (await item.boundingBox())!;
+  await page.mouse.move(to.x + to.width / 2, from.y + from.height / 2, { steps: 8 });
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+  await item.click();
   await expect.poll(() => fileCalls(page)).toEqual([{ method: "files.openExternally", args: [expect.stringMatching(/previews[\\/]cities\.csv$/)] }]);
 });

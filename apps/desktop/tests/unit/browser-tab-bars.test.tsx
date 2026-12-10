@@ -1,3 +1,5 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -8,6 +10,9 @@ import { DownloadBar } from "@/components/browser/download-bar";
 import type { BrowserDownload, CosirHost } from "@/electron/shared/host-contract";
 
 const host = { browser: {} } as unknown as CosirHost;
+
+/** 下载条的文件名经链接打开器（`useOpenLink`）打开，它要查询客户端。 */
+const renderBar = (bar: ReactElement) => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}>{bar}</QueryClientProvider>);
 
 function download(id: string, patch: Partial<BrowserDownload> = {}): BrowserDownload {
   return { id, sessionId: 7, displaySessionId: 7, tabId: "t1", filename: `${id}.zip`, path: `/ws/downloads/${id}.zip`, state: "completed", stalled: false, receivedBytes: 10, totalBytes: 10, ...patch };
@@ -32,27 +37,30 @@ describe("BrowserDialogBanner", () => {
 
 describe("DownloadBar", () => {
   it("平时只显示最新一次下载，多于一次时给出展开入口", () => {
-    const html = renderToStaticMarkup(<DownloadBar host={host} downloads={[download("a"), download("b")]} />);
+    const html = renderBar(<DownloadBar downloads={[download("a"), download("b")]} />);
     expect(html).toContain("b.zip");
     expect(html).not.toContain("a.zip");
     expect(html).toContain("全部 2 个");
   });
 
-  it("进行中显示进度，总量未知只显示已收；完成的才能在文件夹中显示；失败显示结局", () => {
-    const progressing = renderToStaticMarkup(
-      <DownloadBar host={host} downloads={[download("a", { state: "progressing", receivedBytes: 512 * 1024, totalBytes: 2 * 1024 * 1024 })]} />,
+  it("进行中显示进度，总量未知只显示已收；完成的才是文件（可点开、有对象菜单）；失败显示结局", () => {
+    const progressing = renderBar(
+      <DownloadBar downloads={[download("a", { state: "progressing", receivedBytes: 512 * 1024, totalBytes: 2 * 1024 * 1024 })]} />,
     );
     expect(progressing).toContain("512 KB / 2 MB · 25%");
-    expect(progressing).not.toContain("在文件夹中显示");
+    expect(progressing).not.toContain("更多操作");
+    expect(progressing).not.toContain('draggable="true"');
 
-    const unknownTotal = renderToStaticMarkup(<DownloadBar host={host} downloads={[download("a", { state: "progressing", receivedBytes: 2048, totalBytes: 0 })]} />);
+    const unknownTotal = renderBar(<DownloadBar downloads={[download("a", { state: "progressing", receivedBytes: 2048, totalBytes: 0 })]} />);
     expect(unknownTotal).toContain("2 KB");
     expect(unknownTotal).not.toContain("%");
 
-    expect(renderToStaticMarkup(<DownloadBar host={host} downloads={[download("a")]} />)).toContain("在文件夹中显示 a.zip");
-    expect(renderToStaticMarkup(<DownloadBar host={host} downloads={[download("a", { state: "interrupted" })]} />)).toContain("下载失败");
+    const completed = renderBar(<DownloadBar downloads={[download("a")]} />);
+    expect(completed).toContain('aria-label="打开 a.zip"');
+    expect(completed).toContain('aria-label="更多操作 a.zip"');
+    expect(renderBar(<DownloadBar downloads={[download("a", { state: "interrupted" })]} />)).toContain("下载失败");
     // 断线续传不是失败：先报「下载失败」再变回进度条会让用户以为要重下。
-    const stalled = renderToStaticMarkup(<DownloadBar host={host} downloads={[download("a", { state: "progressing", stalled: true })]} />);
+    const stalled = renderBar(<DownloadBar downloads={[download("a", { state: "progressing", stalled: true })]} />);
     expect(stalled).toContain("连接中断，正在重试");
     expect(stalled).not.toContain("下载失败");
   });

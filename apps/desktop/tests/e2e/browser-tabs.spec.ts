@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { BrowserDialog, BrowserDownload, BrowserState, BrowserTabSummary } from "@/electron/shared/host-contract";
-import { fakeBrowserCalls, installFakeDesktopHost, pushBrowserState } from "./fake-desktop-host";
+import { fakeBrowserCalls, installFakeDesktopHost, pushBrowserPageAction, pushBrowserState } from "./fake-desktop-host";
 import { API_ORIGIN as api } from "./e2e-env";
 import { completedState, seedState } from "./transport-fixtures";
 
@@ -82,7 +82,7 @@ test("作答失败时提示用户，提示条留着可以再答", async ({ page 
 });
 
 // 潜在缺陷：子 Agent 网页里的下载只在子会话里能看到，而子会话没有自己的页。
-test("下载条按显示会话聚合：自己的与子 Agent 的下载都在（触发标签已关闭也在），别的会话的不在；按下载 id 在文件夹中显示", async ({ page }) => {
+test("下载条按显示会话聚合：自己的与子 Agent 的下载都在（触发标签已关闭也在），别的会话的不在；完成的下载是本机文件，有对象菜单", async ({ page }) => {
   await openDock(page, {
     tabs: [tab("t1", "甲的页面", null), tab("t2", "别的会话", null, 101)],
     downloads: [download("d1", 100, "report.pdf"), download("d2", 101, "other.zip"), download("d3", 500, "child.csv", 100)],
@@ -93,9 +93,91 @@ test("下载条按显示会话聚合：自己的与子 Agent 的下载都在（�
   await expect(bar).toContainText("report.pdf");
   await expect(bar).not.toContainText("other.zip");
 
-  await bar.getByRole("button", { name: "在文件夹中显示 report.pdf" }).click();
-  await expect.poll(() => fakeBrowserCalls(page)).toEqual([{ method: "revealDownload", args: ["d1"] }]);
+  // 完成的下载按落盘路径作为本机文件：「⋯」与右键是文件的对象菜单，「在 X 中显示」按路径交给宿主。
+  await bar.getByText("report.pdf").hover();
+  await bar.getByRole("button", { name: "更多操作 report.pdf" }).click();
+  await expect(page.getByRole("menuitem")).toHaveText(["添加到对话", "复制", "另存为", "打开方式", "在文件夹中显示"]);
+  await page.getByRole("menuitem", { name: "在文件夹中显示" }).click();
+  await bar.getByRole("button", { name: "打开 child.csv" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "另存为" }).click();
+  await bar.getByRole("button", { name: "打开 child.csv" }).dispatchEvent("dragstart");
+  await expect.poll(() => fakeBrowserCalls(page)).toEqual([
+    { method: "files.reveal", args: ["/ws/.cosir/downloads/report.pdf"] },
+    { method: "files.saveAs", args: [{ path: "/ws/.cosir/downloads/child.csv" }] },
+    { method: "files.startDrag", args: [["/ws/.cosir/downloads/child.csv"]] },
+  ]);
 });
+
+// 进行中的下载还不是文件：没有菜单、不可拖。
+test("进行中的下载只显示进度，没有对象菜单、不可拖", async ({ page }) => {
+  await openDock(page, { tabs: [tab("t1", "甲的页面", null)], downloads: [{ ...download("d1", 100, "big.iso"), state: "progressing", receivedBytes: 1, totalBytes: 10 }] }, { tabName: "甲的页面" });
+  const bar = page.getByRole("region", { name: "下载" });
+  await expect(bar).toContainText("big.iso");
+  await expect(bar.getByRole("button", { name: /big\.iso/ })).toHaveCount(0);
+  await expect(bar.locator('[draggable="true"]')).toHaveCount(0);
+});
+
+const quoteBar = (page: Page) => page.locator('[data-slot="composer-quotes"] [data-quote-bar]');
+const SCREENSHOT = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==";
+
+/** 让替身宿主的 `freeze` 交回一帧真实的 JPEG（缺省是空串）：截图加入对话要取得到字节。 */
+async function freezeReturnsFrame(page: Page) {
+  await page.addInitScript((frame) => {
+    (window as unknown as { cosirHost: { browser: { freeze: () => Promise<string> } } }).cosirHost.browser.freeze = async () => frame;
+  }, SCREENSHOT);
+}
+
+// 目的：看着的网页能一键交给对话；潜在缺陷：网址当成要打开的链接、截图没有进附件、空白页也能点。
+test("工具行：复制网址、添加网址到对话（标题为正文、站点为出处）、网页截图作为图片加入；空白页置灰并说明", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await installFakeDesktopHost(page, { browser: { state: { tabs: [tab("t1", "示例文档", null), { ...tab("t2", "", null), url: "about:blank" }], downloads: [] } } });
+  await freezeReturnsFrame(page);
+  await page.goto("/sessions/100");
+  await page.getByRole("button", { name: "打开右侧面板" }).click();
+  await dockTabs(page).getByRole("tab", { name: "示例文档" }).click();
+
+  await page.getByRole("button", { name: "复制网址" }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("https://example.com/t1");
+
+  await page.getByRole("button", { name: "添加网址到对话" }).click();
+  await expect(quoteBar(page)).toContainText("示例文档");
+  await expect(quoteBar(page)).toContainText("example.com");
+
+  await page.getByRole("button", { name: "网页截图添加到对话" }).click();
+  await expect(page.getByRole("button", { name: "移除附件 网页截图.jpg" })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("browser-toolbar-added.png") });
+
+  await dockTabs(page).getByRole("tab", { name: "新标签页" }).click();
+  await expect(page.getByRole("button", { name: "添加网址到对话" })).toHaveAttribute("aria-disabled", "true");
+  await page.getByRole("button", { name: "添加网址到对话" }).hover();
+  await expect(page.locator('[data-slot="tooltip-content"]')).toContainText("空白页没有可添加的内容");
+  await page.getByRole("button", { name: "添加网址到对话" }).click({ force: true });
+  await expect(quoteBar(page)).toHaveCount(1);
+});
+
+// 目的：网页右键「添加到对话」进它所在会话的输入框；潜在缺陷：写进看不见的会话草稿。
+test("网页右键交来的选中文字与截图进可见会话的输入框；属于别的会话时只提示切过去", async ({ page, request }) => {
+  await request.post(`${api}/__test__/seed-session`, { data: { sessionId: 101, title: "另一个会话" } });
+  await installFakeDesktopHost(page, { browser: { state: { tabs: [tab("t1", "甲的页面", null)], downloads: [] } } });
+  await page.goto("/sessions/100");
+  await expect(page.getByLabel("消息输入")).toBeVisible();
+
+  await pushBrowserPageAction(page, { kind: "quote", tabId: "t1", sessionId: 100, text: "  选中的一段网页文字  ", url: "https://example.com/t1", title: "甲的页面" });
+  await expect(quoteBar(page)).toContainText("example.com");
+  await expect(quoteBar(page)).toContainText("选中的一段网页文字");
+
+  await pushBrowserPageAction(page, { kind: "screenshot", tabId: "t1", sessionId: 100, dataUrl: SCREENSHOT, url: "https://example.com/t1", title: "甲的页面" });
+  await expect(page.getByRole("button", { name: "移除附件 网页截图.jpg" })).toBeVisible();
+
+  await pushBrowserPageAction(page, { kind: "quote", tabId: "t9", sessionId: 101, text: "别的会话的文字", url: "https://example.com/t9", title: "乙" });
+  await expect(page.getByText("切到网页所在的会话再添加")).toBeVisible();
+  await expect(quoteBar(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "切换过去" }).click();
+  await expect(page).toHaveURL(/sessions\/101$/);
+  // 切过去也不补写：要加的话在那个会话里再点一次。
+  await expect(quoteBar(page)).toHaveCount(0);
+});
+
 
 // 目的：用户能看出页面变化是 Agent 在做；潜在缺陷：执行中的标签没有标记，或提示条盖过了待答的弹窗。
 test("Agent 正在操作的网页在标签上有标记，网页上方显示提示；弹窗优先", async ({ page }) => {
@@ -130,7 +212,7 @@ test("「+ → 浏览器」在当前会话新开空白页并激活、焦点在�
   await addBrowserTab(page);
   await expect.poll(() => calls("browser.open")).toEqual([100]);
   await expect(dockTabs(page).getByRole("tab", { name: "新标签页" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByLabel("网址")).toBeFocused();
+  await expect(page.getByLabel("网址", { exact: true })).toBeFocused();
 
   // 反复点不会堆出空白页。
   await dockTabs(page).getByRole("tab", { name: "甲的页面" }).click();

@@ -1,4 +1,5 @@
 import type { TransportToolCallPart } from "@/lib/assistant/contract";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const overrides = vi.hoisted(() => new Map<string, boolean>());
@@ -15,7 +16,12 @@ const call = (id: string, status: TransportToolCallPart["status"] = "completed")
 function render(status: TransportToolCallPart["status"] = "completed") {
   const group = projectTurn([call("a"), call("b", status)], "running").blocks[0];
   if (group.kind !== "activity") throw new Error("Expected activity interval");
-  return renderToStaticMarkup(<ProcessBlock sessionId={1} messageId="m" group={group} renderCall={(item, visible) => <span data-call={item.part.toolCallId} data-visible={visible} />} />);
+  // 汇总缩略图经打开器把读到的图对应回文件（`useOpenLink` 要 QueryClient）。
+  return renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>
+      <ProcessBlock sessionId={1} messageId="m" group={group} renderCall={(item, visible) => <span data-call={item.part.toolCallId} data-visible={visible} />} />
+    </QueryClientProvider>,
+  );
 }
 beforeEach(() => overrides.clear());
 describe("activity group", () => {
@@ -68,7 +74,7 @@ describe("activity row outputs", () => {
   it("shows the summed diff in the head and the latest three images beside it", () => {
     const group = projectTurn(parts, "settled").blocks[0];
     if (group.kind !== "activity") throw new Error("Expected activity interval");
-    const html = renderToStaticMarkup(<ProcessBlock sessionId={1} messageId="m" group={group} renderCall={() => null} />);
+    const html = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><ProcessBlock sessionId={1} messageId="m" group={group} renderCall={() => null} /></QueryClientProvider>);
     const head = html.slice(html.indexOf('data-slot="activity-head"'), html.indexOf("</button>"));
     expect(head).toContain("+12");
     expect(head).toContain("−3");

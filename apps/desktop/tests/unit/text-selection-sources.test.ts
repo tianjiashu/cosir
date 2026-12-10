@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { settlesSelection } from "@/components/text-selection/use-text-selection";
 import { QUOTE_TEXT_MAX } from "@/lib/assistant/capsules";
@@ -7,17 +7,19 @@ import { plainTextExcerpt } from "@/lib/text-selection/selection-excerpt";
 
 // 目的：同一时刻只有一个来源的选区有效；潜在缺陷：源码编辑器失焦不清选区，再去对话里选中时两个浮条同时出现、
 // 一次 Cmd+L 打开两个评论框。
+const entry = () => ({ startComment: () => false, unavailableReason: () => null });
+
 describe("active selection", () => {
   it("tells every other source when one claims the selection, and only once per owner", () => {
     const a = Symbol("a");
     const b = Symbol("b");
     const seen: symbol[] = [];
     const unsubscribe = activeSelection.subscribe((owner) => seen.push(owner));
-    activeSelection.claim(a);
-    activeSelection.claim(a);
-    activeSelection.claim(b);
+    activeSelection.claim(a, entry());
+    activeSelection.claim(a, entry());
+    activeSelection.claim(b, entry());
     unsubscribe();
-    activeSelection.claim(a);
+    activeSelection.claim(a, entry());
     expect(seen).toEqual([a, b]);
   });
 
@@ -25,11 +27,24 @@ describe("active selection", () => {
     const a = Symbol("a");
     const seen: symbol[] = [];
     const unsubscribe = activeSelection.subscribe((owner) => seen.push(owner));
-    activeSelection.claim(a);
+    activeSelection.claim(a, entry());
     activeSelection.release(a);
-    activeSelection.claim(a);
+    activeSelection.claim(a, entry());
     unsubscribe();
     expect(seen).toEqual([a, a]);
+  });
+
+  // 目的：右键菜单与浮条打开同一个评论框、说同一个原因；潜在缺陷：菜单打开别的评论框，或不能加时菜单项仍可点。
+  it("routes the menu entry to the current owner's comment box and reason, and forgets them on release", () => {
+    const a = Symbol("a");
+    const startComment = vi.fn(() => true);
+    activeSelection.claim(a, { startComment, unavailableReason: () => "先打开一个会话" });
+    expect(activeSelection.unavailableReason()).toBe("先打开一个会话");
+    expect(activeSelection.startComment()).toBe(true);
+    expect(startComment).toHaveBeenCalledOnce();
+    activeSelection.release(a);
+    expect(activeSelection.startComment()).toBe(false);
+    expect(activeSelection.unavailableReason()).toBe("没有选中可摘录的文字");
   });
 });
 

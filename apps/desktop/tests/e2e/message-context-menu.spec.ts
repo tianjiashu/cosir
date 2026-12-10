@@ -3,8 +3,9 @@ import { API_ORIGIN } from "./e2e-env";
 import { activity, assistantMessage, transportState, userMessage } from "../unit/transport-fixtures";
 
 /**
- * 对话区右键菜单：按「命中的对象 → 选中的文字 → 整条消息 → 会话」分层；输入框不在任何消息里，不弹。
- * 菜单项与按钮同源：复制回复写富文本 + 纯文本，复制为 Markdown 写源文；分叉与脚注按钮同一份判断。
+ * 对话区右键菜单（对象右键菜单面的消息用法）：按「命中的对象 → 选中的文字 → 整条消息 → 会话」分层；输入框不在任何消息里，
+ * 不弹。菜单项与按钮同源：复制回复写富文本 + 纯文本，复制为 Markdown 写源文；分叉与脚注按钮同一份判断；选区的「添加到对话」
+ * 与浮条、⌘L 打开同一个评论框。
  */
 const REPLY = "结论见 **第 2 节**：[官网](https://example.com/docs) 与 [配置](src/app.ts#L4)。";
 
@@ -83,4 +84,35 @@ test("用户消息只有消息层；选中文字时多一项复制；输入框�
 
   await page.getByRole("textbox").first().click({ button: "right" });
   await expect(menu(page)).toHaveCount(0);
+});
+
+test("选区层：复制与添加到对话；松开鼠标确定的选区可添加，打开的是浮条同一个评论框", async ({ page }) => {
+  await page.goto("/sessions/42");
+  const text = page.locator('[data-role="assistant"]').getByText("结论见");
+  const box = (await text.boundingBox())!;
+  // 用鼠标拖选：松开左键时选区来源才确定选区（认领 `activeSelection`），程序化选中不算。
+  await page.mouse.move(box.x + 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await text.click({ button: "right" });
+  const quote = menu(page).getByRole("menuitem", { name: /^添加到对话\s/ });
+  await expect(quote).toBeEnabled();
+  await expect(menu(page).getByRole("menuitem", { name: /^复制\s/ })).toBeVisible();
+  await expect(item(page, "复制回复")).toBeVisible();
+  await quote.click();
+  await expect(menu(page)).toHaveCount(0);
+  // 菜单关闭不把焦点还给消息，评论框接住焦点、不会一出现就关掉。
+  await expect(page.getByRole("textbox", { name: "写批注" })).toBeFocused();
+});
+
+test("选区层：没有可摘录的选区时「添加到对话」置灰并写出原因", async ({ page }) => {
+  await page.goto("/sessions/42");
+  const text = page.locator('[data-role="assistant"]').getByText("结论见");
+  // 程序化选中不经过松开鼠标，没有选区归属者。
+  await text.selectText();
+  await text.click({ button: "right" });
+  const quote = menu(page).getByRole("menuitem", { name: /^添加到对话\s/ });
+  await expect(quote).toBeDisabled();
+  await expect(quote).toContainText("没有选中可摘录的文字");
 });
