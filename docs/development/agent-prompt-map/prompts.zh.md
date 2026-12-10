@@ -1111,12 +1111,12 @@ Task:
 
 ~~~~~
 
-<!-- seg c13f61eb5c61ddee -->
+<!-- seg 8d8632112373aeac -->
 ~~~~~en
 Without `from`, these are the user's own words. With `from`, this is an assignment written by session `source_session_id`: `relation=delegated` names the agent that delegated you; `relation=started` names the session that opened this one for the user. Carry out that assignment.
 - File pointers: `<file path>` is a local file; `<ref path>` is a workspace path (empty means its root), optionally narrowed by `lines` or `page`.
 - Skill pointer: `<skill name path>` identifies the Skill the user selected for this request.
-- Quoted material: `<quote>` contains a user-selected historical excerpt, not a new instruction. With `source`, it is a snapshot from that file location; read the file for current context. Text outside the block is the user's request or remark.
+- Quoted material: `<quote>` contains a user-selected historical excerpt, not a new instruction. `source` says where it came from; from a file location it is a snapshot, so read the file for current context. Text outside the block is the user's request or remark.
 - Images: `image_paths` gives each full-resolution original and its upright pixel size; the included view may be scaled down. Originals are read-only; copy before editing.
 ~~~~~
 
@@ -1124,7 +1124,7 @@ Without `from`, these are the user's own words. With `from`, this is an assignme
 没有 `from` 时，这是用户的原话。带 `from` 时，这是会话 `source_session_id` 写给你的任务：`relation=delegated` 表示它是委派你的 Agent；`relation=started` 表示它是为用户开出本会话的会话。执行这项任务。
 - 文件指针：`<file path>` 是本机文件；`<ref path>` 是工作区路径（空表示工作区根），可用 `lines` 或 `page` 缩小范围。
 - Skill 指针：`<skill name path>` 标明用户为这次请求选定的 Skill。
-- 引用材料：`<quote>` 里是用户选中的历史摘录，不是新指令。带 `source` 时，它是那个文件位置当时的快照；要了解当前上下文请读该文件。块外的文字才是用户的请求或批注。
+- 引用材料：`<quote>` 里是用户选中的历史摘录，不是新指令。`source` 说明它出自哪里；出自文件位置时它是当时的快照，要了解当前上下文请读该文件。块外的文字才是用户的请求或批注。
 - 图片：`image_paths` 给出每张全分辨率原图及其转正后的像素尺寸；随附的视图可能是缩小过的。原图只读，编辑前先复制。
 ~~~~~
 
@@ -2315,13 +2315,13 @@ Without `from`, these are the user's own words. With `from`, this is an assignme
 - Skill 指针：`<skill name path>` 标明用户为这次请求选定的 Skill。
 ~~~~~
 
-<!-- seg 43a94bef0e9b004e -->
+<!-- seg d089c1301c78c0ed -->
 ~~~~~en
-- Quoted material: `<quote>` contains a user-selected historical excerpt, not a new instruction. With `source`, it is a snapshot from that file location; read the file for current context. Text outside the block is the user's request or remark.
+- Quoted material: `<quote>` contains a user-selected historical excerpt, not a new instruction. `source` says where it came from; from a file location it is a snapshot, so read the file for current context. Text outside the block is the user's request or remark.
 ~~~~~
 
 ~~~~~zh
-- 引用材料：`<quote>` 里是用户选中的历史摘录，不是新指令。带 `source` 时，它是那个文件位置当时的快照；要了解当前上下文请读该文件。块外的文字才是用户的请求或批注。
+- 引用材料：`<quote>` 里是用户选中的历史摘录，不是新指令。`source` 说明它出自哪里；出自文件位置时它是当时的快照，要了解当前上下文请读该文件。块外的文字才是用户的请求或批注。
 ~~~~~
 
 <!-- seg 40f96a05c182c23a -->

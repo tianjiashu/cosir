@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>对象动作一致性：新增界面一览</title>
+<style>
+:root { --bg:#fafafa; --fg:#1d1d1f; --muted:#6e6e73; --line:#e3e3e6; --tag:#eef0f4; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root { --bg:#141416; --fg:#ececef; --muted:#9a9aa1; --line:#2c2c31; --tag:#24252b; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; overflow-wrap:anywhere; }
+main { max-width: 1120px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font-size: 26px; margin: 0 0 8px; }
+.lead, p { color: var(--muted); margin: 0 0 12px; }
+nav ol { display:flex; flex-wrap:wrap; gap:6px 14px; padding:0; margin:16px 0 8px; list-style:none; counter-reset:toc; }
+nav li { counter-increment:toc; }
+nav li::before { content: counter(toc) ". "; color: var(--muted); }
+a { color: inherit; }
+section { border-top: 1px solid var(--line); padding-top: 24px; margin-top: 28px; }
+h2 { font-size: 19px; margin: 0 0 6px; display:flex; align-items:center; gap:10px; }
+h3 { font-size: 14px; font-weight: 600; margin: 16px 0 8px; }
+.n { display:inline-grid; place-items:center; min-width:26px; height:26px; border-radius:13px; background:var(--tag); font-size:13px; }
+.story { display:inline-block; padding:0 8px; border-radius:10px; background:var(--tag); color:var(--fg); font-size:12px; white-space:nowrap; }
+.pair { display:grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap:16px; align-items:start; }
+.shot { margin:0; padding:12px; border-radius:12px; border:1px solid var(--line); min-width:0; }
+.shot.light { background:#ffffff; }
+.shot.dark { background:#0b0b0c; border-color:#2c2c31; }
+.shot img { display:block; max-width:100%; height:auto; margin:0 auto; }
+figcaption { font-size:12px; margin-top:8px; text-align:center; }
+.shot.light figcaption { color:#6e6e73; }
+.shot.dark figcaption { color:#9a9aa1; }
+footer { margin-top:40px; color:var(--muted); font-size:13px; }
+code { font-size: 12px; background: var(--tag); padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<main>
+<h1>对象动作一致性：新增界面一览</h1>
+<p class="lead">文件、图片、文字片段、网址在应用里任何位置能做的事现在一致，并能交给访达与其他应用。每节对应方案「行为账 · 有意改变」里的一条用户故事，左浅右深并排。</p>
+<nav aria-label="目录"><ol>
+<li><a href="#selection-toolbar">选中文字的浮条</a></li><li><a href="#selection-menu">右键选中的文字</a></li><li><a href="#quote-bar">摘录条写明出处</a></li><li><a href="#deliverable">交付胶囊的「⋯」菜单</a></li><li><a href="#lightbox">灯箱工具栏</a></li><li><a href="#image-menu">图片右键菜单</a></li><li><a href="#disabled">不能添加时置灰并写明原因</a></li><li><a href="#aside">产出侧栏的「⋯」</a></li><li><a href="#capsule">输入框胶囊与「再次编辑」</a></li><li><a href="#changes">文件变更卡</a></li><li><a href="#browser">内置浏览器工具行</a></li><li><a href="#terminal">交互终端的选区浮条</a></li><li><a href="#preview">文件预览的「⋯」</a></li>
+</ol></nav>
+<section id="selection-toolbar"><h2><span class="n">1</span>选中文字的浮条</h2>
+<p>在 Agent 回复里选中一段文字，浮条给出「复制」和「添加到对话 ⌘L」，原来的「摘录」统一改叫「添加到对话」。 <span class="story">故事 1</span></p>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/selection-toolbar-light.png" width="548" height="94" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/selection-toolbar-dark.png" width="548" height="94" alt="深色"><figcaption>深色</figcaption></figure></div>
+</section>
+<section id="selection-menu"><h2><span class="n">2</span>右键选中的文字</h2>
+<p>对着选中的文字右键，选区层的「复制」「添加到对话」排在最前，后面接整条消息与会话层的动作。 <span class="story">故事 1</span></p>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/selection-context-menu-light.png" width="548" height="298" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/selection-context-menu-dark.png" width="548" height="298" alt="深色"><figcaption>深色</figcaption></figure></div>
+</section>
+<section id="quote-bar"><h2><span class="n">3</span>摘录条写明出处</h2>
+<p>摘录加进输入框后，摘录条写明来自「Agent 回复」，发出去模型也看得到出处。 <span class="story">故事 6</span></p>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/quote-bar-light.png" width="736" height="142" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/quote-bar-dark.png" width="736" height="142" alt="深色"><figcaption>深色</figcaption></figure></div>
+</section>
+<section id="deliverable"><h2><span class="n">4</span>交付胶囊的「⋯」菜单</h2>
+<p>交付的文件和别处的文件是同一组动作：添加到对话、复制 ▸、另存为、打开方式 ▸、在访达中显示；「复制」可选文件本身、绝对路径、相对路径或文件名。 <span class="story">故事 4</span></p>
+<h3>第一层菜单</h3>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/deliverable-menu-light.png" width="752" height="255" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/deliverable-menu-dark.png" width="752" height="255" alt="深色"><figcaption>深色</figcaption></figure></div>
+<h3>「复制」子菜单</h3>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/deliverable-copy-submenu-light.png" width="752" height="259" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/deliverable-copy-submenu-dark.png" width="752" height="259" alt="深色"><figcaption>深色</figcaption></figure></div>
+</section>
+<section id="lightbox"><h2><span class="n">5</span>灯箱工具栏</h2>
+<p>放大看图时，工具栏直接给复制图片、另存为、添加到对话，对应着文件时「⋯」里还有文件那一组。 <span class="story">故事 3</span></p>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/lightbox-toolbar-light.png" width="208" height="64" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/lightbox-toolbar-dark.png" width="208" height="64" alt="深色"><figcaption>深色</figcaption></figure></div>
+</section>
+<section id="image-menu"><h2><span class="n">6</span>图片右键菜单</h2>
+<p>回复里的图片右键先给图片那一组（复制图片、另存为、作为图片添加到对话），图片对应着文件时再接文件那一组。 <span class="story">故事 3</span></p>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/image-context-menu-light.png" width="647" height="625" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/image-context-menu-dark.png" width="647" height="625" alt="深色"><figcaption>深色</figcaption></figure></div>
+</section>
+<section id="disabled"><h2><span class="n">7</span>不能添加时置灰并写明原因</h2>
+<p>不能添加到对话时，菜单项和按钮仍然出现，只是置灰并写明为什么，不再悄悄消失。 <span class="story">故事 2</span></p>
+<h3>选区没有归属时的右键菜单</h3>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/disabled-reason-menu-light.png" width="548" height="273" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/disabled-reason-menu-dark.png" width="548" height="273" alt="深色"><figcaption>深色</figcaption></figure></div>
+<h3>空白网页上的「添加网址到对话」</h3>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/disabled-reason-browser-light.png" width="647" height="84" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/disabled-reason-browser-dark.png" width="647" height="84" alt="深色"><figcaption>深色</figcaption></figure></div>
+</section>
+<section id="aside"><h2><span class="n">8</span>产出侧栏的「⋯」</h2>
+<p>侧栏「产出」里的文件行悬停出现「⋯」，菜单与交付胶囊完全一致。 <span class="story">故事 4</span></p>
+<h3>悬停出现「⋯」</h3>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/aside-row-hover-light.png" width="332" height="138" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/aside-row-hover-dark.png" width="332" height="138" alt="深色"><figcaption>深色</figcaption></figure></div>
+<h3>「⋯」菜单</h3>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/aside-row-menu-light.png" width="356" height="320" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/aside-row-menu-dark.png" width="356" height="320" alt="深色"><figcaption>深色</figcaption></figure></div>
+</section>
+<section id="capsule"><h2><span class="n">9</span>输入框胶囊与「再次编辑」</h2>
+<p>输入框里的文件胶囊右键就是文件菜单；已发送的消息悬停可「再次编辑」，内容复制回输入框，原消息不撤回。 <span class="story">故事 4 · 故事 9</span></p>
+<h3>输入框胶囊的右键菜单</h3>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-capsule-menu-light.png" width="750" height="235" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-capsule-menu-dark.png" width="750" height="235" alt="深色"><figcaption>深色</figcaption></figure></div>
+<h3>已发送消息上的「再次编辑」</h3>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/edit-again-hover-light.png" width="802" height="136" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/edit-again-hover-dark.png" width="802" height="136" alt="深色"><figcaption>深色</figcaption></figure></div>
+</section>
+<section id="changes"><h2><span class="n">10</span>文件变更卡</h2>
+<p>改动卡每个文件行尾有「打开」，展开的 diff 右上角可「复制补丁」。 <span class="story">故事 10</span></p>
+<h3>行尾的「打开」</h3>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/changes-row-open-light.png" width="720" height="104" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/changes-row-open-dark.png" width="720" height="104" alt="深色"><figcaption>深色</figcaption></figure></div>
+<h3>diff 右上角的「复制补丁」</h3>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/changes-copy-patch-light.png" width="750" height="210" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/changes-copy-patch-dark.png" width="750" height="210" alt="深色"><figcaption>深色</figcaption></figure></div>
+</section>
+<section id="browser"><h2><span class="n">11</span>内置浏览器工具行</h2>
+<p>地址栏右边新增三个按钮：复制网址、网页截图添加到对话、添加网址到对话。 <span class="story">故事 7</span></p>
+<h3>工具行</h3>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/browser-toolbar-light.png" width="639" height="40" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/browser-toolbar-dark.png" width="639" height="40" alt="深色"><figcaption>深色</figcaption></figure></div>
+<h3>悬停说明</h3>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/browser-toolbar-tooltip-light.png" width="647" height="84" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/browser-toolbar-tooltip-dark.png" width="647" height="84" alt="深色"><figcaption>深色</figcaption></figure></div>
+</section>
+<section id="terminal"><h2><span class="n">12</span>交互终端的选区浮条</h2>
+<p>在交互终端里选中输出，同样出现「复制 · 添加到对话 ⌘L」浮条，摘录出处记为终端输出。 <span class="story">故事 8</span></p>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/terminal-selection-toolbar-light.png" width="384" height="124" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/terminal-selection-toolbar-dark.png" width="384" height="124" alt="深色"><figcaption>深色</figcaption></figure></div>
+</section>
+<section id="preview"><h2><span class="n">13</span>文件预览的「⋯」</h2>
+<p>文件预览的「⋯」里先是这个文件的对象动作，再是大小、修改时间与编码。 <span class="story">故事 4</span></p>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/preview-more-menu-light.png" width="280" height="312" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/preview-more-menu-dark.png" width="280" height="312" alt="深色"><figcaption>深色</figcaption></figure></div>
+</section>
+<footer>截图来自视觉回归基线 <code>apps/desktop/tests/e2e/object-actions.visual.spec.ts</code>（macOS、2 倍像素、宿主为测试替身）；方案见 <a href="object-actions-plan.md">object-actions-plan.md</a>。</footer>
+</main>
+</body>
+</html>

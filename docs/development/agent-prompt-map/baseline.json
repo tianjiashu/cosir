@@ -1803,7 +1803,7 @@
    "anchors": [],
    "zh_sha": "da39a3ee5e6b4b0d"
   },
-  "c13f61eb5c61ddee": {
+  "8d8632112373aeac": {
    "entries": [
     "inj-user-input"
    ],
@@ -1830,7 +1830,7 @@
      "`relation=started` names the session that opened this one for the user."
     ]
    ],
-   "zh_sha": "c7b680c6cf193df4"
+   "zh_sha": "62980fc5b1dbb551"
   },
   "855ed9e5fcfdfb75": {
    "entries": [
@@ -3757,7 +3757,7 @@
    ],
    "zh_sha": "6c6273905b5ff532"
   },
-  "43a94bef0e9b004e": {
+  "d089c1301c78c0ed": {
    "entries": [
     "sys-runtime-context"
    ],
@@ -3775,10 +3775,10 @@
     ],
     [
      "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
-     "it is a snapshot from that file location;"
+     "from a file location it is a snapshot,"
     ]
    ],
-   "zh_sha": "bfc9f02cd93078b0"
+   "zh_sha": "682572c21d978719"
   },
   "40f96a05c182c23a": {
    "entries": [
@@ -7942,7 +7942,7 @@
   "apps/backend/app/core/context/prompt_sources/sources/skills.py": "483fef52910533cc",
   "apps/backend/app/core/context/prompt_sources/sources/workspace_instructions.py": "44a21a72c347d10f",
   "apps/backend/app/core/context/prompt_sources/view.py": "d365161d27cab7a7",
-  "apps/backend/app/core/context/runtime_message_context_manager.py": "e99a475a022da0ff",
+  "apps/backend/app/core/context/runtime_message_context_manager.py": "2312a271d9773790",
   "apps/backend/app/core/context/system_prompt_builder.py": "793971c1852b0911",
   "apps/backend/app/core/context/tool_call_closure.py": "6ce3bce77d77844e",
   "apps/backend/app/core/llm_provider/anthropic/anthropic_messages.py": "1e9385c9127e2a0a",
@@ -8005,7 +8005,7 @@
   "apps/backend/app/core/workflow/message_queue/message_bodies/notice.py": "d45f5ec5d628f2c5",
   "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py": "d00198f00e255214",
   "apps/backend/app/core/workflow/message_queue/message_bodies/tool_image.py": "d3432ab8c2cd4e7a",
-  "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py": "deb487da0e4663ea",
+  "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py": "fea691ad4748c0cb",
   "apps/backend/app/core/workflow/nodes/finalize_max_steps.py": "dd5eb6a1b4d7ff8a",
   "apps/backend/app/core/workflow/nodes/model_node.py": "112bcc8ac640e890",
   "apps/backend/app/core/workflow/nodes/prepare_input_node.py": "7981e82a2690ba28",
@@ -8049,15 +8049,15 @@
   "apps/backend/app/tools/tool_handler/browser/tabs.py": "8b9c05fb0ce64ae0",
   "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py": "4d7a5e504e55c4ed",
   "apps/backend/app/tools/tool_handler/configuration/read_configuration.py": "65748b6efac6e5f9",
-  "apps/backend/app/tools/tool_handler/file/edit_file.py": "730de7dcdbebb8c0",
+  "apps/backend/app/tools/tool_handler/file/edit_file.py": "c3747a04781e29f9",
   "apps/backend/app/tools/tool_handler/file/find_files.py": "4ffc795fb8d7bb79",
   "apps/backend/app/tools/tool_handler/file/read_file.py": "13deee1707882b04",
   "apps/backend/app/tools/tool_handler/file/search_content.py": "f7fa3da4d035d6ec",
-  "apps/backend/app/tools/tool_handler/file/write_file.py": "4dc25f164740f129",
-  "apps/backend/app/tools/tool_handler/present_deliverables.py": "c4ae1dd871189080",
+  "apps/backend/app/tools/tool_handler/file/write_file.py": "d672478d190d1f5a",
+  "apps/backend/app/tools/tool_handler/present_deliverables.py": "1b13e1b37bffe8c5",
   "apps/backend/app/tools/tool_handler/skill_tool.py": "e9b461d1df6cd056",
-  "apps/backend/app/tools/tool_handler/terminal/command_conclusion.py": "aaaf803bd1c72c00",
-  "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py": "df84dc5d72d73fee",
+  "apps/backend/app/tools/tool_handler/terminal/command_conclusion.py": "6adee256db944871",
+  "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py": "2d1f0d113b60055c",
   "apps/backend/app/tools/tool_handler/terminal/terminal_list.py": "755054eb862bc685",
   "apps/backend/app/tools/tool_handler/terminal/terminal_read.py": "899de7a5eddeddaa",
   "apps/backend/app/tools/tool_handler/terminal/terminal_stop.py": "39dfe4741a9e3146",
@@ -8404,6 +8404,7 @@
    "line_buffer.py",
    "observed_terminal.py",
    "render.py",
+   "shown_command_output.py",
    "terminal_observation.py",
    "wait.py"
   ],
