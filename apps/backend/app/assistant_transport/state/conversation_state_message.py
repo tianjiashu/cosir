@@ -46,7 +46,7 @@ class ConversationStateMessage(TypedDict):
     Run 不在 wire 上：``turn`` 是消息所在的回合号（回复的 id 由它编码），``inherited`` 表示这条消息
     来自分叉继承的历史（没有本地 Run，不可交互、不可撤回）。``outcome`` 只在 Run 终态后挂在它最后
     一个可见回合的回复上，user 消息恒为 ``None``。user 消息都是用户输入：Agent 消息不开回合，是回复里的
-    ``agent-message`` part。``origin`` 只有主人交代的工作（带来源的用户输入）非空：前端画成用户气泡加来源行，
+    ``agent-message`` part。``origin`` 只有主人交代的工作（带来源的用户输入）非空：前端画成用户气泡、可写会话里加来源行，
     不可编辑、不可撤回；助手消息恒为 ``None``。``parts`` 保留各自的流式与工具执行生命周期。
     """
 

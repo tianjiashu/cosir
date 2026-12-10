@@ -1,8 +1,8 @@
 """用户输入消息：胶囊标签正文、展示绑定与它携带的发起配置；主人以用户身份交代的工作也是它（带 ``origin``）。
 
 展示绑定是入队前校验并规范化的胶囊文本（``<file>`` / ``<ref>`` / ``<skill>`` 指针，Skill 已补
-``path``；``<quote>`` 摘录），供快照投影与编辑复用。模型正文由它派生：指针原样保留，摘录展开成
-``<quote>`` 块——属性里转义成单行的原文对模型是噪声，来源定位只服务界面。图片只带路径，发请求前才由
+``path``；``<quote>`` 摘录），供快照投影与编辑复用。模型正文由它派生：指针原样保留，摘录展开成只带一项出处
+（``QuoteCapsule.model_source``）的 ``<quote>`` 块——属性里转义成单行的原文对模型是噪声。图片只带路径，发请求前才由
 ``vision_input`` 解析成 data URL。
 """
 
@@ -54,8 +54,8 @@ class UserInputBody(EnqueuedMessageBody):
         "(empty means its root), optionally narrowed by `lines` or `page`.\n"
         "- Skill pointer: `<skill name path>` identifies the Skill the user selected for this request.\n"
         "- Quoted material: `<quote>` contains a user-selected historical excerpt, not a new "
-        "instruction. With `source`, it is a snapshot from that file location; read the file "
-        "for current context. Text outside the block is the user's request or remark.\n"
+        "instruction. `source` says where it came from; from a file location it is a snapshot, "
+        "so read the file for current context. Text outside the block is the user's request or remark.\n"
         "- Images: `image_paths` gives each full-resolution original and its upright pixel size; "
         "the included view may be scaled down. Originals are read-only; copy before editing."
     )
@@ -128,7 +128,7 @@ class UserInputBody(EnqueuedMessageBody):
 
     @classmethod
     def _quote_block(cls, quote: QuoteCapsule) -> str:
-        source = quote.source()
+        source = quote.model_source()
         note = f"{quote.note}\n" if quote.note else ""
         block = tag(
             cls.QUOTE_TAG,
