@@ -66,8 +66,8 @@ def test_reading_then_encoding_gives_back_the_exact_bytes(tmp_path: Path, data: 
     with target.open("rb") as file:
         streamed = tuple(FileLines.iterate(file))
 
-    assert read.encoded() == data
-    assert FileLines.from_text(data.decode("utf-8")).encoded() == data
+    assert read.source == data
+    assert FileLines.from_text(data.decode("utf-8")).source == data
     assert streamed == read.lines
     assert read.text.split("\n")[: len(read.lines)] == list(read.lines)
 
@@ -109,7 +109,7 @@ def test_replacement_touches_only_the_matched_range(raw: str, old: str, new: str
 
     edited = lines.replaced(locate_exact(lines.text, old), new)
 
-    assert edited.encoded() == expected.encode("utf-8")
+    assert edited.source == expected.encode("utf-8")
 
 
 def test_replace_all_follows_each_matchs_own_line_ending() -> None:
@@ -117,7 +117,7 @@ def test_replace_all_follows_each_matchs_own_line_ending() -> None:
 
     edited = lines.replaced(locate_exact(lines.text, "x", replace_all=True), "p\nq")
 
-    assert edited.encoded() == b"p\r\nq\r\np\nq\np\rq\r"
+    assert edited.source == b"p\r\nq\r\np\nq\np\rq\r"
 
 
 @pytest.mark.parametrize(
@@ -136,7 +136,7 @@ def test_replace_all_follows_each_matchs_own_line_ending() -> None:
     ],
 )
 def test_whole_replacement_takes_the_original_files_format(raw: bytes, content: str, expected: bytes) -> None:
-    assert FileLines.from_text(raw.decode("utf-8")).conformed(content).encoded() == expected
+    assert FileLines.from_text(raw.decode("utf-8")).conformed(content).source == expected
 
 
 # ---------------------------------------------------------------- edit_file：命中范围以外一字不动
@@ -300,4 +300,4 @@ def test_a_mid_file_bom_character_reaching_the_start_is_kept_as_written() -> Non
     """字节正是模型要的：读规则把开头的 U+FEFF 当 BOM 不显示，不算对不上。"""
     lines = FileLines.from_text("x﻿y")
 
-    assert lines.replaced(locate_exact(lines.text, "x"), "").encoded() == b"\xef\xbb\xbfy"
+    assert lines.replaced(locate_exact(lines.text, "x"), "").source == b"\xef\xbb\xbfy"

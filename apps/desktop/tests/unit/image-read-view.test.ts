@@ -15,7 +15,7 @@ const context = {} as CallViewContext;
 describe("image-read display", () => {
   it("reads the one image a call returns", () => {
     expect(readImageReadDisplay(DISPLAY)).toEqual({ path: "docs/a.png", assetId: SHA, width: 1280, height: 720, region: null });
-    expect(callImages(DISPLAY)).toEqual([{ assetId: SHA, alt: "docs/a.png", path: "docs/a.png" }]);
+    expect(callImages(DISPLAY)).toEqual([{ assetId: SHA, alt: "docs/a.png", name: "a.png", path: "docs/a.png" }]);
   });
 
   // 目的：图片地址只来自合法的附件 id；潜在缺陷：展示数据里的任意字符串被拼进图片地址。

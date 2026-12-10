@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { API_ORIGIN } from "./e2e-env";
 import { installFakeDesktopHost } from "./fake-desktop-host";
 import { completedState, seedState } from "./transport-fixtures";
-import { dragSelect } from "./text-selection-helpers";
+import { dragSelect, PRESS_MS } from "./text-selection-helpers";
 import { toolCallPart } from "../unit/transport-fixtures";
 
 /**
@@ -85,10 +85,7 @@ test("改动卡的 diff：选中几行添加到对话是带 +/- 前缀的 diff �
   await expect(diff).toContainText("final");
 
   await dragSelect(page, card, "keep", "final");
-  await page.locator('[data-slot="selection-toolbar"]').getByRole("button", { name: "添加到对话", exact: true }).click();
-  const box = page.getByLabel("写批注");
-  await box.press("Enter");
-  await expect(box).toHaveCount(0);
+  await page.locator('[data-slot="selection-toolbar"]').getByRole("button", { name: "添加到对话", exact: true }).click({ delay: PRESS_MS });
   expect(await sentQuoteText(page)).toBe("```text\nkeep\n-start\n+final\n```");
 
   await diff.hover();
@@ -133,8 +130,7 @@ test("网页搜索结果：一行一个可摘录块（网址作行首），「�
   await page.mouse.down();
   await page.mouse.move(title.x + title.width - 1, title.y + title.height / 2, { steps: 8 });
   await page.mouse.up();
-  await page.locator('[data-slot="selection-toolbar"]').getByRole("button", { name: "添加到对话", exact: true }).click();
-  await page.getByLabel("写批注").press("Enter");
+  await page.locator('[data-slot="selection-toolbar"]').getByRole("button", { name: "添加到对话", exact: true }).click({ delay: PRESS_MS });
   expect(await sentQuoteText(page)).toBe("```text\nhttps://example.com/docs Example Docs\n```");
 
   await call.locator("ul").hover();

@@ -278,7 +278,7 @@ def test_local_find_text_streams_matches(local: TestClient, outside: Path) -> No
     version = local.get("/local-files/info", params={"path": str(outside)}).json()["version"]
     response = local.post(
         "/local-files/find-text",
-        json={"path": str(outside), "query": "needle", "encoding": "utf-8", "version": version},
+        json={"path": str(outside), "query": "needle", "version": version},
     )
     assert response.status_code == 200
     batches = [json.loads(line) for line in response.text.splitlines()]

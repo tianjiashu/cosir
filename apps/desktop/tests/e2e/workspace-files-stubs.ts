@@ -51,7 +51,7 @@ export async function stubWorkspaceFiles(
       return route.fulfill({
         json: {
           path, name: path.split("/").at(-1), root_path: local ? "/" : "/demo", size: file.size, modified_ns: 1,
-          version: file.version ?? "v1", kind, mime: kind === "image" ? "image/png" : "text/plain", encoding: kind === "image" ? null : "utf-8",
+          version: file.version ?? "v1", kind, mime: kind === "image" ? "image/png" : "text/plain",
           width: file.width ?? null, height: file.height ?? null,
         },
       });

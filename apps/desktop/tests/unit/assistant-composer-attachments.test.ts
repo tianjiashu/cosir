@@ -9,6 +9,7 @@ vi.mock("@/lib/desktop-host", () => ({
 
 vi.mock("@/lib/logging/frontend-log", () => ({ frontendLog: vi.fn() }));
 
+import { ComposerImages } from "@/components/composer/composer-images";
 import { addComposerFiles } from "@/components/composer/assistant-composer-attachments";
 
 // 回到 node 默认的 fetch：对话里的图片按地址取字节，测试里用 data 地址代替附件地址。
@@ -16,8 +17,14 @@ const PNG_DATA = "data:image/png;base64,iVBORw0KGgo=";
 
 const textFile = (name: string) => new File([], name, { type: "text/plain" });
 const pngFile = (name: string) => new File([], name, { type: "image/png" });
-/** 草稿里已有 `existing` 张图片的图片集合。 */
-const sink = (add: (file: File) => void | Promise<void>, existing = 0) => ({ add, count: () => existing });
+/** 草稿里已有 `existing` 张图片的真实 `ComposerImages`，只替换底层 composer；数量随添加增加，与 runtime 一致。 */
+const sink = (add: (file: File) => void | Promise<void>, existing = 0) => {
+  const attachments = Array.from({ length: existing }, () => ({ type: "image" }));
+  return new ComposerImages(() => ({
+    getState: () => ({ attachments }),
+    addAttachment: async (file: File) => { await add(file); attachments.push({ type: "image" }); },
+  }) as never);
+};
 
 describe("统一 Composer 附件接入", () => {
   it("本机普通文件直接产出文件胶囊，图片只进入图片附件集合", async () => {

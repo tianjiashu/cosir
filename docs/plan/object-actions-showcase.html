@@ -37,20 +37,23 @@ code { font-size: 12px; background: var(--tag); padding: 1px 5px; border-radius:
 <body>
 <main>
 <h1>对象动作一致性：新增界面一览</h1>
-<p class="lead">文件、图片、文字片段、网址在应用里任何位置能做的事现在一致，并能交给访达与其他应用。每节对应方案「行为账 · 有意改变」里的一条用户故事，左浅右深并排。</p>
+<p class="lead">文件、图片、文字片段、网址在应用里任何位置能做的事现在一致，并能交给访达与其他应用。每节对应方案「行为账 · 有意改变」里的一条用户故事，左浅右深并排。内容加进输入框后的样子集中在第 <a href="#capsule">9</a> 节。</p>
 <nav aria-label="目录"><ol>
-<li><a href="#selection-toolbar">选中文字的浮条</a></li><li><a href="#selection-menu">右键选中的文字</a></li><li><a href="#quote-bar">摘录条写明出处</a></li><li><a href="#deliverable">交付胶囊的「⋯」菜单</a></li><li><a href="#lightbox">灯箱工具栏</a></li><li><a href="#image-menu">图片右键菜单</a></li><li><a href="#disabled">不能添加时置灰并写明原因</a></li><li><a href="#aside">产出侧栏的「⋯」</a></li><li><a href="#capsule">输入框胶囊与「再次编辑」</a></li><li><a href="#changes">文件变更卡</a></li><li><a href="#browser">内置浏览器工具行</a></li><li><a href="#terminal">交互终端的选区浮条</a></li><li><a href="#preview">文件预览的「⋯」</a></li>
+<li><a href="#selection-toolbar">选中文字的浮条</a></li><li><a href="#selection-menu">右键选中的文字</a></li><li><a href="#quote-bar">摘录条</a></li><li><a href="#deliverable">交付胶囊的「⋯」菜单</a></li><li><a href="#lightbox">灯箱工具栏</a></li><li><a href="#image-menu">图片右键菜单</a></li><li><a href="#disabled">不能添加时置灰并写明原因</a></li><li><a href="#aside">产出侧栏的「⋯」</a></li><li><a href="#capsule">输入框内的形态</a></li><li><a href="#changes">文件变更卡</a></li><li><a href="#browser">内置浏览器工具行</a></li><li><a href="#terminal">交互终端的选区浮条</a></li><li><a href="#preview">文件预览的「⋯」</a></li>
 </ol></nav>
 <section id="selection-toolbar"><h2><span class="n">1</span>选中文字的浮条</h2>
 <p>在 Agent 回复里选中一段文字，浮条给出「复制」和「添加到对话 ⌘L」，原来的「摘录」统一改叫「添加到对话」。 <span class="story">故事 1</span></p>
 <div class="pair"><figure class="shot light"><img src="assets/object-actions/selection-toolbar-light.png" width="548" height="94" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/selection-toolbar-dark.png" width="548" height="94" alt="深色"><figcaption>深色</figcaption></figure></div>
+<h3>点「添加到对话」之后</h3>
+<p>摘录直接进输入框，光标也在输入框里，接着写问题。浮条、⌘L 与右键菜单都是这个结果；想写批注，点开摘录条补上。</p>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/selection-added-light.png" width="760" height="166" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/selection-added-dark.png" width="760" height="166" alt="深色"><figcaption>深色</figcaption></figure></div>
 </section>
 <section id="selection-menu"><h2><span class="n">2</span>右键选中的文字</h2>
 <p>对着选中的文字右键，选区层的「复制」「添加到对话」排在最前，后面接整条消息与会话层的动作。 <span class="story">故事 1</span></p>
 <div class="pair"><figure class="shot light"><img src="assets/object-actions/selection-context-menu-light.png" width="548" height="298" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/selection-context-menu-dark.png" width="548" height="298" alt="深色"><figcaption>深色</figcaption></figure></div>
 </section>
-<section id="quote-bar"><h2><span class="n">3</span>摘录条写明出处</h2>
-<p>摘录加进输入框后，摘录条写明来自「Agent 回复」，发出去模型也看得到出处。 <span class="story">故事 6</span></p>
+<section id="quote-bar"><h2><span class="n">3</span>摘录条</h2>
+<p>来自这段对话的摘录只显示原文，不标出处；来自文件、网页、终端、别的会话的才标，见 <a href="#composer-quotes">第 9 节的摘录条</a>。发给模型的始终带出处。 <span class="story">故事 6</span></p>
 <div class="pair"><figure class="shot light"><img src="assets/object-actions/quote-bar-light.png" width="736" height="142" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/quote-bar-dark.png" width="736" height="142" alt="深色"><figcaption>深色</figcaption></figure></div>
 </section>
 <section id="deliverable"><h2><span class="n">4</span>交付胶囊的「⋯」菜单</h2>
@@ -61,12 +64,15 @@ code { font-size: 12px; background: var(--tag); padding: 1px 5px; border-radius:
 <div class="pair"><figure class="shot light"><img src="assets/object-actions/deliverable-copy-submenu-light.png" width="752" height="259" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/deliverable-copy-submenu-dark.png" width="752" height="259" alt="深色"><figcaption>深色</figcaption></figure></div>
 </section>
 <section id="lightbox"><h2><span class="n">5</span>灯箱工具栏</h2>
-<p>放大看图时，工具栏直接给复制图片、另存为、添加到对话，对应着文件时「⋯」里还有文件那一组。 <span class="story">故事 3</span></p>
+<p>放大看图时，工具栏直接给复制图片、另存为、添加到对话，对应着文件时「⋯」里还有文件那一组。没有文件的图片（网页截图、MCP 结果）另存时自动给出合法的文件名与真实扩展名。 <span class="story">故事 3</span></p>
 <div class="pair"><figure class="shot light"><img src="assets/object-actions/lightbox-toolbar-light.png" width="208" height="64" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/lightbox-toolbar-dark.png" width="208" height="64" alt="深色"><figcaption>深色</figcaption></figure></div>
 </section>
 <section id="image-menu"><h2><span class="n">6</span>图片右键菜单</h2>
 <p>回复里的图片右键先给图片那一组（复制图片、另存为、作为图片添加到对话），图片对应着文件时再接文件那一组。 <span class="story">故事 3</span></p>
 <div class="pair"><figure class="shot light"><img src="assets/object-actions/image-context-menu-light.png" width="647" height="625" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/image-context-menu-dark.png" width="647" height="625" alt="深色"><figcaption>深色</figcaption></figure></div>
+<h3>套着链接的图片</h3>
+<p>图片本身是链接时只负责显示：点击打开链接、不放大，右键是链接的菜单。</p>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/linked-image-menu-light.png" width="667" height="472" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/linked-image-menu-dark.png" width="667" height="472" alt="深色"><figcaption>深色</figcaption></figure></div>
 </section>
 <section id="disabled"><h2><span class="n">7</span>不能添加时置灰并写明原因</h2>
 <p>不能添加到对话时，菜单项和按钮仍然出现，只是置灰并写明为什么，不再悄悄消失。 <span class="story">故事 2</span></p>
@@ -82,12 +88,47 @@ code { font-size: 12px; background: var(--tag); padding: 1px 5px; border-radius:
 <h3>「⋯」菜单</h3>
 <div class="pair"><figure class="shot light"><img src="assets/object-actions/aside-row-menu-light.png" width="356" height="320" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/aside-row-menu-dark.png" width="356" height="320" alt="深色"><figcaption>深色</figcaption></figure></div>
 </section>
-<section id="capsule"><h2><span class="n">9</span>输入框胶囊与「再次编辑」</h2>
-<p>输入框里的文件胶囊右键就是文件菜单；已发送的消息悬停可「再次编辑」，内容复制回输入框，原消息不撤回。 <span class="story">故事 4 · 故事 9</span></p>
-<h3>输入框胶囊的右键菜单</h3>
+<section id="capsule"><h2><span class="n">9</span>输入框内的形态</h2>
+<p>各处「添加到对话」、粘贴、拖放与「再次编辑」的内容，进到输入框后长什么样。 <span class="story">故事 4 · 故事 6 · 故事 9</span></p>
+<h3 id="composer-mixed">放在一起的样子</h3>
+<p>从上到下固定是：图片、摘录条、正文。文件、引用与 Skill 是正文里的胶囊，跟着文字走。</p>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-mixed-light.png" width="760" height="290" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-mixed-dark.png" width="760" height="290" alt="深色"><figcaption>深色</figcaption></figure></div>
+<h3 id="composer-capsules">正文里的胶囊</h3>
+<p>胶囊按来源分三类：工作区（文件、指定几行、PDF 某页、目录）、本机（文件、目录）、Skill（紫色）。名称太长时从中间截断，保住扩展名与行号。</p>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-capsules-light.png" width="760" height="194" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-capsules-dark.png" width="760" height="194" alt="深色"><figcaption>深色</figcaption></figure></div>
+<h3 id="composer-capsule-hover">胶囊悬停</h3>
+<p>悬停显示完整路径；点名称打开文件，点 × 移除。</p>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-capsule-hover-light.png" width="760" height="194" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-capsule-hover-dark.png" width="760" height="194" alt="深色"><figcaption>深色</figcaption></figure></div>
+<h3 id="composer-capsule-menu">胶囊的右键菜单</h3>
+<p>与别处的文件是同一组动作，也可以直接拖到访达。</p>
 <div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-capsule-menu-light.png" width="750" height="235" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-capsule-menu-dark.png" width="750" height="235" alt="深色"><figcaption>深色</figcaption></figure></div>
-<h3>已发送消息上的「再次编辑」</h3>
+<h3 id="composer-quotes">摘录条</h3>
+<p>每段摘录一条。前两条选自对话（回复与我的消息），只显示原文；来自别处的写明出处：文件与行号、PDF 页码、终端输出、网页站点、别的会话的名字。出处是文件、网页或别的会话时，点它回到原处；写过批注的标「带批注」。</p>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-quotes-light.png" width="760" height="376" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-quotes-dark.png" width="760" height="376" alt="深色"><figcaption>深色</figcaption></figure></div>
+<h3 id="composer-quotes-child">摘录自子 Agent 的会话</h3>
+<p>在子 Agent 详情里选中它的回复，摘录条写它的名字，点名字回到那个会话；模型看到的是 <code>reply in session 501</code>，不会当成自己说的。第二条是主 Agent 写给它的任务说明，摘回主会话就是主 Agent 自己的话，不标。</p>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-quotes-child-light.png" width="540" height="184" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-quotes-child-dark.png" width="540" height="184" alt="深色"><figcaption>深色</figcaption></figure></div>
+<h3 id="composer-quote-dialog">点开摘录条</h3>
+<p>看完整原文，补写或修改批注。</p>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-quote-dialog-light.png" width="514" height="174" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-quote-dialog-dark.png" width="514" height="174" alt="深色"><figcaption>深色</figcaption></figure></div>
+<h3 id="composer-images">图片</h3>
+<p>完整显示、不裁切；图多时横向滚动。</p>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-images-light.png" width="760" height="246" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-images-dark.png" width="760" height="246" alt="深色"><figcaption>深色</figcaption></figure></div>
+<h3 id="composer-image-hover">图片悬停</h3>
+<p>悬停显示文件名与移除按钮；点图片放大。</p>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-image-hover-light.png" width="380" height="174" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-image-hover-dark.png" width="380" height="174" alt="深色"><figcaption>深色</figcaption></figure></div>
+<h3 id="composer-image-limit">超过 20 张</h3>
+<p>上限只算这一条消息里的图片，发送或移除后立即恢复。超出的跳过，并在输入框底部写明跳过几张。</p>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-image-limit-light.png" width="760" height="278" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-image-limit-dark.png" width="760" height="278" alt="深色"><figcaption>深色</figcaption></figure></div>
+<h3 id="composer-unsupported">不支持的图片格式</h3>
+<p>同样在底部写明原因，已写的正文不受影响。</p>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-unsupported-light.png" width="760" height="154" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-unsupported-dark.png" width="760" height="154" alt="深色"><figcaption>深色</figcaption></figure></div>
+<h3 id="edit-again-hover">已发送消息上的「再次编辑」</h3>
+<p>原消息不撤回，内容复制回输入框。</p>
 <div class="pair"><figure class="shot light"><img src="assets/object-actions/edit-again-hover-light.png" width="802" height="136" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/edit-again-hover-dark.png" width="802" height="136" alt="深色"><figcaption>深色</figcaption></figure></div>
+<h3 id="composer-edit-again">「再次编辑」放回之后</h3>
+<p>摘录回到摘录条，胶囊仍是胶囊；放回的内容在前，输入框里原有的草稿在后。</p>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-edit-again-light.png" width="760" height="214" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-edit-again-dark.png" width="760" height="214" alt="深色"><figcaption>深色</figcaption></figure></div>
 </section>
 <section id="changes"><h2><span class="n">10</span>文件变更卡</h2>
 <p>改动卡每个文件行尾有「打开」，展开的 diff 右上角可「复制补丁」。 <span class="story">故事 10</span></p>
@@ -108,10 +149,10 @@ code { font-size: 12px; background: var(--tag); padding: 1px 5px; border-radius:
 <div class="pair"><figure class="shot light"><img src="assets/object-actions/terminal-selection-toolbar-light.png" width="384" height="124" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/terminal-selection-toolbar-dark.png" width="384" height="124" alt="深色"><figcaption>深色</figcaption></figure></div>
 </section>
 <section id="preview"><h2><span class="n">13</span>文件预览的「⋯」</h2>
-<p>文件预览的「⋯」里先是这个文件的对象动作，再是大小、修改时间与编码。 <span class="story">故事 4</span></p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/preview-more-menu-light.png" width="280" height="312" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/preview-more-menu-dark.png" width="280" height="312" alt="深色"><figcaption>深色</figcaption></figure></div>
+<p>文件预览的「⋯」里先是这个文件的对象动作，再是大小与修改时间。文本编码自动识别，不显示也不用选。 <span class="story">故事 4</span></p>
+<div class="pair"><figure class="shot light"><img src="assets/object-actions/preview-more-menu-light.png" width="280" height="286" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/preview-more-menu-dark.png" width="280" height="286" alt="深色"><figcaption>深色</figcaption></figure></div>
 </section>
-<footer>截图来自视觉回归基线 <code>apps/desktop/tests/e2e/object-actions.visual.spec.ts</code>（macOS、2 倍像素、宿主为测试替身）；方案见 <a href="object-actions-plan.md">object-actions-plan.md</a>。</footer>
+<footer>截图都取自真实界面（macOS、2 倍像素、宿主为测试替身）。第 9 节的新图、「套着链接的图片」与「点『添加到对话』之后」按 2026-12-10 的工作区代码单独截取，不在视觉回归里；其余来自视觉回归基线 <code>apps/desktop/tests/e2e/object-actions.visual.spec.ts</code>。方案见 <a href="object-actions-plan.md">object-actions-plan.md</a>。</footer>
 </main>
 </body>
 </html>

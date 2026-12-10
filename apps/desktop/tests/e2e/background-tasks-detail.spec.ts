@@ -58,6 +58,18 @@ test("子会话详情里的配置提议可阅读但不能应用或进审阅", as
   await expect(reader.getByRole("button", { name: "在面板中审阅" })).toHaveCount(0);
 });
 
+// 目的：只读详情里用户说不了话，气泡只会来自派活的 Agent，不标是谁写的（可写会话照标，见 agent-message.spec.ts）。
+test("子会话详情里的任务说明不标由谁委派", async ({ page, request }) => {
+  const child = completedState(3, { id: "task", parts: [{ type: "text", text: "检查登录流程" }] }, [{ type: "text", text: "检查完毕" }]);
+  child.messages[0]!.origin = { sessionId: 42, name: "委派主会话", relation: "delegated" };
+  await seedState(request, 501, child);
+  await page.goto("/sessions/42");
+  await expect(page.locator('[data-tool-call-id="delegate-ref-500"]')).toBeVisible();
+  const detail = await openChild(page, "审查代码");
+  await expect(detail.locator('[data-role="user"]')).toContainText("检查登录流程");
+  await expect(detail.locator('[data-slot="input-origin"]')).toHaveCount(0);
+});
+
 test("主 Thread 委派后可在看板打开子 Agent 并接收只读流", async ({ page }) => {
   await page.addInitScript(() => window.localStorage.clear());
   const businessWrites: string[] = [];

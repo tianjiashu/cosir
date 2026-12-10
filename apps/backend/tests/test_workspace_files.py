@@ -150,18 +150,18 @@ def test_segmented_read_preserves_multibyte_characters(files, workspace_root, en
     version = files.info(WorkspaceLocation(1, "large.txt")).version
     parts, offset = [], 0
     while True:
-        page = read_text(path, offset, encoding, version)
+        page = read_text(path, offset, version)
         parts.append(page.text)
         if page.next_offset is None:
             break
         assert page.next_offset > offset
         offset = page.next_offset
     assert "".join(parts) == text
-    tail = read_text(path, 0, encoding, version, True)
+    tail = read_text(path, 0, version, True)
     assert text.endswith(tail.text)
     path.write_text("changed")
     with pytest.raises(FileConflictError):
-        read_text(path, 0, encoding, version)
+        read_text(path, 0, version)
 
 
 def test_full_text_search_offsets_cross_chunks(files, workspace_root):
@@ -174,7 +174,6 @@ def test_full_text_search_offsets_cross_chunks(files, workspace_root):
         for batch in search_text(
             path,
             "中文needle",
-            "utf-8",
             info.version,
             threading.Event(),
         )
@@ -354,7 +353,6 @@ def test_search_pages_visit_every_result_with_bounded_windows(files, workspace_r
                 search_text(
                     path,
                     "needle",
-                    "utf-8",
                     info.version,
                     cancelled,
                 ),
@@ -379,11 +377,11 @@ def test_backward_read_from_eof_preserves_all_text(files, workspace_root, encodi
     path = workspace_root / "large.txt"
     path.write_bytes(text.encode(encoding))
     version = files.info(WorkspaceLocation(1, "large.txt")).version
-    page = read_text(path, 0, encoding, version, True)
+    page = read_text(path, 0, version, True)
     parts = [page.text]
     while page.offset:
         before = page.offset
-        page = read_text(path, 0, encoding, version, before=before)
+        page = read_text(path, 0, version, before=before)
         assert page.offset < before
         assert page.next_offset == before
         parts.insert(0, page.text)

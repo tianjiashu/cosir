@@ -27,7 +27,7 @@ const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[
 describe("摘录来源语法（前端一侧）", () => {
   // 守：写入口只经 serializeCapsule；类型允许的任意摘录写出来再读回，必须仍是胶囊，不能悄悄变成一段带实体的普通文本。
   it("五种来源的摘录写出后都能读回原样", () => {
-    for (const source of ["reply", "user", "agent-message", "terminal", "web"] as const) {
+    for (const source of ["reply", "user", "tool", "terminal", "web"] as const) {
       const quote: QuoteCapsule = { kind: "quote", source, text: "a\n`b`~", note: "看\"这\"" };
       expect(parseCapsules(serializeCapsule(quote))).toEqual([{ type: "capsule", capsule: quote }]);
     }

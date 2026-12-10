@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { API_ORIGIN as origin } from "./e2e-env";
 import { appKeys } from "./app-keys";
+import { PRESS_MS } from "./text-selection-helpers";
 
 
 test.beforeEach(async ({ request }) => {
@@ -162,7 +163,7 @@ test("「+」旁的下拉选 shell 新建，非默认 shell 在标签上标出",
   await expect(screen(page, "term-1")).toContainText("term-1 $");
 
   await panel(page).getByRole("button", { name: "选择 shell" }).click();
-  await expect(page.getByRole("menuitem", { name: /sh.*功能受限/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /sh.*Agent 协作受限/ })).toBeVisible();
   await page.getByRole("menuitem", { name: /^bash/ }).click();
   await expect(panel(page).getByRole("tab")).toHaveText(["终端 1", "终端 2bash"]);
   await expect(panel(page).getByRole("tab", { name: /终端 2/ })).toHaveAttribute("aria-selected", "true");
@@ -306,7 +307,7 @@ async function tripleClickFirstRow(page: Page) {
 }
 
 // 目的：终端里看到的输出能交给对话；潜在缺陷：xterm 的选区浏览器原生选区够不到，浮条不出现、⌘L 不接；摘录不带出处。
-test("选中终端文字出浮条：⌘L 打开评论框，回车加入输入框，摘录出处为终端输出", async ({ page }) => {
+test("选中终端文字出浮条：⌘L 加入输入框，摘录出处为终端输出", async ({ page }) => {
   await page.goto("/sessions/42");
   await page.getByRole("button", { name: /^终端，/ }).click();
   await expect(screen(page, "term-1")).toContainText("term-1 $");
@@ -320,16 +321,14 @@ test("选中终端文字出浮条：⌘L 打开评论框，回车加入输入框
   await expect(toolbar.getByRole("button", { name: "添加到对话" })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("terminal-selection-toolbar.png") });
   await page.keyboard.press((await appKeys(page)).shortcut("addToChat"));
-  await page.getByLabel("写批注").fill("这里报错了吗");
-  await page.getByLabel("写批注").press("Enter");
   const quote = page.locator('[data-slot="composer-quotes"] [data-quote-bar]');
   await expect(quote).toContainText("终端输出");
   await expect(quote).toContainText("term-1 $");
   await expect(toolbar).toHaveCount(0);
 });
 
-// 目的：右键菜单与浮条是同一个评论框；「复制全部输出」复制缓冲区里的全部文字。
-test("右键「添加到对话」打开同一个评论框；「复制全部输出」复制整个缓冲区", async ({ page, context }) => {
+// 目的：右键菜单与浮条是同一个动作，加完光标进输入框（不还给终端）；「复制全部输出」复制缓冲区里的全部文字。
+test("右键「添加到对话」加入输入框；「复制全部输出」复制整个缓冲区", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/sessions/42");
   await page.getByRole("button", { name: /^终端，/ }).click();
@@ -342,10 +341,9 @@ test("右键「添加到对话」打开同一个评论框；「复制全部输�
   await page.mouse.click(row.x + 30, row.y + row.height / 2, { button: "right" });
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitem")).toHaveText([/^复制/, /^添加到对话/, /^粘贴/, /^查找/, "复制全部输出"]);
-  await menu.getByRole("menuitem", { name: /^添加到对话/ }).click();
-  await expect(page.getByLabel("写批注")).toBeFocused();
-  await page.getByLabel("写批注").press("Enter");
+  await menu.getByRole("menuitem", { name: /^添加到对话/ }).click({ delay: PRESS_MS });
   await expect(page.locator('[data-slot="composer-quotes"] [data-quote-bar]')).toContainText("终端输出");
+  await expect(page.getByLabel("消息输入", { exact: true })).toBeFocused();
 
   const pane = page.locator('[data-terminal-session="term-1"]');
   const box = (await pane.boundingBox())!;

@@ -17,6 +17,7 @@ const files = vi.hoisted(() => ({
 vi.mock("@/lib/api/workspace-files", () => files);
 
 import { AddToConversationProvider, useAddToConversation, type AddToConversation, type ConversationItem } from "@/components/add-to-conversation/add-to-conversation";
+import { ComposerImages } from "@/components/composer/composer-images";
 import { addComposerFiles } from "@/components/composer/assistant-composer-attachments";
 import { MAX_IMAGES_PER_MESSAGE } from "@/lib/assistant/attachments/attachment-upload";
 import { FileEntryActions } from "@/lib/files/file-entry-actions";
@@ -140,13 +141,10 @@ describe("添加到对话：图片上限", () => {
     const images: File[] = Array.from({ length: existing }, (_, index) => new File([], `old-${index}.png`, { type: "image/png" }));
     return {
       images,
-      sink: {
-        add: async (file: File) => {
-          await Promise.resolve();
-          images.push(file);
-        },
-        count: () => images.length,
-      },
+      sink: new ComposerImages(() => ({
+        getState: () => ({ attachments: images.map(() => ({ type: "image" })) }),
+        addAttachment: async (file: File) => { await Promise.resolve(); images.push(file); },
+      }) as never),
     };
   }
 
@@ -161,9 +159,8 @@ describe("添加到对话：图片上限", () => {
     expect(result.problems).toEqual([{ name: "2.png", reason: "image-limit" }, { name: "3.png", reason: "image-limit" }]);
   });
 
-  // 缺陷：余量只在 `addComposerFiles` 开头读一次（assistant-composer-attachments.ts 的 `remainingImages`），每张对话里的
-  // 图片要先 await 取字节；用户连点两张图的「作为图片添加到对话」时两次接纳并发，各自都看到剩 1 张的余量，草稿里
-  // 就有了 21 张图，直到发送时才被拒。
+  // 潜在缺陷：每张对话里的图片要先 await 取字节，用户连点两张图的「作为图片添加到对话」时两次接纳并发；余量若在取字节
+  // 之前读定，两次都看到剩 1 张，草稿里就有了 21 张图，直到发送时才被拒。
   it("连续两次添加并发：合计也不超过上限", async () => {
     const { images, sink } = realisticSink(MAX_IMAGES_PER_MESSAGE - 1);
     const port = { images: sink, isCurrent: () => true, workspaceRoot: null };

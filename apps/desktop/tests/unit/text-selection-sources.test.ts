@@ -6,8 +6,8 @@ import { activeSelection } from "@/lib/text-selection/active-selection";
 import { plainTextExcerpt } from "@/lib/text-selection/selection-excerpt";
 
 // 目的：同一时刻只有一个来源的选区有效；潜在缺陷：源码编辑器失焦不清选区，再去对话里选中时两个浮条同时出现、
-// 一次 Cmd+L 打开两个评论框。
-const entry = () => ({ startComment: () => false, unavailableReason: () => null });
+// 一次 Cmd+L 加两段摘录。
+const entry = () => ({ addToConversation: () => false, unavailableReason: () => null });
 
 describe("active selection", () => {
   it("tells every other source when one claims the selection, and only once per owner", () => {
@@ -34,16 +34,16 @@ describe("active selection", () => {
     expect(seen).toEqual([a, a]);
   });
 
-  // 目的：右键菜单与浮条打开同一个评论框、说同一个原因；潜在缺陷：菜单打开别的评论框，或不能加时菜单项仍可点。
-  it("routes the menu entry to the current owner's comment box and reason, and forgets them on release", () => {
+  // 目的：右键菜单与浮条是同一个动作、说同一个原因；潜在缺陷：菜单走了另一个动作，或不能加时菜单项仍可点。
+  it("routes the menu entry to the current owner's action and reason, and forgets them on release", () => {
     const a = Symbol("a");
-    const startComment = vi.fn(() => true);
-    activeSelection.claim(a, { startComment, unavailableReason: () => "先打开一个会话" });
+    const addToConversation = vi.fn(() => true);
+    activeSelection.claim(a, { addToConversation, unavailableReason: () => "先打开一个会话" });
     expect(activeSelection.unavailableReason()).toBe("先打开一个会话");
-    expect(activeSelection.startComment()).toBe(true);
-    expect(startComment).toHaveBeenCalledOnce();
+    expect(activeSelection.addToConversation()).toBe(true);
+    expect(addToConversation).toHaveBeenCalledOnce();
     activeSelection.release(a);
-    expect(activeSelection.startComment()).toBe(false);
+    expect(activeSelection.addToConversation()).toBe(false);
     expect(activeSelection.unavailableReason()).toBe("没有选中可摘录的文字");
   });
 });

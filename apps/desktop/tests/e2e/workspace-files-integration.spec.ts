@@ -4,6 +4,7 @@ import { installFakeDesktopHost } from "./fake-desktop-host";
 import { API_ORIGIN } from "./e2e-env";
 import { WorkspaceFilesBackend } from "./workspace-files-backend";
 import { collapseDock, openWorkspaceFiles } from "./workspace-files-dock";
+import { annotateQuote, PRESS_MS } from "./text-selection-helpers";
 import { appKeys } from "./app-keys";
 
 const backend = new WorkspaceFilesBackend();
@@ -431,14 +432,13 @@ test("引用：目录与文件通过右键添加；源码选区摘录并写批�
     .click();
   await surface
     .getByRole("treeitem", { name: "main.py", exact: true }).click();
-  // 点行号选中第 1 行（真实点击）：浮条出现，写批注、回车成为一条带位置的摘录。
+  // 点行号选中第 1 行（真实点击）：浮条出现，加进去成为一条带位置的摘录，点开补批注。
   await surface
     .locator(".cm-lineNumbers .cm-gutterElement")
     .filter({ hasText: /^1$/ })
     .click();
-  await page.locator('[data-slot="selection-toolbar"]').getByRole("button", { name: "添加到对话", exact: true }).click();
-  await page.getByLabel("写批注").fill("这行做什么");
-  await page.getByLabel("写批注").press("Enter");
+  await page.locator('[data-slot="selection-toolbar"]').getByRole("button", { name: "添加到对话", exact: true }).click({ delay: PRESS_MS });
+  await annotateQuote(page, 0, "这行做什么");
   const quote = page.locator('[data-slot="composer-quotes"] [data-quote-bar]');
   await expect(quote).toContainText("main.py · L1");
   await expect(quote).toContainText("带批注");
@@ -670,11 +670,10 @@ test("真实后端：文件地址与文件名查找分离，候选定位和字�
   await surface.getByRole("button", { name: "API.md docs/brand/API.md", exact: true }).click();
   const editor = surface.getByRole("textbox", { name: "只读文件 API.md" });
   await expect(editor).toBeVisible();
-  // 带行号打开选中的行算选区：Ctrl/Cmd+L 打开摘录评论框，回车成为带位置的摘录。
+  // 带行号打开选中的行算选区：Ctrl/Cmd+L 成为带位置的摘录。
   await expect(surface.getByRole("button", { name: "添加到对话", exact: true })).toHaveAttribute("data-selection", "true");
   await editor.focus();
   await page.keyboard.press((await appKeys(page)).shortcut("addToChat"));
-  await page.getByLabel("写批注").press("Enter");
   await expect(page.locator('[data-slot="composer-quotes"] [data-quote-bar]')).toContainText("L2");
   await message.getByRole("link", { name: "root", exact: true }).click();
   await expect(surface).toContainText("ROOT_API");

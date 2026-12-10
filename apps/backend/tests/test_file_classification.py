@@ -32,13 +32,13 @@ TEXT = b"name,score\nA,1\n"
     ],
 )
 def test_text_types_come_from_the_suffix_table(name: str, kind: str, mime: str) -> None:
-    assert classify(Path(name), TEXT, "utf-8") == (kind, mime)
+    assert classify(Path(name), TEXT, True) == (kind, mime)
 
 
 # 潜在缺陷：后缀表里的文本类型在内容是二进制时仍按表格、Mermaid 打开，解析出一屏乱码。
 def test_text_types_require_decodable_content() -> None:
-    assert classify(Path("data.csv"), b"\x00\x01", None) == ("binary", BINARY_MIME)
-    assert classify(Path("blob"), b"\x00\x01", None) == ("binary", BINARY_MIME)
+    assert classify(Path("data.csv"), b"\x00\x01", False) == ("binary", BINARY_MIME)
+    assert classify(Path("blob"), b"\x00\x01", False) == ("binary", BINARY_MIME)
 
 
 @pytest.mark.parametrize(
@@ -58,23 +58,23 @@ def test_media_follows_the_suffix_even_when_the_sample_decodes(
     name: str, kind: str, mime: str
 ) -> None:
     # 目的：字符集探测偶尔把二进制「解码」成功，音视频不能因此退成文本；播不了由前端降级兜底。
-    for encoding in ("utf-8", None):
-        assert classify(Path(name), b"ID3\x03", encoding) == (kind, mime)
+    for is_text in (True, False):
+        assert classify(Path(name), b"ID3\x03", is_text) == (kind, mime)
 
 
 def test_magic_numbers_win_over_suffixes() -> None:
     png = io.BytesIO()
     Image.new("RGB", (1, 1)).save(png, format="PNG")
-    assert classify(Path("picture.csv"), png.getvalue(), None) == ("image", "image/png")
-    assert classify(Path("report.txt"), b"%PDF-1.7", "utf-8") == ("pdf", "application/pdf")
-    assert classify(Path("scan.dat"), b"II*\x00rest", None) == ("image", "image/tiff")
-    assert classify(Path("scan.tif"), b"MM\x00*rest", None) == ("image", "image/tiff")
+    assert classify(Path("picture.csv"), png.getvalue(), False) == ("image", "image/png")
+    assert classify(Path("report.txt"), b"%PDF-1.7", True) == ("pdf", "application/pdf")
+    assert classify(Path("scan.dat"), b"II*\x00rest", False) == ("image", "image/tiff")
+    assert classify(Path("scan.tif"), b"MM\x00*rest", False) == ("image", "image/tiff")
 
 
 # 潜在缺陷：相机 RAW 以 TIFF 头开头，被当成 TIFF 转码后只出一张很小的内嵌缩略图，像是预览坏了。
 @pytest.mark.parametrize("name", ["photo.dng", "photo.NEF", "photo.cr2", "photo.arw"])
 def test_camera_raw_is_binary_despite_the_tiff_header(name: str) -> None:
-    assert classify(Path(name), b"II*\x00rest", None) == ("binary", BINARY_MIME)
+    assert classify(Path(name), b"II*\x00rest", False) == ("binary", BINARY_MIME)
 
 
 # 目的：只对系统认识的格式向宿主要缩略图；潜在缺陷：对压缩包、未知格式也请求，界面显示一张通用白纸图标当缩略图。

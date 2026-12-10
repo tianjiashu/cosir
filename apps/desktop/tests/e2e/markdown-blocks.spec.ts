@@ -164,9 +164,8 @@ test("对话里的代码块：点过按钮再移开就隐藏", async ({ page }) 
 
 const fence = (language: string, lines: string[]) => ["```" + language, ...lines, "```"].join("\n");
 
-// 目的：对话里的代码块不限高，长行不折、放不下时横向滚动并在右缘渐隐；潜在缺陷：沿用库的 400px 限高，长行被折断，
-// 或渐隐条在不溢出、滚到头时仍然盖着内容。
-test("对话里的代码块不限高；长行不折，放不下时右缘渐隐、滚到头消失", async ({ page, request }) => {
+// 目的：对话里的代码块不限高、长行折行，整块一眼看全；潜在缺陷：沿用库的 400px 限高或长行不折，要在块内上下左右拖着看。
+test("对话里的代码块不限高、长行折行；没有信息量的语言不显示语言名", async ({ page, request }) => {
   const lines = Array.from({ length: 30 }, (_, index) => `const step${index} = ${index};`);
   const text = [
     fence("ts", lines),
@@ -181,20 +180,12 @@ test("对话里的代码块不限高；长行不折，放不下时右缘渐隐�
   const blocks = page.locator("[data-conversation-code-block]");
   await blocks.first().scrollIntoViewIfNeeded();
   const body = (index: number) => blocks.nth(index).locator('[data-streamdown="code-block-body"]');
-  const fade = (index: number) => blocks.nth(index).locator("[data-conversation-code-block-end-fade]");
 
   await expect(blocks).toHaveCount(3);
   await expect(blocks.last().locator("[data-reveal-conceal]")).toHaveCount(0);
   await expect(body(0)).toHaveCSS("max-height", "none");
   expect((await body(0).boundingBox())!.height).toBeGreaterThan(400);
-  await expect.poll(() => style(fade(0), "opacity")).toBe("0");
-
-  await expect(blocks.nth(1).locator("pre")).toHaveCSS("white-space", "pre");
-  const overflow = await body(1).evaluate((element) => element.scrollWidth - element.clientWidth);
-  expect(overflow).toBeGreaterThan(100);
-  await expect.poll(() => style(fade(1), "opacity")).toBe("1");
-  await body(1).evaluate((element) => { element.scrollLeft = element.scrollWidth; });
-  await expect.poll(() => style(fade(1), "opacity")).toBe("0");
+  expect(await body(1).evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
 });
 
 // 目的：只有消息区的代码块按对话排；输入框上方的摘录条画在同一个线程子树里，仍是文档类渲染面（库默认的代码块）。
@@ -324,7 +315,8 @@ for (const scheme of ["light", "dark"] as const) {
 // 目的：可点的行内代码与文字一样在行尾折行；潜在缺陷：包装成整块（按钮、inline-flex），长路径整块挤到下一行、把正文
 // 截断，按钮里的文字还居中；没有断点的长路径撑出列宽。路径写错也照样识别成可点，所以与文件是否存在无关。
 test("可点的行内代码在行尾折行、左对齐，不截断正文、不撑出列宽；键盘可以打开", async ({ page, request }) => {
-  await page.setViewportSize({ width: 900, height: 900 });
+  // 列宽由窗口而不是对话栏上限决定，调整上限时这些路径照样放不下一行。
+  await page.setViewportSize({ width: 768, height: 900 });
   const text = [
     "正文开头的一段文字 `node_modules/@assistant-ui/react/dist/primitives/thread/topAnchor/mountTopAnchorReserve.js`，后面的文字。",
     "查找文件 `a-really-long-generated-file-name-used-only-to-check-inline-wrapping-of-mentions.ts` 之后的文字。",

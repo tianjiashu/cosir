@@ -43,15 +43,15 @@ describe("内置浏览器网页的右键菜单", () => {
     expect(shown(pageMenuEntries(context({ canCapture: false })))).toContain("网页截图添加到对话（灰）");
   });
 
-  it("链接：复制地址；只有网页与邮件链接给「用系统浏览器打开」", () => {
-    expect(shown(pageMenuEntries(context({ linkURL: "https://example.com/a" })))).toEqual(["复制链接地址", "用系统浏览器打开链接"]);
+  it("链接：复制地址；只有网页与邮件链接给「用默认浏览器打开链接」", () => {
+    expect(shown(pageMenuEntries(context({ linkURL: "https://example.com/a" })))).toEqual(["复制链接地址", "用默认浏览器打开链接"]);
     expect(shown(pageMenuEntries(context({ linkURL: "javascript:alert(1)" })))).toEqual(["复制链接地址"]);
     expect(shown(pageMenuEntries(context({ linkURL: "file:///etc/passwd" })))).toEqual(["复制链接地址"]);
   });
 
   it("图片链接：链接与图片两组；data URL 不给复制地址", () => {
     expect(shown(pageMenuEntries(context({ linkURL: "https://e.com", mediaType: "image", srcURL: "https://e.com/a.png", hasImageContents: true }))))
-      .toEqual(["复制链接地址", "用系统浏览器打开链接", "—", "复制图片", "复制图片地址"]);
+      .toEqual(["复制链接地址", "用默认浏览器打开链接", "—", "复制图片", "复制图片地址"]);
     expect(shown(pageMenuEntries(context({ mediaType: "image", srcURL: "data:image/png;base64,AAAA", hasImageContents: false }))))
       .toEqual(["复制图片（灰）"]);
   });

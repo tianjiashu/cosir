@@ -4648,7 +4648,7 @@
    ],
    "zh_sha": "92712aec93b79d85"
   },
-  "f6f45712c28e9b88": {
+  "e8b3deeb2da36efb": {
    "entries": [
     "tool-read_file"
    ],
@@ -8021,7 +8021,7 @@
   "apps/backend/app/core/workflow/user_decision/decision_expiry.py": "23c3b44658bc7209",
   "apps/backend/app/core/workflow/workflow.py": "022717f70f9e7d4d",
   "apps/backend/app/models/configuration_proposal.py": "09613e3d8b45fcaa",
-  "apps/backend/app/models/message_context/capsules/grammar/capsule.py": "2450d62ef17f3d29",
+  "apps/backend/app/models/message_context/capsules/grammar/capsule.py": "8e19c761b59a268b",
   "apps/backend/app/models/session/session_proposal.py": "9e58450b8dede6f2",
   "apps/backend/app/service/configuration/proposal/configuration_proposal_service.py": "8b5d3564a2ea44e2",
   "apps/backend/app/service/conversation/session_context_service.py": "181ad57871c69909",
@@ -8049,11 +8049,11 @@
   "apps/backend/app/tools/tool_handler/browser/tabs.py": "8b9c05fb0ce64ae0",
   "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py": "4d7a5e504e55c4ed",
   "apps/backend/app/tools/tool_handler/configuration/read_configuration.py": "65748b6efac6e5f9",
-  "apps/backend/app/tools/tool_handler/file/edit_file.py": "c3747a04781e29f9",
+  "apps/backend/app/tools/tool_handler/file/edit_file.py": "caecc7cab8203579",
   "apps/backend/app/tools/tool_handler/file/find_files.py": "4ffc795fb8d7bb79",
-  "apps/backend/app/tools/tool_handler/file/read_file.py": "13deee1707882b04",
+  "apps/backend/app/tools/tool_handler/file/read_file.py": "b695fd69fde63029",
   "apps/backend/app/tools/tool_handler/file/search_content.py": "f7fa3da4d035d6ec",
-  "apps/backend/app/tools/tool_handler/file/write_file.py": "d672478d190d1f5a",
+  "apps/backend/app/tools/tool_handler/file/write_file.py": "5e0a92d5472341eb",
   "apps/backend/app/tools/tool_handler/present_deliverables.py": "1b13e1b37bffe8c5",
   "apps/backend/app/tools/tool_handler/skill_tool.py": "e9b461d1df6cd056",
   "apps/backend/app/tools/tool_handler/terminal/command_conclusion.py": "6adee256db944871",
@@ -8494,5 +8494,5 @@
    "terminal_write_args.py"
   ]
  },
- "tools_sha": "d32858f41f8f32de"
+ "tools_sha": "07b408023537b93c"
 }

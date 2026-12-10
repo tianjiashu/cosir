@@ -6,7 +6,7 @@ import type { TransportMessagePart, TransportState } from "../../lib/assistant/c
 import { API_ORIGIN } from "./e2e-env";
 import { appKeys } from "./app-keys";
 import { fakeBrowserCalls, installFakeDesktopHost, pushBrowserPageAction } from "./fake-desktop-host";
-import { dragSelect } from "./text-selection-helpers";
+import { annotateQuote, dragSelect, PRESS_MS } from "./text-selection-helpers";
 import { completedState, seedState } from "./transport-fixtures";
 import { stubWorkspaceFiles } from "./workspace-files-stubs";
 
@@ -69,19 +69,15 @@ async function sentQuotes(page: Page): Promise<Record<string, string>[]> {
   return [...text.matchAll(/<quote ([^>]*?) \/>/g)].map((match) => Object.fromEntries([...match[1]!.matchAll(/([a-z]+)="([^"]*)"/g)].map(([, key, value]) => [key!, value!])));
 }
 
-// 用户故事：选中回复里的一段话，右键「添加到对话」，写批注回车 → 输入框上方出现摘录条，出处是「Agent 回复」，发出去模型也知道出处。
-test("右键选区「添加到对话」+ 批注回车：摘录条出处为 Agent 回复，发出的胶囊带来源与批注", async ({ page }) => {
+// 用户故事：选中回复里的一段话，右键「添加到对话」→ 输入框上方出现摘录条，点开补批注；界面不标出处，发出去模型知道是回复里的原话。
+test("右键选区「添加到对话」再补批注：发出的胶囊带来源与批注", async ({ page }) => {
   await open(page);
   await dragSelect(page, reply(page), "第一段", "摘录");
   await rightClickSelection(page);
-  await menu(page).getByRole("menuitem", { name: /^添加到对话\s/ }).click();
-  const box = page.getByLabel("写批注");
-  await expect(box).toBeFocused();
-  await box.fill("这句什么意思");
-  await box.press("Enter");
-  await expect(box).toHaveCount(0);
+  await menu(page).getByRole("menuitem", { name: /^添加到对话\s/ }).click({ delay: PRESS_MS });
   await expect(quoteBars(page)).toHaveCount(1);
-  await expect(quoteBars(page)).toContainText("Agent 回复");
+  await annotateQuote(page, 0, "这句什么意思");
+  await expect(quoteBars(page)).toContainText("第一段回复文字");
   await expect(quoteBars(page)).toContainText("带批注");
   // 选区在加入后清掉：不再留浮条。
   await expect(toolbar(page)).toHaveCount(0);
@@ -90,7 +86,7 @@ test("右键选区「添加到对话」+ 批注回车：摘录条出处为 Agent
   expect(quote!.text).toContain("第一段回复文字用于摘录");
 });
 
-// 反例：跨两条消息的选区说不清是谁的原话——浮条不出、右键两条消息都不给选区层的「添加到对话」、⌘L 也不开评论框；
+// 反例：跨两条消息的选区说不清是谁的原话——浮条不出、右键两条消息都不给选区层的「添加到对话」、⌘L 也加不进去；
 // 先有一个合法选区（已认领）再拖成跨消息选区时，旧选区不能残留成可添加的状态。
 test("跨两条消息的选区：浮条、右键与 ⌘L 都不给摘录（先有合法选区再拖成跨消息也一样）", async ({ page }) => {
   await open(page);
@@ -100,7 +96,7 @@ test("跨两条消息的选区：浮条、右键与 ⌘L 都不给摘录（先�
   await dragSelect(page, page.locator(".aui-thread-root"), "请对照", "第一段");
   await expect(toolbar(page)).toHaveCount(0);
   await page.keyboard.press((await appKeys(page)).shortcut("addToChat"));
-  await expect(page.getByLabel("写批注")).toHaveCount(0);
+  await expect(quoteBars(page)).toHaveCount(0);
 
   for (const target of [reply(page).getByText("第一段回复文字"), page.locator('[data-role="user"]').getByText("请对照")]) {
     await target.click({ button: "right" });
@@ -179,8 +175,7 @@ test("灯箱内右键菜单：Esc 先关菜单，灯箱留着", async ({ page })
 test("再次编辑与已有草稿、摘录合并：放回内容在前、草稿在后，摘录保留", async ({ page }) => {
   await open(page);
   await dragSelect(page, reply(page), "第二段", "段回复文字。");
-  await toolbar(page).getByRole("button", { name: "添加到对话", exact: true }).click();
-  await page.getByLabel("写批注").press("Enter");
+  await toolbar(page).getByRole("button", { name: "添加到对话", exact: true }).click({ delay: PRESS_MS });
   await expect(quoteBars(page)).toHaveCount(1);
   await input(page).click();
   await page.keyboard.insertText("我的草稿");
@@ -224,8 +219,7 @@ test("图片逐张添加到对话：第 21 张提示上限并跳过", async ({ p
 });
 
 // 反例：同一时刻连着交来 21 张（如网页右键连点、多处同时添加），每次添加各自读余量，不能因为数量还没同步就超过上限。
-// 缺陷：`addComposerFiles` 每次调用开始时只读一次 `port.images.count()`（components/composer/assistant-composer-attachments.ts:26），
-// 并发的多次添加都看到旧数量，各自放行，输入框里出现 21 张且没有任何提示。
+// 潜在缺陷：并发的多次添加都看到旧数量，各自放行，输入框里出现 21 张且没有任何提示。
 test("图片连发 21 张添加到对话：输入框最多 20 张并提示跳过", async ({ page }) => {
   await open(page);
   await page.evaluate((dataUrl) => {

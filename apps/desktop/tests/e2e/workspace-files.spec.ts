@@ -55,7 +55,6 @@ async function mockFiles(page: Page) {
                 ? "markdown"
                 : "text",
           mime: "text/plain",
-          encoding: "utf-8",
         },
       });
     if (operation === "text")
@@ -70,7 +69,6 @@ async function mockFiles(page: Page) {
           next_offset: null,
           size: source.length,
           version: "v1",
-          encoding: "utf-8",
         },
       });
     if (operation === "watch")
@@ -389,7 +387,7 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
-test("搜索停止重试、未扫描原因与编码变更重跑查找", async ({ page }) => {
+test("搜索停止重试、未扫描原因与换词重跑查找", async ({ page }) => {
   await mockFiles(page);
   let releaseSearch!: () => void;
   const searchGate = new Promise<void>((resolve) => {
@@ -437,9 +435,9 @@ test("搜索停止重试、未扫描原因与编码变更重跑查找", async ({
     const operation = url.pathname.split("/").at(-1);
     if (url.searchParams.get("path") !== "main.py") return route.fallback();
     if (operation === "info")
-      return route.fulfill({ json: { path: "main.py", name: "main.py", root_path: "/workspace/demo", size: largeSize, modified_ns: 1_700_000_000_000_000_000, version: "v1", kind: "text", mime: "text/plain", encoding: "utf-8" } });
+      return route.fulfill({ json: { path: "main.py", name: "main.py", root_path: "/workspace/demo", size: largeSize, modified_ns: 1_700_000_000_000_000_000, version: "v1", kind: "text", mime: "text/plain" } });
     if (operation === "text")
-      return route.fulfill({ json: { text: source, offset: 0, next_offset: source.length, size: largeSize, version: "v1", encoding: "utf-8" } });
+      return route.fulfill({ json: { text: source, offset: 0, next_offset: source.length, size: largeSize, version: "v1" } });
     return route.fallback();
   });
   await surface
@@ -452,16 +450,15 @@ test("搜索停止重试、未扫描原因与编码变更重跑查找", async ({
   });
   let findStarted = false;
   let findDelivered = false;
-  const findEncodings: string[] = [];
   await page.route("**/files/find-text", async (route) => {
-    const encoding = String(route.request().postDataJSON().encoding);
-    findEncodings.push(encoding);
-    if (encoding === "cp1252") {
+    // 编码由后端自己识别，请求里不带。
+    expect(route.request().postDataJSON()).not.toHaveProperty("encoding");
+    if (route.request().postDataJSON().query === "hello") {
       await route.fulfill({
         contentType: "application/x-ndjson",
         body:
           JSON.stringify({
-            matches: [{ offset: 0, snippet: "新编码结果" }],
+            matches: [{ offset: 0, snippet: "新词结果" }],
             complete: true,
           }) + "\n",
       });
@@ -473,7 +470,7 @@ test("搜索停止重试、未扫描原因与编码变更重跑查找", async ({
       contentType: "application/x-ndjson",
       body:
         JSON.stringify({
-          matches: [{ offset: 0, snippet: "旧编码迟到结果" }],
+          matches: [{ offset: 0, snippet: "旧词迟到结果" }],
           complete: true,
         }) + "\n",
     });
@@ -487,32 +484,22 @@ test("搜索停止重试、未扫描原因与编码变更重跑查找", async ({
   await expect(surface.getByText("1/1", { exact: true })).toBeVisible();
   await surface.getByRole("button", { name: "在整个文件中查找", exact: true }).click();
   await expect.poll(() => findStarted).toBe(true);
+  // 「更多」里只有大小与修改时间，不说编码、也不能改。
   await surface.getByRole("button", { name: "更多阅读选项", exact: true }).click();
-  // 编码平时只说识别结果，展开子菜单才列出可选编码；手动选过之后有「恢复自动」。
-  const encodingTrigger = page.getByRole("menuitem", { name: "编码 UTF-8 · 自动识别" });
-  await encodingTrigger.hover();
-  // 像用户一样先横着移进子菜单、再往下找（斜着划出菜单之外，Radix 会收起子菜单）。
-  const cp1252 = page.getByRole("menu").last().getByRole("menuitemradio", { name: "CP1252", exact: true });
-  const from = (await encodingTrigger.boundingBox())!;
-  const to = (await cp1252.boundingBox())!;
-  await page.mouse.move(to.x + to.width / 2, from.y + from.height / 2, { steps: 8 });
-  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
-  await cp1252.click();
-  await surface.getByRole("button", { name: "更多阅读选项", exact: true }).click();
-  await page.getByRole("menuitem", { name: "编码 CP1252 · 手动选择" }).hover();
-  await expect(page.getByRole("menuitemradio", { name: "CP1252", exact: true })).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByRole("menuitem", { name: "恢复自动", exact: true })).toBeVisible();
-  // 子菜单里按 Esc 收起整个菜单。
+  const more = page.getByRole("menu");
+  await expect(more).toContainText("修改于");
+  await expect(more).not.toContainText("编码");
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("menu")).toHaveCount(0);
-  // 换编码后查找按新编码重跑：旧请求被中止，结果来自新编码。
-  await expect.poll(() => findEncodings.at(-1)).toBe("cp1252");
-  await expect(surface.getByText("新编码结果", { exact: true })).toBeVisible();
+  await expect(more).toHaveCount(0);
+  // 换词后整文件查找按新词重跑：旧请求被中止，结果来自新词。
+  await surface.getByLabel("在文件中查找").fill("hello");
+  await surface.getByRole("button", { name: "在整个文件中查找", exact: true }).click();
+  await expect(surface.getByText("新词结果", { exact: true })).toBeVisible();
   await expect(surface.getByText(/查找完成/)).toBeVisible();
   releaseFind();
   await expect.poll(() => findDelivered).toBe(true);
   await expect(
-    surface.getByText("旧编码迟到结果", { exact: true }),
+    surface.getByText("旧词迟到结果", { exact: true }),
   ).toHaveCount(0);
 });
 
@@ -663,8 +650,12 @@ test("文件菜单开关不锁定主对话，长消息滚动位置和节点保�
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("对话正文的文件链接在文件浏览器打开并定位到行，外部链接先确认", async ({ page, request }) => {
+test("对话正文的文件链接在文件浏览器打开并定位到行，外部链接直接打开", async ({ page, request }) => {
   await mockFiles(page);
+  await page.addInitScript(() => {
+    const opened: string[] = [];
+    Object.assign(window, { openedUrls: opened, open: (url: string) => { opened.push(url); return null; } });
+  });
   await request.post(`${API_ORIGIN}/__test__/seed-tool-trace`);
   const state = await readState(request, 42);
   state.messages[1].parts = [{
@@ -680,18 +671,15 @@ test("对话正文的文件链接在文件浏览器打开并定位到行，外�
   await message.getByRole("link", { name: "greet 定义" }).click();
   const editor = page.getByRole("textbox", { name: "只读文件 main.py" });
   await expect(editor).toBeVisible();
-  // 第 2–3 行被选中：Ctrl/Cmd+L 打开摘录评论框，回车后输入框上方多一条带这个行范围的摘录。
+  // 第 2–3 行被选中：Ctrl/Cmd+L 后输入框上方多一条带这个行范围的摘录。
   await expect(page.getByRole("button", { name: "添加到对话", exact: true }).and(page.locator("[data-selection]"))).toBeVisible();
   await editor.focus();
   await page.keyboard.press((await appKeys(page)).shortcut("addToChat"));
-  await page.getByLabel("写批注").press("Enter");
   await expect(page.locator('[data-slot="composer-quotes"] [data-quote-bar]')).toContainText("main.py · L2–3");
 
   await message.getByRole("link", { name: "文档" }).click();
-  const dialog = page.getByRole("dialog", { name: "打开外部链接？" });
-  await expect(dialog).toContainText("https://example.com/docs");
-  await dialog.getByRole("button", { name: "取消" }).click();
-  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { openedUrls: string[] }).openedUrls)).toEqual(["https://example.com/docs"]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("链接指向不存在的文件：不打开坏页面，提到的文件名改为查找，已打开的文件被删后显示中性状态", async ({ page, request }) => {
@@ -755,7 +743,7 @@ test("本机路径：与「文件」同一种左树右读，同根复用标签�
   };
   const localInfo = (path: string) => ({
     path, name: path.split("/").at(-1), size: 20, modified_ns: 1_700_000_000_000_000_000, version: "l1",
-    kind: "text", mime: "text/plain", encoding: "utf-8", width: null, height: null, system_preview: false,
+    kind: "text", mime: "text/plain", width: null, height: null, system_preview: false,
   });
   const entry = (path: string) => ({
     path, name: path.split("/").at(-1), kind: path in directories ? "directory" : "file", symlink: false, hint: null,
@@ -773,7 +761,7 @@ test("本机路径：与「文件」同一种左树右读，同根复用标签�
       return route.fulfill({ json: { path, entries, total: entries.length, hidden_count: 0, next_cursor: null } });
     }
     if (operation === "info") return route.fulfill({ json: localInfo(path) });
-    if (operation === "text") return route.fulfill({ json: { text: `本机文件 ${path}`, offset: 0, next_offset: null, size: 20, version: "l1", encoding: "utf-8" } });
+    if (operation === "text") return route.fulfill({ json: { text: `本机文件 ${path}`, offset: 0, next_offset: null, size: 20, version: "l1" } });
     if (operation === "watch") return route.fulfill({ contentType: "application/x-ndjson", body: '{"type":"ready"}\n' });
     return route.fallback();
   });
@@ -875,8 +863,8 @@ test("本机文件夹标签：按文件名搜索只在树根下，忽略写绝�
       });
     }
     if (operation === "info")
-      return route.fulfill({ json: { path, name: path.split("/").at(-1), size: 20, modified_ns: 1, version: "l1", kind: "text", mime: "text/plain", encoding: "utf-8", width: null, height: null, system_preview: false } });
-    if (operation === "text") return route.fulfill({ json: { text: `本机文件 ${path}`, offset: 0, next_offset: null, size: 20, version: "l1", encoding: "utf-8" } });
+      return route.fulfill({ json: { path, name: path.split("/").at(-1), size: 20, modified_ns: 1, version: "l1", kind: "text", mime: "text/plain", width: null, height: null, system_preview: false } });
+    if (operation === "text") return route.fulfill({ json: { text: `本机文件 ${path}`, offset: 0, next_offset: null, size: 20, version: "l1" } });
     if (operation === "watch") return; // 一直开着的监听连接
     return route.fallback();
   });
@@ -933,7 +921,7 @@ test("Markdown 渲染与源码共用阅读位置，内容异步变高后仍停�
   const long = Array.from({ length: 120 }, (_, index) => `第 ${index + 1} 段：阅读位置回归。`).join("\n\n");
   await page.route("**/workspaces/*/files/text?*", async (route) => {
     if (new URL(route.request().url()).searchParams.get("path") !== "README.md") return route.fallback();
-    return route.fulfill({ json: { text: long, offset: 0, next_offset: null, size: long.length, version: "v1", encoding: "utf-8" } });
+    return route.fulfill({ json: { text: long, offset: 0, next_offset: null, size: long.length, version: "v1" } });
   });
   await page.goto("/");
   await page.getByRole("treeitem", { name: "demo", exact: true }).hover();
@@ -1002,12 +990,12 @@ test("源码按 Shiki 着色，深色切换；万行文件分段着色不卡界�
   const big = Array.from({ length: 50 }, () => unit).join("\n");
   await page.route("**/workspaces/*/files/text?*", async (route) => {
     if (new URL(route.request().url()).searchParams.get("path") !== "main.py") return route.fallback();
-    return route.fulfill({ json: { text: big, offset: 0, next_offset: null, size: big.length, version: "v1", encoding: "utf-8" } });
+    return route.fulfill({ json: { text: big, offset: 0, next_offset: null, size: big.length, version: "v1" } });
   });
   await page.route("**/workspaces/*/files/info?*", async (route) => {
     if (new URL(route.request().url()).searchParams.get("path") !== "main.py") return route.fallback();
     // 路径不变（文本请求按它取），名字换成 .ts：语言按文件名认。
-    return route.fulfill({ json: { path: "main.py", name: "main.ts", root_path: "/workspace/demo", size: big.length, modified_ns: 1, version: "v1", kind: "text", mime: "text/plain", encoding: "utf-8" } });
+    return route.fulfill({ json: { path: "main.py", name: "main.ts", root_path: "/workspace/demo", size: big.length, modified_ns: 1, version: "v1", kind: "text", mime: "text/plain" } });
   });
   // 主线程卡顿探针：每 10ms 一跳，记下两跳之间最长的间隔（无头浏览器不上报 longtask，这里直接量）。
   await page.addInitScript(() => {

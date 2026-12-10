@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * 用真实鼠标从 `from` 的第一个字拖到 `to` 的最后一个字（两段文字都在 `scope` 里，按文本节点查找）。
@@ -59,4 +59,19 @@ export async function dragSelectElement(page: Page, element: Locator) {
   await page.mouse.down();
   await page.mouse.move(points.end.x, points.end.y, { steps: 8 });
   await page.mouse.up();
+}
+
+/**
+ * 真人点击从按下到松开的时间。对着选区做动作（浮条、右键菜单）一律 `click({ delay: PRESS_MS })`：浏览器在按下时就可能清掉
+ * 选区，而 Playwright 默认按下即松开，动作抢在选区消失的通知之前执行——右键菜单曾因此在测试里全绿、真人每次都点不动。
+ */
+export const PRESS_MS = 90;
+
+/** 给第 `index` 条摘录补写批注：点开摘录条，在对话框里写，回车完成。 */
+export async function annotateQuote(page: Page, index: number, note: string) {
+  await page.locator('[data-slot="composer-quotes"] [data-quote-bar]').nth(index).getByRole("button", { name: /^查看摘录/ }).click();
+  const box = page.getByRole("dialog").getByLabel("摘录批注");
+  await box.fill(note);
+  await box.press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 }

@@ -106,8 +106,8 @@ test(`图片粘贴和拖放各接纳一次，普通文件与不支持的图片�
   await expect(page.getByRole("img", { name: "drop.jpg", exact: true })).toHaveCount(1);
   await transfer(input, "paste", "unknown.md", "text/plain");
   await expect(page.getByRole("alert")).toContainText("不是本机文件");
-  await transfer(input, "drop", "animation.gif", "image/gif");
-  await expect(page.getByRole("alert")).toContainText("仅支持 JPEG 和 PNG");
+  await transfer(input, "drop", "photo.bmp", "image/bmp");
+  await expect(page.getByRole("alert")).toContainText("仅支持 JPEG、PNG、GIF、WebP");
   await expect(input.locator('[data-capsule-token][data-capsule-kind="file"]')).toHaveCount(0);
   await expect(send).toBeEnabled();
 });

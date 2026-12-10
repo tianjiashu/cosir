@@ -7,7 +7,7 @@ import type { BrowserState, BrowserTabSummary } from "@/electron/shared/host-con
 import type { TransportDeliverable, TransportMessagePart, TransportState } from "../../lib/assistant/contract";
 import { API_ORIGIN } from "./e2e-env";
 import { installFakeDesktopHost } from "./fake-desktop-host";
-import { dragSelect } from "./text-selection-helpers";
+import { annotateQuote, dragSelect } from "./text-selection-helpers";
 import { completedState, seedState } from "./transport-fixtures";
 import { stubWorkspaceFiles, type StubFile } from "./workspace-files-stubs";
 import { toolCallPart } from "../unit/transport-fixtures";
@@ -183,14 +183,13 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page).toHaveScreenshot(`selection-context-menu-${theme}.png`, { ...SHOT, clip: await clipAround(page, [menus(page), toolbar(page), boxRegion(await selectionBox(page))], 16) });
     });
 
-    test("3 摘录加入后：输入框上方的摘录条写着出处「Agent 回复」", async ({ page }) => {
+    test("3 摘录加入后：输入框上方的摘录条，来自对话的不标出处", async ({ page }) => {
       await open(page, theme, state([reply()]));
       await dragSelect(page, replyMessage(page), "第三季度投放", "复投。");
       await toolbar(page).getByRole("button", { name: "添加到对话", exact: true }).click();
-      await page.getByLabel("写批注").fill("这个 18% 怎么算的");
-      await page.getByLabel("写批注").press("Enter");
+      await annotateQuote(page, 0, "这个 18% 怎么算的");
       const bar = page.locator('[data-slot="composer-quotes"] [data-quote-bar]');
-      await expect(bar).toContainText("Agent 回复");
+      await expect(bar).toContainText("第三季度投放");
       await page.mouse.move(0, 0);
       await page.evaluate(() => window.getSelection()?.removeAllRanges());
       await expect(page.locator('[data-slot="composer-surface"]')).toHaveScreenshot(`quote-bar-${theme}.png`, SHOT);
@@ -385,7 +384,7 @@ for (const theme of ["light", "dark"] as const) {
         beforeGoto: async () => {
           await page.clock.setFixedTime(PAGE_NOW);
           await page.route(/\/workspaces\/\d+\/files\/info\?.*path=docs%2Freport\.md/, (route) => route.fulfill({
-            json: { path: "docs/report.md", name: "report.md", root_path: ROOT, size: 12_400, modified_ns: MODIFIED_AT * 1_000_000, version: "v1", kind: "markdown", mime: "text/markdown", encoding: "utf-8", width: null, height: null },
+            json: { path: "docs/report.md", name: "report.md", root_path: ROOT, size: 12_400, modified_ns: MODIFIED_AT * 1_000_000, version: "v1", kind: "markdown", mime: "text/markdown", width: null, height: null },
           }));
         },
       });

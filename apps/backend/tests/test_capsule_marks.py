@@ -54,6 +54,8 @@ def _capsule_doc(capsule: Capsule) -> dict[str, object]:
             **({"page": capsule.page} if capsule.page is not None else {}),
             **({"source": capsule.source} if capsule.source is not None else {}),
             **({"url": capsule.url} if capsule.url is not None else {}),
+            **({"session": capsule.session} if capsule.session is not None else {}),
+            **({"name": capsule.name} if capsule.name is not None else {}),
             "text": capsule.text,
             **({"note": capsule.note} if capsule.note is not None else {}),
         }

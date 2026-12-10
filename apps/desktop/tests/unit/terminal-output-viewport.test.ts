@@ -14,6 +14,7 @@ type MockTerminalInstance = {
   scrollToBottom: ReturnType<typeof vi.fn>;
   scrollToLine: ReturnType<typeof vi.fn>;
   selectAll: ReturnType<typeof vi.fn>;
+  attachCustomKeyEventHandler: ReturnType<typeof vi.fn>;
   getSelection: ReturnType<typeof vi.fn>;
   clearSelection: ReturnType<typeof vi.fn>;
 };
@@ -42,6 +43,7 @@ vi.mock("@xterm/xterm", () => ({
     scrollToBottom = vi.fn();
     scrollToLine = vi.fn();
     attachCustomWheelEventHandler = vi.fn();
+    attachCustomKeyEventHandler = vi.fn();
     onScroll = vi.fn(() => ({ dispose: vi.fn() }));
     selectAll = vi.fn();
     getSelection = vi.fn(() => "");

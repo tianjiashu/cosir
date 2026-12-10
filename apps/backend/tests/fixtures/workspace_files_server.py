@@ -159,6 +159,11 @@ def preview_fixture():
     rows = ["城市,人口,备注", '杭州,"12,200,000","多\n行备注"', "上海,24870000,", "成都,21190000,西南"]
     rows += [f"城市{index},{index * 1000},样本" for index in range(1, 301)]
     (root / "cities.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+    # 旧编码的文件：中文表格用 GBK 存；日志大于整份加载的上限（分段读取）、前面全是英文、中间坏了一个字节。
+    (root / "旧编码.csv").write_bytes("姓名,部门,金额\n张三,销售,100\n李四,财务,200\n".encode("gb18030"))
+    (root / "旧日志.txt").write_bytes(
+        b"INFO started ok\n" * 200_000 + b"\xff\n" + "警告：磁盘空间不足\n结束标记\n".encode("gb18030")
+    )
     (root / "flow.mmd").write_text("graph TD\n  Start-->Done\n", encoding="utf-8")
     (root / "broken.mmd").write_text("graph TD\n  A-->>>\n", encoding="utf-8")
     with wave.open(str(root / "tone.wav"), "wb") as audio:

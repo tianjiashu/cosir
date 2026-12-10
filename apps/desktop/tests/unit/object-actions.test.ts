@@ -79,11 +79,11 @@ describe("对象动作：一个对象一套动作", () => {
     expect(find(actions.groups, "add-image-to-conversation")).toMatchObject({ disabled: true, hint: "请先打开对话输入框" });
   });
 
-  it("网址：内置浏览器 · 系统浏览器 · 复制链接；邮件地址保持邮件应用与复制地址", () => {
+  it("网址：内置浏览器 · 默认浏览器 · 复制链接；邮件地址保持邮件应用与复制地址", () => {
     const ctx = context();
     const web = { kind: "web", url: "https://x.dev/a", reach: "public", host: "x.dev" } as const;
     const actions = ObjectActions.forTarget({ kind: "link", target: web }, ctx);
-    expect(outline(actions.groups)).toEqual([["在内置浏览器打开", "用系统浏览器打开", "复制链接"]]);
+    expect(outline(actions.groups)).toEqual([["在内置浏览器打开", "用默认浏览器打开", "复制链接"]]);
     find(actions.groups, "open-in-browser").run();
     expect(ctx.links.openWebIn).toHaveBeenCalledWith(web, "browser");
     const mail = ObjectActions.forTarget({ kind: "link", target: { kind: "web", url: "mailto:a@b.c", reach: "mail", host: null } }, ctx);

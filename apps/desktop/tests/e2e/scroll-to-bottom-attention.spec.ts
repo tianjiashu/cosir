@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { TerminalApproval, TransportState } from "@/lib/assistant/contract";
 
 import { seedState } from "./transport-fixtures";
+import { toolCallPart } from "../unit/transport-fixtures";
 import { API_ORIGIN as origin } from "./e2e-env";
 
 /**
@@ -84,7 +85,10 @@ test("待审批：可视区外点名为胶囊，点了批准卡进入视野", as
 });
 
 test("待回答：提问卡在可视区外时点名，待审批同时存在时让位给待审批", async ({ page, request }) => {
-  const asking: LastReply = [{ type: "tool-call", toolCallId: "call-ask", toolName: "ask_user", presentation: "standalone", args: { questions: QUESTION }, status: "pending", error: null, awaitingUser: true, displayData: { kind: "user-question", questions: QUESTION } } as LastReply[number]];
+  const asking: LastReply = [toolCallPart("call-ask", "ask_user", {
+    presentation: "standalone", args: { questions: QUESTION }, status: "pending", awaitingUser: true,
+    displayData: { kind: "user-question", questions: QUESTION },
+  })];
   await seedState(request, SESSION_ID, conversation("suspended", asking));
   await page.goto(`/sessions/${SESSION_ID}`);
   await scrollAwayFromBottom(page);

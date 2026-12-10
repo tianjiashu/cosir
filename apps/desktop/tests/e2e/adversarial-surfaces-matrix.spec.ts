@@ -55,9 +55,9 @@ async function routeFiles(page: Page) {
     }
     if (operation === "info") {
       if (path !== FILE) return route.fulfill({ status: 404, json: { detail: { code: "FILE_NOT_FOUND", message: "文件不存在" } } });
-      return route.fulfill({ json: { path, name: "report.md", root_path: ROOT, size: 120, modified_ns: 1, version: "v1", kind: "markdown", mime: "text/markdown", encoding: "utf-8", width: null, height: null } });
+      return route.fulfill({ json: { path, name: "report.md", root_path: ROOT, size: 120, modified_ns: 1, version: "v1", kind: "markdown", mime: "text/markdown", width: null, height: null } });
     }
-    if (operation === "text") return route.fulfill({ json: { text: "# 报告\n\n正文", offset: 0, next_offset: null, size: 12, version: "v1", encoding: "utf-8" } });
+    if (operation === "text") return route.fulfill({ json: { text: "# 报告\n\n正文", offset: 0, next_offset: null, size: 12, version: "v1" } });
     if (operation === "watch") return route.fulfill({ contentType: "application/x-ndjson", body: '{"type":"ready","polling":false}\n' });
     return route.fulfill({ status: 404, json: { detail: "not found" } });
   });

@@ -62,6 +62,23 @@ test("表格：排序三态、筛选、数字列右对齐、引号内换行，�
   await expect(surface.locator(".cm-content")).toContainText("城市,人口,备注");
 });
 
+// 潜在缺陷：GBK 中文表格显示「这个文件不是文本」；日志前面全是英文、中间坏一个字节，读到后面报「解码失败」。
+test("旧编码的中文表格直接可读", async ({ page }) => {
+  const surface = await openPreview(page, "旧编码.csv");
+  await expect(surface.getByRole("table", { name: "表格" })).toContainText("张三");
+});
+
+test("旧编码的大日志：坏字节不挡住后面的内容，整文件查找能跳过去", async ({ page }) => {
+  const surface = await openPreview(page, "旧日志.txt");
+  await expect(surface.locator(".cm-content")).toContainText("INFO started ok");
+  await surface.getByRole("button", { name: "查找文件内容", exact: true }).click();
+  await surface.getByLabel("在文件中查找").fill("磁盘空间");
+  await surface.getByRole("button", { name: "在整个文件中查找", exact: true }).click();
+  await surface.getByText("磁盘空间不足").first().click();
+  await expect(surface.locator(".cm-content")).toContainText("磁盘空间不足");
+  await expect(surface.locator(".cm-content")).toContainText("结束标记");
+});
+
 // 潜在缺陷：表格视图按 Ctrl/Cmd+F 弹出 DOM 查找条（查不到虚拟滚动外的行，报「无结果」）；切到源码后查找丢失。
 test("表格里的查找就是筛选行：Ctrl/Cmd+F 把焦点交给筛选框，源码视图仍是全文查找", async ({ page }) => {
   const surface = await openPreview(page, "cities.csv");
@@ -205,7 +222,7 @@ test("任何文件的「更多」里都是这个文件的对象动作：添加�
   await surface.getByRole("button", { name: "更多阅读选项" }).click();
   const menu = page.getByRole("menu", { name: "更多阅读选项" });
   // 身在文件浏览器里，不给「在文件浏览器中打开」。
-  await expect(menu.getByRole("menuitem")).toHaveText(["添加到对话", "复制", "另存为", "打开方式", "在访达中显示", /^编码 /]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["添加到对话", "复制", "另存为", "打开方式", "在访达中显示"]);
   await expect(menu).toContainText(/修改于/);
   const openWith = menu.getByRole("menuitem", { name: "打开方式" });
   await openWith.hover();

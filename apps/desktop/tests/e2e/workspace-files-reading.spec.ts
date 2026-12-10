@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { API_ORIGIN } from "./e2e-env";
 import { WorkspaceFilesBackend } from "./workspace-files-backend";
 import { openWorkspaceFiles } from "./workspace-files-dock";
-import { dragSelectElement } from "./text-selection-helpers";
+import { dragSelectElement, PRESS_MS } from "./text-selection-helpers";
 
 /**
  * 阅读视图（Markdown 渲染）的定位与查找（真实后端）：样本由夹具 `reading-fixture` 按需生成在 reading/ 下，
@@ -80,13 +80,12 @@ test("渲染视图查找：查找浮层盖在表格的悬浮按钮之上", async
   expect(hit).toEqual({ onTable: false, inBar: true });
 });
 
-/** 真实鼠标选中一段 → 浮条「添加到对话」→ 回车：输入框上方多一条带来源的摘录。 */
+/** 真实鼠标选中一段 → 浮条「添加到对话」：输入框上方多一条带来源的摘录。 */
 async function quoteSelection(page: Page, surface: ReturnType<Page["getByTestId"]>, text: string) {
   const target = surface.getByText(text, { exact: true });
   await expect(target).toBeVisible();
   await dragSelectElement(page, target);
-  await page.locator('[data-slot="selection-toolbar"]').getByRole("button", { name: "添加到对话", exact: true }).click();
-  await page.getByLabel("写批注").press("Enter");
+  await page.locator('[data-slot="selection-toolbar"]').getByRole("button", { name: "添加到对话", exact: true }).click({ delay: PRESS_MS });
   const bar = page.locator('[data-slot="composer-quotes"] [data-quote-bar]');
   await expect(bar).toHaveCount(1);
   return bar;

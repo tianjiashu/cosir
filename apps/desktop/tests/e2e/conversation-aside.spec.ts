@@ -64,8 +64,8 @@ test("宽窗口默认固定为一列；打开右侧面板后收起，点开才�
   await expect(rail(page)).toHaveAttribute("data-conversation-aside", "docked");
 });
 
-// 目的：侧栏是对话画布上的附注；潜在缺陷：侧栏另占一整列时，滚动条竖在对话与侧栏之间、底部终端被它挤窄。
-test("固定的侧栏在对话视口里：靠视口最右侧，底部终端延伸到侧栏下方", async ({ page }, testInfo) => {
+// 目的：侧栏叠在对话视口上；潜在缺陷：侧栏另占一整列时，滚动条竖在对话与侧栏之间、底部终端被它挤窄。
+test("固定的侧栏叠在对话视口右侧：内容列让出它的宽度，底部终端延伸到侧栏下方", async ({ page }, testInfo) => {
   await expect(rail(page)).toHaveAttribute("data-conversation-aside", "docked");
   const thread = page.locator(".aui-thread-root");
   await expect(thread.getByRole("complementary", { name: "会话侧栏" })).toBeVisible();
@@ -73,6 +73,8 @@ test("固定的侧栏在对话视口里：靠视口最右侧，底部终端延�
   const railBox = (await rail(page).boundingBox())!;
   // 侧栏贴着视口右缘（只隔自身内边距与可能的滚动条），视口的滚动条因此在侧栏外侧。
   expect(threadBox.x + threadBox.width - (railBox.x + railBox.width)).toBeLessThan(24);
+  const footerBox = (await thread.locator('[data-slot="thread-footer"]').boundingBox())!;
+  expect(footerBox.x + footerBox.width).toBeLessThanOrEqual(railBox.x);
 
   await page.getByRole("button", { name: /^终端，/ }).click();
   const terminal = page.getByRole("region", { name: "终端面板" });

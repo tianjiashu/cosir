@@ -57,7 +57,11 @@ for (const colorScheme of ["light", "dark"] as const) test(`conversation objects
   await page.screenshot({ path: test.info().outputPath(`link-icons-${colorScheme}.png`) });
 });
 
-test("tool result links ask before leaving the app", async ({ page }) => {
+test("tool result links open right away, without asking", async ({ page }) => {
+  await page.addInitScript(() => {
+    const opened: string[] = [];
+    Object.assign(window, { openedUrls: opened, open: (url: string) => { opened.push(url); return null; } });
+  });
   await page.goto("/sessions/42");
   await page.locator('[data-slot="activity-head"]').click();
   await page.locator('[data-tool-call-id="search"]').getByRole("button").first().click();
@@ -67,5 +71,6 @@ test("tool result links ask before leaving the app", async ({ page }) => {
   await expect(result.locator("xpath=..").locator("img")).toHaveCount(0);
 
   await result.click();
-  await expect(page.getByText("打开外部链接？")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { openedUrls: string[] }).openedUrls)).toHaveLength(1);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });

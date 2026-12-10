@@ -75,7 +75,7 @@ test("read_file 读文本、读图片、读不了的图片：模型拿到图，�
   expect(requests[0].tools.map((tool) => tool.function.name)).not.toContain("read_image");
   const last = requests.at(-1)!;
   const results = last.messages.filter((message) => message.role === "tool").map(messageText);
-  expect(results[0]).toContain("[lines 1-2 of 2]\n1| def side():");
+  expect(results[0]).toContain("[lines 1-2 of 2]\n1→def side():");
   expect(results[1]).toBe("image, 1x1; it follows this result.");
   expect(results[2]).toContain("damaged or unsafe image");
   const carrier = last.messages.find((message) => imageParts(message).length > 0)!;

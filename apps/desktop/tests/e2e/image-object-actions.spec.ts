@@ -110,7 +110,7 @@ test("用户附件图片：只有图片那一组，另存为取原图字节，�
   const toolbar = page.getByRole("dialog", { name: "放大的图片" }).locator('[data-slot="lightbox-toolbar"]');
   await expect(toolbar.getByRole("button", { name: /更多操作/ })).toHaveCount(0);
   await toolbar.getByRole("button", { name: "另存为" }).click();
-  // 附件名没有后缀，另存时按原图的类型补上（`ObjectActions.withImageExtension`）。
+  // 附件名没有后缀，另存时按原图的类型补上（`imageFileName`）。
   await expect.poll(() => saveAsCalls(page)).toEqual([{ name: expect.stringMatching(/^图片-1\.[a-z]+$/) as unknown as string, byteLength: expect.any(Number) as unknown as number }]);
 
   await toolbar.getByRole("button", { name: "作为图片添加到对话" }).click();

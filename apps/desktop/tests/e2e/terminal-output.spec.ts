@@ -176,3 +176,33 @@ test("a short command clipped by a narrow column still has an expand action", as
   await call.getByRole("button", { name: "显示完整命令" }).click();
   await expect(call.locator('[data-terminal-command]')).not.toHaveClass(/line-clamp/);
 });
+
+// 目的：程序输出的带文字超链接（OSC 8）与普通网址同一条路：悬停看得到真实地址，点了直接打开。潜在缺陷：漏给 xterm 链接
+// 处理器时走它自带的英文 confirm，确认后先开空白窗口、被宿主拦下，怎么点都打不开。
+test("带文字的终端超链接：悬停显示真实地址，点击直接打开、不弹确认框", async ({ page, request }) => {
+  const url = "https://example.com/real/address";
+  await page.addInitScript(() => {
+    const opened: string[] = [];
+    Object.assign(window, { openedUrls: opened, open: (target?: string) => { opened.push(target ?? ""); return null; } });
+  });
+  let asked = 0;
+  page.on("dialog", (dialog) => { asked += 1; void dialog.accept(); });
+  const link = `\u001b]8;;${url}\u0007build report\u001b]8;;\u0007`;
+  await seedState(request, 42, state({ ...samples.ansi.display, output: `${link}\nsecond line\nthird line\n` }, "completed"));
+  await page.goto("/sessions/42");
+  await (await openCall(page)).getByRole("button", { name: "查看输出" }).click();
+  const reader = page.getByRole("dialog").locator('[data-terminal-mode="reader"]');
+  const row = reader.locator(".xterm-rows > div", { hasText: "build report" });
+  await expect(row).toBeVisible();
+  const box = (await row.boundingBox())!;
+  const middle = box.y + box.height / 2;
+  await page.mouse.move(box.x + 20, middle);
+  await page.mouse.move(box.x + 24, middle);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { openedUrls: string[] }).openedUrls)).toEqual([url]);
+  expect(asked).toBe(0);
+  await expect(reader.locator(`.xterm[title="${url}"]`)).toHaveCount(1);
+  await page.mouse.move(box.x + 24, middle + box.height * 2);
+  await expect(reader.locator(".xterm[title]")).toHaveCount(0);
+});

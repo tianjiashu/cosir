@@ -57,7 +57,7 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "dequal": "^2.0.3",
-    "katex": "^0.18.9",
+    "katex": "^0.16.47",
     "lucide-react": "^1.37.0",
     "mdast-util-from-markdown": "2.0.3",
     "mdast-util-gfm-table": "^2.0.0",

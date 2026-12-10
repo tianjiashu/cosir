@@ -48,6 +48,8 @@ test("产出的文件行：悬停出「⋯」、右键是同一份对象菜单�
   await page.screenshot({ path: test.info().outputPath("outputs-row-hover.png") });
   await row(page, "report.md").getByRole("button", { name: "更多操作 report.md" }).click();
   await expect(page.getByRole("menuitem")).toHaveText(["添加到对话", "复制", "另存为", "打开方式", "在访达中显示"]);
+  // 菜单打开时整页锁住指针，侧栏不例外：否则隔着菜单还能点到侧栏。
+  await expect(page.locator("[data-conversation-aside]")).toHaveCSS("pointer-events", "none");
   await page.getByRole("menuitem", { name: "另存为" }).click();
 
   await row(page, "report.md").locator('[data-slot="aside-output"]').click({ button: "right" });
@@ -72,5 +74,5 @@ test("产出的文件行可拖出；网址行不可拖、没有「⋯」，右�
   await url.hover();
   await expect(url.getByRole("button", { name: /^更多操作/ })).toHaveCount(0);
   await url.locator('[data-slot="aside-output"]').click({ button: "right" });
-  await expect(page.getByRole("menuitem")).toHaveText(["在内置浏览器打开", "用系统浏览器打开", "复制链接"]);
+  await expect(page.getByRole("menuitem")).toHaveText(["在内置浏览器打开", "用默认浏览器打开", "复制链接"]);
 });

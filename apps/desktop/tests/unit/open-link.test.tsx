@@ -2,12 +2,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Streamdown } from "streamdown";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { confirm, openUserTab, reveal } = vi.hoisted(() => ({
-  confirm: vi.fn<() => Promise<boolean>>(),
+const { openUserTab, reveal } = vi.hoisted(() => ({
   openUserTab: vi.fn<() => Promise<string>>(),
   reveal: vi.fn<() => Promise<void>>(),
 }));
-vi.mock("@/lib/confirm/confirm-store", () => ({ requestConfirmation: confirm }));
 vi.mock("@/lib/browser/user-tab-commands", () => ({ openUserTab }));
 vi.mock("@/lib/desktop-host", () => ({ desktopHost: { files: { reveal } } }));
 // 路径规则按平台定（`LocalPath`）：缺省 Linux，需要 Windows 写法的用例显式切换，不随跑测试的机器变。
@@ -31,6 +29,7 @@ vi.mock("@/lib/notify", () => ({ notify: { info: notifyInfo, error: vi.fn(), suc
 
 import { ExternalLinkRow } from "@/components/conversation/tools/call-views/detail-parts";
 import { MARKDOWN_LINK_COMPONENTS, MarkdownLinkScope } from "@/components/links/markdown-links";
+import { MarkdownSurface, useMarkdownSurfaceProps } from "@/components/markdown/markdown-surface";
 import { LinkSessionContext, useOpenLink, useWebOnlyLinkOpener, type LinkOpener } from "@/components/links/use-open-link";
 import { markdownRehypePlugins } from "@/components/markdown/markdown-rendering-config";
 import { AddToConversationProvider } from "@/components/add-to-conversation/add-to-conversation";
@@ -115,17 +114,16 @@ describe("useOpenLink", () => {
     expect(useFileBrowserStore.getState().byKey["workspace:7"].current).toBeNull();
   });
 
-  it("opens local servers in the session's built-in browser without confirmation", async () => {
+  it("opens local servers in the session's built-in browser", async () => {
     openUserTab.mockResolvedValue("tab-1");
     const opener = captureOpener(3);
     opener.open(opener.resolve("http://localhost:5173")!);
     // 新开的标签由 `openUserTab` 摆到面前（`revealBrowserTab`），链接这一层不再自己显示面板。
     await vi.waitFor(() => expect(openUserTab).toHaveBeenCalledWith(3, "http://localhost:5173"));
-    expect(confirm).not.toHaveBeenCalled();
     expect(windowOpen).not.toHaveBeenCalled();
   });
 
-  it("hands local servers to the system browser when there is no session", async () => {
+  it("hands local servers to the default browser when there is no session", async () => {
     const opener = captureOpener(null);
     opener.open(opener.resolve("http://localhost:5173")!);
     await vi.waitFor(() => expect(windowOpen).toHaveBeenCalledWith("http://localhost:5173", "_blank", "noopener,noreferrer"));
@@ -133,7 +131,7 @@ describe("useOpenLink", () => {
   });
 
   // 目的：Agent 写的 report.html 点开就是渲染结果，局域网设备与本机开发服务同等对待；潜在缺陷：只能看源码、工作区外
-  // 点不了，或局域网地址弹外链确认后交给系统浏览器。
+  // 点不了，或局域网地址交给默认浏览器。
   it("opens local HTML files and LAN servers in the session's built-in browser", async () => {
     openUserTab.mockResolvedValue("tab-1");
     const opener = captureOpener(3);
@@ -143,34 +141,30 @@ describe("useOpenLink", () => {
     await vi.waitFor(() => expect(openUserTab).toHaveBeenCalledWith(3, "file:///Users/x/%E6%B5%8B%E8%AF%95%E7%BB%93%E6%9E%9C/a.html"));
     opener.open(opener.resolve("http://192.168.1.5:5173")!);
     await vi.waitFor(() => expect(openUserTab).toHaveBeenCalledWith(3, "http://192.168.1.5:5173"));
-    expect(confirm).not.toHaveBeenCalled();
     expect(windowOpen).not.toHaveBeenCalled();
     expect(useDockStore.getState().open).toBe(false);
   });
 
-  // 目的：右键菜单明确选了打开位置就照办，外部地址进系统浏览器前仍先确认；潜在缺陷：选了内置浏览器却弹到系统浏览器，
-  // 或绕过外链确认。
-  it("opens web links where the user chose, still confirming external addresses for the system browser", async () => {
+  // 目的：右键菜单明确选了打开位置就照办；潜在缺陷：选了内置浏览器却弹到默认浏览器。
+  it("opens web links where the user chose", async () => {
     openUserTab.mockResolvedValue("tab-1");
-    confirm.mockResolvedValue(true);
     const opener = captureOpener(3);
     expect(opener.canOpenInBrowser).toBe(true);
     const external = opener.resolve("https://example.com/a");
     if (external?.kind !== "web") throw new Error("应解析为网页");
     opener.openWebIn(external, "browser");
     await vi.waitFor(() => expect(openUserTab).toHaveBeenCalledWith(3, "https://example.com/a"));
-    expect(confirm).not.toHaveBeenCalled();
+    expect(windowOpen).not.toHaveBeenCalled();
     const local = opener.resolve("http://localhost:5173");
     if (local?.kind !== "web") throw new Error("应解析为网页");
     opener.openWebIn(local, "system");
     await vi.waitFor(() => expect(windowOpen).toHaveBeenCalledWith("http://localhost:5173", "_blank", "noopener,noreferrer"));
     opener.openWebIn(external, "system");
     await vi.waitFor(() => expect(windowOpen).toHaveBeenCalledWith("https://example.com/a", "_blank", "noopener,noreferrer"));
-    expect(confirm).toHaveBeenCalledTimes(1);
     expect(captureOpener(null).canOpenInBrowser).toBe(false);
   });
 
-  // 目的：没有所属 Session 的界面不给点了没反应的入口；潜在缺陷：file 地址交给系统浏览器被宿主拦下，静默失败。
+  // 目的：没有所属 Session 的界面不给点了没反应的入口；潜在缺陷：file 地址交给默认浏览器被宿主拦下，静默失败。
   it("falls back to the file browser for local HTML when there is no session", () => {
     const opener = captureOpener(null);
     expect(opener.resolve("out/report.html")).toEqual({ kind: "workspace", path: "out/report.html", directory: false });
@@ -230,10 +224,8 @@ describe("useOpenLink", () => {
     opener.open({ kind: "local-path", path: "/Users/x/gone.md" });
     await vi.waitFor(() => expect(notifyInfo).toHaveBeenCalledWith("本机没有 /Users/x/gone.md", expect.anything()));
     expect(shown().tabs).toBe(2);
-    confirm.mockResolvedValueOnce(true);
     opener.open(opener.resolveDeliverable(deliveredUrl("https://example.com/r"))!);
     await vi.waitFor(() => expect(windowOpen).toHaveBeenCalledWith("https://example.com/r", "_blank", "noopener,noreferrer"));
-    expect(confirm).toHaveBeenCalledTimes(1);
   });
 
   it("没有所属 Session 时工作区内网页文件退回文件浏览器，工作区外的不可打开", () => {
@@ -242,15 +234,14 @@ describe("useOpenLink", () => {
     expect(opener.resolveDeliverable(deliveredFile(null, { absolutePath: "/Users/x/a.html" }))).toBeNull();
   });
 
-  it("confirms external links before opening them", async () => {
-    confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  // 目的：点链接就是要打开它，网页与邮件地址都当场交出去；潜在缺陷：中间又加一道询问，或外部网页跑进内置浏览器。
+  it("opens external pages and mail addresses outside right away", () => {
     const opener = captureOpener(3);
-    const target = opener.resolve("https://example.com")!;
-    opener.open(target);
-    await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
-    expect(windowOpen).not.toHaveBeenCalled();
-    opener.open(target);
-    await vi.waitFor(() => expect(windowOpen).toHaveBeenCalledWith("https://example.com", "_blank", "noopener,noreferrer"));
+    for (const url of ["https://example.com", "mailto:a@example.com"]) {
+      opener.open(opener.resolve(url)!);
+      expect(windowOpen).toHaveBeenLastCalledWith(url, "_blank", "noopener,noreferrer");
+    }
+    expect(openUserTab).not.toHaveBeenCalled();
   });
 });
 
@@ -337,6 +328,27 @@ describe("markdown links", () => {
     expect(html).toContain("图片：徽章");
     expect(html).not.toContain('href="https://img.example.com/b.svg"');
     expect(html).toMatch(/<img[^>]*src="http:\/\/localhost:5173\/a.png"/);
+  });
+
+  // 守卫：链接里的内容只显示、不自带交互（`useInsideMarkdownLink`），新增可点的正文组件漏了这条规则时在这里失败。
+  // 潜在缺陷：链接里套按钮或链接，一次点击同时触发两者。
+  it.each(["conversation", "document"] as const)("nests nothing interactive inside a link on the %s surface", (surface) => {
+    // 用渲染面真正的组件表；不经 `StaticMarkdown`，它读主题要 DOM。
+    const Body = () => (
+      <Streamdown mode="static" rehypePlugins={markdownRehypePlugins} components={useMarkdownSurfaceProps().components}>
+        {"[![本机](http://localhost:5173/a.png) `src/app.ts` `app.ts` ![网站](https://img.example.com/b.svg)](https://example.com)"}
+      </Streamdown>
+    );
+    const Doc = () => (
+      <MarkdownLinkScope opener={useOpenLink("message")}>
+        {surface === "conversation" ? <MarkdownSurface kind="conversation"><Body /></MarkdownSurface> : <Body />}
+      </MarkdownLinkScope>
+    );
+    const content = /<a [^>]*href="https:\/\/example\.com"[^>]*>([\s\S]*?)<\/a>/.exec(renderToStaticMarkup(inWorkspace(<Doc />)))?.[1];
+    expect(content).toContain('src="http://localhost:5173/a.png"');
+    expect(content).toContain("src/app.ts");
+    expect(content).toContain("图片：网站");
+    expect(content).not.toMatch(/<(?:a|button)\b|role="button"|tabindex/i);
   });
 
   it("keeps relative hrefs intact through sanitizing and links them to the file browser", () => {

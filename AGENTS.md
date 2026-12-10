@@ -50,6 +50,10 @@ Electron 桌面应用
 
 进行开发工作前，必须阅读并遵守根目录的 [开发约定](开发约定.md)，其中包含第零铁律、三条铁律、调查与交付要求、代码组织、校验和日志规范；该文档是本文件的组成部分。
 
+## 代码审查约定
+
+进行代码审查前，必须先阅读并遵守根目录的 [REVIEW.md](REVIEW.md)，其中规定审查工作流、局部初验与端到端证据要求，以及向用户说明结论的方式；该文档是本文件的组成部分。
+
 ## 进程生命周期边界
 
 ### 桌面宿主与后端
@@ -103,7 +107,7 @@ React 与 Electron main 只通过 preload 暴露的 `window.cosirHost` 交互。
 
 #### 渲染进程边界
 
-应用渲染进程开启 `contextIsolation` 和 `sandbox`，不暴露 Node。主窗口只能导航到自身来源；站外链接交系统浏览器，新窗口拒绝。渲染会话的网页请求只允许本机回环；主窗口顶层 frame 对当前后端的直连请求由宿主加身份 capability，子 frame 与重定向不能借此提权。React 不自行管理后端进程。
+应用渲染进程开启 `contextIsolation` 和 `sandbox`，不暴露 Node。主窗口只能导航到自身来源；站外链接不经询问交给默认浏览器（协议白名单与唯一出口在 `electron/main/external-url.ts`），新窗口拒绝。渲染会话的网页请求只允许本机回环；主窗口顶层 frame 对当前后端的直连请求由宿主加身份 capability，子 frame 与重定向不能借此提权。React 不自行管理后端进程。
 
 ### 宿主工具链路（后端工具 → Electron main）
 
@@ -223,9 +227,9 @@ Assistant UI wire schema 只属于 `assistant_transport/`，不进入 workflow�
 
 ### 内容与导航
 
-- 会话侧栏是对话视口内当前 Session 的状态摘要；右侧面板是按会话组织的内容标签与定位器，两者不互相承载。面板标签不拥有内容事实：网页归 Electron 宿主，文件由文件浏览服务读取，后台工作归 Session，配置提议归后端；面板 store 只保存顺序、选中项和布局偏好。打开内容经 `useDockActions` 绑定当前会话；委派会话详情进入后台任务看板。面板离开对话页时隐藏，已访问的非网页内容按所属身份保留，隐藏内容经可见性上下文停掉无意义的工作；浏览器只挂当前激活的网页内容，原生网页画面必须显式摘下，不能只靠 CSS 隐藏。
+- 会话侧栏是叠在对话视口上的当前 Session 状态摘要，与对话各自滚动（滚动隔离），不放进对话滚动容器；右侧面板是按会话组织的内容标签与定位器，两者不互相承载。面板标签不拥有内容事实：网页归 Electron 宿主，文件由文件浏览服务读取，后台工作归 Session，配置提议归后端；面板 store 只保存顺序、选中项和布局偏好。打开内容经 `useDockActions` 绑定当前会话；委派会话详情进入后台任务看板。面板离开对话页时隐藏，已访问的非网页内容按所属身份保留，隐藏内容经可见性上下文停掉无意义的工作；浏览器只挂当前激活的网页内容，原生网页画面必须显式摘下，不能只靠 CSS 隐藏。
 - 工作区文件和工作区外本机文件共用浏览与预览能力，来源差异收在 `FileScope` 和后端 `service/file_browser/` 的位置对象；规范化后落在工作区内的路径归工作区「文件」。本机路径的写法、比较和归属由 `LocalPath` 统一判断；打开路径经 `components/local-files/use-open-local-path.ts`。前端不自行读取工作区文件。
-- 链接分识别、解析、打开：各内容面只识别，`lib/links/resolve-link.ts` 统一解析，`components/links/use-open-link.ts` 按目标选择面板、内置浏览器或系统浏览器。可点的文件、图片、网址登记为对象（`lib/object-actions/object-targets.ts`），右键、「⋯」、灯箱与拖出的动作只来自 `ObjectActions`，各内容面不写菜单；一切「添加到对话」只经 `components/add-to-conversation/`。Markdown 的对话面与文档面由 `components/markdown/markdown-surface.tsx` 统一判定，选中文本由 `components/text-selection/` 统一处理；整文件引用与摘录保持不同语义。
+- 链接分识别、解析、打开：各内容面只识别，`lib/links/resolve-link.ts` 统一解析，`components/links/use-open-link.ts` 按目标选择面板、内置浏览器或默认浏览器。可点的文件、图片、网址登记为对象（`lib/object-actions/object-targets.ts`），右键、「⋯」、灯箱与拖出的动作只来自 `ObjectActions`，各内容面不写菜单；一切「添加到对话」只经 `components/add-to-conversation/`。Markdown 的对话面与文档面由 `components/markdown/markdown-surface.tsx` 统一判定，选中文本由 `components/text-selection/` 统一处理；整文件引用与摘录保持不同语义。
 
 ## 工具 UI 渲染边界
 

@@ -115,8 +115,30 @@ describe("estimateMessageHeight", () => {
     expect(estimateMessageHeight(assistant(text("### 标题\n\n一段话")))).toBe(131);
     expect(estimateMessageHeight(assistant(text("- 一\n- 二\n- 三")))).toBe(150);
     expect(estimateMessageHeight(assistant(text(table(6)))) - estimateMessageHeight(assistant(text(table(3))))).toBe(3 * 39);
-    // 代码每行实测 23px（对话里的代码块由应用画，见 conversation-code-block.tsx）。
-    expect(estimateMessageHeight(assistant(text(code(15)))) - estimateMessageHeight(assistant(text(code(5))))).toBe(10 * 23);
+    // 代码每行实测 22px（对话里的代码块由应用画，见 conversation-code-block.tsx）。
+    expect(estimateMessageHeight(assistant(text(code(15)))) - estimateMessageHeight(assistant(text(code(5))))).toBe(10 * 22);
+  });
+
+  // 目的：代码与表格会折行，估高跟着内容与列宽走；潜在缺陷：一行代码、一行表格恒按一行算，长内容首次经过时滚动跳动。
+  it("代码长行与表格单元格按折行后的行数计高，列变窄时更高", () => {
+    const height = (value: string, width = 736) => estimateMessageHeight(assistant(text(value)), undefined, width);
+    const fenced = (line: string) => ["```ts", line, "```"].join("\n");
+    expect(height(fenced("x".repeat(70)))).toBe(height(fenced("x")));
+    expect(height(fenced("x".repeat(200))) - height(fenced("x"))).toBe(2 * 22);
+    expect(height(fenced("x".repeat(200)), 488)).toBeGreaterThan(height(fenced("x".repeat(200))));
+
+    const row = (cell: string) => `| 名称 | 说明 |\n| --- | --- |\n| 项 | ${cell} |`;
+    expect(height(row("说明".repeat(10)))).toBe(height(row("短")));
+    expect(height(row("说明".repeat(60)))).toBeGreaterThan(height(row("短")) + 22);
+    expect(height(row("说明".repeat(60)), 488)).toBeGreaterThan(height(row("说明".repeat(60))));
+    // 链接地址不占宽度；转义的竖线不分列；空单元格不影响。
+    expect(height(row(`[名字](https://example.com/${"a".repeat(200)})`))).toBe(height(row("名字")));
+    expect(height(row("a \\| b"))).toBe(height(row("a b")));
+    expect(height("| a | b |\n| --- | --- |\n|  |  |")).toBe(height(row("短")));
+    // 列多到横向滚动时各列取下限，不再往下压；行数极多的表也能算完。
+    const wide = (columns: number) => [1, 2, 3].map((line) => `|${(line === 2 ? " --- |" : " 中文内容说明 |").repeat(columns)}`).join("\n");
+    expect(height(wide(30))).toBe(height(wide(16)));
+    expect(Number.isFinite(height(`| a |\n| --- |\n${"| b |\n".repeat(200_000)}`))).toBe(true);
   });
 
   it("completed process folding uses the same outcome rule as rendering", () => {

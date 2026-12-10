@@ -17,7 +17,7 @@ test("a confirm dialog wraps a long URL inside its own width", async ({ page }) 
   // 浏览器里经 Vite 按路径加载真实的确认入口（不经业务界面，只验证对话框外壳）。
   void page.evaluate(async ([url, modulePath]) => {
     const store = await import(/* @vite-ignore */ modulePath) as typeof import("../../lib/confirm/confirm-store");
-    void store.requestConfirmation({ title: "打开外部链接？", description: url, confirmLabel: "打开" });
+    void store.requestConfirmation({ title: "继续？", description: url, confirmLabel: "继续" });
   }, [URL, "/lib/confirm/confirm-store.ts"] as const);
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("xsec_source");

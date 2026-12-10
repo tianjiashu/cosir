@@ -67,7 +67,7 @@ test("消息图片放大避开消息裁剪，关闭后恢复焦点与滚动", as
   expect(await page.evaluate(() => document.body.style.overflow)).toBe("");
 });
 
-// 目的：对话里的代码块全屏只看这一块，长行按窗口宽度折行（正文里不折）；潜在缺陷：浮层没铺满、被消息裁剪，
+// 目的：对话里的代码块全屏只看这一块，长行按窗口宽度折行；潜在缺陷：浮层没铺满、被消息裁剪，
 // 或者退出后焦点丢了、背景滚动的锁没解开。
 test("对话里的代码块全屏铺满窗口、长行折行，两种退出入口可用并归还焦点", async ({ page, request }) => {
   const code = [`const wide = "${"x".repeat(200)}";`, "const short = 1;"].join("\n");
