@@ -99,6 +99,11 @@ _CASES: dict[str, tuple[list[dict[str, Any]], list[int] | None, bool]] = {
     "交付物不挪位、重交只留最后一次": (
         [_text("结论", 1), _deliver("d1", "a", "b"), _deliver("d2", "b"), _deliver("d3", "b")], [1], True,
     ),
+    "停在审批上的调用自己成块，决定后归回活动段": (
+        [_call("c1"), _call("c2", "execute_terminal", "pending", awaitingUser=True), _call("c3", status="cancelled")],
+        None,
+        False,
+    ),
     "运行中全部可见": ([_text("旁白", 1), _call("c1", status="running"), _text("还在写", 2)], None, False),
     "停止的回复没有最终正文": ([_text("半截", 1), _call("c1", status="cancelled")], [], True),
     "空白不显示也不切断，来信成组": (

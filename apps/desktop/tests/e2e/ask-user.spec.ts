@@ -50,7 +50,7 @@ function askingState(): FixtureState {
       turn: 1, resumable: false, status: "suspended", endReason: null, error: null, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z",
     },
     queuedMessages: [],
-    contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
+    contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [] }, background: { tasks: [], foregroundWaits: [] },
   };
 }
 
@@ -185,7 +185,7 @@ test("挂着提问点停止：卡片收敛成一行「已停止」，不再能�
   expect(await decisions(request)).toEqual([]);
 });
 
-test("输入框只有一个按钮位：空着是停止，打字变发送；侧栏写明待回答而不是进行中", async ({ page, request }) => {
+test("输入框只有一个按钮位：空着是停止，打字变发送；侧栏写明待你处理而不是进行中", async ({ page, request }) => {
   await openQuestion(page, request);
   const stop = page.getByRole("button", { name: "停止", exact: true });
   const send = page.getByRole("button", { name: "发送", exact: true });
@@ -197,6 +197,6 @@ test("输入框只有一个按钮位：空着是停止，打字变发送；侧�
   await expect(stop).toHaveCount(0);
 
   const sidebar = page.getByRole("tree");
-  await expect(sidebar.getByRole("img", { name: "待回答" })).toBeVisible();
+  await expect(sidebar.getByRole("img", { name: "待你处理" })).toBeVisible();
   await expect(sidebar.getByRole("img", { name: /进行中/ })).toHaveCount(0);
 });

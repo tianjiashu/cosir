@@ -60,7 +60,7 @@ export function composeSections(parts, { settled, finished, isBody }) {
       const keys = deliveredKeys(part).filter((key) => owners.get(key) === index);
       if (widgetAt.has(index)) interrupt("widget", "body", widgetAt.get(index), index);
       else if (keys.length) interrupt("deliverables", "body", index, index, { keys });
-      else if (placementOf(part).area === "standalone") interrupt("standalone", "process", index);
+      else if (placementOf(part).area === "standalone" || part.awaitingUser) interrupt("standalone", "process", index);
       else if (["activity", "content"].includes(placementOf(part).area) || needsAttention(part)) {
         if (!group) {
           group = { kind: "calls", zone: "process", parts: [], start };

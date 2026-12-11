@@ -400,7 +400,6 @@ def test_get_state_returns_preinstalled_snapshot_without_rebuild() -> None:
             "terminal": {
                 "permissionMode": "request_approval",
                 "sessions": [],
-                "approvals": [],
             },
             "background": {"tasks": [], "foregroundWaits": []},
         }

@@ -40,7 +40,7 @@ test("排队消息操作切走再回来仍只提交一次", async ({ page, reque
     title: "原会话", messages: [], messageOffset: 0, activity: null,
     queuedMessages: [{ id: "q-remount", role: "user", delivery: "next_run", origin: null, clientMessageId: null,
       source: null, parts: [{ type: "text", text: "等候操作的消息", status: "completed" }] }],
-    terminal: { permissionMode: "request_approval", approvals: [] },
+    terminal: { permissionMode: "request_approval" },
   });
   await page.addInitScript(() => window.localStorage.clear());
 

@@ -18,7 +18,7 @@ from app.models.message_context.message_metadata.user_message_metadata import Us
 
 async def test_released_drive_leaves_no_user_input_in_the_mailbox(monkeypatch) -> None:
     """停止前刚投进、还没并入的用户输入仍在外部队列；mailbox 里的副本随驱动收尾丢弃，
-    否则空闲期间子 Agent 申请批准会被判成「页面上有新输入」而一直让位。"""
+    不留给驱动之外的读取方误判。"""
     gate = asyncio.Event()
 
     class Driver:

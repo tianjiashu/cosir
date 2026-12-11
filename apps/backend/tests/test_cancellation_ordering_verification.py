@@ -191,6 +191,7 @@ def _project_cancelled_via_real_path(
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
         1,
+        False,
     )
     assert len(captured) == 1
     return captured[0]

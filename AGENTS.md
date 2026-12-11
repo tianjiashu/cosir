@@ -66,13 +66,13 @@ Electron 桌面应用
 
 ### 后端启动、关闭与恢复
 
-- 后端 lifespan 装配数据库、服务依赖、工具、Session actor、Run 执行和观测；启动失败也清理已构造资源。关闭时先停止新的后台结果投递与终端批准，再停 actor 和 Run，最后关闭服务依赖与终端会话（`apps/backend/app/lifespan.py`）。
+- 后端 lifespan 装配数据库、服务依赖、工具、Session actor、Run 执行和观测；启动失败也清理已构造资源。关闭时先停止新的后台结果投递，再停 actor 和 Run，最后关闭服务依赖与终端会话（`apps/backend/app/lifespan.py`）。
 - 持续推送的 HTTP 长连接在 uvicorn 开始关闭时经 `server_stopping.until` 正常结束；新增长连接沿用此入口。WebSocket 由 uvicorn 主动断开；优雅关闭时限仅兜底其他未完成请求（`apps/backend/app/server_stopping.py`）。
-- 后端重启恢复只由 `RecoverService.recover_after_restart` 在运行时装配完成后按序执行：遗留 `running` Run（含子 Run）收敛为 `cancelled`，`suspended` Run 保留等待唤醒；外部消息队列保留，进程内执行者、订阅者与终端单次批准不恢复，也不重放旧 Agent 执行。被收敛 Run 所在 Session 的待回答调用统一作废；没有 Run 被收敛的 Session 保留提问，挂起的 Run 继续等待用户决定。未完成调用的占位收敛为「已中断」，受影响的 Session 与沿派生链等待它们的上级收到重启通知；通知只唤醒挂起的 Run，不为闲置 Session 开新 Run。显式恢复仍从 `prepare_input` 进入模型循环；重启本身不生成 Run 结论。
+- 后端重启恢复只由 `RecoverService.recover_after_restart` 在运行时装配完成后按序执行：遗留 `running` Run（含子 Run）收敛为 `cancelled`，`suspended` Run 保留等待唤醒；外部消息队列保留，进程内执行者与订阅者不恢复，也不重放旧 Agent 执行。被收敛 Run 所在 Session 在等用户决定的调用（提问、审批）统一作废；没有 Run 被收敛的 Session 保留它们，挂起的 Run 继续等待用户决定。未完成调用的占位收敛为「已中断」，受影响的 Session 与沿派生链等待它们的上级收到重启通知；通知只唤醒挂起的 Run，不为闲置 Session 开新 Run。显式恢复仍从 `prepare_input` 进入模型循环；重启本身不生成 Run 结论。
 
 ### 终端权限与会话
 
-- Agent 命令的终端权限是 Session 持久事实；每条命令启动时取自身及派生方链最严权限，之后的切换不改已启动命令。子 Agent 与分叉创建时继承来源当时的权限；跨派生树 `session_send` 不得使消息流向权限更宽的 Session。单次批准只属于原工具调用，留在进程内等待，取消或重启即失效，未知结果不自动重放。页面接受新输入时撤销该页批准并停下相关子 Agent 驱动；停止或删除只撤本 Session 发起的批准。
+- Agent 命令的终端权限是 Session 持久事实；每条命令启动时取自身及派生方链最严权限，之后的切换不改已启动命令。子 Agent 与分叉创建时继承来源当时的权限；跨派生树 `session_send` 不得使消息流向权限更宽的 Session。单次批准只属于原工具调用，与提问同一条等待链路（见「等用户决定」）；批准后由系统照原参数执行一次、届时重新检查权限，未知结果不自动重放。子 Agent 不能申请批准：越权调用当场拒绝，由它写进汇报交给上级。
 - 单条命令的 `in_sandbox` 提权仍受沙箱和控制目录边界约束，`no_sandbox` 才退出沙箱。本机通信目标的长期放行只由用户在系统级配置，Agent 不能提议；启动命令时现读。Python 构造策略，OS 强制执行由 Rust Terminal Worker 承担（`tools/terminal_runtime/permissions/`）。
 - 交互终端归 Session，不归单次 Run：Run 结束、失败、取消或历史记录删除都不关它；用户关闭、shell 自然退出、Session 删除提交后及后端退出时清理，不跨后端重启恢复。`TerminalSessionService` 持有活会话并把状态投影到 snapshot；用户经每会话可写的 `terminal-v2` WebSocket 操作。Agent 可列出和读取本 Session 的交互终端与仍在运行的 `execute_terminal` 命令，`terminal_stop` 只停后者；`terminal_write` 只给允许的 Session 类型，最多填入一行待用户按回车的命令，同一 Session 仅一条尚未被用户接手，必要时新开用户终端。用户输入不因 Agent 填入而被拒。
 - 一次性命令与交互终端的命令进程均由 Terminal Worker 启动和清理；后端被强杀时 worker 从 stdin EOF 自行收尾。`execute_terminal` 的运行中命令与用户终端分属两个集合，Agent 的列举与读取才合并两者（`tools/terminal_runtime/`、`tools/tool_handler/terminal/session_terminals.py`）。
@@ -123,7 +123,7 @@ Electron main 是 WebSocket `/host/link` 的客户端：后端 ready 时连接�
 
 #### 命令与响应
 
-Assistant UI wire schema 只属于 `assistant_transport/`，不进入 workflow、领域 service 或 storage。`assistant_transport/api.py` 管 Session 或消息寻址的 HTTP 形状与错误映射，`AssistantTransportService` 编排用户路径；命令不携带 `run_id`。发送、排队消息立即发送或删除、撤回、恢复、工具决定、单调用取消或转后台等经各自端点处理；终端审批、终端权限和提议卡也有独立命令。用户命令完成本次后端处理才返回 200 `{}`，输入不合法为 400、Session 不存在为 404、状态冲突为 409；Session 取消是投递即返回 202，实际结局由 snapshot 确认。被拒命令不进 snapshot。普通本机 HTTP/WebSocket 入口校验宿主 capability，`/health` 是存活探测例外；宿主工具链路使用自己的首帧 token。
+Assistant UI wire schema 只属于 `assistant_transport/`，不进入 workflow、领域 service 或 storage。`assistant_transport/api.py` 管 Session 或消息寻址的 HTTP 形状与错误映射，`AssistantTransportService` 编排用户路径；命令不携带 `run_id`。发送、排队消息立即发送或删除、撤回、恢复、工具决定（提问与审批同一个）、单调用取消或转后台等经各自端点处理；终端权限和提议卡也有独立命令。用户命令完成本次后端处理才返回 200 `{}`，输入不合法为 400、Session 不存在为 404、状态冲突为 409；Session 取消是投递即返回 202，实际结局由 snapshot 确认。被拒命令不进 snapshot。普通本机 HTTP/WebSocket 入口校验宿主 capability，`/health` 是存活探测例外；宿主工具链路使用自己的首帧 token。
 
 #### 会话订阅与历史窗口
 
@@ -131,7 +131,7 @@ Assistant UI wire schema 只属于 `assistant_transport/`，不进入 workflow�
 
 #### 应用级会话状态
 
-应用级 `GET /session-feed/stream` 是一条 NDJSON 长订阅，供侧栏、命令面板和看板读全部 Session 的状态。首帧及周期对账发全部现存 Session，变化发 `changed`，删除提交后发 `removed`；同一 Session 的待发变化只留最新值，删除压过迟到变化。执行状态取当前 Run，待回答取 HITL 等待，待审批取显示会话上的进程内终端批准，未读结果取 Session 持久事实，这些是正交状态。`catalog` 只通知侧栏目录失效，内容仍从目录 API 读取。前端由 `AppLayout` 维持一条订阅写入 `lib/session-status/`，断线保留上次值并标记未同步，重连用整表收敛；不轮询，也不从 workspace 列表或对话 snapshot 推断跨会话状态。
+应用级 `GET /session-feed/stream` 是一条 NDJSON 长订阅，供侧栏、命令面板和看板读全部 Session 的状态。首帧及周期对账发全部现存 Session，变化发 `changed`，删除提交后发 `removed`；同一 Session 的待发变化只留最新值，删除压过迟到变化。执行状态取当前 Run，待你处理取等用户决定的占位行，未读结果取 Session 持久事实，这些是正交状态。`catalog` 只通知侧栏目录失效，内容仍从目录 API 读取。前端由 `AppLayout` 维持一条订阅写入 `lib/session-status/`，断线保留上次值并标记未同步，重连用整表收敛；不轮询，也不从 workspace 列表或对话 snapshot 推断跨会话状态。
 
 ### Session 调度与停止边界
 
@@ -139,9 +139,13 @@ Assistant UI wire schema 只属于 `assistant_transport/`，不进入 workflow�
 
 #### 输入与推进
 
-发送默认 `immediate`：执行中投进 Session mailbox，下一次模型请求前并入；挂起时唤醒同一个 Run；空闲时开新 Run。用户要求 `queue` 时，执行中或仅等后台结果的挂起 Run 之后按 `next_run` 处理；空闲、等用户回答或页面上等终端审批时仍立即处理，避免互等。把排队消息“立即发送”是在原行改投递时机，身份不变，并尝试取消本 Session 当前执行中的工具调用。Run 完成或挂起后可继续判定剩余消息，取消或失败后不自动接续。
+发送默认 `immediate`：执行中投进 Session mailbox，下一次模型请求前并入；挂起时唤醒同一个 Run；空闲时开新 Run。用户要求 `queue` 时，执行中或仅等后台结果的挂起 Run 之后按 `next_run` 处理；空闲、等用户决定（提问、审批）时仍立即处理，避免互等。把排队消息“立即发送”是在原行改投递时机，身份不变，并尝试取消本 Session 当前执行中的工具调用。Run 完成或挂起后可继续判定剩余消息，取消或失败后不自动接续。
 
 调度判定集中在 `Action.decide`：有执行者只投递立即消息；挂起 Run 只由允许唤醒活动 Run 的新消息继续；终态或无 Run 时，新消息须允许开 Run。系统通知通常随下次推进并入，重启中断通知只唤醒活动 Run；被停工作的 `owed` 通知在空闲时只为欠派生方汇报的委派子会话开 Run。新 Run 选择仍可用的模型配置：用户亲手输入优先，其余输入随这次 Run 一并收下；同类输入先取最早的立即消息，再取排队消息。模型已删除的输入留队列，不挡后续可运行输入。主人输入随时可开 Run；非主人消息连续自动开 Run 有额度，上次 Run 被停止或失败时额度清零，消息留队列等主人下次开口。恢复由 actor 在闸门内从 `prepare_input` 重启同一可恢复 Run，不由 attach 或连接重连触发。
+
+#### 等用户决定
+
+提问与审批只有一条链路：工具在这一次调用里返回等待占位，同批后面的调用不执行，Run 挂起；用户经同一个决定入口作答，决定入队叫醒，算主人开口。只有批准之后不同：提问（`ToolDefinition.user_decision`）的回答交给模型，其余由系统照原参数执行原调用、结果追加成消息，至多执行一次（`core/workflow/user_decision/held_call.py`）。新增一种审批只需在 handler 里返回占位，不改调度、入口与投影。用户没决定就发新消息、停止、失败或重启收敛 Run 时作废，规则只在 `decision_expiry.py`。不面向用户的 Session 不产生等待，统一收口为拒绝。提议卡不挡 Run，不属于这条链路。
 
 #### 汇报、停止与恢复
 
@@ -240,7 +244,7 @@ Assistant UI wire schema 只属于 `assistant_transport/`，不进入 workflow�
 - 调用行是工具调用的统一入口，详情由 `displayData.kind` 经 `components/conversation/tools/call-view-registry.ts` 路由；无 `kind`、未知 `kind` 或载荷无效时保留通用标题与状态。后台看板中的调用只保留行，详情与操作在看板。前端不从 `args`、`result`、模型正文或工具名反推状态和结果。
 - 回复怎么排只由后端定：哪些话是正文归 `core/context/reply_body.py`（交给上级的汇报同一规则），各区段的合并、顺序与出现时机归 `projection/reply_composition.py`，连同复制回复的范围随消息的 `composition` 下发，实时与冷重建共用。内容按 Agent 输出顺序，末尾区段固定，下一步建议永远最后。前端 `lib/assistant/turn/turn-layout.ts` 照清单画，只叠加「正在做什么」与开合，渲染与估高共用，不判断、不重排。
 - **卡片**（`show_widget` / `edit_widget`）是模型写的 HTML：宿主先离屏试画（`electron/main/widgets/`），画得出来才进正文，失败原因与真实像素截图都交给模型自己核对；每一版记在结果行 `facts.widget`，修改从模型可见的最近一版接着改。两处画用同一个隔离框、配置与主题（`lib/widget/`），框的来源为空、不能发请求，`generative-frame` 只在那里接入；卡片只能把话填进输入框、请求打开链接，且只在用户真的操作过之后——由先于卡片运行的守卫（`widget-guard.ts`）认定，不看焦点。设计规范由该包导出成内置 Skill `cosir-widgets`，改 `apps/desktop/scripts/export-widget-guidance.mjs` 后重新导出。
-- `ToolObservation.status` 是执行结局；Transport part 的 `pending`、`running`、`completed`、`failed`、`cancelled` 是展示生命周期。等待用户操作读取显式 `awaitingUser`，后台读取后台记录，不能从 `pending` 猜；终端批准来自 Session 终端事实。`ToolObservation.waiting` 是互斥的工作流控制事实：等用户决定、后台工作或等消息；它不属于 `display_data`。后台工作属于 Session，Run 不因它保持运行；需挂起时由 workflow 的 `prepare_input` 在观察结果落定后裁决。
+- `ToolObservation.status` 是执行结局；Transport part 的 `pending`、`running`、`completed`、`failed`、`cancelled` 是展示生命周期。等待用户操作读取显式 `awaitingUser`，后台读取后台记录，不能从 `pending` 猜。`ToolObservation.waiting` 是互斥的工作流控制事实：等用户决定、后台工作或等消息；它不属于 `display_data`。后台工作属于 Session，Run 不因它保持运行；需挂起时由 workflow 的 `prepare_input` 在观察结果落定后裁决。
 - 模型阶段活动与推理正文分离：Transport 只投影瞬时 `modelActivity`，不传推理原文。工具失败原因只给模型，Run 错误由单独通道展示；前端不得显示堆栈、原始异常、原始 prompt、凭据或大段模型正文。执行结果与状态分离，文件变更卡是逐次操作记录，不代表工作区净差异。工具图片经附件与模型观察链路处理，展示图片只引用已保存的资源。
 
 ## 后端架构
@@ -275,9 +279,9 @@ Assistant UI wire schema 只属于 `assistant_transport/`，不进入 workflow�
 - `apps/backend/app/storage/`：SQLite engine、ORM、CRUD 与事务边界；不持有运行中的 actor、终端或订阅。`apps/backend/app/session_runtime/` 持有 Session 运行时资源空间、actor 生命周期和 Session/workspace 操作闸门；持久化记录仍由 storage 拥有。
 - `apps/backend/app/core/agents/`、`apps/backend/app/core/llm_provider/`：分别承载 Agent 定义、注册与运行配置，以及模型协议接入、消息转换和模型失败归类。
 - `apps/backend/app/core/context/`：模型上下文、系统提示词和模型可见消息规则。`prompt_sources/` 统一配置来源的投影、指纹与变更说明，`turn_visibility.py` 统一回合的可见输入与回复判定；首次构造、运行期通知和冷重建复用所属规则。
-- `apps/backend/app/core/workflow/`：Run 执行流程。`message_queue/` 管 inbox 消息语义、队列与待处理消息选择，`execution_state/` 管执行状态、RuntimeContext 与投递 mailbox，`nodes/` 执行各步，`cancel/` 管取消，`notices/` 管通知，`user_decision/` 管工具决定的结算，`branch/` 管随本次驱动收尾的模型支线。Session 调度者与执行登记分别归 `core/session_actor.py`、`core/session_execution.py`，推进规则归 `workflow/dispatch_policy.py`。
+- `apps/backend/app/core/workflow/`：Run 执行流程。`message_queue/` 管 inbox 消息语义、队列与待处理消息选择，`execution_state/` 管执行状态、RuntimeContext 与投递 mailbox，`nodes/` 执行各步，`cancel/` 管取消，`notices/` 管通知，`user_decision/` 管等用户决定的调用（作答、批准后执行、作废），`branch/` 管随本次驱动收尾的模型支线。Session 调度者与执行登记分别归 `core/session_actor.py`、`core/session_execution.py`，推进规则归 `workflow/dispatch_policy.py`。
 - `apps/backend/app/core/orchestration/`：多 Agent 派生关系上的规则，包括派生、停止、未了结工作、汇报与收回；actor 和 service 按生命周期时机调用，不在各入口复制编排规则。
-- `apps/backend/app/core/tool/`：工具契约、注册表、参数校验、结果、执行管线和不依赖本机执行环境的工具。`handler/` 放通用工具，`multi_agent/` 管委派与工具面规则，`session_management/` 管跨会话操作，`terminal_approval/` 管终端单次批准的进程内等待。后台命令和文件变更等外部能力经此层端口接入；`placeholder_settlement.py` 统一 Run 之外的占位结算。
+- `apps/backend/app/core/tool/`：工具契约、注册表、参数校验、结果、执行管线和不依赖本机执行环境的工具。`handler/` 放通用工具，`multi_agent/` 管委派与工具面规则，`session_management/` 管跨会话操作。后台命令和文件变更等外部能力经此层端口接入；`placeholder_settlement.py` 统一 Run 之外的占位结算。
 - `apps/backend/app/core/permission/`：受保护路径与设备文件等访问规则；宿主平台事实归 `common/host_platform/`，路径身份归 `common/path/`，实际终端隔离由 Rust Worker 执行。
 - `apps/backend/app/core/events/`：只定义执行事件及输出端口。`core` 不依赖 `assistant_transport`，经 `EventSink` 把事实交给传输层投影，实现由应用生命周期装配。
 - `apps/backend/app/tools/`：本机工具实现与装配。工具按谁执行分三处：`tool_handler/` 由后端执行（参数模型在 `tool_models/`），`client_tools/` 由用户设备上的客户端执行（链路、基类与浏览器、卡片各族工具同在，`browser/runtime/` 管标签上下文与回收），`mcp/` 由外部 MCP 服务执行（客户端、连接池、授权与外部工具目录）。`display/` 是展示事实投影；`file_system/` 拥有文件访问、读写知识与写入规则，`shell/` 拥有 shell 定位与命令环境，`tool_registration.py` 装配工具。MCP 配置事实仍归 `service/configuration/mcp/`。

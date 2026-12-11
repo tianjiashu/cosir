@@ -473,6 +473,7 @@ def test_success_emits_running_then_completed(
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
         1,
+        False,
     )
 
     assert observation.status == "success"
@@ -526,6 +527,7 @@ def test_running_is_emitted_only_after_admission(
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
         1,
+        False,
     )
 
     assert seen_during_handler == [["running"]]
@@ -552,6 +554,7 @@ def test_unknown_tool_emits_failed_without_running(
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
         1,
+        False,
     )
 
     assert observation.status == "error"
@@ -583,6 +586,7 @@ def test_profile_denied_tool_emits_failed_without_running(
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
         1,
+        False,
     )
 
     assert observation.status == "error"
@@ -610,6 +614,7 @@ def test_invalid_arguments_emit_failed_without_running(
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
         1,
+        False,
     )
 
     assert observation.status == "error"
@@ -641,6 +646,7 @@ def test_denied_calls_emit_failure_without_running(
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
         1,
+        False,
         )
 
     assert [(e.tool_call_id, e.status) for e in recorder.events] == [
@@ -686,6 +692,7 @@ def test_execute_call_specializes_context_per_call(
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
         1,
+        False,
     )
 
     assert received == ["call-a"]
@@ -731,6 +738,7 @@ def test_malformed_display_data_still_emits_failed_terminal(
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
         1,
+        False,
     )
 
     assert observation.status == "error"
@@ -768,6 +776,7 @@ def test_event_sink_failure_does_not_break_execute_call(tmp_path: Path) -> None:
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
         1,
+        False,
         )
 
     assert observation.status == "success"
@@ -820,6 +829,7 @@ def test_executor_exception_becomes_error_observation_and_failed_terminal(
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
         1,
+        False,
         )
 
     assert observation.status == "error"
@@ -857,6 +867,7 @@ def test_executor_exception_after_start_closes_running_card(
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
         1,
+        False,
     )
 
     assert observation.content.startswith(
@@ -881,6 +892,7 @@ def test_executor_exception_emits_failure(monkeypatch: pytest.MonkeyPatch, tmp_p
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
         1,
+        False,
     )
 
     assert observation.status == "error"
@@ -938,6 +950,7 @@ def test_suspending_tool_still_closes_its_call_in_the_same_step(
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
         1,
+        False,
     )
 
     assert observation.status == "success"
@@ -1072,6 +1085,7 @@ def test_concurrent_calls_project_each_call_independently(
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
         1,
+        False,
         )
 
     threads = [threading.Thread(target=run, args=(i,)) for i in range(4)]
@@ -1112,6 +1126,7 @@ def test_mixed_batch_distinct_statuses_do_not_cross_talk(
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
         1,
+        False,
     )
     tools_node._execute_call(
         rc,
@@ -1123,6 +1138,7 @@ def test_mixed_batch_distinct_statuses_do_not_cross_talk(
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
         1,
+        False,
     )
 
     assert recorder.statuses("call-good") == ["running", "completed"]

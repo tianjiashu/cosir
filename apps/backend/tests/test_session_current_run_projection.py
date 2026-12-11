@@ -61,13 +61,13 @@ def test_status_follows_the_current_pointer_not_the_latest_run(store, status):
     current = store.runs.create(session.id, status=status)
     store.runs.create(session.id, status="completed")
     store.sessions.set_current_run_id(session.id, current.id)
-    assert store.sessions.get_status(session.id) == SessionStatus(status, 0, 0, False)
-    assert store.sessions.list_statuses()[session.id] == SessionStatus(status, 0, 0, False)
+    assert store.sessions.get_status(session.id) == SessionStatus(status, 0, False)
+    assert store.sessions.list_statuses()[session.id] == SessionStatus(status, 0, False)
 
 
 def test_no_run_and_missing_session(store):
     session = store.sessions.create(store.workspace.id, "未运行")
-    assert store.sessions.get_status(session.id) == SessionStatus(None, 0, 0, False)
+    assert store.sessions.get_status(session.id) == SessionStatus(None, 0, False)
     with pytest.raises(KeyError):
         store.sessions.get_status(session.id + 100)
 
@@ -120,8 +120,8 @@ def test_awaiting_user_counts_only_local_hitl_placeholders_still_in_context(stor
         store.contexts.create(row)
 
     assert [row.awaits_user for row in rows] == [True, True, False, False, False, False, False]
-    assert store.sessions.get_status(session.id) == SessionStatus("completed", 2, 0, False)
-    assert store.sessions.list_statuses() == {session.id: SessionStatus("completed", 2, 0, False)}
+    assert store.sessions.get_status(session.id) == SessionStatus("completed", 2, False)
+    assert store.sessions.list_statuses() == {session.id: SessionStatus("completed", 2, False)}
 
 
 def test_awaiting_user_queries_use_the_partial_index(store):
@@ -170,7 +170,7 @@ def test_result_unread_is_rewritten_in_place_without_touching_other_extra(store)
     after = store.sessions.get(session.id)
     assert after.extra == before.extra.model_copy(update={"result_unread": True})
     assert after.updated_at == before.updated_at
-    assert store.sessions.get_status(session.id) == SessionStatus(None, 0, 0, True)
+    assert store.sessions.get_status(session.id) == SessionStatus(None, 0, True)
     assert store.sessions.list_statuses()[session.id].unread is True
     assert store.sessions.set_result_unread(session.id, False) is True
     assert store.sessions.get_status(session.id).unread is False

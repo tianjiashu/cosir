@@ -1,5 +1,4 @@
-"""需要用户决定的工具（HITL）：混合批次整批拒绝、决定作为消息交给模型并结算占位、等用户回应的
-决定在用户说了别的话时作废。"""
+"""等用户决定的调用（提问、审批）：批次停在它上面、回答交给模型、批准后执行原调用、用户说了别的话时作废。"""
 
 from __future__ import annotations
 
@@ -17,10 +16,12 @@ from app.core.tool.execute.tool_terminal_projection import terminal_event
 from app.core.tool.results.tool_awaiting_decision import tool_awaiting_decision
 from app.core.tool.results.tool_success import tool_success
 from app.core.tool.schemas import ToolCall, ToolDefinition
+from app.core.tool.tool_placement import ToolPlacement
 from app.core.workflow.execution_state.execution_scope import execution_scope
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.react_route import ReactRoute
 from app.core.workflow.execution_state.run_mailbox import RunMailbox
+from app.core.workflow.execution_state.tool_batch import ToolBatch
 from app.core.workflow.message_queue.session_message import (
     AgentMessageBody,
     DecisionBody,
@@ -34,7 +35,8 @@ from app.core.workflow.user_decision import decision_expiry
 from app.models.message_context.conversation_input import MessageSource
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
-from app.core.tool.tool_placement import ToolPlacement
+from app.models.session.session_extra import SessionExtra
+from app.models.session.session_kind import SessionType
 from tests.runtime_context_stub import run_batch, runtime_stub
 
 # prepare_input 用替身上下文：每步的配置对账另有专门测试。
@@ -68,6 +70,21 @@ def _decision(decision: str = "approve", *, message_id: int | None = 5) -> Sessi
         DecisionBody(tool_call_id="call-hitl", tool_name="hitl_tool", decision=decision),
         message_id=message_id,
     )
+
+
+def _agent_message(message_id: int) -> SessionMessage:
+    source = MessageSource(session_id=9, name="审查")
+    body = AgentMessageBody(text="审查完成", launch=RunLaunch(model_config_id="test/m1"), source=source)
+    return SessionMessage.of(body, message_id=message_id)
+
+
+def _user_message(message_id: int) -> SessionMessage:
+    body = UserInputBody(
+        text="顺便看看",
+        launch=RunLaunch(model_config_id="test/m1"),
+        presentation=UserInputPresentation(text="顺便看看"),
+    )
+    return SessionMessage.of(body, message_id=message_id)
 
 
 def _notice(text: str, message_id: int) -> SessionMessage:
@@ -158,7 +175,7 @@ def test_mailbox_pops_notices_first_then_keeps_arrival_order() -> None:
         mailbox.post(message)
 
     # 通知先出队；用户输入、结果与决定之间按投递顺序，不重排时间线。
-    assert [mailbox.pop().body for _ in range(4)] == [
+    assert [mailbox.take_first(lambda _: True).body for _ in range(4)] == [
         _notice("a", 11).body,
         _notice("b", 12).body,
         first.body,
@@ -176,21 +193,27 @@ def test_mailbox_take_first_removes_only_the_first_match() -> None:
         return message.kind == "decision"
 
     assert mailbox.take_first(is_decision) is first
-    assert [mailbox.pop() for _ in range(2)] == [_notice("a", 11), second]
+    assert [mailbox.take_first(lambda _: True) for _ in range(2)] == [_notice("a", 11), second]
     assert mailbox.take_first(is_decision) is None
 
 
 # ---------------------------------------------------------------------------
-# 批次：HITL 只能单独调用
+# 批次：停在等用户决定的那次调用上
 # ---------------------------------------------------------------------------
 
 
 class _Executor:
+    """``hitl_tool``（提问）与 ``held_tool``（这一次要审批，除非用户已批准）返回等待占位，其余当场完成。"""
+
     def __init__(self) -> None:
         self.contexts: list[Any] = []
 
     def execute(self, call, *, execution_context, request_tools):
         self.contexts.append(execution_context)
+        if call.tool_name == "hitl_tool" or (
+            call.tool_name == "held_tool" and not execution_context.user_approved
+        ):
+            return tool_awaiting_decision(call.tool_name, call.call_id)
         return tool_success(call.tool_name, "done", tool_call_id=call.call_id)
 
 
@@ -202,43 +225,44 @@ def batch_events(monkeypatch):
     return events
 
 
-def _batch_rc(executor: _Executor):
+def _batch_rc(executor: _Executor, session_type: SessionType = SessionType.USER):
     return runtime_stub(
+        session=SimpleNamespace(id=1, session_type=session_type, extra=SessionExtra()),
         tool_definitions={
             "hitl_tool": _definition("hitl_tool", hitl=True),
+            "held_tool": _definition("held_tool"),
             "plain_tool": _definition("plain_tool"),
         },
         tool_executor=executor,
     )
 
 
-async def test_mixed_hitl_batch_is_rejected_without_executing_anything() -> None:
+@pytest.mark.parametrize("waiting", ["hitl_tool", "held_tool"])
+async def test_a_batch_stops_at_the_call_awaiting_the_user(waiting: str) -> None:
+    """前面做完的结果保留，等决定的那次挂起，后面的不执行、告诉模型为什么——不整批退回，也不越过它先跑后面的。"""
     executor = _Executor()
-    rc = _batch_rc(executor)
-    calls = [
-        ToolCall(tool_name="hitl_tool", arguments="{}", call_id="c1"),
-        ToolCall(tool_name="plain_tool", arguments="{}", call_id="c2"),
-    ]
-
-    observations = await run_batch(rc, calls)
-
-    assert executor.contexts == []
-    assert [o.status for o in observations] == ["error", "error"]
-    assert [o.tool_call_id for o in observations] == ["c1", "c2"]
-    assert all("must be the only tool call" in o.content for o in observations)
-
-
-async def test_two_hitl_calls_in_one_batch_are_rejected() -> None:
-    executor = _Executor()
-    calls = [
-        ToolCall(tool_name="hitl_tool", arguments="{}", call_id="c1"),
-        ToolCall(tool_name="hitl_tool", arguments="{}", call_id="c2"),
-    ]
+    names = ["plain_tool", waiting, "plain_tool", "hitl_tool"]
+    calls = [ToolCall(tool_name=name, arguments="{}", call_id=f"c{i}") for i, name in enumerate(names)]
 
     observations = await run_batch(_batch_rc(executor), calls)
 
-    assert executor.contexts == []
-    assert [o.status for o in observations] == ["error", "error"]
+    assert [context.tool_call_id for context in executor.contexts] == ["c0", "c1"]
+    assert [o.status for o in observations] == ["success", "success", "cancelled", "cancelled"]
+    assert [o.awaiting_decision for o in observations] == [False, True, False, False]
+    assert "awaiting the user's decision" in observations[2].content
+
+
+async def test_a_delegated_session_is_refused_instead_of_waiting(batch_events) -> None:
+    """子 Agent 没有用户可问：要审批的调用当场拒绝、说清写进汇报，不留下没人能点的卡片；同批后面的照常执行。"""
+    executor = _Executor()
+    calls = [ToolCall(tool_name=name, arguments="{}", call_id=name) for name in ("held_tool", "plain_tool")]
+
+    held, plain = await run_batch(_batch_rc(executor, SessionType.DELEGATED), calls)
+
+    assert held.status == "error" and not held.suspend
+    assert "final reply" in held.content and "was not run" in held.content
+    assert plain.status == "success"
+    assert [event.status for event in batch_events] == ["failed", "completed"]
 
 
 # ---------------------------------------------------------------------------
@@ -333,6 +357,95 @@ async def test_reply_tool_approval_goes_to_the_model_not_the_tool() -> None:
     assert "<user_decision" in written["message"]["content"]
 
 
+def _held_rc(acked: dict[int, SessionMessage]):
+    """``hitl_tool`` 换成普通工具：它的等待是这一次调用停在审批上。"""
+    rc = _prepare_rc(acked)
+    rc.tool_definitions = {"hitl_tool": _definition("hitl_tool")}
+    return rc
+
+
+@pytest.mark.usefixtures("isolated_storage")
+async def test_approving_a_held_call_runs_it_before_anything_else_is_written() -> None:
+    """批准停在审批上的调用：不写成消息、不经模型，直接去执行原调用；占位推到 running（再点一次会被拒）。
+    先到的消息留在 mailbox，执行完再并入。"""
+    decision = _decision("approve")
+    letter = _agent_message(4)
+    rc = _held_rc({4: letter, 5: decision})
+    rc.mailbox.post(letter)
+    rc.mailbox.post(decision)
+    context = _Context(placeholder=ToolMessageMetadata(status="pending", display_data={"kind": "card"}))
+
+    result = await _prepare(rc, context)
+
+    assert result["next_node"] == ReactRoute.TOOLS
+    assert result["batch"].approved and result["batch"].calls == [_CALL]
+    assert context.added == []
+    assert context.placeholder is not None and context.placeholder.status == "running"
+    assert rc.mailbox.ordered() == [letter]
+
+
+@pytest.mark.usefixtures("isolated_storage")
+async def test_rejecting_a_held_call_goes_to_the_model() -> None:
+    decision = _decision("reject")
+    rc = _held_rc({5: decision})
+    rc.mailbox.post(decision)
+    context = _Context(placeholder=ToolMessageMetadata(status="pending"))
+
+    result = await _prepare(rc, context)
+
+    assert result["next_node"] == ReactRoute.MODEL
+    assert len(context.added) == 1
+    assert context.placeholder is not None and context.placeholder.status == "completed"
+
+
+@pytest.mark.usefixtures("isolated_storage")
+@pytest.mark.parametrize("status", ["cancelled", "running", "completed"])
+async def test_a_late_approval_never_runs_the_call(status: str) -> None:
+    """批准到达时调用已作废、正在执行或已做完：只确认，不执行。"""
+    decision = _decision("approve")
+    rc = _held_rc({5: decision})
+    rc.mailbox.post(decision)
+    context = _Context(placeholder=ToolMessageMetadata(status=status))
+
+    result = await _prepare(rc, context)
+
+    assert result["next_node"] == ReactRoute.MODEL
+    assert context.added == [] and context.updated == []
+
+
+async def test_an_approved_call_runs_with_the_approval_and_does_not_yield_to_new_input() -> None:
+    """用户点了允许、紧接着又发消息：命令照跑，消息下一步再处理——他已经就这次调用作出了决定。"""
+    executor = _Executor()
+    rc = _batch_rc(executor)
+    rc.mailbox.post(_user_message(9))
+
+    [observation] = await run_batch(
+        rc, [ToolCall(tool_name="held_tool", arguments="{}", call_id="c1")], approved=True
+    )
+
+    assert observation.status == "success"
+    assert [context.user_approved for context in executor.contexts] == [True]
+
+
+@pytest.mark.usefixtures("isolated_storage")
+def test_the_result_of_an_approved_call_is_appended_and_the_placeholder_text_stays() -> None:
+    """结果追加成带调用 id 的消息，占位只改卡片：改写历史行会让请求前缀分叉，模型也看不到新结果。"""
+    from app.core.workflow.nodes import tool_observation_projection as projection
+
+    context = _Context(placeholder=ToolMessageMetadata(status="running"))
+    observation = tool_success(
+        "hitl_tool", "exit code: 0", tool_call_id="call-hitl", display_data={"kind": "terminal-result"}
+    )
+    with execution_scope(_held_rc({}), context):
+        projection.settle_observations(ToolBatch(observations=[observation], approved=True), step_id="step-1")
+
+    [row] = context.added
+    assert row["message"]["role"] == "user"
+    assert 'tool_call_id="call-hitl"' in row["message"]["content"] and "exit code: 0" in row["message"]["content"]
+    [(_, written)] = context.updated
+    assert (written.status, written.display_data) == ("completed", {"kind": "terminal-result"})
+
+
 @pytest.mark.usefixtures("isolated_storage")
 async def test_reply_decision_settles_the_placeholder_with_the_answer(
     monkeypatch: pytest.MonkeyPatch,
@@ -414,8 +527,8 @@ def test_context_finds_call_and_updates_only_tool_result_metadata() -> None:
         ContextEntry({"role": "user", "content": "later"}, 2, 5, turn=1),
     ]
 
-    assert manager._find_tool_call("call-hitl") == _CALL
-    assert manager._find_tool_call("missing") is None
+    assert manager.find_tool_call("call-hitl") == _CALL
+    assert manager.find_tool_call("missing") is None
 
     written = manager.update_tool_result_metadata(
         "call-hitl", ToolMessageMetadata(status="completed")
@@ -499,9 +612,35 @@ async def test_new_user_message_expires_the_pending_question_and_tells_the_model
     [event] = expiry_events
     assert (event.tool_call_id, event.status) == ("call-hitl", "cancelled")
     notice, written = context.added
-    assert "Your question was not answered" in notice["message"]["content"]
-    assert "the user sent a new message instead" in notice["message"]["content"]
+    assert "The user did not decide on your call call-hitl" in notice["message"]["content"]
+    assert "They sent a new message instead" in notice["message"]["content"]
     assert "换个做法" in str(written["message"]["content"])
+
+
+@pytest.mark.usefixtures("isolated_storage")
+async def test_a_message_arriving_after_the_judgement_waits_for_the_next_step(
+    expiry_events: list[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """判完作废之后才投进来的用户输入不在这一步写下：写了它，它取代的提问、审批就还挂着、还能点。下一步两件事一起做。"""
+    early, late = _agent_message(4), _user_message(9)
+    rc = _question_rc({4: early, 9: late})
+    rc.mailbox.post(early)
+    context = _Context(placeholder=ToolMessageMetadata(status="pending"))
+    judge = prepare_input_node.request_notices
+
+    def then_the_user_speaks(step_id: str):
+        notices = judge(step_id)
+        rc.mailbox.post(late)
+        return notices
+
+    monkeypatch.setattr(prepare_input_node, "request_notices", then_the_user_speaks)
+    await _prepare(rc, context)
+    assert "审查完成" in str(context.added) and "顺便看看" not in str(context.added)
+    assert context.updated == []
+
+    await _prepare(rc, context)
+    assert "顺便看看" in str(context.added)
+    assert [call_id for call_id, _ in context.updated] == ["call-hitl"]
 
 
 @pytest.mark.usefixtures("isolated_storage")
@@ -578,6 +717,29 @@ def test_asking_again_keeps_only_the_new_question(expiry_events: list[Any]) -> N
 
     assert expired == ["call-old"]
     assert [call_id for call_id, _ in context.updated] == ["call-old"]
+
+
+@pytest.mark.usefixtures("isolated_storage")
+@pytest.mark.parametrize(("asks", "expired"), [(True, ["call-old"]), (False, [])])
+def test_only_a_repeated_question_replaces_the_pending_one(
+    asks: bool, expired: list[str], expiry_events: list[Any]
+) -> None:
+    """再问一次取代同一个提问工具的旧提问；两次审批是两件事，提问与审批也互不取代。"""
+    from app.core.workflow.nodes import tool_observation_projection as projection
+
+    class _Pending(_Context):
+        def awaiting_decision_calls(self) -> list[tuple[str, str]]:
+            return [("call-old", "hitl_tool"), ("call-other", "other_tool"), ("call-new", "hitl_tool")]
+
+    rc = _question_rc({})
+    rc.tool_definitions = {"hitl_tool": _definition("hitl_tool", hitl=asks)}
+    context = _Pending(placeholder=ToolMessageMetadata(status="pending"))
+    with execution_scope(rc, context):
+        projection.settle_observations(
+            ToolBatch(observations=[tool_awaiting_decision("hitl_tool", "call-new")]), step_id="step-1"
+        )
+
+    assert [call_id for call_id, _ in context.updated] == expired
 
 
 def test_context_lists_the_calls_still_awaiting_the_user() -> None:

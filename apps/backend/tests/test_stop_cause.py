@@ -1,7 +1,7 @@
 """停止原因（``StopCause``）给模型的那句话，以及停止信号的原因怎样传到工具。
 
 潜在缺陷：用户停下的调用被说成故障或「the user or the run」；上游收回被说成用户停止；点名停止的原因被
-Session 停止信号盖掉；让位被落成用户停止；弱原因覆盖强原因。
+Session 停止信号盖掉；弱原因覆盖强原因。
 """
 
 from __future__ import annotations
@@ -40,7 +40,6 @@ def test_agent_and_upstream_stops_carry_no_user_follow_up() -> None:
     [
         ("user", StopCause.USER_STOPPED_SESSION),
         ("parent", StopCause.DERIVER_RECALLED),
-        ("yielded", StopCause.USER_MESSAGE_ELSEWHERE),
     ],
 )
 def test_session_signal_maps_to_its_stop_cause(reason, cause) -> None:
@@ -62,10 +61,7 @@ def test_named_stop_wins_over_the_session_signal() -> None:
 
 def test_session_reasons_only_get_stronger() -> None:
     registry = RunCancellationRegistry()
-    registry.request_cancel(1, "yielded")
     registry.request_cancel(1, "user")
-    assert registry.reason(1) == "user"
-    registry.request_cancel(1, "yielded")
     assert registry.reason(1) == "user"
     registry.request_cancel(1, "parent")
     registry.request_cancel(1, "user")

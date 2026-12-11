@@ -300,29 +300,22 @@ def test_a_report_opens_the_run_when_the_only_user_input_has_no_model() -> None:
 
 
 @pytest.mark.parametrize(
-    ("phase", "queue", "awaits", "approval", "expected"),
+    ("phase", "queue", "awaits", "expected"),
     [
         # 默认插话：任何阶段都立即处理（驱动中并入当前 Run，挂起时唤醒，空闲开新 Run）。
-        ("idle", False, False, False, "immediate"),
-        ("driving", False, False, False, "immediate"),
-        ("suspended", False, False, False, "immediate"),
+        ("idle", False, False, "immediate"),
+        ("driving", False, False, "immediate"),
+        ("suspended", False, False, "immediate"),
         # 要求排队：有活动 Run 才排到它结束后。
-        ("idle", True, False, False, "immediate"),
-        ("driving", True, False, False, "next_run"),
-        ("suspended", True, False, False, "next_run"),
-        # 挂着提问：排到 Run 结束后会互相等死，仍立即处理（这句话就是回应）。
-        ("suspended", True, True, False, "immediate"),
-        # 终端审批在等：新输入取代它。
-        ("driving", True, False, True, "immediate"),
+        ("idle", True, False, "immediate"),
+        ("driving", True, False, "next_run"),
+        ("suspended", True, False, "next_run"),
+        # 挂着提问或审批：排到 Run 结束后会互相等死，仍立即处理（这句话就是回应）。
+        ("suspended", True, True, "immediate"),
     ],
 )
-def test_send_delivery(phase, queue: bool, awaits: bool, approval: bool, expected: str) -> None:
-    assert (
-        SessionActor._send_delivery(
-            phase, queue=queue, awaits_user_reply=awaits, awaits_terminal_approval=approval
-        )
-        == expected
-    )
+def test_send_delivery(phase, queue: bool, awaits: bool, expected: str) -> None:
+    assert SessionActor._send_delivery(phase, queue=queue, awaits_user_reply=awaits) == expected
 
 
 def _ran(opened_by: RunOpener, status: str = "completed", run_id: int = 10) -> RunRecord:
@@ -369,6 +362,15 @@ def test_deriver_messages_are_the_principal_of_a_delegated_session() -> None:
     pending = [SessionMessage.of(body, message_id=1)]
     action = _next(_run("cancelled"), False, pending, pending, budget=AutoRunBudget(exhausted=True))
     assert action == StartRun(_OTHER, pending[0], opened_by=RunOpener.DERIVER)
+
+
+def test_a_users_decision_is_the_principal_speaking() -> None:
+    """用户回答提问、批准调用也是主人开口：额度用完时照样推进，开出的 Run 重置额度——否则点了「允许」却什么也不发生。"""
+    pending = [_decision(1)]
+    action = _next(_run("completed"), False, pending, pending, budget=AutoRunBudget(exhausted=True))
+    assert action == StartRun(_LAUNCH, None, opened_by=RunOpener.DECISION)
+    auto = [_ran(RunOpener.AGENT)] * (AutoRunBudget.LIMIT - 1)
+    assert not AutoRunBudget.of([*auto, _ran(RunOpener.DECISION)]).exhausted
 
 
 def test_exhausted_budget_never_borrows_a_stale_principal_input() -> None:

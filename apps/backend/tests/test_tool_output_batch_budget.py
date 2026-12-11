@@ -70,7 +70,7 @@ def test_share_is_the_batch_limit_split_between_calls_within_bounds(
 def test_every_call_in_a_batch_runs_with_the_batch_share(monkeypatch: pytest.MonkeyPatch) -> None:
     budgets: list[int] = []
 
-    def run_call(_rc, call, _step_id, _loop, _admitted, _visible, _batch, budget, _turn):
+    def run_call(_rc, call, _step_id, _loop, _admitted, _visible, _batch, budget, _turn, _approved):
         budgets.append(budget)
         return ToolObservation(
             tool_name="read_file", status="success", tool_call_id=call.call_id, content="ok"
@@ -185,7 +185,7 @@ def test_calls_that_yield_to_new_input_do_not_enlarge_the_share_of_those_that_ra
         message_id=10,
     )
 
-    def run_call(_rc, call, _step_id, _loop, _admitted, _visible, _batch, budget, _turn):
+    def run_call(_rc, call, _step_id, _loop, _admitted, _visible, _batch, budget, _turn, _approved):
         budgets.append(budget)
         runtime.mailbox.post(message)
         return ToolObservation(tool_name="read_file", status="success", tool_call_id=call.call_id)

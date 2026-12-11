@@ -8,7 +8,7 @@ import { openedSubscriptionCount } from "./frontend-logs";
 const terminal = (status: string) => ["completed", "failed", "cancelled"].includes(status);
 /** Session 视角 snapshot：一轮回复 + 当前活动；终态时结局写在回复上。 */
 function snapshot(turn: number | null, status = "completed", text = "阅读内容") {
-  if (turn === null) return { title: "子 Agent", messages: [], messageOffset: 0, activity: null, queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] } };
+  if (turn === null) return { title: "子 Agent", messages: [], messageOffset: 0, activity: null, queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [] }, background: { tasks: [], foregroundWaits: [] } };
   const ended = terminal(status);
   return {
     title: "子 Agent",
@@ -19,7 +19,7 @@ function snapshot(turn: number | null, status = "completed", text = "阅读内�
     })],
     messageOffset: 0,
     activity: {modelActivity: null, turn, resumable: status === "cancelled" || status === "failed", status, endReason: null, error: null, launch: { modelConfigId: "demo/demo-model", reasoningEffort: null }, startedAt: "2026-10-27T00:00:00.000Z" },
-    queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
+    queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [] }, background: { tasks: [], foregroundWaits: [] },
   };
 }
 type Snapshot = ReturnType<typeof snapshot>;
@@ -51,7 +51,7 @@ const test = base.extend<{ agent: Fixture }>({
         const after = state.activity?.status ?? null;
         if (after !== before) {
           for (const response of fixture.statusConnections) {
-            response.write(`${JSON.stringify({ type: "changed", sessions: { [id]: { executionStatus: after, awaitingDecisions: 0, awaitingApprovals: 0, unread: false } } })}\n`);
+            response.write(`${JSON.stringify({ type: "changed", sessions: { [id]: { executionStatus: after, awaitingDecisions: 0, unread: false } } })}\n`);
           }
         }
       },
@@ -67,7 +67,7 @@ const test = base.extend<{ agent: Fixture }>({
         if (fixture.refuseStatus) { res.writeHead(503); res.end(); return; }
         res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" });
         const sessions = Object.fromEntries([...fixture.states].map(([id, state]) => (
-          [id, { executionStatus: state.activity?.status ?? null, awaitingDecisions: 0, awaitingApprovals: 0, unread: false }]
+          [id, { executionStatus: state.activity?.status ?? null, awaitingDecisions: 0, unread: false }]
         )));
         res.write(`${JSON.stringify({ type: "full", sessions })}\n`);
         fixture.statusConnections.add(res);

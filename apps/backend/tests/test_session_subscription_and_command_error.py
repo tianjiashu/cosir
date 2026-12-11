@@ -166,7 +166,6 @@ async def test_attach_without_run_pushes_full_frame_and_stays_open() -> None:
         "terminal": {
             "permissionMode": "request_approval",
             "sessions": [],
-            "approvals": [],
         },
         "background": {"tasks": [], "foregroundWaits": []},
     }
@@ -337,7 +336,6 @@ async def test_attach_envelopes_encode_session_view_frames_without_run_fields() 
         "terminal": {
             "permissionMode": "request_approval",
             "sessions": [],
-            "approvals": [],
         },
         "background": {"tasks": [], "foregroundWaits": []},
     }

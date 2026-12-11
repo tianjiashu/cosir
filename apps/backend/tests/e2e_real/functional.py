@@ -1,7 +1,8 @@
 """E1 功能场景：真实后端进程 + 真实 Terminal Worker + 假模型，经 HTTP / SSE 驱动对话全链路。
 
-S1 工具调用全链路、S2 实时与冷重建一致、S3 委派汇报、S4 中途停止、S5 终端审批与插话取代批准、S6 附件、
-S7 三会话并发、S8 优雅退出后重启冷重建一致。S5 依赖终端沙箱：本机确定不支持时改为核对降级（切请求批准被拒）。
+S1 工具调用全链路、S2 实时与冷重建一致、S3 委派汇报、S4 中途停止、S5 终端审批（含子 Agent 拒绝、大量会话同时等待）、
+S6 附件、S7 三会话并发、S8 优雅退出后重启冷重建一致、审批仍可批准。
+S5 依赖终端沙箱：本机确定不支持时改为核对降级（切请求批准被拒）。
 """
 
 from __future__ import annotations
@@ -9,6 +10,7 @@ from __future__ import annotations
 import concurrent.futures as cf
 import io
 import json
+import os
 import time
 from pathlib import Path
 
@@ -109,7 +111,7 @@ def run(rec: CaseRecorder, root: Path) -> None:
             m4.close()
 
         with rec.guard("E1.S5", "终端审批"):
-            _approval(rec, api, ws, feed, backend)
+            _approval(rec, api, ws, root, feed, backend)
 
         with rec.guard("E1.S6", "附件上传"):
             _attachments(rec, api, ws, root)
@@ -136,6 +138,16 @@ def run(rec: CaseRecorder, root: Path) -> None:
                 mm.close()
 
         with rec.guard("E1.S8", "优雅退出与重启"):
+            held = root / "held-over-restart"
+            held_sid = api.session(ws) if backend.sandbox_supported else None
+            if held_sid is not None:
+                api.c.post(
+                    f"/sessions/{held_sid}/terminal-permission", json={"mode": "request_approval"}
+                )
+                before = Mirror(api, held_sid)
+                api.send(held_sid, f"escalate:{held}")
+                before.wait(lambda m: _held(m), 20, "card before restart")
+                before.close()
             feed.close()
             code = backend.stop()
             boot = json.loads(backend.boot.read_text())
@@ -165,64 +177,143 @@ def run(rec: CaseRecorder, root: Path) -> None:
                 m9.status() == "completed" and "w2" in m9.texts(),
             )
             m9.close()
+            if held_sid is not None:
+                _approval_survives_restart(rec, api, held_sid, held)
     finally:
         feed.close()
         backend.stop()
         llm.stop()
 
 
-def _approval(rec: CaseRecorder, api: Api, ws: int, feed: Feed, backend: Backend) -> None:
-    sid = api.session(ws)
-    m = Mirror(api, sid)
-    r = api.c.post(f"/sessions/{sid}/terminal-permission", json={"mode": "request_approval"})
+def _held(m: Mirror) -> list[dict]:
+    """页面上停在审批上的调用。"""
+    parts = [part for message in m.state["messages"] for part in message["parts"]]
+    return [part for part in parts if part["type"] == "tool-call" and part["awaitingUser"]]
+
+
+def _calls(m: Mirror) -> list[str]:
+    parts = [part for message in m.state["messages"] for part in message["parts"]]
+    return [part["status"] for part in parts if part["type"] == "tool-call"]
+
+
+def _approval(
+    rec: CaseRecorder, api: Api, ws: int, root: Path, feed: Feed, backend: Backend
+) -> None:
+    def ask(command: str) -> tuple[int, Mirror]:
+        sid = api.session(ws)
+        mirror = Mirror(api, sid)
+        r = api.c.post(f"/sessions/{sid}/terminal-permission", json={"mode": "request_approval"})
+        assert r.status_code == 200, r.text
+        api.send(sid, command)
+        # 同一工作区只有一个未开始的会话：Run 开出之后，下一次取到的才是另一个。
+        mirror.wait(lambda m: m.status() is not None, 20, "run started")
+        return sid, mirror
+
+    def decide(sid: int, mirror: Mirror, decision: str):
+        path = f"/sessions/{sid}/tool-calls/{_held(mirror)[0]['toolCallId']}/decision"
+        return api.c.post(path, json={"decision": decision}, timeout=10)
+
+    def lines(path: Path) -> int:
+        return len(path.read_text().splitlines()) if path.exists() else 0
+
     if not backend.sandbox_supported:
-        rec.check(
-            "E1.S5",
-            "沙箱不支持：切请求批准被拒 409",
-            r.status_code == 409,
-            f"{r.status_code} {r.text[:200]}",
-        )
-        rec.mark("E1.S5", "终端审批与插话取代批准", "skip", f"本机沙箱不支持：{backend.sandbox}")
-        m.close()
+        sid = api.session(ws)
+        r = api.c.post(f"/sessions/{sid}/terminal-permission", json={"mode": "request_approval"})
+        detail = f"{r.status_code} {r.text[:200]}"
+        rec.check("E1.S5", "沙箱不支持：切请求批准被拒 409", r.status_code == 409, detail)
+        rec.mark("E1.S5", "终端审批", "skip", f"本机沙箱不支持：{backend.sandbox}")
         return
-    rec.check("E1.S5", "切到请求批准", r.status_code == 200, r.text[:100])
-    api.send(sid, "approve")
-    m.wait(lambda m: m.state["terminal"]["approvals"], 20, "approval card")
-    approval = m.state["terminal"]["approvals"][0]
+
+    # 写到工作区外的标记文件：数行数就知道命令真正执行了几次。
+    outside = root / "outside"
+    outside.mkdir()
+
+    ran = outside / "approved"
+    sid, m = ask(f"escalate:{ran}")
+    m.wait(lambda m: _held(m), 20, "approval card")
     time.sleep(0.3)
     fs = feed.latest.get(sid, {})
-    rec.check("E1.S5", "审批卡进快照、推送里待审批 = 1", fs.get("awaitingApprovals") == 1, fs)
-    r = api.c.post(
-        f"/sessions/{sid}/terminal-approvals/{approval['id']}/decision",
-        json={"decision": "approve"},
-    )
-    m.wait_settled(20)
     rec.check(
         "E1.S5",
-        "批准后命令在沙箱内真实执行",
-        "approved-ran" in m.texts() and m.status() == "completed",
-        r.status_code,
+        "等审批时 Run 挂起、推送里待处理 = 1",
+        fs.get("awaitingDecisions") == 1 and m.status() == "suspended",
+        fs,
     )
-    m.wait(lambda m: not m.state["terminal"]["approvals"], 5, "card gone")
+    rec.check("E1.S5", "批准前不执行", lines(ran) == 0)
+    r = decide(sid, m, "approve")
+    m.wait(lambda m: m.status() == "completed", 20, "approved run")
     time.sleep(0.3)
     rec.check(
         "E1.S5",
-        "批准后卡片消失、待审批归零",
-        feed.latest.get(sid, {}).get("awaitingApprovals") == 0,
-        feed.latest.get(sid),
+        "批准后在沙箱内恰好执行一次",
+        r.status_code == 200 and lines(ran) == 1,
+        f"{r.status_code} {lines(ran)}",
     )
-    api.send(sid, "approve")
-    m.wait(lambda m: m.state["terminal"]["approvals"], 20, "approval card 2")
-    api.send(sid, "say:2")
-    m.wait(lambda m: not m.state["terminal"]["approvals"], 10, "card superseded")
-    time.sleep(0.5)
     rec.check(
         "E1.S5",
-        "插话取代批准：卡片消失、推送待审批归零",
-        feed.latest.get(sid, {}).get("awaitingApprovals") == 0,
+        "待处理归零",
+        feed.latest.get(sid, {}).get("awaitingDecisions") == 0,
         feed.latest.get(sid),
     )
-    m.wait_settled(20)
+    cold = api.cold_state(sid)
+    same = comparable(m.state) == comparable(cold)
+    rec.check(
+        "E1.S5", "审批全程实时与冷重建一致", same, first_diff(comparable(m.state), comparable(cold))
+    )
+    m.close()
+
+    for name, act in (
+        ("rejected", lambda s, mm: decide(s, mm, "reject")),
+        ("superseded", lambda s, _m: api.send(s, "say:2")),
+    ):
+        path = outside / name
+        sid, m = ask(f"escalate:{path}")
+        m.wait(lambda m: _held(m), 20, name)
+        act(sid, m)
+        m.wait(lambda m: m.status() == "completed" and not _held(m), 20, name)
+        rec.check("E1.S5", f"{name}：不执行、卡片落定", lines(path) == 0, _calls(m))
+        m.close()
+
+    # 子 Agent 不能申请审批：不出卡片、命令不执行，上级照常收到汇报。
+    path = outside / "child"
+    sid, m = ask(f"escalate-child:{path}")
+    m.wait(
+        lambda m: m.status() == "completed" and "child refused" in m.texts(), 30, "child refused"
+    )
+    rec.check("E1.S5", "子 Agent 越权被拒、写进汇报", lines(path) == 0 and not _held(m), _calls(m))
+    m.close()
+
+    # 等审批不占线程：数量超过默认线程池，第一个仍能马上处理。
+    count = min(32, (os.cpu_count() or 1) + 4) + 2
+    waiting = [ask(f"escalate:{outside / f'many-{i}'}") for i in range(count)]
+    for _, mirror in waiting:
+        mirror.wait(lambda m: _held(m), 30, "many approvals")
+    sid, m = waiting[0]
+    started = time.monotonic()
+    decide(sid, m, "approve")
+    m.wait(lambda m: m.status() == "completed", 10, "first of many")
+    rec.check(
+        "E1.S5",
+        f"{count} 个会话同时等审批时仍立即处理",
+        lines(outside / "many-0") == 1,
+        f"{time.monotonic() - started:.2f}s",
+    )
+    for _, mirror in waiting:
+        mirror.close()
+
+
+def _approval_survives_restart(rec: CaseRecorder, api: Api, sid: int, ran: Path) -> None:
+    """重启前停在审批上的命令：卡片还在，批准后执行一次。"""
+    m = Mirror(api, sid)
+    m.wait(lambda m: _held(m), 20, "card after restart")
+    before = ran.exists()
+    api.c.post(
+        f"/sessions/{sid}/tool-calls/{_held(m)[0]['toolCallId']}/decision",
+        json={"decision": "approve"},
+    )
+    m.wait(lambda m: m.status() == "completed", 20, "approved after restart")
+    once = ran.exists() and len(ran.read_text().splitlines()) == 1
+    rec.check("E1.S8", "重启后审批卡还在，批准后执行一次", not before and once, _calls(m))
     m.close()
 
 

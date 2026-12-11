@@ -21,7 +21,7 @@ const parentState: FixtureState = {
   ],
   messageOffset: 0,
   activity: null,
-  queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
+  queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [] }, background: { tasks: [], foregroundWaits: [] },
 };
 
 test.beforeEach(async ({ request }) => {

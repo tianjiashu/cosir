@@ -54,7 +54,6 @@ def test_rebuild_empty_session_returns_valid_empty_snapshot() -> None:
         "terminal": {
             "permissionMode": "request_approval",
             "sessions": [],
-            "approvals": [],
         },
         "background": {"tasks": [], "foregroundWaits": []},
     }
@@ -172,7 +171,6 @@ def test_validate_snapshot_rejects_outcome_of_non_terminal_status() -> None:
         "terminal": {
             "permissionMode": "request_approval",
             "sessions": [],
-            "approvals": [],
         },
         "background": {"tasks": [], "foregroundWaits": []},
     }
@@ -211,7 +209,6 @@ def test_validate_snapshot_rejects_outcome_on_user_message() -> None:
         "terminal": {
             "permissionMode": "request_approval",
             "sessions": [],
-            "approvals": [],
         },
         "background": {"tasks": [], "foregroundWaits": []},
     }

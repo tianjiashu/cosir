@@ -146,8 +146,8 @@ class _Driver:
         if run.id in _Driver.fail:
             raise RuntimeError("run settlement failed")
         drained = []
-        while not self._mailbox.isEmpty():
-            drained.append(self._mailbox.pop().id)
+        while self._mailbox.ordered():
+            drained.append(self._mailbox.take_first(lambda _: True).id)
         _Driver.drives.append((run.id, drained))
         _Driver.queue.ack(*(message_id for message_id in drained if message_id is not None))
         event = _Driver.finish.setdefault(run.id, asyncio.Event())
@@ -219,7 +219,7 @@ def harness(monkeypatch):
     monkeypatch.setattr(
         actor_module,
         "expire_decisions_after_run",
-        lambda session_id, hint: expired.append((session_id, hint)) or list(expiring),
+        lambda session_id, hint: expired.append((session_id, hint)) or dict.fromkeys(expiring, False),
     )
     space = SimpleNamespace(
         session_id=_SESSION_ID,
@@ -332,8 +332,8 @@ async def test_messages_arriving_while_running_are_posted_not_restarted(harness)
 
     assert len(harness.ledger.created) == 1
     # 运行中到达的 immediate 消息投进 mailbox，next_run 留给下一个 Run。
-    assert harness.actor.mailbox.pop().id == later.id
-    assert harness.actor.mailbox.isEmpty()
+    assert harness.actor.mailbox.take_first(lambda _: True).id == later.id
+    assert harness.actor.mailbox.ordered() == []
     assert queued in harness.queue.rows
     await harness.actor.abort()
 
@@ -831,20 +831,20 @@ async def test_stopping_a_run_suspended_on_a_question_expires_it_and_tells_the_m
     [(session_id, notice)] = notices
     assert session_id == _SESSION_ID and notice.kind == "notice"
     assert notice.body.tool_call_ids == ["call-ask"]
-    # 停止原因由下一次驱动的「用户停了你」交代，这里不重复；调用 id 只在 metadata。
-    assert notice.body.content.startswith("Your question was not answered; do not wait for it")
+    # 停止原因由下一次驱动的「用户停了你」交代，这里不重复。
+    assert "call call-ask, so nothing was run. Do not wait for it" in notice.body.content
     # 通知不开新 Run：恢复或下一条消息到来时才并入。
     assert notice.wakes(None) is False
 
 
 @pytest.mark.parametrize(
     ("status", "expected"),
-    [("failed", [(_SESSION_ID, "未作答")]), ("completed", []), ("suspended", [])],
+    [("failed", [(_SESSION_ID, "已失效")]), ("completed", []), ("suspended", [])],
 )
 async def test_only_a_run_that_fails_or_is_stopped_expires_its_questions(
     harness, status: str, expected: list[tuple[int, str]]
 ) -> None:
-    """失败的 Run 收尾提问，标「未作答」。正常完成不作废：提问挂着时被别的消息唤醒、说完话就完成是
+    """失败的 Run 收尾提问，标「已失效」。正常完成不作废：提问挂着时被别的消息唤醒、说完话就完成是
     正常路径，卡片不该在用户没操作时消失；挂起不是落定，提问照常等回答。"""
     harness.actor.start()
     harness.queue.put(_user())

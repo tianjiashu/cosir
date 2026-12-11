@@ -91,6 +91,14 @@ def test_claimed_call_is_no_longer_awaiting(awaiting) -> None:
     assert _queued_decisions(awaiting.session_id) == []
 
 
+def test_rejecting_a_held_call_tells_the_model_it_did_not_run(awaiting) -> None:
+    """没声明载荷的是审批：驳回要说清没有执行、别绕开；批准不写回执，模型读到的是执行结果。"""
+    module.ToolDecisionService().submit(awaiting.session_id, _CALL_ID, "reject", feedback="用 pnpm")
+    [queued] = _queued_decisions(awaiting.session_id)
+    content = str(queued.render()[0]["content"])
+    assert "it was not run" in content and "feedback: 用 pnpm" in content
+
+
 def test_concurrent_submissions_enqueue_exactly_one(
     awaiting, monkeypatch: pytest.MonkeyPatch
 ) -> None:

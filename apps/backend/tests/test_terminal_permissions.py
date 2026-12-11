@@ -5,6 +5,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -12,15 +13,10 @@ import pytest
 
 from app.common.host_platform import HostPlatform
 from app.core.permission.protected_paths import ProtectedPaths
-from app.core.session_actor import SessionActor
 from app.core.tool.schemas import ToolExecutionContext
-from app.core.tool.terminal_approval.terminal_approval_registry import terminal_approvals
-from app.core.workflow.cancel.stop_cause import StopCause
-from app.core.workflow.execution_state.run_mailbox import RunMailbox
 from app.models.session.session_command_errors import SessionCommandConflictError
 from app.models.session.session_kind import SessionType
 from app.models.terminal_sandbox_grants import TerminalSandboxGrants
-from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
 from app.tools.terminal_runtime.command.execution_result import ExecutionResult
 from app.tools.terminal_runtime.permissions import execution_policy as policy_module
 from app.tools.terminal_runtime.permissions.execution_policy import TerminalExecutionPolicy
@@ -53,21 +49,6 @@ def terminal(tmp_path, monkeypatch):
     monkeypatch.setattr(module, "grants_for_command", lambda: TerminalSandboxGrants())
     monkeypatch.setattr(module, "worker_sandbox", SimpleNamespace(settle=lambda: SandboxCapability(status="supported")))
     monkeypatch.setattr(module.LiveOutputChannel, "open", lambda _: None)
-    from app.service import depends
-
-    monkeypatch.setattr(
-        depends,
-        "get_session_service",
-        lambda: SimpleNamespace(
-            get_session=lambda _: SimpleNamespace(
-                id=1, title="主会话", session_type=SessionType.USER, deriver_session_id=None
-            ),
-            display_session_id=lambda _: 1,
-        ),
-    )
-    space = SimpleNamespace(session_id=1, mailbox=RunMailbox(), operation=threading.RLock)
-    space.actor = SessionActor(space)
-    monkeypatch.setattr(session_runtime_spaces, "get_or_create", lambda _: space)
     calls = []
 
     class Backend:
@@ -87,67 +68,38 @@ def terminal(tmp_path, monkeypatch):
         run_id=1, turn=1,
         tool_call_id="original-call",
     )
-    terminal_approvals.close()
-    terminal_approvals.set_listener(None)
-    yield workspace, data, scratch, context, calls
-    terminal_approvals.close()
+    return workspace, data, scratch, context, calls
 
 
-def pending():
-    deadline = time.monotonic() + 3
-    while not terminal_approvals.views(1):
-        assert time.monotonic() < deadline
-        time.sleep(0.01)
-    return terminal_approvals.views(1)[0]
+def _run(context, *, approved=False, **arguments):
+    return ExecuteTerminalTool().execute(
+        intent="Fetch dependency", execution_context=replace(context, user_approved=approved), **arguments
+    )
 
 
-def test_approval_runs_the_original_call_once_with_an_escalated_sandbox(terminal):
-    workspace, data, scratch, context, calls = terminal
-    with ThreadPoolExecutor() as pool:
-        future = pool.submit(
-            ExecuteTerminalTool().execute,
-            command="original-command",
-            escalation="in_sandbox",
-            intent="Fetch dependency",
-            execution_context=context,
-        )
-        request = pending()
-        assert calls == []
-        assert request["command"] == "original-command"
-        # 审批卡的说明就是调用意图，与调用行同一个名字。
-        assert request["intent"] == "Fetch dependency"
-        with pytest.raises(SessionCommandConflictError):
-            terminal_approvals.decide(999, request["id"], "approve")
-        terminal_approvals.decide(1, request["id"], "approve")
-        assert future.result(5).status == "success"
-        with pytest.raises(SessionCommandConflictError):
-            terminal_approvals.decide(1, request["id"], "approve")
-    assert len(calls) == 1
-    assert calls[0][0] == "original-command"
-    assert calls[0][2].network is True
-    assert "/" in calls[0][2].writable_roots
-    assert not calls[0][2].can_read(data / "secret")
-
-
-@pytest.mark.parametrize("decision", ["reject", "cancel"])
-def test_reject_or_cancel_cannot_start_a_command(terminal, decision):
+@pytest.mark.parametrize("escalation", ["in_sandbox", "no_sandbox"])
+def test_an_escalation_waits_without_running_and_shows_the_exact_command(terminal, escalation):
+    """要审批的命令只返回等待占位、一步都没执行，卡片照原始参数说明；不进沙箱的那档也不能跳过审批。"""
     *_, context, calls = terminal
-    with ThreadPoolExecutor() as pool:
-        future = pool.submit(
-            ExecuteTerminalTool().execute,
-            command="never-run",
-            escalation="in_sandbox",
-            intent="Access service",
-            execution_context=context,
-        )
-        request = pending()
-        if decision == "reject":
-            terminal_approvals.decide(1, request["id"], "reject")
-        else:
-            terminal_approvals.cancel_originated(1, StopCause.USER_STOPPED_SESSION)
-        assert future.result(5).status in {"error", "cancelled"}
-    assert calls == []
-    assert terminal_approvals.views(1) == []
+    held = _run(context, command="original-command", escalation=escalation)
+    assert held.awaiting_decision and calls == []
+    assert held.display_data["kind"] == "terminal-approval"
+    shown = {key: held.display_data[key] for key in ("command", "escalation", "intent")}
+    assert shown == {"command": "original-command", "escalation": escalation, "intent": "Fetch dependency"}
+
+
+def test_approval_runs_the_original_call_with_an_escalated_sandbox(terminal):
+    _, data, _, context, calls = terminal
+    assert _run(context, approved=True, command="original-command", escalation="in_sandbox").status == "success"
+    [(command, _, policy)] = calls
+    assert command == "original-command"
+    assert policy.network is True and "/" in policy.writable_roots and not policy.can_read(data / "secret")
+
+
+def test_approving_no_sandbox_drops_the_sandbox(terminal):
+    *_, context, calls = terminal
+    assert _run(context, approved=True, command="ego-browser", escalation="no_sandbox").status == "success"
+    assert calls[0][2].full_access
 
 
 def test_escalation_opens_network_and_writes_but_keeps_control_data_protected(terminal, tmp_path):
@@ -205,8 +157,6 @@ def test_default_sandbox_keeps_network_off_and_writes_inside_the_root(terminal, 
 
 
 def test_full_access_needs_no_approval(terminal):
-    from dataclasses import replace
-
     *_, context, calls = terminal
     result = ExecuteTerminalTool().execute(
         command="native-command",
@@ -214,26 +164,6 @@ def test_full_access_needs_no_approval(terminal):
         execution_context=replace(context, read_terminal_mode=lambda: "full_access"),
     )
     assert result.status == "success"
-    assert len(calls) == 1 and calls[0][2].full_access
-    assert terminal_approvals.views(1) == []
-
-
-def test_no_sandbox_escalation_needs_approval_and_drops_the_sandbox(terminal):
-    """不进沙箱的策略是 full_access，批准却不能因此被跳过：批准看会话模式与档位，不看策略。"""
-    *_, context, calls = terminal
-    with ThreadPoolExecutor() as pool:
-        future = pool.submit(
-            ExecuteTerminalTool().execute,
-            command="ego-browser nodejs -e 1",
-            escalation="no_sandbox",
-            intent="Drive the local browser app",
-            execution_context=context,
-        )
-        request = pending()
-        assert calls == []
-        assert request["escalation"] == "no_sandbox"
-        terminal_approvals.decide(1, request["id"], "approve")
-        assert future.result(5).status == "success"
     assert len(calls) == 1 and calls[0][2].full_access
 
 
@@ -255,34 +185,6 @@ def test_sandboxed_policy_carries_the_user_grants_and_unsandboxed_ones_do_not(te
         "localhost": True,
         "apple_events": False,
     }
-
-
-def test_cancel_racing_with_approval_reports_the_actual_winner(monkeypatch, tmp_path):
-    from app.core.tool.terminal_approval.terminal_approval_registry import TerminalApprovalRegistry
-
-    registry = TerminalApprovalRegistry()
-    request = registry.request(  # noqa: S604 - 登记权限请求，不调用 shell
-        origin_session_id=1,
-        display_session_id=1,
-        run_id=1,
-        tool_call_id="call",
-        command="original",
-        shell="sh",
-        cwd=str(tmp_path),
-        intent="test",
-        escalation="in_sandbox",
-        origin_title="测试会话",
-    )
-    cancel = registry.cancel
-
-    def approve_before_cancel(value, cause):
-        registry.decide(1, request.request_id, "approve")
-        return cancel(value, cause)
-
-    monkeypatch.setattr(registry, "cancel", approve_before_cancel)
-    # 批准赢得裁决时，调用方必须继续走既有的执行取消链，不能误报已停止。
-    assert registry.cancel_call(1, "call", StopCause.USER_STOPPED_CALL) is False
-    assert request.decision == "approve"
 
 
 def test_effective_mode_is_the_strictest_along_ownership_and_applies_at_once(isolated_storage, tmp_path):
@@ -386,7 +288,7 @@ def test_terminal_notice_follows_the_effective_mode_and_is_not_repeated(monkeypa
         lambda: SimpleNamespace(effective_terminal_mode=lambda _id: mode["value"]),
     )
     rc = SimpleNamespace(
-        session=SimpleNamespace(id=3),
+        session=SimpleNamespace(id=3, session_type=SessionType.USER),
         workspace=SimpleNamespace(root_path="/workspace"),
     )
     latest: dict[str, object] = {"entry": None}
@@ -401,6 +303,24 @@ def test_terminal_notice_follows_the_effective_mode_and_is_not_repeated(monkeypa
         mode["value"] = "full_access"
         changed = module._terminal_permissions()
         assert changed is not None and "full_access" in changed.content
+
+
+def test_a_delegated_session_is_told_up_front_that_escalation_is_refused(monkeypatch):
+    """子 Agent 申请提权一定被拒：权限通知里先说清，免得先撞一次。"""
+    from app.core.workflow.execution_state.execution_scope import execution_scope
+    from app.core.workflow.notices import request_notices as module
+    from app.service import depends
+
+    service = SimpleNamespace(effective_terminal_mode=lambda _id: "request_approval")
+    monkeypatch.setattr(depends, "get_session_service", lambda: service)
+    rc = SimpleNamespace(
+        session=SimpleNamespace(id=3, session_type=SessionType.DELEGATED),
+        workspace=SimpleNamespace(root_path="/workspace"),
+    )
+    with execution_scope(rc, SimpleNamespace(latest_notice=lambda _kind: None)):
+        notice = module._terminal_permissions()
+    assert notice is not None
+    assert "Escalation is refused" in notice.content and "see escalation" not in notice.content
 
 
 @pytest.mark.parametrize(("platform_id", "private_loopback"), [("linux", True), ("darwin", False)])
@@ -420,7 +340,7 @@ def test_terminal_notice_tells_whether_the_sandbox_has_a_private_loopback(
     )
     use_platform(platform_id)
     rc = SimpleNamespace(
-        session=SimpleNamespace(id=3, extra=SessionExtra()),
+        session=SimpleNamespace(id=3, session_type=SessionType.USER, extra=SessionExtra()),
         workspace=SimpleNamespace(root_path="/workspace"),
     )
     with execution_scope(rc, SimpleNamespace(latest_notice=lambda _kind: None)):
@@ -521,4 +441,4 @@ def test_admission_refusals_start_nothing_and_say_why(terminal, monkeypatch, ref
     assert result.status == "error"
     assert expected in result.content
     assert result.status == "error"
-    assert calls == [] and terminal_approvals.views(1) == []
+    assert calls == []

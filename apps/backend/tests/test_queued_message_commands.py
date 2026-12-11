@@ -300,8 +300,8 @@ async def test_send_now_after_the_run_ended_starts_a_run_with_the_stranded_inter
 
         async def drive(self, run, _preceding_run) -> None:
             ids = []
-            while not mailbox.isEmpty():
-                ids.append(mailbox.pop().id)
+            while mailbox.ordered():
+                ids.append(mailbox.take_first(lambda _: True).id)
             with canonical_store.factory.begin() as db:
                 queue.ack(db, ids)
             consumed[run.id] = ids
@@ -324,7 +324,7 @@ async def test_send_now_after_the_run_ended_starts_a_run_with_the_stranded_inter
         ("get_session_message_queue", queue),
     ):
         monkeypatch.setattr(actor_module.service_depends, getter, lambda fake=fake: fake)
-    monkeypatch.setattr(actor_module, "expire_decisions_after_run", lambda *_args: [])
+    monkeypatch.setattr(actor_module, "expire_decisions_after_run", lambda *_args: {})
     monkeypatch.setattr(actor_module.DerivedReport, "deliver_settled", lambda _run: None)
     set_event_sink(lambda _event: None)  # 下一个用例由 conftest 的 autouse 夹具换回
     lock = asyncio.Lock()

@@ -4,14 +4,14 @@ import { sessionAttention } from "@/lib/session-status/session-attention";
 import type { SessionStatus } from "@/lib/session-status/session-status-store";
 
 const status = (patch: Partial<SessionStatus>): SessionStatus => ({
-  executionStatus: null, awaitingDecisions: 0, awaitingApprovals: 0, unread: false, ...patch,
+  executionStatus: null, awaitingDecisions: 0, unread: false, ...patch,
 });
 
 // 目的：侧栏一眼分清「卡在我这、我没看过、还在跑」；潜在缺陷：几种提醒互相覆盖错位，或已看过的结果仍挂着标记。
 describe("sessionAttention", () => {
-  it("在等你的两类优先，与 Run 状态无关；待审批先于待回答", () => {
-    expect(sessionAttention(status({ executionStatus: "cancelled", awaitingApprovals: 1, awaitingDecisions: 1 }))).toBe("approval");
-    expect(sessionAttention(status({ executionStatus: "completed", awaitingDecisions: 1, unread: true }))).toBe("answer");
+  it("在等你的优先，与 Run 状态无关", () => {
+    expect(sessionAttention(status({ executionStatus: "running", awaitingDecisions: 1 }))).toBe("awaiting");
+    expect(sessionAttention(status({ executionStatus: "completed", awaitingDecisions: 1, unread: true }))).toBe("awaiting");
   });
 
   it("在干活是进行中，挂起等后台结果是等待中：两者分开说，等待不会看上去像卡住", () => {

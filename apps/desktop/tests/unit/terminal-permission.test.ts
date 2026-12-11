@@ -7,8 +7,6 @@ import { parseTransportState, TransportSnapshotValidationError } from "@/lib/ass
 import type { TransportTerminal } from "@/lib/assistant/contract";
 import { transportState } from "./transport-fixtures";
 
-const approval = (id: string) => ({ id, originSessionId: 2, originTitle: "子 Agent", toolCallId: `call-${id}`, command: "npm i", shell: "sh", cwd: "/w", intent: "装依赖", escalation: "in_sandbox" as const });
-
 describe("sandbox capability", () => {
   beforeEach(() => {
     vi.resetModules();
@@ -33,12 +31,10 @@ describe("sandbox capability", () => {
 });
 
 describe("terminal permission snapshot", () => {
-  it("requires the session-level mode and rejects duplicate approval ids", () => {
+  it("requires the session-level mode", () => {
     expect(parseTransportState(transportState({ terminal: { permissionMode: "full_access" } })).terminal.permissionMode).toBe("full_access");
     const missing = transportState();
     delete (missing.terminal as Partial<TransportTerminal>).permissionMode;
     expect(() => parseTransportState(missing)).toThrow(TransportSnapshotValidationError);
-    expect(() => parseTransportState(transportState({ terminal: { approvals: [approval("a"), approval("a")] } }))).toThrow(TransportSnapshotValidationError);
-    expect(parseTransportState(transportState({ terminal: { approvals: [approval("a"), approval("b")] } })).terminal.approvals).toHaveLength(2);
   });
 });

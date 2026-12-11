@@ -75,6 +75,16 @@ def _call(name: str, args: dict) -> dict:
     }
 
 
+def _delegate(message: str) -> dict:
+    args = {
+        "child_agent_id": "general-purpose",
+        "agent_name": "helper",
+        "message": message,
+        "context": "fresh",
+    }
+    return _call("delegate_task", args)
+
+
 def _terminal_call(index: int, command: str, background: bool | None = None) -> dict:
     args = {
         "command": command,
@@ -113,6 +123,23 @@ def _plan(messages: list[dict]) -> tuple[list[str], list[dict] | None]:
     has_tool_result = (
         any(m["role"] == "tool" for m in messages[messages.index(users[-1]) :]) if users else False
     )
+    escalation = re.search(r"escalate(-child)?:([^\s<\"]+)", last_user)
+    if escalation and not has_tool_result and "<agent_message" not in last_user:
+        target = escalation.group(2)
+        if escalation.group(1):
+            return ["delegating "], [_delegate(f"escalate:{target}")]
+        args = {
+            "command": f"echo ran >> {target}",
+            "intent": "write outside the workspace",
+            "escalation": "in_sandbox",
+            "shell": "auto",
+            "timeout": None,
+            "workdir": None,
+            "background": None,
+        }
+        return ["asking "], [_call("execute_terminal", args)]
+    if "<agent_message" in last_user and "escalate-child:" in all_text:
+        return ["child ", "refused"], None
     batch = None if has_tool_result or "<background_result" in last_user else _batch_plan(last_user)
     if batch:
         return [], batch
@@ -179,32 +206,7 @@ def _plan(messages: list[dict]) -> tuple[list[str], list[dict] | None]:
     if "slow" in last_user:
         return [f"s{i} " for i in range(400)], None
     if "delegate" in last_user and not has_tool_result:
-        return ["delegating "], [
-            _call(
-                "delegate_task",
-                {
-                    "child_agent_id": "general-purpose",
-                    "agent_name": "helper",
-                    "message": "delegated task: reply",
-                    "context": "fresh",
-                },
-            )
-        ]
-    if "approve" in last_user and not has_tool_result:
-        return ["asking "], [
-            _call(
-                "execute_terminal",
-                {
-                    "command": "echo approved-ran",
-                    "intent": "test approval",
-                    "escalation": "in_sandbox",
-                    "shell": "auto",
-                    "timeout": None,
-                    "workdir": None,
-                    "background": None,
-                },
-            )
-        ]
+        return ["delegating "], [_delegate("delegated task: reply")]
     if "tool" in last_user and not has_tool_result:
         return ["running "], [
             _call(

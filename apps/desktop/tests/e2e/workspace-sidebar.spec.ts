@@ -7,12 +7,12 @@ import { installFakeDesktopHost } from "./fake-desktop-host";
 const longTitle = "检查工作区会话列表中的超长中文标题与EnglishIdentifierWithoutSpaces".repeat(3);
 const workspaceName = "cosir-用于验证长名称的本地工作区";
 
-type StatusExtra = Partial<{ awaitingDecisions: number; awaitingApprovals: number; unread: boolean }>;
+type StatusExtra = Partial<{ awaitingDecisions: number; unread: boolean }>;
 
 /** 状态推送的整表帧：每个 Session 的执行状态，另可给在等你的调用数与未读（缺省 0 与已读）。 */
 function statusFrame(statuses: Record<number, string | null>, extra: Record<number, StatusExtra> = {}) {
   const sessions = Object.fromEntries(Object.entries(statuses).map(([id, executionStatus]) => (
-    [id, { executionStatus, awaitingDecisions: 0, awaitingApprovals: 0, unread: false, ...extra[Number(id)] }]
+    [id, { executionStatus, awaitingDecisions: 0, unread: false, ...extra[Number(id)] }]
   )));
   return `${JSON.stringify({ type: "full", sessions })}\n`;
 }
@@ -394,21 +394,21 @@ test("运行中与打开过的会话留在可见范围内，离开后也不消�
   await expect(row(page, "批量会话 2")).toBeVisible();
 });
 
-test("在等你的两类分开写明，Run 已结束也不例外；页头不再显示状态", async ({ page, request }) => {
-  await seedSidebar(page, request, "light", { 100: "cancelled", 101: "completed", 102: "running" }, { 101: { awaitingApprovals: 2 }, 102: { awaitingDecisions: 1 } });
+test("在等你的写明「待你处理」，Run 已结束也不例外；页头不再显示状态", async ({ page, request }) => {
+  await seedSidebar(page, request, "light", { 100: "cancelled", 101: "completed", 102: "running" }, { 101: { awaitingDecisions: 2 }, 102: { awaitingDecisions: 1 } });
   await page.goto("/sessions/100");
-  const approval = row(page, "核对运行状态");
-  await expect(approval.getByRole("img", { name: "待审批 · 2" })).toBeVisible();
-  await expect(approval.locator(".workspace-tree-time")).toHaveText("待审批 · 2");
-  await expect(approval.locator(".workspace-tree-title")).toHaveCSS("font-weight", "500");
-  // 待回答先于进行中：Run 在跑也写待回答；提醒是图标时 Fork 图标让位。
-  const answer = row(page, "分支会话");
-  await expect(answer.getByRole("img", { name: "待回答" })).toBeVisible();
-  await expect(answer.getByRole("img", { name: "Fork 会话" })).toHaveCount(0);
+  const several = row(page, "核对运行状态");
+  await expect(several.getByRole("img", { name: "待你处理 · 2" })).toBeVisible();
+  await expect(several.locator(".workspace-tree-time")).toHaveText("待你处理 · 2");
+  await expect(several.locator(".workspace-tree-title")).toHaveCSS("font-weight", "500");
+  // 待你处理先于进行中：Run 在跑也写待你处理；提醒是图标时 Fork 图标让位。
+  const one = row(page, "分支会话");
+  await expect(one.getByRole("img", { name: "待你处理" })).toBeVisible();
+  await expect(one.getByRole("img", { name: "Fork 会话" })).toHaveCount(0);
   // 被停下的会话不留标记；页头只剩面包屑与操作。
   await expect(row(page, longTitle).getByRole("img")).toHaveCount(0);
   const header = page.locator("header").first();
-  await expect(header.getByText(/已停止|已完成|待审批|等你操作/)).toHaveCount(0);
+  await expect(header.getByText(/已停止|已完成|待你处理|等你操作/)).toHaveCount(0);
 });
 
 test("没看过的结果标圆点并加粗，打开即告诉后端看过了；正开着的会话不标", async ({ page, request }) => {

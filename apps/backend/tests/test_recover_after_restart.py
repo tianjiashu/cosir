@@ -46,7 +46,7 @@ def test_recover_after_restart_runs_steps_in_order(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(
         recover_module,
         "expire_decisions_after_run",
-        lambda session_id, hint: calls.append(("expire", (session_id, hint))) or ["call-ask"],
+        lambda session_id, hint: calls.append(("expire", (session_id, hint))) or {"call-ask": False},
     )
     monkeypatch.setattr(
         service,
@@ -61,7 +61,17 @@ def test_recover_after_restart_runs_steps_in_order(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(
         service,
         "notify_interrupted",
-        lambda interrupted: calls.append(("notify", {k: set(v) for k, v in interrupted.items()})),
+        lambda interrupted, started: calls.append(
+            ("notify", ({k: set(v) for k, v in interrupted.items()}, started))
+        ),
+    )
+    # 批准后开跑的调用要在推到「已中断」之前认出来，之后就看不出它执行过。
+    monkeypatch.setattr(
+        recover_module.service_depends,
+        "get_session_context_service",
+        lambda: SimpleNamespace(
+            claimed_decisions=lambda session_id: calls.append(("started", session_id)) or ["call-run"]
+        ),
     )
     service.recover_after_restart()
 
@@ -70,11 +80,11 @@ def test_recover_after_restart_runs_steps_in_order(monkeypatch: pytest.MonkeyPat
     assert sorted(arg for name, arg in calls if name == "space") == [3, 5]
     # 被收敛的 Run 留下的提问在结算其余占位之前作废，标「已中断」；挂起的 Run（这里的 3、5）不动。
     # 结论已在队列里的占位不推到「已中断」：推完其余占位后，按结论结算队列里有结论的 Session。
-    assert steps[-6:] == ["expire", "interrupt", "settle_queued", "settle_queued", "notify", "scratch"]
+    assert steps[-7:] == ["expire", "started", "interrupt", "settle_queued", "settle_queued", "notify", "scratch"]
     assert [arg for name, arg in calls if name == "settle_queued"] == [3, 5]
     # 临时目录对账放最后，用会话服务筛出仍存在的会话。
     assert dict(calls)["scratch"] == {7}
     assert dict(calls)["expire"] == (1, "已中断")
     # 通知集合 = 被收敛的 Run 所属 Session ∪ 它们的派生方（这里没有）∪ 结算了占位的 Session；
     # 每条通知带上它结束的调用（作废的提问、推到已中断的占位）。
-    assert dict(calls)["notify"] == {1: {"call-ask"}, 2: {"call-bg"}}
+    assert dict(calls)["notify"] == ({1: {"call-ask"}, 2: {"call-bg"}}, {1: ["call-run"]})

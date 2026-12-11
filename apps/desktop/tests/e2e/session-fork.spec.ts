@@ -18,7 +18,7 @@ const snapshot = (status: "completed" | "running" | "suspended"): FixtureState =
     title: "测试对话",
     messages: [...exchange(1, "completed"), ...exchange(2, status)],
     messageOffset: 0, activity: {modelActivity: null, turn: 2, resumable: false, status, endReason: null, error: null, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
-    queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
+    queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [] }, background: { tasks: [], foregroundWaits: [] },
   };
 };
 

@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const http = vi.hoisted(() => ({ requestOk: vi.fn() }));
 vi.mock("@/lib/http/client", async (importOriginal) => ({ ...(await importOriginal<object>()), requestOk: http.requestOk }));
 
-import { approvalTarget, commandPending, decisionTarget, useCommandRequests } from "@/lib/assistant/command-request-store";
-import { backgroundToolCall, cancelSession, cancelToolCall, decideTerminalApproval, submitToolDecision } from "@/lib/assistant/session-commands";
+import { commandPending, decisionTarget, useCommandRequests } from "@/lib/assistant/command-request-store";
+import { backgroundToolCall, cancelSession, cancelToolCall, submitToolDecision } from "@/lib/assistant/session-commands";
 import { HttpError } from "@/lib/http/http-error";
 
 /**
@@ -23,15 +23,14 @@ describe("slot commands", () => {
     await cancelToolCall(1, "c1");
     await backgroundToolCall(1, "c2");
     await submitToolDecision(1, "c3", { decision: "skip" } as never);
-    await decideTerminalApproval(1, "a1", "approve");
-    expect(http.requestOk).toHaveBeenCalledTimes(5);
+    expect(http.requestOk).toHaveBeenCalledTimes(4);
     for (const [, init] of http.requestOk.mock.calls) expect(init.timeoutMs).toBe(15_000);
   });
 
-  it("a timed-out approval leaves the slot retryable instead of locked", async () => {
+  it("a timed-out decision leaves the slot retryable instead of locked", async () => {
     http.requestOk.mockRejectedValue(new DOMException("timed out", "TimeoutError"));
-    await expect(decideTerminalApproval(1, "a1", "reject")).rejects.toThrow();
-    const slot = useCommandRequests.getState().sessions[1]?.[approvalTarget("a1")];
+    await expect(submitToolDecision(1, "a1", { decision: "reject" })).rejects.toThrow();
+    const slot = useCommandRequests.getState().sessions[1]?.[decisionTarget("a1")];
     expect(slot?.error).toBeTruthy();
     expect(commandPending(slot)).toBe(false);
   });

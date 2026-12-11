@@ -61,23 +61,21 @@ test("approves the exact command, runs it in Rust and switches the next run to f
     await page.getByLabel("消息输入").fill("request-test");
     // 首条消息点「发送」：模型目录还在加载时按钮禁用，点击会自动等到它可用（回车不会等）。
     await page.getByRole("button", { name: "发送", exact: true }).click();
-    const card = page.getByRole("region", { name: "终端执行批准" });
+    const card = page.getByRole("region", { name: "终端命令审批" });
     await expect(card).toBeVisible({ timeout: 30_000 });
     expect(fs.existsSync(path.join(outside, "approved.txt"))).toBe(false);
     await expect(card).toContainText(outside);
     // 权限归会话、随时可切（下一条命令生效），运行中不再锁定选择器。
     await expect(page.getByRole("button", { name: "终端权限：请求批准" })).toBeEnabled();
-    const snapshot = await attachFirstFrame(base, session);
-    const requestId = snapshot.terminal.approvals[0].id;
     // 原生 HTTP 客户端不受 CORS 限制，仍必须无法代替用户批准。
-    const forged = await fetch(`${base}/sessions/${session}/terminal-approvals/${requestId}/decision`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision: "approve" }) });
+    const forged = await fetch(`${base}/sessions/${session}/tool-calls/approval-call/decision`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision: "approve" }) });
     expect(forged.status).toBe(403);
     await card.screenshot({ path: path.join(home, "terminal-approval.png") });
     await card.getByRole("button", { name: "允许一次" }).click();
     await expect.poll(() => fs.existsSync(path.join(outside, "approved.txt"))).toBe(true);
     await expect(page.getByText("Sandbox verified.", { exact: true })).toBeVisible();
     expect(fs.readFileSync(path.join(outside, "approved.txt"), "utf8")).toBe("verified");
-    const duplicate = await desktopFetch(`${base}/sessions/${session}/terminal-approvals/${requestId}/decision`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision: "approve" }) });
+    const duplicate = await desktopFetch(`${base}/sessions/${session}/tool-calls/approval-call/decision`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision: "approve" }) });
     expect(duplicate.status).toBe(409);
     await page.getByRole("button", { name: "终端权限：请求批准" }).click();
     await page.getByRole("option", { name: /完全访问权限/ }).click();

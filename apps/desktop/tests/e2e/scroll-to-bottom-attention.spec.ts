@@ -1,7 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import type { TerminalApproval } from "@/lib/assistant/contract";
-
 import { seedState, type FixtureState } from "./transport-fixtures";
 import { toolCallPart } from "../unit/transport-fixtures";
 import { API_ORIGIN as origin } from "./e2e-env";
@@ -15,10 +13,6 @@ import { API_ORIGIN as origin } from "./e2e-env";
 const SESSION_ID = 4301;
 const LAUNCH = { modelConfigId: null, reasoningEffort: null };
 const DONE = { status: "completed" as const, endReason: "end", error: null, durationMs: 0 };
-const APPROVAL: TerminalApproval = {
-  id: "req-1", originSessionId: SESSION_ID, originTitle: "", toolCallId: "call-rm", command: "rm -v a.png b.png", shell: "/bin/zsh",
-  cwd: "/tmp", intent: "删除刚才交付的临时截图", escalation: "in_sandbox",
-};
 const QUESTION = [{ question: "只删这 5 张，还是全部？", header: "范围", multi_select: false, options: [
   { label: "只删 5 张", description: "保留其他截图" }, { label: "全部删除", description: "清空临时目录" },
 ] }];
@@ -26,7 +20,7 @@ const QUESTION = [{ question: "只删这 5 张，还是全部？", header: "范�
 type LastReply = FixtureState["messages"][number]["parts"];
 
 /** 一段撑过好几屏的历史，最后一个回合由用例决定回复内容与活动状态。 */
-function conversation(status: "running" | "suspended" | "completed" | "failed", lastParts: LastReply, approvals: TerminalApproval[] = []): FixtureState {
+function conversation(status: "running" | "suspended" | "completed" | "failed", lastParts: LastReply): FixtureState {
   const messages: FixtureState["messages"] = [];
   for (let index = 0; index < 12; index += 1) {
     const turn = index + 1;
@@ -41,12 +35,17 @@ function conversation(status: "running" | "suspended" | "completed" | "failed", 
   return {
     title: "提醒", messages, messageOffset: 0, queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] },
     activity: { modelActivity: null, turn: 12, status, resumable: status === "failed", endReason: null, error: null, launch: LAUNCH, startedAt: new Date().toISOString() },
-    terminal: { permissionMode: "request_approval", sessions: [], approvals }, background: { tasks: [], foregroundWaits: [] },
+    terminal: { permissionMode: "request_approval", sessions: [] }, background: { tasks: [], foregroundWaits: [] },
   };
 }
 
 const RUNNING_TEXT: LastReply = [{ type: "text", text: "正在输出的回复", status: "running" }];
 const FINAL_TEXT: LastReply = [{ type: "text", text: "已删除 5 张截图", body: true }];
+
+const held = (id: string) => toolCallPart(id, "execute_terminal", {
+  args: { command: "rm -v a.png b.png", intent: "删除刚才交付的临时截图" }, status: "pending", awaitingUser: true,
+  displayData: { kind: "terminal-approval", command: "rm -v a.png b.png", shell: "/bin/zsh", cwd: "/tmp", intent: "删除刚才交付的临时截图", escalation: "in_sandbox" },
+});
 
 function toBottom(page: Page) {
   return page.getByRole("button", { name: "回到底部", exact: true });
@@ -69,22 +68,22 @@ test.beforeEach(async ({ page, request }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
 });
 
-test("待审批：可视区外点名为胶囊，点了批准卡进入视野", async ({ page, request }) => {
-  await seedState(request, SESSION_ID, conversation("suspended", RUNNING_TEXT, [APPROVAL]));
+test("停在审批上：可视区外点名为胶囊，点了审批卡进入视野", async ({ page, request }) => {
+  await seedState(request, SESSION_ID, conversation("suspended", [held("call-rm")]));
   await page.goto(`/sessions/${SESSION_ID}`);
   await scrollAwayFromBottom(page);
   const button = toBottom(page);
-  await expect(button).toHaveAttribute("data-attention", "approval");
-  await expect(pillLabel(page)).toHaveText("待审批");
-  await expect(button).toHaveAttribute("aria-description", "待审批");
+  await expect(button).toHaveAttribute("data-attention", "awaiting");
+  await expect(pillLabel(page)).toHaveText("待你处理");
+  await expect(button).toHaveAttribute("aria-description", "待你处理");
   await button.click({ scroll: "none" });
-  await expect(page.getByRole("region", { name: "终端执行批准" })).toBeInViewport();
+  await expect(page.getByRole("region", { name: "终端命令审批" })).toBeInViewport();
   await expect(button).toBeDisabled();
   const viewport = page.locator(".aui-thread-root .overflow-y-auto").first();
   expect(await viewport.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(3);
 });
 
-test("待回答：提问卡在可视区外时点名，待审批同时存在时让位给待审批", async ({ page, request }) => {
+test("提问与审批同一种提醒，多于一个时写出数量", async ({ page, request }) => {
   const asking: LastReply = [toolCallPart("call-ask", "ask_user", {
     args: { questions: QUESTION }, status: "pending", awaitingUser: true,
     displayData: { kind: "user-question", questions: QUESTION },
@@ -92,12 +91,12 @@ test("待回答：提问卡在可视区外时点名，待审批同时存在时�
   await seedState(request, SESSION_ID, conversation("suspended", asking));
   await page.goto(`/sessions/${SESSION_ID}`);
   await scrollAwayFromBottom(page);
-  await expect(toBottom(page)).toHaveAttribute("data-attention", "answer");
-  await expect(pillLabel(page)).toHaveText("待回答");
+  await expect(toBottom(page)).toHaveAttribute("data-attention", "awaiting");
+  await expect(pillLabel(page)).toHaveText("待你处理");
 
-  await seedState(request, SESSION_ID, conversation("suspended", asking, [APPROVAL, { ...APPROVAL, id: "req-2", toolCallId: "call-rm-2" }]));
-  await expect(toBottom(page)).toHaveAttribute("data-attention", "approval");
-  await expect(pillLabel(page)).toHaveText("待审批 · 2");
+  await seedState(request, SESSION_ID, conversation("suspended", [...asking, held("call-rm")]));
+  await expect(toBottom(page)).toHaveAttribute("data-attention", "awaiting");
+  await expect(pillLabel(page)).toHaveText("待你处理 · 2");
 });
 
 test("进行中是圆形右上角的呼吸点；落定时不在底部记为没看过，回到底部即清", async ({ page, request }) => {

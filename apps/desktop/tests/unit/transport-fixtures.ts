@@ -36,7 +36,7 @@ export function transportState(overrides: TransportStateOverrides = {}): Transpo
   const state: Omit<TransportState, "messages"> & { messages: FixtureMessage[] } = {
     title: "测试对话", messages: [], messageOffset: 0, queuedMessages: [], activity: null, contextUsage: null, outputs: [], ...rest,
     lineage: { startedSessions: [], ...lineage },
-    terminal: { permissionMode: "request_approval", sessions: [], approvals: [], ...terminal },
+    terminal: { permissionMode: "request_approval", sessions: [], ...terminal },
     background: { tasks: [], foregroundWaits: [], ...background },
   };
   return composeState(state);

@@ -16,11 +16,10 @@ export function layoutOf(
   previous: TurnLayout | null = null,
   live: TransportActivity | null = null,
   background: readonly BackgroundTaskEntry[] = [],
-  approvals?: ReadonlySet<string>,
 ): TurnLayout {
   const current = live ?? (phase === "settled" ? null : activity(1, phase));
   const message = composeMessage({ id: "assistant-turn-1", role: "assistant", parts: [...parts], turn: 1, inherited: false, outcome, origin: null, clientMessageId: null }, current);
-  const layout = projectTurn({ message, outcome, activity: current, background, approvals }, previous);
+  const layout = projectTurn({ message, outcome, activity: current, background }, previous);
   return live ? layout : { ...layout, blocks: layout.blocks.filter((block) => block.kind !== "activity" || block.calls.length > 0) };
 }
 

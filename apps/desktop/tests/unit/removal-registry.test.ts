@@ -32,7 +32,7 @@ import { parseSessionFeedFrame } from "@/lib/session-feed/use-session-feed";
 import { useTerminalPanelStore } from "@/lib/terminal/terminal-panel-store";
 import { usage } from "./transport-fixtures";
 
-const STATUS = { executionStatus: null, awaitingDecisions: 0, awaitingApprovals: 0, unread: false };
+const STATUS = { executionStatus: null, awaitingDecisions: 0, unread: false };
 
 /** 给一个会话在每个登记的 store 里都留下状态。 */
 function touchSession(sessionId: number): void {

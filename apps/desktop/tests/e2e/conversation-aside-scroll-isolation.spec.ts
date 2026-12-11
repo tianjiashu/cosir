@@ -35,7 +35,7 @@ function longConversation(): FixtureState {
     title: "滚动隔离", messages, messageOffset: 0,
     activity: { modelActivity: null, turn: TURNS, resumable: false, ...ACTIVITY_OUTCOME, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
     queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] },
-    terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
+    terminal: { permissionMode: "request_approval", sessions: [] }, background: { tasks: [], foregroundWaits: [] },
   };
 }
 

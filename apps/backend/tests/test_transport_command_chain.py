@@ -175,8 +175,8 @@ class _Driver:
             _Driver.ledger.transition(run.id, RunTransition.CANCEL)
             return
         drained = []
-        while not self._mailbox.isEmpty():
-            drained.append(self._mailbox.pop().id)
+        while self._mailbox.ordered():
+            drained.append(self._mailbox.take_first(lambda _: True).id)
         ids = [message_id for message_id in drained if message_id is not None]
         _Driver.queue.ack(*ids)
         _Driver.consumed.extend(ids)

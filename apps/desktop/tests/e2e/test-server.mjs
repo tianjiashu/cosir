@@ -431,8 +431,6 @@ function wireState(sessionId, state = states.get(sessionId)) {
       // 会话的终端权限（后端投影自 sessions 表）；种子没写时与新会话默认一致。
       permissionMode: state.terminal?.permissionMode ?? "request_approval",
       sessions: (terminalSessions.get(sessionId) ?? []).map((session) => session.entry),
-      // 页面上等用户决定的终端批准（后端为进程内登记表）；种子没写时为空。
-      approvals: state.terminal?.approvals ?? [],
     },
     background: {
       tasks: [...(backgroundTasks.get(sessionId) ?? []).map((entry) => commandEntry(entry, state.messages)), ...delegatedSessions(state.messages)],
@@ -484,11 +482,9 @@ const executionStatus = (sessionId) => states.get(sessionId)?.activity?.status ?
 const awaitingDecisions = (sessionId) => (states.get(sessionId)?.messages ?? [])
   .flatMap((message) => message.parts ?? [])
   .filter((part) => part.type === "tool-call" && part.awaitingUser).length;
-const awaitingApprovals = (sessionId) => (states.get(sessionId)?.terminal?.approvals ?? []).length;
 const sessionStatus = (sessionId) => ({
   executionStatus: executionStatus(sessionId),
   awaitingDecisions: awaitingDecisions(sessionId),
-  awaitingApprovals: awaitingApprovals(sessionId),
   unread: unreadSessions.has(sessionId),
 });
 
@@ -1443,7 +1439,7 @@ const server = createServer(async (req, res) => {
   }
   const decisionRoute = url.pathname.match(/^\/sessions\/(\d+)\/tool-calls\/([^/]+)\/decision$/);
   if (req.method === "POST" && decisionRoute) {
-    // 与后端一致：只认仍在等待的调用（否则 409）；回复类决定把占位推到 completed，载荷并进展示数据。
+    // 与后端一致：只认仍在等待的调用（否则 409）；批准一条终端命令就开始执行，回答与驳回把占位推到 completed，决定与载荷并进展示数据。
     const sessionId = Number(decisionRoute[1]);
     const toolCallId = decodeURIComponent(decisionRoute[2]);
     const body = await readJson(req);
@@ -1454,10 +1450,11 @@ const server = createServer(async (req, res) => {
       jsonResponse(res, 409, { detail: { code: "DECISION_NOT_AWAITED", message: "该操作已不在等待决定，请刷新后重试", retryable: true } });
       return;
     }
-    commit(sessionId, settleAwaiting(state, (part) => part.toolCallId === toolCallId, (part) => ({
-      ...part, status: "completed", awaitingUser: false,
-      displayData: { ...part.displayData, decision: body.decision, ...(body.data ?? {}) },
-    })));
+    commit(sessionId, settleAwaiting(state, (part) => part.toolCallId === toolCallId, (part) => (
+      part.displayData?.kind === "terminal-approval" && body.decision === "approve"
+        ? { ...part, status: "running", awaitingUser: false, startedAt: new Date().toISOString() }
+        : { ...part, status: "completed", awaitingUser: false, displayData: { ...part.displayData, decision: body.decision, ...(body.data ?? {}) } }
+    )));
     jsonResponse(res, 200, {});
     return;
   }
@@ -1474,22 +1471,6 @@ const server = createServer(async (req, res) => {
     telemetry.requestBodies.push({ ...body, sessionId, terminalPermission: true });
     const state = states.get(sessionId);
     if (state) commit(sessionId, { ...state, terminal: { ...state.terminal, permissionMode: body.mode } });
-    jsonResponse(res, 200, {});
-    return;
-  }
-  const approvalRoute = url.pathname.match(/^\/sessions\/(\d+)\/terminal-approvals\/([^/]+)\/decision$/);
-  if (req.method === "POST" && approvalRoute) {
-    // 与后端一致：只认页面上仍在等待的批准（否则 409 `TERMINAL_APPROVAL_EXPIRED`），决定后从页面移除。
-    const sessionId = Number(approvalRoute[1]);
-    const requestId = decodeURIComponent(approvalRoute[2]);
-    const body = await readJson(req);
-    telemetry.requestBodies.push({ ...body, sessionId, approvalId: requestId });
-    const state = states.get(sessionId);
-    if (!state?.terminal?.approvals?.some((approval) => approval.id === requestId)) {
-      jsonResponse(res, 409, { detail: { code: "TERMINAL_APPROVAL_EXPIRED", message: "这次终端批准已失效", retryable: false } });
-      return;
-    }
-    commit(sessionId, { ...state, terminal: { ...state.terminal, approvals: state.terminal.approvals.filter((approval) => approval.id !== requestId) } });
     jsonResponse(res, 200, {});
     return;
   }

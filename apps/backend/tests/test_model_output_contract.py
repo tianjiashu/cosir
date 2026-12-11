@@ -251,7 +251,7 @@ def test_unfinished_stop_without_tool_calls_still_completes_run(
         "end_reason": "truncated",
     }
     assert [item["role"] for item in harness.messages] == ["assistant"]
-    assert harness.runtime_config.mailbox.isEmpty()
+    assert harness.runtime_config.mailbox.ordered() == []
 
 
 def test_missing_finish_reason_does_not_complete_model_output(monkeypatch: Any) -> None:
@@ -456,7 +456,7 @@ def test_tool_calls_take_priority_over_finish_reason(monkeypatch, finish_reason)
     assert result["next_node"] is ReactRoute.TOOLS
     assert harness.messages[-1]["tool_calls"][0]["id"] == "call"
     assert [included for _, included in harness.saved_responses] == [False, True]
-    assert harness.runtime_config.mailbox.isEmpty()
+    assert harness.runtime_config.mailbox.ordered() == []
 
 
 def test_model_phase_tracks_output_channels_and_clears_after_failure(monkeypatch):
@@ -568,4 +568,4 @@ def test_finish_reminder_is_skipped_on_the_last_step(monkeypatch: Any) -> None:
 
     assert result["next_node"] is ReactRoute.END
     assert harness.completed is True
-    assert harness.runtime_config.mailbox.isEmpty()
+    assert harness.runtime_config.mailbox.ordered() == []

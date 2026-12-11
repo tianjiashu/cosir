@@ -8,27 +8,26 @@ describe("session feed frames", () => {
     expect(parseSessionFeedFrame({
       type: "full",
       sessions: {
-        "7": { executionStatus: "running", awaitingDecisions: 0, awaitingApprovals: 0, unread: false },
-        "8": { executionStatus: "completed", awaitingDecisions: 2, awaitingApprovals: 1, unread: true },
+        "7": { executionStatus: "running", awaitingDecisions: 0, unread: false },
+        "8": { executionStatus: "completed", awaitingDecisions: 2, unread: true },
       },
     })).toEqual({
       type: "full",
       sessions: {
-        7: { executionStatus: "running", awaitingDecisions: 0, awaitingApprovals: 0, unread: false },
-        8: { executionStatus: "completed", awaitingDecisions: 2, awaitingApprovals: 1, unread: true },
+        7: { executionStatus: "running", awaitingDecisions: 0, unread: false },
+        8: { executionStatus: "completed", awaitingDecisions: 2, unread: true },
       },
     });
     expect(parseSessionFeedFrame({ type: "heartbeat" })).toEqual({ type: "heartbeat" });
   });
 
   it("拒绝未知帧、旧帧形状、非法 id、非字符串状态与非法调用数", () => {
-    const entry = { executionStatus: "running", awaitingDecisions: 0, awaitingApprovals: 0, unread: false };
+    const entry = { executionStatus: "running", awaitingDecisions: 0, unread: false };
     expect(() => parseSessionFeedFrame({ type: "other" })).toThrow();
     expect(() => parseSessionFeedFrame({ type: "changed", statuses: { "1": "running" } })).toThrow();
     expect(() => parseSessionFeedFrame({ type: "changed", sessions: { abc: entry } })).toThrow();
     expect(() => parseSessionFeedFrame({ type: "changed", sessions: { "1": { ...entry, executionStatus: 3 } } })).toThrow();
     expect(() => parseSessionFeedFrame({ type: "changed", sessions: { "1": { ...entry, awaitingDecisions: -1 } } })).toThrow();
-    expect(() => parseSessionFeedFrame({ type: "changed", sessions: { "1": { ...entry, awaitingApprovals: 1.5 } } })).toThrow();
     expect(() => parseSessionFeedFrame({ type: "changed", sessions: { "1": { ...entry, unread: "yes" } } })).toThrow();
     expect(() => parseSessionFeedFrame({ type: "changed", sessions: { "1": { executionStatus: "running" } } })).toThrow();
   });
@@ -49,7 +48,7 @@ describe("session status store", () => {
 
   it("整表替换、变化合并；断开时保留上次的值", () => {
     const store = useSessionStatusStore.getState();
-    const status = (executionStatus: string | null, awaitingDecisions = 0) => ({ executionStatus, awaitingDecisions, awaitingApprovals: 0, unread: false });
+    const status = (executionStatus: string | null, awaitingDecisions = 0) => ({ executionStatus, awaitingDecisions, unread: false });
     store.replaceAll({ 1: status("running"), 2: status("completed") });
     store.merge({ 1: status("completed", 1) });
     expect(useSessionStatusStore.getState().sessions).toEqual({ 1: status("completed", 1), 2: status("completed") });

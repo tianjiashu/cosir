@@ -5,16 +5,12 @@ from __future__ import annotations
 
 import asyncio
 import json
-from pathlib import Path
 
 import pytest
 
 from app.api.sessions_api import session_feed_stream
-from app.core.tool.terminal_approval.terminal_approval_registry import TerminalApprovalRegistry
-from app.core.workflow.cancel.stop_cause import StopCause
 from app.models.session.session_kind import SessionType
 from app.models.session.session_status import SessionStatus
-from app.service.session import session_feed as session_feed_module
 from app.service.session.session_feed import CatalogChange, SessionFeed
 
 
@@ -56,7 +52,7 @@ def _feed(
 
 def test_publish_without_subscribers_does_not_read() -> None:
     feed, sessions = _feed(
-        {1: SessionStatus("running", 0, 0, False)}, {1: _Session(7, SessionType.USER)}
+        {1: SessionStatus("running", 0, False)}, {1: _Session(7, SessionType.USER)}
     )
     feed.publish_status(1)
     feed.publish_session_catalog(1)
@@ -67,12 +63,12 @@ def test_publish_without_subscribers_does_not_read() -> None:
 @pytest.mark.asyncio
 async def test_subscribers_get_the_latest_status_per_session() -> None:
     feed, sessions = _feed(
-        {1: SessionStatus("running", 0, 0, False), 2: SessionStatus(None, 0, 0, False)}
+        {1: SessionStatus("running", 0, False), 2: SessionStatus(None, 0, False)}
     )
     subscription = feed.subscribe(asyncio.get_running_loop())
 
     feed.publish_status(1)
-    sessions.statuses[1] = SessionStatus("completed", 1, 0, False)
+    sessions.statuses[1] = SessionStatus("completed", 1, False)
     feed.publish_status(1)
     feed.publish_status(2)
     feed.publish_status(99)  # 已删除的 Session 不发
@@ -81,8 +77,8 @@ async def test_subscribers_get_the_latest_status_per_session() -> None:
     assert subscription.changed.is_set()
     batch = subscription.take()
     assert batch.statuses == {
-        1: SessionStatus("completed", 1, 0, False),
-        2: SessionStatus(None, 0, 0, False),
+        1: SessionStatus("completed", 1, False),
+        2: SessionStatus(None, 0, False),
     }
     assert not batch.catalog
     assert not subscription.changed.is_set()
@@ -91,47 +87,6 @@ async def test_subscribers_get_the_latest_status_per_session() -> None:
     feed.publish_status(1)
     await asyncio.sleep(0)
     assert subscription.take().statuses == {}
-
-
-@pytest.mark.asyncio
-async def test_pending_terminal_approvals_count_separately_on_the_display_session(
-    monkeypatch,
-) -> None:
-    registry = TerminalApprovalRegistry()
-    monkeypatch.setattr(session_feed_module, "terminal_approvals", registry)
-    feed, _ = _feed(
-        {1: SessionStatus("running", 1, 0, False), 2: SessionStatus("running", 0, 0, False)}
-    )
-    # 子 Agent 2 的批准冒泡到用户会话 1：计在显示它的会话上，不计在发起方。
-    request = registry.request(  # noqa: S604 - 登记测试描述，不运行 shell
-        origin_session_id=2,
-        display_session_id=1,
-        run_id=5,
-        tool_call_id="call-1",
-        command="ls",
-        shell="zsh",
-        cwd=str(Path.cwd()),
-        intent="",
-        escalation="in_sandbox",
-        origin_title="测试会话",
-    )
-    # 批准与 HITL 提问分开计数：会话 1 原有一个提问，现在另有一个批准。
-    assert feed.statuses() == {
-        1: SessionStatus("running", 1, 1, False),
-        2: SessionStatus("running", 0, 0, False),
-    }
-
-    subscription = feed.subscribe(asyncio.get_running_loop())
-    feed.publish_status(1)
-    await asyncio.sleep(0)
-    assert subscription.take().statuses == {1: SessionStatus("running", 1, 1, False)}
-
-    registry.cancel(request, StopCause.USER_STOPPED_CALL)
-    feed.publish_status(1)
-    await asyncio.sleep(0)
-    assert subscription.take().statuses == {1: SessionStatus("running", 1, 0, False)}
-    assert feed.statuses()[1] == SessionStatus("running", 1, 0, False)
-    feed.unsubscribe(subscription)
 
 
 @pytest.mark.asyncio
@@ -167,7 +122,7 @@ async def test_catalog_changes_only_cover_sidebar_sessions_and_merge_per_workspa
 @pytest.mark.asyncio
 async def test_stream_starts_with_the_full_table_then_sends_changes() -> None:
     feed, sessions = _feed(
-        {1: SessionStatus("running", 0, 0, False), 2: SessionStatus("completed", 1, 0, True)}
+        {1: SessionStatus("running", 0, False), 2: SessionStatus("completed", 1, True)}
     )
     response = await session_feed_stream(feed)
     body = response.body_iterator
@@ -179,19 +134,17 @@ async def test_stream_starts_with_the_full_table_then_sends_changes() -> None:
             "1": {
                 "executionStatus": "running",
                 "awaitingDecisions": 0,
-                "awaitingApprovals": 0,
                 "unread": False,
             },
             "2": {
                 "executionStatus": "completed",
                 "awaitingDecisions": 1,
-                "awaitingApprovals": 0,
                 "unread": True,
             },
         },
     }
 
-    sessions.statuses[1] = SessionStatus("suspended", 1, 0, False)
+    sessions.statuses[1] = SessionStatus("suspended", 1, False)
     feed.publish_status(1)
     second = json.loads(await anext(body))
     assert second == {
@@ -200,7 +153,6 @@ async def test_stream_starts_with_the_full_table_then_sends_changes() -> None:
             "1": {
                 "executionStatus": "suspended",
                 "awaitingDecisions": 1,
-                "awaitingApprovals": 0,
                 "unread": False,
             }
         },
@@ -220,9 +172,9 @@ async def test_stream_starts_with_the_full_table_then_sends_changes() -> None:
 async def test_removed_sessions_merge_and_drop_their_pending_statuses() -> None:
     feed, sessions = _feed(
         {
-            1: SessionStatus("running", 0, 0, False),
-            2: SessionStatus("completed", 0, 0, True),
-            3: SessionStatus(None, 0, 0, False),
+            1: SessionStatus("running", 0, False),
+            2: SessionStatus("completed", 0, True),
+            3: SessionStatus(None, 0, False),
         },
         {4: _Session(7, SessionType.USER)},
     )
@@ -240,7 +192,7 @@ async def test_removed_sessions_merge_and_drop_their_pending_statuses() -> None:
 
     batch = subscription.take()
     assert batch.removed == frozenset({1, 5, 6})
-    assert batch.statuses == {2: SessionStatus("completed", 0, 0, True), 3: SessionStatus(None, 0, 0, False)}
+    assert batch.statuses == {2: SessionStatus("completed", 0, True), 3: SessionStatus(None, 0, False)}
     assert batch.catalog == CatalogChange(workspace_ids=frozenset({7}))
     assert subscription.take().removed == frozenset()
     feed.publish_status(1)  # 上一批已取走后才到的迟到状态，同样丢掉
@@ -252,7 +204,7 @@ async def test_removed_sessions_merge_and_drop_their_pending_statuses() -> None:
 @pytest.mark.asyncio
 async def test_stream_sends_removed_before_changes() -> None:
     feed, sessions = _feed(
-        {1: SessionStatus("running", 0, 0, False), 2: SessionStatus("running", 0, 0, False)}
+        {1: SessionStatus("running", 0, False), 2: SessionStatus("running", 0, False)}
     )
     response = await session_feed_stream(feed)
     body = response.body_iterator

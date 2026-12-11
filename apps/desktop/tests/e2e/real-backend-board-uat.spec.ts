@@ -368,18 +368,13 @@ test("C1/C3/C4 时间线委派行、Agent 来信「打开来源会话」、sessi
   await shot(page, "C3-01-agent-message-open-source", "C3 Agent 来信打开来源会话", "进子会话详情", "进入子会话详情");
 });
 
-test("C5 子 Agent 的终端审批卡：来源名进子会话详情", async ({ page }) => {
+test("C5 子 Agent 要提权：不出审批卡，被拒后自己落定", async ({ page }) => {
   const parent = await openSession(page);
   await backend.say(parent, "UAT-APPROVE:c5");
   const escalator = await child(parent);
-  const origin = page.getByRole("button", { name: /打开来源会话：提权子/ });
-  await expect(origin).toBeVisible({ timeout: 30_000 });
-  await shot(page, "C5-01-approval-card", "C5 终端审批卡", "页面底部出现提权子的终端审批，页头带来源名", "审批卡出现");
-  await origin.click();
-  await expect(childHeader(page)).toContainText("提权子");
-  await shot(page, "C5-02-approval-open-source", "C5 来源名进子会话详情", "进提权子的子会话详情", "进入子会话详情");
-  await page.getByRole("button", { name: /拒绝/ }).first().click();
   await settledWith(escalator, 1);
+  await expect(page.getByRole("region", { name: "终端命令审批" })).toHaveCount(0);
+  await shot(page, "C5-01-child-refused", "C5 子 Agent 要提权", "主会话页面不出现审批卡，子 Agent 已落定", "没有审批卡");
 });
 
 // ── D. 停止语义 ──

@@ -252,7 +252,6 @@ def _previous_run_notice(
         ("cancelled", "user_cancelled", False, True),
         ("cancelled", "user_cancelled", True, False),
         ("cancelled", "parent_cancelled", False, False),
-        ("cancelled", "yielded_to_user", False, False),
         ("failed", "runtime_restarted", False, False),
         ("failed", "model_rate_limited", False, True),
         ("completed", "end", False, False),
@@ -433,14 +432,14 @@ def test_mailbox_dedupes_persisted_rows_within_one_execution() -> None:
     mailbox.post(persisted)
     mailbox.post(persisted)
 
-    assert mailbox.pop() == persisted
-    assert mailbox.isEmpty()
+    assert mailbox.take_first(lambda _: True) == persisted
+    assert mailbox.ordered() == []
     # 取光后同一行再次投递仍被忽略：它已在本次执行中处理过；新执行开始时 reset 才重新接收。
     mailbox.post(persisted)
-    assert mailbox.isEmpty()
+    assert mailbox.ordered() == []
     mailbox.reset()
     mailbox.post(persisted)
-    assert mailbox.pop() == persisted
+    assert mailbox.take_first(lambda _: True) == persisted
 
 
 def test_mailbox_takes_notices_from_both_sources_in_delivery_order() -> None:
@@ -470,8 +469,8 @@ def test_mailbox_takes_notices_from_both_sources_in_delivery_order() -> None:
         (5, "catalog changed"),
         (None, "run notice"),
     ]
-    assert mailbox.pop() == result
-    assert mailbox.isEmpty()
+    assert mailbox.take_first(lambda _: True) == result
+    assert mailbox.ordered() == []
 
 
 class _Context:
@@ -523,7 +522,7 @@ async def test_prepare_input_writes_notices_from_both_sources_as_one_message() -
     assert "terminal ended" in content and "run notice" in content
     assert "already acked" not in content
     assert written["db"] is not None
-    assert rc.mailbox.isEmpty()
+    assert rc.mailbox.ordered() == []
 
 
 def test_open_items_say_once_when_the_list_clears(monkeypatch, open_sources) -> None:

@@ -107,6 +107,7 @@ class _Model:
             "which you derived" in text or "The backend restarted" in text for text in inputs
         )
         if self.waits_for_final and not settled:
+            self.parent_reports = reports
             await self.child_started.wait()
             call = _call(f"call-wait-{len(tools_done)}", "wait_messages", {})
             return stream_frames([{"tool_calls": [call]}], finish_reason="tool_calls")
@@ -392,21 +393,6 @@ async def test_a_deriver_waiting_on_a_stopped_child_wakes_up(derived):
     assert f"session {child_id}" in notice and "stopped" in notice
 
 
-async def test_a_child_yielding_its_approval_is_not_reported_as_stopped_by_the_user(derived):
-    """子 Agent 的批准显示在父会话页上，那里来了用户输入：子 Agent 的驱动让位停下。用户没有停它，
-    派生方读到的是「它让位暂停、可用 session_send 接着来」，而不是「用户停止了它、连同后台工作」。"""
-    child_id = await _waiting_parent(derived)
-    run_id = _runs(child_id)[-1].id
-    spaces.get_or_create(child_id).actor.cancel_drive(run_id)
-    derived.model.child_gate.set()
-    await _settle(child_id, derived.parent.id)
-
-    assert _runs(child_id)[-1].end_reason == "yielded_to_user"
-    [notice] = [text for text in derived.model.parent_notices if "which you derived" in text]
-    assert "paused because the user sent a new message" in notice
-    assert "The user stopped" not in notice
-
-
 async def test_stopping_an_idle_child_with_work_below_wakes_the_waiting_deriver(derived):
     """子 Session 答完了、后台命令还在跑（中间汇报已交），父 Agent 在 ``wait_messages`` 上等最终汇报。用户停掉
     空闲的子 Session：没有 Run 可落定，停止只收回它的命令；停止通知照样叫醒父 Agent，不然它一直挂着。"""
@@ -417,7 +403,9 @@ async def test_stopping_an_idle_child_with_work_below_wakes_the_waiting_deriver(
     await _until(
         derived.parent.id,
         lambda: _runs(child_id)[-1].status == "completed" and _runs(derived.parent.id)[-1].status == "suspended"
-        and _pending_kinds(derived.parent.id) == [],
+        and _pending_kinds(derived.parent.id) == []
+        # Run 落定先于汇报送出：等上级真的读到中间汇报，否则停止会抢在前面，汇报变成最终的。
+        and bool(derived.model.parent_reports),
     )
     child_run = _runs(child_id)[-1].id
 
@@ -443,7 +431,9 @@ async def test_single_stopping_an_idle_childs_command_lets_it_report_its_final_r
     await _until(
         derived.parent.id,
         lambda: _runs(child_id)[-1].status == "completed" and _runs(derived.parent.id)[-1].status == "suspended"
-        and _pending_kinds(derived.parent.id) == [],
+        and _pending_kinds(derived.parent.id) == []
+        # Run 落定先于汇报送出：等上级真的读到中间汇报，否则停止会抢在前面，汇报变成最终的。
+        and bool(derived.model.parent_reports),
     )
 
     await asyncio.to_thread(AssistantTransportService().cancel_tool_call, child_id, "child-bg")

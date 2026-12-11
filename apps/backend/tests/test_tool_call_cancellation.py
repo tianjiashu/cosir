@@ -343,6 +343,7 @@ def test_terminal_projection_runs_only_after_pipeline_settles(
         (),
         Constant.Tools.MAX_OUTPUT_CHARS,
         1,
+        False,
     )
 
     assert observation.status == "cancelled"

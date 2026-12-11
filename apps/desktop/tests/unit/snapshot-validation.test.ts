@@ -75,16 +75,6 @@ describe("Transport snapshot validation", () => {
     expect(parseTransportState(snapshot)).toBe(snapshot);
   });
 
-  it("终端批准带提权档位，只认两档", () => {
-    const approval = { id: "a1", originSessionId: 1, originTitle: "", toolCallId: "c1", command: "ls", shell: "sh", cwd: "/w", intent: "" };
-    expect(parseTransportState(transportState({ terminal: { approvals: [{ ...approval, escalation: "no_sandbox" }] } })).terminal.approvals[0].escalation)
-      .toBe("no_sandbox");
-    expect(() => parseTransportState(transportState({ terminal: { approvals: [{ ...approval, escalation: "full" } as never] } })))
-      .toThrow(/terminal\.approvals\[0\]\.escalation/);
-    expect(() => parseTransportState(transportState({ terminal: { approvals: [approval as never] } })))
-      .toThrow(TransportSnapshotValidationError);
-  });
-
   it("拒绝重复会话、未知状态与多余字段", () => {
     expect(() => parseTransportState(transportState({ terminal: { sessions: [terminalSession("t1"), terminalSession("t1")] } })))
       .toThrow(/terminal\.sessions\[1\]\.terminalSessionId/);

@@ -441,6 +441,63 @@
       }
     },
     {
+      "name": "停在审批上的调用自己成块，决定后归回活动段",
+      "parts": [
+        {
+          "type": "tool-call",
+          "toolCallId": "c1",
+          "toolName": "read_file",
+          "status": "completed",
+          "awaitingUser": false
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "c2",
+          "toolName": "execute_terminal",
+          "status": "pending",
+          "awaitingUser": true
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "c3",
+          "toolName": "read_file",
+          "status": "cancelled",
+          "awaitingUser": false
+        }
+      ],
+      "finished": false,
+      "settled": false,
+      "composition": {
+        "final": false,
+        "answer": [],
+        "sections": [
+          {
+            "kind": "calls",
+            "zone": "process",
+            "parts": [
+              0
+            ],
+            "start": 0
+          },
+          {
+            "kind": "standalone",
+            "zone": "process",
+            "parts": [
+              1
+            ]
+          },
+          {
+            "kind": "calls",
+            "zone": "process",
+            "parts": [
+              2
+            ],
+            "start": 2
+          }
+        ]
+      }
+    },
+    {
       "name": "运行中全部可见",
       "parts": [
         {

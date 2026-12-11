@@ -28,7 +28,7 @@ export function completedState(
     messageOffset: 0, activity: { modelActivity: null, turn, resumable: false, ...activityOutcome, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
     queuedMessages: [], contextUsage: null, outputs: [],
     lineage: { startedSessions: [] },
-    terminal: { permissionMode: "request_approval", sessions: [], approvals: [] },
+    terminal: { permissionMode: "request_approval", sessions: [] },
     background: { tasks: [], foregroundWaits: [] },
   };
 }
@@ -42,7 +42,7 @@ type SeedState = Omit<FixtureState, "queuedMessages" | "contextUsage" | "outputs
   contextUsage?: TransportState["contextUsage"];
   messageOffset?: number;
   lineage?: Partial<TransportState["lineage"]>;
-  terminal?: Partial<Pick<TransportState["terminal"], "permissionMode" | "approvals">>;
+  terminal?: Partial<Pick<TransportState["terminal"], "permissionMode">>;
 };
 
 /** 让模拟后端持有这份 state：attach 首帧与 `readState` 读到的是同一份事实。 */

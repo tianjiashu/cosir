@@ -103,11 +103,6 @@ async def test_normal_shutdown_dependency_cleanup_runs_off_event_loop(
         "get_conversation_event_projector",
         lambda: SimpleNamespace(process=lambda _event: None),
     )
-    monkeypatch.setattr(
-        lifespan_module,
-        "get_conversation_state_service",
-        lambda: SimpleNamespace(refresh_terminal_approvals=lambda _id: None),
-    )
     # Registry 只保存内置 profile，用户 JSON 由注册表在作用域首次被读取时按需装载，
     # 因此启动编排不再遍历 workspace 调用装载方法。
     monkeypatch.setattr(lifespan_module, "build_agent_registry", lambda *_args, **_kwargs: object())

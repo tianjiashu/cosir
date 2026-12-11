@@ -8,7 +8,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.core.workflow.user_decision.decision_expiry import expire_decisions_after_run
+from app.core.workflow.user_decision.decision_expiry import (
+    expire_decisions_after_run,
+    expired_notice,
+)
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
 from app.models.message_context.session_context import SessionContextRecord
 from app.models.session.session_command_errors import SessionCommandConflictError
@@ -71,13 +74,13 @@ def _placeholder(session_id: int, call_id: str) -> ToolMessageMetadata:
 
 def test_awaiting_decisions_expire_when_the_run_settles(asked: int) -> None:
     """提问随 Run 落定作废：只改卡片状态，展示数据保留。"""
-    assert expire_decisions_after_run(asked, "已停止") == ["call-ask"]
+    assert expire_decisions_after_run(asked, "已停止") == {"call-ask": False}
 
     question = _placeholder(asked, "call-ask")
     assert (question.status, question.cancel_reason) == ("cancelled", "已停止")
     assert question.display_data == {"kind": "probe"}
     # 已结算的不再动：重复调用幂等。
-    assert expire_decisions_after_run(asked, "未作答") == []
+    assert expire_decisions_after_run(asked, "已失效") == {}
     assert _placeholder(asked, "call-ask").cancel_reason == "已停止"
 
 
@@ -90,3 +93,16 @@ def test_expired_question_can_no_longer_be_answered(asked: int) -> None:
 
     assert rejected.value.code == "DECISION_NOT_AWAITED"
     assert depends.get_session_context_service().awaiting_decision_calls(asked) == {}
+
+
+def test_a_decision_queued_just_before_the_stop_goes_away_with_it(asked: int) -> None:
+    """「允许」与「停止」几乎同时点：停止赢了，已入队的决定一并撤掉——留着它，刚停下的会话会自己再跑一轮。"""
+    tool_decision_service.ToolDecisionService().submit(asked, "call-ask", "reject")
+    queue = depends.get_session_message_queue()
+    assert [message.kind for message in queue.pending_nowait(asked)] == ["decision"]
+
+    # 用户其实作答了：通知不能说成他没有决定。
+    assert expire_decisions_after_run(asked, "已停止") == {"call-ask": True}
+    assert queue.pending_nowait(asked) == []
+    content = expired_notice("call-ask", "run_stopped", answered=True).content
+    assert "The user answered your call call-ask" in content and "did not decide" not in content

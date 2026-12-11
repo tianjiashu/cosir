@@ -34,7 +34,7 @@ function stateWith(...servers: string[]): FixtureState {
     ],
     messageOffset: 0,
     activity: { modelActivity: null, turn: 1, resumable: false, status: "completed", endReason: "end", error: null, launch: LAUNCH, startedAt: "2026-12-02T00:00:00.000Z" },
-    queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
+    queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [] }, background: { tasks: [], foregroundWaits: [] },
   } as FixtureState;
 }
 

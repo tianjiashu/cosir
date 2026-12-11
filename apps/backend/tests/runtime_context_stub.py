@@ -181,14 +181,16 @@ def runtime_stub(**overrides: Any) -> SimpleNamespace:
     return rc
 
 
-async def run_batch(rc: Any, calls: list[Any]) -> list[Any]:
-    """经 tools 节点执行一批 ``ToolCall``（step_id 为 ``step-1``），返回观察；替身 ``rc`` 装进执行作用域。"""
+async def run_batch(rc: Any, calls: list[Any], *, approved: bool = False) -> list[Any]:
+    """经 tools 节点执行一批 ``ToolCall``（step_id 为 ``step-1``），返回观察；替身 ``rc`` 装进执行作用域。
+    ``approved`` 表示这一批是用户刚批准的那次调用。"""
 
     from app.core.workflow.execution_state.execution_scope import execution_scope
     from app.core.workflow.execution_state.tool_batch import ToolBatch
     from app.core.workflow.nodes.tools_node import _tools_node
 
     batch = ToolBatch(
+        approved=approved,
         calls=[
             {
                 "id": call.call_id,

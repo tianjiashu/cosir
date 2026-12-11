@@ -113,8 +113,8 @@ def run(rec: CaseRecorder, root: Path) -> None:
                     f"permissionMode={mode} sandbox={backend.sandbox}",
                 )
             api.send(sid, "sandboxed")
-            m.wait(lambda m: _settled(m) or m.state["terminal"]["approvals"], 30, "sandboxed")
-            rec.check("E2.T3", "日常写法不需要审批", not m.state["terminal"]["approvals"])
+            m.wait(lambda m: _settled(m) or m.status() == "suspended", 30, "sandboxed")
+            rec.check("E2.T3", "日常写法不需要审批", m.status() != "suspended")
             m.wait(_settled, 30, "sandboxed settle")
             rec.check(
                 "E2.T3",

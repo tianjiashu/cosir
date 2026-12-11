@@ -12,7 +12,7 @@ vi.mock("@/lib/session-status/session-status-store", async (importOriginal) => (
   ...await importOriginal<typeof import("@/lib/session-status/session-status-store")>(),
   useSessionExecutionStatus: (sessionId: number | null | undefined) => (sessionId == null ? null : sessionStatuses.get(sessionId) ?? null),
   useSessionStatus: (sessionId: number | null | undefined) => (sessionId == null || !sessionStatuses.has(sessionId) ? null : {
-    executionStatus: sessionStatuses.get(sessionId) ?? null, awaitingDecisions: awaitingCalls.get(sessionId) ?? 0, awaitingApprovals: 0, unread: false,
+    executionStatus: sessionStatuses.get(sessionId) ?? null, awaitingDecisions: awaitingCalls.get(sessionId) ?? 0, unread: false,
   }),
 }));
 
@@ -50,7 +50,7 @@ function artifact(overrides: Partial<ToolArtifact> = {}): ToolArtifact {
   };
 }
 
-type RenderProps = { interactive?: boolean; readonly?: boolean; inherited?: boolean; sessionCancelling?: boolean; awaitingApproval?: boolean; toolName?: string; args?: Record<string, unknown> };
+type RenderProps = { interactive?: boolean; readonly?: boolean; inherited?: boolean; sessionCancelling?: boolean; toolName?: string; args?: Record<string, unknown> };
 
 function render(overrides: Partial<ToolArtifact> = {}, { toolName = "read_file", args = {}, ...props }: RenderProps = {}): string {
   // 终端命令的展开体经 `useOpenLink` 接上链接打开，需要 Query 上下文（应用里由根组件提供）。
@@ -138,12 +138,19 @@ describe("CallRow 附加态", () => {
     expect(html).toContain("等待你的操作");
   });
 
-  // 目的：批准卡在对话底部，调用行要自己说在等你批准；潜在缺陷：标题一直扫光，看起来卡在执行中。
-  it("等终端批准时元信息标「待审批」、标题不扫光，与 HITL 的「等你操作」分开", () => {
-    const html = render({ backendStatus: "running" }, { toolName: "execute_terminal", args: { command: "rm -v a.png", intent: "删除临时截图" }, awaitingApproval: true });
-    expect(html).toContain("待审批");
-    expect(html).not.toContain("等你操作");
-    expect(html).not.toMatch(/data-slot="call-title"[^>]*shimmer/);
+  // 目的：审批就地画成卡片、决定后收成一行；潜在缺陷：只读面露出决定按钮，或驳回后看不出结果。
+  it("停在审批上的命令就地画成审批卡，驳回后收成一行写「已拒绝」", () => {
+    const displayData = { kind: "terminal-approval", command: "rm -v a.png", shell: "zsh", cwd: "/w", intent: "删除临时截图", escalation: "no_sandbox" };
+    const card = render({ backendStatus: "pending", awaitingUser: true, displayData }, { toolName: "execute_terminal", interactive: true });
+    expect(card).toContain('data-slot="awaiting-card"');
+    expect(card).toContain("rm -v a.png");
+    expect(card).toContain("完全访问（不进沙箱）");
+    expect(card).toContain("允许一次");
+    expect(card).not.toContain('data-slot="call-row"');
+    expect(render({ backendStatus: "pending", awaitingUser: true, displayData }, { toolName: "execute_terminal", interactive: false })).not.toContain("允许一次");
+    const rejected = render({ backendStatus: "completed", displayData: { ...displayData, decision: "reject" } }, { toolName: "execute_terminal" });
+    expect(rejected).toContain("已拒绝");
+    expect(rejected).not.toContain("允许一次");
   });
 
   it("后台占位未结束时标题扫光，结束后停止", () => {
@@ -225,7 +232,7 @@ describe("CallRow kind 视图", () => {
     onBoard(7, childEntry("call-1", 501));
     const html = render({ displayData: { kind: "delegation-result", title: "审查代码", child_session_id: 501 } }, { toolName: "delegate_task", args: { agent_name: "审查代码", message: "看看" } });
     expect(html).toContain("在后台任务中查看：");
-    expect(html).not.toMatch(/运行中|待回答|打开子 Agent|停止会话/);
+    expect(html).not.toMatch(/运行中|待你处理|打开子 Agent|停止会话/);
     expect(html).not.toContain("aria-expanded");
   });
 
@@ -235,7 +242,7 @@ describe("CallRow kind 视图", () => {
     onBoard(7, { ...childEntry("call-1", 501), inherited: true, status: "completed" });
     const html = render({ displayData: { kind: "delegation-result", title: "审查代码", child_session_id: 501 } }, { toolName: "delegate_task", inherited: true, interactive: false });
     expect(html).toContain("在后台任务中查看：");
-    expect(html).not.toMatch(/运行中|待回答/);
+    expect(html).not.toMatch(/运行中|待你处理/);
   });
 
   // 目的：没有聚焦会话时不静默无效；潜在缺陷：按钮照常可点却什么都不发生。
