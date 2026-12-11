@@ -90,7 +90,7 @@ ROWS: list[dict[str, Any]] = [
      "body": lambda: _background("completed")},
     {"id": "bg_cancel", "group": "后台", "label": "后台命令被单独停止", "who": "用户点了这条命令的停止",
      "body": lambda: _background("cancelled")},
-    {"id": "decision", "group": "拍板", "label": "用户回答了提问卡", "who": "用户（提问卡）",
+    {"id": "decision", "group": "拍板", "label": "用户作答 / 批准 / 驳回", "who": "用户（提问卡、审批卡）",
      "body": lambda: DecisionBody(tool_call_id="call-ask", tool_name="ask_user", decision="approve")},
 ]
 
@@ -98,8 +98,8 @@ ROWS: list[dict[str, Any]] = [
 NOTICE_NAMES: dict[str, tuple[str, str]] = {
     "fork_handover": ("分叉 / 开出时的交接说明", "分叉或开出子会话时写入新会话"),
     "backend_restarted": ("后端重启了", "重启恢复（RecoverService）"),
-    "derived_session_stopped": ("下级被用户停止 / 让位", "下级 Run 落定点或空闲停止（reporting）"),
-    "decision_expired": ("提问作废了", "Run 被停止或失败后（actor 落定点）"),
+    "derived_session_stopped": ("下级被用户停止", "下级 Run 落定点或空闲停止（reporting）"),
+    "decision_expired": ("提问 / 审批作废了", "Run 被停止或失败后（actor 落定点）"),
     "input_withdrawn": ("打断过工作的输入被撤回", "用户删除还没并入的输入（actor）"),
     "withdrawn_proposal_settled": ("已撤回回合里开出的子会话做完了", "子会话 Run 落定（reporting）"),
     "configuration_proposal_settled": ("用户放弃了配置提议", "配置提议卡的「不要」"),
@@ -173,6 +173,7 @@ _TRACED = {
     Action.decide.__func__.__code__: "decide",
     SessionMessage.wakes.__code__: "wakes",
     PendingMessages.from_principal.__func__.__code__: "from_principal",
+    PendingMessages.opener.__code__: "from_principal",
 }
 
 

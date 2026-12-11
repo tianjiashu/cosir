@@ -266,7 +266,7 @@
       "rows": [
        [
         "1",
-        "rc.is_cancelled() → _cancel_before_request（end_reason：user_cancelled / parent_cancelled / yielded_to_user）",
+        "rc.is_cancelled() → _cancel_before_request（end_reason：user_cancelled / parent_cancelled）",
         "raise RunStopped"
        ],
        [

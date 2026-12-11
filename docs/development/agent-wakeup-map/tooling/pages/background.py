@@ -115,9 +115,9 @@ def page() -> dict:
              "code": [S("core/workflow/dispatch_policy.py",
                         ("        if not any(message.wakes(None, owes_report=owes_report) for message in fresh):", 2),
                         ("        selected = pending.next_input(available, principal_only=budget.exhausted)", 1),
-                        ("        launch = RunLaunch.from_run(current)", 6),
+                        ("        launch = RunLaunch.from_run(current)", 7),
                         hl=["launch = RunLaunch.from_run(current)",
-                            "return StartRun(launch, None, opened_by=RunOpener.CONTINUATION)"])]},
+                            "return StartRun(launch, None, opened_by=PendingMessages.opener(decision))"])]},
             {"t": "另一种：没结论就没法往下做 → wait_messages 挂起",
              "note": "Agent 主动调用 wait_messages 才会挂起。挂起前先看 mailbox 里有没有现成能唤醒它的消息，"
                      "有就直接继续，省掉「挂起再被叫醒」一圈。",

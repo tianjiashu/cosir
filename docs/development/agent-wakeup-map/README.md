@@ -7,7 +7,7 @@
 | --- | --- |
 | `index.html` 总览 | 所有消息进同一个外部队列，调度员按此刻的阶段（运行中 / 挂起 / 空闲）决定投递、唤醒、开新 Run 或不动 |
 | `1-wake-rules.html` 唤醒规则 | 可点的矩阵：10 种消息情形 + 16 种系统通知 × 会话状态，每格是真实规则函数算出的结果 |
-| `2-decisions.html` 等人拍板 | 提问、终端审批、提议卡三套机制并排；用户不答、停止、已知问题 |
+| `2-decisions.html` 等人拍板 | 提问与终端审批共用一条链路、提议卡不等人；用户不答、停止、子 Agent 被拒 |
 | `3-delegate.html` 子 Agent | 委派当场完成；每个 Run 落定汇报一次；最终 / 已暂停 / 中间三种结局 |
 | `4-background.html` 后台命令 | 转后台不挂起，Run 可先结束；结论回投；wait_messages 挂起等 |
 | `5-start-session.html` 子会话 | user_asked / own_initiative 两种开法；提议卡三种去向；与子 Agent 的归属对比 |
@@ -33,7 +33,7 @@ cd apps/backend && uv run python ../../docs/development/agent-wakeup-map/tooling
   `Action.decide`，并用 `sys.settrace` 记录 `decide`、`SessionMessage.wakes`、`PendingMessages.from_principal`
   实际执行到的行，页面上亮的就是这些行。
 - **结论有断言。** 生成时断言：通知种类与 `NOTICE_WAKE_SCOPES` 一一对应；额度「用完」两种成因判定相同；
-  已知问题那一格确实是 `Stay(held=True)`；判断链的每一句与真实结果一致。规则改了，断言失败，页面不会悄悄讲错。
+  额度用完时用户的决定照样开 Run；判断链的每一句与真实结果一致。规则改了，断言失败，页面不会悄悄讲错。
 
 ## 目录
 

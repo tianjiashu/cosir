@@ -15,7 +15,7 @@ def _diagram() -> str:
     b.append(g('<rect x="386" y="392" width="508" height="160" rx="12" class="zone"/>'
                + text(398, 412, "Run 执行（一个会话同时至多一个）", "zone-t", "start", size=12.5), "fixed"))
     sources = [
-        ("用户", "发消息 · 回答提问", "user"),
+        ("用户", "发消息 · 作答 · 批准", "user"),
         ("派生方", "给子 Agent 的任务", ""),
         ("下级", "Run 落定时的汇报", "rep"),
         ("别的会话", "session_send", ""),
@@ -117,7 +117,7 @@ def page() -> dict:
                         hl=["with main_db_factory().begin() as db:", "acked = service_depends.get_session_message_queue().ack(", "context.add_message("],
                         caption="确认删行与写上下文同一事务")]},
             {"t": "Run 落定：先向上级汇报，再处理队列里剩下的",
-             "note": "落定（完成 / 失败 / 被停止，挂起不算）时：作废没人答的提问、<b>向上级汇报</b>（汇报是投进上级队列的一条消息，"
+             "note": "落定（完成 / 失败 / 被停止，挂起不算）时：作废没人答的提问和审批、<b>向上级汇报</b>（汇报是投进上级队列的一条消息，"
                      "又从第 1 步开始）。正常完成或挂起后，队列里还剩的消息再判一次；被停止、失败后不自动接着跑。",
              "code": [S(actor, ("    async def _run_settled(self, run: RunRecord) -> None:", 1),
                         ("        await self._expire_decisions(run)", 1),

@@ -159,8 +159,8 @@
      "writer": "core/workflow/cancel/stop_cause.py",
      "tags": [],
      "desc": {
-      "zh": "「谁停的、停在哪一步、接下来怎么做」只在这里拼一句：cause 说谁停的，phase 说停在执行的哪一段（决定模型要不要回头核对状态），follow_up 只给用户亲手停的与被新消息打断的。Session 级取消信号按 user → 用户停了会话、parent → 派生方收回、yielded → 审批所在会话里来了新消息映射。",
-      "en": "'Who stopped it, at what stage, and what next' is composed only here: cause says who stopped it, phase says how far execution got (deciding whether the model must re-check state), and a follow-up is added only when the user stopped it or a new message interrupted. Session-level cancel signals map user → user stopped the session, parent → deriver recalled, yielded → a new message arrived in the conversation showing the approval."
+      "zh": "「谁停的、停在哪一步、接下来怎么做」只在这里拼一句：cause 说谁停的，phase 说停在执行的哪一段（决定模型要不要回头核对状态），follow_up 只给用户亲手停的与被新消息打断的。Session 级取消信号按 user → 用户停了会话、parent → 派生方收回映射。",
+      "en": "'Who stopped it, at what stage, and what next' is composed only here: cause says who stopped it, phase says how far execution got (deciding whether the model must re-check state), and a follow-up is added only when the user stopped it or a new message interrupted. Session-level cancel signals map user → user stopped the session, parent → deriver recalled."
      },
      "prompts": [
       {
@@ -217,8 +217,8 @@
        ],
        [
         "cause",
-        "USER_MESSAGE_ELSEWHERE",
-        "the user sent a new message in the conversation where your approval request was shown"
+        "AWAITING_DECISION",
+        "an earlier call in this response is awaiting the user's decision"
        ],
        [
         "cause",
@@ -287,13 +287,13 @@
        ],
        [
         "follow_up",
-        "USER_MESSAGE_ELSEWHERE",
-        "Do not redo it unless asked."
+        "AWAITING_DECISION",
+        "Issue it again after the decision if it is still needed."
        ],
        [
         "session signal",
-        "user / parent / yielded",
-        "USER_STOPPED_SESSION / DERIVER_RECALLED / USER_MESSAGE_ELSEWHERE"
+        "user / parent",
+        "USER_STOPPED_SESSION / DERIVER_RECALLED"
        ]
       ]
      },
@@ -346,14 +346,17 @@
       },
       {
        "label": {
-        "zh": "HITL 与其他调用同批",
-        "en": "HITL batched with other calls"
+        "zh": "同批前面的调用在等用户决定",
+        "en": "An earlier call in the batch awaits the user"
        },
-       "text": "{hitl_names} requires the user's decision and must be the only tool call in its response; none of the tool calls in this response were executed. Call it alone, and issue the other tool calls in a separate response.",
-       "vars": {
-        "zh": "{hitl_names}：同批中需要用户决定的工具名，以 \", \" 相连",
-        "en": "{hitl_names}: user-decision tool names in the batch, joined by \", \""
-       }
+       "text": "cancelled: an earlier call in this response is awaiting the user's decision; it did not run and had no effect. Issue it again after the decision if it is still needed."
+      },
+      {
+       "label": {
+        "zh": "子 Agent 的调用要用户审批",
+        "en": "A delegated session's call needs approval"
+       },
+       "text": "This needs the user's approval, which a delegated session cannot request, so it was not run. Do not retry or reword it. Finish what you can without it, and put the exact call and why it is needed in your final reply; the session that delegated you can run it."
       },
       {
        "label": {
@@ -1271,8 +1274,8 @@
       "per-step"
      ],
      "desc": {
-      "zh": "命令启动前的拒绝：shell 不可用、工作目录非法或不存在、权限策略读不出来、工作目录在禁读区、本机沙箱不可用、用户拒绝提权、批准被撤销或启动前被单停。其中三句是中文，直接作为 tool_error 正文交给模型。",
-      "en": "Refusals before the command starts: shell unavailable, workdir invalid or missing, permission policy unreadable, workdir in a no-read area, sandbox unavailable, user rejected escalation, approval revoked or call stopped before start. Three of these are Chinese and reach the model directly as tool_error bodies."
+      "zh": "命令启动前的拒绝：shell 不可用、工作目录非法或不存在、权限策略读不出来、工作目录在禁读区、本机沙箱不可用、用户拒绝审批或启动前被单停。其中三句是中文，直接作为 tool_error 正文交给模型。",
+      "en": "Refusals before the command starts: shell unavailable, workdir invalid or missing, permission policy unreadable, workdir in a no-read area, sandbox unavailable, user rejected the approval, or call stopped before start. Three of these are Chinese and reach the model directly as tool_error bodies."
      },
      "prompts": [
       {
@@ -1298,15 +1301,15 @@
       },
       {
        "label": {
-        "zh": "用户拒绝提权",
-        "en": "Escalation rejected"
+        "zh": "用户拒绝审批（作为用户决定交给模型）",
+        "en": "Approval rejected (delivered as the user's decision)"
        },
-       "text": "The user rejected the {escalation} escalation for this command. The command was not started; do not bypass this decision."
+       "text": "The user rejected this call; it was not run. Do not retry it or work around the decision."
       },
       {
        "label": {
-        "zh": "批准撤销 / 启动前被单停",
-        "en": "Approval revoked / stopped before start"
+        "zh": "启动前被单停",
+        "en": "Stopped before start"
        },
        "text": "cancelled: {StopCause.describe(NOT_STARTED)}"
       },

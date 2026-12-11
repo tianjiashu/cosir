@@ -219,7 +219,7 @@
         "derived_session_stopped",
         "session",
         "owed",
-        "DerivedReport._stopped_notice / _for_yield"
+        "DerivedReport._stopped_notice"
        ],
        [
         "decision_expired",
@@ -433,7 +433,7 @@
         "zh": "示例（三条 user 消息）",
         "en": "Example (three user messages)"
        },
-       "text": "[user] <system_notice time=\"2026-12-04T15:30:12+08:00\">\nInterrupted commands may have made file changes before their audit completed. The backend restarted. All interactive terminal sessions you opened before are gone, background commands were stopped, delegated child agents and forks that were still working were stopped and will not report, and unfinished tool calls were interrupted. Re-run what you still need.\nOpen items notice: the following are still open. None of them needs action from you right now; handle what just arrived and do not lose track of them.\n- Awaiting the user: ask_user (tool_call_id=call_7). Do not repeat these calls or assume their outcome; each result arrives as a separate message. You may end your turn while they are open.\nYour question was not answered: the user sent a new message instead. Treat that message as their response; do not re-ask.\nTerminal permissions now: request_approval. Base writable root: /Users/me/proj. Your session scratch is also writable. Commands run in an OS sandbox with IP networking off. Commands can read anything except Cosir data. For more, see escalation on execute_terminal. The user can change this at any time; you are told when it changes, and it applies to your next command. Approval never automatically reruns a failed command. Check partial effects before retrying. This mode affects Agent commands only; file tools, browser, MCP and user terminals have their own boundaries.\nFiles you read have changed on disk since you last read them:\n- 'src/app.py': modified, by the user or another process\nRe-read a file before relying on or editing it; treat these changes as intentional and do not revert them. If a file keeps changing under you, stop writing it and find out who is editing it (session_send to that session, or ask the user).\n</system_notice>\n[user] <user_input time=\"2026-12-04T15:30:12+08:00\" hint=\"Follow the output_layer rules.\">直接改吧，看 <ref path=\"src/app.py\" lines=\"10-20\" />\n<quote source=\"src/app.py:12-14\">\ndef foo():\n    ...\n</quote>\n这里有问题\n</user_input>\n[user] <background_result time=\"2026-12-04T15:30:12+08:00\" tool_call_id=\"call_9\" tool_name=\"execute_terminal\">\n[exit_code=0]\n...build output...\n</background_result>"
+       "text": "[user] <system_notice time=\"2026-12-04T15:30:12+08:00\">\nInterrupted commands may have made file changes before their audit completed. The backend restarted. All interactive terminal sessions you opened before are gone, background commands were stopped, delegated child agents and forks that were still working were stopped and will not report, and unfinished tool calls were interrupted. Re-run what you still need.\nOpen items notice: the following are still open. None of them needs action from you right now; handle what just arrived and do not lose track of them.\n- Awaiting the user: ask_user (tool_call_id=call_7). Do not repeat these calls or assume their outcome; each result arrives as a separate message. You may end your turn while they are open.\nThe user did not decide on your call {tool_call_id}, so nothing was run. They sent a new message instead: treat it as their response, and do not repeat the call.\nTerminal permissions now: request_approval. Base writable root: /Users/me/proj. Your session scratch is also writable. Commands run in an OS sandbox with IP networking off. Commands can read anything except Cosir data. For more, see escalation on execute_terminal. The user can change this at any time; you are told when it changes, and it applies to your next command. Approval never automatically reruns a failed command. Check partial effects before retrying. This mode affects Agent commands only; file tools, browser, MCP and user terminals have their own boundaries.\nFiles you read have changed on disk since you last read them:\n- 'src/app.py': modified, by the user or another process\nRe-read a file before relying on or editing it; treat these changes as intentional and do not revert them. If a file keeps changing under you, stop writing it and find out who is editing it (session_send to that session, or ask the user).\n</system_notice>\n[user] <user_input time=\"2026-12-04T15:30:12+08:00\" hint=\"Follow the output_layer rules.\">直接改吧，看 <ref path=\"src/app.py\" lines=\"10-20\" />\n<quote source=\"src/app.py:12-14\">\ndef foo():\n    ...\n</quote>\n这里有问题\n</user_input>\n[user] <background_result time=\"2026-12-04T15:30:12+08:00\" tool_call_id=\"call_9\" tool_name=\"execute_terminal\">\n[exit_code=0]\n...build output...\n</background_result>"
       }
      ],
      "source": [
@@ -648,7 +648,7 @@
         "zh": "原文",
         "en": "Text"
        },
-       "text": "Interrupted commands may have made file changes before their audit completed. The backend restarted. All interactive terminal sessions you opened before are gone, background commands were stopped, delegated child agents and forks that were still working were stopped and will not report, and unfinished tool calls were interrupted. Re-run what you still need.[ Sessions you derived that were interrupted still exist: {names}; continue them with session_send instead of delegating again.]",
+       "text": "Interrupted commands may have made file changes before their audit completed. The backend restarted. All interactive terminal sessions you opened before are gone, background commands were stopped, delegated child agents and forks that were still working were stopped and will not report, and unfinished tool calls were interrupted. Re-run what you still need.[ Sessions you derived that were interrupted still exist: {names}; continue them with session_send instead of delegating again.][ The user had approved call {tool_call_id} and it was already running: it may have had partial effects, so check before repeating it.]",
        "vars": {
         "zh": "方括号段：有直接派生且也受影响的子会话时追加；{names}：「{id} ({title 或 'untitled'})」逗号分隔",
         "en": "Bracketed part: appended when direct derived sessions were also affected; {names}: '{id} ({title or 'untitled'})', comma-separated"
@@ -666,21 +666,21 @@
      "id": "inj-derived-session-stopped",
      "name": "derived_session_stopped",
      "title": {
-      "zh": "派生会话被用户停止 / 让位停下",
-      "en": "Derived session stopped / yielded"
+      "zh": "派生会话被用户停止",
+      "en": "Derived session stopped"
      },
      "when": {
-      "zh": "派生会话 Run 被用户停下落定、空闲时被停，或以 yielded_to_user 落定",
-      "en": "When a derived session's Run is stopped by the user, it is stopped while idle, or its Run settles as yielded_to_user"
+      "zh": "派生会话 Run 被用户停下落定，或空闲时被停",
+      "en": "When a derived session's Run is stopped by the user, or it is stopped while idle"
      },
-     "writer": "DerivedReport._stopped_notice / DerivedReport._for_yield",
+     "writer": "DerivedReport._stopped_notice",
      "tags": [
       "session",
       "event"
      ],
      "desc": {
-      "zh": "被用户停下的派生会话不会再汇报，派生方若在等它就会一直挂着，所以这条唤醒范围是 owed：唤醒活动 Run，接收方是欠汇报的委派子会话时空闲也开 Run 收尾。让位是另一种停下：它的终端批准显示在别的会话页、那里来了用户输入，这条命令没跑、其余工作照常。提议开出的会话没有派生方，不发。",
-      "en": "A derived session stopped by the user will not report, so a deriver waiting on it would hang; hence wake scope owed: wakes an active Run, and when the receiver is a delegated child that owes a report it also opens a Run while idle. Yielding is a different stop: its terminal approval was shown on another session page where the user typed, so that one command did not run and everything else continues. Sessions started from proposals have no deriver and get nothing."
+      "zh": "被用户停下的派生会话不会再汇报，派生方若在等它就会一直挂着，所以这条唤醒范围是 owed：唤醒活动 Run，接收方是欠汇报的委派子会话时空闲也开 Run 收尾。提议开出的会话没有派生方，不发。",
+      "en": "A derived session stopped by the user will not report, so a deriver waiting on it would hang; hence wake scope owed: wakes an active Run, and when the receiver is a delegated child that owes a report it also opens a Run while idle. Sessions started from proposals have no deriver and get nothing."
      },
      "prompts": [
       {
@@ -693,13 +693,6 @@
         "zh": "{unreported}：this run（有落定的 Run）或 the work still running under it（空闲停止）",
         "en": "{unreported}: 'this run' (a Run settled) or 'the work still running under it' (stopped while idle)"
        }
-      },
-      {
-       "label": {
-        "zh": "让位停下",
-        "en": "Yielded to the user"
-       },
-       "text": "Session {id} ({title}), which you derived, paused because the user sent a new message while its terminal approval was pending; that command did not run and its other work keeps going. Continue it with session_send if it is still needed."
       }
      ],
      "source": [
@@ -732,8 +725,8 @@
       "event"
      ],
      "desc": {
-      "zh": "ask_user 的占位被作废后正文不变，结局只在这条通知里，所以必须带所指调用 id（id 不进正文）。用户直接说新话时在 prepare_input 请求前作废，经 mailbox 与本批通知同写；Run 落定作废时经外部队列投。重启收敛的提问不发这条，结局并入重启通知。",
-      "en": "When an ask_user placeholder is voided its body stays unchanged, so the outcome lives only in this notice, which therefore carries the call id (not in the text). If the user just sends a new message, it is voided before the request in prepare_input and written via the mailbox with this batch; if the Run settles, it is posted via the external queue. Questions ended by a restart do not get this; their outcome folds into the restart notice."
+      "zh": "等用户决定的调用（提问、审批）被作废后正文不变，结局只在这条通知里，所以写明是哪次调用：同时可能有几次在等。用户直接说新话时在 prepare_input 请求前作废，经 mailbox 与本批通知同写；Run 落定作废时经外部队列投。重启收敛的提问不发这条，结局并入重启通知。",
+      "en": "When a call awaiting the user (a question or an approval) is voided its body stays unchanged, so the outcome lives only in this notice, which names the call: several may be waiting at once. If the user just sends a new message, it is voided before the request in prepare_input and written via the mailbox with this batch; if the Run settles, it is posted via the external queue. Questions ended by a restart do not get this; their outcome folds into the restart notice."
      },
      "prompts": [
       {
@@ -741,28 +734,28 @@
         "zh": "user_message：用户发了新消息",
         "en": "user_message: user sent a new message"
        },
-       "text": "Your question was not answered: the user sent a new message instead. Treat that message as their response; do not re-ask."
+       "text": "The user did not decide on your call {tool_call_id}, so nothing was run. They sent a new message instead: treat it as their response, and do not repeat the call."
       },
       {
        "label": {
         "zh": "run_stopped：Run 被用户停下",
         "en": "run_stopped: Run stopped by the user"
        },
-       "text": "Your question was not answered; do not wait for it, re-ask only if the decision is still needed."
+       "text": "The user did not decide on your call {tool_call_id}, so nothing was run. Do not wait for it; repeat it only if it is still needed."
       },
       {
        "label": {
         "zh": "run_recalled：被上游收回",
         "en": "run_recalled: recalled upstream"
        },
-       "text": "Your question was not answered: your deriver withdrew this work. Do not wait for an answer."
+       "text": "The user did not decide on your call {tool_call_id}, so nothing was run. Your deriver withdrew this work; do not wait for an answer."
       },
       {
        "label": {
         "zh": "run_ended：Run 失败",
         "en": "run_ended: Run failed"
        },
-       "text": "Your question was not answered: your run ended before the user answered. Do not wait for an answer; re-ask only if the decision is still needed."
+       "text": "The user did not decide on your call {tool_call_id}, so nothing was run. Your run ended; do not wait for it, and repeat it only if it is still needed."
       }
      ],
      "source": [
@@ -795,7 +788,7 @@
       "event"
      ],
      "desc": {
-      "zh": "用户输入到达时，在途工作会为它让位（同批调用不开始、终端批准与提问结束）。如果用户随后删掉这条输入，模型会看到让位的痕迹却看不到原因，因此要告诉它：那条消息不会来了，让位的工作没发生，接着当前状态干。没打断过工作的输入被删就像没发过，不发这条。",
+      "zh": "用户输入到达时，在途工作会为它让位（同批调用不开始、等用户决定的调用作废）。如果用户随后删掉这条输入，模型会看到让位的痕迹却看不到原因，因此要告诉它：那条消息不会来了，让位的工作没发生，接着当前状态干。没打断过工作的输入被删就像没发过，不发这条。",
       "en": "When user input arrives, in-flight work yields to it (pending calls in the batch are skipped, terminal approvals and questions end). If the user then deletes that input, the model sees the yielding without its cause, so it is told: that message will not arrive, the yielded work did not happen, continue from the current state. Deleting an input that interrupted nothing is as if it was never sent; no notice."
      },
      "prompts": [
@@ -1341,7 +1334,7 @@
         "zh": "{mode_part} · request_approval",
         "en": "{mode_part} · request_approval"
        },
-       "text": "Commands run in an OS sandbox with IP networking off[, except a private loopback: servers a command starts are reachable on 127.0.0.1, services already running on the user's machine are not]. Commands can read anything except Cosir data. For more, see escalation on execute_terminal. {granted}",
+       "text": "Commands run in an OS sandbox with IP networking off[, except a private loopback: servers a command starts are reachable on 127.0.0.1, services already running on the user's machine are not]. Commands can read anything except Cosir data. For more, see escalation on execute_terminal. [delegated session instead: Escalation is refused in a delegated session; report what needs it instead. ]{granted}",
        "vars": {
         "zh": "方括号段仅当 HostPlatform.sandbox_private_loopback",
         "en": "Bracketed part only when HostPlatform.sandbox_private_loopback"

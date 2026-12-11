@@ -30,10 +30,10 @@ LocalExecutionBackend → Worker start_exec(policy) → Rust 平台沙箱 → sh
 ```
 
 - `app/tools/terminal_runtime/permissions/execution_policy.py` 构建有效文件与网络策略（沙箱能力探测在同目录 `sandbox_capability.py`）；Python 侧的终端观察消费它，不能在沙箱外替命令打开禁读文件。
-- `core/tool/terminal_approval/registry.py` 保存进程内待批准请求，`yielding.py` 裁决它与新用户输入的先后；用户停止只撤本会话自己发起的批准。原工具线程等待，不使用 `ask_user`，不把命令重发给模型。错误显示会话、重复决定和过期决定拒绝。取消与批准竞争以真实裁决结果为准，批准先赢时继续走执行取消链。
-- 后端重启、Session 删除、运行取消或调用取消使相关待批准请求失效。未批准命令不会执行；执行结果未知或存在部分副作用时不自动重放。
+- 要批准时工具返回等待占位，与 `ask_user` 同一条链路：Run 挂起，用户经通用决定入口作答，批准后由系统照原参数执行原调用，不经模型重发（`core/workflow/user_decision/held_call.py`）。执行前重新检查会话权限、工作目录、放行与沙箱能力；确认批准与执行分先后提交，至多执行一次。
+- 用户发新消息、停止、撤回或删除 Session 使等待作废，未批准的命令不会执行。后端重启不影响挂起中的审批，卡片照旧可点；执行到一半被打断的推到「已中断」，不自动重放。子 Agent 不能申请批准，越权命令当场拒绝，由它写进汇报。
 - 权限通知在每次模型请求前推导（`notices.request_notices`），有效权限或生效的放行变了才发。前置通知、空 assistant 草稿不会另占一个可见回合；写入与冷重建共用 `core/context/turn_visibility.py`。
-- 日志事件 `terminal_policy_resolved` 和 `terminal_approval_changed` 关联 session/run/tool call；终端、批准、策略失败均使用现有落盘日志链路。
+- 日志事件 `terminal_policy_resolved`、`tool_decision_enqueued` 和 `held_call_claimed` 关联 session/run/tool call；终端、批准、策略失败均使用现有落盘日志链路。
 
 ## macOS
 
@@ -113,39 +113,8 @@ macOS 原生 sandbox 测试必须在允许 sandbox-exec 的宿主执行，外部
 
 最终 30 个跳过项中，9 项指定了 runner 上没有的 Homebrew bash 路径，21 项依赖 Windows、PowerShell 或 ConPTY 等平台条件。Linux 的 `/bin/bash` 和 zsh 均已实测。
 
-## 新用户输入接管审批（2026-11-22）
+## 审批并入等用户决定的链路（2026-12-11）
 
-单次批准绑定原工具调用；一轮内的不同命令不能共用批准。用户在审批展示会话成功发送新消息时，后端按 immediate 接纳，在同一 Run 内处理新回合。没有终端审批的普通发送仍排队；显式“立即发送”也遵循下面的批次接管规则。
-
-- Actor 在共享 Session 操作闸门内协调新输入、批准和迟到的审批登记。先提交消息，再按既有队列顺序投递 mailbox，最后撤销审批、解除原工具等待。
-- HTTP 快速路径与 Actor loop 走同一个首次投递边界；发送请求在提交后断开，也由 loop 接管。批准入口先投递已提交输入，不能越过这条输入批准旧命令。mailbox 按消息身份去重，旧快照重复投递不会撤销新回合的合法审批。
-- 原待批命令返回 cancelled，确定没有启动；同批已完成结果保留，尚未开始的调用逐个补齐 cancelled 结果，再进入 observe / prepare_input，不留下未配对的 tool call，不重放旧命令。
-- 子 Agent 的请求展示到最近的用户会话。新输入撤销该页面已有的全部旧审批，并按记录的 run_id 停止对应子驱动；独立分支、无待批审批的其他工作和已经启动的后台命令保留。迟到取消不能误停后来 Run。
-- 输入准备、校验或入库失败不撤销旧审批；批准和输入接管按共享操作边界先后裁决。已经获准并启动的命令不承诺回滚。合法撤回新输入后，也不恢复旧审批和已跳过调用。
-- “立即”在工具安全边界生效：等待审批会马上解除；其他已经开始的普通工具先按既有契约收尾。后台事件和 Agent 消息不等于新的用户指令，不触发此批次接管。
-
-审批登记表迁入 core/tool，由工具执行控制层拥有；平台路径策略、沙箱和 Worker 继续归 tools / Rust。删除旧的 tools/terminal_runtime/permissions/approval_registry.py，不留转发或第二份登记。Run 模式、委派权限上限与命令 policy 未改变，没有增加持久审批、回合权限表或通用 epoch。
-
-真实 Electron 新增 direct、send-now、child 三种场景：模型 HTTP 使用本地固定流，Electron、后端、SQLite、SSE、审批 UI 与 Rust Worker 均为真实实现。验证旧审批消失、迟到批准 409、旧命令及同批余项没有写文件、新输入能启动真实新命令、Run startedAt 与权限模式不变。既有允许一次、拒绝、完全访问模式回归也继续验证。
-
-### 本轮验证结果与未决项
-
-- 审批、调度、立即发送、工具批次、跨会话调用身份和依赖方向共 **122 passed**（最终同序回归）；覆盖发送失败、批准竞争、迟到登记、提交后 HTTP 消失、重复投递、子 Run 精确取消与独立分支保留。
-- 真实 macOS Electron **4 passed**：三个新增输入接管入口，加原有允许一次、拒绝与完全访问模式场景。前端/Electron TypeScript 与生产构建通过，相关 Python Ruff 和迁移后的审批模块 strict mypy 通过。
-- 两路独立审查完成。本次发现并修复提交后 HTTP 断开导致的审批接管缺口；新增测试假驱动漏清委派取消信号的问题修在夹具，原顺序独立对照由 49 passed / 1 failed 收敛为 50 passed。
-- 最后一次全量后端为 **3,042 passed、1 failed、23 skipped、1 xfailed**，不能算全量通过。剩余失败是 `test_local_backend_process_cleanup.py::test_timeout_stops_the_command_gently_first` 的 HUP 标记未写出。本轮未修改该测试、LocalExecutionBackend、exec.rs 或 containment.rs。
+原先审批在工具线程里等待、登记在进程内，等待数达到线程池上限后后端整体不再响应，重启也会丢失；现与提问共用一条链路，上文 2026-11 的验证记录里关于进程内审批与新输入接管的部分只反映当时的实现。方案与取舍见 `docs/plan/human-decision-unification-plan.md`。
 
 **Worker 温和收尾契约（已解决）。** 偶发缺标记的根因是 Worker 在宽限期里每 20ms 重发 TERM，收尾本身被打断。现改为每种信号只发一次：HUP，0.5 秒后仍在的发 TERM，满 1 秒发 KILL（`containment.rs`），该用例改为收尾 0.2 秒的确定性用例并覆盖 TERM 阶段。
-
-另一轮全量曾出现原有 MCP OAuth 短 TTL 测试的刷新计数差异。独立基线不注入延迟也复现：1 秒令牌在首次长连接调用前已经过期，SDK 正常额外刷新，使精确计数断言从 1 变为 2；MCP 实现与本次基线一致。本次不修改 MCP；最后一次全量该项通过。
-
-验证证据（本机临时目录，测试数据均隔离）：
-
-- 最终相关回归：`/private/tmp/cosir-approval-targeted-final.log`
-- 最终全量：`/private/tmp/cosir-approval-backend-final.log`
-- 修正夹具后的独立同序对照：`/private/tmp/cosir-identity-fixed-sequence-review.log`
-- 原生温和收尾实验：`/private/tmp/cosir-gentle-stop-probe.log`
-- MCP 基线对照：`/private/tmp/cosir-mcp-refresh-review-Rhw4pb/`
-- Electron direct / send-now / child 的截图与 JSON：分别位于临时 `cosir-desktop-e2e-IsKmNc`、`cosir-desktop-e2e-XyET5m`、`cosir-desktop-e2e-qofAFA` 目录。
-
-改动账本：审批登记表整体迁移并删除旧路径；生产逻辑净增约 135 行，测试净增约 545 行，另同步架构约定与本文。测试增量主要来自输入提交/竞争/子驱动边界和三个完整 Electron 场景。本次审批改动保留在工作区，未执行提交；工作区同时存在的其他修改与并行身份诊断提交均予保留。

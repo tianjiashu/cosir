@@ -5,8 +5,8 @@
     cd apps/backend && uv run python ../../docs/development/agent-wakeup-map/tooling/build.py
 
 做三件事：按锚点从源码抽代码片段（锚点失效即报错）、用真实规则算唤醒矩阵、把每页的图与分步数据嵌进同一个外壳，
-写出可双击打开的单文件 HTML。另外核对页面上标红的已知问题是否仍然成立：规则改了、问题没了，生成会失败，提醒
-你回来更新标注，而不是让页面继续说一件已经不存在的事。
+写出可双击打开的单文件 HTML。页面上的关键结论（如用户的决定算主人开口）生成时
+也会核对：规则改了，生成失败，提醒你回来更新，而不是让页面继续说一件已经不存在的事。
 """
 
 from __future__ import annotations
@@ -42,8 +42,6 @@ SVG_DEFS = (
     '<defs>'
     '<pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
     '<rect width="7" height="7" fill="#fef3c7"/><line x1="0" y1="0" x2="0" y2="7" stroke="#d97706" stroke-width="3"/></pattern>'
-    '<pattern id="hatch2" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
-    '<rect width="7" height="7" fill="#e2e8f0"/><line x1="0" y1="0" x2="0" y2="7" stroke="#475569" stroke-width="2.5"/></pattern>'
     '</defs>'
 )
 
@@ -51,7 +49,6 @@ LEGEND = (
     '<div class="legend">'
     '<span><i class="sw" style="background:#16a34a"></i>Run 在跑</span>'
     '<span><i class="sw" style="background:repeating-linear-gradient(45deg,#d97706 0 3px,#fef3c7 3px 7px)"></i>Run 挂起（没有执行者）</span>'
-    '<span><i class="sw" style="background:repeating-linear-gradient(45deg,#475569 0 3px,#e2e8f0 3px 7px)"></i>工具调用卡住等</span>'
     '<span><i class="sw" style="background:#94a3b8"></i>Run 已结束</span>'
     '<span><i class="sw" style="background:#dc2626"></i>被停止 / 有问题</span>'
     '<span><i class="sw" style="background:#2563eb;height:3px"></i>消息入队</span>'

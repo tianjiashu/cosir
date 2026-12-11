@@ -19,9 +19,8 @@ SCOPE_ZH = {
     "none": ("不推进", "不唤醒也不开 Run，随下一次推进一起并入"),
 }
 
-# 页面上标红的已知问题：生成时核对它仍然成立（规则改了、问题没了，生成失败，提醒回来更新标注）。
-KNOWN_ISSUE = ("decision", "idle_held")
-RELATED = ("decision", "idle")
+# 用户的决定是主人开的口：额度用完也照样开 Run。生成时核对，规则退回去就失败。
+DECISION_OPENS = ("decision", "idle_held")
 
 
 def _explain(row: dict, col: dict, cell: dict) -> list[str]:
@@ -65,7 +64,7 @@ def _explain(row: dict, col: dict, cell: dict) -> list[str]:
                     _check(cell, kind)
                     return out
             opener = cell.get("opened_by")
-            if opener in ("user", "deriver"):
+            if opener in ("user", "deriver", "decision"):
                 out.append(f"新 Run 记为 <code>opened_by={opener}</code>：主人开的，额度重置。")
                 kind = "start"
             elif opener == "agent":
@@ -113,9 +112,8 @@ def _level_snippet(kind: str):
 def page() -> dict:
     data = matrix.compute()
     cells = data["cells"]
-    issue = cells["|".join(KNOWN_ISSUE)]
-    assert issue["kind"] == "held", "已知问题（回答被扣住）不再成立：请更新页面标注"
-    assert cells["|".join(RELATED)]["opened_by"] == "continuation", "「回答开出的 Run 记为续跑」不再成立：请更新标注"
+    opened = cells["|".join(DECISION_OPENS)]
+    assert (opened["kind"], opened.get("opened_by")) == ("start", "decision"), "用户的决定不再算主人开口：请更新页面"
     rows, cols = data["rows"], data["cols"]
     for row in rows:
         row["scope_zh"], row["scope_tip"] = SCOPE_ZH[row["wake_scope"]]
@@ -127,16 +125,15 @@ def page() -> dict:
             cell = cells[f"{row['id']}|{col['id']}"]
             cell["why"] = _explain(row, col, cell)
     data["decide_code"] = S(DECIDE, ("        if phase == \"driving\":",
-                                     "return StartRun(launch, None, opened_by=RunOpener.CONTINUATION)"),
+                                     "return StartRun(launch, None, opened_by=PendingMessages.opener(decision))"),
                             caption="Action.decide · 亮的是这一格实际执行的行").render()
     data["wakes_code"] = S("core/workflow/message_queue/session_message.py",
                            ("        scope = self.body.wake_scope()", "return scope == \"owed\" and owes_report"),
                            caption="SessionMessage.wakes · 实际执行的行").render()
     data["principal_code"] = S("core/workflow/message_queue/pending_messages.py",
-                               ("    def from_principal(cls, message: SessionMessage) -> bool:", 3),
-                               caption="是不是主人的话").render()
-    data["issue"] = list(KNOWN_ISSUE)
-    data["related"] = list(RELATED)
+                               ("    def from_principal(cls, message: SessionMessage) -> bool:",
+                                "return RunOpener.DERIVER if body.origin.relation"),
+                               caption="谁开的口、算不算主人").render()
     return {
         "kind": "custom",
         "beat": None,
@@ -181,7 +178,6 @@ CSS = """
 .chips .cap{margin-right:10px}
 .picks{display:flex;flex-wrap:wrap;gap:6px;font-size:13px;align-items:center}
 .picks button{font:inherit;font-size:12.5px;border:1px solid #fdba74;background:#fff7ed;color:#9a3412;border-radius:999px;padding:3px 10px;cursor:pointer}
-.picks button.bad{border-color:#dc2626;background:#fef2f2;color:#991b1b}
 table.mx{border-collapse:separate;border-spacing:2px;width:100%;font-size:12.5px}
 table.mx th{font-weight:600;color:#334155;padding:3px 4px;text-align:center;font-size:12.5px;line-height:1.3}
 table.mx th small{display:block;font-weight:400;color:#64748b;font-size:11.5px}
@@ -197,8 +193,6 @@ table.mx tr.grp td button{font:inherit;font-size:12px;border:none;background:non
 table.mx td.c{cursor:pointer;text-align:center;padding:0}
 table.mx td.c .pill{width:100%;display:block}
 table.mx td.c.sel .pill{outline:2.5px solid #0f172a;outline-offset:1px}
-table.mx td.c.issue .pill{outline:2.5px solid #dc2626;outline-offset:1px}
-table.mx td.c.issue.sel .pill{outline-color:#0f172a}
 table.mx tr.runlevel td.rl .lb{color:#94a3b8}
 .pill{display:inline-block;border-radius:5px;padding:1px 6px;font-size:12px;font-weight:600;white-space:nowrap}
 .pill.deliver{background:#dcfce7;color:#166534}
@@ -226,7 +220,6 @@ const D = PAGE, rows = D.rows, cols = D.cols, cells = D.cells;
 const $ = (s)=>document.querySelector(s);
 document.querySelector('.lim').textContent = D.limit;
 const SHORT = {deliver:'插话', wake:'唤醒', start:'开 Run', start_auto:'开 Run·自动', stay:'不动', held:'扣着'};
-const isIssue = (r,c)=> r===D.issue[0] && c===D.issue[1];
 let showRunLevel = false, sel = null;
 // 表头
 const ph = (c)=> c.phase==='idle' ? (c.exhausted ? 'held':'idle') : c.phase;
@@ -247,8 +240,8 @@ function render(){
     html += '<tr class="'+(g==='run'?'runlevel':'')+'"><td class="rl" title="'+r.who+'"><span class="lb">'+r.label+'</span><span class="sc" title="'+r.scope_tip+'">'+r.scope_zh+'</span></td>';
     for (const c of cols){
       const k = r.id+'|'+c.id, cell = cells[k];
-      const cls = 'c' + (isIssue(r.id,c.id)?' issue':'') + (sel===k?' sel':'');
-      const pill = r.enqueued ? '<span class="pill '+cell.kind+'">'+(isIssue(r.id,c.id)?'⚠ ':'')+SHORT[cell.kind]+'</span>' : '<span class="pill na">—</span>';
+      const cls = 'c' + (sel===k?' sel':'');
+      const pill = r.enqueued ? '<span class="pill '+cell.kind+'">'+SHORT[cell.kind]+'</span>' : '<span class="pill na">—</span>';
       html += '<td class="'+cls+'" data-k="'+k+'">'+pill+'</td>';
     }
     html += '</tr>';
@@ -279,9 +272,7 @@ function select(k){
     h += code(r.level_code) + code(r.scope_code);
     $('.mx-side').innerHTML = h; history.replaceState(null,'','#'+k); return;
   }
-  h += '<div class="res"><span class="pill big '+cell.kind+'">'+(isIssue(rid,cid)?'⚠ ':'')+cell.text+'</span><span>'+cell.detail+'</span></div>';
-  if (isIssue(rid,cid)) h += '<div class="flag"><b>已知问题：用户回答了，Agent 却不动。</b> 提问还挂着、Run 已正常结束（正常完成不作废提问），且之前连续 '+D.limit+' 个 Run 都是自动开的。此时回答（<code>DecisionBody</code>）不是「输入」，<code>from_principal</code> 判它不是主人的话，于是 <code>Stay(held=True)</code>：回答扣在队列里，直到用户再发一条消息。<br><b>验证到哪一步：</b>只用真实规则函数验证（本格由 <code>Action.decide</code> 算出，生成时断言仍成立）；<u>没有在完整应用里复现</u>。只标注，未修。</div>';
-  if (rid===D.related[0] && cid===D.related[1]) h += '<div class="flag"><b>相关疑点：</b>用户回答开出的 Run 记为 <code>continuation</code>（自动），会计入连续自动额度、也不重置额度——用户亲手点的回答被当成了「自动续跑」。这正是上面那格被扣住的前提之一。只标注，未修。</div>';
+  h += '<div class="res"><span class="pill big '+cell.kind+'">'+cell.text+'</span><span>'+cell.detail+'</span></div>';
   h += '<b style="font-size:14px">判断链</b><ol>' + cell.why.map(x=>'<li>'+x+'</li>').join('') + '</ol>';
   h += code(D.decide_code, cell.trace.decide);
   if (cell.trace.wakes.length) h += code(D.wakes_code, cell.trace.wakes);
@@ -290,8 +281,8 @@ function select(k){
   $('.mx-side').innerHTML = h;
   history.replaceState(null,'','#'+k);
 }
-const picks = [['final|idle','② 子 Agent 最终汇报 → 空闲的主会话'],['bg_done|suspended','③ 测试跑完 → 挂起等结论的主会话'],['decision|suspended','④ 用户回答提问 → 挂起的主会话'],['bg_done|idle_held','⑤ 停止后测试才跑完'],[D.issue.join('|'),'⚠ 回答被扣住']];
-$('.picks').innerHTML += picks.map(([k,l])=>'<button data-k="'+k+'" class="'+(l.startsWith('⚠')?'bad':'')+'">'+l+'</button>').join('');
+const picks = [['final|idle','② 子 Agent 最终汇报 → 空闲的主会话'],['bg_done|suspended','③ 测试跑完 → 挂起等结论的主会话'],['decision|suspended','④ 用户作答 → 挂起的主会话'],['bg_done|idle_held','⑤ 停止后测试才跑完'],['decision|idle_held','④ 额度用完，用户才作答']];
+$('.picks').innerHTML += picks.map(([k,l])=>'<button data-k="'+k+'">'+l+'</button>').join('');
 document.querySelectorAll('.picks button').forEach(b=>b.onclick=()=>select(b.dataset.k));
 render();
 const hk = decodeURIComponent(location.hash.slice(1));

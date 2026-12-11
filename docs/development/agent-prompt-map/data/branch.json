@@ -303,10 +303,6 @@
         "stopped from upstream (you or your deriver)"
        ],
        [
-        "yielded_to_user",
-        "paused because the user sent a new message while a terminal approval was pending"
-       ],
-       [
         "runtime_restarted",
         "interrupted by a backend restart"
        ],
@@ -458,11 +454,6 @@
         "parent_cancelled",
         "上游会话已停止，这次运行随之取消",
         "stopped from upstream (you or your deriver)"
-       ],
-       [
-        "yielded_to_user",
-        "等待批准时用户在显示它的会话里发了新消息，这次运行已让位停下",
-        "paused because the user sent a new message while a terminal approval was pending"
        ],
        [
         "model_not_configured",

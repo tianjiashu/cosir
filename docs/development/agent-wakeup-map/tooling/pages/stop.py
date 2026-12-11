@@ -145,8 +145,8 @@ def page() -> dict:
                       S(budget, ("    LIMIT: ClassVar[int] = 8", 1), caption="上限")]},
             {"t": "谁是主人：用户，或子 Agent 的派生方",
              "note": "主人开口随时能开 Run，额度随之重置。按开 Run 的那条输入算：主会话、子会话的主人是用户；"
-                     "子 Agent 的主人是派生它的会话（任务说明、追加指示）。",
-             "code": [S("models/run/run_opener.py", ("PRINCIPAL_OPENERS = frozenset({RunOpener.USER, RunOpener.DERIVER})", 1),
+                     "子 Agent 的主人是派生它的会话（任务说明、追加指示）。用户作答、批准、驳回也算主人开口。",
+             "code": [S("models/run/run_opener.py", ("PRINCIPAL_OPENERS = frozenset({RunOpener.USER, RunOpener.DERIVER, RunOpener.DECISION})", 1),
                         hl=["PRINCIPAL_OPENERS"]),
                       S("core/workflow/message_queue/pending_messages.py",
                         ("        if body.origin is None:", 4),
