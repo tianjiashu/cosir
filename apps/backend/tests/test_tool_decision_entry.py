@@ -16,6 +16,7 @@ from app.core.workflow.message_queue.session_message import DecisionBody, Sessio
 from app.models.errors.input_errors import UserInputRejectedError
 from app.models.session.session_command_errors import SessionCommandConflictError
 from app.service.conversation import tool_decision_service as module
+from app.core.tool.tool_placement import ToolPlacement
 
 _SESSION_ID = 3
 _CALL_ID = "call-1"
@@ -150,6 +151,7 @@ def _declare_payload(harness) -> None:
         args_model=_Args,
         user_decision="reply",
         decision_model=_Answer,
+        placement=ToolPlacement.activity(),
     ).normalized()
 
 
@@ -201,6 +203,7 @@ async def test_answer_sees_the_same_arguments_the_handler_got(harness) -> None:
     definition = ToolDefinition(
         name="some_hitl_tool", group="test", description="test", handler=lambda **_kw: None,
         args_model=_Flagged, user_decision="reply", decision_model=_Echo,
+        placement=ToolPlacement.activity(),
     ).normalized()
     harness.definitions["some_hitl_tool"] = definition
     raw = '{"goal": "ship", "urgent": "true"}'
@@ -273,6 +276,7 @@ def test_registered_hitl_tool_keeps_its_decision_declarations() -> None:
         handler=lambda **_kw: None,
         args_model=_Args,
         user_decision=True,
+        placement=ToolPlacement.activity(),
     )
 
     normalized = definition.normalized()

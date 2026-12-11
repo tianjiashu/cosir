@@ -107,7 +107,7 @@ React 与 Electron main 只通过 preload 暴露的 `window.cosirHost` 交互。
 
 #### 渲染进程边界
 
-应用渲染进程开启 `contextIsolation` 和 `sandbox`，不暴露 Node。主窗口只能导航到自身来源；站外链接不经询问交给默认浏览器（协议白名单与唯一出口在 `electron/main/external-url.ts`），新窗口拒绝。渲染会话的网页请求只允许本机回环，主窗口顶层 frame 另可跨源读取本机网页的图片（后端除外）；主窗口顶层 frame 对当前后端的直连请求由宿主加身份 capability，子 frame 与重定向不能借此提权。React 不自行管理后端进程。
+应用渲染进程开启 `contextIsolation` 和 `sandbox`，不暴露 Node。主窗口只能导航到自身来源，内嵌 frame 一律不能自己跳转；站外链接不经询问交给默认浏览器（协议白名单与唯一出口在 `electron/main/external-url.ts`），新窗口拒绝。渲染会话的网页请求只允许本机回环，只有卡片所在的内嵌 frame 另可从 `electron/shared/widget.ts` 列出的公共库加载资源，主窗口顶层 frame 另可跨源读取本机网页的图片（后端除外）；主窗口顶层 frame 对当前后端的直连请求由宿主加身份 capability，子 frame 与重定向不能借此提权。React 不自行管理后端进程。
 
 ### 宿主工具链路（后端工具 → Electron main）
 
@@ -115,7 +115,7 @@ React 与 Electron main 只通过 preload 暴露的 `window.cosirHost` 交互。
 
 Electron main 是 WebSocket `/host/link` 的客户端：后端 ready 时连接，地址或 `generation` 变化时换连接；首帧用宿主注入的 `CODING_AGENT_HOST_TOKEN` 认证（失败以 4003 拒绝）并上报能执行的客户端工具。后端同一时刻只持有最新连接；请求、取消及其 id 都归单条连接。断开或被顶替时未决请求以 `UNAVAILABLE` 失败，链路不自动重放。后端还可经同一链路发无需应答的宿主通知；未连接时通知不积压，依赖通知的能力须另做连接后对账。
 
-在客户端执行的 Agent 工具称**客户端工具**，都走链路方法 `tools/call`。定义归后端：子类化 `tools/client_tools/client_tool.py` 的 `ClientTool`，名字、说明、参数、时限与结果渲染都在 Python，清单是 `tools/tool_registration.py` 的 `CLIENT_TOOLS`；客户端只执行并返回事实，在 `electron/main/desktop-client-tools.ts` 按同名注册，校验与时限由 `electron/main/client-tools/` 统一负责，不另写一份。模型参数（`arguments`）与后端补充的事实（`context`）分开放，时限随请求带去；没上报的工具后端直接拒绝、不发请求。参数 schema 与图片上限导出成 `electron/main/client-tools/contract.json`（生成物，改定义后运行 `scripts/export_client_tool_contract.py`）。目前只有浏览器一族，结果形状在 `electron/main/browser/wire.ts`，错误码在 `electron/main/browser/errors.ts`；标签回收用的 `browser.sessionIds` / `browser.dropSessions` 是普通链路方法，不是工具。浏览器操作的真实收尾由标签持有：调用取消或超时后，不能把未知结果当作已完成而自动重放修改。
+在客户端执行的 Agent 工具称**客户端工具**，都走链路方法 `tools/call`。定义归后端：子类化 `tools/client_tools/client_tool.py` 的 `ClientTool`，名字、说明、参数、时限与结果渲染都在 Python，清单是 `tools/tool_registration.py` 的 `CLIENT_TOOLS`；客户端只执行并返回事实，在 `electron/main/desktop-client-tools.ts` 按同名注册，校验与时限由 `electron/main/client-tools/` 统一负责，不另写一份。模型参数（`arguments`）与后端补充的事实（`context`）分开放，时限随请求带去；没上报的工具后端直接拒绝、不发请求。参数 schema 与图片上限导出成 `electron/main/client-tools/contract.json`（生成物，改定义后运行 `scripts/export_client_tool_contract.py`）。浏览器一族的结果形状在 `electron/main/browser/wire.ts`，错误码在 `electron/main/browser/errors.ts`；标签回收用的 `browser.sessionIds` / `browser.dropSessions` 是普通链路方法，不是工具。浏览器操作的真实收尾由标签持有：调用取消或超时后，不能把未知结果当作已完成而自动重放修改。
 
 ### 本机 HTTP、Assistant Transport 与状态订阅
 
@@ -236,8 +236,10 @@ Assistant UI wire schema 只属于 `assistant_transport/`，不进入 workflow�
 
 `ToolObservation.display_data` 是后端工具结果到前端 renderer 的展示契约，不新增服务；字段形状与各工具 `kind` 的清单以 `apps/backend/app/core/tool/tool_ui_display_contract.md` 为准。它只服务 UI 与重连恢复，不是执行事实源，也不等于模型可见的 `content`。展示数据由已有执行事实纯投影，不额外 IO；成功观察可没有展示数据，有非空展示数据时必须带稳定 `kind`。失败只显示状态标志，取消显示取消原因；已收集的结构化部分结果可以保留，但不得解读为成功。
 
-- 工具准入与执行仍由后端参数模型、权限和 handler 裁决。`ToolDefinition.conversation_presentation` 唯一声明活动、独立卡或静默等呈现类别；Transport 实时投影与冷重建共用当前定义。前端工具目录按工具名与调用参数声明展示动词、图标和目标；只用于展示的 `intent` 等参数不参与授权、安全策略或执行，需要批准时展示原始业务参数。按工具名查目录可以，按工具名写专用渲染分支不可以。
-- 调用行是工具调用的统一入口，详情由 `displayData.kind` 经 `components/conversation/tools/call-view-registry.ts` 路由；无 `kind`、未知 `kind` 或载荷无效时保留通用标题与状态。后台看板中的调用只保留行，详情与操作在看板；折叠、活动段和卡片位置由 `lib/assistant/turn/turn-layout.ts` 统一推导，渲染与估高共用。前端不从 `args`、`result`、模型正文或工具名反推状态和结果。
+- 工具准入与执行仍由后端参数模型、权限和 handler 裁决。`ToolDefinition.placement` 唯一声明它的调用在回复里放在哪（过程、正文、末尾或不显示，见 `core/tool/tool_placement.py`），必填；正文判定与编排都读它，历史也按当前声明排。前端工具目录按工具名与调用参数声明展示动词、图标和目标；只用于展示的 `intent` 等参数不参与授权、安全策略或执行，需要批准时展示原始业务参数。按工具名查目录可以，按工具名写专用渲染分支不可以。
+- 调用行是工具调用的统一入口，详情由 `displayData.kind` 经 `components/conversation/tools/call-view-registry.ts` 路由；无 `kind`、未知 `kind` 或载荷无效时保留通用标题与状态。后台看板中的调用只保留行，详情与操作在看板。前端不从 `args`、`result`、模型正文或工具名反推状态和结果。
+- 回复怎么排只由后端定：哪些话是正文归 `core/context/reply_body.py`（交给上级的汇报同一规则），各区段的合并、顺序与出现时机归 `projection/reply_composition.py`，连同复制回复的范围随消息的 `composition` 下发，实时与冷重建共用。内容按 Agent 输出顺序，末尾区段固定，下一步建议永远最后。前端 `lib/assistant/turn/turn-layout.ts` 照清单画，只叠加「正在做什么」与开合，渲染与估高共用，不判断、不重排。
+- **卡片**（`show_widget` / `edit_widget`）是模型写的 HTML：宿主先离屏试画（`electron/main/widgets/`），画得出来才进正文，失败原因与真实像素截图都交给模型自己核对；每一版记在结果行 `facts.widget`，修改从模型可见的最近一版接着改。两处画用同一个隔离框、配置与主题（`lib/widget/`），框的来源为空、不能发请求，`generative-frame` 只在那里接入；卡片只能把话填进输入框、请求打开链接，且只在用户真的操作过之后——由先于卡片运行的守卫（`widget-guard.ts`）认定，不看焦点。设计规范由该包导出成内置 Skill `cosir-widgets`，改 `apps/desktop/scripts/export-widget-guidance.mjs` 后重新导出。
 - `ToolObservation.status` 是执行结局；Transport part 的 `pending`、`running`、`completed`、`failed`、`cancelled` 是展示生命周期。等待用户操作读取显式 `awaitingUser`，后台读取后台记录，不能从 `pending` 猜；终端批准来自 Session 终端事实。`ToolObservation.waiting` 是互斥的工作流控制事实：等用户决定、后台工作或等消息；它不属于 `display_data`。后台工作属于 Session，Run 不因它保持运行；需挂起时由 workflow 的 `prepare_input` 在观察结果落定后裁决。
 - 模型阶段活动与推理正文分离：Transport 只投影瞬时 `modelActivity`，不传推理原文。工具失败原因只给模型，Run 错误由单独通道展示；前端不得显示堆栈、原始异常、原始 prompt、凭据或大段模型正文。执行结果与状态分离，文件变更卡是逐次操作记录，不代表工作区净差异。工具图片经附件与模型观察链路处理，展示图片只引用已保存的资源。
 
@@ -264,10 +266,10 @@ Assistant UI wire schema 只属于 `assistant_transport/`，不进入 workflow�
 本节描述代码归属与依赖方向；具体算法、字段和生命周期细节以所属模块的 docstring 为准。以下路径均相对仓库根目录。
 
 - `apps/terminal-worker/src/`：Rust Terminal Worker，终端命令与交互 shell 进程的启动、隔离和清理执行端。`worker/` 统一驱动与结局裁决，`session/` 承载 PTY、屏幕模型和 shell 集成，`exec/` 承载非交互命令，`process/` 管进程归属与退出观察，`sandbox/` 管操作系统强制隔离，`protocol/` 管与后端的通信帧。平台差异按能力分目录、按平台分文件，不散进业务分支。
-- `apps/desktop/electron/`：Electron 宿主。`main/` 拥有窗口、托盘、退出、宿主 IPC 与日志；其中 `backend/` 管后端进程生命周期，`host-link/` 接收后端请求，`client-tools/` 按契约执行客户端工具，`browser/` 管内置浏览器，`files/` 管宿主文件能力。`preload/` 暴露受限桥接，`shared/` 放宿主与渲染进程共用契约，`resources/` 放宿主资源。
+- `apps/desktop/electron/`：Electron 宿主。`main/` 拥有窗口、托盘、退出、宿主 IPC 与日志；其中 `backend/` 管后端进程生命周期，`host-link/` 接收后端请求，`client-tools/` 按契约执行客户端工具，`browser/` 管内置浏览器，`widgets/` 试画卡片，`files/` 管宿主文件能力。`preload/` 暴露受限桥接，`shared/` 放宿主与渲染进程共用契约，`resources/` 放宿主资源。
 - `apps/desktop/src/`、`apps/desktop/components/`、`apps/desktop/styles/`：分别承载 React 入口与根组件、页面与展示组件、全局样式。`apps/desktop/hooks/` 放通用 React hooks；`apps/desktop/lib/` 按领域承载后端/宿主客户端、界面状态与纯规则，不承担页面渲染。渲染进程不启动后端、不直接执行 Agent 工具。
 - `apps/backend/app/api/`：普通 HTTP/WebSocket 入口、请求与响应 schema、中间件及错误映射；Assistant Transport 的专用入口归其自身目录，不在两处重复编排。
-- `apps/backend/app/assistant_transport/`：面向对话界面的传输与状态投影。`api.py` 是入口，`request/` 定义命令输入，`service/` 编排用户命令、订阅与会话展示状态，`projection/` 把执行事实投影或冷重建，`state/` 定义 wire 状态与快照工作副本，`stream/` 管 SSE 与订阅。该层不拥有 Run 调度规则，不从展示状态反推业务事实。
+- `apps/backend/app/assistant_transport/`：面向对话界面的传输与状态投影。`api.py` 是入口，`request/` 定义命令输入，`service/` 编排用户命令、订阅与会话展示状态，`projection/` 把执行事实投影或冷重建、并编排回复，`state/` 定义 wire 状态与快照工作副本，`stream/` 管 SSE 与订阅。该层不拥有 Run 调度规则，不从展示状态反推业务事实。
 - `apps/backend/app/service/`：按能力组织的用例编排。`session/` 与 `workspace/` 管会话和工作区，`conversation/` 管上下文跨行操作、工具决定与回合撤回，`attachment/` 管附件存储与图片规范化，`file_browser/` 管用户文件浏览，`configuration/` 管指令、Skill、MCP、环境与配置提议，`model_config/` 管模型连接配置与探测，`terminal/` 管用户终端入口。`recover_service.py` 统一编排后端重启恢复，`depends.py` 装配和提供进程级服务依赖。
 - `apps/backend/app/models/`：跨层共用的数据契约、记录值对象、枚举与领域异常，一律从子模块导入；数据库 ORM 归 `storage/model/`。Session 类型及其能力规则归 `models/session/session_kind.py`，派生方式与深度规则归 `core/orchestration/derivation.py`，不能在调用方另造一套判断。
 - `apps/backend/app/storage/`：SQLite engine、ORM、CRUD 与事务边界；不持有运行中的 actor、终端或订阅。`apps/backend/app/session_runtime/` 持有 Session 运行时资源空间、actor 生命周期和 Session/workspace 操作闸门；持久化记录仍由 storage 拥有。
@@ -278,7 +280,7 @@ Assistant UI wire schema 只属于 `assistant_transport/`，不进入 workflow�
 - `apps/backend/app/core/tool/`：工具契约、注册表、参数校验、结果、执行管线和不依赖本机执行环境的工具。`handler/` 放通用工具，`multi_agent/` 管委派与工具面规则，`session_management/` 管跨会话操作，`terminal_approval/` 管终端单次批准的进程内等待。后台命令和文件变更等外部能力经此层端口接入；`placeholder_settlement.py` 统一 Run 之外的占位结算。
 - `apps/backend/app/core/permission/`：受保护路径与设备文件等访问规则；宿主平台事实归 `common/host_platform/`，路径身份归 `common/path/`，实际终端隔离由 Rust Worker 执行。
 - `apps/backend/app/core/events/`：只定义执行事件及输出端口。`core` 不依赖 `assistant_transport`，经 `EventSink` 把事实交给传输层投影，实现由应用生命周期装配。
-- `apps/backend/app/tools/`：本机工具实现与装配。工具按谁执行分三处：`tool_handler/` 由后端执行（参数模型在 `tool_models/`），`client_tools/` 由用户设备上的客户端执行（链路、基类与各族工具同在，`browser/runtime/` 管标签上下文与回收），`mcp/` 由外部 MCP 服务执行（客户端、连接池、授权与外部工具目录）。`display/` 是展示事实投影；`file_system/` 拥有文件访问、读写知识与写入规则，`shell/` 拥有 shell 定位与命令环境，`tool_registration.py` 装配工具。MCP 配置事实仍归 `service/configuration/mcp/`。
+- `apps/backend/app/tools/`：本机工具实现与装配。工具按谁执行分三处：`tool_handler/` 由后端执行（参数模型在 `tool_models/`），`client_tools/` 由用户设备上的客户端执行（链路、基类与浏览器、卡片各族工具同在，`browser/runtime/` 管标签上下文与回收），`mcp/` 由外部 MCP 服务执行（客户端、连接池、授权与外部工具目录）。`display/` 是展示事实投影；`file_system/` 拥有文件访问、读写知识与写入规则，`shell/` 拥有 shell 定位与命令环境，`tool_registration.py` 装配工具。MCP 配置事实仍归 `service/configuration/mcp/`。
 - `apps/backend/app/tools/terminal_runtime/`：Terminal Worker 客户端与终端运行事实；`session/` 管交互终端，`command/` 管 Agent 命令，`observation/` 是共用读取底座，`permissions/` 构造执行策略。前台等待、转后台、命令结论与回投归 `tools/tool_handler/terminal/`；终端运行底座不依赖工具入口。core 经 `core/tool/background_commands.py` 访问后台命令能力，不直接导入实现。
 - 本机工具与内核的依赖方向是 `app.tools → app.core`，禁止 `app.core → app.tools`（`apps/backend/tests/test_core_import_boundary.py` 守卫）。工具层新增对 service、workflow 内部、数据库或进程内单例的直接依赖，须在方案中说明，不能绕过已有契约。
 - `apps/backend/app/common/`：跨领域基础能力。`config/` 放进程配置、常量与日志管线；`host_platform/` 放操作系统事实与平台实现；`path/` 放系统/工作区数据布局、共享 Skill 路径与文件身份。文件签名、原子写入等基础操作也在此层；业务状态、权限决策和用例编排不下沉到这里。

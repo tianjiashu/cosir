@@ -1,5 +1,7 @@
 import { createServer, type ServerResponse } from "node:http";
 import { test as base, expect, type Page } from "@playwright/test";
+import type { TransportTerminalRunStatus } from "@/lib/assistant/contract";
+import { composeMessage } from "../support/compose-reply.mjs";
 import { API_ORIGIN as origin } from "./e2e-env";
 import { openedSubscriptionCount } from "./frontend-logs";
 
@@ -10,11 +12,11 @@ function snapshot(turn: number | null, status = "completed", text = "阅读内�
   const ended = terminal(status);
   return {
     title: "子 Agent",
-    messages: [{
+    messages: [composeMessage({
       id: `assistant-turn-${turn}`, role: "assistant", turn, inherited: false, origin: null, clientMessageId: null,
       parts: [{ type: "text", text, status: ended ? "completed" : "running" }],
-      outcome: ended ? { status, endReason: null, error: null, durationMs: 0 } : null,
-    }],
+      outcome: ended ? { status: status as TransportTerminalRunStatus, endReason: null, error: null, durationMs: 0 } : null,
+    })],
     messageOffset: 0,
     activity: {modelActivity: null, turn, resumable: status === "cancelled" || status === "failed", status, endReason: null, error: null, launch: { modelConfigId: "demo/demo-model", reasoningEffort: null }, startedAt: "2026-10-27T00:00:00.000Z" },
     queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },

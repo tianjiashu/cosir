@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
-import type { TerminalApproval, TransportState } from "../../lib/assistant/contract";
-import { seedState } from "./transport-fixtures";
+import type { TerminalApproval } from "@/lib/assistant/contract";
+import { seedState, type FixtureState } from "./transport-fixtures";
 import { API_ORIGIN as origin, OUTPUT_DIR } from "./e2e-env";
 
 /**
@@ -22,7 +22,7 @@ const CHILD: TerminalApproval = {
   escalation: "no_sandbox",
 };
 
-function state(approvals: TerminalApproval[]): TransportState {
+function state(approvals: TerminalApproval[]): FixtureState {
   return {
     title: "审批",
     messages: [
@@ -119,7 +119,7 @@ test("决定请求一直不返回：超时后按结果未知结算，按钮恢�
 test("等批准的命令：活动段说「待审批：意图」、调用行标「待审批」，允许后回到执行中", async ({ page, request }) => {
   const seeded = state([OWN]);
   seeded.messages.push({ id: "assistant-turn-1", role: "assistant", turn: 1, inherited: false, origin: null, clientMessageId: null, outcome: null,
-    parts: [{ type: "tool-call", toolCallId: OWN.toolCallId, toolName: "execute_terminal", presentation: "activity", status: "running", awaitingUser: false,
+    parts: [{ type: "tool-call", toolCallId: OWN.toolCallId, toolName: "execute_terminal", status: "running", awaitingUser: false,
       args: { command: OWN.command, intent: OWN.intent }, startedAt: new Date().toISOString() }] });
   await seedState(request, SESSION_ID, seeded);
   await page.goto(`/sessions/${SESSION_ID}`);

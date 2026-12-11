@@ -2,10 +2,11 @@ import path from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import type { TransportDeliverable, TransportMessagePart, TransportState } from "../../lib/assistant/contract";
+import type { TransportDeliverable } from "@/lib/assistant/contract";
+import type { FixturePart } from "../support/compose-reply.mjs";
 import { API_ORIGIN } from "./e2e-env";
 import { installFakeDesktopHost } from "./fake-desktop-host";
-import { completedState, seedState } from "./transport-fixtures";
+import { completedState, seedState, type FixtureState } from "./transport-fixtures";
 import { stubWorkspaceFiles, type StubFile } from "./workspace-files-stubs";
 
 /**
@@ -29,19 +30,19 @@ const OUTSIDE: TransportDeliverable[] = [
   file(null, "/Users/demo/Desktop/预览.html", 3_100),
 ];
 
-function state(deliverables: TransportDeliverable[], withOffer = false): TransportState {
-  const present: TransportMessagePart = {
-    type: "tool-call", toolCallId: "call-present", toolName: "present_deliverables", presentation: "quiet",
+function state(deliverables: TransportDeliverable[], withOffer = false): FixtureState {
+  const present: FixturePart = {
+    type: "tool-call", toolCallId: "call-present", toolName: "present_deliverables",
     args: { items: deliverables.map((item) => ({ target: item.key })) }, status: "completed", awaitingUser: false,
     deliverables,
   };
-  const offer: TransportMessagePart = {
-    type: "tool-call", toolCallId: "call-offer", toolName: "offer_next_step", presentation: "quiet",
+  const offer: FixturePart = {
+    type: "tool-call", toolCallId: "call-offer", toolName: "offer_next_step",
     args: { ask: "要导出成 PDF 吗？", replies: ["好，导出", "先不用"] }, status: "completed", awaitingUser: false,
     displayData: { kind: "next-step", ask: "要导出成 PDF 吗？", replies: ["好，导出", "先不用"], recap: "报告已写好并交付，还没导出 PDF。" },
   };
   const base = completedState(1, { id: "u-1", parts: [{ type: "text", text: "整理成报告", status: "completed" }] }, [
-    present, ...(withOffer ? [offer] : []), { type: "text", text: "报告整理好了，结论在第 2 节。", status: "completed", finalReply: true },
+    present, ...(withOffer ? [offer] : []), { type: "text", text: "报告整理好了，结论在第 2 节。", status: "completed", body: true },
   ]);
   return { ...base, activity: { ...base.activity!, launch: LAUNCH } };
 }
@@ -78,7 +79,7 @@ const outsideImage = (name: string): TransportDeliverable => {
   return { ...file(null, `/Users/demo/Desktop/${name}`, 2048), kind: "image", width: stub.width, height: stub.height } as TransportDeliverable;
 };
 
-async function open(page: Page, theme: "light" | "dark", snapshot: TransportState, options: { host?: boolean; width?: number; aside?: boolean } = {}) {
+async function open(page: Page, theme: "light" | "dark", snapshot: FixtureState, options: { host?: boolean; width?: number; aside?: boolean } = {}) {
   await page.setViewportSize({ width: options.width ?? 1280, height: 800 });
   await page.addInitScript(([preference, asideOpen]) => {
     localStorage.clear();
@@ -170,15 +171,15 @@ for (const theme of ["light", "dark"] as const) {
     });
 
     test("V14 交付说明与多次交付：每次一张卡、说明在卡片顶部，叠在最终回复之上", async ({ page }) => {
-      const noted = (id: string, deliverables: TransportDeliverable[], note: string): TransportMessagePart => ({
-        type: "tool-call", toolCallId: id, toolName: "present_deliverables", presentation: "quiet",
+      const noted = (id: string, deliverables: TransportDeliverable[], note: string): FixturePart => ({
+        type: "tool-call", toolCallId: id, toolName: "present_deliverables",
         args: { items: deliverables.map((item) => ({ target: item.key })), note }, status: "completed", awaitingUser: false,
         displayData: { kind: "deliverables", note }, deliverables,
       });
       const base = completedState(1, { id: "u-1", parts: [{ type: "text", text: "整理成报告", status: "completed" }] }, [
         noted("p1", [COMMON[3]], "本地起好的预览站，改完的三个页面都能点进去看。"),
         noted("p2", [COMMON[0], COMMON[1]], "季度复盘报告和它用到的投放明细；明细已按达人去重，退款订单单列在最后一个工作表。"),
-        { type: "text", text: "报告整理好了，结论在第 2 节。", status: "completed", finalReply: true },
+        { type: "text", text: "报告整理好了，结论在第 2 节。", status: "completed", body: true },
       ]);
       await open(page, theme, { ...base, activity: { ...base.activity!, launch: LAUNCH } });
       const reply = page.locator('[data-role="assistant"]').last();

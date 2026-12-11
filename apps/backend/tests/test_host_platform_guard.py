@@ -1,4 +1,4 @@
-"""写法守卫：操作系统事实与平台专属 API 只在 ``app/host_platform`` 里出现，别处向 ``HostPlatform`` 要。
+"""写法守卫：操作系统事实与平台专属 API 只在 ``app/common/host_platform`` 里出现，别处向 ``HostPlatform`` 要。
 
 为什么守：同一件平台事实各处自己探测时口径会分叉（macOS 上有的按不区分大小写比较、有的不；``os.path.normcase``
 在 macOS 上什么都不做），测试也各自改 ``sys.platform`` 或替换模块来模拟平台、只骗过一部分代码；平台专属 API
@@ -28,7 +28,7 @@ from pathlib import Path
 
 _BACKEND = Path(__file__).resolve().parents[1]
 _SCANNED = ("app", "tests")
-_EXEMPT_PREFIXES = ("app/host_platform/", "tests/e2e_real/")
+_EXEMPT_PREFIXES = ("app/common/host_platform/", "tests/e2e_real/")
 _EXEMPT_FILES = frozenset({"tests/platform_marks.py"})
 
 _MODULES = frozenset(
@@ -256,7 +256,7 @@ def test_platform_facts_are_only_read_inside_host_platform() -> None:
             hits.setdefault((relative, usage), []).append(line)
     unexpected = {key: lines for key, lines in hits.items() if key not in _ALLOWED}
     assert not unexpected, (
-        "向 HostPlatform 要平台事实（app/host_platform），测试用 tests/platform_marks：\n"
+        "向 HostPlatform 要平台事实（app/common/host_platform），测试用 tests/platform_marks：\n"
         + "\n".join(
             f"  {relative}:{lines} {usage}"
             for (relative, usage), lines in sorted(unexpected.items())

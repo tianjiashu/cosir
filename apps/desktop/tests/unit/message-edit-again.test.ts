@@ -27,7 +27,7 @@ const imageLocator = `cosir-attachment://${"b".repeat(64)}`;
 const sessionId = 99301;
 
 function message(parts: TransportMessage["parts"], id = "m1") {
-  const canonical: TransportMessage = { id, role: "user", turn: 1, inherited: false, origin: null, clientMessageId: null, outcome: null, parts };
+  const canonical: TransportMessage = { id, role: "user", composition: null, turn: 1, inherited: false, origin: null, clientMessageId: null, outcome: null, parts };
   const thread = toThreadMessage(canonical, context);
   if (thread.role !== "user") throw new Error("expected user message");
   return thread;

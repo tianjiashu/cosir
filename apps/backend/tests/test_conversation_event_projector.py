@@ -61,7 +61,7 @@ class InMemorySnapshotService:
 
         session_id = event.session_id
         state = self.get_state(session_id)
-        mutations = tuple(plan_event(event, copy.deepcopy(state), {}))
+        mutations = tuple(plan_event(event, copy.deepcopy(state)))
         for mutation in mutations:
             mutation.apply_to(state)
         validate_snapshot(state)

@@ -129,7 +129,7 @@ def _error_mutation_values(
 ) -> list[object]:
     """取出事件 plan 中对 Run ``error`` 写入的全部取值。"""
 
-    mutations = plan_event(event, state, {})
+    mutations = plan_event(event, state)
     return [mutation.value for mutation in mutations if mutation.path == ("activity", "error")]
 
 

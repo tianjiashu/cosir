@@ -5,7 +5,7 @@ import type { CallViewContext } from "@/components/conversation/tools/call-view"
 import type { ToolArtifact } from "@/lib/assistant/tools/tool-artifact";
 
 const resolve = (displayData: Record<string, unknown>) => {
-  const artifact: ToolArtifact = { presentation: "activity", backendStatus: "completed", awaitingUser: false, background: false, displayData, cancelReason: null };
+  const artifact: ToolArtifact = { backendStatus: "completed", awaitingUser: false, background: false, displayData, cancelReason: null };
   const context: CallViewContext = { artifact, sessionId: 1, toolCallId: "c", toolName: "probe", args: {}, interactive: true, sessionCancelling: false };
   return resolveCallView(context);
 };

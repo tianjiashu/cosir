@@ -38,7 +38,7 @@ test("耗时只刷新标题；正文增量不重绘未变工具，工具终态�
   await page.getByRole("textbox", { name: "消息输入" }).focus();
   const end = outcome("completed", { durationMs: 12000 });
   state.activity = activity(1, "completed");
-  state.messages[1] = assistantMessage("a", 1, [{ ...call, status: "completed" }, { type: "text", text: "最终答复", finalReply: true, status: "completed" }], end);
+  state.messages[1] = assistantMessage("a", 1, [{ ...call, status: "completed" }, { type: "text", text: "最终答复", body: true, status: "completed" }], end);
   await request.post(`${API_ORIGIN}/__test__/seed-state`, { data: { sessionId: 42, state } });
   await expect(heading).toHaveText("用时 12秒");
   await expect(page.locator('[data-slot="process-head"]')).toHaveAttribute("aria-expanded", "false");

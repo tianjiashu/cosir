@@ -27,7 +27,7 @@ const context: TransportMessageRenderContext = { turn: 1, inherited: false, sour
 
 function message() {
   const canonical: TransportMessage = {
-    id: messageId, role: "user", turn: 1, inherited: false, origin: null, clientMessageId: null, outcome: null,
+    id: messageId, role: "user", composition: null, turn: 1, inherited: false, origin: null, clientMessageId: null, outcome: null,
     parts: [{ type: "text", text: "recover me", status: "completed" },
       { type: "image", image: `cosir-attachment://${"a".repeat(64)}` }],
   };

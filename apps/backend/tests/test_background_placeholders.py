@@ -143,7 +143,6 @@ def test_background_placeholder_projects_a_valid_part_field() -> None:
     }
     _validate_part(
         {
-            "presentation": "activity",
             "type": "tool-call",
             "toolCallId": "c",
             "toolName": "t",

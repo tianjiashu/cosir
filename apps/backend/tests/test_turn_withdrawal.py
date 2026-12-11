@@ -32,6 +32,7 @@ from app.storage.crud.session_context_crud import SessionContextCrud
 from app.storage.crud.session_crud import SessionCrud
 from app.storage.crud.workspace_crud import WorkspaceCrud
 from app.tools.tool_handler.terminal.command_results import command_results
+from app.core.tool.tool_placement import ToolPlacements
 from tests.command_job_fakes import DONE, FakeCommandJob, patch_enqueue
 
 
@@ -307,7 +308,7 @@ def test_cold_rebuild_is_not_resumable_once_the_last_turn_is_withdrawn(
 
     def resumable() -> bool:
         rows = SessionContextCrud().get(history.session_id, include_in_context=False)
-        state = rebuild_snapshot(session, [cancelled], rows, {})
+        state = rebuild_snapshot(session, [cancelled], rows, ToolPlacements({}))
         return state["activity"]["resumable"]
 
     assert resumable() is True

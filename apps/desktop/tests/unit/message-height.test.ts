@@ -14,7 +14,7 @@ const projected = (parts: TransportMessagePart[], end: TransportOutcome | null =
 const assistant = (...parts: TransportMessagePart[]) => projected(parts);
 const code = (lines: number) => ["```ts", ...Array.from({ length: lines }, (_, line) => `const v${line} = ${line};`), "```"].join("\n");
 const user = (...content: object[]) => ({ id: "u", role: "user", content }) as unknown as ThreadMessage;
-const text = (value: string, finalReply = true) => ({ type: "text" as const, text: value, finalReply });
+const text = (value: string, body = true) => ({ type: "text" as const, text: value, body });
 const image = { type: "image", image: "x" };
 const call = (id: string, status: "completed" | "pending" | "running" = "completed", extra = {}) => toolCallPart(id, "read_file", { status, ...extra });
 const running = (...parts: TransportMessagePart[]) => projected(parts, null, true);
@@ -52,7 +52,7 @@ describe("estimateMessageHeight", () => {
     const plainHeight = estimateMessageHeight(withDuration(0));
     for (const duration of [0, 129000]) expect(estimateMessageHeight(withDuration(duration))).toBe(plainHeight);
     const done = outcome("completed", { durationMs: 129000 });
-    expect(estimateMessageHeight(projected([call("quiet", "completed", { presentation: "quiet" }), text("回复")], done))).toBe(plainHeight);
+    expect(estimateMessageHeight(projected([call("quiet", "completed", { toolName: "wait_messages" }), text("回复")], done))).toBe(plainHeight);
     expect(estimateMessageHeight(projected([call("read"), text("回复")], done)) - plainHeight).toBe(37 + 12);
     // 没正常完成：标题之外还有未完成提示一行，失败时再加错误条（各带一个区间距）。
     expect(estimateMessageHeight(projected([text("回复")], outcome("cancelled"))) - plainHeight).toBe(37 + 12 + 20 + 12);
@@ -160,8 +160,8 @@ describe("estimateMessageHeight", () => {
 
   it("report and decision heights are independent of folded history", () => {
     // 等你操作的独立调用就地画成卡片：比同一位置的一行调用高。
-    const settled = assistant(call("c", "completed", { presentation: "standalone" }));
-    const waiting = assistant(call("c", "pending", { presentation: "standalone", awaitingUser: true }));
+    const settled = assistant(call("c", "completed", { toolName: "ask_user" }));
+    const waiting = assistant(call("c", "pending", { toolName: "ask_user", awaitingUser: true }));
     expect(estimateMessageHeight(waiting)).toBeGreaterThan(estimateMessageHeight(settled) + 60);
     const changes = (paths: string[]) => assistant(call("w", "completed", { displayData: { kind: "file-changes", changes: paths.map((path) => ({ workspacePath: path, absolutePath: `/w/${path}`, status: "modified" })) } }));
     expect(estimateMessageHeight(changes(["a", "b", "c"])) - estimateMessageHeight(changes(["a"]))).toBe(56);
@@ -169,7 +169,7 @@ describe("estimateMessageHeight", () => {
 
   // 目的：交付卡按胶囊行与说明行估高；潜在缺陷：一枚胶囊按旧的整行列表估高、说明不计高，滚动时跳动。
   it("交付卡按胶囊行估高，同一行再多几枚不变高，是独立的块、与改动卡无关，说明按行加高", () => {
-    const present = (count: number) => call("p", "completed", { toolName: "present_deliverables", presentation: "quiet", deliverables: Array.from({ length: count }, (_, i) => deliveredFile(`f${i}.md`)) });
+    const present = (count: number) => call("p", "completed", { toolName: "present_deliverables", deliverables: Array.from({ length: count }, (_, i) => deliveredFile(`f${i}.md`)) });
     const base = estimateMessageHeight(assistant(text("完")));
     expect(estimateMessageHeight(assistant(text("完"), present(1))) - base).toBe(36 + 12);
     expect(estimateMessageHeight(assistant(text("完"), present(3)))).toBe(estimateMessageHeight(assistant(text("完"), present(1))));
@@ -184,7 +184,7 @@ describe("estimateMessageHeight", () => {
 
   // 潜在缺陷：图片方块与单张大图卡按胶囊高度估，滚动时跳动。
   it("图片方块按方块行估高，单张大图卡按记录里的宽高估，方块区与胶囊区之间加间距", () => {
-    const present = (...deliverables: ReturnType<typeof deliveredFile>[]) => call("p", "completed", { toolName: "present_deliverables", presentation: "quiet", deliverables });
+    const present = (...deliverables: ReturnType<typeof deliveredFile>[]) => call("p", "completed", { toolName: "present_deliverables", deliverables });
     const images = (count: number, extra: ReturnType<typeof deliveredFile>[] = []) => present(...Array.from({ length: count }, (_, i) => deliveredFile(`i${i}.png`, { kind: "image", width: 800, height: 400 })), ...extra);
     const base = estimateMessageHeight(assistant(text("完")));
     expect(estimateMessageHeight(assistant(text("完"), images(1))) - base).toBe(180 + 12);

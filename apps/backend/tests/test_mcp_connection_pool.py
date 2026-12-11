@@ -271,7 +271,7 @@ from app.service.configuration.extension_scope import ExtensionScope
 from app.service.configuration.mcp.configuration import MCPServerConfig, ScopedMCPServer
 from app.tools.mcp.call_result import MCPCallResult
 from app.tools.mcp.connection_pool import MCPConnectionPool
-from app.utils.path import system_cosir
+from app.common.path import system_cosir
 from pathlib import Path
 system_cosir.LOG_DIR = Path({str(tmp_path / "logs")!r})
 server = ScopedMCPServer(

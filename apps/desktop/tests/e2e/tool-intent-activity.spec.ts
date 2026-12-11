@@ -119,6 +119,6 @@ test("I5/I7/I8 background settling disables stop and updates the rail reader", a
   await expect(readerButton).toBeFocused();
   await expect(row.getByRole("button", { name: "停止终端命令" })).toHaveCount(0);
   await expect(row).toContainText("后台结果收尾中");
-  const done = { ...settling, activity: activity(1, "completed"), background: { ...settling.background, tasks: [{ ...job, status: "completed" as const }] }, messages: [state.messages[0], assistantMessage("a", 1, [{ ...command, status: "completed" }, { type: "text" as const, text: "验收完成", finalReply: true }], outcome("completed"))] };
+  const done = { ...settling, activity: activity(1, "completed"), background: { ...settling.background, tasks: [{ ...job, status: "completed" as const }] }, messages: [state.messages[0], assistantMessage("a", 1, [{ ...command, status: "completed" }, { type: "text" as const, text: "验收完成", body: true }], outcome("completed"))] };
   await seed(request, done); await expect(page.locator('[data-slot="current-activity"]')).toHaveCount(0);
 });

@@ -127,7 +127,7 @@ async def test_clients_converge_after_a_planning_failure(backend_env, tmp_path, 
 
     env = LiveColdEnv(tmp_path, monkeypatch, [([{"content": "done"}], "stop")])
     subscriber, unsubscribe, first = env.state.subscribe_with_snapshot(env.session.id, asyncio.get_running_loop())
-    plan = state_module.plan_event
+    plan = state_module.project_event
     hits: list[str] = []
 
     def failing_plan(event, state, catalog):
@@ -136,7 +136,7 @@ async def test_clients_converge_after_a_planning_failure(backend_env, tmp_path, 
             raise KeyError("planned against a stale working copy")
         return plan(event, state, catalog)
 
-    monkeypatch.setattr(state_module, "plan_event", failing_plan)
+    monkeypatch.setattr(state_module, "project_event", failing_plan)
     try:
         env.send("start")
         assert (await env.parked()).status == "completed"
@@ -179,7 +179,7 @@ async def test_a_projection_failure_mid_stream_loses_no_text(backend_env, tmp_pa
     env = LiveColdEnv(tmp_path, monkeypatch, [slow_stream])
     from app.assistant_transport.service import conversation_state_service as state_module
 
-    plan = state_module.plan_event
+    plan = state_module.project_event
     deltas: list[int] = []
     hits: list[str] = []
 
@@ -193,7 +193,7 @@ async def test_a_projection_failure_mid_stream_loses_no_text(backend_env, tmp_pa
                 raise KeyError("planned against a stale working copy")
         return plan(event, state, catalog)
 
-    monkeypatch.setattr(state_module, "plan_event", failing_plan)
+    monkeypatch.setattr(state_module, "project_event", failing_plan)
     try:
         env.send("start")
         assert (await env.parked()).status == "completed"

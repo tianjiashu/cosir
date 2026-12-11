@@ -9,7 +9,7 @@ test("copying a multiline reply code block preserves line breaks in clipboard HT
   await request.post(`${API_ORIGIN}/__test__/seed-session`, { data: { sessionId: 42, title: "Code copy" } });
   await request.post(`${API_ORIGIN}/__test__/seed-state`, { data: {
     sessionId: 42,
-    state: transportState({ messages: [userMessage("u", 1, "copy code"), assistantMessage("a", 1, [{ type: "text", text: "```text\nfoo\nbar\n```", finalReply: true }])], activity: activity(1, "completed") }),
+    state: transportState({ messages: [userMessage("u", 1, "copy code"), assistantMessage("a", 1, [{ type: "text", text: "```text\nfoo\nbar\n```", body: true }])], activity: activity(1, "completed") }),
   } });
   await page.goto("/sessions/42");
   const reply = page.locator('[data-role="assistant"]');
@@ -38,7 +38,7 @@ test("copy preserves semantic prose, formulas and diagram source in an isolated 
   await request.post(`${API_ORIGIN}/__test__/seed-session`, { data: { sessionId: 42, title: "Semantics" } });
   const source = ["Before **bold** and [link](https://example.com).", "", "## Heading", "", "- One", "- Two", "", "| A | B |", "|---|---|", "| C | D |", "", "$$", "x^2+y^2=z^2", "$$", "", "```mermaid", "flowchart LR", "A[Alpha] --> B[Beta]", "```", "", "After graph."].join("\n");
   await request.post(`${API_ORIGIN}/__test__/seed-state`, { data: { sessionId: 42,
-    state: transportState({ messages: [userMessage("u", 1, "copy"), assistantMessage("a", 1, [{ type: "text", text: source, finalReply: true }])], activity: activity(1, "completed") }),
+    state: transportState({ messages: [userMessage("u", 1, "copy"), assistantMessage("a", 1, [{ type: "text", text: source, body: true }])], activity: activity(1, "completed") }),
   } });
   await page.goto("/sessions/42");
   const reply = page.locator('[data-role="assistant"]');

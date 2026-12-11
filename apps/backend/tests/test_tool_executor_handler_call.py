@@ -15,6 +15,7 @@ from app.core.tool.schemas import ToolCall, ToolDefinition, ToolExecutionContext
 from app.core.tool.schemas.request_tools import RequestTools
 from app.core.tool.tool_registry import ToolRegistry
 from app.core.workflow.cancel.run_cancellation_registry import cancellation_registry
+from app.core.tool.tool_placement import ToolPlacement
 
 _SESSION_ID = 1
 
@@ -38,7 +39,7 @@ def _clean_session_signal():
 
 
 def _make_tool(handler, *, name: str = "probe") -> ToolDefinition:
-    return ToolDefinition(name=name, group="probe", description="probe", handler=handler, args_model=_NoArgs)
+    return ToolDefinition(name=name, group="probe", description="probe", handler=handler, args_model=_NoArgs, placement=ToolPlacement.activity())
 
 
 def _execute(handler, *, call_id: str = "call-1") -> ToolObservation:

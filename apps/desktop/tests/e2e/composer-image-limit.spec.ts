@@ -114,7 +114,7 @@ test("再次编辑放回的图片使总数超过 20 张：内容不丢，移除�
   const images = Array.from({ length: 15 }, (_, index) => ({ type: "image", image: locator(1000 + index) }) as TransportMessagePart);
   await seedState(page.request, SESSION_ID, completedState(1,
     { id: "u-1", parts: [...images, { type: "text", text: "旧消息", status: "completed" }] },
-    [{ type: "text", text: "好", status: "completed", finalReply: true }]));
+    [{ type: "text", text: "好", status: "completed", body: true }]));
   const input = await open(page);
   await paste(input, 10);
   await expect(cards(page)).toHaveCount(10);

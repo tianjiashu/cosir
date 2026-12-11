@@ -2,9 +2,9 @@ import { expect, test } from "@playwright/test";
 import { API_ORIGIN, OUTPUT_DIR } from "./e2e-env";
 import { seedState } from "./transport-fixtures";
 import { activity, agentMessagePart, assistantMessage, outcome, toolCallPart, transportState, userMessage } from "../unit/transport-fixtures";
-import type { TransportMessagePart } from "../../lib/assistant/contract";
-const text = (value: string, finalReply = false): TransportMessagePart => ({ type: "text", text: value, finalReply });
-const state = (parts: TransportMessagePart[], status: "running" | "suspended" | "completed" | "cancelled" = "running") => transportState({
+import type { FixturePart } from "../support/compose-reply.mjs";
+const text = (value: string, body = false): FixturePart => ({ type: "text", text: value, body });
+const state = (parts: FixturePart[], status: "running" | "suspended" | "completed" | "cancelled" = "running") => transportState({
   messages: [userMessage("u", 1, "检查项目"), assistantMessage("a", 1, parts, status === "completed" || status === "cancelled" ? outcome(status, { durationMs: 8000 }) : null)],
   activity: activity(1, status, { endReason: status === "completed" ? "end" : status === "cancelled" ? "user_cancelled" : null }),
 });
@@ -37,7 +37,7 @@ test("live snapshot updates preserve the original prose DOM and selection; stopp
 });
 
 test("wait does not render a card; suspended has a neutral heading and errors stay discoverable", async ({ page, request }) => {
-  const wait = toolCallPart("wait", "wait_messages", { status: "completed", presentation: "quiet" });
+  const wait = toolCallPart("wait", "wait_messages", { status: "completed" });
   await seedState(request, 42, state([text("等待结果回来。"), wait], "suspended"));
   await page.goto("/sessions/42");
   await expect(page.locator('[data-slot="current-activity"]')).toContainText("等待继续");
@@ -51,7 +51,7 @@ test("wait does not render a card; suspended has a neutral heading and errors st
 });
 
 test("Agent messages are compact, explicitly expandable and never human edit targets", async ({ page, request }) => {
-  const letter = { ...agentMessagePart("incoming"), text: "需要检查取消路径。\n\n原始详细说明第二段。" } as TransportMessagePart;
+  const letter = { ...agentMessagePart("incoming"), text: "需要检查取消路径。\n\n原始详细说明第二段。" } as FixturePart;
   await seedState(request, 42, transportState({ messages: [assistantMessage("a", 1, [letter, text("我继续核对。")], outcome("completed"))] }));
   await page.goto("/sessions/42");
   const incoming = page.locator('[data-slot="agent-message"]');

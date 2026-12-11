@@ -21,7 +21,7 @@ test.beforeEach(async ({ request }) => {
 
 test("文件、文件夹、本机网页：显示时不问后端，点了才问；不存在只提示、不打开", async ({ page, request }) => {
   await seedState(request, SESSION_ID, completedState(1, { id: "u", parts: [{ type: "text", text: "看看" }] }, [{
-    type: "text", status: "completed", finalReply: true,
+    type: "text", status: "completed", body: true,
     text: "[源码](src/app.ts)、[组件](src/components)、[旧文件](src/gone.ts)、[旧目录](src/gone/)、[旧报告](out/gone.html)、`src/lost.ts`",
   }]));
   await installFakeDesktopHost(page, { browser: { live: true } });
@@ -54,7 +54,7 @@ test("文件、文件夹、本机网页：显示时不问后端，点了才问�
 });
 
 test("点早了的路径：下一次运行结束后恢复可点", async ({ page, request }) => {
-  const state = completedState(1, { id: "u", parts: [{ type: "text", text: "写份报告" }] }, [{ type: "text", status: "completed", finalReply: true, text: "稍后写到 [报告](out/report.md)" }]);
+  const state = completedState(1, { id: "u", parts: [{ type: "text", text: "写份报告" }] }, [{ type: "text", status: "completed", body: true, text: "稍后写到 [报告](out/report.md)" }]);
   await seedState(request, SESSION_ID, state);
   await stubWorkspaceFiles(page);
   await page.goto(`/sessions/${SESSION_ID}`);
@@ -73,7 +73,7 @@ test("标题跳转按文字找：只在自己这条回复里，找不到就提�
     user: { id: `u${turn}`, role: "user" as const, turn, inherited: false, origin: null, clientMessageId: null, outcome: null, parts: [{ type: "text" as const, text: `问 ${turn}`, status: "completed" as const }] },
     assistant: {
       id: `assistant-turn-${turn}`, role: "assistant" as const, turn, inherited: false, origin: null, clientMessageId: null,
-      parts: [{ type: "text" as const, status: "completed" as const, finalReply: true, text: `[见结论 ${turn}](#1-结论--建议) [没有的](#不存在) [第二个](#重名-1) [公式](#能量-emc2)\n\n${filler}\n\n## 1. 结论 & 建议\n\n第 ${turn} 条的结论\n\n## 重名\n\n${filler}\n\n## 重名\n\n第 ${turn} 个重名\n\n${filler}\n\n## 能量 $$E=mc^2$$\n\n第 ${turn} 条的公式` }],
+      parts: [{ type: "text" as const, status: "completed" as const, body: true, text: `[见结论 ${turn}](#1-结论--建议) [没有的](#不存在) [第二个](#重名-1) [公式](#能量-emc2)\n\n${filler}\n\n## 1. 结论 & 建议\n\n第 ${turn} 条的结论\n\n## 重名\n\n${filler}\n\n## 重名\n\n第 ${turn} 个重名\n\n${filler}\n\n## 能量 $$E=mc^2$$\n\n第 ${turn} 条的公式` }],
       outcome: { status: "completed" as const, endReason: "end", error: null, durationMs: 0 },
     },
   });

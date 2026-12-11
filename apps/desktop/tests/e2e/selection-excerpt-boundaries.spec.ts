@@ -53,7 +53,7 @@ test("real reply selection closes a streaming fence and preserves supported embe
   await request.post(`${API_ORIGIN}/__test__/seed-session`, { data: { sessionId: 42, title: "Selection semantics" } });
   const source = "Before\n\n<div><strong>HTML bold</strong></div>\n\n```js\nconst value = 1";
   await request.post(`${API_ORIGIN}/__test__/seed-state`, { data: { sessionId: 42,
-    state: transportState({ messages: [userMessage("u", 1, "select"), assistantMessage("a", 1, [{ type: "text", text: source, finalReply: true }])], activity: activity(1, "completed") }),
+    state: transportState({ messages: [userMessage("u", 1, "select"), assistantMessage("a", 1, [{ type: "text", text: source, body: true }])], activity: activity(1, "completed") }),
   } });
   await page.goto("/sessions/42");
   const reply = page.locator('[data-role="assistant"]');

@@ -33,7 +33,7 @@ async function open(page: Page, text: string, surface: "对话" | "文档" = "�
   if (surface === "文档") await page.route(/\/files\/text/, (route) => route.fulfill({ json: { text: text.replaceAll("docs/", ""), offset: 0, next_offset: null, size: 80 } }));
   await seedState(page.request, SESSION_ID, completedState(1,
     { id: "u-1", parts: [{ type: "text", text: "画一张图", status: "completed" }] },
-    [{ type: "text", text: surface === "文档" ? "[打开报告](docs/report.md)" : text, status: "completed", finalReply: true }]));
+    [{ type: "text", text: surface === "文档" ? "[打开报告](docs/report.md)" : text, status: "completed", body: true }]));
   await page.goto(`/sessions/${SESSION_ID}`);
   if (surface === "文档") await page.getByRole("link", { name: "打开报告" }).click();
 }

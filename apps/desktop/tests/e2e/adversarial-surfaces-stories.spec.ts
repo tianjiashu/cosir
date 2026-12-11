@@ -2,12 +2,12 @@ import path from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import type { TransportMessagePart, TransportState } from "../../lib/assistant/contract";
+import type { FixturePart } from "../support/compose-reply.mjs";
 import { API_ORIGIN } from "./e2e-env";
 import { appKeys } from "./app-keys";
 import { fakeBrowserCalls, installFakeDesktopHost, pushBrowserPageQuote } from "./fake-desktop-host";
 import { dragSelect, PRESS_MS, quoteSelection, submitAnnotation } from "./text-selection-helpers";
-import { completedState, seedState } from "./transport-fixtures";
+import { completedState, seedState, type FixtureState } from "./transport-fixtures";
 import { stubWorkspaceFiles } from "./workspace-files-stubs";
 
 /**
@@ -21,13 +21,13 @@ const CHART = path.join(__dirname, "fixtures/deliverables/chart.png");
 const SENT = '请对照 <ref path="docs/report.md" /> 修改';
 const REPLY = "第一段回复文字用于摘录。\n\n第二段回复文字。\n\n![走势图](docs/chart.png)\n\n原图在 [图表文件](docs/chart.png)。";
 
-function state(userText = SENT, reply = REPLY): TransportState {
-  const parts: TransportMessagePart[] = [{ type: "text", text: reply, status: "completed", finalReply: true }];
+function state(userText = SENT, reply = REPLY): FixtureState {
+  const parts: FixturePart[] = [{ type: "text", text: reply, status: "completed", body: true }];
   const base = completedState(1, { id: "u-1", parts: [{ type: "text", text: userText, status: "completed" }] }, parts);
   return { ...base, activity: { ...base.activity!, launch: LAUNCH } };
 }
 
-async function open(page: Page, seeded: TransportState = state()) {
+async function open(page: Page, seeded: FixtureState = state()) {
   await seedState(page.request, SESSION_ID, seeded);
   await installFakeDesktopHost(page, { platform: "darwin" });
   await stubWorkspaceFiles(page, {

@@ -1,8 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import type { TransportState } from "@/lib/assistant/contract";
 
-import { seedState } from "./transport-fixtures";
+import { seedState, type FixtureState } from "./transport-fixtures";
 import { API_ORIGIN as origin } from "./e2e-env";
 
 /**
@@ -31,16 +30,16 @@ function answer(index: number): string {
   return lines.join("\n");
 }
 
-function longConversation(): TransportState {
-  const messages: TransportState["messages"] = [];
+function longConversation(): FixtureState {
+  const messages: FixtureState["messages"] = [];
   for (let index = 0; index < PAIRS; index += 1) {
     messages.push({ id: `u-${index}`, role: "user", parts: [{ type: "text", text: `问题 ${index}：${"请帮我看看。".repeat(index % 3 + 1)}` }], turn: index + 1, inherited: false, origin: null, clientMessageId: null, outcome: null });
     messages.push({
       id: `assistant-turn-${index + 1}`, role: "assistant", turn: index + 1, inherited: false, origin: null, clientMessageId: null, outcome: index % 10 === 4 ? FAILED : OUTCOME,
       parts: [
-        { type: "text", text: answer(index), finalReply: true },
+        { type: "text", text: answer(index), body: true },
       ],
-    } as TransportState["messages"][number]);
+    } as FixtureState["messages"][number]);
   }
   return {
     title: "长对话", messages, messageOffset: 0, activity: { modelActivity: null, turn: PAIRS, resumable: false, ...ACTIVITY_OUTCOME, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },

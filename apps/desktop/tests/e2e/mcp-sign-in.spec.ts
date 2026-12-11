@@ -1,8 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import type { TransportState } from "../../lib/assistant/contract";
 import { API_ORIGIN as origin } from "./e2e-env";
-import { seedState } from "./transport-fixtures";
+import { seedState, type FixtureState } from "./transport-fixtures";
 
 /**
  * 需要登录卡：MCP 调用因需要登录而失败时（part 的 `mcpSignIn`），回复下方按回合合成一张卡，过程收起也常显。一行一个服务：
@@ -13,13 +12,13 @@ const LAUNCH = { modelConfigId: null, reasoningEffort: null };
 
 function failedCall(id: string, server: string) {
   return {
-    type: "tool-call" as const, presentation: "activity" as const, awaitingUser: false, toolCallId: id, toolName: `mcp__${server}__search`,
+    type: "tool-call" as const, awaitingUser: false, toolCallId: id, toolName: `mcp__${server}__search`,
     status: "failed" as const, args: { query: "周报" }, displayData: null,
     mcpSignIn: { scope: "workspace" as const, server },
   };
 }
 
-function stateWith(...servers: string[]): TransportState {
+function stateWith(...servers: string[]): FixtureState {
   return {
     title: "查文档",
     messages: [
@@ -29,14 +28,14 @@ function stateWith(...servers: string[]): TransportState {
         outcome: { status: "completed", endReason: "end", error: null, durationMs: 0 },
         parts: [
           ...servers.map((server, i) => failedCall(`call-${i}`, server)),
-          { type: "text", text: "Notion 需要你先登录授权，用下面的按钮登录后告诉我继续。", status: "completed", finalReply: true },
+          { type: "text", text: "Notion 需要你先登录授权，用下面的按钮登录后告诉我继续。", status: "completed", body: true },
         ],
       },
     ],
     messageOffset: 0,
     activity: { modelActivity: null, turn: 1, resumable: false, status: "completed", endReason: "end", error: null, launch: LAUNCH, startedAt: "2026-12-02T00:00:00.000Z" },
     queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
-  } as TransportState;
+  } as FixtureState;
 }
 
 function mcpServer(name: string, url: string, status: string) {

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import type { TransportState } from "@/lib/assistant/contract";
+import type { FixtureState } from "./transport-fixtures";
 
 import { API_ORIGIN as origin } from "./e2e-env";
 
@@ -17,15 +17,15 @@ const LAUNCH = { modelConfigId: null, reasoningEffort: null };
 const CAP_MARGIN_PX = 24;
 
 /** 撑满一屏以上的已完成历史：打开时落在底部，发送前「回到底部」不可用。 */
-function history(): TransportState {
-  const messages: TransportState["messages"] = [];
+function history(): FixtureState {
+  const messages: FixtureState["messages"] = [];
   for (let index = 0; index < TURNS; index += 1) {
     messages.push({ id: `u-${index}`, role: "user", parts: [{ type: "text", text: `历史问题 ${index}` }], turn: index + 1, inherited: false, origin: null, clientMessageId: null, outcome: null });
     messages.push({
       id: `assistant-turn-${index + 1}`, role: "assistant", turn: index + 1, inherited: false, origin: null, clientMessageId: null,
       outcome: { ...ACTIVITY_OUTCOME, durationMs: 0 },
-      parts: [{ type: "text", text: Array.from({ length: 6 }, (_, line) => `历史回答 ${index} 的第 ${line} 段。`).join("\n\n"), finalReply: true }],
-    } as TransportState["messages"][number]);
+      parts: [{ type: "text", text: Array.from({ length: 6 }, (_, line) => `历史回答 ${index} 的第 ${line} 段。`).join("\n\n"), body: true }],
+    } as FixtureState["messages"][number]);
   }
   return {
     title: "发送后跟随", messages, messageOffset: 0,

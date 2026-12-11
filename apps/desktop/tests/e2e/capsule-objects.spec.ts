@@ -39,7 +39,7 @@ async function setDocument(input: Locator, content: JSONContent[]) {
 
 test("已发送消息里的胶囊：点击打开、右键是对象层接消息层、可拖到访达", async ({ page, request, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await seed(page, request, [sentMessage(), assistantMessage("a", 1, [{ type: "text", text: "好的", status: "completed", finalReply: true }])]);
+  await seed(page, request, [sentMessage(), assistantMessage("a", 1, [{ type: "text", text: "好的", status: "completed", body: true }])]);
   const bubble = page.locator('[data-role="user"]');
   const reference = bubble.locator("[data-workspace-reference]");
 
@@ -68,7 +68,7 @@ test("已发送消息里的胶囊：点击打开、右键是对象层接消息�
 });
 
 test("输入框里的胶囊有自己的对象菜单，编辑区文字的右键留给宿主原生菜单", async ({ page, request }) => {
-  await seed(page, request, [sentMessage("你好"), assistantMessage("a", 1, [{ type: "text", text: "好的", status: "completed", finalReply: true }])]);
+  await seed(page, request, [sentMessage("你好"), assistantMessage("a", 1, [{ type: "text", text: "好的", status: "completed", body: true }])]);
   const input = page.getByLabel("消息输入", { exact: true });
   await expect(input).toBeEditable();
   await setDocument(input, [{ type: "paragraph", content: [
@@ -103,7 +103,7 @@ test("输入框里的胶囊有自己的对象菜单，编辑区文字的右键�
 });
 
 test("再次编辑把内容（含胶囊）放回输入框、原消息不动，已有草稿保留在后；存为常用提示词只存文字且不重复", async ({ page, request }) => {
-  await seed(page, request, [sentMessage(), assistantMessage("a", 1, [{ type: "text", text: "好的", status: "completed", finalReply: true }])]);
+  await seed(page, request, [sentMessage(), assistantMessage("a", 1, [{ type: "text", text: "好的", status: "completed", body: true }])]);
   const input = page.getByLabel("消息输入", { exact: true });
   await expect(input).toBeEditable();
   await input.fill("我的草稿");
@@ -133,7 +133,7 @@ test("来信单独成条与并入回复同一个菜单：复制消息原文，�
   const letter = { ...agentMessagePart("letter-in-turn", "回合里的来信"), text: "回合里的来信" };
   await seed(page, request, [
     sentMessage("开始"),
-    assistantMessage("a", 1, [letter, { type: "text", text: "我继续核对。", status: "completed", finalReply: true }]),
+    assistantMessage("a", 1, [letter, { type: "text", text: "我继续核对。", status: "completed", body: true }]),
   ], { queuedMessages: [{ ...queuedMessage("inbound", "还没并入的来信", "immediate"), source: { sessionId: 9, name: "主会话", report: null } }] });
 
   const rows = page.locator('[data-slot="agent-message-toggle"]');
@@ -156,7 +156,7 @@ test("来信单独成条与并入回复同一个菜单：复制消息原文，�
 
 // 胶囊几乎整块是打开按钮：它若在 mousedown 上 preventDefault，Chromium 不会从它开始拖动（`components/ui/inline-token.tsx`）。
 test("已发送消息里的本机文件胶囊可以用真实手势拖出", async ({ page, request }) => {
-  await seed(page, request, [sentMessage(), assistantMessage("a", 1, [{ type: "text", text: "好的", status: "completed", finalReply: true }])]);
+  await seed(page, request, [sentMessage(), assistantMessage("a", 1, [{ type: "text", text: "好的", status: "completed", body: true }])]);
   const file = page.locator('[data-role="user"] [data-object-target]').filter({ hasText: "notes.md" });
   const box = (await file.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -169,7 +169,7 @@ test("已发送消息里的本机文件胶囊可以用真实手势拖出", async
 test("工具卡里的工作区路径（文件列表、搜索命中）是对象：右键文件菜单，拖出的是按当前工作区换出的绝对路径", async ({ page, request }) => {
   await seed(page, request, [sentMessage("找文件"), assistantMessage("a", 1, [
     toolCallPart("find", "find_files", { status: "completed", displayData: { kind: "file-list", files: [{ path: "src/main.ts" }], pattern: "*.ts", path: ".", page: { offset: 0, total: 1 }, match_count: 1 } }),
-    { type: "text", text: "找到了", status: "completed", finalReply: true },
+    { type: "text", text: "找到了", status: "completed", body: true },
   ])]);
   const process = page.locator('[data-slot="process-head"]');
   if (await process.count() && await process.getAttribute("aria-expanded") === "false") await process.click();

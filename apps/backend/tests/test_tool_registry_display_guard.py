@@ -12,7 +12,9 @@ import pytest
 
 from app.common.config.configuration import get_tool_registry
 from app.core.tool.schemas.tool_names import ALL_TOOL_NAMES
+from app.core.tool.tool_placement import ToolPlacement
 from app.tools.mcp.mcp_tools import PREFIX
+from tests.placement_fixtures import SPECIAL_PLACEMENTS
 
 _CONTRACT = Path("app/core/tool/tool_ui_display_contract.md")
 MCP_TOOL_PREFIX = PREFIX
@@ -69,9 +71,20 @@ def test_tools_awaiting_a_user_decision_are_standalone() -> None:
         definition.name
         for definition in get_tool_registry().get_all_definitions()
         if definition.user_decision
-        and definition.conversation_presentation != "standalone"
+        and definition.placement.area != "standalone"
     )
     assert grouped == [], f"需要用户决定的工具必须是独立工具：{grouped}"
+
+
+# 目的：每个工具都在该在的位置；潜在缺陷：改一个工具的声明时没意识到它旁边的话会因此进出正文。
+@pytest.mark.usefixtures("backend_env")
+def test_every_tool_is_placed_as_decided() -> None:
+    special = {
+        definition.name: definition.placement
+        for definition in get_tool_registry().get_all_definitions()
+        if definition.placement != ToolPlacement.activity()
+    }
+    assert special == SPECIAL_PLACEMENTS
 
 
 def test_frontend_catalog_matches_tool_names() -> None:

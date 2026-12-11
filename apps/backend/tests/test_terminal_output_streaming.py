@@ -676,7 +676,7 @@ class _MemorySnapshotOwner:
         """单测只投影一个 Session，没有上级看板。"""
 
     def apply_planned(self, event: Any) -> TransportFrame:
-        mutations = tuple(plan_event(event, copy.deepcopy(self.state), {}))
+        mutations = tuple(plan_event(event, copy.deepcopy(self.state)))
         for mutation in mutations:
             mutation.apply_to(self.state)
         validate_snapshot(self.state)

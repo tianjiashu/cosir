@@ -1,12 +1,11 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-import type { TransportState } from "../../lib/assistant/contract";
-import { seedState } from "./transport-fixtures";
+import { seedState, type FixtureState } from "./transport-fixtures";
 import { API_ORIGIN as origin } from "./e2e-env";
 
 const LAUNCH = { modelConfigId: null, reasoningEffort: null };
 /** 两轮回复：第一轮已结束（带结局），第二轮处于 `status`。 */
-const snapshot = (status: "completed" | "running" | "suspended"): TransportState => {
+const snapshot = (status: "completed" | "running" | "suspended"): FixtureState => {
   const ended = (runStatus: string) => runStatus === "completed";
   const exchange = (turn: number, runStatus: string) => [
     { id: `${turn}`, role: "user" as const, turn, inherited: false, origin: null, clientMessageId: null, outcome: null,
@@ -87,7 +86,7 @@ test("截至这一回合交出去的后台任务还在跑：这条及之后的�
   const calls: unknown[] = [];
   await page.route(`${origin}/sessions/42/fork`, async (route) => { calls.push(route.request().postDataJSON()); await route.fulfill({ json: target }); });
   const state = snapshot("completed");
-  state.messages[3].parts.push({ type: "tool-call", presentation: "activity", toolCallId: "bg-2", toolName: "execute_terminal", status: "pending", awaitingUser: false,
+  state.messages[3].parts.push({ type: "tool-call", toolCallId: "bg-2", toolName: "execute_terminal", status: "pending", awaitingUser: false,
     args: { intent: "跑测试", command: "npm test" }, background: { label: "跑测试", startedAt: new Date().toISOString(), endedAt: null } });
   await seedState(request, 42, state);
   await request.post(`${origin}/__test__/seed-background-tasks`, { data: { sessionId: 42, entries: [{ toolCallId: "bg-2", label: "跑测试", status: "running", startedAt: new Date().toISOString(), endedAt: null }], foregroundWaits: [] } });

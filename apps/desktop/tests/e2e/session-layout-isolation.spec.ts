@@ -20,7 +20,7 @@ test.beforeEach(async ({ page, request }) => {
 test("窗口宽高与面板开关不重新执行会话和线程，也不重连订阅", async ({ page, request }) => {
   await request.post(`${origin}/__test__/seed-session`, { data: { sessionId: 42, title: "布局隔离" } });
   const state = completedState(1, { id: "u", parts: [{ type: "text", text: "检查布局" }] }, [
-    { type: "text", text: "布局隔离回复", status: "completed", finalReply: true },
+    { type: "text", text: "布局隔离回复", status: "completed", body: true },
   ]);
   state.title = "布局隔离";
   await seedState(request, 42, state);
@@ -91,7 +91,7 @@ test("跨工作区切换后，目录失效推送只重读对应工作区，Fork 
   for (const item of [first, current, forked]) {
     await page.route(`${origin}/sessions/${item.session_id}`, route => route.fulfill({ json: item }));
     const state = completedState(1, { id: `${item.session_id}`, parts: [{ type: "text", text: item.title }] }, [
-      { type: "text", text: `回复${item.session_id}`, status: "completed", finalReply: true },
+      { type: "text", text: `回复${item.session_id}`, status: "completed", body: true },
     ]);
     state.title = item.title;
     await seedState(request, item.session_id, state);

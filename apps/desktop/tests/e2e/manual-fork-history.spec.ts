@@ -1,13 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-import type { TransportState } from "../../lib/assistant/contract";
-import { seedState } from "./transport-fixtures";
+import { seedState, type FixtureState } from "./transport-fixtures";
 import { API_ORIGIN as origin } from "./e2e-env";
 
 /** 手动分叉出的会话：继承来的历史只读展示，不操作来源会话（来源可能已被删除）。 */
 const LAUNCH = { modelConfigId: null, reasoningEffort: null };
 
-const parentState: TransportState = {
+const parentState: FixtureState = {
   title: "分叉会话",
   messages: [
     {
@@ -43,8 +42,8 @@ test("手动分叉的历史可读、截图可查看，但不操作来源会话",
       { ...parentState.messages[1], inherited: true, origin: null, clientMessageId: null,
         outcome: null,
         parts: [
-          { type: "tool-call", presentation: "quiet", toolCallId: "history-8:child", toolName: "start_session", status: "completed", awaitingUser: false, args: { title: "来源提议" }, displayData: { kind: "session-proposal", title: "来源提议", message: "来源的任务说明", context: "fresh", initiation: "own_initiative" } },
-          { type: "tool-call", presentation: "activity", toolCallId: "history-8:browser", toolName: "browser_screenshot", status: "completed", awaitingUser: false, args: {}, displayData: { kind: "browser-page", tab_id: "gone", url: "https://example.com", title: "历史页面", screenshot: assetId } },
+          { type: "tool-call", toolCallId: "history-8:child", toolName: "start_session", status: "completed", awaitingUser: false, args: { title: "来源提议" }, displayData: { kind: "session-proposal", title: "来源提议", message: "来源的任务说明", context: "fresh", initiation: "own_initiative" } },
+          { type: "tool-call", toolCallId: "history-8:browser", toolName: "browser_screenshot", status: "completed", awaitingUser: false, args: {}, displayData: { kind: "browser-page", tab_id: "gone", url: "https://example.com", title: "历史页面", screenshot: assetId } },
         ] },
     ],
   });
@@ -101,7 +100,7 @@ test("三种分叉同一种切点分隔行：复制来的历史默认收起，�
 test("继承历史共用文件、终端和错误展示，展开状态跨虚拟卸载保留", async ({ page, request }) => {
   const sourceRequests: string[] = [];
   page.on("request", req => { if (/\/sessions\/991\b/.test(req.url())) sourceRequests.push(req.url()); });
-  const history: TransportState["messages"] = Array.from({ length: 100 }, (_, index) => ({
+  const history: FixtureState["messages"] = Array.from({ length: 100 }, (_, index) => ({
     id: `assistant-turn-${index + 1}`, role: "assistant", turn: index + 1, inherited: true, origin: null, clientMessageId: null, outcome: null,
     parts: [{ type: "text", status: "completed", text: `历史说明 ${index}。${"保留背景。".repeat(30)}` }],
   }));
@@ -109,13 +108,13 @@ test("继承历史共用文件、终端和错误展示，展开状态跨虚拟�
     ...parentState, activity: null,
     messages: [...history, { id: "assistant-turn-101", role: "assistant", turn: 101, inherited: true, origin: null, clientMessageId: null, outcome: null, parts: [
       { type: "text", text: "继承展示验收", status: "completed" },
-      { type: "tool-call", presentation: "activity", toolCallId: "context-file", toolName: "read_file", status: "completed", awaitingUser: false,
+      { type: "tool-call", toolCallId: "context-file", toolName: "read_file", status: "completed", awaitingUser: false,
         args: { path: "src/review.py" }, displayData: { kind: "read-file-meta", path: "src/review.py", file_size: 4096, line_range: { start: 12, end: 24 } } },
-      { type: "tool-call", presentation: "activity", toolCallId: "context-terminal", toolName: "execute_terminal", status: "failed", awaitingUser: false,
+      { type: "tool-call", toolCallId: "context-terminal", toolName: "execute_terminal", status: "failed", awaitingUser: false,
         args: { intent: "执行验收命令", command: "printf review-output" }, displayData: { kind: "terminal-result", output: "review-output\nretained-output", command: "printf review-output", exit_code: 2 } },
-      { type: "tool-call", presentation: "standalone", toolCallId: "context-draft", toolName: "propose_configuration", status: "completed", awaitingUser: false, args: {},
+      { type: "tool-call", toolCallId: "context-draft", toolName: "propose_configuration", status: "completed", awaitingUser: false, args: {},
         displayData: { kind: "configuration-proposal", title: "历史配置提议", secrets: [], items: [{ id: "i1", type: "skill_enabled", action: "enable", scope: "system", target: "historical-helper", payload: { name: "historical-helper", enabled: true }, preview: {}, secret_slots: [] }] } },
-      { type: "tool-call", presentation: "quiet", toolCallId: "context-wait", toolName: "wait_messages", status: "completed", awaitingUser: false, args: {} },
+      { type: "tool-call", toolCallId: "context-wait", toolName: "wait_messages", status: "completed", awaitingUser: false, args: {} },
     ] }],
   });
   await page.goto("/sessions/9");

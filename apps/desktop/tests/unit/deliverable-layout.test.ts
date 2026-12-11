@@ -1,38 +1,29 @@
 import { describe, expect, it } from "vitest";
 
 import type { TransportToolCallPart } from "@/lib/assistant/contract";
-import { CAPSULES_PER_ROW, collectDeliverableBatches, deliverableGroups, deliverableRows, TILES_PER_ROW } from "@/lib/assistant/turn/deliverable-layout";
+import { CAPSULES_PER_ROW, deliverableGroups, deliverableRows, deliverablesBatch, TILES_PER_ROW } from "@/lib/assistant/turn/deliverable-layout";
 import { deliveredDirectory, deliveredFile, deliveredUrl, toolCallPart } from "./transport-fixtures";
 
 const present = (id: string, deliverables?: TransportToolCallPart["deliverables"], status: TransportToolCallPart["status"] = "completed") =>
-  toolCallPart(id, "present_deliverables", { status, presentation: "quiet", ...(deliverables ? { deliverables } : {}) });
+  toolCallPart(id, "present_deliverables", { status, ...(deliverables ? { deliverables } : {}) });
 
-const batches = (...calls: TransportToolCallPart[]) => collectDeliverableBatches(calls.map((part, index) => ({ index: index * 2, part })));
-const one = (items: TransportToolCallPart["deliverables"]) => batches(present("p", items))[0];
+const batch = (part: TransportToolCallPart, keys = (part.deliverables ?? []).map((item) => item.key)) => deliverablesBatch(0, part, keys);
+const one = (items: TransportToolCallPart["deliverables"]) => batch(present("p", items));
 
-// 目的：一次交付一张卡，说明与它那批成果对得上号；潜在缺陷：多次交付合成一张后说明对不上，或「再交付一遍」时同一文件出现两次。
-describe("collectDeliverableBatches", () => {
-  it("每次调用一张卡；同一 key 只留在最后一次交付的那张里", () => {
+describe("deliverablesBatch", () => {
+  // 目的：同一成果重交时只留最后一次由后端判定，这里照做；潜在缺陷：前端又去一遍重，或把后端去掉的画回来。
+  it("只画后端留在这张卡里的成果", () => {
     const a = deliveredFile("a.md"), b = deliveredDirectory("dist"), url = deliveredUrl("http://localhost:5173/");
-    const again = { ...a, caption: "改过了" };
-    const cards = batches(present("p1", [a, b]), present("p2", [url, again]));
-    expect(cards.map((card) => [card.index, card.items.map((item) => item.deliverable)])).toEqual([[0, [b]], [2, [url, again]]]);
-    expect(cards[1].items.at(-1)?.toolCallId).toBe("p2");
-  });
-
-  // 潜在缺陷：前一张的成果全被后来重交，还剩一张只有说明的空卡；失败的调用画出空卡。
-  it("成果全被后来重交的那张与没有记录的调用都不成卡", () => {
-    const a = deliveredFile("a.md");
-    expect(batches(present("p1", [a]), present("p2", [a])).map((card) => card.part.toolCallId)).toEqual(["p2"]);
-    expect(batches(present("p0", undefined, "failed"))).toEqual([]);
+    const card = batch(present("p1", [a, b, url]), [b.key, url.key]);
+    expect(card.items).toEqual([{ deliverable: b, toolCallId: "p1" }, { deliverable: url, toolCallId: "p1" }]);
   });
 
   // 潜在缺陷：说明读错地方（参数里的原文），或别的展示数据被当成说明。
   it("说明只取交付卡展示数据的 note", () => {
     const noted = { ...present("p", [deliveredFile("a.md")]), displayData: { kind: "deliverables", note: "报告与原始数据" } };
-    expect(batches(noted)[0].note).toBe("报告与原始数据");
-    expect(batches({ ...noted, displayData: { kind: "deliverables", note: null } })[0].note).toBeNull();
-    expect(batches({ ...noted, displayData: { kind: "next-step", note: "x" } })[0].note).toBeNull();
+    expect(batch(noted).note).toBe("报告与原始数据");
+    expect(batch({ ...noted, displayData: { kind: "deliverables", note: null } }).note).toBeNull();
+    expect(batch({ ...noted, displayData: { kind: "next-step", note: "x" } }).note).toBeNull();
   });
 
   it("胶囊按每行固定枚数估算行数", () => {

@@ -26,7 +26,7 @@ const sessionId = 99201;
 const messageId = "m1";
 function message() {
   const canonical: TransportMessage = {
-    id: messageId, role: "user", turn: 1, inherited: false, origin: null, clientMessageId: null, outcome: null,
+    id: messageId, role: "user", composition: null, turn: 1, inherited: false, origin: null, clientMessageId: null, outcome: null,
     parts: [
       { type: "text", text: '<file path="/tmp/m1.md" />看 ', status: "completed" },
       { type: "image", image: imageLocator },

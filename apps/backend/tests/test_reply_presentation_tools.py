@@ -311,10 +311,9 @@ def test_offer_next_step_rejects_what_it_cannot_show_whole(
     assert not (observation.display_data or {}).get("kind")
 
 
-def test_definitions_are_quiet_sidebar_only_and_given_to_the_main_agent() -> None:
+def test_definitions_are_sidebar_only_and_given_to_the_main_agent() -> None:
     for tool in (PresentDeliverablesTool(), OfferNextStepTool()):
         definition = tool.to_definition()
-        assert definition.conversation_presentation == "quiet"
         assert definition.requires_user_surface
         assert definition.user_decision is False
         assert definition.name in main_agent().allowed_tools

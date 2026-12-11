@@ -64,10 +64,7 @@ def test_arguments_out_of_contract_are_rejected(questions: list[dict[str, Any]])
         AskUserArgs.model_validate({"questions": questions})
 
 
-def test_preview_is_accepted_and_schema_is_strict() -> None:
-    option = {**_option("Cookie"), "preview": "<code/>"}
-    AskUserArgs.model_validate({"questions": [_question(options=[option, _option("Local")])]})
-
+def test_schema_is_strict() -> None:
     schema = strict_parameters_schema(AskUserArgs)
     assert schema["additionalProperties"] is False
 

@@ -40,7 +40,7 @@ const STATE = completedState(1, { id: "u-1", parts: [{ type: "text", text: "改�
     status: "completed", args: { session_id: 7 },
     displayData: { kind: "agent-session-result", operation: "read", session_id: 7, agent_name: "助手", final_output: FINAL_OUTPUT, end_reason: null },
   }),
-  { type: "text", text: "改好了", status: "completed", finalReply: true },
+  { type: "text", text: "改好了", status: "completed", body: true },
 ]);
 
 test.beforeEach(async ({ page, request, context }) => {

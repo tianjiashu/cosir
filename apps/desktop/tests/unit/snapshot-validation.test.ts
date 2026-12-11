@@ -166,13 +166,13 @@ describe("Transport snapshot validation", () => {
   });
 
   it("rejects invalid tool lifecycle state with a diagnostic path", () => {
-    const snapshot = withToolPart({presentation: "activity",  type: "tool-call", awaitingUser: false, toolCallId: "t1", toolName: "read_file", status: "future", args: {} });
+    const snapshot = withToolPart({ type: "tool-call", awaitingUser: false, toolCallId: "t1", toolName: "read_file", status: "future", args: {} });
     expect(() => parseTransportState(snapshot)).toThrow("messages[0].parts[0].status");
   });
 
   // 目的：子会话 id 只有展示数据一份；潜在缺陷：part 顶层再带一份，两处兜底读、各说各话。
   it("子会话 id 只在展示数据里，part 顶层带它会被拒收", () => {
-    const part = {presentation: "standalone",  type: "tool-call", awaitingUser: false, toolCallId: "delegate-1", toolName: "delegate_task", status: "completed", args: {}, displayData: { kind: "delegation-result", title: "前端", child_session_id: 501 } };
+    const part = { type: "tool-call", awaitingUser: false, toolCallId: "delegate-1", toolName: "delegate_task", status: "completed", args: {}, displayData: { kind: "delegation-result", title: "前端", child_session_id: 501 } };
     const snapshot = withToolPart(part);
     expect(parseTransportState(snapshot)).toBe(snapshot);
     expect(() => parseTransportState(withToolPart({ ...part, displayData: { ...part.displayData, child_session_id: 0 } }))).toThrow("child_session_id");
@@ -181,7 +181,7 @@ describe("Transport snapshot validation", () => {
 
   // 目的：交付记录是卡片的唯一来源，漂移的形状要在入口被拦下；潜在缺陷：多余或错类型字段一路传到胶囊里才崩。
   it("工具 part 的 deliverables 逐项按类型校验字段", () => {
-    const part = { presentation: "quiet", type: "tool-call", awaitingUser: false, toolCallId: "p1", toolName: "present_deliverables", status: "completed", args: {} };
+    const part = { type: "tool-call", awaitingUser: false, toolCallId: "p1", toolName: "present_deliverables", status: "completed", args: {} };
     const file = { type: "file", key: "/w/a.md", caption: "说明", workspacePath: "a.md", absolutePath: "/w/a.md", kind: "markdown", size: 12, width: null, height: null };
     const directory = { type: "directory", key: "/w/dist", caption: null, workspacePath: null, absolutePath: "/w/dist" };
     const url = { type: "url", key: "http://localhost:5173/", caption: null, url: "http://localhost:5173" };
@@ -196,7 +196,7 @@ describe("Transport snapshot validation", () => {
   });
 
   it("accepts the minimal child session display contract", () => {
-    const snapshot = withToolPart({presentation: "standalone",
+    const snapshot = withToolPart({
       type: "tool-call", awaitingUser: false, toolCallId: "delegate-1", toolName: "delegate_task", status: "completed", args: {},
       displayData: { kind: "delegation-result", title: "审查代码", role: "Reviewer", child_session_id: 501, status: "completed" },
     });
@@ -204,7 +204,7 @@ describe("Transport snapshot validation", () => {
   });
 
   it("accepts the session_send / session_read / session_stop result contract", () => {
-    const part = (displayData: Record<string, unknown>) => withToolPart({presentation: "activity",
+    const part = (displayData: Record<string, unknown>) => withToolPart({
       type: "tool-call", awaitingUser: false, toolCallId: "read-1", toolName: "session_read", status: "completed", args: {}, displayData,
     });
     const snapshot = part({
@@ -233,7 +233,7 @@ describe("Transport snapshot validation", () => {
 
   // 目的：提议卡只认固定字段；潜在缺陷：后端多带或改名字段时卡片读到半截数据。
   it("accepts the session proposal display contract and rejects fields outside it", () => {
-    const proposal = (displayData: Record<string, unknown>) => withToolPart({presentation: "standalone",
+    const proposal = (displayData: Record<string, unknown>) => withToolPart({
       type: "tool-call", awaitingUser: false, toolCallId: "propose-1", toolName: "start_session", status: "completed", args: {}, displayData,
     });
     const valid = { kind: "session-proposal", title: "前端部分", message: "只做前端", context: "fork", initiation: "own_initiative" };
@@ -263,7 +263,7 @@ describe("Transport snapshot validation", () => {
   });
 
   it("rejects child output embedded in a parent delegation display", () => {
-    const snapshot = withToolPart({presentation: "standalone",
+    const snapshot = withToolPart({
       type: "tool-call", awaitingUser: false, toolCallId: "delegate-1", toolName: "delegate_task", status: "completed", args: {},
       displayData: { kind: "delegation-result", title: "审查代码", child_session_id: 501, status: "completed", final_output: "不应进入父级委派卡片" },
     });
@@ -290,19 +290,19 @@ describe("Transport snapshot validation", () => {
 
   // 目的：等待用户是后端每次显式写的事实，缺省会让「排队待执行」与「等你操作」再次混在 pending 里。
   it("工具调用的 awaitingUser 必须是布尔值，缺省或非布尔都拒绝", () => {
-    const base = {presentation: "activity",  type: "tool-call", toolCallId: "h1", toolName: "ask_user", status: "pending", args: {} };
+    const base = { type: "tool-call", toolCallId: "h1", toolName: "ask_user", status: "pending", args: {} };
     expect(() => parseTransportState(withToolPart(base))).toThrow("messages[0].parts[0].awaitingUser");
     expect(() => parseTransportState(withToolPart({ ...base, awaitingUser: "true" }))).toThrow("awaitingUser");
     const awaiting = withToolPart({ ...base, awaitingUser: true });
     expect(parseTransportState(awaiting)).toBe(awaiting);
   });
 
-  // 类别来自后端；文案、图标与标题仍由前端表达，不接受后端注入外壳。
-  it("tool-call part 接受呈现枚举，拒绝外壳对象与 heading", () => {
-    const base = {presentation: "activity",  type: "tool-call", awaitingUser: false, toolCallId: "r1", toolName: "read_file", status: "running", args: { path: "a.ts" } };
+  // 放在哪由清单说，文案、图标与标题由前端表达：part 上不接受后端注入的位置声明或外壳。
+  it("tool-call part 拒绝位置声明、外壳对象与 heading", () => {
+    const base = { type: "tool-call", awaitingUser: false, toolCallId: "r1", toolName: "read_file", status: "running", args: { path: "a.ts" } };
     const ok = withToolPart(base);
     expect(parseTransportState(ok)).toBe(ok);
-    expect(() => parseTransportState(withToolPart({ ...base, presentation: { verb: "读取文件", icon: "eye" } }))).toThrow("工具呈现类别");
+    expect(() => parseTransportState(withToolPart({ ...base, placement: "activity" }))).toThrow("已知字段");
     expect(() => parseTransportState(withToolPart({ ...base, heading: { title: "读取文件", target: "a.ts" } }))).toThrow("已知字段");
   });
 
@@ -359,7 +359,7 @@ describe("model activity boundary", () => {
 
 describe("配置提议的快照契约", () => {
   const proposalPart = (overrides: Record<string, unknown> = {}) => ({
-    presentation: "standalone", type: "tool-call", awaitingUser: false, toolCallId: "p1", toolName: "propose_configuration", status: "completed", args: {},
+    type: "tool-call", awaitingUser: false, toolCallId: "p1", toolName: "propose_configuration", status: "completed", args: {},
     displayData: githubProposal(), ...overrides,
   });
 

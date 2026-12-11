@@ -125,6 +125,8 @@ export default defineConfig(({ command }) => {
       outDir: path.resolve(__dirname, "..", "..", "target", "frontend"),
       emptyOutDir: true,
       rollupOptions: {
+        // 第二个入口是卡片试画页面（`src/widget-check.ts`），由宿主在看不见的窗口里打开。
+        input: ["index.html", "widget-check.html"].map((page) => path.resolve(__dirname, page)),
         output: {
           manualChunks(id) {
             const packageName = getPackageName(id);

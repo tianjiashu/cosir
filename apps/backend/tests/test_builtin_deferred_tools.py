@@ -49,6 +49,7 @@ from app.core.tool.tool_registry import ToolRegistry
 from app.models.message_context.message_metadata.tool_message_metadata import ToolResultFacts
 from app.models.session.session_kind import SessionType
 from app.service.configuration.agents.builtin_agents import BUILTIN_CHILD_AGENTS
+from app.core.tool.tool_placement import ToolPlacement
 from tests.live_cold_support import LiveColdEnv, tool_call, tool_parts
 
 _BROWSER = {
@@ -88,6 +89,7 @@ def _probe_definition(seen: list[str]) -> ToolDefinition:
         handler=handler,
         args_model=_NoArgs,
         deferred=True,
+        placement=ToolPlacement.activity(),
     ).normalized()
 
 

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import type { TransportMessagePart } from "../../lib/assistant/contract";
+import type { FixturePart } from "../support/compose-reply.mjs";
 import { toolCallPart } from "../unit/transport-fixtures";
 import { API_ORIGIN } from "./e2e-env";
 import { installFakeDesktopHost } from "./fake-desktop-host";
@@ -36,10 +36,10 @@ function onePagePdf(text: string): Buffer {
   return Buffer.from(`${body}xref\n0 6\n0000000000 65535 f \n${xref}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${body.length}\n%%EOF`, "latin1");
 }
 
-const LETTER = { type: "agent-message", id: "11", text: "来信内容：顺便看一下注册流程", source: { sessionId: 9, name: "主会话", report: null } } as TransportMessagePart;
-const REPLY: TransportMessagePart = { type: "text", text: `${TEXT}\n\n[文档](docs/report.md) [源码](src/main.ts) [预算](docs/brief.pdf)`, status: "completed", finalReply: true };
+const LETTER = { type: "agent-message", id: "11", text: "来信内容：顺便看一下注册流程", source: { sessionId: 9, name: "主会话", report: null } } as FixturePart;
+const REPLY: FixturePart = { type: "text", text: `${TEXT}\n\n[文档](docs/report.md) [源码](src/main.ts) [预算](docs/brief.pdf)`, status: "completed", body: true };
 
-async function open(page: Page, parts: TransportMessagePart[] = [REPLY]) {
+async function open(page: Page, parts: FixturePart[] = [REPLY]) {
   await installFakeDesktopHost(page, { platform: "darwin" });
   await stubWorkspaceFiles(page, { files: { "docs/report.md": { size: 80, kind: "markdown" }, "src/main.ts": { size: 80 }, "docs/brief.pdf": { size: 900 } } });
   await page.route(/\/files\/text/, (route) => route.fulfill({ json: { text: route.request().url().includes("main.ts") ? CODE : `# 报告\n\n${TEXT}\n`, offset: 0, next_offset: null, size: 80 } }));
@@ -64,7 +64,7 @@ async function openPreview(page: Page, link: string, ready: string) {
 }
 
 /** 各内容面里用真实鼠标选中一段，返回选中文字里应有的一截。 */
-const SURFACES: { surface: string; parts?: TransportMessagePart[]; select: (page: Page) => Promise<string> }[] = [
+const SURFACES: { surface: string; parts?: FixturePart[]; select: (page: Page) => Promise<string> }[] = [
   { surface: "Agent 回复", select: async (page) => { await dragSelect(page, page.locator('[data-role="assistant"]'), "第一段", "完整"); return "文字用于摘录"; } },
   { surface: "我的消息", select: async (page) => { await dragSelect(page, page.locator('[data-role="user"]'), "用户说", "完整"); return "文字用于摘录"; } },
   {

@@ -13,7 +13,7 @@ import type { TerminalSessionEntry } from "@/lib/assistant/contract";
  * 行上出现没用的量、问题说法含糊、路径从尾部截掉文件名、终端只露 id。
  */
 const view = (displayData: Record<string, unknown>, args: Record<string, unknown> = {}) => {
-  const artifact: ToolArtifact = { presentation: "activity", backendStatus: "completed", awaitingUser: false, background: false, displayData, cancelReason: null };
+  const artifact: ToolArtifact = { backendStatus: "completed", awaitingUser: false, background: false, displayData, cancelReason: null };
   const context: CallViewContext = { artifact, sessionId: 1, toolCallId: "c", toolName: "probe", args, interactive: true, sessionCancelling: false };
   return resolveCallView(context);
 };

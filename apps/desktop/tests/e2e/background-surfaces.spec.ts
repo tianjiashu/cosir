@@ -15,7 +15,7 @@ test.beforeEach(async ({ page, request }) => {
 
 async function seedCommand(request: APIRequestContext) {
   await seedState(request, SESSION, completedState(1, user, [{
-    presentation: "activity", type: "tool-call", awaitingUser: false, toolCallId: "bg", toolName: "execute_terminal",
+    type: "tool-call", awaitingUser: false, toolCallId: "bg", toolName: "execute_terminal",
     args: { command: "make watch" }, status: "pending",
     background: { label: "make watch", startedAt: started, endedAt: null },
     displayData: { kind: "terminal-result", command: "make watch", output: "line 1\nline 2\n" },

@@ -18,7 +18,7 @@ test.beforeEach(async ({ request, context }) => {
     data: {
       sessionId: 42,
       state: transportState({
-        messages: [userMessage("u", 1, "帮我看看配置"), assistantMessage("a", 1, [{ type: "text", text: REPLY, finalReply: true }])],
+        messages: [userMessage("u", 1, "帮我看看配置"), assistantMessage("a", 1, [{ type: "text", text: REPLY, body: true }])],
         activity: activity(1, "completed"),
       }),
     },

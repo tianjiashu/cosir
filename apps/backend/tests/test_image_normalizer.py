@@ -122,7 +122,7 @@ def test_asset_contract_derives_from_image_formats() -> None:
 
 
 def _apply_planned(event, snapshot):
-    for mutation in plan_event(event, snapshot, {}):
+    for mutation in plan_event(event, snapshot):
         mutation.apply_to(snapshot)
     return snapshot
 

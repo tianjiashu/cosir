@@ -611,6 +611,8 @@ test("文件菜单开关不锁定主对话，长消息滚动位置和节点保�
     { type: "text" as const, text: `分析第 ${i} 次输出`, status: "completed" as const },
     { type: "text" as const, text: `第 ${i} 次读取终端输出。继续观察命令的执行过程，检查输出和状态是否符合预期。`, status: "completed" as const },
   ]).flat();
+  // 换了内容，读回来的正文标记不再对应；这个用例要的正是没有最终正文。
+  state.messages[1].composition = null;
   await seedState(request, 42, state);
   await page.goto("/sessions/42");
   await openWorkspaceFiles(page);
@@ -703,7 +705,7 @@ test("链接指向不存在的文件：不打开坏页面，提到的文件名�
     type: "text",
     text: "会话核心在 `session.ts`，入口见 [main](main.py)，旧文件 [gone](src/gone.ts)。",
     status: "completed",
-    finalReply: true,
+    body: true,
   }]));
   await page.goto("/sessions/42");
   const message = page.locator('main [data-index="1"]');
@@ -778,7 +780,7 @@ test("本机路径：与「文件」同一种左树右读，同根复用标签�
     text: "笔记在 [notes](/tmp/outside/notes.md)，同一个 [又一次](/tmp/outside/./notes.md)，目录 [文件夹](/tmp/outside/sub/)，"
       + "密钥 [env](/home/u/.cosir/.env)，[没了](/tmp/gone.md)，工作区里的 [main](main.py)。",
     status: "completed",
-    finalReply: true,
+    body: true,
   }]));
   await page.goto("/sessions/42");
   const message = page.locator('main [data-index="1"]');
@@ -876,7 +878,7 @@ test("本机文件夹标签：按文件名搜索只在树根下，忽略写绝�
   await seedState(request, 42, completedState(1, {
     id: "user-local-search",
     parts: [{ type: "text", text: "看看笔记", status: "completed" }],
-  }, [{ type: "text", text: "笔记在 [notes](/tmp/outside/notes.md)。", status: "completed", finalReply: true }]));
+  }, [{ type: "text", text: "笔记在 [notes](/tmp/outside/notes.md)。", status: "completed", body: true }]));
   await page.goto("/sessions/42");
   await page.locator('main [data-index="1"]').getByRole("link", { name: "notes" }).click();
   const surface = dockPanel(page).getByTestId("local-folder-surface").locator("visible=true");

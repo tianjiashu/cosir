@@ -30,6 +30,20 @@ describe("RendererRequestPolicy", () => {
     }
   });
 
+  // 目的：卡片能加载公共图表库、应用界面仍出不去；潜在缺陷：按地址放行，界面里模型写的内容也跟着能连这几个站点。
+  it("lets only embedded frames reach the public libraries a widget may load", () => {
+    const rules = policy();
+    const library = "https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js";
+    const fromWidget = (url: string) => ({ ...fromWindow(url), frame: { url: "about:srcdoc", parent: { url: "app://cosir/" } }, initiatorOrigin: "null" });
+    expect(rules.begin(fromWidget(library))).toBe(true);
+    expect(rules.begin(fromWindow(library))).toBe(false);
+    for (const url of ["https://evil.example/a.js", "http://cdn.jsdelivr.net/a.js", "https://cdn.jsdelivr.net.evil.example/a.js"]) {
+      expect(rules.begin(fromWidget(url))).toBe(false);
+    }
+    // 卡片拿不到后端身份。
+    expect(rules.begin(fromWidget("http://127.0.0.1:8765/sessions"))).toBe(false);
+  });
+
   it("leaves the main process's own requests alone", () => {
     expect(policy().begin({ id: 3, url: "https://example.com/update" })).toBe(true);
   });

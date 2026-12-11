@@ -22,7 +22,7 @@ const DELIVERABLES = [
   { type: "url", key: "https://example.com/", caption: "站点", url: "https://example.com" },
 ] as const;
 const PRESENT: TransportMessagePart = {
-  type: "tool-call", toolCallId: "call-files", toolName: "present_deliverables", presentation: "quiet",
+  type: "tool-call", toolCallId: "call-files", toolName: "present_deliverables",
   args: { items: DELIVERABLES.map((item) => ({ target: item.key })) },
   status: "completed", awaitingUser: false, deliverables: [...DELIVERABLES],
 };
@@ -34,7 +34,7 @@ test.beforeEach(async ({ page, request }) => {
   await request.post(`${origin}/__test__/reset`);
   await request.post(`${origin}/__test__/seed-session`, { data: { sessionId: SESSION_ID, title: "产出对象" } });
   const state = completedState(1, { id: "u-1", parts: [{ type: "text", text: "写一份报告", status: "completed" }] }, [
-    PRESENT, { type: "text", text: "报告写好了。", status: "completed", finalReply: true },
+    PRESENT, { type: "text", text: "报告写好了。", status: "completed", body: true },
   ]);
   await seedState(request, SESSION_ID, { ...state, activity: { ...state.activity!, launch: LAUNCH } });
   await installFakeDesktopHost(page, { platform: "darwin" });

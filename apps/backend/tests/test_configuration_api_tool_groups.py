@@ -21,6 +21,7 @@ from app.service.configuration.agents.configuration import (
     AgentConfiguration,
     AgentConfigurationEntry,
 )
+from app.core.tool.tool_placement import ToolPlacement
 
 
 class _PlaceholderArgs(BaseModel):
@@ -37,6 +38,7 @@ def _definition(name: str, group: str) -> ToolDefinition:
         handler=lambda: None,
         args_model=_PlaceholderArgs,
         parameters_schema={"type": "object", "properties": {}},
+        placement=ToolPlacement.activity(),
     )
 
 

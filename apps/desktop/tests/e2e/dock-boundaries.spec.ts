@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 import type { TransportMessagePart } from "../../lib/assistant/contract";
 import { completedState, seedState } from "./transport-fixtures";
@@ -46,8 +46,8 @@ function proposalState() {
     }, preview: {}, secret_slots: [] }],
   };
   return completedState(1, { id: "u1", parts: [{ type: "text", text: "建一个审查子 Agent" }] }, [
-    { type: "tool-call", presentation: "standalone", toolCallId: "draft", toolName: "propose_configuration", status: "completed", awaitingUser: false, args: {}, displayData: display } as TransportMessagePart,
-    { type: "text", text: "提议在下面。", finalReply: true },
+    { type: "tool-call", toolCallId: "draft", toolName: "propose_configuration", status: "completed", awaitingUser: false, args: {}, displayData: display } as TransportMessagePart,
+    { type: "text", text: "提议在下面。", body: true },
   ]);
 }
 
@@ -131,6 +131,18 @@ test("键盘拖宽：方向键按步长调宽度并写入偏好", async ({ page 
   expect(stored).toBe(Number(await resize.getAttribute("aria-valuenow")));
 });
 
+/** 侧栏收起有过渡动画：等位置连续两次一样再取，机器忙时才不会量到半路上。 */
+async function settledBox(target: Locator) {
+  let previous = await target.boundingBox();
+  await expect.poll(async () => {
+    const current = await target.boundingBox();
+    const still = JSON.stringify(current) === JSON.stringify(previous);
+    previous = current;
+    return still;
+  }, { intervals: [100] }).toBe(true);
+  return previous!;
+}
+
 test("铺满且侧栏收起时，侧栏开关在停靠区头部，位置与页头上相同", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/sessions/100");
@@ -138,14 +150,14 @@ test("铺满且侧栏收起时，侧栏开关在停靠区头部，位置与页�
   await sidebarToggle(page).click();
   await expect(sidebarToggle(page)).toHaveAttribute("aria-expanded", "false");
   expect(await dragRowOf(page)).toBe("page-header");
-  const inPageHeader = (await sidebarToggle(page).boundingBox())!;
+  const inPageHeader = await settledBox(sidebarToggle(page));
 
   await dockMaximize(page).click();
   await expect(page.getByRole("main")).toBeHidden();
   await expect(sidebarToggle(page)).toBeVisible();
   expect(await dragRowOf(page)).toBe("dock-header");
   // 停靠区头部带 1px 底线（页头没有），开关垂直居中时差 0.5px，容差 1px。
-  const inDockHeader = (await sidebarToggle(page).boundingBox())!;
+  const inDockHeader = await settledBox(sidebarToggle(page));
   expect(Math.abs(inDockHeader.x - inPageHeader.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(inDockHeader.y - inPageHeader.y)).toBeLessThanOrEqual(1);
   await expect(dockHeader(page).getByRole("button", { name: "切换侧栏", exact: true })).toHaveCount(1);

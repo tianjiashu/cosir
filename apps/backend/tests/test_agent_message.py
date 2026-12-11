@@ -32,6 +32,7 @@ from app.models.message_context.message_metadata.user_message_metadata import (
 from app.models.message_context.session_context import SessionContextRecord
 from app.models.run.run_record import RunRecord
 from app.models.session.session_record import SessionRecord
+from app.core.tool.tool_placement import ToolPlacements
 
 _SOURCE = MessageSource(session_id=4, name='主会话 "A"')
 # 形如胶囊标签的文字：用户输入会去校验指针，Agent 消息只当文字。
@@ -300,7 +301,7 @@ def test_rebuild_puts_an_agent_message_that_opens_a_run_into_the_reply() -> None
         ),
     ]
 
-    state = rebuild_snapshot(session, [run], rows, {})
+    state = rebuild_snapshot(session, [run], rows, ToolPlacements({}))
 
     [reply] = state["messages"]
     assert reply["id"] == "assistant-turn-1"

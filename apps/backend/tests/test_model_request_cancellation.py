@@ -146,7 +146,7 @@ def bind_node(monkeypatch, model):
     context = SimpleNamespace(
         load_message=lambda: [],
         save_model_response=save,
-        final_reply=lambda _reply_tools: (
+        reply_body=lambda _roles: (
             [len(snapshots)],
             snapshots[-1].message.get("content") or "",
         ),

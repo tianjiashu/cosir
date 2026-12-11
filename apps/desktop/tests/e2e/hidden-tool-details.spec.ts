@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { API_ORIGIN } from "./e2e-env";
 import { activity, assistantMessage, outcome, toolCallPart, transportState, userMessage } from "../unit/transport-fixtures";
-import type { TransportMessagePart } from "../../lib/assistant/contract";
+import type { FixturePart } from "../support/compose-reply.mjs";
 
-const state = (parts: TransportMessagePart[]) => transportState({ messages: [userMessage("u", 1), assistantMessage("a", 1, parts, outcome("completed"))], activity: activity(1, "completed") });
+const state = (parts: FixturePart[]) => transportState({ messages: [userMessage("u", 1), assistantMessage("a", 1, parts, outcome("completed"))], activity: activity(1, "completed") });
 test.beforeEach(async ({ request }) => {
   await request.post(`${API_ORIGIN}/__test__/reset`);
   await request.post(`${API_ORIGIN}/__test__/seed-session`, { data: { sessionId: 42, title: "详情生命周期" } });
@@ -96,7 +96,7 @@ test("reader survives automatic process folding, receives output and returns foc
   const dialog = page.getByRole("dialog");
   await expect(dialog.locator(".xterm-rows")).toContainText("first");
   const next = { ...part, status: "completed" as const, displayData: { ...part.displayData!, output: "first\nlast-output\n" } };
-  await request.post(`${API_ORIGIN}/__test__/seed-state`, { data: { sessionId: 42, state: state([next, { type: "text", text: "最终回复", finalReply: true }]) } });
+  await request.post(`${API_ORIGIN}/__test__/seed-state`, { data: { sessionId: 42, state: state([next, { type: "text", text: "最终回复", body: true }]) } });
   await expect(dialog.locator(".xterm-rows")).toContainText("last-output");
   await expect(page.locator('[data-slot="process-head"]')).toHaveAttribute("aria-expanded", "false");
   await expect(page.locator('[data-terminal-mode="preview"]')).toBeHidden();

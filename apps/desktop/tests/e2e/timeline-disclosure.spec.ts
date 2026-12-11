@@ -1,13 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { API_ORIGIN } from "./e2e-env";
 import type { APIRequestContext } from "@playwright/test";
-import type { TransportState } from "../../lib/assistant/contract";
-const seedState = (request: APIRequestContext, sessionId: number, state: TransportState) => request.post(`${API_ORIGIN}/__test__/seed-state`, { data: { sessionId, state, hold: true } });
+import type { FixtureState } from "./transport-fixtures";
+const seedState = (request: APIRequestContext, sessionId: number, state: FixtureState) => request.post(`${API_ORIGIN}/__test__/seed-state`, { data: { sessionId, state, hold: true } });
 import { activity, assistantMessage, outcome, toolCallPart, transportState, userMessage } from "../unit/transport-fixtures";
-import type { TransportMessagePart, TransportOutcome } from "../../lib/assistant/contract";
-const text = (value: string, finalReply = false): TransportMessagePart => ({ type: "text", text: value, finalReply });
-const call = (id: string, standalone = false) => toolCallPart(id, standalone ? "delegate_task" : "read_file", { presentation: standalone ? "standalone" : "activity", status: "completed" });
-const state = (parts: TransportMessagePart[], end: TransportOutcome | null = null) => transportState({
+import type { TransportOutcome } from "../../lib/assistant/contract";
+import type { FixturePart } from "../support/compose-reply.mjs";
+const text = (value: string, body = false): FixturePart => ({ type: "text", text: value, body });
+const call = (id: string, standalone = false) => toolCallPart(id, standalone ? "delegate_task" : "read_file", { status: "completed" });
+const state = (parts: FixturePart[], end: TransportOutcome | null = null) => transportState({
   messages: [userMessage("u", 1, "时间线验收"), assistantMessage("a", 1, parts, end)],
   activity: activity(1, end?.status ?? "running", { endReason: end?.endReason ?? null, startedAt: new Date(Date.now() - 8000).toISOString() }),
 });
@@ -102,7 +103,7 @@ test("A10 automatic folding hands focus from the hidden process to its heading",
 
 test("A10 a call awaiting the user stays visible in place, then folds with the process once decided", async ({ page, request }) => {
   const waiting = toolCallPart("hand", "ask_user", {
-    presentation: "standalone", status: "pending", awaitingUser: true, args: { questions: [] },
+    status: "pending", awaitingUser: true, args: { questions: [] },
     displayData: { kind: "user-question", questions: [{ question: "用哪种存储？", header: "存储", multi_select: false, options: [
       { label: "Cookie", description: "后端下发" }, { label: "localStorage", description: "实现最快" },
     ] }] },

@@ -1,13 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-import type { TransportState } from "../../lib/assistant/contract";
-import { seedState } from "./transport-fixtures";
+import { seedState, type FixtureState } from "./transport-fixtures";
 import { API_ORIGIN as origin } from "./e2e-env";
 
 const LAUNCH = { modelConfigId: null, reasoningEffort: null };
 
 /** 子 Agent 的一个回合：任务说明是委派方交代的工作，画成用户气泡、上方说明由谁委派。 */
-const snapshot: TransportState = {
+const snapshot: FixtureState = {
   title: "子会话",
   messages: [
     {
@@ -42,7 +41,7 @@ test("途中来信不切开回复、不随过程收起：只有一个标题和�
         parts: [
           { type: "text", text: "先看入口", status: "completed" },
           { type: "agent-message", id: "11", text: "顺便看注册", source: { sessionId: 9, name: "主会话", report: null } },
-          { type: "text", text: "都检查完了", status: "completed", finalReply: true },
+          { type: "text", text: "都检查完了", status: "completed", body: true },
         ],
         outcome: snapshot.messages[1].outcome,
       },
@@ -69,7 +68,7 @@ test("来信开出的回合：相邻的几封收成一组，组头说几封、�
       ...snapshot.messages,
       {
         id: "assistant-turn-2", role: "assistant", turn: 2, inherited: false, origin: null, clientMessageId: null,
-        parts: [report("21", "前端", "completed"), report("22", "后端", "failed"), { type: "text", text: "两边都回来了", status: "completed", finalReply: true }],
+        parts: [report("21", "前端", "completed"), report("22", "后端", "failed"), { type: "text", text: "两边都回来了", status: "completed", body: true }],
         outcome: snapshot.messages[1].outcome,
       },
     ],

@@ -5,6 +5,7 @@ import { ClientToolRegistry } from "@/electron/main/client-tools/client-tool-reg
 import contract from "@/electron/main/client-tools/contract.json";
 import { desktopClientTools } from "@/electron/main/desktop-client-tools";
 import { HostMethodError } from "@/electron/main/host-link/method-registry";
+import type { WidgetCheckEnvironment } from "@/electron/main/widgets/widget-check";
 
 /**
  * 客户端工具的公用部分，全部用一个与浏览器无关的工具验证：加一类新工具只需契约里有它、注册一个执行函数，校验、时限与取消
@@ -68,5 +69,5 @@ describe("ClientToolRegistry", () => {
 
 // 目的：后端定义的每个客户端工具桌面端都有执行函数；潜在缺陷：Python 加了工具、忘了在桌面端实现，上线后才发现用不了。
 it("the desktop implements every tool in the contract", () => {
-  expect(desktopClientTools({} as BrowserHost).names().sort()).toEqual(Object.keys(contract.tools).sort());
+  expect(desktopClientTools({} as BrowserHost, {} as WidgetCheckEnvironment).names().sort()).toEqual(Object.keys(contract.tools).sort());
 });

@@ -64,7 +64,7 @@ async function open(page: Page, text: string, surface: Surface = "对话") {
   await page.route(/\/files\/text/, (route) => route.fulfill({ json: { text, offset: 0, next_offset: null, size: 80 } }));
   await seedState(page.request, SESSION_ID, completedState(1,
     { id: "u-1", parts: [{ type: "text", text: "今天天气很好，我们去公园。", status: "completed" }] },
-    [{ type: "text", text: surface === "文档" ? "[打开报告](docs/report.md)" : text, status: "completed", finalReply: true } as TransportMessagePart]));
+    [{ type: "text", text: surface === "文档" ? "[打开报告](docs/report.md)" : text, status: "completed", body: true } as TransportMessagePart]));
   await page.goto(`/sessions/${SESSION_ID}`);
   await expect(page.getByLabel("消息输入", { exact: true })).toBeEditable();
   if (surface === "文档") await page.getByRole("link", { name: "打开报告" }).click();

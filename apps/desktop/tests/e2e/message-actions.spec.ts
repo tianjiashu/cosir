@@ -5,7 +5,7 @@ import { completedState, seedState } from "./transport-fixtures";
 test("撤回在途时仅提交一次且不显示误报，草稿恢复一次", async ({ page, request }) => {
   await request.post(`${API_ORIGIN}/__test__/reset`);
   await request.post(`${API_ORIGIN}/__test__/seed-session`, { data: { sessionId: 42, title: "撤回测试" } });
-  await seedState(request, 42, completedState(1, { id: "u1", parts: [{ type: "text", text: "测试消息" }] }, [{ type: "text", text: "收到", finalReply: true }]));
+  await seedState(request, 42, completedState(1, { id: "u1", parts: [{ type: "text", text: "测试消息" }] }, [{ type: "text", text: "收到", body: true }]));
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
   let requests = 0;

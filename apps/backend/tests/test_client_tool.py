@@ -16,6 +16,7 @@ from app.service import depends as service_depends
 from app.tools.client_tools.client_tool import ClientTool
 from app.tools.client_tools.errors import TOOL_UNSUPPORTED, HostCallError
 from app.tools.tool_models.call_intent import intent_field
+from app.core.tool.tool_placement import ToolPlacement
 
 
 class _GreetArgs(BaseModel):
@@ -29,6 +30,7 @@ class _GreetTool(ClientTool):
     description = "Greet someone on the user's device."
     group = "demo"
     args_model = _GreetArgs
+    placement = ToolPlacement.activity()
     timeout_seconds = 3
 
     def render(

@@ -1,9 +1,9 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-import type { TransportDeliverable, TransportState } from "@/lib/assistant/contract";
+import type { TransportDeliverable } from "@/lib/assistant/contract";
 
 import { API_ORIGIN as origin } from "./e2e-env";
-import { seedState } from "./transport-fixtures";
+import { seedState, type FixtureState } from "./transport-fixtures";
 
 /**
  * 会话侧栏与对话的滚动隔离：在侧栏里拖卡片、键盘排序、点击、滚滚轮都不带动对话，对话自己滚动也不带偏侧栏。
@@ -19,17 +19,17 @@ const OUTPUTS: TransportDeliverable[] = ["a.html", "b.png", "c.md", "d.txt"].map
 ));
 const PLACEMENTS = [["docked", 1600], ["floating", 1100]] as const;
 
-function longConversation(): TransportState {
-  const messages: TransportState["messages"] = [];
+function longConversation(): FixtureState {
+  const messages: FixtureState["messages"] = [];
   for (let index = 0; index < TURNS; index += 1) {
     messages.push({ id: `u-${index}`, role: "user", parts: [{ type: "text", text: `历史问题 ${index}` }], turn: index + 1, inherited: false, origin: null, clientMessageId: null, outcome: null });
     messages.push({
       id: `assistant-turn-${index + 1}`, role: "assistant", turn: index + 1, inherited: false, origin: null, clientMessageId: null, outcome: { ...ACTIVITY_OUTCOME, durationMs: 0 },
       parts: [
-        ...(index === 0 ? [{ type: "tool-call", toolCallId: "call-files", toolName: "present_deliverables", presentation: "quiet", args: { items: OUTPUTS.map((item) => ({ target: item.key })) }, status: "completed", awaitingUser: false, deliverables: OUTPUTS }] : []),
-        { type: "text", status: "completed", finalReply: true, text: Array.from({ length: 10 }, (_, line) => `回答 ${index} 的第 ${line} 段。${"内容".repeat(30)}`).join("\n\n") },
+        ...(index === 0 ? [{ type: "tool-call", toolCallId: "call-files", toolName: "present_deliverables", args: { items: OUTPUTS.map((item) => ({ target: item.key })) }, status: "completed", awaitingUser: false, deliverables: OUTPUTS }] : []),
+        { type: "text", status: "completed", body: true, text: Array.from({ length: 10 }, (_, line) => `回答 ${index} 的第 ${line} 段。${"内容".repeat(30)}`).join("\n\n") },
       ],
-    } as TransportState["messages"][number]);
+    } as FixtureState["messages"][number]);
   }
   return {
     title: "滚动隔离", messages, messageOffset: 0,

@@ -1,8 +1,4 @@
-"""实时投影与冷重建必须得到同一份快照：刷新页面不能改变用户看到的事实。
-
-已知不覆盖：同一响应里正文与工具交错时，实时按到达顺序切段，冷重建合并成一段（交错顺序只是
-瞬时流序，不是持久事实）。
-"""
+"""实时投影与冷重建必须得到同一份快照：刷新页面不能改变用户看到的事实。"""
 
 import asyncio
 import json
@@ -46,6 +42,23 @@ _SCENARIOS = {
     "tool_then_final": (
         [
             ([{"content": "进展"}, {"tool_calls": [tool_call("c1", "read_file", _READ)]}], "tool_calls"),
+            ([{"content": "结论"}], "stop"),
+        ],
+        None,
+    ),
+    # 正文与调用交错：先后记在回复行上（``call_offsets``），刷新后不挪位。
+    "text_between_calls": (
+        [
+            (
+                [
+                    {"content": "先看一"},
+                    {"tool_calls": [tool_call("c1", "read_file", _READ, index=0)]},
+                    {"content": "再看二"},
+                    {"tool_calls": [tool_call("c2", "read_file", _READ, index=1)]},
+                    {"content": "都在查"},
+                ],
+                "tool_calls",
+            ),
             ([{"content": "结论"}], "stop"),
         ],
         None,

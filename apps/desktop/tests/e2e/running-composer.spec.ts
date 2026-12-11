@@ -1,8 +1,7 @@
 import { installFakeDesktopHost } from "./fake-desktop-host";
 import { expect, test, type APIRequestContext, type Page, type Request } from "@playwright/test";
 
-import type { TransportState } from "../../lib/assistant/contract";
-import { seedState } from "./transport-fixtures";
+import { seedState, type FixtureState } from "./transport-fixtures";
 import { API_ORIGIN as origin } from "./e2e-env";
 import { appKeys } from "./app-keys";
 
@@ -21,7 +20,7 @@ const SESSION_ID = 42;
 // 活动 Run 冻结的发起配置：运行中发送沿用它，而不是 composer 里的选择。
 const RUN_LAUNCH = { modelConfigId: "demo/demo-model", reasoningEffort: null };
 
-function activeState(queued: TransportState["queuedMessages"] = []): TransportState {
+function activeState(queued: FixtureState["queuedMessages"] = []): FixtureState {
   return {
     title: "测试对话",
     messages: [
@@ -38,7 +37,7 @@ function activeState(queued: TransportState["queuedMessages"] = []): TransportSt
   };
 }
 
-async function openActiveSession(page: Page, request: APIRequestContext, state: TransportState) {
+async function openActiveSession(page: Page, request: APIRequestContext, state: FixtureState) {
   await seedState(request, SESSION_ID, state);
   await page.goto(`/sessions/${SESSION_ID}`);
   await expect(page.getByText("正在处理", { exact: true })).toBeVisible();

@@ -51,7 +51,7 @@ def test_general_child_profile_carries_its_factory_prompt(monkeypatch) -> None:
     # 该 profile 的 allowed_tools 含 delegate_task，工具能力目录层会读取进程内 Agent 目录；
     # 本用例只验证 Agent 预设层，故注入一个不含 CHILD 的空目录（该层因此不生成）。
     monkeypatch.setattr(
-        "app.config.configuration.get_agent_registry",
+        "app.common.config.configuration.get_agent_registry",
         lambda: registry_with()[0],
     )
     profile = builtin_child_profile("general-purpose")
@@ -101,8 +101,8 @@ def test_system_registry_contains_only_builtin_children(
 ) -> None:
     """空目录起步时只有三个内置子 Agent，workspace 作用域也只继承它们。"""
 
-    monkeypatch.setattr("app.config.configuration._TOOL_REGISTRY", None)
-    monkeypatch.setattr("app.config.configuration._TOOL_EXECUTOR", None)
+    monkeypatch.setattr("app.common.config.configuration._TOOL_REGISTRY", None)
+    monkeypatch.setattr("app.common.config.configuration._TOOL_EXECUTOR", None)
     monkeypatch.setattr(
         "app.core.agents.agent_profile_source.system_agent_config_dir",
         lambda: tmp_path / "agents",
@@ -125,7 +125,7 @@ def test_main_profile_prompt_is_injected_and_child_catalog_follows_allowed_tools
     def _fail() -> None:
         raise AssertionError("allowed_tools 不含委派工具时不应读取 Agent 目录")
 
-    monkeypatch.setattr("app.config.configuration.get_agent_registry", _fail)
+    monkeypatch.setattr("app.common.config.configuration.get_agent_registry", _fail)
     profile_without_delegation = replace(profile, allowed_tools=["read_file"])
     prompt_without_tools = SystemPromptBuilder.build(
         profile_without_delegation, workspace_root, profile_without_delegation.allowed_tools
@@ -139,7 +139,7 @@ def test_main_profile_prompt_is_injected_and_child_catalog_follows_allowed_tools
 
     registry, _ = registry_with([builtin_child_profile("general-purpose")])
     monkeypatch.setattr(
-        "app.config.configuration.get_agent_registry",
+        "app.common.config.configuration.get_agent_registry",
         lambda: registry,
     )
     prompt_with_delegation = SystemPromptBuilder.build(

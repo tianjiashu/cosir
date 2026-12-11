@@ -177,7 +177,7 @@ def test_live_and_cold_tool_results_share_persisted_fields(metadata, monkeypatch
         metadata=metadata,
         turn=1,
     )
-    initial = pair_tool_parts([call], {})["call-1"]
+    initial = pair_tool_parts([call])["call-1"]
     initial["status"] = "running"
     # 结果带展示数据时取代旧值；不带时表示「不变」（``merged_onto``），旧值只可能来自已有结果行
     # （HITL / 后台占位），冷重建也会读到它，所以这里只在结果带展示数据时预置旧值。
@@ -194,10 +194,10 @@ def test_live_and_cold_tool_results_share_persisted_fields(metadata, monkeypatch
             status=metadata.status, cancel_reason=metadata.cancel_reason, display_data=metadata.display_data
         ),
     )
-    for mutation in plan_event(event, state, {}):
+    for mutation in plan_event(event, state):
         initial[mutation.path[-1]] = mutation.value
     restored = SessionContextRecord._from_model(result._to_model())
-    cold = pair_tool_parts([call, restored], {})["call-1"]
+    cold = pair_tool_parts([call, restored])["call-1"]
     assert initial == cold
     assert "model-only result" not in str(cold)
     if metadata.display_data is not None:
@@ -209,7 +209,6 @@ def test_live_and_cold_tool_results_share_persisted_fields(metadata, monkeypatch
 def test_final_tool_metadata_uses_authoritative_terminal_output():
     """终态 display_data 是完整执行事实；明确携带 output 时替换实时预览。"""
     part = {
-        "presentation": "activity",
         "type": "tool-call",
         "toolCallId": "call-1",
         "status": "running",
@@ -224,7 +223,7 @@ def test_final_tool_metadata_uses_authoritative_terminal_output():
             status="completed", display_data={"kind": "terminal-result", "output": "truncated"}
         ),
     )
-    for mutation in plan_event(event, state, {}):
+    for mutation in plan_event(event, state):
         part[mutation.path[-1]] = mutation.value
     assert part["status"] == "completed"
     assert part["displayData"]["output"] == "truncated"

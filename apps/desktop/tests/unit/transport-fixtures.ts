@@ -17,11 +17,14 @@ import type {
   TransportToolCallPart,
 } from "@/lib/assistant/contract";
 import type { TokenUsage } from "@/lib/model/token-usage";
+import { composeMessage, composeState, type FixtureMessage, type FixturePart } from "../support/compose-reply.mjs";
 
 const EMPTY_LAUNCH: TransportRunLaunch = { modelConfigId: null, reasoningEffort: null };
 
 /** 构造器的覆盖项：组可以只给要改的字段，其余取空默认值。 */
-export type TransportStateOverrides = Partial<Omit<TransportState, "lineage" | "terminal" | "background">> & {
+export type TransportStateOverrides = Partial<Omit<TransportState, "lineage" | "terminal" | "background" | "messages">> & {
+  /** 编排清单不用写，这里按当前活动统一补（`compose-reply.mjs`）。 */
+  messages?: FixtureMessage[];
   lineage?: Partial<TransportLineage>;
   terminal?: Partial<TransportTerminal>;
   background?: Partial<TransportBackground>;
@@ -30,12 +33,13 @@ export type TransportStateOverrides = Partial<Omit<TransportState, "lineage" | "
 /** 单测共用的 Session 视角 snapshot 构造器：只填契约必填字段，调用方覆盖需要的部分。 */
 export function transportState(overrides: TransportStateOverrides = {}): TransportState {
   const { lineage, terminal, background, ...rest } = overrides;
-  return {
+  const state: Omit<TransportState, "messages"> & { messages: FixtureMessage[] } = {
     title: "测试对话", messages: [], messageOffset: 0, queuedMessages: [], activity: null, contextUsage: null, outputs: [], ...rest,
     lineage: { startedSessions: [], ...lineage },
     terminal: { permissionMode: "request_approval", sessions: [], approvals: [], ...terminal },
     background: { tasks: [], foregroundWaits: [], ...background },
   };
+  return composeState(state);
 }
 
 function textPart(text: string): TransportMessagePart {
@@ -44,17 +48,17 @@ function textPart(text: string): TransportMessagePart {
 
 /** 工具调用 part 构造器：默认 running、不等用户，调用方覆盖需要的部分。 */
 export function toolCallPart(toolCallId: string, toolName: string, overrides: Partial<TransportToolCallPart> = {}): TransportToolCallPart {
-  return {presentation: "activity",  type: "tool-call", toolCallId, toolName, status: "running", args: {}, awaitingUser: false, ...overrides };
+  return { type: "tool-call", toolCallId, toolName, status: "running", args: {}, awaitingUser: false, ...overrides };
 }
 
 /** 用户消息；第二个参数是它所在的回合（夹具里常与回复、活动的回合号一一对应）。 */
 export function userMessage(id: string, turn: number, text = "hello"): TransportMessage {
-  return { id, role: "user", parts: [textPart(text)], turn, inherited: false, origin: null, clientMessageId: null, outcome: null };
+  return { id, role: "user", parts: [textPart(text)], composition: null, turn, inherited: false, origin: null, clientMessageId: null, outcome: null };
 }
 
 /** 主人交代的工作：带来源的用户输入（委派方给子 Agent 的任务）。 */
 export function assignmentMessage(id: string, turn: number, text = "请完成子会话", originSessionId = 9): TransportMessage {
-  return { id, role: "user", parts: [textPart(text)], turn, inherited: false, origin: { sessionId: originSessionId, name: "主会话", relation: "delegated" }, clientMessageId: null, outcome: null };
+  return { id, role: "user", parts: [textPart(text)], composition: null, turn, inherited: false, origin: { sessionId: originSessionId, name: "主会话", relation: "delegated" }, clientMessageId: null, outcome: null };
 }
 
 /** 回复里的来信（Agent 消息）。 */
@@ -66,10 +70,10 @@ export function agentMessagePart(id: string, text = "追加要求"): TransportMe
 export function assistantMessage(
   id: string,
   turn: number,
-  parts: TransportMessagePart[] = [textPart("answer")],
+  parts: FixturePart[] = [textPart("answer")],
   outcome: TransportOutcome | null = null,
 ): TransportMessage {
-  return { id, role: "assistant", parts, turn, inherited: false, origin: null, clientMessageId: null, outcome };
+  return composeMessage({ id, role: "assistant", parts, turn, inherited: false, origin: null, clientMessageId: null, outcome });
 }
 
 export function outcome(

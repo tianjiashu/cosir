@@ -42,6 +42,7 @@ from app.core.workflow.cancel.tool_call_cancellation_registry import tool_call_c
 from app.core.workflow.nodes import tools_node
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
 from app.models.session.session_extra import SessionExtra
+from app.core.tool.tool_placement import ToolPlacement
 from tests.runtime_context_stub import admitting, runtime_stub
 
 # 同步用例没有运行中的事件循环；只有进程工具的实时输出与子 Run 调度会用到它。
@@ -109,6 +110,7 @@ def _make_tool(
         description="probe tool",
         handler=handler,
         args_model=_NoArgs,
+        placement=ToolPlacement.activity(),
     )
 
 
@@ -420,7 +422,6 @@ def _running_tool_state(tool_call_id: str = "call-9") -> dict[str, Any]:
                 "origin": None,
                 "parts": [
                     {
-                        "presentation": "activity",
                         "type": "tool-call",
                         "toolCallId": tool_call_id,
                         "toolName": "execute_terminal",
@@ -458,7 +459,7 @@ def test_cancelled_event_mutates_running_part_to_cancelled() -> None:
 
     mutations = {
         mutation.path: mutation.value
-        for mutation in plan_event(event, _running_tool_state("call-1"), {})
+        for mutation in plan_event(event, _running_tool_state("call-1"))
     }
     base = ("messages", 0, "parts", 0)
 
@@ -476,7 +477,7 @@ def test_cancelled_observation_plan_tolerates_missing_tool_part() -> None:
         result=ToolMessageMetadata(status="cancelled", cancel_reason="已取消"),
     )
 
-    assert list(plan_event(event, {"messages": [], "activity": None}, {})) == []
+    assert list(plan_event(event, {"messages": [], "activity": None})) == []
 
 
 def _tool_state_with_status(status: str, tool_call_id: str) -> dict[str, Any]:
@@ -508,7 +509,7 @@ def test_placeholder_overwrite_transition_cancelled_to_completed_is_applied() ->
 
     mutations = {
         mutation.path: mutation.value
-        for mutation in plan_event(event, _tool_state_with_status("cancelled", "call-1"), {})
+        for mutation in plan_event(event, _tool_state_with_status("cancelled", "call-1"))
     }
     base = ("messages", 0, "parts", 0)
 
@@ -527,7 +528,7 @@ def test_late_event_cannot_revive_a_completed_part_and_is_logged(caplog: Any) ->
     )
 
     with caplog.at_level("WARNING"):
-        mutations = list(plan_event(event, _tool_state_with_status("completed", "call-1"), {}))
+        mutations = list(plan_event(event, _tool_state_with_status("completed", "call-1")))
 
     assert mutations == []
     assert [

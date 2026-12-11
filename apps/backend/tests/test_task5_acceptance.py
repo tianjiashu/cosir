@@ -225,7 +225,7 @@ def test_real_sqlite_cold_state_and_agent_context_rebuild_all_canonical_tool_out
     # 消息身份与正文取自 context 的展示绑定，不从 Run 反推。
     assert state["messages"][0]["parts"][0]["text"] == f"user-{completed.id}"
     # 工具终态由 Run 分组配对产出（同一份 canonical 行同时驱动冷读快照与模型上下文）。
-    tool_parts = pair_tool_parts(store.contexts.get(store.session.id, include_in_context=False), {})
+    tool_parts = pair_tool_parts(store.contexts.get(store.session.id, include_in_context=False))
     assert {call_id: part["status"] for call_id, part in tool_parts.items()} == {
         "call-success": "completed",
         "call-failed": "failed",
@@ -399,8 +399,7 @@ def test_real_sqlite_restart_recovery_is_bounded_repairs_tools_and_never_replays
     assert state["activity"]["status"] == "cancelled"
     # 工具终态由 Run 分组配对产出（占位行写入 wire 口径的 cancelled）。
     repaired_parts = pair_tool_parts(
-        store.contexts.get(store.session.id, include_in_context=False), {}
-    )
+        store.contexts.get(store.session.id, include_in_context=False))
     assert {call_id: part["status"] for call_id, part in repaired_parts.items()} == {
         "call-interrupted": "cancelled"
     }

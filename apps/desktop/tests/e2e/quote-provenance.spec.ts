@@ -103,7 +103,7 @@ test.beforeEach(async ({ request }) => {
 test("子 Agent 详情：回复、来信写明是哪个会话；主 Agent 写的任务说明摘回主会话是它自己的话", async ({ page, request }) => {
   await seedChild(request, [
     { type: "agent-message", id: "m1", text: "孙会话的来信", source: { sessionId: 601, name: "孙会话", report: null } },
-    text("子会话自己的结论", { finalReply: true }),
+    text("子会话自己的结论", { body: true }),
   ]);
   const child = await openChild(page);
   await add(page, child, "子会话自己", "结论");
@@ -120,7 +120,7 @@ test("子 Agent 详情：回复、来信写明是哪个会话；主 Agent 写的
 });
 
 test("子 Agent 详情里的命令输出（卡片与阅读器）与工具结果都写明会话", async ({ page, request }) => {
-  await seedChild(request, [...TOOL_PARTS, text("都看完了", { finalReply: true })]);
+  await seedChild(request, [...TOOL_PARTS, text("都看完了", { body: true })]);
   const child = await openChild(page);
   await expandCalls(child, ["term", "search", "read"]);
   await add(page, call(child, "term"), "命令打印", "文字");
@@ -153,7 +153,7 @@ test("子 Agent 详情里的命令输出（卡片与阅读器）与工具结果�
 });
 
 test("自己会话的工具卡：命令输出是终端、搜索与改动是工具结果、读到的别的会话输出写明会话", async ({ page, request }) => {
-  await seedState(request, MAIN, completedState(1, { id: "u", parts: [text("看一下")] }, [...TOOL_PARTS, text("看完了", { finalReply: true })]));
+  await seedState(request, MAIN, completedState(1, { id: "u", parts: [text("看一下")] }, [...TOOL_PARTS, text("看完了", { body: true })]));
   await page.goto(`/sessions/${MAIN}`);
   await expect(page.getByText("看完了")).toBeVisible();
   const turn = page.locator('[data-role="assistant"]');
@@ -172,7 +172,7 @@ test("自己会话的工具卡：命令输出是终端、搜索与改动是工�
 });
 
 test("一次选中跨了回复与工具输出：算这条回复的作者", async ({ page, request }) => {
-  await seedState(request, MAIN, completedState(1, { id: "u", parts: [text("看一下")] }, [...TOOL_PARTS.slice(0, 1), text("看完了", { finalReply: true })]));
+  await seedState(request, MAIN, completedState(1, { id: "u", parts: [text("看一下")] }, [...TOOL_PARTS.slice(0, 1), text("看完了", { body: true })]));
   await page.goto(`/sessions/${MAIN}`);
   const turn = page.locator('[data-role="assistant"]');
   await expect(page.getByText("看完了")).toBeVisible();
@@ -182,7 +182,7 @@ test("一次选中跨了回复与工具输出：算这条回复的作者", async
 });
 
 test("摘录条与已发送引文上的会话名可点：回到子 Agent 详情", async ({ page, request }) => {
-  await seedChild(request, [text("子会话自己的结论", { finalReply: true })]);
+  await seedChild(request, [text("子会话自己的结论", { body: true })]);
   const child = await openChild(page);
   await add(page, child, "子会话自己", "结论");
   const dock = dockOf(page);

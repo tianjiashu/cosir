@@ -14,7 +14,7 @@ const TOGGLE = { name: "显示全部" } as const;
 const lines = (count: number) => Array.from({ length: count }, (_, index) => `第${index + 1}条要求`).join("\\\n");
 const quoted = (text: string) => `<quote source="reply" text="${text.replaceAll("\n", "&#10;")}" />\n说说`;
 
-async function open(page: Page, user: string, reply: TransportMessagePart[] = [{ type: "text", text: "好的。", status: "completed", finalReply: true } as TransportMessagePart]) {
+async function open(page: Page, user: string, reply: TransportMessagePart[] = [{ type: "text", text: "好的。", status: "completed", body: true } as TransportMessagePart]) {
   await page.request.post(`${API_ORIGIN}/__test__/reset`);
   await page.request.post(`${API_ORIGIN}/__test__/seed-session`, { data: { sessionId: SESSION_ID, title: "收起" } });
   await seedState(page.request, SESSION_ID, completedState(1, { id: "u-1", parts: [{ type: "text", text: user, status: "completed" }] }, reply));
@@ -103,7 +103,7 @@ test("工具详情：上限附近的每个长度都不白收", async ({ page }) 
     const files = Array.from({ length: count }, (_, index) => ({ path: `src/file-${index}.ts` }));
     await open(page, "找文件", [
       toolCallPart("find", "find_files", { status: "completed", displayData: { kind: "file-list", files, pattern: "*.ts", path: ".", page: { offset: 0, total: count }, match_count: count } }),
-      { type: "text", text: "好了。", status: "completed", finalReply: true } as TransportMessagePart,
+      { type: "text", text: "好了。", status: "completed", body: true } as TransportMessagePart,
     ]);
     for (const slot of ["process-head", "activity-head", "call-row"]) {
       const head = page.locator(`[data-slot="${slot}"]`).first();
@@ -128,7 +128,7 @@ test("终端命令：三行完整显示，更长才收起", async ({ page }) => 
     const command = Array.from({ length: count }, (_, index) => `echo step-${index}`).join("\n");
     await open(page, "跑一下", [
       toolCallPart("term", "execute_terminal", { status: "completed", args: { command }, displayData: { kind: "terminal-result", command, output: "ok\n", end: "exited", exit_code: 0 } }),
-      { type: "text", text: "好了。", status: "completed", finalReply: true } as TransportMessagePart,
+      { type: "text", text: "好了。", status: "completed", body: true } as TransportMessagePart,
     ]);
     for (const slot of ["process-head", "activity-head", "call-row"]) {
       const head = page.locator(`[data-slot="${slot}"]`).first();

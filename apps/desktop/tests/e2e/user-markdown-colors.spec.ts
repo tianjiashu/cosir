@@ -5,7 +5,7 @@ import { seedState, completedState } from "./transport-fixtures";
 for (const theme of ["light", "dark"]) test(`${theme}: user inline code has readable local colors, including workspace links`, async ({ page, request }) => {
   await request.post(`${API_ORIGIN}/__test__/reset`);
   await request.post(`${API_ORIGIN}/__test__/seed-session`, { data: { sessionId: 48, title: "配色" } });
-  await seedState(request, 48, completedState(1, { id: "u", parts: [{ type: "text", text: "检查 `inlineToken` 和 `./src/main.ts`。" }] }, [{ type: "text", text: "助手 `inlineToken`", finalReply: true }]));
+  await seedState(request, 48, completedState(1, { id: "u", parts: [{ type: "text", text: "检查 `inlineToken` 和 `./src/main.ts`。" }] }, [{ type: "text", text: "助手 `inlineToken`", body: true }]));
   await page.addInitScript(theme => localStorage.setItem("cosir:theme", JSON.stringify({ state: { preference: theme }, version: 0 })), theme);
   await page.goto("/sessions/48");
   const codes = page.locator('[data-role="user"] code');

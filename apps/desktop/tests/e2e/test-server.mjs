@@ -2,6 +2,8 @@
 import { createServer } from "node:http";
 import { WebSocketServer } from "ws";
 
+import { composeMessage } from "../support/compose-reply.mjs";
+
 const HOST = "127.0.0.1";
 // 端口由 playwright.config.ts 经环境变量传入（见 e2e-env.ts）；手动直跑时回落到 slot 0 的 8000。
 const PORT = Number(process.env.COSIR_E2E_API_PORT ?? 8000);
@@ -162,7 +164,7 @@ function settle(state, status, overrides = {}) {
 
 function toolLifecycleParts(turn, status, toolStatus) {
   return [
-    {presentation: "activity",
+    {
       type: "tool-call", awaitingUser: false,
       toolCallId: `tool-lifecycle-${turn}`,
       toolName: "search_content",
@@ -200,7 +202,7 @@ function toolTraceState() {
     role: "user",
     parts: [{ type: "text", text: "检查项目", status: "completed" }],
   }, [
-    {presentation: "activity",
+    {
       type: "tool-call", awaitingUser: false,
       toolCallId: "trace-read-file",
       toolName: "read_file",
@@ -208,7 +210,7 @@ function toolTraceState() {
       status: "completed",
       displayData: null,
     },
-    {presentation: "activity",
+    {
       type: "tool-call", awaitingUser: false,
       toolCallId: "trace-search-files",
       toolName: "search_content",
@@ -216,7 +218,7 @@ function toolTraceState() {
       status: "completed",
       displayData: null,
     },
-    { type: "text", text: "检查完成", status: "completed", finalReply: true },
+    { type: "text", text: "检查完成", status: "completed", body: true },
   ]);
 }
 
@@ -227,7 +229,7 @@ function toolTraceState() {
 function alternatingSequenceState(phase) {
   const turn = 79;
   // 图标、动词与标题由前端工具目录按工具名 + 参数算出，夹具只给真实形状的参数。
-  const call = (toolCallId, toolName, args, status, extra = {}) => ({presentation: ["delegate_task", "ask_user"].includes(toolName) ? "standalone" : ["wait_messages", "start_session"].includes(toolName) ? "quiet" : "activity",
+  const call = (toolCallId, toolName, args, status, extra = {}) => ({
     type: "tool-call", awaitingUser: false, toolCallId, toolName, args, status,
     displayData: null, ...extra,
   });
@@ -268,7 +270,7 @@ function alternatingSequenceState(phase) {
           ] }],
         },
       }),
-      { type: "text", text: "已把调度间隔改为读配置项 `scheduler.tickMs`，默认值仍是 250。\n\n新增 3 个单测，`bun test` 全部通过。", status: "completed", finalReply: true },
+      { type: "text", text: "已把调度间隔改为读配置项 `scheduler.tickMs`，默认值仍是 250。\n\n新增 3 个单测，`bun test` 全部通过。", status: "completed", body: true },
     );
   }
   const activity = activityOf(turn, phase === "running" ? "running" : "completed", { endReason: phase === "running" ? null : "end" });
@@ -288,7 +290,7 @@ function webSearchState() {
     role: "user",
     parts: [{ type: "text", text: "搜索 assistant-ui", status: "completed" }],
   }, [
-    {presentation: "activity",
+    {
       type: "tool-call", awaitingUser: false,
       toolCallId: "trace-web-search",
       toolName: "web_search",
@@ -324,7 +326,7 @@ function delegationState() {
     role: "user",
     parts: [{ type: "text", text: "请委派一个审查会话", status: "completed" }],
   }, [
-    {presentation: "standalone",
+    {
       type: "tool-call", awaitingUser: false,
       toolCallId: "delegate-ref-500",
       toolName: "delegate_task",
@@ -332,7 +334,7 @@ function delegationState() {
       status: "completed",
       displayData: { kind: "delegation-result", title: "审查代码", role: "Reviewer", child_session_id: 501 },
     },
-    {presentation: "standalone",
+    {
       type: "tool-call", awaitingUser: false,
       toolCallId: "delegate-ref-501",
       toolName: "delegate_task",
@@ -416,7 +418,8 @@ function wireState(sessionId, state = states.get(sessionId)) {
   const start = turnStart(state.messages, state.messages.length - HISTORY_WINDOW_MESSAGES);
   return {
     ...state,
-    messages: state.messages.slice(start),
+    // 编排清单（后端由 parts 推导）：种子不写，这里统一补。
+    messages: state.messages.slice(start).map((message) => composeMessage(message, state.activity)),
     messageOffset: start,
     queuedMessages: state.queuedMessages ?? [],
     // 上下文占用（后端投影自最近一条模型响应）；种子没写时为还没测到。
@@ -533,6 +536,16 @@ function wait(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
+/** 追加正文并给出这一帧的增量：与后端一致，空白变成有字时同一帧带上新的编排清单，之后只是变长。 */
+function appendText(state, messageIndex, partIndex, text) {
+  const message = state.messages[messageIndex];
+  const blank = !message.parts[partIndex].text.trim();
+  message.parts[partIndex].text += text;
+  const append = { kind: "append-text", path: ["messages", messageIndex, "parts", partIndex, "text"], value: text };
+  if (!blank || !message.parts[partIndex].text.trim()) return [append];
+  return [append, { kind: "set", path: ["messages", messageIndex, "composition"], value: composeMessage(message, state.activity).composition }];
+}
+
 /**
  * 模拟一次 Run 执行：先落定运行中状态，再按块推 append-text 增量，最后收敛到终态。
  * 执行期间收到取消就把活动收敛为 cancelled；`drop` 时同时断开订阅，模拟连接中途掉线。
@@ -564,8 +577,7 @@ async function execute(sessionId, { initialState, chunks, finalState }) {
     const parts = state.messages[assistantIndex].parts;
     const mutations = [];
     const textIndex = parts.findIndex((part) => part.type === "text");
-    parts[textIndex].text += chunk;
-    mutations.push({ kind: "append-text", path: ["messages", assistantIndex, "parts", textIndex, "text"], value: chunk });
+    mutations.push(...appendText(state, assistantIndex, textIndex, chunk));
     states.set(sessionId, state);
     publish(sessionId, { sessionId: sessionId, kind: "mutation", mutations });
     await wait(420);
@@ -1081,10 +1093,7 @@ const server = createServer(async (req, res) => {
     // 精确驱动一帧正文增量：用于验证更新隔离与流式滚动，不用 full 帧替代 mutation。
     const { sessionId, messageIndex, partIndex, text } = await readJson(req);
     const state = states.get(Number(sessionId));
-    state.messages[messageIndex].parts[partIndex].text += text;
-    publish(Number(sessionId), { sessionId: Number(sessionId), kind: "mutation", mutations: [
-      { kind: "append-text", path: ["messages", messageIndex, "parts", partIndex, "text"], value: text },
-    ] });
+    publish(Number(sessionId), { sessionId: Number(sessionId), kind: "mutation", mutations: appendText(state, messageIndex, partIndex, text) });
     jsonResponse(res, 200, { ok: true });
     return;
   }
@@ -1519,7 +1528,7 @@ const server = createServer(async (req, res) => {
       return;
     }
     const start = turnStart(messages, end - HISTORY_WINDOW_MESSAGES);
-    jsonResponse(res, 200, { messages: messages.slice(start, end), messageOffset: start, revision: revisions.get(Number(historyRoute[1])) ?? 0 });
+    jsonResponse(res, 200, { messages: messages.slice(start, end).map((message) => composeMessage(message)), messageOffset: start, revision: revisions.get(Number(historyRoute[1])) ?? 0 });
     return;
   }
   const withdrawRoute = url.pathname.match(/^\/sessions\/(\d+)\/messages\/([^/]+)\/withdraw$/);

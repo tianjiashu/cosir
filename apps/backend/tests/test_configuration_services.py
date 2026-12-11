@@ -300,8 +300,8 @@ def test_settings_loads_main_agent_max_steps_from_environment(
 ) -> None:
     """Settings.load 应把主 Agent 步数解析为正整数，并拒绝非法值。"""
 
-    monkeypatch.setattr("app.config.settings.paths.env_file", lambda: tmp_path / "absent.env")
-    monkeypatch.setattr("app.config.settings.paths.reset", lambda: None)
+    monkeypatch.setattr("app.common.config.settings.paths.env_file", lambda: tmp_path / "absent.env")
+    monkeypatch.setattr("app.common.config.settings.paths.reset", lambda: None)
     monkeypatch.setattr(Settings, "_LOADED_ENV_VALUES", {})
     monkeypatch.setattr(Settings, "MAIN_AGENT_MAX_STEPS", 300)
     monkeypatch.setenv("MAIN_AGENT_MAX_STEPS", "42")
@@ -461,8 +461,8 @@ def test_settings_preserves_file_source_across_repeated_loads(
     env_file = tmp_path / ".env"
     env_file.write_text("DEFAULT_LANGUAGE=zh\n", encoding="utf-8")
     monkeypatch.delenv("DEFAULT_LANGUAGE", raising=False)
-    monkeypatch.setattr("app.config.settings.paths.env_file", lambda: env_file)
-    monkeypatch.setattr("app.config.settings.paths.SYSTEM_COSIR_DIR", tmp_path)
+    monkeypatch.setattr("app.common.config.settings.paths.env_file", lambda: env_file)
+    monkeypatch.setattr("app.common.config.settings.paths.SYSTEM_COSIR_DIR", tmp_path)
     monkeypatch.setattr(Settings, "_LOADED_ENV_VALUES", {})
     Settings._load_env_file()
     Settings._load_env_file()

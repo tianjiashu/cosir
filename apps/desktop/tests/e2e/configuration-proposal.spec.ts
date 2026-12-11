@@ -35,12 +35,12 @@ function proposal(overrides: Partial<ConfigurationProposal> = {}): Configuration
 
 function proposalState(display: ConfigurationProposal, configurationOutcome?: TransportConfigurationOutcome) {
   const call = {
-    type: "tool-call", presentation: "standalone", toolCallId: "call-config", toolName: "propose_configuration", status: "completed", awaitingUser: false,
+    type: "tool-call", toolCallId: "call-config", toolName: "propose_configuration", status: "completed", awaitingUser: false,
     args: { title: display.title }, displayData: display, ...(configurationOutcome ? { configurationOutcome } : {}),
   } as TransportMessagePart;
   return completedState(1, { id: "u1", parts: [{ type: "text", text: "帮我接上 GitHub" }] }, [
     call,
-    { type: "text", text: "填入令牌后点「应用并验证」，我会确认能连上。", finalReply: true },
+    { type: "text", text: "填入令牌后点「应用并验证」，我会确认能连上。", body: true },
   ]);
 }
 

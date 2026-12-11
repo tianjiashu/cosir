@@ -80,7 +80,7 @@ function commandSeeds({ board = "mixed", extraEndedCommands = 0 }: DockFixtureOp
 function commandPart({ toolCallId, label, status }: CommandSeed): TransportMessagePart {
   const ended = status !== "running";
   return {
-    presentation: "activity", type: "tool-call", awaitingUser: false, toolCallId, toolName: "execute_terminal",
+    type: "tool-call", awaitingUser: false, toolCallId, toolName: "execute_terminal",
     args: { command: label, intent: label }, status: ended ? (status === "cancelled" ? "cancelled" : "completed") : "pending",
     background: { label, startedAt: T0, endedAt: ended ? T_END : null },
     ...(ended ? { displayData: { kind: "terminal-result", command: label, workdir: "/demo" } } : {}),
@@ -96,7 +96,7 @@ function commandEntry({ toolCallId, label, status }: CommandSeed): BackgroundCom
 
 function delegationPart(toolCallId: string, title: string, childSessionId: number): TransportMessagePart {
   return {
-    presentation: "standalone", type: "tool-call", awaitingUser: false, toolCallId, toolName: "delegate_task", status: "completed",
+    type: "tool-call", awaitingUser: false, toolCallId, toolName: "delegate_task", status: "completed",
     args: { child_agent_id: `delegate_${childSessionId}`, agent_name: title, message: `请${title}` },
     displayData: { kind: "delegation-result", title, role: "Reviewer", child_session_id: childSessionId },
   } as TransportMessagePart;
@@ -105,7 +105,7 @@ function delegationPart(toolCallId: string, title: string, childSessionId: numbe
 /** 配置提议（子 Agent 条目）：提议卡在主会话回复里，「在面板中审阅」开出它的顶层标签。 */
 function proposalPart(): TransportMessagePart {
   return {
-    presentation: "standalone", type: "tool-call", awaitingUser: false, toolCallId: PROPOSAL_CALL, toolName: "propose_configuration", status: "completed", args: {},
+    type: "tool-call", awaitingUser: false, toolCallId: PROPOSAL_CALL, toolName: "propose_configuration", status: "completed", args: {},
     displayData: {
       kind: "configuration-proposal", title: PROPOSAL_TITLE, secrets: [],
       items: [{ id: "i1", type: "agent", action: "add", scope: "workspace", target: "reviewer", payload: {
@@ -121,7 +121,7 @@ function mainState(options: DockFixtureOptions) {
     delegationPart("delegate-test", TESTER_LABEL, TESTER_SESSION),
     ...commandSeeds(options).map(commandPart),
     proposalPart(),
-    { type: "text", text: "两个子 Agent 已开工，命令在后台跑；另外提议新增一个审查子 Agent。", finalReply: true } as TransportMessagePart,
+    { type: "text", text: "两个子 Agent 已开工，命令在后台跑；另外提议新增一个审查子 Agent。", body: true } as TransportMessagePart,
   ]);
 }
 
@@ -133,7 +133,7 @@ function longChildState() {
   for (let turn = 1; turn <= 30; turn += 1) {
     messages.push(userMessage(`review-user-${turn}`, turn, turn === 1 ? "请审查当前改动" : `继续第 ${turn} 部分`));
     messages.push(assistantMessage(`assistant-turn-${turn}`, turn, [
-      { type: "text", text: `### 第 ${turn} 部分\n\n${PARAGRAPH}\n\n${PARAGRAPH}`, finalReply: true } as TransportMessagePart,
+      { type: "text", text: `### 第 ${turn} 部分\n\n${PARAGRAPH}\n\n${PARAGRAPH}`, body: true } as TransportMessagePart,
     ], outcome("completed")));
   }
   return transportState({ title: REVIEWER_LABEL, messages, activity: activity(30, "completed", { endReason: "end", startedAt: T0 }) });
@@ -206,7 +206,7 @@ export async function appendReviewerProgress(request: APIRequestContext, text: s
   const state = longChildState();
   const turn = 31;
   state.messages.push(userMessage(`review-user-${turn}`, turn, "再看一遍"));
-  state.messages.push(assistantMessage(`assistant-turn-${turn}`, turn, [{ type: "text", text, finalReply: true } as TransportMessagePart], outcome("completed")));
+  state.messages.push(assistantMessage(`assistant-turn-${turn}`, turn, [{ type: "text", text, body: true } as TransportMessagePart], outcome("completed")));
   state.activity = activity(turn, "completed", { endReason: "end", startedAt: T0 });
   await seedState(request, REVIEWER_SESSION, state);
 }

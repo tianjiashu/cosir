@@ -19,7 +19,7 @@ async function open(page: Page, reply: string) {
   await stubWorkspaceFiles(page, { files: { "docs/report.md": { size: 80, kind: "markdown" }, "docs/a.py": { size: 40 } } });
   await seedState(page.request, SESSION_ID, completedState(1,
     { id: "u-1", parts: [{ type: "text", text: "说说", status: "completed" }] },
-    [{ type: "text", text: reply, status: "completed", finalReply: true }]));
+    [{ type: "text", text: reply, status: "completed", body: true }]));
   await page.goto(`/sessions/${SESSION_ID}`);
   await expect(input(page)).toBeEditable();
 }

@@ -2,10 +2,10 @@ import path from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import type { TransportMessagePart, TransportState } from "../../lib/assistant/contract";
+import type { FixturePart } from "../support/compose-reply.mjs";
 import { API_ORIGIN } from "./e2e-env";
 import { fakeBrowserCalls, installFakeDesktopHost } from "./fake-desktop-host";
-import { completedState, seedState } from "./transport-fixtures";
+import { completedState, seedState, type FixtureState } from "./transport-fixtures";
 import { stubWorkspaceFiles } from "./workspace-files-stubs";
 
 /**
@@ -19,12 +19,12 @@ const SESSION_ID = 42;
 const LAUNCH = { modelConfigId: "demo/demo-model", reasoningEffort: null };
 const CHART = path.join(__dirname, "fixtures/deliverables/chart.png");
 
-function replyState(text: string, userParts: TransportMessagePart[] = [{ type: "text", text: "画一张图", status: "completed" }]): TransportState {
-  const state = completedState(1, { id: "u-1", parts: userParts }, [{ type: "text", text, status: "completed", finalReply: true }]);
+function replyState(text: string, userParts: FixturePart[] = [{ type: "text", text: "画一张图", status: "completed" }]): FixtureState {
+  const state = completedState(1, { id: "u-1", parts: userParts }, [{ type: "text", text, status: "completed", body: true }]);
   return { ...state, activity: { ...state.activity!, launch: LAUNCH } };
 }
 
-async function open(page: Page, state: TransportState) {
+async function open(page: Page, state: FixtureState) {
   await installFakeDesktopHost(page);
   await stubWorkspaceFiles(page, {
     files: { "docs/chart.png": { size: 1413, kind: "image", width: 640, height: 400 } },

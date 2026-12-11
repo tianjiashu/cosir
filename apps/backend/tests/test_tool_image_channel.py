@@ -27,6 +27,7 @@ from app.core.tool.tool_registry import ToolRegistry
 from app.core.workflow.execution_state.tool_batch import ToolBatch
 from app.core.workflow.message_queue.session_message import MODEL_INPUT_BODIES, ToolImageBody
 from app.service.attachment.attachment_service import AttachmentService
+from app.core.tool.tool_placement import ToolPlacement
 
 
 def _png(color: tuple[int, int, int] = (200, 30, 30)) -> bytes:
@@ -78,6 +79,7 @@ def test_gate_does_not_judge_image_capability() -> None:
         description="capture",
         handler=lambda **_: None,
         args_model=_NoArgs,
+        placement=ToolPlacement.activity(),
     )
     agent = SimpleNamespace(model=SimpleNamespace(supports_image=False))
     context = ToolExecutionContext(
@@ -93,7 +95,7 @@ def test_gate_does_not_judge_image_capability() -> None:
 
 
 # 目的：图片是调用结果、就地落库；潜在缺陷：经 mailbox 时同批有工具挂起，图片在并入前随执行丢弃。
-def test_observe_writes_images_into_context_only_for_successful_observations(
+def test_observe_writes_the_images_of_every_observation_that_has_them(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     written: list[tuple[dict, object, bool]] = []
@@ -105,16 +107,17 @@ def test_observe_writes_images_into_context_only_for_successful_observations(
     monkeypatch.setattr(projection, "_message_context", lambda: context)
     with_images = tool_success("demo_capture", "see image", images=["one.png", "two.png"])
     with_images.tool_call_id = "call-1"
-    failed = tool_error("demo_capture", "boom", "call-2")
-    failed.images = ("ignored.png",)
+    # 失败也可以带图：卡片报错时画到哪一步，模型看图才好改。
+    failed = tool_error("demo_capture", "boom", "call-2", images=["broken.png"])
     plain = tool_success("read_file", "text only")
 
     projection.write_tool_images(ToolBatch(observations=[with_images, failed, plain]))
 
-    [(message, metadata, projected)] = written
-    assert message["role"] == "user"
-    assert metadata.kind == "tool_image" and metadata.tool_call_id == "call-1"
-    assert projected is False
+    assert [metadata.tool_call_id for _, metadata, _ in written] == ["call-1", "call-2"]
+    for message, metadata, projected in written:
+        assert message["role"] == "user"
+        assert metadata.kind == "tool_image"
+        assert projected is False
     assert ToolImageBody in MODEL_INPUT_BODIES
 
 

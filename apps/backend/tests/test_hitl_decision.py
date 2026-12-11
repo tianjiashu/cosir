@@ -34,6 +34,7 @@ from app.core.workflow.user_decision import decision_expiry
 from app.models.message_context.conversation_input import MessageSource
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
 from app.models.message_context.message_metadata.user_message_metadata import UserInputPresentation
+from app.core.tool.tool_placement import ToolPlacement
 from tests.runtime_context_stub import run_batch, runtime_stub
 
 # prepare_input 用替身上下文：每步的配置对账另有专门测试。
@@ -58,6 +59,7 @@ def _definition(name: str, *, hitl: bool = False) -> ToolDefinition:
         handler=lambda **_: "ok",
         args_model=_NoArgs,
         user_decision=hitl,
+        placement=ToolPlacement.activity(),
     )
 
 
@@ -266,7 +268,6 @@ def test_running_part_can_move_to_pending_then_to_completed() -> None:
                 "origin": None,
                 "parts": [
                     {
-                        "presentation": "activity",
                         "type": "tool-call",
                         "toolCallId": "c1",
                         "toolName": "hitl_tool",
@@ -401,6 +402,7 @@ def test_context_finds_call_and_updates_only_tool_result_metadata() -> None:
     manager = RuntimeMessageContextManager.__new__(RuntimeMessageContextManager)
     manager._used_call_ids = set()
     manager._response_call_ids = {}
+    manager._response_call_offsets = []
     manager.current_session_id = 1
     manager.context_store = SimpleNamespace(
         replace_message=lambda record, **_kw: replaced.append(record)
@@ -435,6 +437,7 @@ def test_decision_result_without_display_keeps_the_placeholder_card() -> None:
     manager._used_call_ids = set()
 
     manager._response_call_ids = {}
+    manager._response_call_offsets = []
     manager.current_session_id = 1
     manager.context_store = SimpleNamespace(replace_message=lambda _record, **_kw: None)
     manager._entries = [

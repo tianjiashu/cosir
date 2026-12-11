@@ -2,11 +2,11 @@ import { expect, test } from "@playwright/test";
 import { API_ORIGIN, OUTPUT_DIR } from "./e2e-env";
 import { seedState } from "./transport-fixtures";
 import { activity, assistantMessage, outcome, toolCallPart, transportState, userMessage } from "../unit/transport-fixtures";
-import type { TransportMessagePart } from "../../lib/assistant/contract";
+import type { FixturePart } from "../support/compose-reply.mjs";
 
-const text = (value: string, finalReply = false): TransportMessagePart => ({ type: "text", text: value, status: "completed", finalReply });
+const text = (value: string, body = false): FixturePart => ({ type: "text", text: value, status: "completed", body });
 const reply = "子 Agent 已按你的取消停下。";
-const done = (parts: TransportMessagePart[], durationMs: number = 129000) => transportState({
+const done = (parts: FixturePart[], durationMs: number = 129000) => transportState({
   messages: [userMessage("u", 1, "试一下委派子 Agent"), assistantMessage("a", 1, parts, outcome("completed", { durationMs }))],
   activity: activity(1, "completed"),
 });
@@ -71,7 +71,7 @@ test("inherited prose has no process heading", async ({ page, request }) => {
 });
 
 test("quiet successful tools do not create a heading, but quiet failures remain discoverable", async ({ page, request }) => {
-  const quiet = toolCallPart("quiet", "wait", { presentation: "quiet", status: "completed" });
+  const quiet = toolCallPart("quiet", "wait_messages", { status: "completed" });
   await seedState(request, 42, done([quiet, text(reply, true)]));
   await page.goto("/sessions/42");
   await expect(page.getByText(reply, { exact: true })).toBeVisible();

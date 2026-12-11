@@ -64,7 +64,7 @@ class RunStatusChangedEvent(WorkflowEventEnvelope):
     end_reason: str | None = None
     error: RunError | None = None
     changed_at: datetime
-    # 最终回复所在的已提交模型回复序号（可不止一条，见 ``core/context/final_reply``），仅用于事件投影，
+    # 正文所在的已提交模型回复序号（可不止一条，见 ``core/context/reply_body``），仅用于事件投影，
     # 不另存 Run 字段。
     response_sequences: list[int] = Field(default_factory=list)
 

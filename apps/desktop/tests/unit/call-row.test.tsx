@@ -40,7 +40,7 @@ import { createQueryClient } from "@/lib/query/query-client";
 import type { ToolArtifact } from "@/lib/assistant/tools/tool-artifact";
 
 function artifact(overrides: Partial<ToolArtifact> = {}): ToolArtifact {
-  return {presentation: "activity",
+  return {
     backendStatus: "completed",
     awaitingUser: false,
     background: false,
@@ -100,18 +100,18 @@ describe("CallRow 标题与目标", () => {
   });
 
   it("排队时标题扫光，参数到达前后形态不变", () => {
-    expect(render({presentation: "activity",  backendStatus: "pending" })).toMatch(/data-slot="call-title"[^>]*shimmer/);
-    expect(render({presentation: "activity",  backendStatus: "pending" }, { args: { path: "a.ts" } })).toMatch(/data-slot="call-title"[^>]*shimmer/);
+    expect(render({ backendStatus: "pending" })).toMatch(/data-slot="call-title"[^>]*shimmer/);
+    expect(render({ backendStatus: "pending" }, { args: { path: "a.ts" } })).toMatch(/data-slot="call-title"[^>]*shimmer/);
   });
 });
 
 describe("CallRow 状态位", () => {
   it("运行中标题扫光、状态文字只留给读屏，失败显示告警、取消显示叉；成功不画对勾", () => {
-    const running = render({presentation: "activity",  backendStatus: "running" });
+    const running = render({ backendStatus: "running" });
     expect(running).toMatch(/data-slot="call-title"[^>]*shimmer/);
     expect(running).toContain('<span class="sr-only">执行中</span>');
-    expect(render({presentation: "activity",  backendStatus: "failed" })).toContain("lucide-circle-alert");
-    expect(render({presentation: "activity",  backendStatus: "cancelled", cancelReason: "已取消" })).toContain("lucide-circle-x");
+    expect(render({ backendStatus: "failed" })).toContain("lucide-circle-alert");
+    expect(render({ backendStatus: "cancelled", cancelReason: "已取消" })).toContain("lucide-circle-x");
     const done = render();
     expect(done).not.toContain("lucide-check");
     expect(done).not.toContain("animate-spin");
@@ -120,19 +120,19 @@ describe("CallRow 状态位", () => {
   });
 
   it("失败只画红色标志、不写原因且不可展开；取消照写原因、保持中性、不抹去操作记录", () => {
-    const failed = render({presentation: "activity",  backendStatus: "failed", displayData: { kind: "read-file-meta", path: "a.ts" } });
+    const failed = render({ backendStatus: "failed", displayData: { kind: "read-file-meta", path: "a.ts" } });
     expect(failed).toContain("lucide-circle-alert");
     expect(failed).toContain("text-destructive");
     expect(failed).not.toContain('data-slot="call-problem"');
     expect(failed).not.toContain("aria-expanded");
-    expect(render({presentation: "activity",  backendStatus: "cancelled", cancelReason: "已取消" })).not.toContain("line-through");
+    expect(render({ backendStatus: "cancelled", cancelReason: "已取消" })).not.toContain("line-through");
   });
 
 });
 
 describe("CallRow 附加态", () => {
   it("等待用户在元信息里标「等你操作」", () => {
-    const html = render({presentation: "activity",  backendStatus: "pending", awaitingUser: true });
+    const html = render({ backendStatus: "pending", awaitingUser: true });
     expect(html).toContain("等你操作");
     expect(html).not.toContain("animate-spin");
     expect(html).toContain("等待你的操作");
@@ -147,8 +147,8 @@ describe("CallRow 附加态", () => {
   });
 
   it("后台占位未结束时标题扫光，结束后停止", () => {
-    expect(render({presentation: "activity",  backendStatus: "pending", background: true })).toMatch(/data-slot="call-title"[^>]*shimmer/);
-    const done = render({presentation: "activity",  backendStatus: "completed", background: true });
+    expect(render({ backendStatus: "pending", background: true })).toMatch(/data-slot="call-title"[^>]*shimmer/);
+    const done = render({ backendStatus: "completed", background: true });
     expect(done).not.toContain("shimmer");
     expect(done).not.toContain("后台运行中");
   });
@@ -164,7 +164,7 @@ describe("CallRow kind 视图", () => {
   });
 
   it.each(["failed", "cancelled"] as const)("%s 保留实际终端输出的展开入口", (backendStatus) => {
-    const html = render({presentation: "activity",  backendStatus, cancelReason: backendStatus === "cancelled" ? "已停止" : null, displayData: {
+    const html = render({ backendStatus, cancelReason: backendStatus === "cancelled" ? "已停止" : null, displayData: {
       kind: "terminal-result", command: "make", output: "partial", end: backendStatus === "failed" ? "timed_out" : "cancelled",
     } }, { toolName: "execute_terminal" });
     expect(html).not.toContain('data-terminal-viewport="true"');
@@ -197,7 +197,7 @@ describe("CallRow kind 视图", () => {
   });
 
   it("命令运行中与结束后都默认折叠（没有用户覆盖时）", () => {
-    const running = render({presentation: "activity",  backendStatus: "running", displayData: { kind: "terminal-result", command: "make", output: "building" } });
+    const running = render({ backendStatus: "running", displayData: { kind: "terminal-result", command: "make", output: "building" } });
     expect(running).not.toContain('data-terminal-viewport="true"');
     const done = render({ displayData: { kind: "terminal-result", command: "make", output: "built", end: "exited", exit_code: 0 } });
     expect(done).not.toContain('data-terminal-viewport="true"');
@@ -322,7 +322,7 @@ describe("CallRow kind 视图", () => {
   });
 
   it("只读面不渲染停止与转到后台", () => {
-    const html = render({presentation: "activity",  backendStatus: "running", displayData: { kind: "terminal-result", command: "make", output: "" } }, { interactive: false });
+    const html = render({ backendStatus: "running", displayData: { kind: "terminal-result", command: "make", output: "" } }, { interactive: false });
     expect(html).not.toContain("停止终端命令");
     expect(html).not.toContain("转到后台");
   });
@@ -404,7 +404,7 @@ describe("终端卡片", () => {
 
 describe("CallRow 等你操作：就地画成卡片", () => {
   const question = { kind: "user-question", questions: [{ question: "用哪种存储？", header: "存储", options: [{ label: "Cookie", description: "后端下发" }, { label: "本地", description: "实现最快" }], multi_select: false }] };
-  const awaiting = (displayData: Record<string, unknown>): Partial<ToolArtifact> => ({ presentation: "standalone", backendStatus: "pending", awaitingUser: true, displayData });
+  const awaiting = (displayData: Record<string, unknown>): Partial<ToolArtifact> => ({ backendStatus: "pending", awaitingUser: true, displayData });
 
   it("提问：卡片取代调用行；是对话流里唯一用信息蓝边框的容器", () => {
     const html = render(awaiting(question), { toolName: "ask_user", args: { questions: question.questions } });
@@ -416,7 +416,7 @@ describe("CallRow 等你操作：就地画成卡片", () => {
   });
 
   it("决定之后变回一行；没有等待卡片的 kind 等待时仍是一行、标「等你操作」", () => {
-    const settled = render({ presentation: "standalone", displayData: { ...question, decision: "approve", answers: { "用哪种存储？": "Cookie" } } }, { toolName: "ask_user" });
+    const settled = render({ displayData: { ...question, decision: "approve", answers: { "用哪种存储？": "Cookie" } } }, { toolName: "ask_user" });
     expect(settled).toContain('data-slot="call-row"');
     expect(settled).toContain("已作答");
     const generic = render(awaiting({ kind: "future-decision" }), { toolName: "future_tool" });

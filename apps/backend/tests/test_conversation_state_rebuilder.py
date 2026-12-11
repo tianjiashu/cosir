@@ -9,6 +9,7 @@ from app.assistant_transport.projection.snapshot_rebuild import (
     pair_tool_parts,
     rebuild_snapshot,
 )
+from app.assistant_transport.state.conversation_state_composition import empty_composition
 from app.assistant_transport.state.conversation_state_snapshot import validate_snapshot
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
@@ -20,6 +21,7 @@ from app.models.message_context.message_metadata.user_message_metadata import (
 from app.models.message_context.session_context import SessionContextRecord
 from app.models.run.run_record import RunRecord
 from app.models.session.session_record import SessionRecord
+from app.core.tool.tool_placement import ToolPlacements
 
 
 def _timestamp() -> datetime:
@@ -38,7 +40,7 @@ def _session(session_id: int = 7) -> SessionRecord:
 
 
 def test_rebuild_empty_session_returns_valid_empty_snapshot() -> None:
-    state = rebuild_snapshot(_session(), [], [], {})
+    state = rebuild_snapshot(_session(), [], [], ToolPlacements({}))
 
     assert state == {
         "title": "session",
@@ -72,14 +74,14 @@ def test_rebuild_activity_of_a_run_without_rows_has_no_turn() -> None:
         ended_at=timestamp,
         execution_data=ReactExecutionState(),
     )
-    state = rebuild_snapshot(session, [run], [], {})
+    state = rebuild_snapshot(session, [run], [], ToolPlacements({}))
     validate_snapshot(state)
     assert state["activity"] is not None
     assert (state["activity"]["turn"], state["activity"]["resumable"]) == (None, False)
 
 
 def test_rebuild_session_without_current_run_has_no_activity() -> None:
-    state = rebuild_snapshot(_session(), [], [], {})
+    state = rebuild_snapshot(_session(), [], [], ToolPlacements({}))
 
     assert state["activity"] is None
 
@@ -125,7 +127,7 @@ def test_rebuild_writes_outcome_only_on_terminal_runs_last_assistant_message() -
         )
     ]
 
-    state = rebuild_snapshot(session, runs, rows, {})
+    state = rebuild_snapshot(session, runs, rows, ToolPlacements({}))
 
     validate_snapshot(state)
     run_one = [m for m in state["messages"] if m["turn"] == 1]
@@ -148,6 +150,7 @@ def test_validate_snapshot_rejects_outcome_of_non_terminal_status() -> None:
                 "id": "assistant-turn-1",
                 "role": "assistant",
                 "parts": [],
+                "composition": empty_composition(),
                 "turn": 1,
                 "inherited": False,
                 "outcome": {
@@ -186,6 +189,7 @@ def test_validate_snapshot_rejects_outcome_on_user_message() -> None:
                 "id": "1",
                 "role": "user",
                 "parts": [],
+                "composition": None,
                 "turn": 1,
                 "inherited": False,
                 "outcome": {
@@ -239,7 +243,7 @@ def test_rebuild_keeps_interrupted_output_stopped_even_when_run_is_active() -> N
         turn=1,
     )
 
-    state = rebuild_snapshot(_session(), [run], [row], {})
+    state = rebuild_snapshot(_session(), [run], [row], ToolPlacements({}))
 
     assert state["messages"][0]["parts"] == [
         {
@@ -275,7 +279,7 @@ def test_rebuild_keeps_interrupted_output_when_run_is_cancelled() -> None:
         turn=1,
     )
 
-    state = rebuild_snapshot(_session(), [run], [row], {})
+    state = rebuild_snapshot(_session(), [run], [row], ToolPlacements({}))
 
     assert state["messages"][0]["parts"] == [
         {
@@ -341,9 +345,7 @@ def test_rebuild_restores_child_session_locator_and_workspace_role_from_display_
     )
 
     tool_part = pair_tool_parts(
-        [row, result_row],
-        {},
-    )["delegate-1"]
+        [row, result_row])["delegate-1"]
 
     assert tool_part["displayData"]["child_session_id"] == 22
     assert tool_part["displayData"]["role"] == "workspace-reviewer"
@@ -376,7 +378,7 @@ def test_rebuild_restores_capsule_text_and_images_from_context_input() -> None:
         turn=1,
     )
 
-    state = rebuild_snapshot(_session(), [run], [row], {})
+    state = rebuild_snapshot(_session(), [run], [row], ToolPlacements({}))
 
     assert state["messages"][0]["parts"] == [
         {"type": "text", "text": text, "status": "completed"},
@@ -397,7 +399,7 @@ def test_rebuild_does_not_invent_user_message_from_run() -> None:
         updated_at=timestamp,
     )
 
-    state = rebuild_snapshot(_session(), [run], [], {})
+    state = rebuild_snapshot(_session(), [run], [], ToolPlacements({}))
 
     assert state["messages"] == []
     validate_snapshot(state)
@@ -432,7 +434,7 @@ def test_reasoning_stays_in_context_observation_but_not_cold_conversation() -> N
         updated_at=timestamp.isoformat(),
         turn=1,
     )
-    state = rebuild_snapshot(_session(), [run], [row], {})
+    state = rebuild_snapshot(_session(), [run], [row], ToolPlacements({}))
     validate_snapshot(state)
     assert state["messages"][0]["parts"] == [
         {
@@ -445,61 +447,3 @@ def test_reasoning_stays_in_context_observation_but_not_cold_conversation() -> N
     assert "推理原文" not in json.dumps(state, ensure_ascii=False)
     assert ObservedMessageResponse.from_record(row, {}).reasoning_content == "推理原文"
     assert row.message["replay_state"]["payload"] == {"reasoning_content": "推理原文"}
-
-
-@pytest.mark.usefixtures("backend_env")
-@pytest.mark.parametrize(
-    "name, expected",
-    [
-        ("wait_messages", "quiet"),
-        ("delegate_task", "standalone"),
-        ("start_session", "quiet"),
-        ("read_file", "activity"),
-        ("removed_tool", "activity"),
-    ],
-)
-def test_live_and_rebuilt_calls_share_definition_presentation(name, expected):
-    from app.assistant_transport.projection.tool_call_event_projection import plan_tool_call_created
-    from app.assistant_transport.projection.tool_presentation import presentation_catalog
-    from app.common.config.configuration import get_tool_registry
-    from app.core.events import ToolCallCreatedEvent
-
-    registry = get_tool_registry()
-    catalog = presentation_catalog(registry)
-    session = _session()
-    session.current_run_id = 1
-    run = RunRecord(
-        id=1, session_id=7, status="running", created_at=_timestamp(), updated_at=_timestamp()
-    )
-    state = rebuild_snapshot(session, [run], [], catalog)
-    mutations = plan_tool_call_created(
-        ToolCallCreatedEvent(session_id=7, run_id=1, turn=1, tool_call_id="call", tool_name=name),
-        state,
-        catalog,
-    )
-    created = next(m for m in mutations if m.path[0] == "messages")
-    assert created.value["parts"][0]["presentation"] == expected
-    row = SessionContextRecord(
-        session_id=7,
-        run_id=1,
-        sequence=1,
-        include_in_context=True,
-        message={
-            "role": "assistant",
-            "content": "",
-            "tool_calls": [
-                {
-                    "id": "call",
-                    "type": "function",
-                    "function": {"name": name, "arguments": "{}"},
-                }
-            ],
-        },
-        turn=1,
-    )
-    rebuilt = rebuild_snapshot(session, [run], [row], catalog)
-    validate_snapshot(rebuilt)
-    assert rebuilt["messages"][0]["parts"][0]["presentation"] == expected
-    if name != "removed_tool":
-        schema = registry.get_tool_definition(name).to_model_tool_definition()
-        assert set(schema) == {"name", "description", "strict", "parameters"}

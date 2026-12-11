@@ -1,10 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import type { BrowserState, BrowserTabSummary } from "@/electron/shared/host-contract";
-import type { TransportMessagePart, TransportState } from "../../lib/assistant/contract";
+import type { FixturePart } from "../support/compose-reply.mjs";
 import { API_ORIGIN } from "./e2e-env";
 import { fakeBrowserCalls, installFakeDesktopHost } from "./fake-desktop-host";
-import { completedState, seedState } from "./transport-fixtures";
+import { completedState, seedState, type FixtureState } from "./transport-fixtures";
 import { stubWorkspaceFiles } from "./workspace-files-stubs";
 
 /**
@@ -25,11 +25,11 @@ const BROWSER: BrowserState = {
   downloads: [{ id: "d1", sessionId: SESSION_ID, displaySessionId: SESSION_ID, tabId: "t1", filename: "report.pdf", path: LOCAL, state: "completed", stalled: false, receivedBytes: 10, totalBytes: 10 }],
 };
 
-function state(userText: string): TransportState {
+function state(userText: string): FixtureState {
   const deliverable = { type: "file", key: LOCAL, caption: null, workspacePath: null, absolutePath: LOCAL, kind: "pdf", size: 10, width: null, height: null } as const;
-  const parts: TransportMessagePart[] = [
-    { type: "tool-call", toolCallId: "present", toolName: "present_deliverables", presentation: "quiet", args: { items: [{ target: LOCAL }] }, status: "completed", awaitingUser: false, deliverables: [deliverable] },
-    { type: "text", text: "好的。", status: "completed", finalReply: true },
+  const parts: FixturePart[] = [
+    { type: "tool-call", toolCallId: "present", toolName: "present_deliverables", args: { items: [{ target: LOCAL }] }, status: "completed", awaitingUser: false, deliverables: [deliverable] },
+    { type: "text", text: "好的。", status: "completed", body: true },
   ];
   const base = completedState(1, { id: "u-1", parts: [{ type: "text", text: userText, status: "completed" }] }, parts);
   return { ...base, activity: { ...base.activity!, launch: LAUNCH } };

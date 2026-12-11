@@ -15,7 +15,7 @@ test("copying a diagram nested in a list retains its source", async ({ page, req
     "- Sibling item",
   ].join("\n");
   await request.post(`${API_ORIGIN}/__test__/seed-state`, { data: { sessionId: 42,
-    state: transportState({ messages: [userMessage("u", 1, "copy"), assistantMessage("a", 1, [{ type: "text", text: source, finalReply: true }])], activity: activity(1, "completed") }),
+    state: transportState({ messages: [userMessage("u", 1, "copy"), assistantMessage("a", 1, [{ type: "text", text: source, body: true }])], activity: activity(1, "completed") }),
   } });
   await page.goto("/sessions/42");
   const reply = page.locator('[data-role="assistant"]');
@@ -56,7 +56,7 @@ test("copying nested code and multiple display formulas keeps one semantic copy 
     "1. First", "", "   ```ts", "   const a = 1;", "   const b = 2;", "   ```", "", "2. Second",
   ].join("\n");
   await request.post(`${API_ORIGIN}/__test__/seed-state`, { data: { sessionId: 42,
-    state: transportState({ messages: [userMessage("u", 1, "copy"), assistantMessage("a", 1, [{ type: "text", text: source, finalReply: true }])], activity: activity(1, "completed") }),
+    state: transportState({ messages: [userMessage("u", 1, "copy"), assistantMessage("a", 1, [{ type: "text", text: source, body: true }])], activity: activity(1, "completed") }),
   } });
   await page.goto("/sessions/42");
   const reply = page.locator('[data-role="assistant"]');

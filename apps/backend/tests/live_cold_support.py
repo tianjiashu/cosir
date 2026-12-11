@@ -41,6 +41,7 @@ from app.storage.store_engines import main_db_factory
 from app.tools.terminal_runtime.command.execution_result import ExecutionResult
 from app.tools.tool_handler.terminal import execute_terminal
 from app.tools.tool_handler.terminal.command_results import CommandResultRegistry, command_results
+from app.core.tool.tool_placement import ToolPlacement
 from tests.model_config_fixtures import create_model_config
 from tests.model_fixtures import stream_frames
 
@@ -118,6 +119,7 @@ def _install_probe_tools(session: SessionRecord) -> None:
                 handler=_hitl,
                 args_model=_NoArgs,
                 user_decision=True,
+                placement=ToolPlacement.activity(),
             )
         )
     if registry.get_tool_definition("probe_deferred") is None:
@@ -129,6 +131,7 @@ def _install_probe_tools(session: SessionRecord) -> None:
                 handler=_deferred_probe,
                 args_model=_NoArgs,
                 deferred=True,
+                placement=ToolPlacement.activity(),
             )
         )
     surface = session.tool_surface.model_copy(deep=True)
@@ -302,6 +305,7 @@ def normalized(state: dict[str, Any]) -> dict[str, Any]:
                 "inherited": message["inherited"],
                 "outcome": message["outcome"],
                 "parts": message["parts"],
+                "composition": message["composition"],
             }
         )
     return {

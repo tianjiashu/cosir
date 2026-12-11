@@ -27,6 +27,7 @@ from app.core.tool.tool_registry import ToolRegistry
 from app.models.message_context.session_context import SessionContextRecord
 from app.models.session.session_extra import SessionExtra
 from app.tools.tool_handler.file.read_file import ReadFileTool
+from app.core.tool.tool_placement import ToolPlacements
 
 # ============================================================================
 # 共享装配
@@ -270,7 +271,7 @@ def test_t4_cold_rebuild_retains_disabled_call_failure(
         ),
     ]
 
-    parts = pair_tool_parts(rows, {})
+    parts = pair_tool_parts(rows)
 
     assert set(parts) == {"normal-1", "hidden-1"}, f"实际 part={sorted(parts)}"
     assert parts["normal-1"]["status"] == "completed"
@@ -305,7 +306,7 @@ def test_t4_cold_rebuild_unfinished_call_stays_cancelled(
         ),
     ]
 
-    parts = pair_tool_parts(rows, {})
+    parts = pair_tool_parts(rows)
 
     assert len(parts) == 2
     assert parts["hidden-1"]["status"] == "cancelled"
@@ -374,7 +375,7 @@ def test_t4_rebuild_snapshot_materializes_all_tool_results(
         ),
     ]
 
-    snapshot = rebuild_snapshot(session, [run], rows, {})
+    snapshot = rebuild_snapshot(session, [run], rows, ToolPlacements({}))
     parts = snapshot["messages"][-1]["parts"]
 
     tool_part_ids = [part["toolCallId"] for part in parts if part["type"] == "tool-call"]
@@ -411,7 +412,7 @@ def test_t4_orphan_tool_message_raises_runtime_error(
     ]
 
     with pytest.raises(RuntimeError, match="未闭合tool"):
-        pair_tool_parts(rows, {})
+        pair_tool_parts(rows)
 
 
 def test_t4_build_run_error_contract(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -484,7 +485,7 @@ def test_t4_delegation_display_data_backfills_child_locators(
         ),
     ]
 
-    part = pair_tool_parts(rows, {})["delegate-1"]
+    part = pair_tool_parts(rows)["delegate-1"]
 
     assert part["displayData"]["child_session_id"] == 22
     assert "child_session_id" not in part

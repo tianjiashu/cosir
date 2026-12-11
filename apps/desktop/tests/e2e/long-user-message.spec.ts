@@ -7,7 +7,7 @@ const LONG_TEXT = Array.from({ length: 40 }, (_, line) => `第 ${line + 1} 条�
 async function seedConversation(request: Parameters<typeof seedState>[0], sessionId: number, userText: string) {
   await request.post(`${API_ORIGIN}/__test__/reset`);
   await request.post(`${API_ORIGIN}/__test__/seed-session`, { data: { sessionId, title: "长消息" } });
-  await seedState(request, sessionId, completedState(1, { id: "u", parts: [{ type: "text", text: userText }] }, [{ type: "text", text: "收到。", finalReply: true }]));
+  await seedState(request, sessionId, completedState(1, { id: "u", parts: [{ type: "text", text: userText }] }, [{ type: "text", text: "收到。", body: true }]));
 }
 
 /** 两端渐隐长度由滚动驱动动画写进注册过的自定义属性，读计算值即是此刻真实生效的渐隐。 */

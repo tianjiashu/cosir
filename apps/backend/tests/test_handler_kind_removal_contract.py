@@ -48,6 +48,7 @@ from app.core.tool.schemas import (
 from app.core.tool.tool_registry import ToolRegistry
 from app.core.workflow.nodes import tools_node
 from app.models.session.session_extra import SessionExtra
+from app.core.tool.tool_placement import ToolPlacement
 from tests.runtime_context_stub import admitting, run_batch, runtime_stub
 from tests.tool_executor_fakes import emit_running
 
@@ -90,6 +91,7 @@ def _make_definition(name: str = "probe_tool", **overrides: Any) -> ToolDefiniti
         "description": "probe",
         "handler": _sync_probe_handler,
         "args_model": _ProbeArgs,
+        "placement": ToolPlacement.activity(),
     }
     base.update(overrides)
     return ToolDefinition(**base)
@@ -214,7 +216,7 @@ def test_tool_definition_default_contract_values_after_field_removal() -> None:
     assert not hasattr(definition, "schema_provider")
 
 
-def test_tool_definition_requires_handler_and_args_model() -> None:
+def test_tool_definition_requires_handler_args_model_and_placement() -> None:
     """必填契约字段缺失时必须抛 TypeError（防止删除字段时顺手放宽构造约束）。"""
 
     with pytest.raises(TypeError):
@@ -223,6 +225,7 @@ def test_tool_definition_requires_handler_and_args_model() -> None:
             group="probe",
             description="d",
             args_model=_ProbeArgs,
+            placement=ToolPlacement.activity(),
         )
     with pytest.raises(TypeError):
         ToolDefinition(  # type: ignore[call-arg]
@@ -230,7 +233,25 @@ def test_tool_definition_requires_handler_and_args_model() -> None:
             group="probe",
             description="d",
             handler=_sync_probe_handler,
+            placement=ToolPlacement.activity(),
         )
+    # 没声明放在哪就建不出来：默认成过程时，卡片旁边的话会被折起来而没人报错。
+    with pytest.raises(TypeError, match="placement"):
+        ToolDefinition(  # type: ignore[call-arg]
+            name="missing_placement",
+            group="probe",
+            description="d",
+            handler=_sync_probe_handler,
+            args_model=_ProbeArgs,
+        )
+
+
+def test_content_identity_must_be_an_argument_of_the_tool() -> None:
+    """认内容的参数名写错时注册就失败；放行的话每次修改都会被当成新的一份。"""
+
+    with pytest.raises(ValueError, match="titel"):
+        ToolRegistry([_make_definition(placement=ToolPlacement.content(identity="titel"))])
+    ToolRegistry([_make_definition(placement=ToolPlacement.content(identity="message"))])
 
 
 def test_model_projection_exposes_strict_function_contract() -> None:
@@ -283,11 +304,11 @@ def test_normalized_returns_self_when_parameters_schema_supplied() -> None:
 def test_normalized_preserves_every_carried_contract_field() -> None:
     """normalized() 生成的副本必须逐字段保留调度/展示契约（防新副本漏字段）。"""
 
-    definition = _make_definition(conversation_presentation="standalone", deferred=True)
+    definition = _make_definition(placement=ToolPlacement.standalone(), deferred=True)
 
     normalized = definition.normalized()
 
-    assert normalized.conversation_presentation == "standalone"
+    assert normalized.placement == ToolPlacement.standalone()
     assert normalized.deferred is True
     assert normalized.args_model is _ProbeArgs
     assert normalized.handler is definition.handler

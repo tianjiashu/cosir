@@ -1,0 +1,1133 @@
+{
+  "placements": {
+    "ask_user": {
+      "area": "standalone",
+      "card": null
+    },
+    "delegate_task": {
+      "area": "standalone",
+      "card": null
+    },
+    "edit_widget": {
+      "area": "content",
+      "card": null
+    },
+    "offer_next_step": {
+      "area": "footer",
+      "card": "next-step"
+    },
+    "present_deliverables": {
+      "area": "content",
+      "card": null
+    },
+    "propose_configuration": {
+      "area": "footer",
+      "card": "configuration"
+    },
+    "show_widget": {
+      "area": "content",
+      "card": null
+    },
+    "start_session": {
+      "area": "footer",
+      "card": "proposals"
+    },
+    "wait_messages": {
+      "area": "hidden",
+      "card": null
+    }
+  },
+  "cases": [
+    {
+      "name": "卡片与前后的话按输出顺序",
+      "parts": [
+        {
+          "type": "text",
+          "text": "我先查代码",
+          "status": "completed",
+          "sourceSequence": 1
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "c1",
+          "toolName": "read_file",
+          "status": "completed",
+          "awaitingUser": false
+        },
+        {
+          "type": "text",
+          "text": "原理如下",
+          "status": "completed",
+          "sourceSequence": 2
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "w1",
+          "toolName": "show_widget",
+          "status": "completed",
+          "awaitingUser": false,
+          "widget": {
+            "title": "flow",
+            "code": "<p>w1</p>",
+            "height": 80,
+            "screenshot": null
+          }
+        },
+        {
+          "type": "text",
+          "text": "图里可以看到",
+          "status": "completed",
+          "sourceSequence": 3
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "c2",
+          "toolName": "read_file",
+          "status": "completed",
+          "awaitingUser": false
+        },
+        {
+          "type": "text",
+          "text": "总结",
+          "status": "completed",
+          "sourceSequence": 4
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "n1",
+          "toolName": "offer_next_step",
+          "status": "completed",
+          "awaitingUser": false,
+          "displayData": {
+            "kind": "next-step"
+          }
+        }
+      ],
+      "finished": true,
+      "settled": true,
+      "composition": {
+        "final": true,
+        "answer": [
+          2,
+          4,
+          6
+        ],
+        "sections": [
+          {
+            "kind": "text",
+            "zone": "process",
+            "parts": [
+              0
+            ]
+          },
+          {
+            "kind": "calls",
+            "zone": "process",
+            "parts": [
+              1
+            ],
+            "start": 1
+          },
+          {
+            "kind": "text",
+            "zone": "body",
+            "parts": [
+              2
+            ]
+          },
+          {
+            "kind": "widget",
+            "zone": "body",
+            "parts": [
+              3
+            ]
+          },
+          {
+            "kind": "text",
+            "zone": "body",
+            "parts": [
+              4
+            ]
+          },
+          {
+            "kind": "calls",
+            "zone": "process",
+            "parts": [
+              5
+            ],
+            "start": 5
+          },
+          {
+            "kind": "text",
+            "zone": "body",
+            "parts": [
+              6
+            ]
+          },
+          {
+            "kind": "next-step",
+            "zone": "footer",
+            "parts": [
+              7
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "改过的卡片留在原位",
+      "parts": [
+        {
+          "type": "tool-call",
+          "toolCallId": "w1",
+          "toolName": "show_widget",
+          "status": "completed",
+          "awaitingUser": false,
+          "widget": {
+            "title": "flow",
+            "code": "<p>w1</p>",
+            "height": 80,
+            "screenshot": null
+          }
+        },
+        {
+          "type": "text",
+          "text": "修一下",
+          "status": "completed",
+          "sourceSequence": 2
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "w2",
+          "toolName": "show_widget",
+          "status": "completed",
+          "awaitingUser": false,
+          "widget": {
+            "title": "flow",
+            "code": "<p>w2</p>",
+            "height": 80,
+            "screenshot": null
+          }
+        },
+        {
+          "type": "text",
+          "text": "解释",
+          "status": "completed",
+          "sourceSequence": 3
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "w3",
+          "toolName": "show_widget",
+          "status": "completed",
+          "awaitingUser": false,
+          "widget": {
+            "title": "other",
+            "code": "<p>w3</p>",
+            "height": 80,
+            "screenshot": null
+          }
+        }
+      ],
+      "finished": true,
+      "settled": true,
+      "composition": {
+        "final": true,
+        "answer": [
+          3
+        ],
+        "sections": [
+          {
+            "kind": "widget",
+            "zone": "body",
+            "parts": [
+              2
+            ]
+          },
+          {
+            "kind": "text",
+            "zone": "process",
+            "parts": [
+              1
+            ]
+          },
+          {
+            "kind": "calls",
+            "zone": "process",
+            "parts": [
+              2
+            ],
+            "start": 2
+          },
+          {
+            "kind": "text",
+            "zone": "body",
+            "parts": [
+              3
+            ]
+          },
+          {
+            "kind": "widget",
+            "zone": "body",
+            "parts": [
+              4
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "没画出来的卡片只留失败的调用",
+      "parts": [
+        {
+          "type": "text",
+          "text": "原理如下",
+          "status": "completed",
+          "sourceSequence": 1
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "w1",
+          "toolName": "show_widget",
+          "status": "failed",
+          "awaitingUser": false
+        },
+        {
+          "type": "text",
+          "text": "文字说明",
+          "status": "completed",
+          "sourceSequence": 2
+        }
+      ],
+      "finished": true,
+      "settled": true,
+      "composition": {
+        "final": true,
+        "answer": [
+          0,
+          2
+        ],
+        "sections": [
+          {
+            "kind": "text",
+            "zone": "body",
+            "parts": [
+              0
+            ]
+          },
+          {
+            "kind": "calls",
+            "zone": "process",
+            "parts": [
+              1
+            ],
+            "start": 1
+          },
+          {
+            "kind": "text",
+            "zone": "body",
+            "parts": [
+              2
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "交付物不挪位、重交只留最后一次",
+      "parts": [
+        {
+          "type": "text",
+          "text": "结论",
+          "status": "completed",
+          "sourceSequence": 1
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "d1",
+          "toolName": "present_deliverables",
+          "status": "completed",
+          "awaitingUser": false,
+          "deliverables": [
+            {
+              "type": "url",
+              "key": "a",
+              "caption": null,
+              "url": "a"
+            },
+            {
+              "type": "url",
+              "key": "b",
+              "caption": null,
+              "url": "b"
+            }
+          ]
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "d2",
+          "toolName": "present_deliverables",
+          "status": "completed",
+          "awaitingUser": false,
+          "deliverables": [
+            {
+              "type": "url",
+              "key": "b",
+              "caption": null,
+              "url": "b"
+            }
+          ]
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "d3",
+          "toolName": "present_deliverables",
+          "status": "completed",
+          "awaitingUser": false,
+          "deliverables": [
+            {
+              "type": "url",
+              "key": "b",
+              "caption": null,
+              "url": "b"
+            }
+          ]
+        }
+      ],
+      "finished": true,
+      "settled": true,
+      "composition": {
+        "final": true,
+        "answer": [
+          0
+        ],
+        "sections": [
+          {
+            "kind": "text",
+            "zone": "body",
+            "parts": [
+              0
+            ]
+          },
+          {
+            "kind": "deliverables",
+            "zone": "body",
+            "parts": [
+              1
+            ],
+            "keys": [
+              "a"
+            ]
+          },
+          {
+            "kind": "calls",
+            "zone": "process",
+            "parts": [
+              2
+            ],
+            "start": 2
+          },
+          {
+            "kind": "deliverables",
+            "zone": "body",
+            "parts": [
+              3
+            ],
+            "keys": [
+              "b"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "运行中全部可见",
+      "parts": [
+        {
+          "type": "text",
+          "text": "旁白",
+          "status": "completed",
+          "sourceSequence": 1
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "c1",
+          "toolName": "read_file",
+          "status": "running",
+          "awaitingUser": false
+        },
+        {
+          "type": "text",
+          "text": "还在写",
+          "status": "completed",
+          "sourceSequence": 2
+        }
+      ],
+      "finished": false,
+      "settled": false,
+      "composition": {
+        "final": false,
+        "answer": [
+          0,
+          2
+        ],
+        "sections": [
+          {
+            "kind": "text",
+            "zone": "body",
+            "parts": [
+              0
+            ]
+          },
+          {
+            "kind": "calls",
+            "zone": "process",
+            "parts": [
+              1
+            ],
+            "start": 1
+          },
+          {
+            "kind": "text",
+            "zone": "body",
+            "parts": [
+              2
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "停止的回复没有最终正文",
+      "parts": [
+        {
+          "type": "text",
+          "text": "半截",
+          "status": "completed",
+          "sourceSequence": 1
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "c1",
+          "toolName": "read_file",
+          "status": "cancelled",
+          "awaitingUser": false
+        }
+      ],
+      "finished": true,
+      "settled": true,
+      "composition": {
+        "final": false,
+        "answer": [
+          0
+        ],
+        "sections": [
+          {
+            "kind": "text",
+            "zone": "process",
+            "parts": [
+              0
+            ]
+          },
+          {
+            "kind": "calls",
+            "zone": "process",
+            "parts": [
+              1
+            ],
+            "start": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "空白不显示也不切断，来信成组",
+      "parts": [
+        {
+          "type": "tool-call",
+          "toolCallId": "c1",
+          "toolName": "read_file",
+          "status": "completed",
+          "awaitingUser": false
+        },
+        {
+          "type": "text",
+          "text": "\n",
+          "status": "completed",
+          "sourceSequence": 1
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "c2",
+          "toolName": "read_file",
+          "status": "completed",
+          "awaitingUser": false
+        },
+        {
+          "type": "agent-message",
+          "id": "m1",
+          "text": "汇报",
+          "source": {
+            "sessionId": 3,
+            "name": "子 Agent",
+            "report": null
+          }
+        },
+        {
+          "type": "text",
+          "text": " ",
+          "status": "completed",
+          "sourceSequence": 2
+        },
+        {
+          "type": "agent-message",
+          "id": "m2",
+          "text": "汇报",
+          "source": {
+            "sessionId": 3,
+            "name": "子 Agent",
+            "report": null
+          }
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "c3",
+          "toolName": "read_file",
+          "status": "completed",
+          "awaitingUser": false
+        },
+        {
+          "type": "agent-message",
+          "id": "m3",
+          "text": "汇报",
+          "source": {
+            "sessionId": 3,
+            "name": "子 Agent",
+            "report": null
+          }
+        }
+      ],
+      "finished": false,
+      "settled": true,
+      "composition": {
+        "final": false,
+        "answer": [],
+        "sections": [
+          {
+            "kind": "calls",
+            "zone": "process",
+            "parts": [
+              0,
+              2
+            ],
+            "start": 0
+          },
+          {
+            "kind": "agents",
+            "zone": "body",
+            "parts": [
+              3,
+              5
+            ]
+          },
+          {
+            "kind": "calls",
+            "zone": "process",
+            "parts": [
+              6
+            ],
+            "start": 6
+          },
+          {
+            "kind": "agents",
+            "zone": "body",
+            "parts": [
+              7
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "内部动作与没做成的卡片只在要看时出现",
+      "parts": [
+        {
+          "type": "tool-call",
+          "toolCallId": "q1",
+          "toolName": "wait_messages",
+          "status": "completed",
+          "awaitingUser": false
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "q2",
+          "toolName": "wait_messages",
+          "status": "failed",
+          "awaitingUser": false
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "q3",
+          "toolName": "wait_messages",
+          "status": "cancelled",
+          "awaitingUser": false
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "q4",
+          "toolName": "wait_messages",
+          "status": "pending",
+          "awaitingUser": false,
+          "background": {
+            "label": "x",
+            "startedAt": "t",
+            "endedAt": null
+          }
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "p0",
+          "toolName": "start_session",
+          "status": "running",
+          "awaitingUser": false
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "p2",
+          "toolName": "start_session",
+          "status": "failed",
+          "awaitingUser": false
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "g2",
+          "toolName": "propose_configuration",
+          "status": "failed",
+          "awaitingUser": false
+        }
+      ],
+      "finished": false,
+      "settled": true,
+      "composition": {
+        "final": false,
+        "answer": [],
+        "sections": [
+          {
+            "kind": "calls",
+            "zone": "process",
+            "parts": [
+              1,
+              2,
+              3,
+              5,
+              6
+            ],
+            "start": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "独占一行的调用切断前后的过程",
+      "parts": [
+        {
+          "type": "tool-call",
+          "toolCallId": "c1",
+          "toolName": "read_file",
+          "status": "completed",
+          "awaitingUser": false
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "a1",
+          "toolName": "ask_user",
+          "status": "completed",
+          "awaitingUser": false
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "c2",
+          "toolName": "read_file",
+          "status": "completed",
+          "awaitingUser": false
+        }
+      ],
+      "finished": false,
+      "settled": true,
+      "composition": {
+        "final": false,
+        "answer": [],
+        "sections": [
+          {
+            "kind": "calls",
+            "zone": "process",
+            "parts": [
+              0
+            ],
+            "start": 0
+          },
+          {
+            "kind": "standalone",
+            "zone": "process",
+            "parts": [
+              1
+            ]
+          },
+          {
+            "kind": "calls",
+            "zone": "process",
+            "parts": [
+              2
+            ],
+            "start": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "末尾区段顺序固定",
+      "parts": [
+        {
+          "type": "tool-call",
+          "toolCallId": "n1",
+          "toolName": "offer_next_step",
+          "status": "completed",
+          "awaitingUser": false,
+          "displayData": {
+            "kind": "next-step"
+          }
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "n2",
+          "toolName": "offer_next_step",
+          "status": "completed",
+          "awaitingUser": false,
+          "displayData": {
+            "kind": "next-step"
+          }
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "m1",
+          "toolName": "read_file",
+          "status": "failed",
+          "awaitingUser": false,
+          "mcpSignIn": {
+            "scope": "system",
+            "server": "gh"
+          }
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "m2",
+          "toolName": "read_file",
+          "status": "failed",
+          "awaitingUser": false,
+          "mcpSignIn": {
+            "scope": "system",
+            "server": "gh"
+          }
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "m3",
+          "toolName": "read_file",
+          "status": "failed",
+          "awaitingUser": false,
+          "mcpSignIn": {
+            "scope": "workspace",
+            "server": "gh"
+          }
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "p1",
+          "toolName": "start_session",
+          "status": "completed",
+          "awaitingUser": false,
+          "displayData": {
+            "kind": "session-proposal"
+          }
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "g1",
+          "toolName": "propose_configuration",
+          "status": "completed",
+          "awaitingUser": false,
+          "displayData": {
+            "kind": "configuration-proposal"
+          }
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "f1",
+          "toolName": "write_file",
+          "status": "completed",
+          "awaitingUser": false,
+          "displayData": {
+            "kind": "file-changes",
+            "changes": [
+              {
+                "workspacePath": "a.py"
+              }
+            ]
+          }
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "f2",
+          "toolName": "write_file",
+          "status": "completed",
+          "awaitingUser": false,
+          "displayData": {
+            "kind": "file-changes",
+            "changes": [
+              {
+                "workspacePath": null
+              }
+            ]
+          }
+        },
+        {
+          "type": "text",
+          "text": "总结",
+          "status": "completed",
+          "sourceSequence": 9
+        }
+      ],
+      "finished": true,
+      "settled": true,
+      "composition": {
+        "final": true,
+        "answer": [
+          9
+        ],
+        "sections": [
+          {
+            "kind": "calls",
+            "zone": "process",
+            "parts": [
+              2,
+              3,
+              4,
+              7,
+              8
+            ],
+            "start": 0
+          },
+          {
+            "kind": "text",
+            "zone": "body",
+            "parts": [
+              9
+            ]
+          },
+          {
+            "kind": "changes",
+            "zone": "footer",
+            "parts": [
+              7,
+              8
+            ]
+          },
+          {
+            "kind": "configuration",
+            "zone": "footer",
+            "parts": [
+              6
+            ]
+          },
+          {
+            "kind": "proposals",
+            "zone": "footer",
+            "parts": [
+              5
+            ]
+          },
+          {
+            "kind": "sign-ins",
+            "zone": "footer",
+            "parts": [
+              2,
+              4
+            ]
+          },
+          {
+            "kind": "next-step",
+            "zone": "footer",
+            "parts": [
+              1
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "运行中的末尾区段",
+      "parts": [
+        {
+          "type": "tool-call",
+          "toolCallId": "n1",
+          "toolName": "offer_next_step",
+          "status": "completed",
+          "awaitingUser": false,
+          "displayData": {
+            "kind": "next-step"
+          }
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "n2",
+          "toolName": "offer_next_step",
+          "status": "completed",
+          "awaitingUser": false,
+          "displayData": {
+            "kind": "next-step"
+          }
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "m1",
+          "toolName": "read_file",
+          "status": "failed",
+          "awaitingUser": false,
+          "mcpSignIn": {
+            "scope": "system",
+            "server": "gh"
+          }
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "m2",
+          "toolName": "read_file",
+          "status": "failed",
+          "awaitingUser": false,
+          "mcpSignIn": {
+            "scope": "system",
+            "server": "gh"
+          }
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "m3",
+          "toolName": "read_file",
+          "status": "failed",
+          "awaitingUser": false,
+          "mcpSignIn": {
+            "scope": "workspace",
+            "server": "gh"
+          }
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "p1",
+          "toolName": "start_session",
+          "status": "completed",
+          "awaitingUser": false,
+          "displayData": {
+            "kind": "session-proposal"
+          }
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "g1",
+          "toolName": "propose_configuration",
+          "status": "completed",
+          "awaitingUser": false,
+          "displayData": {
+            "kind": "configuration-proposal"
+          }
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "f1",
+          "toolName": "write_file",
+          "status": "completed",
+          "awaitingUser": false,
+          "displayData": {
+            "kind": "file-changes",
+            "changes": [
+              {
+                "workspacePath": "a.py"
+              }
+            ]
+          }
+        },
+        {
+          "type": "tool-call",
+          "toolCallId": "f2",
+          "toolName": "write_file",
+          "status": "completed",
+          "awaitingUser": false,
+          "displayData": {
+            "kind": "file-changes",
+            "changes": [
+              {
+                "workspacePath": null
+              }
+            ]
+          }
+        },
+        {
+          "type": "text",
+          "text": "总结",
+          "status": "completed",
+          "sourceSequence": 9
+        }
+      ],
+      "finished": false,
+      "settled": false,
+      "composition": {
+        "final": false,
+        "answer": [
+          9
+        ],
+        "sections": [
+          {
+            "kind": "calls",
+            "zone": "process",
+            "parts": [
+              2,
+              3,
+              4,
+              7,
+              8
+            ],
+            "start": 0
+          },
+          {
+            "kind": "text",
+            "zone": "body",
+            "parts": [
+              9
+            ]
+          },
+          {
+            "kind": "configuration",
+            "zone": "footer",
+            "parts": [
+              6
+            ]
+          },
+          {
+            "kind": "proposals",
+            "zone": "footer",
+            "parts": [
+              5
+            ]
+          },
+          {
+            "kind": "sign-ins",
+            "zone": "footer",
+            "parts": [
+              2,
+              4
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import type { TransportState } from "../../lib/assistant/contract";
+import type { FixtureState } from "./transport-fixtures";
 import { API_ORIGIN as origin } from "./e2e-env";
 
 /**
@@ -10,7 +10,7 @@ import { API_ORIGIN as origin } from "./e2e-env";
 const LAUNCH = { modelConfigId: null, reasoningEffort: null };
 const EXISTING = "这是已经写好的一段回复，打开会话时应当直接显示，而不是逐字重新淡入。".repeat(3);
 
-const running: TransportState = {
+const running: FixtureState = {
   title: "运行中的会话",
   messages: [
     { id: "10", role: "user", turn: 1, inherited: false, origin: null, clientMessageId: null, outcome: null, parts: [{ type: "text", text: "写一段说明", status: "completed" }] },

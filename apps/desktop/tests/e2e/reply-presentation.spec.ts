@@ -1,7 +1,8 @@
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 
-import type { TransportDeliverable, TransportMessagePart, TransportState } from "../../lib/assistant/contract";
-import { completedState, seedState } from "./transport-fixtures";
+import type { TransportDeliverable } from "@/lib/assistant/contract";
+import type { FixturePart } from "../support/compose-reply.mjs";
+import { completedState, seedState, type FixtureState } from "./transport-fixtures";
 import { fakeBrowserCalls, installFakeDesktopHost } from "./fake-desktop-host";
 import { API_ORIGIN as origin } from "./e2e-env";
 import { stubWorkspaceFiles, type StubFile } from "./workspace-files-stubs";
@@ -25,27 +26,27 @@ const DELIVERABLES = [
   file(null, "/tmp/outside/page.html"),
 ] as const;
 
-const FILES: TransportMessagePart = {
-  type: "tool-call", toolCallId: "call-files", toolName: "present_deliverables", presentation: "quiet",
+const FILES: FixturePart = {
+  type: "tool-call", toolCallId: "call-files", toolName: "present_deliverables",
   args: { items: DELIVERABLES.map((item) => ({ target: item.key })) },
   status: "completed", awaitingUser: false,
   deliverables: [...DELIVERABLES],
 };
-const OFFER: TransportMessagePart = {
-  type: "tool-call", toolCallId: "call-offer", toolName: "offer_next_step", presentation: "quiet",
+const OFFER: FixturePart = {
+  type: "tool-call", toolCallId: "call-offer", toolName: "offer_next_step",
   args: { ask: "要把同样的修复应用到移动端吗？", replies: ["好，应用", "先不用"] },
   status: "completed", awaitingUser: false,
   displayData: { kind: "next-step", ask: "要把同样的修复应用到移动端吗？", replies: ["好，应用", "先不用"], recap: "桌面端的修复已合入，测试通过；移动端还没改。" },
 };
 
-function deliveredState(): TransportState {
+function deliveredState(): FixtureState {
   const state = completedState(1, { id: "u-1", parts: [{ type: "text", text: "写一份报告", status: "completed" }] }, [
-    FILES, OFFER, { type: "text", text: "报告写好了。", status: "completed", finalReply: true },
+    FILES, OFFER, { type: "text", text: "报告写好了。", status: "completed", body: true },
   ]);
   return { ...state, activity: { ...state.activity!, launch: LAUNCH } };
 }
 
-async function open(page: Page, request: APIRequestContext, state: TransportState) {
+async function open(page: Page, request: APIRequestContext, state: FixtureState) {
   await seedState(request, SESSION_ID, state);
   await page.goto(`/sessions/${SESSION_ID}`);
   await expect(page.getByText("报告写好了。")).toBeVisible();
@@ -152,7 +153,7 @@ test("点下一步建议的按钮就是替用户发出标签原文，发出后�
 test("建议只在最后一条回复上可点：之后又有回合时留一行痕迹，展开看回顾与只读选项，交付物卡片仍在", async ({ page, request }) => {
   const first = deliveredState();
   const second = completedState(2, { id: "u-2", parts: [{ type: "text", text: "再看看别的", status: "completed" }] }, [
-    { type: "text", text: "看过了。", status: "completed", finalReply: true },
+    { type: "text", text: "看过了。", status: "completed", body: true },
   ]);
   // 结局属于 Run 最后一个回合的回复；这里两个回合各是一个已完成的 Run。
   await open(page, request, { ...second, messages: [...first.messages, ...second.messages] });
@@ -173,10 +174,10 @@ test("建议只在最后一条回复上可点：之后又有回合时留一行�
 });
 
 /** 只有交付物、没有建议的一个回合。 */
-function deliverablesOnly(deliverables: TransportDeliverable[]): TransportState {
-  const part: TransportMessagePart = { ...(FILES as Extract<TransportMessagePart, { type: "tool-call" }>), args: { items: deliverables.map((item) => ({ target: item.key })) }, deliverables };
+function deliverablesOnly(deliverables: TransportDeliverable[]): FixtureState {
+  const part: FixturePart = { ...(FILES as Extract<FixturePart, { type: "tool-call" }>), args: { items: deliverables.map((item) => ({ target: item.key })) }, deliverables };
   const state = completedState(1, { id: "u-1", parts: [{ type: "text", text: "交付", status: "completed" }] }, [
-    part, { type: "text", text: "报告写好了。", status: "completed", finalReply: true },
+    part, { type: "text", text: "报告写好了。", status: "completed", body: true },
   ]);
   return { ...state, activity: { ...state.activity!, launch: LAUNCH } };
 }
@@ -248,13 +249,13 @@ test("工作区外文件经交付物确认不存在后，正文里指向它的�
   await installFakeDesktopHost(page);
   const desktop = "/Users/demo/Desktop";
   await stubWorkspaceFiles(page, { files: { [`${desktop}/gone.csv`]: "missing", [`${desktop}/here.csv`]: { size: 10 } } });
-  const part: TransportMessagePart = {
-    ...(FILES as Extract<TransportMessagePart, { type: "tool-call" }>),
+  const part: FixturePart = {
+    ...(FILES as Extract<FixturePart, { type: "tool-call" }>),
     args: { items: [{ target: `${desktop}/gone.csv` }, { target: `${desktop}/here.csv` }] },
     deliverables: [file(null, `${desktop}/gone.csv`), file(null, `${desktop}/here.csv`)],
   };
   const state = completedState(1, { id: "u-1", parts: [{ type: "text", text: "交付", status: "completed" }] }, [
-    part, { type: "text", text: `报告写好了。见[报价单](${desktop}/gone.csv)与[明细](${desktop}/here.csv)。`, status: "completed", finalReply: true },
+    part, { type: "text", text: `报告写好了。见[报价单](${desktop}/gone.csv)与[明细](${desktop}/here.csv)。`, status: "completed", body: true },
   ]);
   await open(page, request, { ...state, activity: { ...state.activity!, launch: LAUNCH } });
   await expect(capsule(page, "gone.csv")).toHaveAttribute("data-unavailable", "true");
@@ -412,8 +413,8 @@ test("胶囊可拖出：dragstart 交给宿主发起系统拖动，拖出的是�
 
 test("侧栏「产出」卡列出整个会话的交付物：去重、最近在前、超过五条收进显示更多，点击进文件浏览器", async ({ page, request }) => {
   const turn = (index: number, deliverables: TransportDeliverable[]) => {
-    const part: TransportMessagePart = { ...(FILES as Extract<TransportMessagePart, { type: "tool-call" }>), toolCallId: `call-${index}`, args: { items: deliverables.map((item) => ({ target: item.key })) }, deliverables };
-    return completedState(index, { id: `u-${index}`, parts: [{ type: "text", text: `第 ${index} 次`, status: "completed" }] }, [part, { type: "text", text: `交付 ${index}`, status: "completed", finalReply: true }]);
+    const part: FixturePart = { ...(FILES as Extract<FixturePart, { type: "tool-call" }>), toolCallId: `call-${index}`, args: { items: deliverables.map((item) => ({ target: item.key })) }, deliverables };
+    return completedState(index, { id: `u-${index}`, parts: [{ type: "text", text: `第 ${index} 次`, status: "completed" }] }, [part, { type: "text", text: `交付 ${index}`, status: "completed", body: true }]);
   };
   const doc = (name: string) => file(name, `${ROOT}/${name}`);
   const first = turn(1, [doc("a.md"), doc("b.md"), doc("c.md")]);
@@ -434,8 +435,8 @@ test("侧栏「产出」卡列出整个会话的交付物：去重、最近在�
 // 目的：Agent 在工作区里新建的文件自动进侧栏「产出」，不出交付卡；工作区外（会话临时目录）的写入不进产出也不进改动卡。
 // 潜在缺陷：新建的报告只能在改动卡里翻到；或临时脚本混进产出与改动卡。
 test("工作区里新建的文件进侧栏「产出」、不出交付卡；临时目录里的写入只留在过程里", async ({ page, request }) => {
-  const write = (id: string, workspacePath: string | null, absolutePath: string): TransportMessagePart => ({
-    type: "tool-call", toolCallId: id, toolName: "write_file", presentation: "activity",
+  const write = (id: string, workspacePath: string | null, absolutePath: string): FixturePart => ({
+    type: "tool-call", toolCallId: id, toolName: "write_file",
     args: { path: absolutePath, content: "..." }, status: "completed", awaitingUser: false,
     displayData: { kind: "file-changes", changes: [{ workspacePath, absolutePath, status: "added", patch: null, insertions: 3, deletions: 0 }] },
     ...(workspacePath === null ? {} : { createdFiles: [file(workspacePath, absolutePath)] }),
@@ -443,7 +444,7 @@ test("工作区里新建的文件进侧栏「产出」、不出交付卡；临�
   const state = completedState(1, { id: "u-1", parts: [{ type: "text", text: "写份报告", status: "completed" }] }, [
     write("w-report", "docs/new-report.md", `${ROOT}/docs/new-report.md`),
     write("w-scratch", null, "/home/u/.cosir/scratch/42/overlap.py"),
-    { type: "text", text: "写好了。", status: "completed", finalReply: true },
+    { type: "text", text: "写好了。", status: "completed", body: true },
   ]);
   await seedState(request, SESSION_ID, { ...state, activity: { ...state.activity!, launch: LAUNCH } });
   await page.setViewportSize({ width: 1600, height: 900 });
@@ -457,12 +458,12 @@ test("工作区里新建的文件进侧栏「产出」、不出交付卡；临�
 });
 
 /** 一次交付：调用带这批的说明（展示数据 `note`），回合里还有一段过程。 */
-const presentCall = (id: string, deliverables: TransportDeliverable[], note: string | null): TransportMessagePart => ({
-  ...(FILES as Extract<TransportMessagePart, { type: "tool-call" }>), toolCallId: id,
+const presentCall = (id: string, deliverables: TransportDeliverable[], note: string | null): FixturePart => ({
+  ...(FILES as Extract<FixturePart, { type: "tool-call" }>), toolCallId: id,
   args: { items: deliverables.map((item) => ({ target: item.key })), note }, displayData: { kind: "deliverables", note }, deliverables,
 });
-const READ: TransportMessagePart = {
-  type: "tool-call", toolCallId: "call-read", toolName: "read_file", presentation: "activity", args: { path: "docs/report.md" },
+const READ: FixturePart = {
+  type: "tool-call", toolCallId: "call-read", toolName: "read_file", args: { path: "docs/report.md" },
   status: "completed", awaitingUser: false, displayData: null,
 };
 const slots = (page: Page) => page.locator('[data-role="assistant"] [data-slot="turn"] > div:not([hidden])').evaluateAll((nodes) =>
@@ -473,7 +474,7 @@ test("一次交付：说明在卡片顶部，卡片在最终回复之上，过�
   const state = completedState(1, { id: "u-1", parts: [{ type: "text", text: "写一份报告", status: "completed" }] }, [
     READ, { type: "text", text: "先看一下现有的。", status: "completed" },
     presentCall("p1", [DELIVERABLES[0], DELIVERABLES[3]], "报告与原始数据；表格已按点赞数排序。"),
-    { type: "text", text: "报告写好了。", status: "completed", finalReply: true },
+    { type: "text", text: "报告写好了。", status: "completed", body: true },
   ]);
   await open(page, request, state);
   const card = page.locator('[data-slot="deliverables-card"]');
@@ -484,13 +485,13 @@ test("一次交付：说明在卡片顶部，卡片在最终回复之上，过�
   expect(await slots(page)).toEqual(["process-part", "prose-part", "deliverables-part", "prose-part"]);
 });
 
-// 目的：多次交付一次一张卡、各带各的说明；潜在缺陷：合成一张后说明对不上，重交的文件出现两次，或答案与交付写在一起时卡片夹在答案下面。
-test("多次交付：每次一张卡、各带说明，重交的成果只在后一张；答案与交付同一条回复时卡片也在回复之上", async ({ page, request }) => {
+// 目的：多次交付一次一张卡、各带各的说明；潜在缺陷：合成一张后说明对不上，重交的文件出现两次，或落定时卡片被挪离它交付的位置。
+test("多次交付：每次一张卡、各带说明，重交的成果只在后一张；卡片与正文按输出顺序排", async ({ page, request }) => {
   const state = completedState(1, { id: "u-1", parts: [{ type: "text", text: "改页面", status: "completed" }] }, [
     READ, presentCall("p1", [DELIVERABLES[2], DELIVERABLES[0]], "本地起好的预览站。"),
-    { type: "text", text: "完整答案在这里。", status: "completed", finalReply: true },
+    { type: "text", text: "完整答案在这里。", status: "completed", body: true },
     presentCall("p2", [DELIVERABLES[0], DELIVERABLES[1]], "改完的报告和构建产物。"),
-    { type: "text", text: "想细看告诉我。", status: "completed", finalReply: true },
+    { type: "text", text: "想细看告诉我。", status: "completed", body: true },
   ]);
   await seedState(request, SESSION_ID, state);
   await page.goto(`/sessions/${SESSION_ID}`);
@@ -499,7 +500,7 @@ test("多次交付：每次一张卡、各带说明，重交的成果只在后�
   await expect(cards.locator('[data-slot="deliverables-note"]')).toHaveText(["本地起好的预览站。", "改完的报告和构建产物。"]);
   await expect(cards.nth(0).locator('[data-slot="deliverable-capsule"]')).toHaveCount(1);
   await expect(cards.nth(1).locator('[data-slot="deliverable-capsule"]')).toHaveCount(2);
-  expect(await slots(page)).toEqual(["deliverables-part", "deliverables-part", "prose-part", "prose-part"]);
+  expect(await slots(page)).toEqual(["deliverables-part", "prose-part", "deliverables-part", "prose-part"]);
   await page.screenshot({ path: test.info().outputPath("multiple.png"), animations: "disabled" });
 });
 

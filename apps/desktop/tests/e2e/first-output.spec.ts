@@ -50,7 +50,7 @@ test("dark quiet waiting and reduced motion preserve status without a tool card"
   await page.emulateMedia({ reducedMotion: "reduce" });
   await seedState(request, 42, transportState({
     messages: [userMessage("u", 1), assistantMessage("a", 1, [
-      toolCallPart("wait", "wait_messages", { presentation: "quiet", status: "completed" }),
+      toolCallPart("wait", "wait_messages", { status: "completed" }),
       toolCallPart("bg", "execute_terminal", { status: "pending", background: { label: "验证", startedAt: new Date().toISOString(), endedAt: null } }),
     ])], activity: activity(1, "suspended"),
   }));

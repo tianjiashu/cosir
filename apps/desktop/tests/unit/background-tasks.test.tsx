@@ -61,7 +61,7 @@ function entry(toolCallId: string, overrides: Partial<BackgroundCommandEntry> = 
 }
 
 function terminalPart(toolCallId: string, overrides: Partial<TransportToolCallPart> = {}): TransportToolCallPart {
-  return {presentation: "activity",
+  return {
     type: "tool-call",
     toolCallId,
     toolName: "execute_terminal",
@@ -135,7 +135,7 @@ describe("snapshot background.tasks 与工具 part background", () => {
   });
 
   it("converter 用后端短提示说明后台占位的取消原因", () => {
-    const interrupted = toToolCallPart({presentation: "activity",  type: "tool-call", toolCallId: "c2", toolName: "execute_terminal", args: {}, status: "cancelled", cancelReason: "已中断", background: { ...WORK, endedAt: "2026-10-28T08:05:00+00:00" }, awaitingUser: false });
+    const interrupted = toToolCallPart({ type: "tool-call", toolCallId: "c2", toolName: "execute_terminal", args: {}, status: "cancelled", cancelReason: "已中断", background: { ...WORK, endedAt: "2026-10-28T08:05:00+00:00" }, awaitingUser: false });
     expect(readToolArtifact((interrupted as { artifact?: unknown }).artifact).cancelReason).toBe("已中断");
   });
 });

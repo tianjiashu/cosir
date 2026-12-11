@@ -9,12 +9,12 @@ vi.mock("@/lib/assistant/turn/disclosure-store", async (original) => ({
 }));
 import { ProcessBlock } from "@/components/conversation/turn/process-block";
 import { ActivityStatus } from "@/components/conversation/turn/thinking-label";
-import { projectTurn } from "@/lib/assistant/turn/turn-layout";
+import { layoutOf } from "../support/turn-layout";
 import { toolCallPart } from "./transport-fixtures";
 import type { TransportMessagePart } from "@/lib/assistant/contract";
 const call = (id: string, status: TransportToolCallPart["status"] = "completed") => toolCallPart(id, "read_file", { status });
 function render(status: TransportToolCallPart["status"] = "completed") {
-  const group = projectTurn([call("a"), call("b", status)], "running").blocks[0];
+  const group = layoutOf([call("a"), call("b", status)], status === "running" ? "running" : "settled").blocks[0];
   if (group.kind !== "activity") throw new Error("Expected activity interval");
   // 汇总缩略图经打开器把读到的图对应回文件（`useOpenLink` 要 QueryClient）。
   return renderToStaticMarkup(
@@ -72,7 +72,7 @@ describe("activity row outputs", () => {
     ...["a", "b", "c", "d", "e"].map((c) => toolCallPart(`r-${c}`, "read_file", { status: "completed", displayData: { kind: "image-read", path: `${c}.png`, asset_id: asset(c), width: 1, height: 1 } })),
   ];
   it("shows the summed diff in the head and the latest three images beside it", () => {
-    const group = projectTurn(parts, "settled").blocks[0];
+    const group = layoutOf(parts, "settled").blocks[0];
     if (group.kind !== "activity") throw new Error("Expected activity interval");
     const html = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><ProcessBlock sessionId={1} messageId="m" group={group} renderCall={() => null} /></QueryClientProvider>);
     const head = html.slice(html.indexOf('data-slot="activity-head"'), html.indexOf("</button>"));

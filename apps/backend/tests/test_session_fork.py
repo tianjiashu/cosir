@@ -44,6 +44,7 @@ from app.service.session.session_service import SessionService
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
 from app.session_runtime.workspace_operation_registry import workspace_operations
 from app.storage.model.session_model import SessionModel
+from app.core.tool.tool_placement import ToolPlacements
 
 # 分叉前 Agent 已看到的一份工作区规则（系统行上的初始基准）。
 _SEEN = PromptSourceEntry(fingerprint="fp")
@@ -181,9 +182,7 @@ def snapshot(store, target):
     state = rebuild_snapshot(
         target,
         store.runs.list_by_session(target.id),
-        store.contexts.get(target.id, include_in_context=False),
-        {},
-    )
+        store.contexts.get(target.id, include_in_context=False), ToolPlacements({}))
     validate_snapshot(state)
     return state
 
@@ -798,6 +797,7 @@ def test_runtime_controls_ignore_inherited_tool_and_scopes_pair_reused_ids(fork_
     manager = RuntimeMessageContextManager.__new__(RuntimeMessageContextManager)
     manager._used_call_ids = set()
     manager._response_call_ids = {}
+    manager._response_call_offsets = []
     manager._entries = s.context.entries_in_context(child.id)
     assert manager._find_tool_call("reused") is None
     assert manager.tool_result_metadata("reused") is None

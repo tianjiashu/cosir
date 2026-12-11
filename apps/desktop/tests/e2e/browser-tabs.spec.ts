@@ -213,7 +213,7 @@ test("「+ → 浏览器」在当前会话新开空白页并激活、焦点在�
 
 function pageCard(tabId: string, title: string) {
   return completedState(3, { id: "command", parts: [{ type: "text", text: "看看那个页面" }] }, [
-    { presentation: "activity", type: "tool-call", toolCallId: "page-call", toolName: "browser_navigate", args: { url: `https://example.com/${tabId}` }, status: "completed", awaitingUser: false, displayData: { kind: "browser-page", tab_id: tabId, url: `https://example.com/${tabId}`, title } },
+    { type: "tool-call", toolCallId: "page-call", toolName: "browser_navigate", args: { url: `https://example.com/${tabId}` }, status: "completed", awaitingUser: false, displayData: { kind: "browser-page", tab_id: tabId, url: `https://example.com/${tabId}`, title } },
     { type: "text", text: "已打开。" },
   ] as never);
 }

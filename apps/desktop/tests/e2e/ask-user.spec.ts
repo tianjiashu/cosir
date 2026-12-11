@@ -1,7 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-import type { TransportState } from "../../lib/assistant/contract";
-import { readState, seedState } from "./transport-fixtures";
+import { readState, seedState, type FixtureState } from "./transport-fixtures";
 import { API_ORIGIN as origin, OUTPUT_DIR } from "./e2e-env";
 
 /**
@@ -31,7 +30,7 @@ const QUESTIONS = [
   ] },
 ];
 
-function askingState(): TransportState {
+function askingState(): FixtureState {
   return {
     title: "测试对话",
     messages: [
@@ -41,7 +40,7 @@ function askingState(): TransportState {
         parts: [
           { type: "text", text: "有三处需要你定。", status: "completed" },
           {
-            type: "tool-call", toolCallId: CALL_ID, toolName: "ask_user", presentation: "standalone",
+            type: "tool-call", toolCallId: CALL_ID, toolName: "ask_user",
             args: { questions: QUESTIONS }, status: "pending",
             awaitingUser: true, displayData: { kind: "user-question", questions: QUESTIONS },
           },

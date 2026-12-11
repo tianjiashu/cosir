@@ -6,6 +6,7 @@ from typing import Any, cast
 
 import pytest
 
+from app.assistant_transport.state.conversation_state_composition import empty_composition
 from app.assistant_transport.state.conversation_state_snapshot import (
     ConversationStateSnapshot,
     empty_snapshot,
@@ -22,10 +23,10 @@ from app.common.config.constant import Constant
 def _messages(turns: int, answers_per_turn: int = 1) -> list[dict[str, Any]]:
     messages: list[dict[str, Any]] = []
     for turn in range(turns):
-        messages.append({"id": f"u-{turn}", "role": "user", "parts": [], "turn": turn + 1, "inherited": False, "outcome": None, "origin": None, "clientMessageId": None})
+        messages.append({"id": f"u-{turn}", "role": "user", "parts": [], "composition": None, "turn": turn + 1, "inherited": False, "outcome": None, "origin": None, "clientMessageId": None})
         for answer in range(answers_per_turn):
             messages.append(
-                {"id": f"a-{turn}-{answer}", "role": "assistant", "parts": [], "turn": turn + 1, "inherited": False, "outcome": None, "origin": None, "clientMessageId": None}
+                {"id": f"a-{turn}-{answer}", "role": "assistant", "parts": [], "composition": empty_composition(), "turn": turn + 1, "inherited": False, "outcome": None, "origin": None, "clientMessageId": None}
             )
     return messages
 
@@ -79,7 +80,7 @@ def test_history_page_rejects_positions_from_a_replaced_snapshot() -> None:
 def test_reply_only_turns_are_cut_at_their_own_boundary() -> None:
     """来信开出的回合只有一条回复：窗口在回合边界上截断，不为找 user 消息把更早的回合拖进来。"""
     messages = [
-        {"id": f"a-{index}", "role": "assistant", "parts": [], "turn": index + 1, "inherited": False, "outcome": None, "origin": None, "clientMessageId": None}
+        {"id": f"a-{index}", "role": "assistant", "parts": [], "composition": empty_composition(), "turn": index + 1, "inherited": False, "outcome": None, "origin": None, "clientMessageId": None}
         for index in range(8)
     ]
     windowed = window_snapshot(_state([*_messages(1), *[{**m, "turn": m["turn"] + 1} for m in messages]]))

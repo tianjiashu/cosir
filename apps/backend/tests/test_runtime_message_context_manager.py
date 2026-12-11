@@ -94,6 +94,7 @@ def _manager(
     manager._run_shown = False
     manager._used_call_ids = set()
     manager._response_call_ids = {}
+    manager._response_call_offsets = []
     manager.current_session_id = 7
     manager.workspace_id = 7
     manager.context_store = context_store
@@ -452,7 +453,7 @@ def test_notice_and_empty_draft_do_not_steal_the_first_visible_input_turn():
             )
         )
     assert [row.turn for row in rows] == [1, 1, 1, 1]
-    messages = _turn_messages(rows, {}, inherited=False)
+    messages = _turn_messages(rows, inherited=False)
     assert [item["role"] for item in messages] == ["user", "assistant"]
     assert messages[0]["parts"][0]["text"] == "request"
     assert messages[1]["parts"][0]["text"] == "response"

@@ -8,13 +8,11 @@ import { BrandTile } from "@/components/brand/brand-tile";
 import { MCPSignInCard } from "@/components/conversation/mcp-sign-in/mcp-sign-in-card";
 import { ThreadWorkspaceContext } from "@/components/conversation/thread/thread-workspace-context";
 import type { MCPServer, MCPServerConfiguration, MCPServerTestResult } from "@/lib/api/extensions";
-import type { TransportMessagePart } from "@/lib/assistant/contract";
-import { collectMCPSignIns, type MCPSignInEntry } from "@/lib/assistant/turn/mcp-sign-in-layout";
+import type { MCPSignInEntry } from "@/lib/assistant/tools/mcp-sign-in";
 import { mcpServerBrand } from "@/lib/brand/mcp-server-brand";
 import { MCPServerTestController } from "@/lib/mcp/server-test-controller";
 import { createQueryClient } from "@/lib/query/query-client";
 import { queryKeys } from "@/lib/query/query-keys";
-import { toolCallPart } from "./transport-fixtures";
 
 // 服务端渲染没有订阅：测试控制器的 hook 改成直接读常驻实例当前的进展（实例与绑定的接口照旧，见 `forScope`）。
 vi.mock("@/components/configuration/mcp/use-mcp-server-tests", async () => {
@@ -63,19 +61,6 @@ describe("BrandTile", () => {
     const unknown = renderToStaticMarkup(<BrandTile brand={null} />);
     expect(unknown).toContain('fill="currentColor"');
     expect(unknown).not.toContain("<img");
-  });
-});
-
-describe("collectMCPSignIns", () => {
-  const failed = (id: string, server: string, scope: "system" | "workspace" = "system"): TransportMessagePart =>
-    ({ ...toolCallPart(id, `mcp__${server}__call`), status: "failed", mcpSignIn: { scope, server } }) as TransportMessagePart;
-
-  it("lists each server once, in the order it first failed, and reuses the previous list when nothing changed", () => {
-    const parts = [failed("a", "notion"), toolCallPart("b", "read_file") as TransportMessagePart, failed("c", "notion"), failed("d", "linear", "workspace")];
-    const entries = collectMCPSignIns(parts);
-    expect(entries.map((entry) => `${entry.index}:${entry.target.scope}:${entry.target.server}`)).toEqual(["0:system:notion", "3:workspace:linear"]);
-    expect(collectMCPSignIns(parts, entries)).toBe(entries);
-    expect(collectMCPSignIns([toolCallPart("x", "read_file") as TransportMessagePart])).toEqual([]);
   });
 });
 

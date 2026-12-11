@@ -112,7 +112,7 @@ class _MemorySnapshotOwner:
         """单测只投影一个 Session，没有上级看板。"""
 
     def apply_planned(self, event: Any) -> TransportFrame:
-        mutations = tuple(plan_event(event, copy.deepcopy(self.state), {}))
+        mutations = tuple(plan_event(event, copy.deepcopy(self.state)))
         for mutation in mutations:
             mutation.apply_to(self.state)
         validate_snapshot(self.state)
@@ -343,6 +343,7 @@ def _memory_manager(
     manager._used_call_ids = set()
 
     manager._response_call_ids = {}
+    manager._response_call_offsets = []
     manager.current_session_id = _SESSION_ID
     manager.workspace_id = 7
     manager.context_store = context_store

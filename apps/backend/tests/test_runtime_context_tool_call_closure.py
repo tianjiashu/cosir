@@ -49,6 +49,7 @@ from app.storage.crud.session_crud import SessionCrud
 from app.storage.crud.workspace_crud import WorkspaceCrud
 from app.storage.engine_cache import create_sqlite_engine
 from app.storage.store_engines import initialize_app_schema
+from app.core.tool.tool_placement import ToolPlacements
 from tests.runtime_context_stub import install_runtime_singletons, runtime_stub
 
 _TOOL_STATUS_VALUES = {"pending", "running", "completed", "failed", "cancelled"}
@@ -175,6 +176,7 @@ def _manager(
     manager._used_call_ids = set()
 
     manager._response_call_ids = {}
+    manager._response_call_offsets = []
     manager.current_session_id = session_id
     manager.workspace_id = 7
     # 假服务按协议实现 append，不继承真实 service 类型。
@@ -376,9 +378,9 @@ def test_placeholder_belongs_to_the_run_that_requested_the_tool(env: SimpleNames
     assert placeholder.sequence > human_row.sequence
 
     # 5) 按 Run 分组配对仍成立：两个 Run 分组都能重建并通过快照校验。
-    rebuilt = rebuild_snapshot(env.session, [previous_run, current_run], rows, {})
+    rebuilt = rebuild_snapshot(env.session, [previous_run, current_run], rows, ToolPlacements({}))
     validate_snapshot(rebuilt)
-    tool_parts = pair_tool_parts(rows, {})
+    tool_parts = pair_tool_parts(rows)
     assert tool_parts["call-1"]["status"] == "cancelled"
 
 
@@ -411,11 +413,11 @@ def test_same_run_placeholder_metadata_backs_snapshot_rebuild(env: SimpleNamespa
     assert [row.message["role"] for row in rows] == [message["role"] for message in messages[1:]]
 
     # 该 metadata 的直接消费者：重建入口取 status 不再崩，且产出合法 wire 终态。
-    tool_parts = pair_tool_parts(rows, {})
+    tool_parts = pair_tool_parts(rows)
     assert tool_parts["call-1"]["status"] == "cancelled"
     assert tool_parts["call-1"]["status"] in _TOOL_STATUS_VALUES
 
-    rebuilt = rebuild_snapshot(env.session, [run], rows, {})
+    rebuilt = rebuild_snapshot(env.session, [run], rows, ToolPlacements({}))
     validate_snapshot(rebuilt)
 
 
@@ -721,9 +723,9 @@ def test_recover_orphaned_runs_cancels_run_and_closes_tool_calls(env: SimpleName
     assert placeholder.run_id == run.id
 
     # 冷读：Run 终态与工具 part 终态对齐，快照无需额外投影即可通过校验。
-    rebuilt = rebuild_snapshot(env.session, [run], rows, {})
+    rebuilt = rebuild_snapshot(env.session, [run], rows, ToolPlacements({}))
     validate_snapshot(rebuilt)
-    tool_parts = pair_tool_parts(rows, {})
+    tool_parts = pair_tool_parts(rows)
     assert {call_id: part["status"] for call_id, part in tool_parts.items()} == {
         "call-1": "completed",
         "call-2": "cancelled",

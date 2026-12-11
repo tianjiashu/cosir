@@ -4,11 +4,12 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Editor, JSONContent } from "@tiptap/core";
 
 import type { BrowserState, BrowserTabSummary } from "@/electron/shared/host-contract";
-import type { TransportDeliverable, TransportMessagePart, TransportState } from "../../lib/assistant/contract";
+import type { TransportDeliverable } from "@/lib/assistant/contract";
+import type { FixturePart } from "../support/compose-reply.mjs";
 import { API_ORIGIN } from "./e2e-env";
 import { installFakeDesktopHost } from "./fake-desktop-host";
 import { annotationBox, dragSelect, submitAnnotation } from "./text-selection-helpers";
-import { completedState, seedState } from "./transport-fixtures";
+import { completedState, seedState, type FixtureState } from "./transport-fixtures";
 import { stubWorkspaceFiles, type StubFile } from "./workspace-files-stubs";
 import { toolCallPart } from "../unit/transport-fixtures";
 
@@ -53,16 +54,16 @@ const REPLY = [
 type Theme = "light" | "dark";
 
 /** 一个已完成回合：用户一句话、回复若干 part；发起配置给齐，输入框不显示「选择模型」的提示。 */
-function state(assistantParts: TransportMessagePart[], userText = "整理第三季度的投放复盘"): TransportState {
+function state(assistantParts: FixturePart[], userText = "整理第三季度的投放复盘"): FixtureState {
   const base = completedState(1, { id: "u-1", parts: [{ type: "text", text: userText, status: "completed" }] }, assistantParts);
   return { ...base, activity: { ...base.activity!, launch: LAUNCH } };
 }
-const reply = (text = REPLY): TransportMessagePart => ({ type: "text", text, status: "completed", finalReply: true });
+const reply = (text = REPLY): FixturePart => ({ type: "text", text, status: "completed", body: true });
 
 async function open(
   page: Page,
   theme: Theme,
-  snapshot: TransportState,
+  snapshot: FixtureState,
   options: { width?: number; height?: number; aside?: boolean; browser?: BrowserState; beforeGoto?: () => Promise<void> } = {},
 ) {
   await page.setViewportSize({ width: options.width ?? 1280, height: options.height ?? 800 });
@@ -136,8 +137,8 @@ const DELIVERABLES: TransportDeliverable[] = [
   deliverable("docs/report.md", 12_400),
   { type: "url", key: "https://example.com/", caption: "站点", url: "https://example.com" },
 ];
-const present = (items: TransportDeliverable[]): TransportMessagePart => ({
-  type: "tool-call", toolCallId: "call-present", toolName: "present_deliverables", presentation: "quiet",
+const present = (items: TransportDeliverable[]): FixturePart => ({
+  type: "tool-call", toolCallId: "call-present", toolName: "present_deliverables",
   args: { items: items.map((item) => ({ target: item.key })) }, status: "completed", awaitingUser: false, deliverables: items,
 });
 

@@ -20,7 +20,7 @@ const parts: TransportMessagePart[] = [
   toolCallPart("term", "execute_terminal", { status: "completed", args: { command: "cat big.json" }, displayData: { kind: "terminal-result", command: "cat big.json", workdir: "/work", output: `${longLine}\n`, end: "exited", exit_code: 0 } }),
   toolCallPart("few", "find_files", { status: "completed", displayData: { kind: "file-list", files: [{ path: "a.ts" }, { path: "b.ts" }], pattern: "*.ts", path: ".", page: { offset: 0, total: 2 }, match_count: 2 } }),
   { type: "text", text: "然后委派。" },
-  toolCallPart("delegate", "delegate_task", { status: "completed", presentation: "standalone", args: { message: "任务说明。".repeat(600) }, displayData: { kind: "delegation-result", title: "子任务", child_agent_id: "worker" } }),
+  toolCallPart("delegate", "delegate_task", { status: "completed", args: { message: "任务说明。".repeat(600) }, displayData: { kind: "delegation-result", title: "子任务", child_agent_id: "worker" } }),
   { type: "text", text: "告一段落。" },
 ];
 

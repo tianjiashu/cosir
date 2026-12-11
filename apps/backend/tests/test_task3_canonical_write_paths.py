@@ -58,6 +58,7 @@ def _runtime_manager(context_store: _RecordingContextStore) -> RuntimeMessageCon
     manager._run_shown = False
     manager._used_call_ids = set()
     manager._response_call_ids = {}
+    manager._response_call_offsets = []
     manager.current_session_id = 7
     manager.workspace_id = 7
     manager.context_store = context_store

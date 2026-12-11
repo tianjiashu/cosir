@@ -24,6 +24,7 @@ from app.core.workflow.execution_state.run_mailbox import RunMailbox
 from app.core.workflow.nodes.node_outcome import RunStopped
 from app.models.session.session_extra import SessionExtra
 from app.service import depends as service_depends
+from app.core.tool.tool_placement import ToolPlacements
 
 
 class _FlagStopScope:
@@ -69,11 +70,14 @@ class _StubRegistry:
     def get_all_tool_names(self) -> list[str]:
         return sorted(self._definitions)
 
-    def reply_tool_names(self) -> frozenset[str]:
-        return frozenset(
-            name
-            for name, item in self._definitions.items()
-            if getattr(item, "part_of_reply", False)
+    def placements(self) -> ToolPlacements:
+        # 工具替身常只带节点要读的字段；没写位置的按过程算，与不在注册表里的工具一样。
+        return ToolPlacements(
+            {
+                name: item.placement
+                for name, item in self._definitions.items()
+                if hasattr(item, "placement")
+            }
         )
 
 

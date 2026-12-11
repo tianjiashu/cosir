@@ -47,7 +47,7 @@ test("子会话详情里的配置提议可阅读但不能应用或进审阅", as
     items: [{ id: "i1", type: "skill_enabled", action: "enable", scope: "system", target: "weekly-report", payload: { name: "weekly-report", enabled: true }, preview: {}, secret_slots: [] }],
   };
   await seedState(request, 501, completedState(3, { id: "draft-input", parts: [{ type: "text", text: "准备配置" }] }, [
-    { presentation: "standalone", type: "tool-call", toolCallId: "config-proposal", toolName: "propose_configuration", args: {}, status: "completed", awaitingUser: false, displayData: display },
+    { type: "tool-call", toolCallId: "config-proposal", toolName: "propose_configuration", args: {}, status: "completed", awaitingUser: false, displayData: display },
     { type: "text", text: "配置提议已准备。" },
   ]));
   await page.goto("/sessions/42");

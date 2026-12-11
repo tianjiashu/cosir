@@ -2,10 +2,10 @@ import { writeFileSync } from "node:fs";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import type { TransportMessagePart, TransportState } from "../../lib/assistant/contract";
+import type { FixturePart } from "../support/compose-reply.mjs";
 import { API_ORIGIN } from "./e2e-env";
 import { fakeBrowserCalls, installFakeDesktopHost } from "./fake-desktop-host";
-import { completedState, seedState } from "./transport-fixtures";
+import { completedState, seedState, type FixtureState } from "./transport-fixtures";
 import { toolCallPart } from "../unit/transport-fixtures";
 import { openWorkspaceFiles } from "./workspace-files-dock";
 
@@ -25,17 +25,17 @@ const LAUNCH = { modelConfigId: "demo/demo-model", reasoningEffort: null };
 const DELIVERABLE = { type: "file", key: ABSOLUTE, caption: null, workspacePath: FILE, absolutePath: ABSOLUTE, kind: "text", size: 120, width: null, height: null } as const;
 const PATCH = `diff --git a/${FILE} b/${FILE}\n--- a/${FILE}\n+++ b/${FILE}\n@@ -1 +1 @@\n-# 旧\n+# 报告\n`;
 
-function state(): TransportState {
-  const parts: TransportMessagePart[] = [
+function state(): FixtureState {
+  const parts: FixturePart[] = [
     toolCallPart("edit", "edit_file", {
       status: "completed", args: { path: FILE },
       displayData: { kind: "file-changes", changes: [{ workspacePath: FILE, absolutePath: ABSOLUTE, status: "modified", insertions: 1, deletions: 1, patch: PATCH }] },
     }),
     {
-      type: "tool-call", toolCallId: "present", toolName: "present_deliverables", presentation: "quiet",
+      type: "tool-call", toolCallId: "present", toolName: "present_deliverables",
       args: { items: [{ target: ABSOLUTE }] }, status: "completed", awaitingUser: false, deliverables: [DELIVERABLE],
     },
-    { type: "text", text: "报告见 [报告链接](docs/report.md)。", status: "completed", finalReply: true },
+    { type: "text", text: "报告见 [报告链接](docs/report.md)。", status: "completed", body: true },
   ];
   const base = completedState(1, { id: "u-1", parts: [{ type: "text", text: `请改 <ref path="${FILE}" /> 这份`, status: "completed" }] }, parts);
   return { ...base, activity: { ...base.activity!, launch: LAUNCH } };

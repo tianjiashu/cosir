@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import type { TransportState } from "../../lib/assistant/contract";
-import { seedState } from "./transport-fixtures";
+import { seedState, type FixtureState } from "./transport-fixtures";
 import { API_ORIGIN as origin } from "./e2e-env";
 
 /**
@@ -19,10 +18,10 @@ function proposalPart({ id, title, context, initiation }: Proposal) {
     kind: "session-proposal", title, message: `查清 ${title} 相关的问题`, context, initiation,
     ...(context === "fresh" ? { background: "主线在重构调用方，侧线只查这一块，不改主线文件。".repeat(3) } : {}),
   };
-  return { presentation: "quiet" as const, type: "tool-call" as const, awaitingUser: false, toolCallId: id, toolName: "start_session", status: "completed" as const, args: display, displayData: display };
+  return { type: "tool-call" as const, awaitingUser: false, toolCallId: id, toolName: "start_session", status: "completed" as const, args: display, displayData: display };
 }
 
-function stateWith(proposals: Proposal[], startedSessions: TransportState["lineage"]["startedSessions"] = []): TransportState {
+function stateWith(proposals: Proposal[], startedSessions: FixtureState["lineage"]["startedSessions"] = []): FixtureState {
   return {
     title: "主会话",
     messages: [
@@ -33,7 +32,7 @@ function stateWith(proposals: Proposal[], startedSessions: TransportState["linea
         parts: [
           { type: "text", text: "**侧线排查**：另开一个会话查侧线。", status: "completed" },
           ...proposals.map(proposalPart),
-          { type: "text", text: "主线我继续做。", status: "completed", finalReply: true },
+          { type: "text", text: "主线我继续做。", status: "completed", body: true },
         ],
       },
     ],

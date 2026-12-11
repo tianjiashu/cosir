@@ -2,10 +2,10 @@
 
 import asyncio
 
-import pytest
 from fastapi.testclient import TestClient
 
 from app.app import app
+from app.assistant_transport.state.conversation_state_composition import empty_composition
 from app.assistant_transport.state.conversation_state_snapshot import empty_snapshot
 from app.service import depends
 from tests.http_test_support import TRUSTED_HEADERS
@@ -20,8 +20,7 @@ def test_history_uses_real_storage_over_http(backend_env, tmp_path):
     assert page.json() == {"messages": [], "messageOffset": 0, "revision": 0}
 
 
-@pytest.mark.parametrize("presentation", ["activity", "standalone", "quiet"])
-def test_nested_tool_parts_serialize_through_actual_routes(presentation):
+def test_nested_tool_parts_serialize_through_actual_routes():
     """服务替身控制载荷；路由、依赖解析和 Pydantic 响应序列化保持真实。"""
     from app.assistant_transport.api import get_assistant_transport_service
 
@@ -35,12 +34,12 @@ def test_nested_tool_parts_serialize_through_actual_routes(presentation):
             "outcome": None,
             "clientMessageId": None,
             "origin": None,
+            "composition": empty_composition(),
             "parts": [
                 {
                     "type": "tool-call",
                     "toolCallId": "denied",
                     "toolName": "write_file",
-                    "presentation": presentation,
                     "status": "failed",
                     "awaitingUser": False,
                     "error": "本轮禁用",
@@ -59,7 +58,7 @@ def test_nested_tool_parts_serialize_through_actual_routes(presentation):
         response = client.get("/sessions/1/assistant/messages?end=1")
         assert response.status_code == 200, response.text
         part = response.json()["messages"][0]["parts"][0]
-        assert part["presentation"] == presentation
+        assert part["toolName"] == "write_file"
         assert part["status"] == "failed"
     finally:
         del app.dependency_overrides[get_assistant_transport_service]
@@ -71,13 +70,9 @@ def test_snapshot_json_schema_resolves_runtime_types():
     from app.assistant_transport.state.conversation_state_snapshot import ConversationStateSnapshot
 
     schema = TypeAdapter(ConversationStateSnapshot).json_schema()
-    assert schema["$defs"]["ConversationStateToolCallPart"]["properties"]["presentation"][
-        "enum"
-    ] == [
-        "activity",
-        "standalone",
-        "quiet",
-    ]
+    assert schema["$defs"]["ConversationStateReplyComposition"]["required"] == ["final", "answer", "sections"]
+    # 放在哪由后端排好，前端拿不到工具的位置声明。
+    assert "presentation" not in schema["$defs"]["ConversationStateToolCallPart"]["properties"]
 
 
 async def test_history_page_carries_the_revision_of_the_last_published_frame(backend_env, tmp_path):

@@ -21,6 +21,7 @@ from app.core.tool.schemas.tool_definition import ToolDefinition
 from app.core.tool.tool_registry import ToolRegistry
 from app.service.configuration import file_store
 from app.service.configuration.file_store import ConfigurationRevisionConflict
+from app.core.tool.tool_placement import ToolPlacement
 from tests.http_test_support import TRUSTED_HEADERS
 
 WORKSPACE_ID = 7
@@ -47,6 +48,7 @@ def registries(monkeypatch: pytest.MonkeyPatch) -> None:
         handler=lambda: None,
         args_model=_NoArgs,
         parameters_schema={"type": "object", "properties": {}},
+        placement=ToolPlacement.activity(),
     )
     monkeypatch.setattr(configuration, "_TOOL_REGISTRY", ToolRegistry([tool]))
     monkeypatch.setattr(configuration, "_AGENT_REGISTRY", build_agent_registry())

@@ -66,7 +66,7 @@ async function openSession(page: Page) {
   await seedState(page.request, SESSION_ID, completedState(
     1,
     { id: "u-1", parts: [{ type: "image", image: `cosir-attachment://${"0".repeat(64)}` }, { type: "text", text: "翻译一下", status: "completed" }] },
-    [{ type: "text", text: "好。", status: "completed", finalReply: true }],
+    [{ type: "text", text: "好。", status: "completed", body: true }],
   ));
   await page.goto(`/sessions/${SESSION_ID}`);
 }

@@ -37,7 +37,6 @@ def _work(label: str, *, started_at: str = _START, ended_at: str | None = None) 
 
 def _part(call_id: str, status: str, work: BackgroundWork | None = None) -> dict[str, object]:
     part: dict[str, object] = {
-        "presentation": "activity",
         "type": "tool-call",
         "toolCallId": call_id,
         "toolName": "execute_terminal",
@@ -113,7 +112,6 @@ def test_live_work_shows_before_its_placeholder_is_written():
 
 def _delegation(call_id: str, child_id: int | None, title: str = "侧线审查员") -> dict[str, object]:
     part: dict[str, object] = {
-        "presentation": "activity",
         "type": "tool-call",
         "toolCallId": call_id,
         "toolName": "delegate_task",

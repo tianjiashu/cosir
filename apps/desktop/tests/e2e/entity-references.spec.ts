@@ -24,7 +24,7 @@ async function seedReply(request: APIRequestContext, text: string) {
   await seedState(request, SESSION_ID, completedState(
     1,
     { id: "user-1", parts: [{ type: "text", text: "进展如何" }] },
-    [{ type: "text", text, status: "completed", finalReply: true }],
+    [{ type: "text", text, status: "completed", body: true }],
   ));
 }
 
@@ -48,7 +48,7 @@ test("会话引用跳到那个会话；会话没了、写坏了或就是自己�
   await expect(reply(page).locator('[data-slot="entity-reference"]')).toHaveCount(4);
 
   // 对方在跑时写出状态，答完只进悬停提示。
-  const other = completedState(1, { id: "user-9", parts: [{ type: "text", text: "重构" }] }, [{ type: "text", text: "好了", status: "completed", finalReply: true }]);
+  const other = completedState(1, { id: "user-9", parts: [{ type: "text", text: "重构" }] }, [{ type: "text", text: "好了", status: "completed", body: true }]);
   await seedState(request, 9, { ...other, activity: { ...other.activity!, status: "running", endReason: null } });
   await expect(status(page, "重构登录")).toHaveAttribute("data-entity-status", "运行中");
   await seedState(request, 9, other);

@@ -57,6 +57,7 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "dequal": "^2.0.3",
+    "generative-frame": "0.0.13",
     "hast-util-from-dom": "^5.0.1",
     "hast-util-to-mdast": "^10.1.4",
     "katex": "^0.16.47",
@@ -108,5 +109,10 @@
     "vite": "^7.1.5",
     "vitest": "^3.2.4",
     "ws": "^8.22.0"
+  },
+  "overrides": {
+    "generative-frame": {
+      "@assistant-ui/core": "0.3.16"
+    }
   }
 }

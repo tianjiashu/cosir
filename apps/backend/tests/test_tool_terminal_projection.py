@@ -22,6 +22,7 @@ from app.assistant_transport.projection.event_projection import plan_event
 from app.assistant_transport.service.conversation_event_projector import (
     ConversationEventProjector,
 )
+from app.assistant_transport.state.conversation_state_composition import empty_composition
 from app.assistant_transport.state.conversation_state_snapshot import (
     ConversationStateSnapshot,
     empty_snapshot,
@@ -60,6 +61,7 @@ from app.core.workflow.nodes import tools_node
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
 from app.tools.tool_handler.file.read_file import ReadFileTool
+from app.core.tool.tool_placement import ToolPlacement
 from tests.platform_marks import cross_platform
 from tests.runtime_context_stub import admitting, runtime_stub
 from tests.tool_executor_fakes import emit_running
@@ -91,7 +93,7 @@ class _MemorySnapshotOwner:
         """单测只投影一个 Session，没有上级看板。"""
 
     def apply_planned(self, event: Any) -> TransportFrame:
-        mutations = tuple(plan_event(event, copy.deepcopy(self.state), {}))
+        mutations = tuple(plan_event(event, copy.deepcopy(self.state)))
         for mutation in mutations:
             mutation.apply_to(self.state)
         validate_snapshot(self.state)
@@ -380,6 +382,7 @@ def _seed_run(owner: _MemorySnapshotOwner, session_id: int, run_id: int, call_id
             "id": f"assistant-turn-{run_id}",
             "role": "assistant",
             "parts": [],
+            "composition": empty_composition(),
             "turn": run_id,
             "inherited": False,
             "outcome": None,
@@ -504,6 +507,7 @@ def test_running_is_emitted_only_after_admission(
         description="lifecycle probe",
         handler=_handler,
         args_model=_ProbeArgs,
+        placement=ToolPlacement.activity(),
     )
     rc, batch = _runtime(
         tmp_path,
@@ -663,6 +667,7 @@ def test_execute_call_specializes_context_per_call(
         description="context specialization probe",
         handler=_handler,
         args_model=_ProbeArgs,
+        placement=ToolPlacement.activity(),
     )
     rc, batch = _runtime(
         tmp_path,
@@ -707,6 +712,7 @@ def test_malformed_display_data_still_emits_failed_terminal(
         description="handler returning malformed display_data",
         handler=_bad_handler,
         args_model=_ProbeArgs,
+        placement=ToolPlacement.activity(),
     )
     rc, batch = _runtime(
         tmp_path,
@@ -913,6 +919,7 @@ def test_suspending_tool_still_closes_its_call_in_the_same_step(
         description="suspend probe",
         handler=_suspending_probe_handler,
         args_model=_ProbeArgs,
+        placement=ToolPlacement.activity(),
     )
     rc, batch = _runtime(
         tmp_path,
@@ -957,6 +964,7 @@ def test_completed_terminal_event_uses_authoritative_output() -> None:
             "id": "assistant-turn-9",
             "role": "assistant",
             "parts": [],
+            "composition": empty_composition(),
             "turn": 9,
             "inherited": False,
             "outcome": None,
@@ -1153,6 +1161,7 @@ def test_real_storage_backed_terminal_event_updates_snapshot(
             "id": "m0",
             "role": "user",
             "parts": [],
+            "composition": None,
             "turn": 5,
             "inherited": False,
             "outcome": None,
@@ -1162,9 +1171,9 @@ def test_real_storage_backed_terminal_event_updates_snapshot(
         {
             "id": "m1",
             "role": "assistant",
+            "composition": empty_composition(),
             "parts": [
                 {
-                    "presentation": "activity",
                     "type": "tool-call",
                     "toolCallId": "call-r",
                     "toolName": "read_file",

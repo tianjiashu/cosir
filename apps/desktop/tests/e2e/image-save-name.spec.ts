@@ -3,7 +3,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 import { parseSaveAsSource } from "../../electron/main/files/file-params";
-import type { TransportMessagePart } from "../../lib/assistant/contract";
+import type { FixturePart } from "../support/compose-reply.mjs";
 import { toolCallPart } from "../unit/transport-fixtures";
 import { API_ORIGIN } from "./e2e-env";
 import { fakeBrowserCalls, installFakeDesktopHost } from "./fake-desktop-host";
@@ -27,11 +27,11 @@ const screenshot = (title: string) => toolCallPart("call", "browser_screenshot",
   displayData: { kind: "browser-page", tab_id: "t1", url: "https://example.com/reports?id=1", title, screenshot: asset("b") },
 });
 
-async function open(page: Page, parts: TransportMessagePart[], userParts: TransportMessagePart[] = [{ type: "text", text: "画一张图", status: "completed" }]) {
+async function open(page: Page, parts: FixturePart[], userParts: FixturePart[] = [{ type: "text", text: "画一张图", status: "completed" }]) {
   await installFakeDesktopHost(page);
   await page.route("**/attachments/*/content", (route) => route.fulfill({ path: CHART, contentType: "image/png" }));
   await page.route("http://localhost:7777/**", (route) => route.fulfill({ path: CHART, contentType: "image/png", headers: { "access-control-allow-origin": "*" } }));
-  await seedState(page.request, SESSION_ID, completedState(1, { id: "u-1", parts: userParts }, [...parts, { type: "text", text: "完成", status: "completed", finalReply: true }]));
+  await seedState(page.request, SESSION_ID, completedState(1, { id: "u-1", parts: userParts }, [...parts, { type: "text", text: "完成", status: "completed", body: true }]));
   await page.goto(`/sessions/${SESSION_ID}`);
   await expect(page.getByText("完成", { exact: true }).last()).toBeVisible();
 }
@@ -97,7 +97,7 @@ for (const { source, url, expected } of [
   { source: "地址带文件名", url: "http://localhost:7777/a/plot.png", expected: "plot.png" },
   { source: "根地址", url: "http://localhost:7777/?plot=1", expected: "走势图.png" },
 ]) test(`正文里的本机网页图片，${source}`, async ({ page }) => {
-  await open(page, [{ type: "text", text: `![走势图](${url})`, status: "completed", finalReply: true }]);
+  await open(page, [{ type: "text", text: `![走势图](${url})`, status: "completed", body: true }]);
   await page.locator('[data-slot="markdown-image"]').click();
   expect(await savedName(page)).toBe(expected);
 });

@@ -71,7 +71,7 @@ class _MemorySnapshotOwner:
     def apply_planned(self, event: Any) -> TransportFrame:
         import copy
 
-        mutations = tuple(plan_event(event, copy.deepcopy(self.state), {}))
+        mutations = tuple(plan_event(event, copy.deepcopy(self.state)))
         for mutation in mutations:
             mutation.apply_to(self.state)
         validate_snapshot(self.state)

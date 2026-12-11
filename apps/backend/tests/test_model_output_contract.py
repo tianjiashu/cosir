@@ -106,8 +106,8 @@ class _ModelHarness:
             add_message=add_message,
             save_model_response=save_model_response,
             abandon_model_response=lambda: self.abandoned.append(True),
-            # 只有一条回复：最终回复就是刚保存的那条（多条回复的规则见 test_final_reply_rule）。
-            final_reply=lambda _reply_tools: ([1], self.messages[-1].get("content") or ""),
+            # 只有一条回复：最终回复就是刚保存的那条（多条回复的规则见 test_reply_body_rule）。
+            reply_body=lambda _roles: ([1], self.messages[-1].get("content") or ""),
         )
 
     async def _astream(

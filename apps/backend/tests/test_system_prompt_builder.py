@@ -467,3 +467,10 @@ def test_structured_input_guide_retains_source_and_attachment_contracts():
     work = spb.SystemPromptBuilder._build_work_layer([])
     assert "project's required planning and approvals" in work
     assert "same root cause within that task" in work
+
+
+def test_output_layer_mentions_widgets_only_when_the_session_has_them():
+    """目的：有卡片工具时说清何时用它、何时用 Mermaid；潜在缺陷：没有界面的子 Agent 被引去调一个不存在的工具。"""
+    layer = spb.SystemPromptBuilder._build_output_layer
+    assert "show_widget" in layer(["show_widget"], "- Reply in Chinese.")
+    assert "show_widget" not in layer(["read_file"], "- Reply in Chinese.")

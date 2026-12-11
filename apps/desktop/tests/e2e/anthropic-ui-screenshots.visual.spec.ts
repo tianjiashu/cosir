@@ -4,7 +4,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 import type { ObservedMessage, ObservedRun } from "../../lib/api/session-observation";
-import type { TransportMessagePart } from "../../lib/assistant/contract";
+import type { FixturePart } from "../support/compose-reply.mjs";
 import type { TokenUsage } from "../../lib/model/token-usage";
 import { activity, assistantMessage, outcome, toolCallPart, transportState, userMessage } from "../unit/transport-fixtures";
 import { API_ORIGIN, OUTPUT_DIR } from "./e2e-env";
@@ -140,11 +140,11 @@ const EFFORT_CATALOG = {
   }],
 };
 
-const text = (value: string, finalReply = false): TransportMessagePart => ({ type: "text", text: value, finalReply });
+const text = (value: string, body = false): FixturePart => ({ type: "text", text: value, body });
 const USAGE: TokenUsage = { input_tokens: 48_200, output_tokens: 1_860, total_tokens: 50_060, cache_hit_tokens: 41_300, cache_write_tokens: 5_400, cache_miss_tokens: 6_900, reasoning_tokens: 720 };
 
 /** 工具间旁白：旁白 → 调用 → 旁白 → 调用 → 最终回复；`running` 时最后一步工具还在跑、还没有最终回复。 */
-function narrationParts(running: boolean): TransportMessagePart[] {
+function narrationParts(running: boolean): FixturePart[] {
   return [
     text("先看调度循环写在哪里，再决定配置项放哪。"),
     toolCallPart("search", "search_content", {

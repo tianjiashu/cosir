@@ -23,6 +23,7 @@ from app.core.tool.schemas.request_tools import RequestTools
 from app.core.tool.tool_registry import ToolRegistry
 from app.core.workflow.nodes import model_stream_state_machine as stream
 from app.tools.tool_models.call_intent import INTENT_FIELD, intent_field
+from app.core.tool.tool_placement import ToolPlacement
 
 _INTENT_TOOLS = {TOOL_EXECUTE_TERMINAL, TOOL_BROWSER_EVALUATE}
 
@@ -63,7 +64,7 @@ def test_missing_intent_still_executes(tmp_path, monkeypatch, arguments):
         return ToolObservation(tool_name="probe", status="success", content="ok")
 
     registry = ToolRegistry(
-        [ToolDefinition(name="probe", group="test", description="probe", args_model=Args, handler=handler)]
+        [ToolDefinition(name="probe", group="test", description="probe", args_model=Args, handler=handler, placement=ToolPlacement.activity())]
     )
     monkeypatch.setattr("app.core.tool.execute.tool_executor.emit", lambda event: None)
     call = ToolCall(tool_name="probe", call_id="c", arguments=json.dumps(arguments))
@@ -86,6 +87,7 @@ def test_tools_without_the_field_reject_an_intent_argument(tmp_path, monkeypatch
             ToolDefinition(
                 name="probe", group="test", description="probe", args_model=Plain,
                 handler=lambda value, *, execution_context: pytest.fail("must not run"),
+                placement=ToolPlacement.activity(),
             )
         ]
     )
@@ -125,7 +127,7 @@ def test_stream_close_arguments_match_cold_projection_even_without_execution(mon
             sequence=1,
         )
     ]
-    parts = pair_tool_parts(rows, {})
+    parts = pair_tool_parts(rows)
     # 意图留在参数里，part 没有单独的意图字段；前端工具目录从 ``args.intent`` 取标题。
     assert "intent" not in parts["c"]
     assert parts["c"]["args"] == argument_events[0].args

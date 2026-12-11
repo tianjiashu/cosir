@@ -1,7 +1,11 @@
 import type { APIRequestContext } from "@playwright/test";
 
-import type { TransportMessagePart, TransportState } from "@/lib/assistant/contract";
+import type { TransportState } from "@/lib/assistant/contract";
+import type { FixtureMessage, FixturePart } from "../support/compose-reply.mjs";
 import { API_ORIGIN } from "./e2e-env";
+
+/** 夹具里的快照：消息不写编排清单，模拟后端统一补（`compose-reply.mjs`）；文字标 `body: true` 表示最终正文。 */
+export type FixtureState = Omit<TransportState, "messages"> & { messages: FixtureMessage[] };
 
 /** E2E 共用的 Session 视角 snapshot 构造器，与 tests/e2e/test-server.mjs 的契约一致。 */
 const LAUNCH = { modelConfigId: null, reasoningEffort: null };
@@ -9,9 +13,9 @@ const LAUNCH = { modelConfigId: null, reasoningEffort: null };
 /** 一个已完成回合的快照；第一个参数是回合号（回复 id 按它编码）。 */
 export function completedState(
   turn: number,
-  user: { id: string; parts: TransportMessagePart[] },
-  assistantParts: TransportMessagePart[],
-): TransportState {
+  user: { id: string; parts: FixturePart[] },
+  assistantParts: FixturePart[],
+): FixtureState {
   // `durationMs` 只属于结局；activity 是固定字段的白名单，多一个键整份快照就无效。
   const activityOutcome = { status: "completed" as const, endReason: "end", error: null };
   const outcome = { ...activityOutcome, durationMs: 0 };
@@ -33,7 +37,7 @@ export function completedState(
  * 种子 state 可省略模拟后端会补上的事实：排队消息、交付清单、上下文占用（没写时还没测到）与 `messageOffset`（按历史窗口裁剪），各组也可以只给
  * 要改的字段（终端会话、看板、前台等待始终由模拟后端注入，见 test-server.mjs 的 `wireState`）。
  */
-type SeedState = Omit<TransportState, "queuedMessages" | "contextUsage" | "outputs" | "messageOffset" | "lineage" | "terminal" | "background"> & {
+type SeedState = Omit<FixtureState, "queuedMessages" | "contextUsage" | "outputs" | "messageOffset" | "lineage" | "terminal" | "background"> & {
   queuedMessages?: TransportState["queuedMessages"];
   contextUsage?: TransportState["contextUsage"];
   messageOffset?: number;

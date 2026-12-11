@@ -64,9 +64,7 @@ def test_run_status_transition_drop_is_logged() -> None:
                     changed_at=datetime(2026, 1, 1, 0, 0, 1, tzinfo=UTC),
                     session_id=_SESSION_ID, run_id=11, status=RunStatus.RUNNING
                 ),
-                settled,
-                {},
-            )
+                settled)
             == []
         )
     finally:

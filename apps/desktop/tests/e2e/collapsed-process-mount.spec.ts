@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import type { TransportState } from "../../lib/assistant/contract";
-import { seedState } from "./transport-fixtures";
+import { seedState, type FixtureState } from "./transport-fixtures";
 import { API_ORIGIN as origin } from "./e2e-env";
 
 /**
@@ -12,7 +11,7 @@ import { API_ORIGIN as origin } from "./e2e-env";
 const LAUNCH = { modelConfigId: null, reasoningEffort: null };
 const OUTCOME = { status: "completed" as const, endReason: "end", error: null };
 
-const settled: TransportState = {
+const settled: FixtureState = {
   title: "落定的会话",
   messages: [
     { id: "10", role: "user", turn: 1, inherited: false, origin: null, clientMessageId: null, outcome: null, parts: [{ type: "text", text: "查一下登录流程", status: "completed" }] },
@@ -21,7 +20,7 @@ const settled: TransportState = {
       parts: [
         { type: "text", text: "先看**入口**文件", status: "completed" },
         { type: "text", text: "再看`会话`存储", status: "completed" },
-        { type: "text", text: "登录流程**没有问题**", status: "completed", finalReply: true },
+        { type: "text", text: "登录流程**没有问题**", status: "completed", body: true },
       ],
       outcome: { ...OUTCOME, durationMs: 0 },
     },

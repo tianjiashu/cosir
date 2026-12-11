@@ -23,6 +23,8 @@ _USER_SURFACE_ONLY = {
     "ask_user",
     "present_deliverables",
     "offer_next_step",
+    "show_widget",
+    "edit_widget",
     "start_session",
 }
 

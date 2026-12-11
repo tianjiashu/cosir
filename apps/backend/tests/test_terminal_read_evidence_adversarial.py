@@ -16,7 +16,6 @@
 
 from __future__ import annotations
 
-import sys
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -43,11 +42,12 @@ from app.tools.tool_handler.terminal.execute_terminal import ExecuteTerminalTool
 from app.tools.tool_handler.terminal.terminal_read import TerminalReadTool
 from tests.command_job_fakes import patch_enqueue
 from tests.file_knowledge_support import seen
+from tests.platform_marks import skip_on
 from tests.terminal_test_support import ReadyWorker, make_service, requires_terminal_worker
 
 _SESSION_ID = 47
 
-_posix = pytest.mark.skipif(sys.platform == "win32", reason="uses POSIX cat/seq/sleep/tail")
+_posix = skip_on("win32", reason="uses POSIX cat/seq/sleep/tail")
 
 
 def real_worker(func: Any) -> Any:

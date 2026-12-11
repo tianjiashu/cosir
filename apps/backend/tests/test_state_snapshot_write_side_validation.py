@@ -12,6 +12,7 @@ from app.assistant_transport.service import conversation_state_service as state_
 from app.assistant_transport.service.conversation_state_service import (
     ConversationStateService,
 )
+from app.assistant_transport.state.conversation_state_composition import empty_composition
 from app.assistant_transport.state.conversation_state_mutation import ConversationStateMutation
 from app.assistant_transport.state.conversation_state_snapshot import (
     ConversationStateSnapshot,
@@ -28,6 +29,7 @@ def _message(index: int, role: str) -> dict[str, Any]:
     return {
         "id": f"{role}-{index}", "role": role, "turn": index // 2 + 1, "inherited": False,
         "outcome": None, "origin": None, "clientMessageId": None,
+        "composition": empty_composition() if role == "assistant" else None,
         "parts": [{"type": "text", "text": f"text-{index}", "status": "completed"}],
     }
 
@@ -119,7 +121,6 @@ def test_tool_part_deliverables_are_validated_by_type() -> None:
                 "type": "tool-call",
                 "toolCallId": "c1",
                 "toolName": "present_deliverables",
-                "presentation": "quiet",
                 "status": "completed",
                 "awaitingUser": False,
             },
@@ -173,7 +174,6 @@ def test_tool_part_mcp_sign_in_is_validated() -> None:
                 "type": "tool-call",
                 "toolCallId": "c1",
                 "toolName": "mcp__remote__echo",
-                "presentation": "activity",
                 "status": "failed",
                 "awaitingUser": False,
             },
@@ -187,4 +187,51 @@ def test_tool_part_mcp_sign_in_is_validated() -> None:
     for bad in ({"scope": "user", "server": "notion"}, {"scope": "system"}, {**good, "extra": 1}):
         state["messages"][1]["parts"][1]["mcpSignIn"] = bad
         with pytest.raises(ValueError):
+            validate_mutated(state, [ConversationStateMutation("set", path, bad)])
+
+
+@pytest.mark.parametrize(
+    "composition",
+    [
+        None,
+        {"sections": []},
+        # 复制范围越界同样会读到不存在的 part。
+        {"final": True, "answer": [5], "sections": []},
+        # 下标越界：前端会去读一个不存在的 part。
+        {"final": False, "answer": [], "sections": [{"kind": "text", "zone": "body", "parts": [5]}]},
+        {"final": False, "answer": [], "sections": [{"kind": "text", "zone": "body", "parts": []}]},
+        {"final": False, "answer": [], "sections": [{"kind": "poem", "zone": "body", "parts": [0]}]},
+        # 末尾区段后面不能再有别的。
+        {
+            "final": False,
+            "answer": [],
+            "sections": [
+                {"kind": "next-step", "zone": "footer", "parts": [0]},
+                {"kind": "text", "zone": "body", "parts": [0]},
+            ],
+        },
+    ],
+)
+def test_reply_composition_is_validated(composition) -> None:
+    state = _history(2)
+    change = ConversationStateMutation("set", ("messages", 1, "composition"), composition)
+    change.apply_to(state)
+    with pytest.raises(ValueError, match="composition"):
+        validate_mutated(state, [change])
+
+
+def test_tool_part_widget_is_validated() -> None:
+    state = _history(2)
+    part: dict[str, Any] = {
+        "type": "tool-call", "toolCallId": "c1", "toolName": "show_widget",
+        "status": "completed", "awaitingUser": False,
+    }
+    state["messages"][1]["parts"].append(cast(Any, part))
+    path = ("messages", 1, "parts", 1, "widget")
+    good = {"title": "flow", "code": "<p>x</p>", "height": 40, "screenshot": None}
+    ConversationStateMutation("set", path, good).apply_to(state)
+    validate_mutated(state, [ConversationStateMutation("set", path, good)])
+    for bad in ({**good, "height": 0}, {**good, "code": ""}, {"title": "flow"}):
+        state["messages"][1]["parts"][1]["widget"] = cast(Any, bad)
+        with pytest.raises(ValueError, match="widget"):
             validate_mutated(state, [ConversationStateMutation("set", path, bad)])

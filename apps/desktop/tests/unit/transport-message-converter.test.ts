@@ -24,7 +24,7 @@ const toThreadMessage = (
   context: TransportMessageRenderContext,
 ) => toThreadMessageWithRenderContext(message, context);
 
-const tool = (status: TransportToolCallPart["status"], extra: Partial<TransportToolCallPart> = {}): TransportToolCallPart => ({presentation: "activity",
+const tool = (status: TransportToolCallPart["status"], extra: Partial<TransportToolCallPart> = {}): TransportToolCallPart => ({
   type: "tool-call",
   toolCallId: `tool-${status}`,
   toolName: "execute_terminal",
@@ -85,7 +85,7 @@ describe("assistant transport converter", () => {
   it("主人交代的工作把来源交给渲染层；等着并入的来信带发送方", () => {
     const origin = { sessionId: 4, name: "主会话", relation: "delegated" as const };
     const message: TransportMessage = {
-      id: "11", role: "user", parts: [{ type: "text", text: "做这个", status: "completed" }], turn: 3, inherited: false, origin, clientMessageId: null, outcome: null,
+      id: "11", role: "user", parts: [{ type: "text", text: "做这个", status: "completed" }], composition: null, turn: 3, inherited: false, origin, clientMessageId: null, outcome: null,
     };
     const converted = toThreadMessage(message, { turn: 3, inherited: false, source: null, origin, outcome: null, activity: null });
     expect(converted.metadata.custom).toEqual({ origin, inherited: false });
@@ -97,7 +97,7 @@ describe("assistant transport converter", () => {
   });
 
   it("projects the outcome and activity onto assistant message metadata (D5)", () => {
-    const message: TransportMessage = { id: "assistant-turn-7", role: "assistant", parts: [], turn: 7, inherited: false, origin: null, clientMessageId: null, outcome: null };
+    const message: TransportMessage = { id: "assistant-turn-7", role: "assistant", parts: [], composition: { final: false, answer: [], sections: [] }, turn: 7, inherited: false, origin: null, clientMessageId: null, outcome: null };
     const cancelled = outcome("cancelled", { durationMs: 42 });
     const ended = toThreadMessage(message, { turn: 7, inherited: false, source: null, origin: null, outcome: cancelled, activity: null });
     expect(ended.metadata.custom).toMatchObject({ turn: 7, inherited: false, outcome: cancelled, activity: null });
@@ -192,6 +192,7 @@ describe("assistant transport converter", () => {
     const message: TransportMessage = {
       id: "assistant-1",
       role: "assistant",
+      composition: { final: false, answer: [0], sections: [{ kind: "text", zone: "body", parts: [0] }] },
       parts: [
         { type: "text", text: "partial **markdown", status: "running" },
 
@@ -214,14 +215,14 @@ describe("assistant transport converter", () => {
     const cancelled = toToolCallPart(tool("cancelled"));
     const interrupted = toToolCallPart(tool("cancelled", { cancelReason: "已中断" }));
 
-    expect(pending).toMatchObject({ type: "tool-call", argsText: '{"command":"npm test"}', artifact: {presentation: "activity",  backendStatus: "pending" } });
-    expect(running).toMatchObject({ artifact: {presentation: "activity",  backendStatus: "running" } });
-    expect(completed).toMatchObject({ isError: false, artifact: {presentation: "activity",  backendStatus: "completed", displayData: { kind: "terminal-result" } } });
+    expect(pending).toMatchObject({ type: "tool-call", argsText: '{"command":"npm test"}', artifact: { backendStatus: "pending" } });
+    expect(running).toMatchObject({ artifact: { backendStatus: "running" } });
+    expect(completed).toMatchObject({ isError: false, artifact: { backendStatus: "completed", displayData: { kind: "terminal-result" } } });
     // 失败只画标志，不带说明；取消原因照后端给的写，缺失时兜底「已取消」。
-    expect(failed).toMatchObject({ isError: true, artifact: {presentation: "activity",  backendStatus: "failed", cancelReason: null } });
+    expect(failed).toMatchObject({ isError: true, artifact: { backendStatus: "failed", cancelReason: null } });
     expect(interrupted).toMatchObject({ artifact: { cancelReason: "已中断" } });
     expect(failed).toMatchObject({ result: { kind: "tool-terminal", status: "failed" } });
-    expect(cancelled).toMatchObject({ isError: false, artifact: {presentation: "activity",  backendStatus: "cancelled", cancelReason: "已取消" } });
+    expect(cancelled).toMatchObject({ isError: false, artifact: { backendStatus: "cancelled", cancelReason: "已取消" } });
     expect(cancelled).toMatchObject({ result: { kind: "tool-terminal", status: "cancelled" } });
   });
 
@@ -234,7 +235,7 @@ describe("assistant transport converter", () => {
     }));
     expect(awaiting).toMatchObject({
       args: { reason: "交给你登录" },
-      artifact: {presentation: "activity",  backendStatus: "pending", awaitingUser: true },
+      artifact: { backendStatus: "pending", awaitingUser: true },
     });
     expect(awaiting).not.toHaveProperty("result");
 

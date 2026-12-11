@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, session } from "electron";
 
 import { BrowserHost } from "../../../electron/main/browser/browser-host";
 import { configureBrowserSession, configureBrowserEngine } from "../../../electron/main/browser/browser-partition";
@@ -23,7 +23,8 @@ void app.whenReady().then(() => {
   const host = new BrowserHost(() => (window.isDestroyed() ? null : window));
   app.on("will-quit", () => host.closeAll());
   configureBrowserSession(host);
-  const tools = desktopClientTools(host);
+  // 这里只驱动浏览器工具；卡片试画另有 `widget-harness`。
+  const tools = desktopClientTools(host, { pageUrl: () => "about:blank", session: () => session.defaultSession });
   const callTool = (params: unknown) => tools.handle(params, { signal: new AbortController().signal, meta: {} });
   (globalThis as { browserHarness?: unknown }).browserHarness = { host, window, callTool };
 });

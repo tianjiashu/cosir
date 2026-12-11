@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import type { TerminalApproval, TransportState } from "@/lib/assistant/contract";
+import type { TerminalApproval } from "@/lib/assistant/contract";
 
-import { seedState } from "./transport-fixtures";
+import { seedState, type FixtureState } from "./transport-fixtures";
 import { toolCallPart } from "../unit/transport-fixtures";
 import { API_ORIGIN as origin } from "./e2e-env";
 
@@ -23,11 +23,11 @@ const QUESTION = [{ question: "只删这 5 张，还是全部？", header: "范�
   { label: "只删 5 张", description: "保留其他截图" }, { label: "全部删除", description: "清空临时目录" },
 ] }];
 
-type LastReply = TransportState["messages"][number]["parts"];
+type LastReply = FixtureState["messages"][number]["parts"];
 
 /** 一段撑过好几屏的历史，最后一个回合由用例决定回复内容与活动状态。 */
-function conversation(status: "running" | "suspended" | "completed" | "failed", lastParts: LastReply, approvals: TerminalApproval[] = []): TransportState {
-  const messages: TransportState["messages"] = [];
+function conversation(status: "running" | "suspended" | "completed" | "failed", lastParts: LastReply, approvals: TerminalApproval[] = []): FixtureState {
+  const messages: FixtureState["messages"] = [];
   for (let index = 0; index < 12; index += 1) {
     const turn = index + 1;
     const last = index === 11;
@@ -35,8 +35,8 @@ function conversation(status: "running" | "suspended" | "completed" | "failed", 
     messages.push({
       id: `assistant-turn-${turn}`, role: "assistant", turn, inherited: false, origin: null, clientMessageId: null,
       outcome: last ? (status === "completed" ? DONE : status === "failed" ? { ...DONE, status: "failed", endReason: null, error: { code: "model_error", message: "上游 500" } } : null) : DONE,
-      parts: last ? lastParts : [{ type: "text", text: `第 ${turn} 轮回答。${"撑开高度的说明文字。".repeat(60)}`, finalReply: true }],
-    } as TransportState["messages"][number]);
+      parts: last ? lastParts : [{ type: "text", text: `第 ${turn} 轮回答。${"撑开高度的说明文字。".repeat(60)}`, body: true }],
+    } as FixtureState["messages"][number]);
   }
   return {
     title: "提醒", messages, messageOffset: 0, queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] },
@@ -46,7 +46,7 @@ function conversation(status: "running" | "suspended" | "completed" | "failed", 
 }
 
 const RUNNING_TEXT: LastReply = [{ type: "text", text: "正在输出的回复", status: "running" }];
-const FINAL_TEXT: LastReply = [{ type: "text", text: "已删除 5 张截图", finalReply: true }];
+const FINAL_TEXT: LastReply = [{ type: "text", text: "已删除 5 张截图", body: true }];
 
 function toBottom(page: Page) {
   return page.getByRole("button", { name: "回到底部", exact: true });
@@ -86,7 +86,7 @@ test("待审批：可视区外点名为胶囊，点了批准卡进入视野", as
 
 test("待回答：提问卡在可视区外时点名，待审批同时存在时让位给待审批", async ({ page, request }) => {
   const asking: LastReply = [toolCallPart("call-ask", "ask_user", {
-    presentation: "standalone", args: { questions: QUESTION }, status: "pending", awaitingUser: true,
+    args: { questions: QUESTION }, status: "pending", awaitingUser: true,
     displayData: { kind: "user-question", questions: QUESTION },
   })];
   await seedState(request, SESSION_ID, conversation("suspended", asking));

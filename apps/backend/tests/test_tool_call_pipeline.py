@@ -8,6 +8,7 @@ import pytest
 from app.core.llm_provider.openai.openai_messages import assistant_message
 from app.core.tool.execute import tool_executor as tool_executor_module
 from app.core.tool.schemas import AwaitMessages, ToolCall, ToolObservation
+from app.core.workflow.cancel.stop_cause import StopPhase
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.react_route import ReactRoute
 from app.core.workflow.execution_state.run_mailbox import RunMailbox
@@ -568,7 +569,7 @@ def test_new_user_input_closes_remaining_calls_without_replaying_or_changing_run
     assert [o.status for o in observations] == (
         ["success", "cancelled", "cancelled"] if arrives_during_call else ["cancelled"] * 3
     )
-    assert all("not started" in o.content for o in observations if o.status == "cancelled")
+    assert all(StopPhase.NOT_STARTED.text in o.content for o in observations if o.status == "cancelled")
     assert runtime.mailbox.ordered() == [message]
     assert runtime.run.id == 2
     assert patch["next_node"] == ReactRoute.OBSERVE

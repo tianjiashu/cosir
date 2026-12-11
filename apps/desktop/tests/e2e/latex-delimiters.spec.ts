@@ -20,7 +20,7 @@ async function open(page: Page, reply: string, user = "问题") {
   await page.route(/\/files\/text/, (route) => route.fulfill({ json: { text: TEXT, offset: 0, next_offset: null, size: 80 } }));
   await seedState(page.request, SESSION_ID, completedState(1,
     { id: "u-1", parts: [{ type: "text", text: user, status: "completed" }] },
-    [{ type: "text", text: reply, status: "completed", finalReply: true } as TransportMessagePart]));
+    [{ type: "text", text: reply, status: "completed", body: true } as TransportMessagePart]));
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto(`/sessions/${SESSION_ID}`);
   await expect(page.getByLabel("消息输入", { exact: true })).toBeEditable();
