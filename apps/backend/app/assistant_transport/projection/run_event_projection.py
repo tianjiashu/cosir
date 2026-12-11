@@ -7,7 +7,6 @@
 """
 
 from collections.abc import Sequence
-from typing import cast
 
 from app.assistant_transport.projection.final_reply import is_final_reply
 from app.assistant_transport.projection.snapshot_navigation import reply_index
@@ -23,7 +22,6 @@ from app.assistant_transport.state.conversation_state_snapshot import Conversati
 from app.common.config.logging.logger import log
 from app.common.datetime_utils import from_text, to_text
 from app.core.events import RunInitializedEvent, RunResultUpdatedEvent, RunStatusChangedEvent
-from app.core.workflow.execution_state.run_usage_stats import RunUsageStats
 from app.models.run.run_record import RunRecord
 from app.models.run.run_status import (
     RESUMABLE_RUN_STATUSES,
@@ -31,7 +29,6 @@ from app.models.run.run_status import (
     RunStatus,
     RunTransition,
 )
-from app.models.run.run_usage import RunUsage
 
 
 def _accepts(current: str, target: str) -> bool:
@@ -41,31 +38,6 @@ def _accepts(current: str, target: str) -> bool:
     丢弃，snapshot 会永久停在终态。``completed`` 之后没有迁移，迟到事件不会把它拉回 active。
     """
     return current == target or RunTransition.declared(current, target)
-
-
-def _merged_usage(
-    current: RunUsage | None,
-    usage_stats: RunUsageStats | None,
-) -> RunUsage | None:
-    """把新增模型用量并入已有用量；缺失字段和较小值不回退已有事实。没有变化时返回 ``None``。"""
-
-    if usage_stats is None:
-        return None
-    incoming = usage_stats.to_dict()
-    if incoming is None:
-        return None
-    merged = {
-        key: (
-            current[key]
-            if current is not None
-            and (
-                incoming[key] is None or (current[key] is not None and incoming[key] < current[key])
-            )
-            else incoming[key]
-        )
-        for key in incoming
-    }
-    return None if merged == current else cast(RunUsage, merged)
 
 
 def _outcome_path(message_index: int) -> SnapshotPath:
@@ -100,8 +72,6 @@ def plan_run_initialized(
                 startedAt=to_text(event.created_at),
                 endReason=None,
                 error=None,
-                usage=None,
-                contextWindowTotal=event.context_window_total,
                 launch=run_launch_snapshot(event.model_config_id, event.reasoning_effort),
             ),
         )
@@ -112,7 +82,7 @@ def plan_run_status_changed(
     event: RunStatusChangedEvent,
     state: ConversationStateSnapshot,
 ) -> Sequence[ConversationStateMutation]:
-    """更新当前活动的状态、终态原因、错误、用量与可恢复判定，并维护当前回合回复的结局。
+    """更新当前活动的状态、终态原因、错误与可恢复判定，并维护当前回合回复的结局。
 
     进入终态时写 ``outcome`` 并收口仍 running 的正文，离开终态（恢复）时清空 ``outcome``。最终回复
     标记只在完成时按响应序号置真，不清除别处：completed 之后没有任何迁移，已置真的标记不会再变。
@@ -129,7 +99,6 @@ def plan_run_status_changed(
     if not _accepts(current_status, target):
         _log_status_dropped(event, current_status)
         return []
-    usage = _merged_usage(activity["usage"], event.usage_stats)
     mutations = [
         ConversationStateMutation("set", ("activity", "status"), target),
         ConversationStateMutation("set", ("activity", "endReason"), event.end_reason),
@@ -139,8 +108,6 @@ def plan_run_status_changed(
             "set", ("activity", "resumable"), target in RESUMABLE_RUN_STATUSES
         ),
     ]
-    if usage is not None:
-        mutations.append(ConversationStateMutation("set", ("activity", "usage"), usage))
     if target != "running":
         mutations.append(ConversationStateMutation("set", ("activity", "modelActivity"), None))
     message_index = None if activity["turn"] is None else reply_index(state, activity["turn"])
@@ -167,8 +134,6 @@ def plan_run_status_changed(
                     "status": target,
                     "endReason": event.end_reason,
                     "error": event.error,
-                    "usage": usage if usage is not None else activity["usage"],
-                    "contextWindowTotal": activity["contextWindowTotal"],
                     "durationMs": _duration_ms(activity["startedAt"], event),
                 },
             )
@@ -208,7 +173,7 @@ def plan_run_result_updated(
     event: RunResultUpdatedEvent,
     state: ConversationStateSnapshot,
 ) -> Sequence[ConversationStateMutation]:
-    """只更新已完成的当前活动的终态原因与用量，并同步到它的结局；未完成时丢弃并留痕。
+    """只更新已完成的当前活动的终态原因，并同步到它的结局；未完成时丢弃并留痕。
 
     结构化输出支线在同一次驱动内、完成迁移之后发出，这时 Run 仍是当前活动。
     """
@@ -217,23 +182,13 @@ def plan_run_result_updated(
     if activity is None or activity["status"] != RunStatus.COMPLETED.value:
         _log_result_dropped(event, None if activity is None else activity["status"])
         return []
-    usage = _merged_usage(activity["usage"], event.usage_stats)
     mutations = [ConversationStateMutation("set", ("activity", "endReason"), event.end_reason)]
-    if usage is not None:
-        mutations.append(ConversationStateMutation("set", ("activity", "usage"), usage))
     message_index = None if activity["turn"] is None else reply_index(state, activity["turn"])
     outcome = None if message_index is None else state["messages"][message_index]["outcome"]
     if message_index is not None and outcome is not None:
-        outcome_usage = _merged_usage(outcome["usage"], event.usage_stats)
         mutations.append(
             ConversationStateMutation(
-                "set",
-                _outcome_path(message_index),
-                {
-                    **outcome,
-                    "endReason": event.end_reason,
-                    "usage": outcome_usage if outcome_usage is not None else outcome["usage"],
-                },
+                "set", _outcome_path(message_index), {**outcome, "endReason": event.end_reason}
             )
         )
     return mutations

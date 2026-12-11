@@ -476,6 +476,7 @@ class RuntimeMessageContextManager:
         self,
         response: ModelResponse,
         *,
+        context_window: int,
         include_in_context: bool,
     ) -> ContextEntry:
         """保存模型的累计响应；同一次调用内持续替换同一行，不重新聚合。
@@ -497,6 +498,7 @@ class RuntimeMessageContextManager:
             stop=response.stop,
             finish_reason=response.stop_reason,
             usage=response.usage,
+            context_window=context_window,
         )
         draft = self._draft_response
         if draft is None:

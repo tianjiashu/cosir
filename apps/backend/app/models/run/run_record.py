@@ -18,7 +18,6 @@ from app.core.workflow.execution_state.react_execution_state import ReactExecuti
 from app.models.enums.reasoning_effort import ReasoningEffort
 from app.models.run.run_extra import RunExtra
 from app.models.run.run_opener import RunOpener
-from app.models.run.run_usage import RunUsage
 
 if TYPE_CHECKING:
     from app.storage.model.run_model import RunModel
@@ -48,9 +47,7 @@ class RunRecord:
     final_output: str | None = None
     agent_id: str | None = None
     model_config_id: str | None = None
-    context_window_total: int | None = None
     reasoning_effort: ReasoningEffort | None = None
-    usage: RunUsage | None = None
     error: RunError | None = None
     extra: RunExtra = field(default_factory=RunExtra)
     created_at: datetime = field(default_factory=datetime.now)
@@ -70,7 +67,7 @@ class RunRecord:
             无。
 
         返回:
-            包含轮次字段的字典；``usage`` 与 ``error`` 保留为 typed JSON 对象或 None。
+            包含轮次字段的字典；``error`` 保留为 typed JSON 对象或 None。
 
         异常:
             无。
@@ -89,9 +86,7 @@ class RunRecord:
             "final_output": self.final_output,
             "agent_id": self.agent_id,
             "model_config_id": self.model_config_id,
-            "context_window_total": self.context_window_total,
             "reasoning_effort": self.reasoning_effort,
-            "usage": self.usage,
             "error": self.error,
             "extra": self.extra.model_dump(mode="json"),
             "created_at": to_text(self.created_at),
@@ -103,7 +98,7 @@ class RunRecord:
     def from_model(cls, row: RunModel) -> RunRecord:
         """在持久化读取边界校验执行进度，非法结构抛 ValidationError。
 
-        时间戳还原为 datetime；usage/error 解析为 JSON，非法文本抛 JSONDecodeError。
+        时间戳还原为 datetime；error 解析为 JSON，非法文本抛 JSONDecodeError。
         不读取旧输入字段，也不从消息推导 Run 配置。
         """
         return cls(
@@ -120,10 +115,8 @@ class RunRecord:
             final_output=row.final_output,
             agent_id=row.agent_id,
             model_config_id=row.model_config_id,
-            context_window_total=row.context_window_total,
             # 取值由表约束 ``ck_runs_reasoning_effort`` 守住，读出时不再校验。
             reasoning_effort=cast("ReasoningEffort | None", row.reasoning_effort),
-            usage=(json.loads(row.usage_json) if row.usage_json is not None else None),
             error=(json.loads(row.error_json) if row.error_json is not None else None),
             extra=RunExtra.model_validate(row.extra),
         )
@@ -142,11 +135,7 @@ class RunRecord:
             "final_output": self.final_output,
             "agent_id": self.agent_id,
             "model_config_id": self.model_config_id,
-            "context_window_total": self.context_window_total,
             "reasoning_effort": self.reasoning_effort,
-            "usage_json": json.dumps(
-                self.usage, ensure_ascii=False, sort_keys=True, allow_nan=False
-            ),
             "error_json": (
                 json.dumps(self.error, ensure_ascii=False, sort_keys=True, allow_nan=False)
                 if self.error is not None

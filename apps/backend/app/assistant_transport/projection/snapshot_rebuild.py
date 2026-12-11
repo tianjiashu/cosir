@@ -18,6 +18,7 @@ from openai.types.chat import (
     ChatCompletionMessageFunctionToolCallParam,
 )
 
+from app.assistant_transport.projection.context_usage_projection import latest_context_usage
 from app.assistant_transport.projection.final_reply import is_final_reply
 from app.assistant_transport.projection.snapshot_navigation import message
 from app.assistant_transport.projection.tool_presentation import tool_presentation
@@ -184,6 +185,7 @@ def rebuild_snapshot(
     }
     inherited_rows = [row for row in context_rows if row.run_id is None and row.sequence > 0]
     snapshot = empty_snapshot(session.title, session.terminal_permission_mode)
+    snapshot["contextUsage"] = latest_context_usage(context_rows)
     messages = snapshot["messages"]
     messages.extend(_turn_messages(inherited_rows, presentations, inherited=True))
     for run in runs:
@@ -205,8 +207,6 @@ def rebuild_snapshot(
                 status=run.status,
                 endReason=run.end_reason,
                 error=error,
-                usage=run.usage,
-                contextWindowTotal=run.context_window_total,
                 durationMs=RunRecord.elapsed_ms(run.created_at, cast(datetime, run.ended_at)),
             )
         if is_current:
@@ -219,8 +219,6 @@ def rebuild_snapshot(
                 startedAt=to_text(run.created_at),
                 endReason=run.end_reason,
                 error=error,
-                usage=run.usage,
-                contextWindowTotal=run.context_window_total,
                 launch=run_launch_snapshot(run.model_config_id, run.reasoning_effort),
             )
     started_by = session.extra.started_by

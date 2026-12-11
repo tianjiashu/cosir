@@ -43,7 +43,7 @@ CONTINUE_AFTER_STATUSES = frozenset({_COMPLETED, _SUSPENDED})
 class RunTransition(Enum):
     """Run 的全部合法迁移：来源状态集合、目标状态、是否清空上一次的终态结果。
 
-    ``resets_result`` 表示重新进入 running 时清空结束原因、最终输出、用量与错误。
+    ``resets_result`` 表示重新进入 running 时清空结束原因、最终输出与错误。
     """
 
     SUSPEND = (frozenset({_RUNNING}), _SUSPENDED, False)

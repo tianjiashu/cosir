@@ -13,7 +13,6 @@ snapshot，重启收敛时尚无订阅者）。创建 Run 在提交 Session 当�
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import cast
 
 from sqlalchemy.orm import Session as DbSession
 
@@ -21,7 +20,6 @@ from app.common.config.logging.logger import log
 from app.core.events import RunInitializedEvent, RunResultUpdatedEvent, RunStatusChangedEvent
 from app.core.events.event_sink import event_sink
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
-from app.core.workflow.execution_state.run_usage_stats import RunUsageStats
 from app.core.workflow.message_queue.session_message import (
     RunLaunch,
 )
@@ -29,9 +27,7 @@ from app.core.workflow.run_failure import run_terminal_error
 from app.models.run.run_opener import RunOpener
 from app.models.run.run_record import RunRecord
 from app.models.run.run_status import RunStatus, RunTransition
-from app.models.run.run_usage import RunUsage
 from app.service import depends as service_depends
-from app.service.depends import get_model_config_service
 from app.storage.store_engines import main_db_factory
 from app.storage.write_transaction import begin_immediate
 
@@ -58,7 +54,6 @@ class RunLedger:
         调用并随即交给执行器，因此直接以 running 创建。
         """
 
-        config = get_model_config_service().get_config(launch.model_config_id)
         with begin_immediate(self._db_factory) as db:
             run = self._run.create(
                 session_id,
@@ -66,7 +61,6 @@ class RunLedger:
                 opened_by=opened_by,
                 agent_id=launch.agent_id,
                 model_config_id=launch.model_config_id,
-                context_window_total=config.model.context_window_k * 1000,
                 reasoning_effort=launch.reasoning_effort,
                 db=db,
             )
@@ -76,7 +70,6 @@ class RunLedger:
                 session_id=session_id,
                 run_id=run.id,
                 created_at=run.created_at,
-                context_window_total=run.context_window_total,
                 model_config_id=run.model_config_id,
                 reasoning_effort=run.reasoning_effort,
             ),
@@ -116,7 +109,6 @@ class RunLedger:
         *,
         end_reason: str | None = None,
         final_output: str | None = None,
-        usage_stats: RunUsageStats | None = None,
         error_message: str | None = None,
         response_sequences: Sequence[int] = (),
         db: DbSession | None = None,
@@ -124,7 +116,7 @@ class RunLedger:
         """按迁移表执行一次条件迁移；当前状态不在来源集合内时返回 ``None``，不写库、不发事件。
 
         参数:
-            end_reason / final_output / usage_stats: 随迁移写入的结果字段，``None`` 表示不改。
+            end_reason / final_output: 随迁移写入的结果字段，``None`` 表示不改。
             error_message: 失败或取消时覆盖受控错误文案（如模型 HTTP 响应体的 ``message``）。
             db: 外部事务；传入时加入该事务且不发布事件（见模块 docstring）。
         """
@@ -136,7 +128,6 @@ class RunLedger:
             allowed_statuses=tuple(transition.sources),
             end_reason=end_reason,
             final_output=final_output,
-            usage=self._persisted_usage(usage_stats),
             error=error,
             db=db,
             clear_terminal_fields=transition.resets_result,
@@ -163,7 +154,6 @@ class RunLedger:
                 run_id=run_id,
                 status=transition.target,
                 end_reason=end_reason,
-                usage_stats=usage_stats,
                 error=error,
                 changed_at=record.updated_at,
                 response_sequences=list(response_sequences),
@@ -182,15 +172,13 @@ class RunLedger:
         *,
         final_output: str | None = None,
         end_reason: str | None = None,
-        usage_stats: RunUsageStats | None = None,
     ) -> RunRecord | None:
-        """结构化支线只改写已完成 Run 的结果与用量，不重新发布生命周期事件。"""
+        """结构化支线只改写已完成 Run 的结果，不重新发布生命周期事件。"""
 
         record = self._run.update_completed_result(
             run_id,
             final_output=final_output,
             end_reason=end_reason,
-            usage=self._persisted_usage(usage_stats),
         )
         if record is not None:
             event_sink()(
@@ -198,14 +186,6 @@ class RunLedger:
                     session_id=record.session_id,
                     run_id=run_id,
                     end_reason=record.end_reason,
-                    usage_stats=usage_stats,
                 )
             )
         return record
-
-    def _persisted_usage(self, usage_stats: RunUsageStats | None) -> RunUsage | None:
-        """运行时 token 累加器 → Run 行六键用量；``None`` 表示不写用量列。"""
-
-        if usage_stats is None:
-            return None
-        return cast("RunUsage | None", usage_stats.to_dict())

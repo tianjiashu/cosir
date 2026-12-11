@@ -220,17 +220,13 @@ def _cancel_before_request(step_id: str, run_id: int) -> None:
         run_id,
         RunTransition.CANCEL,
         end_reason=rc.cancel_end_reason(),
-        usage_stats=rc.usage_stats,
     )
     raise RunStopped()
 
 
 def _suspend(step_id: str, run_id: int) -> None:
     """有挂起请求且没有现成的可唤醒消息：迁移为 ``suspended``，由 actor 收尾并复查唤醒。"""
-    rc = _runtime_context()
-    suspended = service_depends.get_run_ledger().transition(
-        run_id, RunTransition.SUSPEND, usage_stats=rc.usage_stats
-    )
+    suspended = service_depends.get_run_ledger().transition(run_id, RunTransition.SUSPEND)
     log.info(
         "prepare_input_suspended",
         extra={

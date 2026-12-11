@@ -25,7 +25,6 @@ def _finalize_max_steps(step_count: int, step_limit: int) -> dict[str, Any]:
         run_id,
         RunTransition.FAIL,
         end_reason=Constant.Run.RUN_FAILURE_CODE_MAX_STEPS,
-        usage_stats=rc.usage_stats,
         final_output=Constant.Workflow.MAX_STEPS_FINAL_TEXT,
     )
     if failed_run is None:

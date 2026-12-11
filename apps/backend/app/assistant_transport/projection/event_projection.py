@@ -3,6 +3,9 @@
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
+from app.assistant_transport.projection.context_usage_projection import (
+    plan_model_response_committed,
+)
 from app.assistant_transport.projection.message_event_projection import (
     plan_assistant_part_closed,
     plan_assistant_text_delta,
@@ -30,6 +33,7 @@ from app.core.events import (
     AssistantTextDeltaEvent,
     InputConsumedEvent,
     ModelActivityEvent,
+    ModelResponseCommittedEvent,
     RunInitializedEvent,
     RunResultUpdatedEvent,
     RunStatusChangedEvent,
@@ -52,6 +56,7 @@ _PLANNERS: dict[type, _Planner] = {
     RunResultUpdatedEvent: plan_run_result_updated,
     AssistantTextDeltaEvent: plan_assistant_text_delta,
     AssistantPartClosedEvent: plan_assistant_part_closed,
+    ModelResponseCommittedEvent: plan_model_response_committed,
     ToolCallArgumentsEvent: plan_tool_call_arguments,
     ToolCallStatusChangedEvent: plan_tool_call_status_changed,
     ToolCallRuntimeUpdateEvent: plan_tool_call_runtime_update,

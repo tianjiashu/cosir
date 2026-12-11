@@ -9,7 +9,11 @@ from typing import Annotated
 from pydantic import Field
 
 from app.core.events.input_consumed_event import InputConsumedEvent
-from app.core.events.message_event import AssistantPartClosedEvent, AssistantTextDeltaEvent
+from app.core.events.message_event import (
+    AssistantPartClosedEvent,
+    AssistantTextDeltaEvent,
+    ModelResponseCommittedEvent,
+)
 from app.core.events.model_activity_event import ModelActivityEvent
 from app.core.events.run_event import (
     RunInitializedEvent,
@@ -34,6 +38,7 @@ WorkflowEvent = Annotated[
     | RunResultUpdatedEvent
     | AssistantTextDeltaEvent
     | AssistantPartClosedEvent
+    | ModelResponseCommittedEvent
     | ToolCallCreatedEvent
     | ToolCallArgumentsEvent
     | ToolCallStatusChangedEvent

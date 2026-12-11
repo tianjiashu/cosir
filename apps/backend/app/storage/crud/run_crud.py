@@ -24,13 +24,12 @@ from app.models.run.run_extra import RunExtra, RunStatusChange
 from app.models.run.run_opener import RunOpener
 from app.models.run.run_record import RunError, RunRecord
 from app.models.run.run_status import TERMINAL_RUN_STATUSES, RunStatus
-from app.models.run.run_usage import RunUsage
 from app.storage.model.run_model import RunModel
 from app.storage.store_engines import main_db_factory
 
 
 def _serialize_typed_json(value: object | None) -> str | None:
-    """把可选的 typed JSON 字段（usage / error）序列化为列值。
+    """把可选的 typed JSON 字段（error）序列化为列值。
 
     与 ``RunRecord.to_model`` 使用同一组序列化参数（排序键 + 拒绝 NaN），
     保证 CRUD 直接写列的内容仍可被 ``RunRecord.from_model`` 严格还原；
@@ -93,7 +92,6 @@ class RunCrud:
         *,
         final_output: str | None = None,
         end_reason: str | None = None,
-        usage: RunUsage | None = None,
     ) -> RunRecord | None:
         """仅更新已完成 Run 的支线结果，不产生状态迁移；未命中返回 None。"""
 
@@ -102,8 +100,6 @@ class RunCrud:
             values["final_output"] = final_output
         if end_reason is not None:
             values["end_reason"] = end_reason
-        if usage is not None:
-            values["usage_json"] = _serialize_typed_json(usage)
         with self._db_factory.begin() as db:
             result = db.execute(
                 update(RunModel)
@@ -124,9 +120,7 @@ class RunCrud:
         status: str,
         agent_id: str | None = None,
         model_config_id: str | None = None,
-        context_window_total: int | None = None,
         reasoning_effort: ReasoningEffort | None = None,
-        usage: RunUsage | None = None,
         error: RunError | None = None,
         db: DbSession | None = None,
         opened_by: RunOpener = RunOpener.USER,
@@ -144,9 +138,7 @@ class RunCrud:
                 opened_by=opened_by,
                 agent_id=agent_id,
                 model_config_id=model_config_id,
-                context_window_total=context_window_total,
                 reasoning_effort=reasoning_effort,
-                usage=usage,
                 error=error,
             )
         with self._db_factory.begin() as managed_db:
@@ -157,9 +149,7 @@ class RunCrud:
                 opened_by=opened_by,
                 agent_id=agent_id,
                 model_config_id=model_config_id,
-                context_window_total=context_window_total,
                 reasoning_effort=reasoning_effort,
-                usage=usage,
                 error=error,
             )
 
@@ -172,9 +162,7 @@ class RunCrud:
         opened_by: RunOpener,
         agent_id: str | None,
         model_config_id: str | None,
-        context_window_total: int | None,
         reasoning_effort: ReasoningEffort | None,
-        usage: RunUsage | None,
         error: RunError | None,
     ) -> RunRecord:
         """在给定 db 内插入 run 行并 flush 取回自增 id。
@@ -189,16 +177,14 @@ class RunCrud:
             opened_by: 由谁开出（``RunOpener``）。
             agent_id: agent 标识或 None。
             model_config_id: 厂商标识或 None。
-            context_window_total: 本次 Run 使用的模型上下文窗口上限。
             reasoning_effort: 本次 Run 选定的推理强度或 None。
-            usage: 初始 token 用量或 None。
             error: 初始结构化错误或 None。
 
         返回:
             由落库 model 映射得到的 ``RunRecord``。
 
         异常:
-            TypeError: usage / error 不符合 typed JSON 契约。
+            TypeError: error 不符合 typed JSON 契约。
             sqlalchemy.exc.SQLAlchemyError: 如果 flush 失败（如外键约束不满足）。
 
         副作用:
@@ -218,10 +204,8 @@ class RunCrud:
             ),
             agent_id=agent_id,
             model_config_id=model_config_id,
-            context_window_total=context_window_total,
             reasoning_effort=reasoning_effort,
             execution_data=ReactExecutionState().model_dump(mode="json"),
-            usage_json=_serialize_typed_json(usage),
             error_json=_serialize_typed_json(error),
         )
 
@@ -404,7 +388,6 @@ class RunCrud:
         allowed_statuses: tuple[str, ...],
         end_reason: str | None = None,
         final_output: str | None = None,
-        usage: RunUsage | None = None,
         error: RunError | None = None,
         db: DbSession | None = None,
         clear_terminal_fields: bool = False,
@@ -418,7 +401,6 @@ class RunCrud:
                 allowed_statuses,
                 end_reason,
                 final_output,
-                usage,
                 error,
                 clear_terminal_fields,
             )
@@ -430,7 +412,6 @@ class RunCrud:
                 allowed_statuses,
                 end_reason,
                 final_output,
-                usage,
                 error,
                 clear_terminal_fields,
             )
@@ -443,7 +424,6 @@ class RunCrud:
         allowed_statuses: tuple[str, ...],
         end_reason: str | None = None,
         final_output: str | None = None,
-        usage: RunUsage | None = None,
         error: RunError | None = None,
         clear_terminal_fields: bool = False,
     ) -> RunRecord | None:
@@ -470,15 +450,12 @@ class RunCrud:
             values.update(
                 end_reason=None,
                 final_output=None,
-                usage_json=None,
                 error_json=None,
             )
         if end_reason is not None:
             values["end_reason"] = end_reason
         if final_output is not None:
             values["final_output"] = final_output
-        if usage is not None:
-            values["usage_json"] = _serialize_typed_json(usage)
         if error is not None:
             values["error_json"] = _serialize_typed_json(error)
         result = db.execute(

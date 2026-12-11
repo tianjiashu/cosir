@@ -29,7 +29,7 @@ class ObservedStatusChange:
     # 上一个节点的时刻：挂起了多久、停了多久由它算。
     previous_at: str | None
     end_reason: str | None
-    # 是否是这个 Run 目前最后一次迁移：Run 的结局与用量挂在它上面展示。
+    # 是否是这个 Run 目前最后一次迁移：Run 的结局挂在它上面展示。
     latest: bool
 
 

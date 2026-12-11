@@ -13,11 +13,16 @@ from app.common.config.configuration import get_tool_registry
 from app.common.config.logging.logger import log
 from app.common.message_content import content_to_text
 from app.core.context.context_entry import ContextEntry
+from app.core.events import ModelResponseCommittedEvent
 from app.core.llm_provider.base.invalid_model_response import InvalidModelResponse
 from app.core.llm_provider.base.model_response import ModelResponse
 from app.core.llm_provider.base.model_stream_frame import ModelStreamFrame
 from app.core.tool.schemas.request_tools import RequestTools
-from app.core.workflow.execution_state.execution_scope import _message_context, _runtime_context
+from app.core.workflow.execution_state.execution_scope import (
+    _message_context,
+    _runtime_context,
+    emit,
+)
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.react_route import ReactRoute
 from app.core.workflow.execution_state.tool_batch import ToolBatch
@@ -126,7 +131,7 @@ async def _model_node(state: ReactExecutionState) -> dict[str, object]:
                             "session_id": session_id,
                             "run_id": run_id,
                             "step_id": step_id,
-                            "usage": rc.usage_stats.to_dict(),
+                            "usage": _usage_log(response),
                         },
                     },
                 )
@@ -156,9 +161,25 @@ def _request_inputs() -> tuple[list[ChatCompletionMessageParam], RequestTools]:
     return context.load_message(), _runtime_context().request_tools(context)
 
 
+def _context_window() -> int:
+    """本次驱动所用模型的窗口上限（tokens）。"""
+    return _runtime_context().agent.model.context_window_k * 1000
+
+
+def _save_response(response: ModelResponse, *, include_in_context: bool) -> ContextEntry:
+    """把累计响应写进本次调用的那一行，连同请求所用模型的窗口（占用按这一行算）。"""
+    return _message_context().save_model_response(
+        response, context_window=_context_window(), include_in_context=include_in_context
+    )
+
+
+def _usage_log(response: ModelResponse | None) -> dict[str, int | None] | None:
+    return None if response is None or response.usage is None else response.usage.model_dump()
+
+
 def _record_frame(parts: ModelStreamStateMachine, frame: ModelStreamFrame) -> ContextEntry:
     """一帧：替换持久化响应，再交给状态机投影；返回落库后的那一行。"""
-    entry = _message_context().save_model_response(frame.response, include_in_context=False)
+    entry = _save_response(frame.response, include_in_context=False)
     # 工具预览用落库后的调用身份（id 已冻结）；参数只在流结束后解析一次。
     parts.receive(
         source_sequence=entry.sequence,
@@ -180,7 +201,6 @@ def _settle_cancel(parts: ModelStreamStateMachine, run_id: int) -> None:
         run_id,
         RunTransition.CANCEL,
         end_reason=rc.cancel_end_reason(),
-        usage_stats=rc.usage_stats,
     )
 
 
@@ -195,7 +215,6 @@ def _commit_response(
     返回 ``None``。仍在「响应提交前」边界之内：这里的失败由节点外层收敛预览过的调用。"""
     rc = _runtime_context()
     run_id = rc.run.id
-    rc.usage_stats.add(response.usage)
 
     failure = _UNUSABLE_STOPS.get(response.stop or "")
     if failure is not None:
@@ -241,11 +260,20 @@ def _commit_response(
                 "output_text_length": len(content_to_text(entry.message.get("content"))),
                 "stop": response.stop,
                 "stop_reason": response.stop_reason,
-                "usage": None if response.usage is None else response.usage.model_dump(),
+                "usage": _usage_log(response),
             },
         },
     )
-    _message_context().save_model_response(response, include_in_context=True)
+    _save_response(response, include_in_context=True)
+    emit(
+        ModelResponseCommittedEvent(
+            session_id=rc.session.id,
+            run_id=run_id,
+            step_id=step_id,
+            usage=response.usage,
+            context_window=_context_window(),
+        )
+    )
     return None
 
 
@@ -322,7 +350,6 @@ def _route_committed(
     completed = service_depends.get_run_ledger().transition(
         run_id,
         RunTransition.COMPLETE,
-        usage_stats=rc.usage_stats,
         final_output=final_answer,
         response_sequences=reply_sequences,
         end_reason=response.stop,

@@ -8,8 +8,7 @@
 ``settle`` 在关闭 client 前收尾它。成败都不影响 Run：失败、超时、取消只记日志，标题保持原样
 （仍为空，或上一次生成的标题）。
 
-用量不计入 Run：``RunUsageStats`` 是「最新一次调用覆盖」语义并驱动上下文窗口展示，并行的
-标题请求写进去会覆盖主线用量，只记进日志。
+用量只记进日志：标题请求不写 context，不计入上下文占用（见 ``context_usage_projection``）。
 """
 
 from __future__ import annotations

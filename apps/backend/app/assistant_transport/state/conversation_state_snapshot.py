@@ -19,6 +19,10 @@ from app.assistant_transport.state.conversation_state_background import (
     validate_background,
     validate_background_work,
 )
+from app.assistant_transport.state.conversation_state_context_usage import (
+    ConversationStateContextUsage,
+    validate_context_usage,
+)
 from app.assistant_transport.state.conversation_state_deliverable import validate_deliverables
 from app.assistant_transport.state.conversation_state_lineage import (
     ConversationStateLineage,
@@ -70,7 +74,6 @@ from app.models.run.run_status import (
     TERMINAL_RUN_STATUSES,
     RunStatus,
 )
-from app.models.run.run_usage import RunUsage
 from app.models.session.session_proposal import SessionProposalOutcome
 from app.models.terminal_permissions import TerminalPermissionMode
 
@@ -91,7 +94,8 @@ class ConversationStateSnapshot(TypedDict):
 
     顶层是对话本身：``title`` 投影自 ``sessions.title``（让打开中的页面实时收到标题变化），``messages``
     按回合扁平排列（每个回合：开启它的输入 + 一条回复），``queuedMessages`` 镜像外部队列，``activity`` 是
-    最新 Run 的状态摘要，``outputs`` 是由工作副本的工具 part 派生的产出清单（侧栏「产出」卡，见
+    最新 Run 的状态摘要，``contextUsage`` 是最近一次模型响应后的上下文占用（侧栏「上下文」卡，见
+    ``context_usage_projection``），``outputs`` 是由工作副本的工具 part 派生的产出清单（侧栏「产出」卡，见
     ``project_session_outputs``）。其余事实按领域分组，各组的事实源写在组的类型上：``lineage``
     （会话间关系）、``terminal``（终端）、``background``（后台工作）。Run 身份不进 wire，历史回复的结局由
     消息上的 ``outcome`` 承载；命令被拒不进 snapshot，由命令的 HTTP 响应同步返回。
@@ -106,6 +110,7 @@ class ConversationStateSnapshot(TypedDict):
     messageOffset: int
     queuedMessages: list[ConversationQueuedMessage]
     activity: ConversationStateActivity | None
+    contextUsage: ConversationStateContextUsage | None
     outputs: list[ConversationDeliverable]
     lineage: ConversationStateLineage
     terminal: ConversationStateTerminal
@@ -123,6 +128,7 @@ def empty_snapshot(
         messageOffset=0,
         queuedMessages=[],
         activity=None,
+        contextUsage=None,
         outputs=[],
         lineage=ConversationStateLineage(startedSessions=[]),
         terminal=ConversationStateTerminal(
@@ -144,6 +150,7 @@ def validate_snapshot(state: ConversationStateSnapshot) -> None:
     for message in require_list(snapshot["messages"], "snapshot messages"):
         _validate_message(message, seen_message_ids)
     _validate_optional_activity(snapshot["activity"])
+    validate_context_usage(snapshot["contextUsage"])
     validate_session_outputs(snapshot["outputs"])
     validate_lineage(snapshot["lineage"])
     validate_terminal(snapshot["terminal"])
@@ -157,7 +164,7 @@ def validate_mutated(
 
     - ``append-text`` 只加长一个已有字符串，不会改变形状，不校验（流式 token 与终端输出的热路径）；
     - 只改某条消息内部（路径深入到消息之下、且不是消息 id）：只校验这条消息；
-    - 与消息无关的顶层字段或组（标题、当前活动、交付清单、``lineage``、``terminal``、``background``）：
+    - 与消息无关的顶层字段或组（标题、当前活动、上下文占用、交付清单、``lineage``、``terminal``、``background``）：
       只校验该字段或整组；
     - 其余（整条消息替换或追加、消息 id、排队消息——它们与消息共用 id 唯一性）：整份校验。
 
@@ -204,17 +211,9 @@ def _validate_activity(value: object) -> None:
     require_bool(activity["resumable"], "snapshot activity resumable")
     require_non_empty_str(activity["startedAt"], "snapshot activity startedAt")
     require_str(activity["endReason"], "snapshot activity endReason", nullable=True)
-    require_int(
-        activity["contextWindowTotal"],
-        "snapshot activity contextWindowTotal",
-        minimum=0,
-        nullable=True,
-    )
     if activity["modelActivity"] is not None:
         _validate_model_activity(activity["modelActivity"], activity["status"])
     validate_launch(activity["launch"])
-    if activity["usage"] is not None:
-        _validate_usage(activity["usage"])
     if activity["error"] is not None:
         _validate_error(activity["error"])
 
@@ -235,14 +234,6 @@ def _validate_outcome(value: object) -> None:
     if outcome["status"] not in _TERMINAL_RUN_STATUS_VALUES:
         raise ValueError("snapshot message outcome status must be terminal")
     require_str(outcome["endReason"], "snapshot outcome endReason", nullable=True)
-    if outcome["usage"] is not None:
-        _validate_usage(outcome["usage"])
-    require_int(
-        outcome["contextWindowTotal"],
-        "snapshot outcome contextWindowTotal",
-        minimum=0,
-        nullable=True,
-    )
     require_int(outcome["durationMs"], "snapshot outcome durationMs", minimum=0)
     if outcome["error"] is not None:
         _validate_error(outcome["error"])
@@ -316,12 +307,6 @@ def _validate_source(value: object) -> None:
         require_one_of(
             report["ending"], frozenset({"interim", "final", "paused"}), "snapshot report ending"
         )
-
-
-def _validate_usage(value: object) -> None:
-    usage = as_shape(value, RunUsage, "snapshot usage")
-    for field, amount in usage.items():
-        require_int(amount, f"snapshot usage {field}", minimum=0, nullable=True)
 
 
 def _validate_error(value: object) -> None:
@@ -409,6 +394,7 @@ def _validate_tool_call_part(part: object) -> None:
 _INDEPENDENT_FIELD_VALIDATORS: dict[str, Callable[[object], None]] = {
     "title": _validate_title,
     "activity": _validate_optional_activity,
+    "contextUsage": validate_context_usage,
     "outputs": validate_session_outputs,
     "lineage": validate_lineage,
     "terminal": validate_terminal,

@@ -6,7 +6,6 @@ from app.assistant_transport.state.wire_shape import as_shape, require_str
 from app.core.events.model_activity_event import ModelActivityPhase
 from app.models.enums.reasoning_effort import ReasoningEffort
 from app.models.run.run_record import RunError
-from app.models.run.run_usage import RunUsage
 
 
 class ModelActivity(TypedDict):
@@ -47,7 +46,7 @@ def run_launch_snapshot(
 
 
 class ConversationStateActivity(TypedDict):
-    """Session 当前活动：最新 Run 的状态摘要，对话界面判断运行中、停止、恢复、配置锁定与用量都只读它。
+    """Session 当前活动：最新 Run 的状态摘要，对话界面判断运行中、停止、恢复与配置锁定都只读它。
 
     是最新 Run 的投影而不是第二套状态机：事实源仍是 ``RunModel.status``。Run 身份不上
     wire：``turn`` 是这个 Run 最后一个可见回合（还没有可见回合时为 ``None``），结局写到这一回合的
@@ -65,6 +64,4 @@ class ConversationStateActivity(TypedDict):
     startedAt: str
     endReason: str | None
     error: RunError | None
-    usage: RunUsage | None
-    contextWindowTotal: int | None
     launch: ConversationStateLaunch

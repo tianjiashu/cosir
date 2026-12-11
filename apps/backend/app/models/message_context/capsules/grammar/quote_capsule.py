@@ -21,8 +21,9 @@ class QuoteCapsule(Capsule):
     终端、网页，网页可再带 ``url``），只供界面与模型知道出处。``session`` 是内容所属会话的编号，不写就是消息所在的会话：
     子 Agent 详情里选中的回复若不写明，模型会当成自己说的；``name`` 是那个会话当时的名字，只给界面看。
     两者都不校验是否还存在——原文随摘录走，会话删了摘录照样能用。取值不合法即整个标签不是胶囊（按普通文本保留），与位置的规则一样由语法这一处守。
-    ``note`` 是用户对这段的批注：原文与批注是一个整体，放在同一个胶囊里，不靠正文里的先后位置配对。原文上限
-    ``MAX_TEXT_LENGTH`` 与前端截断用同一个值（见跨语言用例的 ``limits``），超限在用户输入边界拒绝。
+    ``note`` 是用户对这段的批注：原文与批注是一个整体，放在同一个胶囊里，不靠正文里的先后位置配对。单条原文上限
+    ``MAX_TEXT_LENGTH`` 与一条消息里全部摘录的原文合计上限 ``MAX_TOTAL_LENGTH`` 与前端同值（见跨语言用例的 ``limits``）：
+    前端超了就不给摘录，这里在用户输入边界最终拒绝，两侧都不截断。
     """
 
     text: str
@@ -40,6 +41,7 @@ class QuoteCapsule(Capsule):
         {"note", "path", "lines", "page", "source", "url", "session", "name"}
     )
     MAX_TEXT_LENGTH: ClassVar[int] = 8000
+    MAX_TOTAL_LENGTH: ClassVar[int] = 20000
     # 模型看到的出处：一项最短的说明；网页有地址时直接给地址（见 ``model_source``）。
     _MODEL_SOURCES: ClassVar[dict[str, str]] = {
         "reply": "assistant reply",

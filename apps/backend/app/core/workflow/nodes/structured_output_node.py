@@ -148,14 +148,24 @@ async def _structured_output_node(state: ReactExecutionState) -> dict:
             )
             tools = await asyncio.to_thread(runtime.request_tools, _message_context())
             response = await runtime.model.complete_json(context_messages, tools=tools)
-            runtime.usage_stats.add(response.usage)
+            # 这次请求不写 context，用量只进日志，不计入上下文占用（同标题支线）。
+            log.info(
+                "structured_output_responded",
+                extra={
+                    "msg": "结构化输出支线收到响应",
+                    "data": {
+                        "run_id": run_id,
+                        "attempt": attempt,
+                        "usage": None if response.usage is None else response.usage.model_dump(),
+                    },
+                },
+            )
             final_output, retry_feedback = _validate_response(response.message, spec.json_schema)
             if final_output is not None:
                 await asyncio.to_thread(
                     service_depends.get_run_ledger().update_completed_result,
                     run_id,
                     final_output=final_output,
-                    usage_stats=runtime.usage_stats,
                 )
                 # 成功即结束：循环之后的写入只属于「重试用尽或异常」，落到那里会把成功结果的
                 # end_reason 覆盖成失败。
@@ -188,6 +198,5 @@ async def _structured_output_node(state: ReactExecutionState) -> dict:
         service_depends.get_run_ledger().update_completed_result,
         run_id,
         end_reason=Constant.Workflow.STRUCTURED_OUTPUT_FAILURE_REASON,
-        usage_stats=runtime.usage_stats,
     )
     return route_state(state.step_count, ReactRoute.END)

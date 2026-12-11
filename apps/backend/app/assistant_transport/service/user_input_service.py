@@ -59,7 +59,7 @@ class UserInputService:
 
         异常:
             UserInputRejectedError: 模型配置不存在、模型不支持所选能力、胶囊指向的文件 / 引用 /
-                Skill 不可用、摘录原文超长。
+                Skill 不可用、摘录原文超长或合计超长。
             ImageNormalizationError: 本次图片数量或总大小超过统一输入限制。
             KeyError: Session 不存在（接入层映射为 404）。
         """
@@ -107,11 +107,22 @@ class UserInputService:
         语法不合法的标签已被解析器当普通文本保留，不在这里拒绝。
         """
         workspace_root = Path(get_workspace_service().get_workspace(workspace_id).root_path)
+        segments = Segment.parse(text)
+        quoted = sum(
+            len(segment.capsule.text)
+            for segment in segments
+            if isinstance(segment, CapsuleSegment) and isinstance(segment.capsule, QuoteCapsule)
+        )
+        if quoted > QuoteCapsule.MAX_TOTAL_LENGTH:
+            raise UserInputRejectedError(
+                "CAPSULE_QUOTES_TOO_LONG",
+                f"一条消息的摘录合计最多 {QuoteCapsule.MAX_TOTAL_LENGTH} 字，请减少几条",
+            )
         return [
             CapsuleSegment(capsule=cls._validate_capsule(segment.capsule, workspace_root))
             if isinstance(segment, CapsuleSegment)
             else segment
-            for segment in Segment.parse(text)
+            for segment in segments
         ]
 
     @classmethod

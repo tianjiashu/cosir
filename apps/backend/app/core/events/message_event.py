@@ -1,10 +1,11 @@
-"""对话正文增量及收口事实；推理仅以 ModelActivityEvent 表示阶段。"""
+"""模型响应的事实：正文增量、收口与整条提交；推理仅以 ModelActivityEvent 表示阶段。"""
 
 from typing import Literal
 
 from pydantic import Field
 
 from app.core.events.workflow_event_envelope import WorkflowEventEnvelope
+from app.core.llm_provider.base.model_usage import ModelUsage
 
 
 class AssistantTextDeltaEvent(WorkflowEventEnvelope):
@@ -25,3 +26,15 @@ class AssistantPartClosedEvent(WorkflowEventEnvelope):
     source_sequence: int
     turn: int
     part: Literal["text"] = "text"
+
+
+class ModelResponseCommittedEvent(WorkflowEventEnvelope):
+    """一条完整响应已纳入模型上下文并落库；每个模型步至多一次。
+
+    不可用、被中断或要续写的响应不进上下文，不发本事件。两个字段取自落库的那一行，投影据此更新
+    Session 的上下文占用。
+    """
+
+    type: Literal["model_response_committed"] = "model_response_committed"
+    usage: ModelUsage | None
+    context_window: int | None

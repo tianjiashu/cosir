@@ -54,7 +54,7 @@ class TokenEstimator:
         cjk = sum(1 for ch in text if cls._is_cjk(ch))
         other = len(text) - cjk
         tokens = cjk // cls.CJK_CHARS_PER_TOKEN + other // cls.ASCII_CHARS_PER_TOKEN
-        # 注意：这是字符启发式，非真实 tokenizer 切分；仅用于上下文占用圆环的近似展示，
+        # 注意：这是字符启发式，非真实 tokenizer 切分；仅用于提示词预算，
         # 不作为计费依据。非空文本至少计 1 token（即使极短纯英文）。
         return max(1, tokens)
 
@@ -101,7 +101,7 @@ class TokenEstimator:
         ``resolve_messages_for_model`` 先把 canonical 图片引用解析成 base64 图片块、再由 provider
         适配器转成 data URL，故 estimator 读到的一定是真实请求内容；按字节估算 token，并以
         DeepSeek 官方每张图 token 硬上限 384 封顶。当前轮与历史轮回放走同一条解析链路，因此
-        token 估算必然一致（避免圆环失真）。
+        token 估算必然一致。
 
         参数:
             image: 多模态 block（``image_url`` 类型，含 ``data:...;base64,...`` 的 url）。

@@ -112,7 +112,7 @@ class ObservedStatusChangeResponse(BaseModel):
     previous_status: str | None
     previous_at: str | None
     end_reason: str | None
-    # 这个 Run 目前最后一次迁移：Run 的结局与用量挂在它上面展示。
+    # 这个 Run 目前最后一次迁移：Run 的结局挂在它上面展示。
     latest: bool
 
     @classmethod
@@ -128,7 +128,7 @@ class ObservedStatusChangeResponse(BaseModel):
 
 
 class ObservedRunResponse(BaseModel):
-    """一个 Run 的状态事实与运行节点。结局与用量属于整个 Run，不拆到回合。
+    """一个 Run 的状态事实与运行节点。结局属于整个 Run，不拆到回合；用量按行看（``ObservedMessageResponse``）。
 
     不带 Run 号：诊断按回合进入，排查日志时用 Session id 与这里的起止时间收窄范围。按回合查询时
     ``changes`` 只含落在这一回合时间窗里的节点，其余字段仍是整个 Run 的。
@@ -139,7 +139,6 @@ class ObservedRunResponse(BaseModel):
     opened_by: str
     end_reason: str | None
     error_code: str | None
-    usage: dict[str, Any] | None
     started_at: datetime
     updated_at: datetime
     changes: list[ObservedStatusChangeResponse]
@@ -152,7 +151,6 @@ class ObservedRunResponse(BaseModel):
             opened_by=run.opened_by.value,
             end_reason=run.end_reason,
             error_code=run.error["code"] if run.error is not None else None,
-            usage=dict(run.usage) if run.usage is not None else None,
             started_at=run.created_at,
             updated_at=run.updated_at,
             changes=[ObservedStatusChangeResponse.from_change(c) for c in observed.changes],

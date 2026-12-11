@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -19,7 +19,6 @@ from app.core.workflow.cancel.run_cancellation_registry import (
     cancellation_registry,
 )
 from app.core.workflow.execution_state.run_mailbox import RunMailbox
-from app.core.workflow.execution_state.run_usage_stats import RunUsageStats
 from app.models.run.run_record import RunRecord
 from app.models.session.session_record import SessionRecord
 from app.models.workspace_record import WorkspaceRecord
@@ -63,7 +62,6 @@ class RuntimeContext:
     mailbox: RunMailbox
 
     # —— workflow 驱动期补齐 / 可变状态 ——
-    usage_stats: RunUsageStats = field(default_factory=RunUsageStats)
     # 本次驱动起的标题支线（``branch.session_title``）；复用 ``model``，由 workflow 在关闭 client 前
     # 收尾。「本 Run 是否起过」看执行状态 ``title_requested``，不看这个字段。
     title_branch: asyncio.Task[None] | None = None

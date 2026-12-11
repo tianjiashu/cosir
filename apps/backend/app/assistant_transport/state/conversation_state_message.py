@@ -10,7 +10,6 @@ from app.assistant_transport.state.conversation_state_part import (
 )
 from app.core.workflow.message_queue.session_message import Delivery
 from app.models.run.run_record import RunError
-from app.models.run.run_usage import RunUsage
 
 MessageRole = Literal["user", "assistant"]
 
@@ -26,17 +25,13 @@ class ConversationStateInputOrigin(TypedDict):
 class ConversationStateOutcome(TypedDict):
     """Run 的结局：Run 进入终态时写到它最后一个可见回合的回复上，属于整个 Run、不拆到回合。
 
-    前端看不到 Run，靠它显示历史回复的「已取消 / 失败 / 用量」；Run 被恢复时清空。
-    ``contextWindowTotal`` 是该 Run 冻结的窗口上限，与 ``usage`` 同属一个 Run：上下文占用的
-    「已用 / 上限」必须同源，两个 Run 之间换了模型也不会拿新窗口配旧用量。``durationMs`` 是 Run
-    创建到终态的毫秒数，只从 Run 记录的时间戳推导（投影器不读墙钟），终态耗时必填。
+    前端看不到 Run，靠它显示历史回复的「已取消 / 失败」；Run 被恢复时清空。
+    ``durationMs`` 是 Run 创建到终态的毫秒数，只从 Run 记录的时间戳推导（投影器不读墙钟），终态耗时必填。
     """
 
     status: str
     endReason: str | None
     error: RunError | None
-    usage: RunUsage | None
-    contextWindowTotal: int | None
     durationMs: int
 
 

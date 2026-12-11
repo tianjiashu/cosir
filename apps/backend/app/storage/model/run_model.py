@@ -17,7 +17,7 @@ class RunModel(StorageBase):
     """Run 生命周期、执行配置与恢复进度的唯一持久化记录。
 
     用户正文和附件归 message_queue/context；Run 只保留模型路由、冻结选项和终态结果。
-    context_window_total 与本 Run 的 usage 配对，不随后续配置变化。
+    token 用量不在这里：它是每次模型响应的事实，记在 context 的响应行上（``AssistantMessageMetadata``）。
     """
 
     __tablename__ = "runs"
@@ -45,13 +45,10 @@ class RunModel(StorageBase):
     agent_id: Mapped[str | None] = mapped_column(Text)
     # 模型 id（「连接 id/模型名」）；模型在配置文件里，没有外键，删除模型后这里保留原 id。
     model_config_id: Mapped[str | None] = mapped_column(Text)
-    # 与本次 Run 的 usage 配对，避免 Session 后续切换模型后改变历史占用比例。
-    context_window_total: Mapped[int | None] = mapped_column(Integer)
     # 本 Run 选定的推理强度；None 表示交给 Agent 偏好与模型默认值。
     reasoning_effort: Mapped[str | None] = mapped_column(String(8))
     end_reason: Mapped[str | None] = mapped_column(Text)
     final_output: Mapped[str | None] = mapped_column(Text)
-    usage_json: Mapped[str | None] = mapped_column(Text)
     error_json: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(32), nullable=False)
     # 到达终态的时刻（ISO 文本），非终态时为空；与那次迁移写下的 ``updated_at`` 同值。耗时只按它算：

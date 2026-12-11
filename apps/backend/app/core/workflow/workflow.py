@@ -14,7 +14,6 @@ from app.core.workflow.branch import session_title
 from app.core.workflow.execution_state.execution_scope import execution_scope
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.react_route import ReactRoute
-from app.core.workflow.execution_state.run_usage_stats import RunUsageStats
 from app.core.workflow.execution_state.runtime_context import RuntimeContext
 from app.core.workflow.nodes.model_node import _model_node
 from app.core.workflow.nodes.node_outcome import RunStopped
@@ -94,8 +93,6 @@ class ReactLikeWorkflow:
         # 推导要读重建后的上下文；mailbox 已在驱动开始时重置，投进的通知随本次驱动写入或丢弃。
         for notice in drive_notices(rc, context):
             rc.mailbox.notify(notice)
-        if rc.run.usage is not None:
-            rc.usage_stats = RunUsageStats(**rc.run.usage)
         # 整个执行状态都落库，但新驱动只延续跨驱动事实，总从 prepare_input 进入（见 for_new_drive）。
         return context, rc.run.execution_data.for_new_drive(rc.agent.max_steps)
 
