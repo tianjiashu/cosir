@@ -3,9 +3,14 @@ import { persist } from "zustand/middleware";
 
 import { preferenceStorage } from "@/lib/storage/preference-storage";
 
+import type { ConversationAsidePlacement } from "./placement";
+
 /** 会话侧栏的卡片 id；新增卡片时在这里登记，并在卡片注册表（`components/conversation-aside/aside-card-registry.tsx`）补齐实现。 */
-export const CONVERSATION_ASIDE_CARD_IDS = ["background-tasks", "outputs"] as const;
+export const CONVERSATION_ASIDE_CARD_IDS = ["context", "background-tasks", "outputs"] as const;
 export type AsideCardId = (typeof CONVERSATION_ASIDE_CARD_IDS)[number];
+
+/** 默认折叠的卡片：「上下文」几乎每个会话都有，平时只要标题行上的占比。 */
+const DEFAULT_COLLAPSED: Partial<Record<AsideCardId, boolean>> = { context: true };
 
 type ConversationAsidePreferences = {
   open: boolean;
@@ -14,11 +19,14 @@ type ConversationAsidePreferences = {
 };
 
 type ConversationAsideState = ConversationAsidePreferences & {
-  /** 对话视口放不下固定侧栏；`ConversationAsidePanel` 按视口写入，页头开关据此判断在开关哪一种。 */
-  floating: boolean;
+  /**
+   * 侧栏此刻的摆放，`ConversationAsidePanel` 挂载时按视口写入、卸载时置回 null：null 即页面上没有侧栏（不在对话页，或对话
+   * 还没开始）。页头开关据此判断要不要出现、在开关哪一种，不另判对话开始了没有。
+   */
+  placement: ConversationAsidePlacement | null;
   /** 窄屏浮层是否打开，不落盘：浮层盖在对话上，每次都由用户点开，宽屏的常驻偏好不带过来。 */
   floatOpen: boolean;
-  setFloating: (floating: boolean) => void;
+  setPlacement: (placement: ConversationAsidePlacement | null) => void;
   setVisible: (visible: boolean) => void;
   setCollapsed: (id: AsideCardId, collapsed: boolean) => void;
   setOrder: (order: AsideCardId[]) => void;
@@ -30,7 +38,7 @@ function isCardId(value: unknown): value is AsideCardId {
 
 /** 只接受当前完整偏好；结构不符时整体恢复默认值，不迁移卡片顺序或保留旧字段。 */
 export function normalizeConversationAsidePreferences(raw: unknown): ConversationAsidePreferences {
-  const defaults: ConversationAsidePreferences = { open: true, order: [...CONVERSATION_ASIDE_CARD_IDS], collapsed: {} };
+  const defaults: ConversationAsidePreferences = { open: true, order: [...CONVERSATION_ASIDE_CARD_IDS], collapsed: { ...DEFAULT_COLLAPSED } };
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return defaults;
   const value = raw as Record<string, unknown>;
   if (Object.keys(value).length !== 3 || typeof value.open !== "boolean"
@@ -49,10 +57,10 @@ export function normalizeConversationAsidePreferences(raw: unknown): Conversatio
 export const useConversationAsideStore = create<ConversationAsideState>()(persist(
   (set) => ({
     ...normalizeConversationAsidePreferences(undefined),
-    floating: false,
+    placement: null,
     floatOpen: false,
-    setFloating: (floating) => set({ floating }),
-    setVisible: (visible) => set((state) => (state.floating ? { floatOpen: visible } : { open: visible })),
+    setPlacement: (placement) => set({ placement }),
+    setVisible: (visible) => set((state) => (state.placement === "floating" ? { floatOpen: visible } : { open: visible })),
     setCollapsed: (id, collapsed) => set((state) => ({ collapsed: { ...state.collapsed, [id]: collapsed } })),
     setOrder: (order) => set({ order }),
   }),
@@ -64,4 +72,4 @@ export const useConversationAsideStore = create<ConversationAsideState>()(persis
   },
 ));
 
-export const selectConversationAsideVisible = ({ floating, floatOpen, open }: ConversationAsideState): boolean => (floating ? floatOpen : open);
+export const selectConversationAsideVisible = ({ placement, floatOpen, open }: ConversationAsideState): boolean => (placement === "floating" ? floatOpen : open);

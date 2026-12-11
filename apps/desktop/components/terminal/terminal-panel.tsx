@@ -41,8 +41,8 @@ import { useTerminalSessionActions } from "./use-terminal-session-actions";
  * （活跃会话常驻、面板收起只隐藏；已结束会话只在查看时存在）。窗格卸载即销毁 xterm 与 WS，并删掉
  * 该会话的运行期状态。首次打开面板之前什么都不挂载。
  *
- * 选中终端里的文字出选区浮条（复制、添加到对话 ⌘L，摘录出处为终端，见 `useXtermSelection`），右键菜单里也有同一个
- * 「添加到对话」；选区只跟随可见会话，切走或收起面板即放弃。
+ * 选中终端里的文字出选区浮条（复制、摘录 ⌘L，摘录出处为终端，见 `useXtermSelection`），右键菜单里也有同一个
+ * 「摘录」；选区只跟随可见会话，切走或收起面板即放弃。
  */
 export function TerminalPanel({ sessionId }: { sessionId: number }) {
   const state = useTerminalPanelStore(selectTerminalSession(sessionId));
@@ -140,6 +140,8 @@ export function TerminalPanel({ sessionId }: { sessionId: number }) {
     return id ? viewsRef.current.get(id) : undefined;
   }, [sessionId]);
   const terminalSelection = useXtermSelection(getActiveView, `${open}:${activeSessionId}`);
+  const { capture: captureSelection, startAnnotation } = terminalSelection.selection;
+  const quoteFromMenu = useCallback(() => captureSelection() && startAnnotation(), [captureSelection, startAnnotation]);
   const consumeFocus = useCallback(() => useTerminalPanelStore.getState().consumeFocus(sessionId), [sessionId]);
 
   const selectSession = (terminalSessionId: string) => {
@@ -232,12 +234,11 @@ export function TerminalPanel({ sessionId }: { sessionId: number }) {
               disabled={activeView === undefined}
               connected={activeRuntime?.connection === "connected"}
               onOpenSearch={openSearch}
-              onQuote={terminalSelection.quoteFromMenu}
-              // 终端输出不绑工作区，任何会话都能加；与浮条同一个原因。
-              quoteUnavailable={bridge ? bridge.unavailableReason(null) : "先打开一个会话"}
+              onQuote={quoteFromMenu}
+              canQuote={terminalSelection.selection.canQuoteNow}
             >
               {/* 隔离：xterm 自带正层级（滚动条 11），不隔离会压过盖在上面的查找浮层（档位规则见 globals.css）。 */}
-              <div className="absolute inset-0 isolate" data-testid="terminal-panes" onMouseUp={terminalSelection.settle} onKeyUp={terminalSelection.settle}>
+              <div className="absolute inset-0 isolate" data-testid="terminal-panes" {...terminalSelection.handlers}>
                 {mounted.map((terminalSessionId) => (
                   <TerminalSessionPane
                     key={terminalSessionId}

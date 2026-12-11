@@ -6,20 +6,21 @@ import { isContextMenuKey, openContextMenuAt } from "@/components/ui/keyboard-co
 import { MENU_CONTENT_CLASS, MENU_ITEM_CLASS } from "@/components/ui/menu-tokens";
 import { formatKeys, shortcutLabel } from "@/lib/keyboard/shortcuts";
 import { frontendLog } from "@/lib/logging/frontend-log";
-import { notify } from "@/lib/notify";
 import { ObjectActions } from "@/lib/object-actions/object-actions";
 import { objectTargetAt, type ObjectTarget } from "@/lib/object-actions/object-targets";
 import { activeSelection } from "@/lib/text-selection/active-selection";
+import { copySelection, reportLostSelection } from "@/lib/text-selection/copy-selection";
+import { selectedProseRange } from "@/lib/text-selection/selection-excerpt";
 import { cn } from "@/lib/utils";
 import { MENU_SEPARATOR_CLASS, MenuItemHint, ObjectMenuItems } from "./object-menu-items";
 import { useObjectActions } from "./use-object-actions";
 
 /**
  * 一次右键命中了什么：内容面根元素、命中的对象（链接、文件、图片；没有动作的对象记为 null）、根元素里是否有选中的文字、
- * 这段选区不能添加到对话的原因（`activeSelection.unavailableReason`，能加为 null）。在打开那一刻定下，菜单开着期间
+ * 这段选区能不能摘录（`activeSelection.canQuote`）。在打开那一刻定下，菜单开着期间
  * 不随选区变化。
  */
-export type ObjectMenuHit = { root: HTMLElement; target: ObjectTarget | null; hasSelection: boolean; quoteUnavailable: string | null };
+export type ObjectMenuHit = { root: HTMLElement; target: ObjectTarget | null; hasSelection: boolean; canQuote: boolean };
 
 const ObjectMenuHitContext = createContext<ObjectMenuHit | null>(null);
 
@@ -62,9 +63,9 @@ export function MenuSeparator() {
  *   （打开器、对话通道、分叉判断）不让内容面本身重渲染；
  * - `linkSource` 是对象层打开链接用的打开器（与这个内容面点击时同一个）；`surface` 只进日志，`describe` 给日志补根元素上的字段。
  *
- * 选区层：「复制」走浏览器对选区的复制（渲染后的格式一并带上）；「添加到对话」交给当前选区的归属者
- * （`activeSelection.addToConversation`，与浮条、⌘L 同一个动作），不能加时（没有可摘录的选区、输入框不接受）置灰并写出
- * 与浮条同一个原因。
+ * 选区层：「复制」与浮条、⌘C 同一个（`copySelection`）；「摘录」交给当前选区的归属者
+ * （`activeSelection.startAnnotation`，与浮条、⌘L 同一个动作，在选区处打开批注框）。摘录不了时（没有可摘录的选区、
+ * 没有能收的输入框、里面有图片、太长）没有这一项，与浮条同一个判断。
  *
  * 渲染在 portal 里的弹层（tooltip、下拉菜单、灯箱）的 React 事件仍会冒泡到根元素上；DOM 上不在根元素里的右键一律不弹，
  * 免得在别的弹层上出现这个内容面的菜单。不弹时吞掉事件：Radix 只认 `defaultPrevented` 来跳过打开，放过事件就会弹空菜单。
@@ -88,14 +89,14 @@ export function ObjectContextMenu({ children, items, linkSource, surface, descri
     }
     const selection = window.getSelection();
     const hasSelection = !!selection && !selection.isCollapsed && selection.rangeCount > 0
-      && root.contains(selection.getRangeAt(0).commonAncestorContainer);
+      && root.contains(selectedProseRange(selection.getRangeAt(0)).commonAncestorContainer);
     const found = objectTargetAt(event.target);
     const target = found && ObjectActions.isActionable(found) ? found : null;
     if (!target && !hasSelection && !items) {
       event.preventDefault();
       return;
     }
-    setHit({ root, target, hasSelection, quoteUnavailable: activeSelection.unavailableReason() });
+    setHit({ root, target, hasSelection, canQuote: activeSelection.canQuote() });
     void frontendLog("DEBUG", "object_context_menu_opened", "打开对象右键菜单", {
       data: { surface, target: target?.kind === "link" ? target.target.kind : target?.kind ?? null, hasSelection, ...describe?.(root) },
     });
@@ -120,7 +121,7 @@ export function ObjectContextMenu({ children, items, linkSource, surface, descri
           // 挡住按键，所以在这一处统一做，各弹层不各自特判。
           onEscapeKeyDown={(event) => event.stopPropagation()}
           onCloseAutoFocus={(event) => {
-            // 动作已把焦点交给别处（添加到对话进了输入框）时不抢回来。
+            // 动作已把焦点交给别处（摘录打开了批注框、添加到对话进了输入框）时不抢回来。
             const focused = document.activeElement;
             if (focused !== document.body && !focused?.closest("[data-radix-menu-content]")) event.preventDefault();
           }}
@@ -129,7 +130,7 @@ export function ObjectContextMenu({ children, items, linkSource, surface, descri
             <ObjectMenuHitContext.Provider value={hit}>
               {hit.target && <ObjectLayer target={hit.target} linkSource={linkSource} surface={surface} currentFile={currentFile} followed={hit.hasSelection || !!items} />}
               {hit.hasSelection && (
-                <SelectionLayer unavailable={hit.quoteUnavailable} followed={!!items} />
+                <SelectionLayer canQuote={hit.canQuote} followed={!!items} />
               )}
               {items}
             </ObjectMenuHitContext.Provider>
@@ -152,27 +153,15 @@ function ObjectLayer({ target, linkSource, surface, currentFile, followed }: {
   return <><ObjectMenuItems actions={actions} parts={ContextMenu} />{followed && <MenuSeparator />}</>;
 }
 
-/** 菜单开着期间选区没了（回复还在生成、内容被替换）：说明原因，不让点击无声落空。 */
-function reportLostSelection(action: string) {
-  notify.error("选中的文字已经变了，请重新选择");
-  void frontendLog("WARNING", "selection_lost_before_action", "菜单动作执行时选区已不在", { data: { action } });
-}
-
-/** 走浏览器对选区的复制，渲染后的格式一并带上。没有选区时 `execCommand` 照样报告成功，所以先看选区还在不在。 */
-function copySelection() {
-  if (window.getSelection()?.isCollapsed ?? true) reportLostSelection("copy");
-  else document.execCommand("copy");
-}
-
-function SelectionLayer({ unavailable, followed }: { unavailable: string | null; followed: boolean }) {
+function SelectionLayer({ canQuote, followed }: { canQuote: boolean; followed: boolean }) {
   return (
     <>
       <MenuItem onSelect={copySelection}>
         <span className="flex items-center">复制<MenuShortcut>{formatKeys("mod+c")}</MenuShortcut></span>
       </MenuItem>
-      <MenuItem disabled={unavailable !== null} hint={unavailable} onSelect={() => { if (!activeSelection.addToConversation()) reportLostSelection("add_to_conversation"); }}>
-        <span className="flex items-center">添加到对话<MenuShortcut>{shortcutLabel("addToChat")}</MenuShortcut></span>
-      </MenuItem>
+      {canQuote && <MenuItem onSelect={() => { if (!activeSelection.startAnnotation()) reportLostSelection("quote"); }}>
+        <span className="flex items-center">摘录<MenuShortcut>{shortcutLabel("addToChat")}</MenuShortcut></span>
+      </MenuItem>}
       {followed && <MenuSeparator />}
     </>
   );

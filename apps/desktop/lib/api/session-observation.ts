@@ -22,7 +22,7 @@ export type ObservedMessage = {
   reasoning_content?: string | null;
   content: unknown;
   tool_calls?: Array<Record<string, unknown>> | null;
-  /** 这次模型调用的用量（只有模型回复行有）；形状与运行用量相同。 */
+  /** 这次模型调用的用量（只有模型回复行有）。 */
   usage?: TokenUsage | null;
   tool_call_id?: string | null;
   /** 工具结果行与回答某次调用的 user 行对应的工具名；由后端给，发起调用的行可能不在所选回合里。 */
@@ -37,18 +37,17 @@ export type ObservedStatusChange = {
   previous_status: string | null;
   previous_at: string | null;
   end_reason: string | null;
-  /** 这个运行目前最后一次迁移：运行的结局与用量挂在它上面展示。 */
+  /** 这个运行目前最后一次迁移：运行的结局挂在它上面展示。 */
   latest: boolean;
 };
 
-/** 一个运行的状态事实与运行节点；结局与用量属于整个运行。按回合查询时 `changes` 只含这一回合时间窗里的节点。 */
+/** 一个运行的状态事实与运行节点；结局属于整个运行，用量看消息行。按回合查询时 `changes` 只含这一回合时间窗里的节点。 */
 export type ObservedRun = {
   status: string;
   /** 由谁开出：`user` / `deriver`（派生方交给委派子会话）/ `agent`（汇报、别的会话发来的）/ `continuation`（后台结论续跑）。 */
   opened_by: string;
   end_reason: string | null;
   error_code: string | null;
-  usage: TokenUsage | null;
   started_at: string;
   updated_at: string;
   changes: ObservedStatusChange[];

@@ -3,7 +3,7 @@ import type { Element, ElementContent, Root } from "hast";
 import { isLoopbackHost } from "@/electron/shared/local-network-host";
 
 /** 图片地址指向本机回环以外的网站时给出主机名；相对地址、本机地址与其他协议为 null，照常交给渲染器。 */
-function remoteHost(src: unknown): string | null {
+export function remoteImageHost(src: unknown): string | null {
   if (typeof src !== "string") return null;
   let url: URL;
   try {
@@ -26,7 +26,7 @@ function placeholder(image: Element, host: string, insideLink: boolean): Element
 function replaceImages(node: Root | Element, insideLink: boolean): void {
   node.children = node.children.map((child) => {
     if (child.type !== "element") return child;
-    const host = child.tagName === "img" ? remoteHost(child.properties.src) : null;
+    const host = child.tagName === "img" ? remoteImageHost(child.properties.src) : null;
     if (host) return placeholder(child, host, insideLink);
     replaceImages(child, insideLink || child.tagName === "a");
     return child;

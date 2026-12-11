@@ -33,8 +33,8 @@ export const HOST_CHANNEL = {
   filesSaveAs: "cosir:files.save-as",
   /** 渲染进程 → main 的单向消息（`ipcRenderer.send`）：系统拖动必须在 dragstart 的同一轮里由 main 发起，不能等 invoke 往返。 */
   filesStartDrag: "cosir:files.start-drag",
-  /** main → 渲染进程的推送：用户在网页右键菜单里选了要交给对话的动作（选中文字、网页截图）。 */
-  browserPageAction: "cosir:browser.page-action",
+  /** main → 渲染进程的推送：用户在网页右键菜单里摘录选中的文字。 */
+  browserPageQuote: "cosir:browser.page-quote",
 } as const;
 
 /**
@@ -186,14 +186,12 @@ export type BrowserTabContext = { limits: BrowserTabLimits; downloadDir: string;
 export type SaveAsSource = { path: string } | { bytes: Uint8Array; name: string };
 
 /**
- * 网页右键菜单里交给对话的动作，宿主推给渲染进程，由它送进 `sessionId` 那个会话页的输入框（不可见时提示）。
+ * 网页右键菜单里摘录的选中文字，宿主推给渲染进程，由它送进 `sessionId` 那个会话页的输入框（不可见时提示）。
  * `sessionId` 是标签的显示会话（`BrowserTabSummary.displaySessionId`：标签显示在哪个会话页上，子 Agent 的标签是最近的
  * 面向用户的会话），不是标签的所属 Session——子 Agent 对用户只读，用户的输入只能进会话页。
- * `url` / `title` 是动作发生时的页面，作摘录来源与截图说明；截图是按图片上限缩放的 JPEG data URL。
+ * `url` 是动作发生时的页面，作摘录来源。
  */
-export type BrowserPageAction =
-  | { kind: "quote"; tabId: string; sessionId: number; text: string; url: string; title: string }
-  | { kind: "screenshot"; tabId: string; sessionId: number; dataUrl: string; url: string; title: string };
+export type BrowserPageQuote = { tabId: string; sessionId: number; text: string; url: string };
 
 export const THEME_SOURCES = ["system", "light", "dark"] as const;
 type ThemeSource = (typeof THEME_SOURCES)[number];
@@ -246,8 +244,8 @@ export type CosirHost = {
     close(tabId: string): Promise<void>;
     /** 回答标签上 `dialogId` 这个弹窗；它已不是当前弹窗（被 Agent 答过、换成了新的）时什么也不做。 */
     answerDialog(tabId: string, dialogId: number, answer: BrowserDialogAnswer): Promise<void>;
-    /** 订阅网页右键菜单交给对话的动作，返回取消订阅函数。 */
-    onPageAction(listener: (action: BrowserPageAction) => void): () => void;
+    /** 订阅网页右键菜单摘录的选中文字，返回取消订阅函数。 */
+    onPageQuote(listener: (quote: BrowserPageQuote) => void): () => void;
   };
   files: {
     /**

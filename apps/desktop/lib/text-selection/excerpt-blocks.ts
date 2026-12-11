@@ -2,10 +2,10 @@
  * 「可摘录块」：选区只在这些块里换成摘录，块外的界面文字（标题、按钮、状态行）一律不进摘录。
  *
  * 对话里的块在渲染时登记，种类写在 DOM 属性上（`data-excerpt-block`）：
- * - `markdown`：流式 `MarkdownText` 的一个块。块组件挂载时把块源文登记在这里，整块选中取源文、没选全按类型
- *   截取（`selection-excerpt`）。
- * - `markdown-document`：整篇一次渲染的 `StaticMarkdown`（Agent 来信、带胶囊的用户消息里的文字片段）。登记整篇
- *   源文，取块时按块级 `data-source-line` 拆成一块一段源文——与文件阅读器同一条规则（`sourceLineBlocks`）。
+ * - `markdown`：流式 `MarkdownText` 的一个块。块组件挂载时把块源文登记在这里，整块选中取源文、没选全由渲染结果
+ *   还原（`selection-excerpt`）。
+ * - `markdown-document`：整篇一次渲染的 `StaticMarkdown`（Agent 来信、带胶囊的用户消息里的文字片段、文件阅读器的渲染视图）。登记整篇
+ *   源文，取块时按块级 `data-source-line` 拆成一块一段源文（`sourceLineBlocks`）。
  * - `plain`：工具卡片里的纯文本（终端输出、命令、搜索命中、子 Agent 文字），按行取选中的文字、整体包成代码块。
  *   块内多行时每行一个带 `data-excerpt-line` 的元素（行之间没有换行字符）；没有行元素时整块是一段带换行的文字。
  *   相邻且同属一个父元素的纯文本块合进同一个代码块（搜索命中一行一块）。
@@ -20,6 +20,9 @@ export const EXCERPT_BLOCK_ATTRIBUTE = "data-excerpt-block";
  * 有选中文字时作为行首。
  */
 export const EXCERPT_LINE_ATTRIBUTE = "data-excerpt-line";
+
+/** 正文里显示出来的图片（`MarkdownImage`）的 DOM 属性：选区含它时不能摘录，见 `selection-excerpt.ts` 的 `selectsImage`。 */
+export const EXCERPT_IMAGE = { "data-excerpt-image": "" } as const;
 
 /** 一个可摘录块：Markdown 带源文（还没登记或已重建时为 undefined，只能按选中文字截取），纯文本按行截取。 */
 export type ExcerptBlock =
@@ -49,20 +52,30 @@ export function excerptBlocksIn(root: HTMLElement): ExcerptBlock[] {
   });
 }
 
+/** 元素所在的那片登记过的 Markdown：登记的容器与它的源文（整篇或一个块）。 */
+export function registeredMarkdown(element: Element): { container: Element; source: string } | null {
+  const container = element.closest(`[${EXCERPT_BLOCK_ATTRIBUTE}]`);
+  const source = container ? sources.get(container) : undefined;
+  return container && source !== undefined ? { container, source } : null;
+}
+
 /**
- * 整篇渲染的 Markdown 按块拆开：块是最外层带 `data-source-line` 的元素（`rehypeSourceLines`），源文按行号切出这一段。
- * 对话里的整篇 Markdown 与文件阅读器的渲染视图共用这条规则。
+ * 整篇渲染的 Markdown 按块拆开：正文的每个顶层元素是一块，按它的源码行号（`rehypeSourceLines`）从整篇切出源文。行号说不准
+ * 时没有源文、由渲染结果还原：代码块、图表、公式与内嵌 HTML 的外层由各自的组件画出，没有行号；几段 HTML 写在同一行时，按行
+ * 切会各切到整行。不能只认带行号的元素：折叠块里的标题、代码没有行号，选中的内容会悄悄少一段。
  */
-export function sourceLineBlocks(host: HTMLElement, source: string): ExcerptBlock[] {
+function sourceLineBlocks(host: HTMLElement, source: string): ExcerptBlock[] {
   const lines = source.split("\n");
-  return [...host.querySelectorAll<HTMLElement>("[data-source-line]")]
-    .filter((block) => !block.parentElement?.closest("[data-source-line]"))
-    .map((element) => {
-      const start = Number(element.dataset.sourceLine);
-      const end = Number(element.dataset.sourceLineEnd ?? start);
-      const text = Number.isFinite(start) && Number.isFinite(end) ? lines.slice(start - 1, end).join("\n") : undefined;
-      return { element, kind: "markdown", source: text };
-    });
+  const blocks = [...host.querySelectorAll<HTMLElement>(".aui-md > *")].map((element) => {
+    // 表格外面包着滚动容器与工具条，行号在里面的表格上。
+    const lined = element.matches('[data-streamdown="table-wrapper"]') ? element.querySelector<HTMLElement>("table") ?? element : element;
+    const start = Number(lined.dataset.sourceLine);
+    return { element, start, end: Number(lined.dataset.sourceLineEnd ?? start) };
+  });
+  return blocks.map(({ element, start, end }, index) => {
+    const shared = blocks[index - 1]?.end === start || blocks[index + 1]?.start === end;
+    return { element, kind: "markdown", source: Number.isNaN(start) || shared ? undefined : lines.slice(start - 1, end).join("\n") };
+  });
 }
 
 function registered(kind: "markdown" | "markdown-document", source: string) {

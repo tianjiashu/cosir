@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import { useContextUsageStore } from "@/lib/context-usage/context-usage-store";
 import { useOutputsStore } from "@/lib/outputs/outputs-store";
 import { useProposalMirrorStore } from "@/lib/configuration-proposal/proposal-session-mirror";
 import { Assistant } from "@/components/conversation-runtime/assistant";
@@ -110,6 +111,7 @@ export function SessionPage({
   useEffect(() => () => {
     useTerminalPanelStore.getState().syncSessions(sessionId, null);
     useBackgroundTasksStore.getState().sync(sessionId, null);
+    useContextUsageStore.getState().sync(sessionId, null);
     useOutputsStore.getState().sync(sessionId, null);
     useProposalMirrorStore.getState().sync(sessionId, null, null);
   }, [sessionId]);

@@ -221,6 +221,13 @@ function validateUsage(value: unknown, path: string): void {
   }
 }
 
+function validateContextUsage(value: unknown, path: string): void {
+  const context = requireRecord(value, path);
+  requireExactKeys(context, ["usage", "windowTotal"], path);
+  validateUsage(context.usage, `${path}.usage`);
+  if (context.windowTotal !== null) requirePositiveInteger(context.windowTotal, `${path}.windowTotal`);
+}
+
 function validatePart(value: unknown, path: string): void {
   const part = requireRecord(value, path);
   const type = requireString(part.type, `${path}.type`);
@@ -295,12 +302,10 @@ function validateMessageBody(message: Record<string, unknown>, path: string, see
 
 function validateOutcome(value: unknown, path: string): void {
   const outcome = requireRecord(value, path);
-  requireExactKeys(outcome, ["status", "endReason", "error", "usage", "contextWindowTotal", "durationMs"], path);
+  requireExactKeys(outcome, ["status", "endReason", "error", "durationMs"], path);
   if (!(TERMINAL_STATUSES as readonly unknown[]).includes(outcome.status)) throw new TransportSnapshotValidationError(`${path}.status`, "Run 终态");
   if (outcome.endReason !== null && typeof outcome.endReason !== "string") throw new TransportSnapshotValidationError(`${path}.endReason`, "字符串或 null");
   if (outcome.error !== null) validateError(outcome.error, `${path}.error`);
-  if (outcome.usage !== null) validateUsage(outcome.usage, `${path}.usage`);
-  requireNullableNonNegativeInteger(outcome.contextWindowTotal, `${path}.contextWindowTotal`);
   if (requireNullableNonNegativeInteger(outcome.durationMs, `${path}.durationMs`) === null) {
     throw new TransportSnapshotValidationError(`${path}.durationMs`, "非负整数");
   }
@@ -308,7 +313,7 @@ function validateOutcome(value: unknown, path: string): void {
 
 function validateActivity(value: unknown, path: string): void {
   const activity = requireRecord(value, path);
-  requireExactKeys(activity, ["status", "turn", "resumable", "endReason", "error", "usage", "contextWindowTotal", "launch", "startedAt", "modelActivity"], path);
+  requireExactKeys(activity, ["status", "turn", "resumable", "endReason", "error", "launch", "startedAt", "modelActivity"], path);
   if (activity.modelActivity !== null) {
     const model = requireRecord(activity.modelActivity, `${path}.modelActivity`);
     requireExactKeys(model, ["stepId", "phase", "startedAt"], path);
@@ -321,8 +326,6 @@ function validateActivity(value: unknown, path: string): void {
   if (!(RUN_STATUSES as readonly unknown[]).includes(activity.status)) throw new TransportSnapshotValidationError(`${path}.status`, "受支持的运行状态");
   if (activity.endReason !== null && typeof activity.endReason !== "string") throw new TransportSnapshotValidationError(`${path}.endReason`, "字符串或 null");
   if (activity.error !== null) validateError(activity.error, `${path}.error`);
-  if (activity.usage !== null) validateUsage(activity.usage, `${path}.usage`);
-  requireNullableNonNegativeInteger(activity.contextWindowTotal, `${path}.contextWindowTotal`);
   validateLaunch(activity.launch, `${path}.launch`);
   if (Number.isNaN(Date.parse(requireString(activity.startedAt, `${path}.startedAt`)))) {
     throw new TransportSnapshotValidationError(`${path}.startedAt`, "ISO 时间字符串");
@@ -593,7 +596,7 @@ function validateBackground(value: unknown): void {
 
 export function parseTransportState(value: unknown): TransportState {
   const state = requireRecord(value, "snapshot");
-  requireExactKeys(state, ["title", "messages", "messageOffset", "queuedMessages", "activity", "outputs", "lineage", "terminal", "background"], "snapshot");
+  requireExactKeys(state, ["title", "messages", "messageOffset", "queuedMessages", "activity", "contextUsage", "outputs", "lineage", "terminal", "background"], "snapshot");
   // 允许为空：未开始的会话还没有标题，首条用户输入并入时才命名。
   if (typeof state.title !== "string") throw new TransportSnapshotValidationError("title", "字符串");
   const ids = new Set<string>();
@@ -612,6 +615,7 @@ export function parseTransportState(value: unknown): TransportState {
     if (message.role !== "user") throw new TransportSnapshotValidationError(`${path}.role`, "user");
   });
   if (state.activity !== null) validateActivity(state.activity, "activity");
+  if (state.contextUsage !== null) validateContextUsage(state.contextUsage, "contextUsage");
   validateDeliverables(state.outputs, "outputs");
   const outputKeys = new Set((state.outputs as { key: string }[]).map((item) => item.key));
   if (outputKeys.size !== (state.outputs as unknown[]).length) throw new TransportSnapshotValidationError("outputs", "key 不重复");

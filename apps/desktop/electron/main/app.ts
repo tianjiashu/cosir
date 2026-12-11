@@ -68,7 +68,7 @@ function bootstrap(): void {
   // 只发主窗口：宿主还有不是界面的窗口（内置浏览器的停靠窗口，`TabParkingWindow`）。
   const broadcast = (channel: string, payload: unknown) => getMainWindow()?.webContents.send(channel, payload);
   browser.onChange((state) => broadcast(HOST_CHANNEL.browserStateChanged, state));
-  browser.onPageAction((action) => broadcast(HOST_CHANNEL.browserPageAction, action));
+  browser.onPageQuote((quote) => broadcast(HOST_CHANNEL.browserPageQuote, quote));
   supervisor.onChange((snapshot) => {
     broadcast(HOST_CHANNEL.backendChanged, snapshot);
     hostLink.follow(snapshot);

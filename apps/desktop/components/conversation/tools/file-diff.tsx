@@ -75,7 +75,7 @@ export function DiffStat({ insertions, deletions, className }: { insertions: num
  *
  * 着色与代码块、文件阅读器同源（着色服务，按文件名认语言）；语法异步加载，加载前先只标字级改动。
  *
- * 整份 diff 是一个可摘录的纯文本块（`excerpt-blocks`），一行代码一个行元素：选中几行添加到对话，得到的是带
+ * 整份 diff 是一个可摘录的纯文本块（`excerpt-blocks`），一行代码一个行元素：选中几行摘录，得到的是带
  * `+` / `-` / 空格前缀的 unified diff 片段，行号与两段之间的「跳过 N 行」不进摘录（见 `renderGutter`）。
  * 行元素是库画的 `<tr>`，库不收自定义属性，只能挂载后补打标记：diff 或着色变化时库可能换出新行，所以随两者重打。
  */

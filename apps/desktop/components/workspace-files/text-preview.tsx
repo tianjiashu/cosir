@@ -1,9 +1,11 @@
 import { ObjectContextMenu } from "@/components/object-actions/object-context-menu";
 import { SelectionToolbar } from "@/components/text-selection/selection-toolbar";
-import { clearDomSelection, settlesSelection, TextSelectionContext, useTextSelection, type SettleEvent } from "@/components/text-selection/use-text-selection";
+import { clearDomSelection, settlesSelection, TextSelectionContext, useTextSelection, type SettleEvent, settleHandlers, type SelectionReader } from "@/components/text-selection/use-text-selection";
 import { sourceLinesOfRange } from "@/lib/workspace-files/dom-selection-locator";
-import { fileSelectionQuote, renderedMarkdownExcerpt, sourceExcerpt, wholeFileLines } from "@/lib/workspace-files/file-selection-quote";
-import { plainTextExcerpt } from "@/lib/text-selection/selection-excerpt";
+import { fileSelectionQuote, sourceExcerpt, wholeFileLines } from "@/lib/workspace-files/file-selection-quote";
+import { copyText } from "@/lib/clipboard";
+import { excerptBlocksIn } from "@/lib/text-selection/excerpt-blocks";
+import { plainTextExcerpt, selectionExcerpt } from "@/lib/text-selection/selection-excerpt";
 import type { TextSelection } from "@/components/text-viewer/readonly-text-viewer";
 import { AddToChatButton } from "./add-to-chat-button";
 import { userErrorMessage } from "@/lib/errors/user-error-message";
@@ -31,7 +33,7 @@ import { mermaidDocument } from "@/lib/workspace-files/mermaid-document";
  * 只有 Markdown 有大纲。
  *
  * 正文区（渲染与源码视图，不含查找条）包在对象右键菜单里（`ObjectContextMenu`）：正文里的链接与图片走对象层，
- * 选中的文字走选区层（复制、添加到对话，后者与浮条同一个动作）。查找条在菜单之外，输入框的右键仍归宿主原生菜单。
+ * 选中的文字走选区层（复制、摘录，后者与浮条同一个动作）。查找条在菜单之外，输入框的右键仍归宿主原生菜单。
  */
 export function TextPreview({
   info,
@@ -44,7 +46,7 @@ export function TextPreview({
   rendered: boolean;
   view?: ReactNode;
 }) {
-  // 选区 → 摘录（带文件位置），交给选区浮条与「添加到对话」（见 `components/text-selection`）。
+  // 选区 → 摘录（带文件位置），交给选区浮条与阅读器的 ⌘L（见 `components/text-selection`）。
   const sourceSelection = useRef<TextSelection | null>(null);
   const { source } = navigation;
   const selection = useTextSelection({ workspaceId: source.scope.composerWorkspaceId, source: "file" });
@@ -55,11 +57,12 @@ export function TextPreview({
   const searchTrigger = useRef<HTMLButtonElement>(null);
   const editor = useRef<TextViewerHandle>(null);
   const markdownHost = useRef<HTMLDivElement>(null);
-  const closeSelection = selection.close;
+  const { report, bindReader } = selection;
+  // 文件变了或换了分段，旧选区作废；批注框开着时原文早已取好，接着写（`report` 不动它）。
   useEffect(() => {
     sourceSelection.current = null;
-    closeSelection();
-  }, [closeSelection, info.version, offset, tail, before]);
+    report(null);
+  }, [report, info.version, offset, tail, before]);
   // 带行号打开（`ReadingPosition.reveal`）：整份加载的文件在源码里选中并居中；分段读取的大文件没有
   // 行号到字节偏移的换算，只停在开头并说明。切到源码视图由 `FilePreview` 负责。
   const reveal = position?.reveal;
@@ -87,18 +90,28 @@ export function TextPreview({
     },
   });
   // 源码视图的选区确定（松开左键或键盘，见 `settlesSelection`；带行号打开时没有事件）时报告：选中的文字包成代码块，位置是行范围。
-  const settleSource = (event?: SettleEvent) => {
-    if (event && !settlesSelection(event)) return;
+  const readSource: SelectionReader = () => {
     const value = sourceSelection.current;
-    if (rendered || !value || !page.data) return;
+    if (!value || !page.data) return undefined;
     const lines = value.startLine !== undefined && value.endLine !== undefined ? { start: value.startLine, end: value.endLine } : null;
     const quote = fileSelectionQuote(source.path, sourceExcerpt(info.path, value.text), wholeFileLines(page.data.offset, lines));
-    selection.report(quote && {
+    return quote && {
       quote,
-      text: value.text,
+      hasImage: false,
+      copy: () => void copyText(value.text, { success: "已复制", logEvent: "selection_copy_failed", logData: { source: "file", length: value.text.length } }),
       anchor: { getBoundingClientRect: () => editor.current?.selectionRect() ?? new DOMRect() },
+      range: null,
       clear: clearDomSelection,
-    });
+    };
+  };
+  const latestReadSource = useRef(readSource);
+  latestReadSource.current = readSource;
+  // 渲染视图的选区由 `MarkdownPreview` 自己交出，源码视图的从这里交。
+  useEffect(() => (rendered ? undefined : bindReader(() => latestReadSource.current())), [rendered, bindReader]);
+  const settleSource = (event?: SettleEvent) => {
+    if (rendered || (event && !settlesSelection(event))) return;
+    const current = latestReadSource.current();
+    if (current) report(current);
   };
   const code = page.data && (
     <CodePreview
@@ -107,7 +120,7 @@ export function TextPreview({
       text={page.data.text}
       name={info.name}
       onSelection={(value) => {
-        // 编辑器选区随拖动连续变化：这里只记下，松开鼠标或键盘时才报告（见下方容器的 onMouseUp / onKeyUp）。
+        // 编辑器选区随拖动连续变化：这里只记下，松开鼠标或键盘时才报告（见下方容器的 `settleHandlers`）。
         sourceSelection.current = value;
         if (!value) selection.report(null);
       }}
@@ -130,7 +143,7 @@ export function TextPreview({
       resolveSelection={(range, host) =>
         // Mermaid 的渲染结果是一张图，没有与源码行对应的块：只取选中的文字、不给行号。
         info.kind === "markdown"
-          ? fileSelectionQuote(source.path, renderedMarkdownExcerpt(range, host, page.data.text), wholeFileLines(page.data.offset, sourceLinesOfRange(range, host)))
+          ? fileSelectionQuote(source.path, selectionExcerpt(range, excerptBlocksIn(host)), wholeFileLines(page.data.offset, sourceLinesOfRange(range, host)))
           : fileSelectionQuote(source.path, plainTextExcerpt(range.toString()), {})
       }
       source={source}
@@ -159,7 +172,11 @@ export function TextPreview({
             <OutlineButton
               text={page.data.text}
               partial={!wholeFile}
-              onSelect={({ line }) => revealSourceLine(line, rendered, markdownHost.current, editor.current)}
+              onSelect={({ line }) => {
+                revealSourceLine(line, rendered, markdownHost.current, editor.current);
+                // 编辑器靠选中那一行来标出位置：只是定位，不算用户选中了什么，⌘L 仍是添加整个文件。
+                sourceSelection.current = null;
+              }}
             />
           )}
         </>}
@@ -187,7 +204,7 @@ export function TextPreview({
         ) : (
           // 隔离：查找浮层盖在内容上，Markdown 里表格、图表自带的层级只在区内比较（档位规则见 globals.css）。
           <ObjectContextMenu linkSource="document" surface="file_preview" describe={() => ({ rendered, kind: info.kind })}>
-            <div className="isolate min-h-0 min-w-0 flex-1" onMouseUp={settleSource} onKeyUp={settleSource}>
+            <div className="isolate min-h-0 min-w-0 flex-1" {...settleHandlers(settleSource)}>
               {rendered ? markdown : code}
             </div>
           </ObjectContextMenu>

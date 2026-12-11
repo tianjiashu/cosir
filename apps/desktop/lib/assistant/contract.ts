@@ -168,15 +168,12 @@ export type TransportRunLaunch = {
 
 /**
  * Run 的结局：Run 到终态时由后端写在该 Run 最后一条助手消息上（属于整个 Run），Run 被恢复时清空。
- * 历史回复的「已取消 / 失败 / 用量」与 fork 入口都只读它，不回查 Run。
+ * 历史回复的「已取消 / 失败」与 fork 入口都只读它，不回查 Run。
  */
 export type TransportOutcome = {
   status: TransportTerminalRunStatus;
   endReason: string | null;
   error: TransportError | null;
-  usage: TokenUsage | null;
-  /** 该 Run 冻结的窗口上限，与 `usage` 同属一个 Run：上下文占用的「已用 / 上限」只能成对取。 */
-  contextWindowTotal: number | null;
   /** Run 从创建到终态的耗时（毫秒）；终态必有耗时。运行中的耗时由前端按 `activity.startedAt` 本地计时。 */
   durationMs: number;
 };
@@ -255,13 +252,16 @@ export type TransportActivity = {
   resumable: boolean;
   endReason: string | null;
   error: TransportError | null;
-  usage: TokenUsage | null;
-  /** 创建 Run 时冻结的模型上下文窗口上限。 */
-  contextWindowTotal: number | null;
   launch: TransportRunLaunch;
   /** Run 创建时刻（ISO 8601）；运行中回合脚注据此本地计时，终态后以 `outcome.durationMs` 为准。 */
   startedAt: string;
 };
+
+/**
+ * 会话的上下文占用：最近一次仍在上下文里的模型响应的用量，与那次请求所用模型的窗口上限（没记下时为 null）。属于
+ * Session 而不是 Run，每个模型步提交后更新，撤回后回到更早的一次。占用怎么算见 `lib/context-usage/context-occupancy.ts`。
+ */
+export type TransportContextUsage = { usage: TokenUsage; windowTotal: number | null };
 
 const TERMINAL_RUN_STATUSES: ReadonlySet<string> = new Set(["completed", "failed", "cancelled"]);
 const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set(["running", "suspended"]);
@@ -447,6 +447,8 @@ export type TransportState = {
   messageOffset: number;
   /** 最新 Run 的摘要；Session 尚无 Run 时为 null。 */
   activity: TransportActivity | null;
+  /** 还没有一次报告了用量的响应时为 null；侧栏「上下文」卡读它。 */
+  contextUsage: TransportContextUsage | null;
   /** 还没并入的消息，镜像后端外部队列。 */
   queuedMessages: TransportQueuedMessage[];
   /** 产出清单（交付 ∪ 工作区内新建的文件）：后端从完整历史投影，按 key 去重、最近在前；侧栏「产出」卡读它。 */

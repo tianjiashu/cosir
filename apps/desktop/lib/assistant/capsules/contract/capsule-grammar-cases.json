@@ -1,5 +1,5 @@
 {
-  "description": "输入框胶囊文本语法的跨语言用例。前端 Vitest 与后端 pytest 都读这一份；改语法先改这里，两侧实现必须同时通过。 limits 是两侧共用的上限（摘录原文长度）。 「空白」取前端 JS 的 \\s / trim() 那一组（含 U+FEFF、U+3000，不含 U+0085、U+001C–U+001F），行号与页码只认 ASCII 数字；后端按同一组实现。",
+  "description": "输入框胶囊文本语法的跨语言用例。前端 Vitest 与后端 pytest 都读这一份；改语法先改这里，两侧实现必须同时通过。 limits 是两侧共用的上限（单条摘录原文、一条消息里全部摘录原文的合计）。 「空白」取前端 JS 的 \\s / trim() 那一组（含 U+FEFF、U+3000，不含 U+0085、U+001C–U+001F），行号与页码只认 ASCII 数字；后端按同一组实现。",
   "cases": [
     {
       "name": "无胶囊的普通文本原样保留",
@@ -690,6 +690,7 @@
     "<ref path=\"a.py\" lines=\"٣-٤\" />"
   ],
   "limits": {
-    "quoteTextMax": 8000
+    "quoteTextMax": 8000,
+    "quoteTotalMax": 20000
   }
 }

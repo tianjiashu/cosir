@@ -1,4 +1,5 @@
 import { baseName } from "@/lib/files/file-name";
+import { markdownText, parseMarkdown } from "@/lib/markdown/markdown-syntax";
 
 /**
  * 输入框胶囊的文本语法（唯一事实源，前后端各有一份实现，用 `contract/capsule-grammar-cases.json` 对齐）。
@@ -53,9 +54,6 @@ export type QuoteCapsule = {
   name?: string;
 } & WorkspaceLocator;
 export type Capsule = FileCapsule | RefCapsule | SkillCapsule | QuoteCapsule;
-
-/** 摘录原文的长度上限（与后端 `QuoteCapsule.MAX_TEXT_LENGTH` 同值，跨语言用例 `limits` 守着）。 */
-export const QUOTE_TEXT_MAX = 8000;
 
 /** 解析后的一段消息：普通文本或一个胶囊。 */
 export type CapsuleSegment =
@@ -230,22 +228,7 @@ export function isDirectoryPath(path: string): boolean {
 }
 
 
-/**
- * 摘录原文的一行预览（摘录条、纯文本投影用）：首个有字的行，去掉块级与行内的 Markdown 标记（标题、引用、列表、
- * 表格竖线、强调与代码记号），跳过围栏与表格分隔行。不截断，长度由展示处的省略样式处理。
- */
+/** 摘录原文的一行预览（摘录条、批注框、纯文本投影用）：第一行看得见的文字，不带 Markdown 标记。不截断，长度由展示处的省略样式处理。 */
 export function quoteHeadline(text: string): string {
-  for (const raw of text.split("\n")) {
-    const line = raw.trim();
-    if (!line || /^(```|~~~)/.test(line) || /^\|?[\s:|-]+\|?$/.test(line)) continue;
-    const plain = line
-      .replace(/^(#{1,6}\s+|>\s*|[-*+]\s+|\d+\.\s+)/, "")
-      .replace(/^\||\|$/g, "")
-      .split(/\s*\|\s*/)
-      .join(" ")
-      .replace(/\*\*|__|`/g, "")
-      .trim();
-    if (plain) return plain;
-  }
-  return "";
+  return markdownText(parseMarkdown(text)).split("\n").find((line) => line.trim())?.trim() ?? "";
 }

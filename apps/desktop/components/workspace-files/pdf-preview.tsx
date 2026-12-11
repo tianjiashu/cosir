@@ -82,9 +82,9 @@ export default function PdfPreview({
     viewer.currentPageNumber = Math.min(Math.max(revealPage, 1), pages);
     useReadingStateStore.getState().position(source, { revealPage: undefined });
   }, [revealPage, pages, source]);
-  // 换文件或文件变了，旧选区作废。
-  const closeSelection = selection.close;
-  useEffect(() => closeSelection(), [closeSelection, info.path, info.version]);
+  // 文件变了，旧选区作废；批注框开着时原文早已取好，接着写（`report` 不动它）。
+  const reportSelection = selection.report;
+  useEffect(() => reportSelection(null), [reportSelection, info.path, info.version]);
   const [showSearch, setShowSearch] = useState(false);
   const [focusKey, setFocusKey] = useState(0);
   const [findResult, setFindResult] = useState<FindResult | null>(null);
@@ -256,7 +256,7 @@ export default function PdfPreview({
             onSearch={find} onClose={closeSearch} focusKey={focusKey} />
         )}
         {/* 隔离：pdf.js 的页面层自带层级（文本层、批注层），只在区内比较，不压过查找浮层（档位规则见 globals.css）。 */}
-        {/* 右键：选中的文字走选区层（复制、添加到对话）；PDF 里的链接由 pdf.js 渲染，不是登记的对象。 */}
+        {/* 右键：选中的文字走选区层（复制、摘录）；PDF 里的链接由 pdf.js 渲染，不是登记的对象。 */}
         <ObjectContextMenu linkSource="document" surface="pdf_preview">
           <div ref={attachContainer} className="absolute inset-0 isolate overflow-auto">
             <div ref={viewerElement} className="pdfViewer" />

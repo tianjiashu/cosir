@@ -14,7 +14,7 @@ import { STOPPING_FEEDBACK } from "@/lib/assistant/turn/current-activity";
 import { readToolArtifact } from "@/lib/assistant/tools/tool-artifact";
 import { AgentMessageGroup } from "@/components/conversation/turn/agent-message-group";
 import { turnAnswerMarkdown, visibleTurnBlock, type ActivityGroup, type TurnLayout, type CallItem } from "@/lib/assistant/turn/turn-layout";
-import { turnAnswerClipboard } from "./turn-answer-clipboard";
+import { isImageOnlyAnswer, turnAnswerClipboard } from "./turn-answer-clipboard";
 import { ReportZone } from "./report-zone";
 import { TEXT_PART_COMPONENTS } from "./markdown-part";
 import { processKey, useDisclosure } from "@/lib/assistant/turn/disclosure-store";
@@ -91,6 +91,7 @@ export function Turn({ sessionId, readonly, cancelling, footerAction }: TurnProp
   const layout = custom.turnLayout as TurnLayout;
   const phase = layout.phase;
   const answerText = useMemo(() => turnAnswerMarkdown(layout), [layout]);
+  const imageOnlyAnswer = useMemo(() => isImageOnlyAnswer(answerText), [answerText]);
   const answerIndexes = useMemo(() => new Set(layout.answer.map(({ index }) => index)), [layout]);
   const interactive = !readonly && !inherited;
   const renderCall = useCallback((item: CallItem, visible: boolean) => <CallRowByIndex index={item.index} sessionId={sessionId} interactive={interactive} readonly={readonly} sessionCancelling={cancelling} visible={visible} inherited={inherited} />, [sessionId, interactive, readonly, cancelling, inherited]);
@@ -167,9 +168,8 @@ export function Turn({ sessionId, readonly, cancelling, footerAction }: TurnProp
           outcome={outcome}
           activity={activity}
           hasAnswer={answerText.trim() !== ""}
-          copyAnswer={() => turnAnswerClipboard(root.current!, layout)}
+          copyAnswer={imageOnlyAnswer ? null : () => turnAnswerClipboard(root.current!, layout)}
           hasFinalReply={layout.hasFinalReply}
-          readonly={readonly}
           action={footerAction}
         />
       </div>}

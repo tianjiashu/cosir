@@ -1,12 +1,12 @@
 import { ReplyIcon, XIcon } from "lucide-react";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useState } from "react";
 
 import { StaticMarkdown } from "@/components/markdown/static-markdown";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { quoteHeadline, type QuoteCapsule } from "@/lib/assistant/capsules";
-import { isImeComposing } from "@/lib/keyboard/ime";
 import { quoteSourceLabel } from "@/lib/text-selection/quote-source";
 
+import { QuoteNoteField } from "./quote-note-field";
 import { QuoteSourceTag } from "./quote-source-tag";
 
 /**
@@ -22,14 +22,8 @@ export function QuoteBar({ capsule, disabled, onNoteChange, onRemove }: {
   onRemove: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const composing = useRef(false);
   const headline = quoteHeadline(capsule.text);
   const source = quoteSourceLabel(capsule)?.label;
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== "Enter" || event.shiftKey || isImeComposing(event, composing.current)) return;
-    event.preventDefault();
-    setOpen(false);
-  };
   return (
     <div data-quote-bar="true" className="bg-muted/60 text-muted-foreground flex h-9 min-w-0 items-center gap-2 rounded-lg pr-1 pl-3 text-sm">
       <ReplyIcon className="size-4 shrink-0" aria-hidden="true" />
@@ -59,18 +53,16 @@ export function QuoteBar({ capsule, disabled, onNoteChange, onRemove }: {
           <div className="text-muted-foreground max-h-80 overflow-y-auto border-l-2 pl-3">
             <StaticMarkdown>{capsule.text}</StaticMarkdown>
           </div>
-          <textarea
-            aria-label="摘录批注"
+          <QuoteNoteField
+            value={capsule.note ?? ""}
+            onChange={onNoteChange}
+            onDone={() => setOpen(false)}
+            label="摘录批注"
+            placeholder="批注（可选，回车完成）"
             rows={2}
             autoFocus
-            value={capsule.note ?? ""}
-            placeholder="批注（可选，回车完成）"
             disabled={disabled}
-            className="placeholder:text-muted-foreground field-sizing-content max-h-40 min-h-12 w-full resize-none rounded-md border px-2 py-1.5 leading-6 outline-none"
-            onChange={(event) => onNoteChange(event.target.value)}
-            onKeyDown={onKeyDown}
-            onCompositionStart={() => { composing.current = true; }}
-            onCompositionEnd={() => { composing.current = false; }}
+            className="max-h-40 min-h-12 w-full rounded-md border px-2 py-1.5 leading-6"
           />
         </DialogContent>
       </Dialog>

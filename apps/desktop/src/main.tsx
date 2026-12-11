@@ -7,11 +7,13 @@ import { installGlobalFrontendErrorHandlers } from "@/lib/logging/global-error-h
 import { desktopHost } from "@/lib/desktop-host";
 import { currentPlatform } from "@/lib/host-platform/current-platform";
 import { initHighlighting } from "@/lib/syntax/highlighter";
+import { installFormulaCopy } from "@/lib/text-selection/copy-selection";
 import { installThemePreferenceSync } from "@/lib/theme/theme-preference";
 import { App } from "./App";
 
 installGlobalFrontendErrorHandlers();
 installThemePreferenceSync();
+installFormulaCopy();
 // 首帧前打上标题栏形态，globals.css 据此给出左右安全区，避免先按无安全区渲染再跳动。形态是平台事实，宿主按同一份配窗口
 // （`electron/main/window.ts`）；没有宿主（浏览器开发、E2E）时页面在浏览器的原生外框里。
 document.documentElement.dataset.titlebar = desktopHost === null ? "native" : currentPlatform().titleBar;

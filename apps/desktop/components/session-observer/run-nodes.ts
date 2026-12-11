@@ -66,7 +66,7 @@ const OPENERS: Record<string, string> = {
   continuation: "由后台结论续跑",
 };
 
-/** 节点的补充说明：创建节点上的开启方、离上一个节点多久、结束原因，以及挂在运行最后一次迁移上的结局与用量。 */
+/** 节点的补充说明：创建节点上的开启方、离上一个节点多久、结束原因，以及挂在运行最后一次迁移上的结局。 */
 export function nodeNotes({ change, run }: RunNode): string[] {
   const notes: string[] = [];
   if (change.previous_status === null) notes.push(OPENERS[run.opened_by] ?? run.opened_by);
@@ -83,8 +83,6 @@ export function nodeNotes({ change, run }: RunNode): string[] {
   if (change.end_reason) notes.push(END_REASONS[change.end_reason] ?? change.end_reason);
   if (change.latest && TERMINAL.has(change.status)) {
     if (run.error_code) notes.push(run.error_code);
-    const total = run.usage?.total_tokens;
-    if (typeof total === "number") notes.push(`整个运行 ${new Intl.NumberFormat("zh-CN").format(total)} tokens`);
   }
   return notes;
 }

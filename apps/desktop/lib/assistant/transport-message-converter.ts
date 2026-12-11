@@ -42,8 +42,8 @@ export type UserAddMessageCommand = {
 /**
  * 渲染一条消息所需的上下文；由 frame store 按扁平消息列表与 `activity` 计算，前端看不到 Run。
  *
- * - `outcome`：Run 的结局（只在它最后一个可见回合的回复上、Run 终态后非空）；用量与诊断挂在这里。
- * - `activity`：消息是当前回复（`activity.turn` 那一回合的回复）时为该活动（据此显示运行中与实时用量），
+ * - `outcome`：Run 的结局（只在它最后一个可见回合的回复上、Run 终态后非空）；诊断挂在这里。
+ * - `activity`：消息是当前回复（`activity.turn` 那一回合的回复）时为该活动（据此显示运行中），
  *   否则 null。
  */
 export type TransportMessageRenderContext = {

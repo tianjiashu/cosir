@@ -1,3 +1,4 @@
+import { readImage } from "@/lib/image/read-image";
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { notify } from "@/lib/notify";
 
@@ -35,13 +36,10 @@ export function writeClipboard(content: string | ClipboardContent): Promise<void
 }
 
 /**
- * 把一张图写进剪贴板：剪贴板只稳定支持 PNG，其他格式（JPEG、WebP、SVG）先画到画布上转成 PNG。地址是应用自己的
- * 资源地址（附件、工作区文件），同源可读。
+ * 把一张图写进剪贴板：剪贴板只稳定支持 PNG，其他格式（JPEG、WebP、SVG）先画到画布上转成 PNG。
  */
 async function writeClipboardImage(src: string): Promise<void> {
-  const response = await fetch(src);
-  if (!response.ok) throw new Error(`读取图片失败：HTTP ${response.status}`);
-  const blob = await response.blob();
+  const blob = await readImage(src);
   const png = blob.type === "image/png" ? blob : await pngOf(blob);
   await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
 }

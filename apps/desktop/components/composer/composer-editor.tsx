@@ -5,6 +5,7 @@ import {
 import type { ConversationImage } from "@/lib/assistant/composer/conversation-item";
 import type { ComposerIntake } from "@/components/composer/composer-external-files";
 import { serializeCapsule, parseCapsules, hasCapsules, type QuoteCapsule } from "@/lib/assistant/capsules";
+import { QUOTE_TOTAL_MAX, quoteLength } from "@/electron/shared/quote-limits";
 import { splitQuoteCards } from "@/lib/assistant/composer/quote-cards";
 import { CapsuleToken } from "./extensions/capsule-token";
 import { ReferenceMention } from "@/components/workspace-references/reference-mention";
@@ -54,6 +55,8 @@ type ComposerEditorProps = {
    * 编辑器自己不拼摘录标签：拼在正文末尾会落进结尾的代码块，卡片就没了。
    */
   onAddQuotes: (quotes: readonly QuoteCapsule[], rest: string) => void;
+  /** 这条消息还放得下多少字的摘录。 */
+  quoteRoom: number;
   onSubmit: (intent: ComposerSubmitIntent) => void;
   /** 拖放、粘贴的文件与「添加到对话」交来的图片：交给统一的附件接纳入口（`useComposerFiles`）。 */
   onExternalFiles: (items: readonly ComposerIntake[]) => void | Promise<void>;
@@ -96,6 +99,7 @@ export function ComposerEditor({
   value,
   onChange,
   onAddQuotes,
+  quoteRoom,
   onSubmit,
   onExternalFiles,
   placeholder,
@@ -118,6 +122,7 @@ export function ComposerEditor({
   const propsRef = useRef({
     onChange,
     onAddQuotes,
+    quoteRoom,
     onSubmit,
     onExternalFiles,
     active: !referenceBridge || referenceBridge.target === target,
@@ -127,6 +132,7 @@ export function ComposerEditor({
   propsRef.current = {
     onChange,
     onAddQuotes,
+    quoteRoom,
     onSubmit,
     onExternalFiles,
     active: !referenceBridge || referenceBridge.target === target,
@@ -309,6 +315,11 @@ export function ComposerEditor({
       // 其余照旧插在光标处。
       const images = added.filter((item): item is ConversationImage => item.kind === "image");
       const quotes = added.filter((item): item is QuoteCapsule => item.kind === "quote");
+      // 选区在打开批注框之前就按同一个余量判断过；网页右键推来的没有那一步，在这里挡住。
+      if (quotes.reduce((total, quote) => total + quoteLength(quote.text), 0) > propsRef.current.quoteRoom) {
+        showFeedback(`一条消息的摘录最多 ${QUOTE_TOTAL_MAX.toLocaleString("en-US")} 字，这段放不下，没有添加`);
+        return;
+      }
       const capsules = added.filter((item): item is Exclude<typeof item, ConversationImage | QuoteCapsule> =>
         item.kind !== "image" && item.kind !== "quote");
       appendQuoteCards(quotes);
@@ -347,6 +358,11 @@ export function ComposerEditor({
     target,
     showFeedback,
   ]);
+
+  // 余量交给选区浮条：草稿里的摘录增减后，眼前的选区能不能摘录随之变化。
+  useEffect(() => {
+    if (target && referenceBridge?.target === target) referenceBridge.reportQuoteRoom(target, quoteRoom);
+  }, [target, referenceBridge?.target, referenceBridge?.reportQuoteRoom, quoteRoom]);
 
   /** 文件事件只在这里读取；图片/普通文件策略及异步生命周期交给统一附件接入边界。 */
   const acceptTransfer = (event: ClipboardEvent | DragEvent, data: DataTransfer | null): boolean => {

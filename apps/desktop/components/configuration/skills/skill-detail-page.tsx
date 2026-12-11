@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftIcon, FolderOpenIcon } from "lucide-react";
 
+import { ClampedContent } from "@/components/ui/clamped-content";
 import { SkillBadges, SkillWarnings } from "@/components/configuration/skills/skill-badges";
 import { SkillFileTree, useSkillFileTreeState } from "@/components/configuration/skills/skill-file-tree";
 import { useSkillLinkOpener } from "@/components/configuration/skills/skill-link-opener";
@@ -22,11 +23,11 @@ import { fileExit } from "@/lib/desktop-host/file-exits";
 import { userErrorMessage } from "@/lib/errors/user-error-message";
 import { queryKeys } from "@/lib/query/query-keys";
 import { SKILL_ENTRY_FILE } from "@/lib/skills/skill-file-tree";
-import { cn } from "@/lib/utils";
 import { parentPath } from "@/lib/files/file-tree-paths";
 import { TooltipIconButton } from "@/components/ui/tooltip-icon-button";
 
-const LONG_DESCRIPTION_CHARS = 160;
+/** 描述收起后留三行（`text-sm`，行高 20px）。 */
+const DESCRIPTION_CLAMP_HEIGHT = 3 * 20;
 
 /**
  * Skill 详情页（`…/configuration/skills/:skillName`）。
@@ -105,18 +106,14 @@ function BackLink({ workspaceId }: { workspaceId: number | null }) {
   );
 }
 
-/** 描述可能很长（触发词清单）：默认收成三行，读正文前不必先读完它。 */
+/** 描述可能很长（触发词清单）：默认只留三行，读正文前不必先读完它。 */
 function Description({ text }: { text: string }) {
-  const [expanded, setExpanded] = useState(false);
-  const long = text.length > LONG_DESCRIPTION_CHARS;
+  const [open, setOpen] = useState(false);
   return (
     <div className="text-sm">
-      <p className={cn("text-foreground/90 whitespace-pre-line", long && !expanded && "line-clamp-3")}>{text}</p>
-      {long && (
-        <button type="button" className="text-muted-foreground hover:text-foreground focus-ring mt-0.5 rounded-sm text-xs" onClick={() => setExpanded((value) => !value)}>
-          {expanded ? "收起" : "展开全部描述"}
-        </button>
-      )}
+      <ClampedContent limit={DESCRIPTION_CLAMP_HEIGHT} open={open} onOpenChange={setOpen}>
+        <p className="text-foreground/90 whitespace-pre-line">{text}</p>
+      </ClampedContent>
     </div>
   );
 }

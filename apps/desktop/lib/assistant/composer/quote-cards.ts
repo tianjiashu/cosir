@@ -1,3 +1,4 @@
+import { QUOTE_TOTAL_MAX, quoteLength } from "@/electron/shared/quote-limits";
 import { parseCapsules, serializeCapsule, type Capsule, type QuoteCapsule } from "@/lib/assistant/capsules";
 
 /** 编辑器里能出现的胶囊：摘录总在卡片区，从不进编辑器文档。 */
@@ -19,6 +20,11 @@ export function splitQuoteCards(text: string): { quotes: QuoteCapsule[]; rest: s
   }
   // 合并时卡片后面的换行属于卡片区的分隔，不属于正文。
   return { quotes, rest: quotes.length ? rest.replace(/^\n+/, "") : rest };
+}
+
+/** 这条消息还放得下多少字的摘录：已有摘录的原文合计离上限（`QUOTE_TOTAL_MAX`）还差多少。 */
+export function quoteRoom(quotes: readonly QuoteCapsule[]): number {
+  return Math.max(0, QUOTE_TOTAL_MAX - quotes.reduce((total, quote) => total + quoteLength(quote.text), 0));
 }
 
 export function joinQuoteCards(quotes: readonly QuoteCapsule[], rest: string): string {

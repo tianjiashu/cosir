@@ -41,7 +41,7 @@ function resultOf(matches: Match[], index: number): FindResult {
  * 在编辑器里查找（不区分大小写），标出全部命中、选中并居中当前处。
  *
  * 不用 `@codemirror/search` 自带的面板：查找条是应用统一的 `FindBar`，这里只借它的 `SearchCursor`。
- * 当前处同时成为编辑器选区，因此「添加到对话」会带上它，与常见编辑器一致。空词清除高亮。
+ * 当前处同时成为编辑器选区，因此「摘录」会带上它，与常见编辑器一致。空词清除高亮。
  */
 export function findInEditor(view: EditorView, term: string, direction: FindDirection): FindResult {
   const fresh = lastTerms.get(view) !== term;

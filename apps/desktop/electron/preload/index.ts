@@ -3,7 +3,7 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 import {
   HOST_CHANNEL,
   type BackendSnapshot,
-  type BrowserPageAction,
+  type BrowserPageQuote,
   type BrowserState,
   type CosirHost,
   type HostReply,
@@ -57,10 +57,10 @@ const host: CosirHost = {
     navigate: (tabId, navigation) => call(HOST_CHANNEL.browserNavigate, tabId, navigation),
     close: (tabId) => call(HOST_CHANNEL.browserClose, tabId),
     answerDialog: (tabId, dialogId, answer) => call(HOST_CHANNEL.browserAnswerDialog, tabId, dialogId, answer),
-    onPageAction: (listener) => {
-      const forward = (_event: Electron.IpcRendererEvent, action: BrowserPageAction) => listener(action);
-      ipcRenderer.on(HOST_CHANNEL.browserPageAction, forward);
-      return () => ipcRenderer.removeListener(HOST_CHANNEL.browserPageAction, forward);
+    onPageQuote: (listener) => {
+      const forward = (_event: Electron.IpcRendererEvent, quote: BrowserPageQuote) => listener(quote);
+      ipcRenderer.on(HOST_CHANNEL.browserPageQuote, forward);
+      return () => ipcRenderer.removeListener(HOST_CHANNEL.browserPageQuote, forward);
     },
   },
   files: {

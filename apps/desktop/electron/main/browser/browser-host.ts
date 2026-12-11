@@ -7,7 +7,7 @@ import type {
   BrowserDialog,
   BrowserDialogAnswer,
   BrowserNavigation,
-  BrowserPageAction,
+  BrowserPageQuote,
   BrowserPlacement,
   BrowserState,
   BrowserTabContext,
@@ -102,7 +102,7 @@ export class BrowserHost implements BrowserSessionEvents {
   private sequence = 0;
   private closed = false;
   private readonly listeners = new Set<(state: BrowserState) => void>();
-  private readonly pageActionListeners = new Set<(action: BrowserPageAction) => void>();
+  private readonly pageQuoteListeners = new Set<(quote: BrowserPageQuote) => void>();
   private attached: BrowserTab | null = null;
   private readonly parking = new TabParkingWindow();
   /** 已绑定文档生命周期的主窗口页面（`followRenderer`），同一个只绑一次。 */
@@ -286,10 +286,10 @@ export class BrowserHost implements BrowserSessionEvents {
     return () => this.listeners.delete(listener);
   }
 
-  /** 订阅网页右键菜单交给对话的动作（`page-context-menu.ts`）；由 `app.ts` 转推给主窗口。 */
-  onPageAction(listener: (action: BrowserPageAction) => void): () => void {
-    this.pageActionListeners.add(listener);
-    return () => this.pageActionListeners.delete(listener);
+  /** 订阅网页右键菜单摘录的选中文字（`page-context-menu.ts`）；由 `app.ts` 转推给主窗口。 */
+  onPageQuote(listener: (quote: BrowserPageQuote) => void): () => void {
+    this.pageQuoteListeners.add(listener);
+    return () => this.pageQuoteListeners.delete(listener);
   }
 
   /**
@@ -530,7 +530,7 @@ export class BrowserHost implements BrowserSessionEvents {
         onContextMenu: (params) => showPageContextMenu(tab, params, {
           window: () => this.window() ?? undefined,
           navigate: (target, action) => this.userNavigate(target.tabId, { action }),
-          pageAction: (action) => { for (const listener of this.pageActionListeners) listener(action); },
+          pageQuote: (quote) => { for (const listener of this.pageQuoteListeners) listener(quote); },
         }),
       },
     });

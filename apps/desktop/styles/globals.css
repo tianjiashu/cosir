@@ -63,6 +63,8 @@
   --color-warning-foreground: var(--warning-foreground);
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
+  --color-meter-normal: var(--meter-normal);
+  --color-meter-warning: var(--meter-warning);
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
   --color-surface: var(--surface);
@@ -178,6 +180,9 @@
   --warning-foreground: oklch(0.985 0 0);
   --info: oklch(0.5 0.134 242.749);
   --info-foreground: oklch(0.985 0 0);
+  /* 占用条的填充色：信息色与警告色为文字对比度压暗过，画成小色块时蓝不够亮、黄会发褐，所以另设。装满一档直接用 destructive。 */
+  --meter-normal: oklch(0.6 0.17 255);
+  --meter-warning: oklch(0.8 0.165 75);
   /* Markdown 链接文字；不用中性的 --primary，否则与正文同色。 */
   --link: oklch(0.45 0.13 255);
   /* 品牌荧光绿（应用图标 #b6ff3b）；浅色背景上压暗一档才看得清。 */
@@ -251,6 +256,8 @@
   --warning-foreground: oklch(0.279 0.077 45.635);
   --info: oklch(0.746 0.16 232.661);
   --info-foreground: oklch(0.293 0.066 243.157);
+  --meter-normal: oklch(0.68 0.15 250);
+  --meter-warning: oklch(0.828 0.16 80);
   --link: oklch(0.76 0.1 250);
   --brand: oklch(0.919 0.224 128.65);
   --brand-foreground: oklch(0.205 0 0);
@@ -446,23 +453,19 @@ body > :not(#root) > * {
 .cm-editor:has(.cm-findMatch-current) .cm-selectionMatch {
   background-color: transparent;
 }
+::highlight(cosir-selection-pending) {
+  background-color: var(--selection);
+}
 ::highlight(cosir-find) {
   background-color: var(--find-match);
 }
 ::highlight(cosir-find-current) {
   background-color: var(--find-match-current);
 }
-/* 全应用一个选区色。浏览器不给行内元素的内边距上选区色，选中的行内代码由 `useDomSelectionSource` 打上
-   data-selected、整块上色，否则代码块两侧留灰边。 */
+/* 全应用一个选区色，只由浏览器画在选中的字上：高亮就是会复制、会摘录的那些。行内代码两侧因此留一点灰边，不为盖住它另给
+   整块上色——只选几个字也会像全选了。 */
 ::selection {
   background-color: var(--selection);
-}
-[data-streamdown="inline-code"][data-selected] {
-  background-color: var(--selection);
-}
-/* 整块已上色，里面的文字不再叠一层选区色（半透明叠加会更深）。 */
-[data-streamdown="inline-code"][data-selected]::selection {
-  background-color: transparent;
 }
 
 /* 与 Button / Input 一致的键盘焦点环；自绘控件统一使用，避免各自发明 ring 样式。 */

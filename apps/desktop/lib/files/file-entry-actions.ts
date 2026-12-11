@@ -10,7 +10,7 @@ import {
 } from "@/lib/files/file-scope";
 import { LocalPath } from "@/lib/files/local-path";
 import type { LinkTarget } from "@/lib/links/resolve-link";
-import { NO_CONVERSATION_REASON, type ConversationSink } from "@/lib/object-actions/conversation-sink";
+import type { ConversationSink } from "@/lib/object-actions/conversation-sink";
 import { ObjectAction, ObjectSubmenu, type ObjectMenuEntry } from "@/lib/object-actions/object-action";
 
 /**
@@ -34,7 +34,7 @@ export type FileEntryActionsOptions = {
   selection?: readonly FileEntryRef[];
   /** 日志里区分来源界面，如 `file_tree`、`conversation_link`。 */
   source: string;
-  /** 条目读不了（断开的链接、没有权限，目录树里的 `unavailable`）：只能复制路径，添加禁用、没有打开、另存与显示。 */
+  /** 条目读不了（断开的链接、没有权限，目录树里的 `unavailable`）：只能复制路径，没有添加、打开、另存与显示。 */
   unavailable?: boolean;
 };
 
@@ -48,7 +48,7 @@ const COPY_LABELS: Record<CopyablePathKind, (directory: boolean) => string> = {
  * 一个文件或目录条目能做的事，是对象动作（`ObjectActions`）里「文件那一组」的唯一来源：目录树与文件名搜索的右键、
  * 交付物胶囊的「⋯」、对话里的文件链接、对应着文件的图片都从这里取，项、文案、顺序与可用条件只在这里。
  *
- * - 添加到对话：胶囊由来源给出（`FileScope.entryCapsule`，带上条目里的行号或页码）；不能加时置灰并写出原因。
+ * - 添加到对话：胶囊由来源给出（`FileScope.entryCapsule`，带上条目里的行号或页码）；此刻不能加时没有这一项。
  * - 复制 ▸：文件本身（宿主能把文件放进系统剪贴板时）、绝对路径、相对路径（只有工作区有）、名称。
  * - 另存为：只给文件，宿主有原生存储对话框时。
  * - 打开方式 ▸：在文件浏览器打开（调用方给出时）与交给系统的出口（`fileExits`，除「在 X 中显示」）。
@@ -56,7 +56,7 @@ const COPY_LABELS: Record<CopyablePathKind, (directory: boolean) => string> = {
  */
 export class FileEntryActions {
   private constructor(
-    readonly add: ObjectAction,
+    readonly add: ObjectAction | null,
     readonly copy: ObjectSubmenu,
     readonly saveAs: ObjectAction | null,
     readonly openWith: ObjectSubmenu | null,
@@ -135,21 +135,18 @@ export class FileEntryActions {
     if (!ofImage && this.saveAs) rest.push(this.saveAs);
     if (this.openWith) rest.push(this.openWith);
     if (this.reveal) rest.push(this.reveal);
-    const add = ofImage
-      ? new ObjectAction(this.add.id, "作为文件添加到对话", this.add.run, { disabled: this.add.disabled, hint: this.add.hint })
-      : this.add;
-    return [[add], rest];
+    const add = this.add && ofImage ? new ObjectAction(this.add.id, "作为文件添加到对话", this.add.run) : this.add;
+    return add ? [[add], rest] : [rest];
   }
 
-  private static addAction(scope: FileScope, selection: readonly FileEntryRef[], count: string, options: FileEntryActionsOptions): ObjectAction {
+  private static addAction(scope: FileScope, selection: readonly FileEntryRef[], count: string, options: FileEntryActionsOptions): ObjectAction | null {
     const { conversation, unavailable = false } = options;
     const workspace = scope.composerWorkspaceId;
-    const reason = unavailable ? null : conversation ? conversation.unavailableReason(workspace) : NO_CONVERSATION_REASON;
+    if (unavailable || !conversation?.canAdd(workspace)) return null;
     return new ObjectAction(
       "add-to-conversation",
       `添加到对话${count}`,
-      () => void conversation?.add(workspace, selection.map((item) => scope.entryCapsule(item.path, item.directory, item.locator))),
-      { disabled: unavailable || reason !== null, hint: reason },
+      () => void conversation.add(workspace, selection.map((item) => scope.entryCapsule(item.path, item.directory, item.locator))),
     );
   }
 

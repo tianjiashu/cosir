@@ -100,8 +100,8 @@ export function ImageLightbox({ images, index, onIndexChange, linkSource = "mess
 }
 
 /**
- * 工具栏上常用的几项，按 `ObjectActions` 的动作 id 取（文案、可用与否、置灰原因都来自它）；当前环境没有的动作（没有桌面
- * 宿主时的另存为）不出按钮。其余动作（文件那一组）在「⋯」里，只在图片对应着文件时出现：没有文件时菜单与工具栏重复。
+ * 工具栏上常用的几项，按 `ObjectActions` 的动作 id 取（文案来自它）；此刻没有的动作（没有桌面宿主时的另存为、没有会话时的添加）
+ * 不出按钮。其余动作（文件那一组）在「⋯」里，只在图片对应着文件时出现：没有文件时菜单与工具栏重复。
  */
 const TOOLBAR_ACTIONS: readonly { id: string; icon: LucideIcon }[] = [
   { id: "copy-image", icon: CopyIcon },
@@ -109,10 +109,7 @@ const TOOLBAR_ACTIONS: readonly { id: string; icon: LucideIcon }[] = [
   { id: "add-image-to-conversation", icon: MessageSquarePlusIcon },
 ];
 
-/**
- * 当前图的动作按钮。只在灯箱开着时挂载，缩略图列表不各订阅一份打开器与对话通道。不能添加到对话时按钮仍在、变淡，
- * 提示写出原因（用 `aria-disabled` 而不是 `disabled`：禁用的按钮收不到悬停，原因就看不到了）。
- */
+/** 当前图的动作按钮。只在灯箱开着时挂载，缩略图列表不各订阅一份打开器与对话通道。 */
 function LightboxActions({ object, linkSource }: { object: ImageObjectTarget; linkSource: LinkSource }) {
   const actions = useObjectActions(object, { linkSource, source: LIGHTBOX_SOURCE });
   const byId = new Map(actions.groups.flat().flatMap((entry) => (entry instanceof ObjectAction ? [[entry.id, entry] as const] : [])));
@@ -124,10 +121,9 @@ function LightboxActions({ object, linkSource }: { object: ImageObjectTarget; li
         return (
           <TooltipIconButton
             key={id}
-            tooltip={action.hint ? `${action.label}：${action.hint}` : action.label}
-            aria-disabled={action.disabled || undefined}
-            onClick={() => { if (!action.disabled) action.run(); }}
-            className="hover:text-foreground size-8 p-1.5 aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
+            tooltip={action.label}
+            onClick={action.run}
+            className="hover:text-foreground size-8 p-1.5"
           >
             <Icon className="size-4" />
           </TooltipIconButton>

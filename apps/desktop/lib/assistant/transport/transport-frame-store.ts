@@ -467,7 +467,7 @@ export class TransportFrameStore {
   private contextFor(message: TransportMessage): TransportMessageRenderContext {
     const activity = this.state.activity;
     const isLastReply = message.role === "assistant" && message === this.state.messages.at(-1);
-    // 只有当前回复（`activity.turn` 那一回合的回复）消费活动（运行中状态、实时用量）；其余消息不挂，
+    // 只有当前回复（`activity.turn` 那一回合的回复）消费活动（运行中状态）；其余消息不挂，
     // 活动元数据变化时不必重建它们。
     return {
       turn: message.turn,

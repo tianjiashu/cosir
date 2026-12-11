@@ -7,7 +7,7 @@ import { useSessionComposerDraft } from "@/components/composer/use-composer-draf
 import { ComposerEditor } from "@/components/composer/composer-editor";
 import type { ComposerSubmitIntent } from "@/components/composer/composer-editor-policy";
 import { QuoteBar } from "@/components/conversation/quotes/quote-bar";
-import { joinQuoteCards, splitQuoteCards } from "@/lib/assistant/composer/quote-cards";
+import { joinQuoteCards, quoteRoom, splitQuoteCards } from "@/lib/assistant/composer/quote-cards";
 
 /**
  * 输入框的提交开关：回车与发送按钮共用。
@@ -106,6 +106,7 @@ export const InlineComposerInput: FC<InlineComposerInputProps> = ({
       value={rest}
       onChange={(next) => composer.setText(joinQuoteCards(quotes, next))}
       onAddQuotes={(added, latest) => composer.setText(joinQuoteCards([...quotes, ...added], latest))}
+      quoteRoom={quoteRoom(quotes)}
       onSubmit={send}
       onExternalFiles={addFiles}
       placeholder={placeholder}

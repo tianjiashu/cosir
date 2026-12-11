@@ -2,7 +2,7 @@ import type { FileCapsule, RefCapsule } from "@/lib/assistant/capsules";
 import { classifyComposerExternalFiles, type ComposerExternalFileResult, type ComposerIntake } from "./composer-external-files";
 import type { ComposerImages } from "./composer-images";
 import { isSupportedImageFile } from "@/lib/assistant/attachments/attachment-upload";
-import { fetchImageFile } from "@/lib/assistant/attachments/image-src";
+import { readImage } from "@/lib/image/read-image";
 import { frontendLog } from "@/lib/logging/frontend-log";
 
 /**
@@ -33,7 +33,8 @@ export async function addComposerFiles(
       let file: File;
       if (item.kind === "image") file = item.file;
       else {
-        file = await fetchImageFile(item.image.src, name);
+        const bytes = await readImage(item.image.src);
+        file = new File([bytes], name, { type: bytes.type });
         if (!port.isCurrent()) return { capsules: [], problems: [] };
         // 对话里的图片可能是附件协议不收的格式（如回复里的 SVG），取到字节才知道。
         if (!isSupportedImageFile(file)) {

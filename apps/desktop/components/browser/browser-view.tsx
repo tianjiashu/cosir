@@ -1,7 +1,6 @@
-import { ArrowLeftIcon, ArrowRightIcon, CameraIcon, CopyIcon, MessageSquarePlusIcon, RotateCwIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, CopyIcon, RotateCwIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
-import { useAddToConversation } from "@/components/add-to-conversation/add-to-conversation";
 import { TooltipIconButton } from "@/components/ui/tooltip-icon-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +9,6 @@ import { EmptyState } from "@/components/ui/state-panel";
 import type { BrowserNavigation, CosirHost } from "@/electron/shared/host-contract";
 import { watchOverlays } from "@/lib/browser/overlay-watch";
 import { displayedAddress } from "@/lib/browser/browser-tab-label";
-import { pageAddressQuote, pageScreenshot } from "@/lib/browser/page-to-conversation";
 import { copyText } from "@/lib/clipboard";
 import { frontendLog } from "@/lib/logging/frontend-log";
 import { notify } from "@/lib/notify";
@@ -29,16 +27,12 @@ import { notify } from "@/lib/notify";
  * 视口的截图，所以 `<img>` 用 `object-contain object-top`——与宿主同一摆放规则，换上冻结帧时画面不跳；宿主的
  * 摆放规则变了，这里要一起改。
  *
- * 工具行在地址栏旁给「复制网址」，其后是把这个网页交给对话的两项：「网页截图添加到对话」（宿主取当前视口一帧，
- * 作为图片加入）与「添加网址到对话」（标题为正文、网址为出处的网页摘录），形状与网页右键菜单同一份
- * （`page-to-conversation`）。网页不绑工作区，任何会话都能收；空白页或此刻不能添加（没有前台会话）时置灰并写明原因。
+ * 工具行在地址栏旁给「复制网址」，空白页没有网址，也就没有它。
  */
-export function BrowserView({ host, tabId, url, title, loading, crashed, visible, children }: {
+export function BrowserView({ host, tabId, url, loading, crashed, visible, children }: {
   host: CosirHost;
   tabId: string;
   url: string;
-  /** 页面标题：「添加网址到对话」的摘录正文。 */
-  title: string;
   loading: boolean;
   crashed: boolean;
   visible: boolean;
@@ -51,9 +45,6 @@ export function BrowserView({ host, tabId, url, title, loading, crashed, visible
   const [frozen, setFrozen] = useState<string | null>(null);
   const [address, setAddress] = useState(url);
   const [editing, setEditing] = useState(false);
-  const conversation = useAddToConversation();
-  // 网页内容不绑工作区（`workspace` 为 null）；空白页没有可交给对话的东西。
-  const addUnavailable = blank ? "空白页没有可添加的内容" : conversation ? conversation.unavailableReason(null) : "先打开一个会话";
 
   useEffect(() => {
     if (!editing) setAddress(displayedAddress(url));
@@ -130,22 +121,6 @@ export function BrowserView({ host, tabId, url, title, loading, crashed, visible
   const copyAddress = () => {
     void copyText(url, { success: "已复制网址", logEvent: "browser_url_copy_failed", logData: { tabId } });
   };
-  const addAddress = () => {
-    void conversation?.add(null, [pageAddressQuote(url, title)]);
-    void frontendLog("INFO", "browser_address_added", "网址已加入输入框", { data: { tabId } });
-  };
-  const addScreenshot = () => {
-    host.browser.freeze(tabId).then(
-      (dataUrl) => {
-        void conversation?.add(null, [pageScreenshot(dataUrl)]);
-        void frontendLog("INFO", "browser_screenshot_added", "网页截图已加入输入框", { data: { tabId } });
-      },
-      (error: unknown) => {
-        void frontendLog("WARNING", "browser_screenshot_failed", "网页截图失败", { data: { tabId }, error });
-        notify.error("网页截图失败", { error });
-      },
-    );
-  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const target = address.trim();
@@ -177,9 +152,12 @@ export function BrowserView({ host, tabId, url, title, loading, crashed, visible
           onBlur={() => setEditing(false)}
           onChange={(event) => setAddress(event.target.value)}
         />
-        <PageButton tooltip="复制网址" unavailable={blank ? "空白页没有网址" : null} onClick={copyAddress}><CopyIcon /></PageButton>
-        <PageButton tooltip="网页截图添加到对话" unavailable={addUnavailable ?? (crashed ? "页面已崩溃" : null)} onClick={addScreenshot}><CameraIcon /></PageButton>
-        <PageButton tooltip="添加网址到对话" unavailable={addUnavailable} onClick={addAddress}><MessageSquarePlusIcon /></PageButton>
+        {/* 按下时不抢焦点：地址栏正在编辑的内容不因此失焦、换回当前网址。 */}
+        {!blank && (
+          <TooltipIconButton tooltip="复制网址" type="button" className="size-7 shrink-0" onMouseDown={(event) => event.preventDefault()} onClick={copyAddress}>
+            <CopyIcon />
+          </TooltipIconButton>
+        )}
       </form>
       {children}
       <div ref={slot} className="bg-muted/30 relative min-h-0 flex-1" data-browser-slot={tabId}>
@@ -194,27 +172,5 @@ export function BrowserView({ host, tabId, url, title, loading, crashed, visible
         )}
       </div>
     </div>
-  );
-}
-
-/**
- * 工具行上对这个网页的一项操作。不能用时置灰、提示写原因：用 `aria-disabled` 而不是 `disabled`，禁用的按钮收不到悬停，
- * 原因出不来。按下时不抢焦点，地址栏正在编辑的内容不因此失焦提交。
- */
-function PageButton({ tooltip, unavailable, onClick, children }: { tooltip: string; unavailable: string | null; onClick: () => void; children: ReactNode }) {
-  return (
-    <TooltipIconButton
-      tooltip={unavailable ?? tooltip}
-      aria-label={tooltip}
-      aria-disabled={unavailable !== null || undefined}
-      type="button"
-      className="size-7 shrink-0 aria-disabled:cursor-default aria-disabled:opacity-50"
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={() => {
-        if (unavailable === null) onClick();
-      }}
-    >
-      {children}
-    </TooltipIconButton>
   );
 }

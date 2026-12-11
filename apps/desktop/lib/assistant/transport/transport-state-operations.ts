@@ -31,34 +31,3 @@ function isTransportState(value: unknown): value is TransportState {
 export function readRuntimeTransportState(value: unknown): TransportState | null {
   return isTransportState(value) ? value : null;
 }
-
-/**
- * Session 当前的上下文窗口占用。
- *
- * 「已用」与「上限」必须来自同一个 Run（窗口随 Run 冻结，两个 Run 之间可能换了模型）：优先取当前活动
- * 的用量与窗口；当前活动刚开始还没有用量时，回落到最近一条带用量的历史回复结局，用它自己记下的
- * 窗口（同一 Session 的上下文前缀连续，作为新 Run 开始前的占用）。选中的那一对窗口未知时不显示，不拿
- * 别的 Run 的窗口凑。
- */
-export function latestMeasuredContextUsage(value: unknown): {
-  used: number;
-  total: number;
-} | null {
-  const state = readRuntimeTransportState(value);
-  if (state === null) return null;
-  const measured = (count: number | null | undefined): count is number => (
-    count !== null && count !== undefined && Number.isFinite(count) && count > 0
-  );
-  const pair = (used: number, total: number | null) => (
-    measured(total) ? { used, total } : null
-  );
-  const current = state.activity?.usage?.input_tokens;
-  if (measured(current)) return pair(current, state.activity?.contextWindowTotal ?? null);
-  for (let index = state.messages.length - 1; index >= 0; index -= 1) {
-    const outcome = state.messages[index].outcome;
-    const used = outcome?.usage?.input_tokens;
-    if (outcome && measured(used)) return pair(used, outcome.contextWindowTotal);
-  }
-  return null;
-}
-

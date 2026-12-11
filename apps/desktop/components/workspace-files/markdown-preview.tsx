@@ -6,6 +6,7 @@ import { MarkdownLinkScope } from "@/components/links/markdown-links";
 import { useOpenLink } from "@/components/links/use-open-link";
 import { StaticMarkdown } from "@/components/markdown/static-markdown";
 import type { ReadingAnchor } from "@/lib/reading/reading-anchor";
+import { markdownDocumentExcerpt } from "@/lib/text-selection/excerpt-blocks";
 import { useRenderedAnchor } from "@/lib/reading/rendered-anchor";
 
 /**
@@ -51,7 +52,7 @@ export function MarkdownPreview({
       className="h-full overflow-auto px-6 py-5"
     >
       {/* 限制行宽：面板铺满时正文仍保持易读的行长。 */}
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto max-w-3xl" {...markdownDocumentExcerpt(text)}>
         <MarkdownLinkScope opener={opener} documentDir={documentDir}>
           <StaticMarkdown>{text}</StaticMarkdown>
         </MarkdownLinkScope>

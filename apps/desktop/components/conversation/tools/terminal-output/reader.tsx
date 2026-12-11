@@ -33,7 +33,7 @@ export function TerminalOutputReader({ sessionId, toolCallId, output, omittedLin
   // 子 Agent 详情里的命令属于那个会话；看板列表里的没有线程，就是当前会话的。
   const threadSessionName = useContext(ThreadContext)?.sessionName;
   const getViewport = useCallback(() => viewport.current, []);
-  const { selection, settle } = useXtermSelection(getViewport, open, { session: String(sessionId), name: threadSessionName });
+  const { selection, handlers } = useXtermSelection(getViewport, open, { session: String(sessionId), name: threadSessionName });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent finalFocus={finalFocus} className="flex h-[min(80vh,800px)] w-[min(1100px,calc(100vw-2rem))] max-w-none flex-col overflow-hidden sm:max-w-none">
@@ -50,7 +50,7 @@ export function TerminalOutputReader({ sessionId, toolCallId, output, omittedLin
           {pausedAtOutput !== null && pausedAtOutput !== output && <Button variant="outline" size="sm" onClick={() => viewport.current?.scrollToBottom()}>有新输出 · 回到最新</Button>}
         </div>
         {truncated && <p className="text-muted-foreground text-xs">较早内容已移出显示缓冲；下载可获取卡片保留的全部原始输出（含控制字符）。</p>}
-        <div className="bg-surface min-h-0 flex-1 rounded-lg p-2" data-terminal-reader="true" onMouseUp={settle} onKeyUp={settle}>
+        <div className="bg-surface min-h-0 flex-1 rounded-lg p-2" data-terminal-reader="true" {...handlers}>
           <OmittedOutputNotice omittedLines={omittedLines} fullOutputPath={fullOutputPath} links={{ open: links.onOpenLink }} />
           <TerminalViewport ref={viewport} output={output} links={links} initialLine={position} onTruncatedChange={setTruncated}
             onPositionChange={(line, bottom) => {

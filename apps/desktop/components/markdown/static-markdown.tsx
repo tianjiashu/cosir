@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { markdownPlugins, markdownRehypePlugins, useMermaidOptions } from "@/components/markdown/markdown-rendering-config";
 import { useMarkdownSurfaceProps } from "@/components/markdown/markdown-surface";
 import { rehypeSourceLines } from "@/lib/markdown-outline";
+import { dollarMath } from "@/lib/markdown/latex-delimiters";
 
 // 模块级单例：插件数组每次渲染都新建会让 Streamdown 重新解析整篇文档。
 const staticRehypePlugins = [...markdownRehypePlugins, rehypeSourceLines];
@@ -42,7 +43,7 @@ export function StaticMarkdown({ children, components, className }: {
       className={cn("aui-md", className)}
       {...surfaceProps}
     >
-      {children}
+      {dollarMath(children)}
     </Streamdown>
   );
 }

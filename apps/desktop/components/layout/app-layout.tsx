@@ -1,7 +1,7 @@
 import { AddToConversationProvider, AddToConversationTarget } from "@/components/add-to-conversation/add-to-conversation";
 
 import { FileWatches } from "@/components/files/file-watches";
-import { BrowserPageActionRouting } from "@/components/browser/browser-page-action-routing";
+import { BrowserPageQuoteRouting } from "@/components/browser/browser-page-quote-routing";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
   Outlet,
@@ -279,7 +279,7 @@ export function AppLayout() {
       {/* 根是下沉的窗口底色，侧栏直接铺在上面；主区与停靠卡片在 bg-background 上，二者靠明度差分隔，不画线。 */}
       <div className="bg-canvas relative flex h-dvh min-h-0 overflow-hidden">
         <FileWatches />
-        <BrowserPageActionRouting />
+        <BrowserPageQuoteRouting />
         {/* 收起时宽度过渡到 0 而不是卸载：有收起动画，侧栏滚动位置与展开状态也保留；inert 让它不可聚焦。 */}
         {!narrow && (
           <aside
@@ -346,16 +346,16 @@ export function AppLayout() {
                     {terminalBadge.tone !== null && <StatusDot tone={terminalBadge.tone} />}
                   </TitlebarAction>
                 )}
-                {conversationSessionId !== null && rail.hasContent && (
+                {conversationSessionId !== null && rail.available && (
                   <TitlebarAction
                     icon={LayoutListIcon}
                     ref={rail.buttonRef}
-                    tooltip={withShortcut([rail.visible ? "收起会话侧栏" : "打开会话侧栏", rail.runningCount > 0 && `${rail.runningCount} 个后台任务运行中`].filter(Boolean).join(" · "), "toggleConversationAside")}
-                    aria-label={`会话侧栏，${rail.runningCount} 个后台任务运行中`}
+                    tooltip={withShortcut([rail.visible ? "收起会话侧栏" : "打开会话侧栏", rail.contextCritical && "上下文接近上限", rail.runningCount > 0 && `${rail.runningCount} 个后台任务运行中`].filter(Boolean).join(" · "), "toggleConversationAside")}
+                    aria-label={`会话侧栏，${rail.runningCount} 个后台任务运行中${rail.contextCritical ? "，上下文接近上限" : ""}`}
                     aria-pressed={rail.visible}
                     onClick={rail.toggle}
                   >
-                    {rail.runningCount > 0 && <StatusDot tone="activity" />}
+                    {(rail.contextCritical || rail.runningCount > 0) && <StatusDot tone={rail.contextCritical ? "attention" : "activity"} />}
                   </TitlebarAction>
                 )}
                 {conversationSessionId !== null && !dock.shown && <DockToggleButton />}

@@ -28,7 +28,7 @@ export function BrowserTabContent({ sessionId, tabId, visible }: { sessionId: nu
   return (
     <div className="flex h-full min-h-0 flex-col">
       {tab && (
-        <BrowserView key={tab.tabId} host={host} tabId={tab.tabId} url={tab.url} title={tab.title} loading={tab.loading} crashed={tab.crashed} visible={visible}>
+        <BrowserView key={tab.tabId} host={host} tabId={tab.tabId} url={tab.url} loading={tab.loading} crashed={tab.crashed} visible={visible}>
           {tab.dialog && <BrowserDialogBanner key={tab.dialog.id} host={host} tabId={tab.tabId} dialog={tab.dialog} />}
           {tab.operation === "unknown" && <p role="status" className="px-3 py-2 text-sm text-warning">页面操作尚未确认结束，暂不能继续自动操作。请先检查页面，必要时关闭重开；不要重复提交。</p>}
           {!tab.dialog && tab.operation !== "unknown" && (agentRunning || tab.agentBusy) && <AgentActivityBar busy={tab.agentBusy} />}

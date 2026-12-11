@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, type ComponentProps } from "react";
+import { useMemo, type ComponentProps, type ReactNode } from "react";
 import type { ExtraProps } from "streamdown";
 
 import { useImageGallery } from "@/components/image/image-gallery";
@@ -15,6 +15,7 @@ import { useWatchedPaths } from "@/lib/files/file-watch-store";
 import type { LocalPathLink, WebLink, WorkspaceLink } from "@/lib/links/resolve-link";
 import { objectTargetRef, type ImageObjectTarget } from "@/lib/object-actions/object-targets";
 import { fileInfoQueryOptions } from "@/lib/query/query-options";
+import { EXCERPT_IMAGE } from "@/lib/text-selection/excerpt-blocks";
 import { fileReadProblem } from "@/lib/workspace-files/read-problem";
 import { cn } from "@/lib/utils";
 import { useFileResourceSrc, useResourceLoadFailure } from "@/lib/workspace-files/resources";
@@ -32,6 +33,9 @@ type MarkdownImageProps = ComponentProps<"img"> & ExtraProps & { linkSource: Lin
  *   其他网站的图片在清洗后已换成链接（`remote-image-links.ts`），到不了这里。
  * - 解析不出来的（没有工作区时的相对路径、其他协议）：只写一行说明，不放一个破图。
  *
+ * 显示出来的图片与文字不混在一起交出去：复制回复时不带图片（`rendered-prose.ts`），选区含图时不能摘录（`EXCERPT_IMAGE`）；
+ * 图片有自己的复制、另存与添加到对话。
+ *
  * 组件身份恒定，会变的打开器与工作区从 context 读（理由见 `StaticMarkdown`）。
  */
 export function MarkdownImage({ src, alt, node, linkSource }: MarkdownImageProps) {
@@ -44,7 +48,7 @@ export function MarkdownImage({ src, alt, node, linkSource }: MarkdownImageProps
     if (source) return <FileImage file={target} source={source} alt={label} linkSource={linkSource} />;
   }
   if (target?.kind === "web" && target.reach === "local") return <LocalWebImage target={target} alt={label} linkSource={linkSource} />;
-  return <span className="text-muted-foreground">图片未显示：{label || String(src ?? "")}</span>;
+  return <ImageStatus>图片未显示：{label || String(src ?? "")}</ImageStatus>;
 }
 
 /** 工作区或本机文件里的图片：先读文件信息拿版本（资源地址按版本寻址），读不到时说明原因。 */
@@ -58,13 +62,13 @@ function FileImage({ file, source, alt, linkSource }: { file: WorkspaceLink | Lo
   if (metadata.error)
     // 引用的图片不在是常见的内容过期，不是故障：灰字说明即可，文件恢复时随文件监听自动出现。
     return fileReadProblem(metadata.error) === "missing-file" ? (
-      <span className="text-muted-foreground">图片不存在：{path}</span>
+      <ImageStatus>图片不存在：{path}</ImageStatus>
     ) : (
-      <span role="alert">{userErrorMessage(metadata.error, "图片读取失败")}</span>
+      <ImageStatus alert>{userErrorMessage(metadata.error, "图片读取失败")}</ImageStatus>
     );
   if (failure.failed || (metadata.data !== undefined && isUnreadableImage(metadata.data)))
-    return <span role="alert">无法预览这张图片：{path}</span>;
-  if (!src) return <span className="text-muted-foreground">图片加载中…</span>;
+    return <ImageStatus alert>无法预览这张图片：{path}</ImageStatus>;
+  if (!src) return <ImageStatus>图片加载中…</ImageStatus>;
   return (
     <BodyImage
       object={{ kind: "image", src, name: baseName(path), file }}
@@ -74,6 +78,11 @@ function FileImage({ file, source, alt, linkSource }: { file: WorkspaceLink | Lo
       onError={() => void failure.onError()}
     />
   );
+}
+
+/** 图片显示不出来时占它位置的一行说明：是界面的话，不是回复的正文，复制与摘录都不带（`PROSE_CHROME_SELECTOR`）。 */
+function ImageStatus({ alert = false, children }: { alert?: boolean; children: ReactNode }) {
+  return <span data-image-status="" role={alert ? "alert" : undefined} className={alert ? undefined : "text-muted-foreground"}>{children}</span>;
 }
 
 /** 本机回环地址上的图片：地址就是原图，名字取地址路径的最后一段。 */
@@ -95,7 +104,7 @@ const IMAGE_CLASS = "h-auto max-h-96 max-w-full rounded-md object-contain";
 function BodyImage(props: BodyImageProps) {
   if (!useInsideMarkdownLink()) return <PreviewableImage {...props} />;
   const { object, alt, onError } = props;
-  return <img src={object.src} alt={alt || object.name} decoding="async" draggable={false} onError={onError} className={cn("inline-block align-bottom", IMAGE_CLASS)} />;
+  return <img {...EXCERPT_IMAGE} src={object.src} alt={alt || object.name} decoding="async" draggable={false} onError={onError} className={cn("inline-block align-bottom", IMAGE_CLASS)} />;
 }
 
 /**
@@ -118,7 +127,7 @@ function PreviewableImage({ object, alt, title, linkSource, onError }: BodyImage
         onClick={() => gallery.open(0)}
         className="focus-visible:ring-ring inline-block max-w-full cursor-zoom-in rounded-md align-bottom outline-none focus-visible:ring-2"
       >
-        <img src={object.src} alt={alt} decoding="async" onError={onError} className={cn("block", IMAGE_CLASS)} />
+        <img {...EXCERPT_IMAGE} src={object.src} alt={alt || object.name} decoding="async" onError={onError} className={cn("block", IMAGE_CLASS)} />
       </button>
       {gallery.lightbox}
     </>

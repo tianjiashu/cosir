@@ -4,6 +4,7 @@ import {
   useContext,
   useMemo,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
@@ -27,16 +28,22 @@ export type AddToConversation = {
   fileScope: WorkspaceFileScope | null;
   register: (target: string, receiver: Receiver) => () => void;
   /**
-   * 「添加到对话」此刻为什么不能点，能点为 null；入口据此置灰并把原因写进提示，不静默消失。
+   * 此刻能不能添加；入口据此决定出不出现，用不了就不出现，不置灰。
    *
    * `workspace` 是这些东西要求的工作区（`FileScope.composerWorkspaceId`）：工作区文件、引用与来自工作区文件的摘录
    * 只能加进同一工作区的会话；不绑工作区的（本机文件、图片、对话 / 终端 / 网页里的摘录）传 null，任何会话都能加。
    */
-  unavailableReason: (workspace: number | null) => string | null;
-  /** `unavailableReason` 为 null 的简写（只要禁用态、不展示原因的入口用）。 */
   canAdd: (workspace: number | null) => boolean;
+  /**
+   * 前台会话的输入框还放得下多少字的摘录，由那个输入框报告（`reportQuoteRoom`），草稿里的摘录一变就跟着变。还没报告时
+   * （刚切过来）不限：字数无从说起，加不加得上由 `add` 说明。
+   */
+  quoteRoom: number;
+  reportQuoteRoom: (target: string, room: number) => void;
   /** 迟到回调用：读最新工作区，不随发起组件的渲染闭包过期。 */
   isCurrentWorkspace: (workspace: number) => boolean;
+  /** 迟到回调用：此刻的前台会话是不是它，不随发起组件的渲染闭包过期。 */
+  isCurrentTarget: (target: string | null) => boolean;
   /**
    * 唯一的添加边界：开头与读完文件信息后各确认一次目标输入框仍是前台会话的（可能刚切走），不是就提示原因、不插入；工作区引用逐条确认目标仍然
    * 存在（文件读一次文件信息、目录读一次目录页），不存在的逐条提示且不插入。本机文件与 Skill 由后端在发送时校验，
@@ -50,7 +57,7 @@ export const useAddToConversation = () => useContext(Context);
 
 /**
  * 所有来源「添加到对话」的唯一通道：文件树、文件搜索、阅读器、交付物、各处选区浮条与右键菜单、图片、终端都经
- * `add` 把东西交给当前可见会话的输入框，入口只负责产出 `ConversationItem` 并按 `unavailableReason` 呈现禁用态。
+ * `add` 把东西交给当前可见会话的输入框，入口只负责产出 `ConversationItem` 并按 `canAdd` 决定出不出现。
  *
  * 只连接当前可见的输入框（`target` 是前台会话的 `session:<id>`，不在对话页时为 null）：后台保活的会话也挂着输入框，
  * 插进去用户看不见，容易插错会话。
@@ -70,9 +77,9 @@ export function AddToConversationProvider({
 }) {
   const current = useRef({ target, workspaceId, workspaceRoot });
   current.current = { target, workspaceId, workspaceRoot };
-  const receivers = useRef<{ target: string; callback: Receiver }[]>([]);
-  const register = useCallback((key: string, callback: Receiver) => {
-    const entry = { target: key, callback };
+  const receivers = useRef<{ target: string; receiver: Receiver }[]>([]);
+  const register = useCallback((key: string, receiver: Receiver) => {
+    const entry = { target: key, receiver };
     receivers.current.push(entry);
     return () => {
       receivers.current = receivers.current.filter((item) => item !== entry);
@@ -88,7 +95,7 @@ export function AddToConversationProvider({
     const destination = receivers.current.at(-1);
     // 输入框可能刚随切走的会话卸载：最近登记的接收方不是前台会话的，同样按「没有打开会话」提示。
     if (!destination || destination.target !== current.current.target) return { reason: "先打开一个会话" };
-    return { target: destination.target, receiver: destination.callback };
+    return { target: destination.target, receiver: destination.receiver };
   }, []);
   const add = useCallback(
     async (workspace: number | null, items: ConversationItem[]) => {
@@ -132,12 +139,15 @@ export function AddToConversationProvider({
     },
     [destinationFor],
   );
-  const isCurrentWorkspace = useCallback((workspace: number) => workspace === current.current.workspaceId, []);
-  const unavailableReason = useCallback(
-    (workspace: number | null) => unavailableReasonFor(target, workspaceId, workspace),
+  const canAdd = useCallback(
+    (workspace: number | null) => unavailableReasonFor(target, workspaceId, workspace) === null,
     [target, workspaceId],
   );
-  const canAdd = useCallback((workspace: number | null) => unavailableReason(workspace) === null, [unavailableReason]);
+  const [reported, setReported] = useState<{ target: string; room: number } | null>(null);
+  const quoteRoom = reported && reported.target === target ? reported.room : Infinity;
+  const reportQuoteRoom = useCallback((key: string, room: number) => setReported({ target: key, room }), []);
+  const isCurrentWorkspace = useCallback((workspace: number) => workspace === current.current.workspaceId, []);
+  const isCurrentTarget = useCallback((key: string | null) => key === current.current.target, []);
   const fileScope = workspaceId === null ? null : WorkspaceFileScope.of(workspaceId, workspaceRoot);
   const value = useMemo(
     () => ({
@@ -147,18 +157,20 @@ export function AddToConversationProvider({
       workspaceName,
       fileScope,
       register,
-      unavailableReason,
       canAdd,
+      quoteRoom,
+      reportQuoteRoom,
+      isCurrentTarget,
       isCurrentWorkspace,
       add,
     }),
-    [target, workspaceId, workspaceRoot, workspaceName, fileScope, register, unavailableReason, canAdd, isCurrentWorkspace, add],
+    [target, workspaceId, workspaceRoot, workspaceName, fileScope, register, canAdd, quoteRoom, reportQuoteRoom, isCurrentTarget, isCurrentWorkspace, add],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
 /**
- * 渲染期的禁用态与 `add` 时的复核共用这一条规则（后者读最新值）。工作区归属还在加载（`current` 为 null）时，
+ * 渲染期的 `canAdd` 与 `add` 时的复核共用这一条规则（后者读最新值，并把原因提示出来）。工作区归属还在加载（`current` 为 null）时，
  * 绑工作区的东西说不准属于谁，按「还在加载」提示，不说成另一个工作区。
  */
 function unavailableReasonFor(target: string | null, current: number | null, workspace: number | null): string | null {

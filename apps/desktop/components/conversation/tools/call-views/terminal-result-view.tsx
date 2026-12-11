@@ -1,12 +1,11 @@
 import { Maximize2Icon } from "lucide-react";
 import { useRef } from "react";
 
-import { useClipped } from "@/hooks/use-clipped";
+import { ClampedContent } from "@/components/ui/clamped-content";
 import { callIsExecuting } from "@/lib/assistant/tools/call-status";
 import { useOpenLink } from "@/components/links/use-open-link";
 import { CopyIconButton } from "@/components/ui/copy-icon-button";
 import { TooltipIconButton } from "@/components/ui/tooltip-icon-button";
-import { Button } from "@/components/ui/button";
 import { useDisclosure } from "@/lib/assistant/turn/disclosure-store";
 import { OmittedOutputNotice } from "../terminal-output/omitted-notice";
 import { TerminalOutputPreview, useParsedOutput } from "../terminal-output/preview";
@@ -114,6 +113,9 @@ function TerminalStatusBar({ data, context }: { data: Record<string, unknown>; c
   );
 }
 
+/** 命令收起后留两行（`text-xs` × `leading-relaxed`）。 */
+const COMMAND_CLAMP_HEIGHT = 39;
+
 /**
  * 终端卡片：命令框 · 输出尾部 · 底部状态条，按时间往下读。命令从启动起就在（后端启动时即给出展示数据）；
  * 状态不决定已收集输出是否可读。复制命令常显，输出的复制与放大悬停才出现。
@@ -133,17 +135,18 @@ function TerminalResultBody({ data, context }: { data: Record<string, unknown>; 
   const { tail, readText } = useParsedOutput(output);
   const [commandOpen, setCommandOpen] = useDisclosure(sessionId, `terminal-command:${toolCallId}`, false);
   const [, setReaderOpen] = useDisclosure(sessionId, `terminal-reader:${toolCallId}`, false);
-  const commandElement = useRef<HTMLPreElement>(null);
-  const commandClipped = useClipped(commandElement, !commandOpen, [command]);
   return (
     <div data-slot="terminal-card" {...excerptSource("terminal")} data-reveal-scope className="bg-card space-y-2 rounded-xl border border-border/60 px-3 pt-2.5 pb-1.5 text-xs leading-relaxed">
       {command && <div>
         <div className="flex items-start gap-2 rounded-lg border border-border/60 px-2.5 py-1.5 font-mono">
           <span className="text-muted-foreground select-none" aria-hidden="true">$</span>
-          <pre ref={commandElement} data-terminal-command="true" {...PLAIN_EXCERPT_BLOCK} className={`min-w-0 flex-1 font-mono break-all whitespace-pre-wrap ${commandOpen ? "" : "line-clamp-2"}`}>{command}</pre>
+          <div className="min-w-0 flex-1">
+            <ClampedContent limit={COMMAND_CLAMP_HEIGHT} open={commandOpen} onOpenChange={setCommandOpen}>
+              <pre data-terminal-command="true" {...PLAIN_EXCERPT_BLOCK} className="font-mono break-all whitespace-pre-wrap">{command}</pre>
+            </ClampedContent>
+          </div>
           <CopyIconButton label="复制命令" size="xs" className="-my-0.5" getText={() => command} logEvent="terminal_command_copy_failed" logData={{ sessionId, toolCallId }} />
         </div>
-        {(commandOpen || commandClipped) && <Button variant="ghost" size="sm" onClick={() => setCommandOpen(!commandOpen)} aria-expanded={commandOpen}>{commandOpen ? "收起命令" : "显示完整命令"}</Button>}
       </div>}
       {output ? <div className="relative">
         <OmittedOutputNotice omittedLines={omittedLines(data)} fullOutputPath={fullOutputPath(data)} links={{ open: links.open }} />

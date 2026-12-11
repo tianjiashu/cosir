@@ -2,11 +2,12 @@ import { CAPSULE_HEIGHT, deliverableRows, type DeliverablesBatch } from "./deliv
 import type { TransportOutcome, TransportToolCallPart } from "../contract";
 import type { NextStepOffer } from "../tools/next-step-offer";
 import { resolveDisclosure, processKey, activityKey, agentKey, userMessageKey, nextStepKey } from "./disclosure-store";
-import { USER_MESSAGE_CLAMP_HEIGHT, USER_MESSAGE_TOGGLE_HEIGHT } from "./user-message-clamp";
+import { USER_MESSAGE_CLAMP_HEIGHT } from "./user-message-clamp";
 import type { ThreadMessage } from "@assistant-ui/react";
 
 import { capsuleTextToPlainText } from "@/lib/assistant/capsules";
 import { IMAGE_TILE_GAP, IMAGE_TILE_SIZE } from "@/lib/image/tile-size";
+import { CLAMP_TOGGLE_HEIGHT, worthClamping } from "@/lib/layout/content-clamp";
 import { IMAGES_PER_ROW, shouldStackImages } from "./image-stack-policy";
 import { questionCardHeight, readUserQuestionDisplay } from "@/lib/assistant/tools/user-question";
 import { readConfigurationProposal } from "@/lib/configuration-proposal/proposal-display";
@@ -62,7 +63,7 @@ const IMAGE_HEIGHT = IMAGE_TILE_SIZE.regular.height;
 const IMAGE_STACK_HEIGHT = IMAGE_HEIGHT;
 
 /**
- * 气泡正文超过收起高度时按开合封顶（收起高度 + 「显示全部」一行，见 `UserMessageBubble`）。内容部分按
+ * 气泡正文值得收起时（`worthClamping`，与渲染同一条规则）按开合封顶：收起高度 + 「显示全部」一行。内容部分按
  * 消息版本缓存，开合每次实时读取；是否截断以渲染测量为准，这里的行数只是估计。
  */
 function userHeight(message: ThreadMessage, scale: number, sessionId?: number): number {
@@ -91,9 +92,9 @@ function userHeight(message: ThreadMessage, scale: number, sessionId?: number): 
     estimate.scale = scale;
   }
   if (estimate.text === 0) return estimate.fixed;
-  if (estimate.text <= USER_MESSAGE_CLAMP_HEIGHT) return estimate.fixed + USER_BUBBLE_PADDING + estimate.text;
+  if (!worthClamping(estimate.text, USER_MESSAGE_CLAMP_HEIGHT)) return estimate.fixed + USER_BUBBLE_PADDING + estimate.text;
   const open = sessionId !== undefined && resolveDisclosure(sessionId, userMessageKey(message.id), false);
-  return estimate.fixed + USER_BUBBLE_PADDING + (open ? estimate.text : USER_MESSAGE_CLAMP_HEIGHT) + USER_MESSAGE_TOGGLE_HEIGHT;
+  return estimate.fixed + USER_BUBBLE_PADDING + (open ? estimate.text : USER_MESSAGE_CLAMP_HEIGHT) + CLAMP_TOGGLE_HEIGHT;
 }
 
 // 来信：常量按样式类推算，未单独实测。

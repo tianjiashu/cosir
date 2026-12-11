@@ -12,7 +12,6 @@ import {
 } from "@assistant-ui/react";
 
 import { StopButton } from "@/components/conversation-runtime/stop-button";
-import { SessionContextUsage } from "@/components/conversation-runtime/usage-display";
 import { ComposerAddMenu } from "@/components/composer/add-menu/add-menu";
 import { TerminalPermissionSelector } from "@/components/terminal/terminal-permission-selector";
 import { TerminalApprovalCards } from "@/components/conversation/tools/awaiting/terminal-approval-card";
@@ -206,10 +205,10 @@ const Composer = memo(function Composer() {
             />
             <ComposerFeedback />
           </ComposerPrimitive.Root>
-          <ComposerConfigBar
-            config={<><ModelSelector scope={{ sessionId, workspaceId }} launch={launch} /><TerminalPermissionSelector sessionId={sessionId} /></>}
-            status={<SessionContextUsage />}
-          />
+          <ComposerConfigBar>
+            <ModelSelector scope={{ sessionId, workspaceId }} launch={launch} />
+            <TerminalPermissionSelector sessionId={sessionId} />
+          </ComposerConfigBar>
         </div>
       </ComposerFeedbackProvider>
     </ComposerInsertionProvider>
@@ -422,7 +421,7 @@ const UserMessageView: FC = () => {
         >
           {withdraw && <WithdrawMessageButton withdraw={withdraw} />}
           {editAgain && <EditAgainButton run={editAgain} />}
-          <ActionBarPrimitive.Copy render={<TooltipIconButton tooltip="复制" aria-label="复制" size="sm" />}>
+          <ActionBarPrimitive.Copy render={<TooltipIconButton tooltip="复制消息" aria-label="复制消息" size="sm" />}>
             <AuiIf condition={(state) => state.message.isCopied}><CheckIcon /></AuiIf>
             <AuiIf condition={(state) => !state.message.isCopied}><CopyIcon /></AuiIf>
           </ActionBarPrimitive.Copy>

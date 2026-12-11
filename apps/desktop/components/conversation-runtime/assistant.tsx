@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 
+import { useContextUsageStore } from "@/lib/context-usage/context-usage-store";
 import { useOutputsStore } from "@/lib/outputs/outputs-store";
 import { useProposalMirrorStore } from "@/lib/configuration-proposal/proposal-session-mirror";
 import { AssistantRuntime } from "@/components/conversation-runtime/assistant-runtime";
@@ -56,9 +57,10 @@ export const Assistant = ({
     surface: "conversation",
     performanceProbe,
     onStateCommit: (state: TransportState, toolCalls: ToolCalls) => {
-      // 终端会话、后台工作与交付清单是 snapshot 投影；镜像给 runtime 之外的页头按钮、终端面板与侧栏。
+      // 终端会话、后台工作、上下文占用与交付清单是 snapshot 投影；镜像给 runtime 之外的页头按钮、终端面板与侧栏。
       useTerminalPanelStore.getState().syncSessions(sessionId, state.terminal.sessions);
       useBackgroundTasksStore.getState().sync(sessionId, { ...state.background, toolCalls });
+      useContextUsageStore.getState().sync(sessionId, state.contextUsage);
       useOutputsStore.getState().sync(sessionId, state.outputs);
       useProposalMirrorStore.getState().sync(sessionId, state, toolCalls);
     },

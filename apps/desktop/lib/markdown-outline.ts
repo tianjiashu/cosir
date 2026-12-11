@@ -29,7 +29,7 @@ export function markdownOutline(text: string): OutlineHeading[] {
 
 /**
  * 带 `data-source-line` 的块级元素：选区的块级定位只认这些（行内元素不单独标）。列表本身也标：摘录按最外层
- * 带行号的块切源文（`renderedMarkdownExcerpt`），整张列表选中时要取到整段列表原文。
+ * 带行号的块切源文（`excerpt-blocks` 的 `sourceLineBlocks`），整张列表选中时要取到整段列表原文。
  */
 const SOURCE_LINE_BLOCKS = new Set([
   "p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre", "ul", "ol", "li", "table", "thead",

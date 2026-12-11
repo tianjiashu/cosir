@@ -4,9 +4,9 @@ import { FileEntryActions, type FileEntryActionsOptions, type FileEntryRef } fro
 import { imageFileName } from "@/lib/files/file-name";
 import type { FileScope } from "@/lib/files/file-scope";
 import type { LinkTarget, WebLink } from "@/lib/links/resolve-link";
-import { frontendLog } from "@/lib/logging/frontend-log";
+import { readImage } from "@/lib/image/read-image";
 import { notify } from "@/lib/notify";
-import { NO_CONVERSATION_REASON, type ConversationSink } from "./conversation-sink";
+import type { ConversationSink } from "./conversation-sink";
 import { ObjectAction, type ObjectMenuEntry } from "./object-action";
 import type { ImageObjectTarget, ObjectTarget } from "./object-targets";
 
@@ -113,7 +113,6 @@ export class ObjectActions {
     const { conversation, links, source, currentFile } = context;
     const located = target.file && FileEntryActions.locate(target.file, conversation?.fileScope ?? null, false);
     const absolutePath = located ? located.scope.absolutePath(located.entry.path) : null;
-    const reason = conversation ? conversation.unavailableReason(null) : NO_CONVERSATION_REASON;
     const image: ObjectMenuEntry[] = [
       new ObjectAction("copy-image", "复制图片", () =>
         void copyText({ image: target.src }, { success: "已复制图片", logEvent: "image_copy_failed", logData: { src: target.src } })),
@@ -122,12 +121,10 @@ export class ObjectActions {
           ? void saveAs({ path: absolutePath }, { source })
           : void ObjectActions.saveImageBytes(target, source))]
         : []),
-      new ObjectAction(
-        "add-image-to-conversation",
-        "作为图片添加到对话",
-        () => void conversation?.add(null, [{ kind: "image", src: target.src, name: target.name }]),
-        { disabled: reason !== null, hint: reason },
-      ),
+      ...(conversation?.canAdd(null)
+        ? [new ObjectAction("add-image-to-conversation", "作为图片添加到对话", () =>
+          void conversation.add(null, [{ kind: "image", src: target.src, name: target.name }]))]
+        : []),
     ];
     if (!located || !target.file) return [image];
     const openInFileBrowser = currentFile ? undefined : () => links.open(target.file!);
@@ -136,22 +133,17 @@ export class ObjectActions {
   }
 
   /**
-   * 没有对应文件的图片（用户附件、截图）另存为：取原图字节交给宿主的存储对话框。地址是应用自己的资源地址，同源可读；
-   * 读取失败在这里提示与记日志，存储本身的失败由宿主封装（`saveAs`）处理。
+   * 没有对应文件的图片（用户附件、工具截图、本机网页图片）另存为：取原图字节交给宿主的存储对话框。读取失败在这里提示
+   * （日志由 `readImage` 记），存储本身的失败由宿主封装（`saveAs`）处理。
    */
   private static async saveImageBytes(target: ImageObjectTarget, source: string): Promise<void> {
-    let bytes: Uint8Array;
-    let name: string;
+    let image: Blob;
     try {
-      const response = await fetch(target.src);
-      if (!response.ok) throw new Error(`读取图片失败：HTTP ${response.status}`);
-      bytes = new Uint8Array(await response.arrayBuffer());
-      name = imageFileName(target.name, response.headers.get("content-type"));
+      image = await readImage(target.src);
     } catch (error) {
-      notify.error("无法另存图片", { error, fallback: "读取图片失败" });
-      void frontendLog("WARNING", "image_save_as_read_failed", "另存图片时读取原图失败", { data: { source }, error });
+      notify.error("无法另存图片", { error });
       return;
     }
-    saveAs({ bytes, name }, { source });
+    saveAs({ bytes: new Uint8Array(await image.arrayBuffer()), name: imageFileName(target.name, image.type) }, { source });
   }
 }

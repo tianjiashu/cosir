@@ -93,6 +93,14 @@
  * 下划线只在悬停时出现。行内代码是字面内容，可打开的路径平时保持代码样式，悬停才提示能点；只改下划线、
  * 不改颜色，所以在用户气泡的反色背景上也无需特例。
  */
+/*
+ * 可拖出的文件路径与链接仍能被选中：浏览器默认让可拖元素选不中，拖选经过时不高亮、复制时悄悄少掉路径。拖动不受影响。
+ * 只管文字：图片也可拖，它若能选中，三击选段时选区会停在图片前面，判断不出这一段里有图片。
+ */
+.aui-md :is([data-streamdown="link"], [data-slot="workspace-code-link"])[draggable="true"] {
+  user-select: text;
+}
+
 .aui-md [data-streamdown="link"] {
   color: var(--link);
   text-underline-offset: 3px;

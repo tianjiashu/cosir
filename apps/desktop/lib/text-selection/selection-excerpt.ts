@@ -1,7 +1,7 @@
-import { joinCodeLines, renderedCodeLines } from "@/lib/markdown/rendered-code-text";
-import { PROSE_CHROME_SELECTOR } from "@/lib/markdown/rendered-prose";
+import { proseMarkdown } from "@/lib/markdown/prose-markdown";
+import { portableProse, PROSE_CHROME_SELECTOR } from "@/lib/markdown/rendered-prose";
 
-import { EXCERPT_LINE_ATTRIBUTE, type ExcerptBlock } from "./excerpt-blocks";
+import { EXCERPT_BLOCK_ATTRIBUTE, EXCERPT_LINE_ATTRIBUTE, type ExcerptBlock } from "./excerpt-blocks";
 import { excerptDocument, type ExcerptPart } from "./excerpt-document";
 
 /**
@@ -10,16 +10,23 @@ import { excerptDocument, type ExcerptPart } from "./excerpt-document";
  */
 const PLAIN_SKIP_SELECTOR = `${PROSE_CHROME_SELECTOR}, [aria-hidden="true"]`;
 
+/** 正文所在的块：对话里登记的可摘录块，或文件阅读器渲染视图里带行号的块。 */
+const PROSE_BLOCK_SELECTOR = `[${EXCERPT_BLOCK_ATTRIBUTE}], [data-source-line]`;
+
+/** 空白也是内容的地方：代码块与工具卡片的纯文本。 */
+const LITERAL_SELECTOR = `pre, [${EXCERPT_BLOCK_ATTRIBUTE}="plain"]`;
+
 /**
  * 把选区换成摘录；选区里没有可摘录的内容时为 null。块按文档顺序、互不嵌套，各块的摘录之间空一行。
  *
- * - Markdown 块：完整选中取源文，保留标题、列表、表格与代码的结构；两端没选全的块按类型截取——表格取选中的行并
- *   带上表头，列表取选中的项并保留编号，代码取选中的文字并保留围栏与语言，其余取选中的文字。
+ * - Markdown 块：完整选中取源文（文件里的原文一字不差，模型能拿它去定位）；没选全时只取选中的部分，由渲染结果还原
+ *   （`portableProse`），粗体、链接、公式与代码仍在。
  * - 纯文本块（终端输出、命令等）：逐行取选中的文字拼回换行，整体包成代码块（`plainTextExcerpt`）。
  *
- * 界面元素（按钮、工具条）的文字不进摘录。超过上限（与后端同值）时截断并注明，后端仍按上限守边界。
+ * 界面元素（按钮、工具条）的文字不进摘录。
  */
-export function selectionExcerpt(range: Range, blocks: readonly ExcerptBlock[]): string | null {
+export function selectionExcerpt(selection: Range, blocks: readonly ExcerptBlock[]): string | null {
+  const range = selectedProseRange(selection);
   // 相邻且同属一个父元素的纯文本块（如搜索命中一行一块）是同一段输出，合进同一个代码块。
   const parts: { excerpt: ExcerptPart; plain: HTMLElement | null }[] = [];
   for (const block of blocks) {
@@ -49,6 +56,60 @@ export function blocksWithSelectedText(range: Range, blocks: readonly ExcerptBlo
 }
 
 /**
+ * 把两端收到真选中的正文文字上。浏览器常让一端越过去、却没有多选到字：三击选一段时，终点落在下一处能选中文字的开头，
+ * 那可能是下一条消息，或整个界面之外，选区因此被当成跨了消息、不属于这个界面，浮条与右键菜单都不给「摘录」；落在下一个
+ * 标题、列表项的开头，则会带出一个空的 `##`、`-`。选区里没有正文块（PDF 文本层）时原样返回。判断有没有选中图片要用原来的选区。
+ */
+export function selectedProseRange(range: Range): Range {
+  const texts = selectedProseTexts(range);
+  const [first, last] = [texts[0], texts.at(-1)];
+  if (!first || !last) return range;
+  const prose = document.createRange();
+  prose.setStart(first, first === range.startContainer ? range.startOffset : 0);
+  prose.setEnd(last, last === range.endContainer ? range.endOffset : last.data.length);
+  return prose;
+}
+
+/** 选区里有选中内容的正文文本节点，按文档顺序。只有空白的不算，代码与纯文本除外：那里的空白是缩进。 */
+function selectedProseTexts(range: Range): Text[] {
+  return contentTextNodes(range.commonAncestorContainer).filter((node) => {
+    const part = selectedPart(node, range);
+    return node.parentElement?.closest(PROSE_BLOCK_SELECTOR) && (part.trim() || (part && node.parentElement.closest(LITERAL_SELECTOR)));
+  });
+}
+
+/**
+ * 选中的内容里有没有正文图片（`EXCERPT_IMAGE`）。整张图都在选区里还不够：三击选一段时终点会越到后面（见
+ * `selectedProseRange`），中间独立成段的图片被一并跨过，用户选的其实只是那段文字。所以还要图片所在的段里或它后面确有
+ * 选中的正文，或选区就停在图片这一段。
+ */
+export function selectsImage(range: Range): boolean {
+  const root = range.commonAncestorContainer;
+  if (!(root instanceof Element)) return false;
+  const images = [...root.querySelectorAll("[data-excerpt-image]")].filter((image) => {
+    const around = document.createRange();
+    around.selectNode(image);
+    return range.compareBoundaryPoints(Range.START_TO_START, around) <= 0 && range.compareBoundaryPoints(Range.END_TO_END, around) >= 0;
+  });
+  if (images.length === 0) return false;
+  const texts = selectedProseTexts(range);
+  return images.some((image) => {
+    const paragraph = paragraphOf(image);
+    return paragraph.contains(range.endContainer)
+      || texts.some((node) => paragraph.contains(node) || image.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+}
+
+/**
+ * 图片所在的那一段（段落、列表项、单元格或标题）。整篇渲染时，独立成段的图片外面没有段落元素，它自己就是一段；
+ * 只认正文块里面的，不越到界面的列表上去。
+ */
+function paragraphOf(image: Element): Element {
+  const paragraph = image.closest("p, li, td, th, h1, h2, h3, h4, h5, h6");
+  return paragraph && image.closest(PROSE_BLOCK_SELECTOR)?.contains(paragraph) ? paragraph : image.closest("button, a") ?? image;
+}
+
+/**
  * 一段纯文本的摘录形态：包成 ```text 代码块。摘录条、气泡按 Markdown 渲染原文，纯文本不包会被吃掉换行、
  * 误认成标题或列表；对模型而言围栏也说明这是原样的输出。终端阅读器（xterm 选区）同样经过这里。
  */
@@ -58,8 +119,7 @@ export function plainTextExcerpt(text: string): string | null {
 }
 
 function markdownBlockExcerpt(block: HTMLElement, source: string | undefined, range: Range): ExcerptPart {
-  if (source !== undefined && coversAllText(block, range)) return { kind: "markdown", text: source.trim() };
-  return partialExcerpt(block, range);
+  return { kind: "markdown", text: source !== undefined && coversAllText(block, range) ? source : proseMarkdown(portableProse(block, range)) };
 }
 
 /**
@@ -77,29 +137,6 @@ function plainBlockText(block: HTMLElement, range: Range): string {
       return label && selected.trim() ? `${label} ${selected.trim()}` : selected;
     })
     .join("\n");
-}
-
-/** 块本身或其内部第一个匹配的元素（块的边界在两种渲染里落在不同层级：容器或元素本身）。 */
-function selfOrInner<T extends Element>(block: HTMLElement, selector: string): T | null {
-  return block.matches(selector) ? (block as unknown as T) : block.querySelector<T>(selector);
-}
-
-const CODE_BLOCK_SELECTOR = '[data-streamdown="code-block"]';
-
-function partialExcerpt(block: HTMLElement, range: Range): ExcerptPart {
-  // 选区完全在一个代码块里时按代码取，不管它嵌在列表还是引文里；先按外层处理会把代码压成一行。
-  const common = range.commonAncestorContainer;
-  const selectedCode = (common instanceof Element ? common : common.parentElement)?.closest<HTMLElement>(CODE_BLOCK_SELECTOR);
-  if (selectedCode && block.contains(selectedCode)) return codeExcerpt(selectedCode, range);
-  const table = selfOrInner<HTMLTableElement>(block, "table");
-  if (table) return { kind: "markdown", text: tableExcerpt(table, range).trim() };
-  const list = block.matches("ol, ul") ? block as HTMLOListElement | HTMLUListElement
-    : block.querySelector<HTMLOListElement | HTMLUListElement>(":scope > ol, :scope > ul");
-  if (list) return { kind: "markdown", text: listExcerpt(list, range).trim() };
-  const code = block.closest<HTMLElement>(CODE_BLOCK_SELECTOR) ?? block.querySelector<HTMLElement>(CODE_BLOCK_SELECTOR);
-  if (code) return codeExcerpt(code, range);
-  // 段落里选中的是渲染后的字，不是 Markdown 源文：按纯文本收，超长时截前缀而不按语法树（会把形似标签的字整段舍弃）。
-  return { kind: "text", text: selectedText(block, range).trim() };
 }
 
 /** 选区是否盖住块里第一个到最后一个正文字符（界面元素不算）；按字符判断，拖选从行首开始也算整块。 */
@@ -123,45 +160,13 @@ function contentTextNodes(root: Node, skip: string = PROSE_CHROME_SELECTOR): Tex
 
 /** 选区与 `element` 相交部分的正文（`skip` 命中的界面元素的文字不算）。 */
 function selectedText(element: Element, range: Range, skip?: string): string {
-  return contentTextNodes(element, skip)
-    .map((node) => {
-      if (!range.intersectsNode(node)) return "";
-      const start = node === range.startContainer ? range.startOffset : 0;
-      const end = node === range.endContainer ? range.endOffset : node.data.length;
-      return node.data.slice(start, end);
-    })
-    .join("");
+  return contentTextNodes(element, skip).map((node) => selectedPart(node, range)).join("");
 }
 
-function tableExcerpt(table: HTMLTableElement, range: Range): string {
-  const cells = (row: HTMLTableRowElement) =>
-    `| ${[...row.cells].map((cell) => (cell.textContent ?? "").trim().replaceAll("|", "\\|")).join(" | ")} |`;
-  const header = table.tHead?.rows[0];
-  const body = [...table.tBodies].flatMap((section) => [...section.rows]).filter((row) => range.intersectsNode(row));
-  if (!header) return body.map(cells).join("\n");
-  if (!body.length) return selectedText(header, range).trim();
-  const divider = `|${[...header.cells].map(() => "---").join("|")}|`;
-  return [cells(header), divider, ...body.map(cells)].join("\n");
-}
-
-function listExcerpt(list: HTMLOListElement | HTMLUListElement, range: Range): string {
-  const ordered = list instanceof HTMLOListElement;
-  const first = ordered ? list.start || 1 : 1;
-  return [...list.children]
-    .map((item, index) => {
-      if (!range.intersectsNode(item)) return "";
-      const text = selectedText(item, range).trim().replace(/\s*\n\s*/g, " ");
-      return text ? `${ordered ? `${first + index}.` : "-"} ${text}` : "";
-    })
-    .filter(Boolean)
-    .join("\n");
-}
-
-/** 逐行取选中的文字再拼回原文（行的表示见 `rendered-code-text`）。 */
-function codeExcerpt(code: HTMLElement, range: Range): ExcerptPart {
-  const language = code.dataset.language ?? "";
-  const body = code.querySelector("pre > code");
-  const lines = body ? renderedCodeLines(body).filter((line) => range.intersectsNode(line)) : [];
-  const text = joinCodeLines(lines, (line) => selectedText(line, range));
-  return { kind: "code", text: text.trim() ? text : "", language };
+/** 一个文本节点里选中的部分。 */
+function selectedPart(node: Text, range: Range): string {
+  if (!range.intersectsNode(node)) return "";
+  const start = node === range.startContainer ? range.startOffset : 0;
+  const end = node === range.endContainer ? range.endOffset : node.data.length;
+  return node.data.slice(start, end);
 }

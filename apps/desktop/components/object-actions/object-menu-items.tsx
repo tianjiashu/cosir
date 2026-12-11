@@ -43,14 +43,8 @@ export function MenuItemHint({ children }: { children: ReactNode }) {
   return <span {...{ [MENU_ITEM_HINT_ATTRIBUTE]: "" }} className={MENU_ITEM_HINT_CLASS}>{children}</span>;
 }
 
-/** 一项动作；置灰时在下方写出原因。带原因时标签包一层，置灰只淡化标签（见 `MENU_ITEM_CLASS`）。 */
 function ActionItem({ action, parts: { Item } }: { action: ObjectAction; parts: MenuParts }) {
-  return (
-    <Item className={cn(MENU_ITEM_CLASS, action.hint && "flex flex-col items-stretch")} disabled={action.disabled} onSelect={action.run}>
-      {action.hint ? <span>{action.label}</span> : action.label}
-      {action.hint && <MenuItemHint>{action.hint}</MenuItemHint>}
-    </Item>
-  );
+  return <Item className={MENU_ITEM_CLASS} onSelect={action.run}>{action.label}</Item>;
 }
 
 function ActionSubmenu({ submenu, parts }: { submenu: ObjectSubmenu; parts: MenuParts }) {

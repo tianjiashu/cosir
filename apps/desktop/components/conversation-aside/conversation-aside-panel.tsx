@@ -18,7 +18,7 @@ import { CONVERSATION_ASIDE_WIDTH, conversationAsidePlacement } from "@/lib/conv
 import { useConversationAsideStore, type AsideCardId } from "@/lib/conversation-aside/conversation-aside-store";
 import { cn } from "@/lib/utils";
 
-import { CONVERSATION_ASIDE_CARDS, useConversationAsideHasContent } from "./aside-card-registry";
+import { CONVERSATION_ASIDE_CARDS } from "./aside-card-registry";
 import { AsideCard } from "./aside-card";
 
 const MODIFIERS = [restrictToVerticalAxis, restrictToParentElement];
@@ -34,9 +34,13 @@ const ANNOUNCEMENTS: Announcements = {
 const FLOATING_MAX_HEIGHT_RATIO = 0.6;
 
 /**
- * 会话侧栏：当前会话的状态摘要卡片栈，任何卡片都没有内容时不渲染。它是对话区上的附注，不是窗格：AppLayout 经
+ * 会话侧栏：当前会话的状态摘要卡片栈。它是对话区上的附注，不是窗格：AppLayout 经
  * `ConversationAsideContext` 把它交给线程，叠在对话视口右上角、与视口各自滚动（见 `conversation-aside.tsx`），
  * 所以滚动条在对话区最外侧，底部终端也不必给它让宽度。
+ *
+ * 对话一开始侧栏就在，不等卡片有内容：内容到得晚（上下文占用要等第一步完成），等它再出现，正在读的文字会被推走、重新
+ * 折行。「开始」不另判：还没有消息的新会话页是另一种版面，不挂对话附注；发出第一条消息的那一帧换成对话版面，侧栏随之
+ * 挂载。「上下文」卡因此总在，侧栏不会是空的。
  *
  * 摆放按对话视口宽度决定（`conversationAsidePlacement`）：`docked` 时内容列在右侧让出它的宽度，`floating` 盖在
  * 内容上、不占宽度。固定时默认显示；浮层会盖住对话，只在用户点开（或定位条目）时出现，从不自动弹出，
@@ -49,8 +53,7 @@ export function ConversationAsidePanel({ sessionId, viewport, onClose }: { sessi
   const placement = conversationAsidePlacement(viewport.width);
   const floating = placement === "floating";
   const visible = useConversationAsideStore((state) => (floating ? state.floatOpen : state.open));
-  const setFloating = useConversationAsideStore((state) => state.setFloating);
-  const hasContent = useConversationAsideHasContent(sessionId);
+  const setPlacement = useConversationAsideStore((state) => state.setPlacement);
   const order = useConversationAsideStore((state) => state.order);
   const setOrder = useConversationAsideStore((state) => state.setOrder);
   const [dragging, setDragging] = useState(false);
@@ -59,7 +62,8 @@ export function ConversationAsidePanel({ sessionId, viewport, onClose }: { sessi
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  useEffect(() => setFloating(floating), [floating, setFloating]);
+  useEffect(() => setPlacement(placement), [placement, setPlacement]);
+  useEffect(() => () => setPlacement(null), [setPlacement]);
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     setDragging(false);
@@ -74,8 +78,7 @@ export function ConversationAsidePanel({ sessionId, viewport, onClose }: { sessi
     onClose();
   };
 
-  // 没有任何内容时不占列也不浮起：宽屏不留一整列「没有东西」，内容出现时侧栏随之出现（对话列因此平移一次）。
-  if (!visible || !hasContent) return null;
+  if (!visible) return null;
   return (
     <aside
       aria-label="会话侧栏"
@@ -86,10 +89,10 @@ export function ConversationAsidePanel({ sessionId, viewport, onClose }: { sessi
       }}
       onKeyDown={onKeyDown}
       className={cn(
-        "flex min-h-0 flex-col gap-3 overflow-y-auto",
+        "flex min-h-0 flex-col overflow-y-auto",
         floating
-          ? "panel-card bg-background mt-2 mr-2 p-2"
-          : "py-2 pr-2",
+          ? "panel-card bg-background mt-2 mr-2 px-2"
+          : "pr-2",
       )}
     >
       <DndContext
