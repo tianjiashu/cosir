@@ -42,7 +42,7 @@ test("copying a diagram nested in a list retains its source", async ({ page, req
   expect(copied.text).toContain("flowchart TB");
   expect(copied.text).toContain("C[Third] --> D[Fourth]");
   expect(copied.text.indexOf("flowchart LR")).toBeLessThan(copied.text.indexOf("flowchart TB"));
-  expect(copied.html.match(/<code lang="mermaid">/g)).toHaveLength(2);
+  expect(copied.html.match(/<code class="language-mermaid">/g)).toHaveLength(2);
   expect(copied.html.indexOf("A[Start] --&gt; B[Finish]")).toBeLessThan(copied.html.indexOf("C[Third] --&gt; D[Fourth]"));
   expect(copied.html).not.toContain("<svg");
 });

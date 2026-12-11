@@ -69,7 +69,7 @@ describe("「上下文」卡", () => {
     show(measured({ input_tokens: 380, output_tokens: 20, cache_hit_tokens: 190, reasoning_tokens: 0 }));
     const body = text(<ContextBody sessionId={7} />);
     expect(body).toContain("已用 40%|400 / 1k|剩余 600");
-    expect(body).toContain("最近一步|输入|380|缓存命中|50.0%|190|输出|20|其中推理|0");
+    expect(body).toContain("剩余 600|输入|380|缓存命中|50.0%|190|输出|20|其中推理|0");
     expect(body).not.toContain("缓存写入");
     expect(body).not.toContain("接近上限");
   });
@@ -86,7 +86,7 @@ describe("「上下文」卡", () => {
   it("窗口未知时只写已用量，没有占用条", () => {
     show(measured({ input_tokens: 500 }, null));
     const html = renderToStaticMarkup(<ContextBody sessionId={7} />);
-    expect(html).toContain("已用 500");
+    expect(text(<ContextBody sessionId={7} />)).toContain("已用 500|输入|500|");
     expect(html).not.toContain("progressbar");
   });
 });

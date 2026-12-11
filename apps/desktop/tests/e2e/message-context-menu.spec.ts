@@ -73,7 +73,7 @@ test("用户消息只有消息层；选中文字时多一项复制；输入框�
   await page.goto("/sessions/42");
   const bubble = page.locator('[data-role="user"]').getByText("帮我看看配置");
   await bubble.click({ button: "right" });
-  await expect(item(page, "复制")).toBeVisible();
+  await expect(item(page, "复制消息")).toBeVisible();
   await expect(menu(page).getByRole("menuitem", { name: /从这里分叉/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
 

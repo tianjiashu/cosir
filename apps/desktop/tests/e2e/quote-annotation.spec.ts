@@ -8,7 +8,7 @@ import { completedState, seedState } from "./transport-fixtures";
 import { stubWorkspaceFiles } from "./workspace-files-stubs";
 
 /**
- * 选中文字的批注框，与摘录的字数上限：超了就不给「摘录」并写明字数，不截断——截掉的部分用户看不见，会以为整段都给了模型。
+ * 选中文字的批注框，与摘录的字数上限：超了就不给「摘录」、也不解释，不截断——截掉的部分用户看不见，会以为整段都给了模型。
  * 上限的事实源在 `electron/shared/quote-limits.ts`，后端最终裁决。
  */
 const SESSION_ID = 42;
@@ -101,11 +101,11 @@ test("批注写到一半去选另一段：加进去的仍是原来那段", async
   await expect(quotes(page)).toHaveText([/第一段文字/]);
 });
 
-test("单条超过 8,000 字：浮条写明字数、没有「摘录」，右键与 ⌘L 也不给", async ({ page }) => {
+// 潜在缺陷：字数这一种原因单独写一行说明，与选区里有图片、没有会话时的表现不一致。
+test("单条超过 8,000 字：浮条只有「复制」、不写说明，右键与 ⌘L 也不给", async ({ page }) => {
   await open(page, `${LONG}${"乙".repeat(300)}\n\n结尾`);
   await selectParagraph(page, "甲甲甲");
-  await expect(toolbar(page)).toContainText("已选 8,200 字，最多摘录 8,000 字");
-  await expect(toolbar(page).getByRole("button")).toHaveText(["复制"]);
+  await expect(toolbar(page)).toHaveText("复制");
   await page.keyboard.press((await appKeys(page)).shortcut("addToChat"));
   await expect(annotationBox(page)).toHaveCount(0);
   await reply(page).getByText("甲甲甲").click({ button: "right", position: { x: 10, y: 10 } });
@@ -114,7 +114,7 @@ test("单条超过 8,000 字：浮条写明字数、没有「摘录」，右键�
 });
 
 // 潜在缺陷：合计超了要到发送时才被后端拒绝，或写完批注才说放不下、批注白写。
-test("一条消息合计超过 20,000 字：放不下的不给「摘录」并写明还能加多少，删掉一条又能加；网页推来的同样拦下", async ({ page }) => {
+test("一条消息合计超过 20,000 字：放不下的浮条只有「复制」，删掉一条又能加；网页推来的同样拦下", async ({ page }) => {
   await open(page, `${LONG}\n\n结尾`);
   for (let count = 1; count <= 2; count++) {
     await selectParagraph(page, "甲甲甲");
@@ -122,8 +122,7 @@ test("一条消息合计超过 20,000 字：放不下的不给「摘录」并写
     await expect(quotes(page)).toHaveCount(count);
   }
   await selectParagraph(page, "甲甲甲");
-  await expect(toolbar(page)).toContainText("这条消息的摘录最多 20,000 字，还能加 4,200 字");
-  await expect(toolbar(page).getByRole("button", { name: "摘录" })).toHaveCount(0);
+  await expect(toolbar(page)).toHaveText("复制");
 
   await pushBrowserPageQuote(page, { tabId: "t1", sessionId: SESSION_ID, text: "网".repeat(5_000), url: "https://example.com" });
   await expect(page.getByText("一条消息的摘录最多 20,000 字，这段放不下，没有添加")).toBeVisible();
@@ -157,7 +156,7 @@ test("文件阅读器的 ⌘L：有选区时摘录，没有选区时添加整个
 
   // 选中文字时按钮仍是添加文件：已在草稿里，提示重复，不打开批注框。
   await surface.getByText("第一段文字").click({ clickCount: 3 });
-  await surface.getByRole("button", { name: "添加到对话" }).click();
+  await surface.getByRole("button", { name: "添加整个文件到对话" }).click();
   await expect(page.getByText("这些引用已在当前草稿中")).toBeVisible();
   await expect(annotationBox(page)).toHaveCount(0);
 });
@@ -302,7 +301,7 @@ test("放不下时删掉一条摘录，浮条随即给出「摘录」", async ({
     await quoteSelection(page);
   }
   await selectParagraph(page, "甲甲甲");
-  await expect(toolbar(page)).toContainText("还能加 4,200 字");
+  await expect(toolbar(page)).toHaveText("复制");
   await quotes(page).first().getByRole("button", { name: /^移除摘录/ }).click();
   await expect(toolbar(page).getByRole("button", { name: "摘录" })).toBeVisible();
 });

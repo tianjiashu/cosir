@@ -42,7 +42,7 @@ async function expand(page: Page, id: string) {
 }
 async function expectBounded(page: Page, id: string) {
   const budget = await expand(page, id);
-  const box = budget.locator("[data-detail-collapsed]");
+  const box = budget.locator("[data-clamped]");
   await expect(box).toBeVisible();
   expect((await box.boundingBox())!.height).toBeLessThanOrEqual(BUDGET + 1);
   const toggle = budget.getByRole("button", { name: "显示全部" });
@@ -65,7 +65,7 @@ test("long list, diff and delegation brief are bounded, expandable and collapsib
 test("a 50KB terminal line keeps its ending visible and the card stays bounded", async ({ page, request }) => {
   await open(page, request);
   const budget = await expand(page, "term");
-  const box = budget.locator("[data-detail-collapsed]");
+  const box = budget.locator("[data-clamped]");
   expect((await box.boundingBox())!.height).toBeLessThanOrEqual(BUDGET + 1);
   // 末尾对齐：结尾那段字在可见区域里。
   const visible = await box.evaluate((el) => {

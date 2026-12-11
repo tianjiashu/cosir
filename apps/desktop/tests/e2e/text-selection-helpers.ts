@@ -83,3 +83,17 @@ export async function quoteSelection(page: Page, note = "") {
   await page.locator('[data-slot="selection-toolbar"]').getByRole("button", { name: "摘录", exact: true }).click({ delay: PRESS_MS });
   await submitAnnotation(page, note);
 }
+
+export type SentQuote = { text: string; note?: string; source?: string };
+const ENTITIES: [string, string][] = [["&#126;", "~"], ["&#96;", "`"], ["&#9;", "\t"], ["&#13;", "\r"], ["&#10;", "\n"], ["&quot;", '"'], ["&gt;", ">"], ["&lt;", "<"], ["&amp;", "&"]];
+const unescape = (value: string) => ENTITIES.reduce((text, [entity, raw]) => text.replaceAll(entity, raw), value);
+
+/** 点发送，从请求正文里读出摘录胶囊与其余正文（摘录的事实就是正文里的胶囊）。 */
+export async function sendQuotes(page: Page): Promise<{ quotes: SentQuote[]; rest: string }> {
+  const request = page.waitForRequest((req) => /\/sessions\/\d+\/messages$/.test(req.url()) && req.method() === "POST");
+  await page.getByRole("button", { name: "发送", exact: true }).click();
+  const text = ((await request).postDataJSON() as { message: { parts: { text: string }[] } }).message.parts[0]!.text;
+  const quotes = [...text.matchAll(/<quote ([^>]*?) \/>/g)].map((match) =>
+    Object.fromEntries([...match[1]!.matchAll(/([a-z]+)="([^"]*)"/g)].map(([, key, value]) => [key, unescape(value!)])) as SentQuote);
+  return { quotes, rest: text.replace(/<quote [^>]*? \/>\n?/g, "") };
+}

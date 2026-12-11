@@ -60,8 +60,8 @@ for (const theme of ["light", "dark"]) test(`${theme}: real output, command once
   await expect(call.locator('[data-slot="call-row"]')).not.toContainText("cd /");
   await expect(call.locator('[data-terminal-command]')).toHaveCount(1);
   await expect(call.locator('[data-terminal-command]')).toHaveText(command);
-  await call.getByRole("button", { name: "显示完整命令" }).click();
-  await expect(call.locator('[data-terminal-command]')).not.toHaveClass(/line-clamp/);
+  await call.getByRole("button", { name: "显示全部" }).click();
+  await expect(call.locator('[data-slot="terminal-card"] [data-clamped]')).toHaveCount(0);
   await call.getByRole("button", { name: "复制命令", exact: true }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(command);
   await call.getByRole("button", { name: "复制输出", exact: true }).click();
@@ -172,9 +172,9 @@ test("a short command clipped by a narrow column still has an expand action", as
   await seedState(request, 42, state(samples.empty.display, "running", shortCommand));
   await page.goto("/sessions/42");
   const call = await openCall(page);
-  await expect(call.getByRole("button", { name: "显示完整命令" })).toBeVisible();
-  await call.getByRole("button", { name: "显示完整命令" }).click();
-  await expect(call.locator('[data-terminal-command]')).not.toHaveClass(/line-clamp/);
+  await expect(call.getByRole("button", { name: "显示全部" })).toBeVisible();
+  await call.getByRole("button", { name: "显示全部" }).click();
+  await expect(call.locator('[data-slot="terminal-card"] [data-clamped]')).toHaveCount(0);
 });
 
 // 目的：程序输出的带文字超链接（OSC 8）与普通网址同一条路：悬停看得到真实地址，点了直接打开。潜在缺陷：漏给 xterm 链接

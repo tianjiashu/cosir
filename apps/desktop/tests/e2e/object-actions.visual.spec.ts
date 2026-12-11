@@ -240,10 +240,10 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page).toHaveScreenshot(`image-context-menu-${theme}.png`, { ...SHOT, clip: await clipAround(page, [image, menus(page)], 16) });
     });
 
-    test("7 太长的选区：浮条没有「摘录」，写明字数", async ({ page }) => {
+    test("7 太长的选区：浮条只有「复制」", async ({ page }) => {
       await open(page, theme, state([reply(`第三季度投放\n\n${"复投与新客的明细。".repeat(1000)}`)]));
       await replyMessage(page).getByText("复投与新客").click({ clickCount: 3, position: { x: 10, y: 10 } });
-      await expect(toolbar(page)).toContainText("最多摘录 8,000 字");
+      await expect(toolbar(page)).toHaveText("复制");
       await settled(toolbar(page));
       await expect(page).toHaveScreenshot(`selection-too-long-${theme}.png`, { ...SHOT, clip: await clipAround(page, [toolbar(page)], 16) });
     });

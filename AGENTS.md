@@ -48,7 +48,7 @@ Electron 桌面应用
 
 ## 开发约定
 
-进行开发工作前，必须阅读并遵守根目录的 [开发约定](开发约定.md)，其中包含第零铁律、三条铁律、调查与交付要求、代码组织、校验和日志规范；该文档是本文件的组成部分。
+进行开发工作前，必须阅读并遵守根目录的 [开发约定](开发约定.md)，其中包含第零铁律、四条铁律、调查与交付要求、代码组织、校验和日志规范；该文档是本文件的组成部分。
 
 ## 代码审查约定
 
@@ -230,7 +230,7 @@ Assistant UI wire schema 只属于 `assistant_transport/`，不进入 workflow�
 
 - 会话侧栏是叠在对话视口上的当前 Session 状态摘要，对话一开始就在，不等内容到了再插入（否则推走正在读的文字）；与对话各自滚动（滚动隔离），不放进对话滚动容器；右侧面板是按会话组织的内容标签与定位器，两者不互相承载。面板标签不拥有内容事实：网页归 Electron 宿主，文件由文件浏览服务读取，后台工作归 Session，配置提议归后端；面板 store 只保存顺序、选中项和布局偏好。打开内容经 `useDockActions` 绑定当前会话；委派会话详情进入后台任务看板。面板离开对话页时隐藏，已访问的非网页内容按所属身份保留，隐藏内容经可见性上下文停掉无意义的工作；浏览器只挂当前激活的网页内容，原生网页画面必须显式摘下，不能只靠 CSS 隐藏。
 - 工作区文件和工作区外本机文件共用浏览与预览能力，来源差异收在 `FileScope` 和后端 `service/file_browser/` 的位置对象；规范化后落在工作区内的路径归工作区「文件」。本机路径的写法、比较和归属由 `LocalPath` 统一判断；打开路径经 `components/local-files/use-open-local-path.ts`。前端不自行读取工作区文件。
-- 链接分识别、解析、打开：各内容面只识别，`lib/links/resolve-link.ts` 统一解析，`components/links/use-open-link.ts` 按目标选择面板、内置浏览器或默认浏览器。可点的文件、图片、网址登记为对象（`lib/object-actions/object-targets.ts`），右键、「⋯」、灯箱与拖出的动作只来自 `ObjectActions`，各内容面不写菜单；一切「添加到对话」只经 `components/add-to-conversation/`。Markdown 的对话面与文档面由 `components/markdown/markdown-surface.tsx` 统一判定，选中文本由 `components/text-selection/` 统一处理，能不能摘录只在那里判一次；「摘录」引用一段选中的文字，「添加到对话」交出完整的文件或图片，两者不混用，用不了就不出现、不置灰。摘录不截断，超过 `electron/shared/quote-limits.ts` 的上限就不收，后端发送时最终裁决。
+- 链接分识别、解析、打开：各内容面只识别，`lib/links/resolve-link.ts` 统一解析，`components/links/use-open-link.ts` 按目标选择面板、内置浏览器或默认浏览器。可点的文件、图片、网址登记为对象（`lib/object-actions/object-targets.ts`），右键、「⋯」、灯箱与拖出的动作只来自 `ObjectActions`，各内容面不写菜单；一切「添加到对话」只经 `components/add-to-conversation/`。Markdown 的对话面与文档面由 `components/markdown/markdown-surface.tsx` 统一判定，选中文本由 `components/text-selection/` 统一处理，能不能摘录只在那里判一次；「摘录」引用一段选中的文字，「添加到对话」交出完整的文件或图片，两者不混用，用不了就不出现、不置灰。选中什么就是什么：复制与摘录只取高亮的部分（公式取完整的），页面内容还原成文字只经 `lib/markdown/rendered-prose.ts`，各处不自己拼。摘录不截断，超过 `electron/shared/quote-limits.ts` 的上限就不收，后端发送时最终裁决。
 
 ## 工具 UI 渲染边界
 

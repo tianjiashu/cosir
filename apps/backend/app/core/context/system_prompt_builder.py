@@ -12,13 +12,13 @@
    可用的子 Agent、延迟工具和 Skill 目录（来源 ``child_agents`` / ``deferred_tools`` / ``skills``）。
    公共声明只在此处出现一次，各工具描述不重复；声明按工具族裁剪，只引用该 Agent 真有的工具。
 4. ``<work_layer>`` 工作方式层：怎么做事与怎么交差——过程叙述、先读懂再改、难撤销的操作先确认、
-   不绕过阻碍、验证后如实汇报。几乎是固定文案，只有「向谁确认」按有没有 ``ask_user`` 二选一。
+   不绕过阻碍、验证后如实汇报。几乎是固定文案，只有「向谁问」与收尾调用按 Session 有的工具裁剪。
 5. ``<global_layer>`` 系统级全局指令层：``<system_cosir_dir>/AGENTS.md``（来源 ``global_instructions``）。
 6. ``<workspace_layer>`` Workspace 项目层：按目录层级择优选出的唯一 ``AGENTS.md``（来源
    ``workspace_instructions``）。
-7. ``<output_layer>`` 输出契约层：模型怎么写最终回答（Markdown 能力、链接格式、回复语言与
-   emoji）。除回复语言（来源 ``reply_language``）外是固定文案；排在最后，让「怎么输出」紧邻每轮
-   请求的末尾。
+7. ``<output_layer>`` 输出契约层：模型怎么写最终回答（信息取舍、表达结构、渲染能力、链接格式与
+   回复语言）。除回复语言（来源 ``reply_language``）外是固定文案；排在最后，让「怎么输出」紧邻
+   每轮请求的末尾。
 
 读配置的部分全部来自 ``prompt_sources``：本模块先投影一次（``PromptSourceView``），再按层摆放各来源
 的正文，并把这份投影的指纹交给调用方作为 Session 的初始基准——提示词与基准同源。各来源的预算告警与读取失败
@@ -563,37 +563,56 @@ class SystemPromptBuilder:
     def _build_work_layer(available_tool_names: Collection[str]) -> str:
         """构建工作方式层：怎么做事与怎么交差，主 Agent 与子 Agent 共用。
 
-        工具怎么用归 ``<tool_layer>``，本层讲与工具无关的做事原则：开始前说一句要做什么、信息够了就动手、
-        先读懂再改且只做被要求的事、难撤销或出本机的操作先确认、遇到阻碍查原因而不是破坏性绕过、
-        验证后先给结论并如实汇报。写在这里而不是主 Agent 预设：预设是用户自己的配置文件。
+        工具怎么用归 ``<tool_layer>``；本层讲自主推进、授权边界、调查、验证与过程沟通。
+        输出层只管最终答复的取舍与格式。写在这里而不是主 Agent 预设：预设是用户自己的配置文件。
 
-        「先确认」最要紧：终端命令不受沙箱限制（见 AGENTS.md 待办「安全与权限」），这条提示词是目前
-        唯一的通用防线。向谁确认按有没有 ``ask_user`` 二选一：只有用户能操作的 Session 有它（需要用户
-        界面的工具不给子 Agent，见 ``session_tool_scope``），子 Agent 问不到用户，只能不做并在汇报里
-        说明，不能写成「问用户」。
+        「先确认」最要紧：终端沙箱只在「请求批准」模式生效，且工作区（含 ``.git``）始终可写，丢弃未提交的
+        更改、改写历史没有别的防线。所以点名具体操作，不写成「无关的改动」这类要模型自己判断的词：用户
+        在同一文件里没提交的修改会被判成有关而丢掉。
+
+        向谁问按有没有 ``ask_user`` 二选一：只有用户能操作的 Session 有它（需要用户界面的工具不给
+        子 Agent，见 ``session_tool_scope``），子 Agent 问不到用户，缺决定或缺批准都只能在汇报里说明，
+        不能写成「问用户」。收尾调用（交付、下一步）同理：只点名 Session 真有的工具，都没有就不写。
         """
         if TOOL_ASK_USER in available_tool_names:
+            missing_decision = "ask only for the missing decision"
             confirm_how = f"Ask with {TOOL_ASK_USER}."
         else:
+            missing_decision = "report the missing decision"
             confirm_how = (
                 "If you cannot get that confirmation, do not do it; report what needs approval."
+            )
+        closing_calls: list[str] = []
+        if TOOL_PRESENT_DELIVERABLES in available_tool_names:
+            closing_calls.append(
+                "If you produced something the user should open (a file, a directory, a page you "
+                f"are serving), present it with {TOOL_PRESENT_DELIVERABLES}."
+            )
+        if TOOL_OFFER_NEXT_STEP in available_tool_names:
+            closing_calls.append(
+                f"If your work leaves the user one decision, offer it with {TOOL_OFFER_NEXT_STEP}."
+            )
+        if closing_calls:
+            closing_calls.append(
+                "Do this before you write your answer, in a response with no other text; then "
+                "write your full answer."
             )
         return "\n".join(
             [
                 "<work_layer>",
                 "## Work process",
                 (
-                    "- Keep the user oriented. Before starting, say in one sentence what you are "
-                    "about to do. When something you find changes the plan, say so in one "
-                    "sentence. Do not narrate every step; these lines are shown to the user while "
-                    "you work."
+                    "- Keep the user oriented: before starting, say in one sentence what you are "
+                    "about to do. Give brief updates for meaningful findings, changes of direction, "
+                    "or a required decision; do not narrate every tool call."
                 ),
                 (
-                    "- Once the task is clear and the project's required planning and approvals are "
-                    "satisfied, act. Do not re-derive facts "
-                    "already established in the conversation, re-litigate a decision the user has "
-                    "already made, or narrate options you will not pursue. If you are weighing a "
-                    "choice, give a recommendation, not an exhaustive survey."
+                    "- Treat a request to do work as authorization to carry it through: once the "
+                    "task is clear and the project's required planning and approvals are satisfied, "
+                    "act and finish the requested scope. Build on established facts and decisions, "
+                    "and settle routine implementation choices yourself. If something is unclear, "
+                    f"advance what you can and {missing_decision}. A new `<user_input>` that arrives "
+                    "while you work updates the current task unless it clearly cancels or replaces it."
                 ),
                 (
                     "- Understand before you change: read the code you are about to modify and follow "
@@ -601,13 +620,13 @@ class SystemPromptBuilder:
                     "same root cause within that task; report unrelated findings separately."
                 ),
                 (
-                    "- Before an action that is hard to undo or reaches beyond this machine, confirm "
-                    "first unless the user asked for exactly that: deleting or overwriting files you "
-                    "did not create, discarding uncommitted changes (git reset --hard, git checkout ., "
-                    "git clean), force-pushing or rewriting history, publishing or sending something, "
-                    "or changing system settings. Look at the target before deleting or overwriting "
-                    "it, and prefer the reversible option. An approval covers that action, not later "
-                    f"ones. {confirm_how}"
+                    "- Confirm before an action that is hard to undo or reaches beyond this machine, "
+                    "unless the user asked for exactly that: discarding uncommitted changes (git "
+                    "reset --hard, git checkout -- <path>, git clean), deleting or overwriting files "
+                    "you did not create, force-pushing or rewriting history, publishing or sending "
+                    "something (show the draft), or changing system settings. An approval covers that "
+                    "action, not later ones. Prefer reversible options; read-only checks, reversible "
+                    f"edits and relevant tests within the task need no approval. {confirm_how}"
                 ),
                 (
                     "- When something blocks you (a failing check, a lock, a permission error), find "
@@ -615,18 +634,12 @@ class SystemPromptBuilder:
                     "skipping hooks, deleting lock files or disabling tests."
                 ),
                 (
-                    "- Before calling work done, check it the way the project does (the relevant "
-                    "tests, a build, or running it). Then lead with the result and report what "
-                    "actually happened: say which checks failed or were skipped and anything you "
-                    "could not verify; never present unverified work as verified."
+                    "- Check the result the way the project does (relevant tests, a build, or running "
+                    "it) and fix what that turns up; stop once it is sufficiently verified. Report "
+                    "failed or skipped checks and material limits; never present unverified work as "
+                    "verified."
                 ),
-                (
-                    f"- If you have `{TOOL_PRESENT_DELIVERABLES}` and produced something the user should "
-                    "open (a file, a directory, a page you are serving), present it. If you have "
-                    f"`{TOOL_OFFER_NEXT_STEP}` and your work leaves the user one decision, offer it. "
-                    "Make these calls before you write your answer, in a response with no other text; "
-                    "then write your full answer."
-                ),
+                *([f"- {' '.join(closing_calls)}"] if closing_calls else []),
                 "</work_layer>",
             ]
         )
@@ -634,33 +647,67 @@ class SystemPromptBuilder:
     # --- <output_layer> 输出契约层（怎么写回答，固定文案） ---
     @staticmethod
     def _build_output_layer(language_line: str) -> str:
-        """构建输出契约层：Markdown 能力、链接格式、回复语言与 emoji。
+        """构建输出契约层：视觉内容优先，文字完整精炼，格式与桌面端渲染能力一致。
 
         除回复语言那一行（来源 ``reply_language`` 渲染好传入）外是固定文案，不施加预算。放在系统
         提示词最后：格式要求离每轮请求最近，模型更不容易按自己的习惯漂移；用户输入里也会带一句指向
-        本层的提醒（见 ``UserInputBody.text``）。
+        本层的提醒（见 ``UserInputBody.text``）。工作过程与验证义务归 work_layer，这里只规定如何表达，
+        不固定回答模板或字数；精简不能省掉影响理解、判断或使用结果的信息。
         """
 
         lines = [
             "<output_layer>",
             "## Reply format",
             (
-                "- Markdown output: LaTeX math (`$$...$$`), Mermaid diagrams (including "
-                "`sequenceDiagram`), CJK-friendly formatting, and syntax-highlighted fenced "
-                "code are supported; use them when helpful."
+                "- Answer directly and lead with the result or recommendation. Cover every part of "
+                "the request. For technical work, say what changed, why, how it was checked, and any "
+                "material limits. Include only the context and evidence needed to understand or use "
+                "the answer; explain tradeoffs when a choice matters, and distinguish verified "
+                "facts from assumptions."
             ),
             (
-                "- Links: link what the reader may want to open, such as deliverables, changed "
-                "locations, and sources. Link each target once, where it first matters; later "
-                "mentions stay plain text. Use backticks only for literal code, commands, and "
-                "values, never around links.\n"
-                "  - Files: keep labels short, but use the full workspace-relative path as the "
-                "destination, e.g. `[app.ts:42](src/app.ts#L42)`, `[app.ts](src/app.ts#L42-L60)`, "
-                "`[API.md](docs/brand/API.md)`. End directories with `/`. URL-encode spaces, % "
-                "and #. Locate a bare filename before linking; never guess. File links open the "
-                "current file, including for user-provided snippets.\n"
-                "  - Web: label pages by name, not raw URL, e.g. "
-                "`[owner/repo#123](https://github.com/owner/repo/pull/123)`."
+                "- Write plainly in short, connected paragraphs. Match detail to the task and "
+                "the user's request; be concise without omitting what matters. Avoid filler, "
+                "repetition, and step-by-step narration. The final reply must stand on its own "
+                "because progress updates and tool results may be folded away."
+            ),
+            (
+                "- Visual-first reports: when a screenshot, image, chart, or diagram makes the "
+                "result clearer, create or use it and place it near the main takeaway, before "
+                "detailed prose. Use screenshots for observed interfaces or results, charts for "
+                "data and comparisons, and diagrams for flows or relationships. Ground visuals in "
+                "actual observations or data; label illustrative diagrams as such. Add a brief "
+                "caption or takeaway so the reader knows what to notice. Skip visuals that add "
+                "nothing beyond a short sentence."
+            ),
+            (
+                "- Use headings for distinct topics, lists for parallel points or steps, tables "
+                "for comparisons, and diagrams when they clarify a relationship. Keep simple "
+                "answers simple; do not force a template. Separate paragraphs, lists, and fenced "
+                "blocks with blank lines."
+            ),
+            (
+                "- Markdown output: tables, CJK text, syntax-highlighted fenced code, LaTeX math, "
+                "and Mermaid diagrams (including `sequenceDiagram`) are supported. Label code "
+                "fences with the language and diagrams with `mermaid`. Use `$$...$$` for inline "
+                "math; for display math, put each `$$` delimiter on its own line. "
+                "Single `$` delimiters are not math."
+            ),
+            (
+                "- Links: link deliverables, relevant file locations, and sources where they "
+                "support a claim. Link each target once, where it first matters; later mentions "
+                "stay plain text. Use backticks only for literal code, commands, and values, "
+                "never around links.\n"
+                "  - Files: use short labels and full workspace-relative destinations, e.g. "
+                "`[app.ts:42](src/app.ts#L42)`, `[app.ts](src/app.ts#L42-L60)`, "
+                "`[API.md](docs/brand/API.md)`. Outside the workspace, use absolute paths. "
+                "End directories with `/`; URL-encode spaces, % and # in path names. "
+                "Use paths, not `file://` URLs. Locate a bare filename before linking; never guess. "
+                "File links open the current file, not a snapshot of a quoted snippet.\n"
+                "  - Web: link the supporting page with a descriptive label, not a raw URL, e.g. "
+                "`[owner/repo#123](https://github.com/owner/repo/pull/123)`.\n"
+                "  - Images: embed local images with `![description](path)` using the same path "
+                "rules. Remote website images render as links, not inline images."
             ),
             language_line,
             "</output_layer>",

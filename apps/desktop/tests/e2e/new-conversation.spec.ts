@@ -371,7 +371,7 @@ test("撤回入口只给最新用户消息：撤回后内容放回输入框，�
   const followingAssistantBeforeHover = await followingAssistant.boundingBox();
   await userMessages.nth(0).hover();
   await expect(userMessages.nth(0).getByRole("button", { name: "撤回" })).toHaveCount(0);
-  await expect(userMessages.nth(0).getByRole("button", { name: "复制" })).toBeVisible();
+  await expect(userMessages.nth(0).getByRole("button", { name: "复制消息" })).toBeVisible();
   const followingAssistantAfterFirstHover = await followingAssistant.boundingBox();
   expect(followingAssistantBeforeHover).not.toBeNull();
   expect(followingAssistantAfterFirstHover?.y).toBe(followingAssistantBeforeHover?.y);

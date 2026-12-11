@@ -21,7 +21,7 @@ test("长用户消息默认收起、底部渐隐，可以展开与收起；短�
   await seedConversation(request, 61, LONG_TEXT);
   await page.goto("/sessions/61");
   const bubble = page.locator('[data-role="user"]');
-  const content = bubble.locator("[data-user-message-collapsed]");
+  const content = bubble.locator("[data-clamped]");
   const toggle = bubble.getByRole("button", { name: "显示全部" });
 
   await expect(toggle).toBeVisible();

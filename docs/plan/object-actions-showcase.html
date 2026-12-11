@@ -4,152 +4,236 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>对象动作一致性：新增界面一览</title>
+<title>对象动作一致性：界面一览</title>
 <style>
-:root { --bg:#fafafa; --fg:#1d1d1f; --muted:#6e6e73; --line:#e3e3e6; --tag:#eef0f4; color-scheme: light dark; }
-@media (prefers-color-scheme: dark) { :root { --bg:#141416; --fg:#ececef; --muted:#9a9aa1; --line:#2c2c31; --tag:#24252b; } }
+:root { --bg:#fafafa; --fg:#1d1d1f; --muted:#63636a; --line:#e3e3e6; --tag:#eef0f4; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root { --bg:#141416; --fg:#ececef; --muted:#a3a3aa; --line:#2c2c31; --tag:#24252b; } }
 * { box-sizing: border-box; }
+html { scroll-padding-top: 16px; }
 body { margin:0; background:var(--bg); color:var(--fg); font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; overflow-wrap:anywhere; }
 main { max-width: 1120px; margin: 0 auto; padding: 32px 20px 64px; }
-h1 { font-size: 26px; margin: 0 0 8px; }
-.lead, p { color: var(--muted); margin: 0 0 12px; }
-nav ol { display:flex; flex-wrap:wrap; gap:6px 14px; padding:0; margin:16px 0 8px; list-style:none; counter-reset:toc; }
+h1 { font-size: 26px; line-height:1.35; margin: 0 0 8px; }
+p { margin: 0 0 12px; max-width: 74ch; }
+.lead, footer, .no { color: var(--muted); }
+nav ol { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; margin:16px 0 8px; list-style:none; counter-reset:toc; }
 nav li { counter-increment:toc; }
 nav li::before { content: counter(toc) ". "; color: var(--muted); }
-a { color: inherit; }
-section { border-top: 1px solid var(--line); padding-top: 24px; margin-top: 28px; }
-h2 { font-size: 19px; margin: 0 0 6px; display:flex; align-items:center; gap:10px; }
-h3 { font-size: 14px; font-weight: 600; margin: 16px 0 8px; }
-.n { display:inline-grid; place-items:center; min-width:26px; height:26px; border-radius:13px; background:var(--tag); font-size:13px; }
-.story { display:inline-block; padding:0 8px; border-radius:10px; background:var(--tag); color:var(--fg); font-size:12px; white-space:nowrap; }
-.pair { display:grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap:16px; align-items:start; }
-.shot { margin:0; padding:12px; border-radius:12px; border:1px solid var(--line); min-width:0; }
-.shot.light { background:#ffffff; }
+a { color: inherit; text-underline-offset: 3px; }
+a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 2px; }
+section { border-top: 1px solid var(--line); padding-top: 24px; margin-top: 36px; }
+h2 { font-size: 20px; margin: 0 0 10px; }
+h3 { font-size: 15px; font-weight: 600; margin: 24px 0 6px; }
+ul { margin: 0 0 12px; padding-left: 20px; max-width: 76ch; }
+li + li { margin-top: 4px; }
+nav li + li { margin-top: 0; }
+.scroll { overflow-x:auto; margin: 4px 0 16px; }
+table { border-collapse: collapse; width:100%; min-width: 560px; font-size: 14px; }
+th, td { text-align:left; vertical-align:top; padding: 8px 14px 8px 0; border-bottom: 1px solid var(--line); overflow-wrap:normal; }
+thead th { color: var(--muted); font-weight: 500; font-size: 13px; }
+tbody th { font-weight: 600; min-width: 8em; }
+.pair { display:grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap:16px; align-items:start; margin: 0 0 16px; }
+.shot { padding:12px; border-radius:12px; border:1px solid var(--line); min-width:0; }
+.shot.light { background:#ffffff; border-color:#e3e3e6; }
 .shot.dark { background:#0b0b0c; border-color:#2c2c31; }
 .shot img { display:block; max-width:100%; height:auto; margin:0 auto; }
-figcaption { font-size:12px; margin-top:8px; text-align:center; }
-.shot.light figcaption { color:#6e6e73; }
-.shot.dark figcaption { color:#9a9aa1; }
-footer { margin-top:40px; color:var(--muted); font-size:13px; }
+footer { margin-top:40px; font-size:13px; }
 code { font-size: 12px; background: var(--tag); padding: 1px 5px; border-radius: 4px; }
 </style>
 </head>
 <body>
 <main>
-<h1>对象动作一致性：新增界面一览</h1>
-<p class="lead">文件、图片、文字片段、网址在应用里任何位置能做的事现在一致，并能交给访达与其他应用。每节对应方案「行为账 · 有意改变」里的一条用户故事，左浅右深并排。内容加进输入框后的样子集中在第 <a href="#capsule">9</a> 节。</p>
-<nav aria-label="目录"><ol>
-<li><a href="#selection-toolbar">选中文字的浮条</a></li><li><a href="#selection-menu">右键选中的文字</a></li><li><a href="#quote-bar">摘录条</a></li><li><a href="#deliverable">交付胶囊的「⋯」菜单</a></li><li><a href="#lightbox">灯箱工具栏</a></li><li><a href="#image-menu">图片右键菜单</a></li><li><a href="#disabled">用不了就不出现</a></li><li><a href="#aside">产出侧栏的「⋯」</a></li><li><a href="#capsule">输入框内的形态</a></li><li><a href="#changes">文件变更卡</a></li><li><a href="#browser">内置浏览器工具行</a></li><li><a href="#terminal">交互终端的选区浮条</a></li><li><a href="#preview">文件预览的「⋯」</a></li>
-</ol></nav>
-<section id="selection-toolbar"><h2><span class="n">1</span>选中文字的浮条</h2>
-<p>在 Agent 回复里选中一段文字，浮条给出「复制」和「摘录 ⌘L」。 <span class="story">故事 1</span></p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/selection-toolbar-light.png" width="548" height="94" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/selection-toolbar-dark.png" width="548" height="94" alt="深色"><figcaption>深色</figcaption></figure></div>
+<h1>对象动作一致性：界面一览</h1>
+<p class="lead">文字、文件、图片与网址，在应用里任何位置能做的事一致，并能交给访达与其他应用。每组截图先浅色、后深色。</p>
+<nav aria-label="目录"><ol><li><a href="#overview">总览</a></li><li><a href="#text">选中文字</a></li><li><a href="#fidelity">选中什么就是什么</a></li><li><a href="#file">文件与目录</a></li><li><a href="#image">图片</a></li><li><a href="#web">网址与网页</a></li><li><a href="#terminal">终端</a></li><li><a href="#tool">工具结果与文件改动</a></li><li><a href="#composer">输入框</a></li><li><a href="#sent">已发送的消息</a></li><li><a href="#limits">拖出与刻意不做</a></li></ol></nav>
+<section id="overview"><h2>1. 总览</h2>
+<p>同一种东西，在哪里右键或点「⋯」都是同一组动作、同样的顺序。「—」表示这种东西没有这个动作。</p>
+<div class="scroll"><table><thead><tr><th scope="col">对象</th><th scope="col">打开</th><th scope="col">复制</th><th scope="col">进对话</th><th scope="col">另存为</th><th scope="col">拖出应用</th></tr></thead><tbody>
+<tr><th scope="row">选中的文字</th><td><span class="no">—</span></td><td>复制（⌘C）</td><td>摘录（⌘L）</td><td><span class="no">—</span></td><td><span class="no">—</span></td></tr>
+<tr><th scope="row">文件</th><td>打开方式 ▸、在访达中显示</td><td>文件本身、绝对路径、相对路径、文件名</td><td>添加到对话</td><td>有</td><td>有</td></tr>
+<tr><th scope="row">目录</th><td>打开方式 ▸、在访达中显示</td><td>文件夹本身、绝对路径、相对路径、文件夹名</td><td>添加到对话</td><td><span class="no">—</span></td><td>有</td></tr>
+<tr><th scope="row">图片</th><td>点击放大</td><td>复制图片</td><td>作为图片添加到对话</td><td>有</td><td>对应着文件时有</td></tr>
+<tr><th scope="row">网址</th><td>内置浏览器、默认浏览器</td><td>复制链接</td><td><span class="no">—</span></td><td><span class="no">—</span></td><td><span class="no">—</span></td></tr>
+<tr><th scope="row">邮件地址</th><td>用邮件应用打开</td><td>复制邮件地址</td><td><span class="no">—</span></td><td><span class="no">—</span></td><td><span class="no">—</span></td></tr>
+</tbody></table></div>
+<h3>处处一致的规则</h3>
+<ul><li><strong>选中什么就是什么。</strong>复制与摘录只取高亮的部分，不多带一行一列。</li><li><strong>用不了就不出现。</strong>摘录与「添加到对话」不置灰，也不解释：没有打开的会话、文件属于另一个工作区、选区里有图片或太长时，这一项就没有。</li><li><strong>图片与文字不混在一起。</strong>选区里有图片时只能复制；「复制回复」只给文字。</li><li><strong>「摘录」和「添加到对话」不是一回事。</strong>摘录引用一段选中的文字；添加到对话交出完整的文件或图片。</li><li><strong>相对路径只有工作区里的文件有。</strong>工作区外的文件（如桌面、下载）只有绝对路径。</li></ul>
+<h3>上限</h3>
+<div class="scroll"><table><thead><tr><th scope="col">内容</th><th scope="col">上限</th><th scope="col">超出时</th></tr></thead><tbody>
+<tr><th scope="row">单条摘录</th><td>8,000 字</td><td>没有「摘录」；不截断</td></tr>
+<tr><th scope="row">一条消息的全部摘录</th><td>合计 20,000 字</td><td>没有「摘录」；批注写到一半才满的，批注框里说明，写好的批注留着</td></tr>
+<tr><th scope="row">一条消息的图片</th><td>20 张</td><td>多出的跳过，输入框底部写明跳过几张</td></tr>
+</tbody></table></div>
+</section>
+<section id="text"><h2>2. 选中文字</h2>
+<p>选中后浮条给出「复制」与「摘录 ⌘L」。浮条、⌘C、右键的「复制」结果完全一样：粘到文档里带格式，粘到纯文本里只有字。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/selection-toolbar-light.png" width="548" height="94" alt="选中回复里的一句话，上方出现复制与摘录（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/selection-toolbar-dark.png" width="548" height="94" alt="选中回复里的一句话，上方出现复制与摘录（深色）" loading="lazy"></div></div>
 <h3>点「摘录」之后</h3>
-<p>先弹批注框：上面是原文，下面写批注（可留空），回车连同原文加进输入框上方的摘录条，Esc 放弃。浮条、⌘L 与右键菜单都是这个结果。</p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/quote-annotation-light.png" width="816" height="173" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/quote-annotation-dark.png" width="816" height="173" alt="深色"><figcaption>深色</figcaption></figure></div>
+<p>先弹批注框，批注可以留空。回车连同原文加进输入框，Esc 放弃。浮条、⌘L 与右键都是这个结果。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/quote-annotation-light.png" width="816" height="173" alt="批注框：上面是原文，下面写批注（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/quote-annotation-dark.png" width="816" height="173" alt="批注框：上面是原文，下面写批注（深色）" loading="lazy"></div></div>
+<h3>右键选中的文字</h3>
+<p>选区的「复制」「摘录」排在最前，后面才是整条回复与会话的动作。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/selection-context-menu-light.png" width="548" height="298" alt="回复里选中文字后的右键菜单（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/selection-context-menu-dark.png" width="548" height="298" alt="回复里选中文字后的右键菜单（深色）" loading="lazy"></div></div>
+<h3>自己的消息</h3>
+<p>管选区的叫「复制」，管整条的叫「复制消息」，不会点错。「存为常用提示词」只存文字；能撤回时才有最后一项。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/user-message-menu-light.png" width="336" height="306" alt="自己的消息里选中几个字后的右键菜单（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/user-message-menu-dark.png" width="336" height="306" alt="自己的消息里选中几个字后的右键菜单（深色）" loading="lazy"></div></div>
+<h3>摘录不了时</h3>
+<p>选区里有图片、太长或这条消息已经放不下时，浮条只有「复制」，不作解释。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/selection-with-image-light.png" width="800" height="516" alt="选区里有图片，浮条只有复制（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/selection-with-image-dark.png" width="800" height="516" alt="选区里有图片，浮条只有复制（深色）" loading="lazy"></div></div>
+<h3>哪些地方能摘录</h3>
+<div class="scroll"><table><thead><tr><th scope="col">来源</th><th scope="col">说明</th></tr></thead><tbody>
+<tr><th scope="row">对话</th><td>Agent 回复、自己的消息、Agent 来信；一次只能选一条消息里的内容</td></tr>
+<tr><th scope="row">工具结果</th><td>命令与输出、搜索命中、网页搜索结果、子 Agent 的输出、文件改动</td></tr>
+<tr><th scope="row">文件预览</th><td>Markdown 渲染视图、源码、PDF</td></tr>
+<tr><th scope="row">终端</th><td>交互终端、命令输出阅读器</td></tr>
+<tr><th scope="row">网页</th><td>在内置浏览器里右键，见<a href="#web">网址与网页</a></td></tr>
+</tbody></table></div>
 </section>
-<section id="selection-menu"><h2><span class="n">2</span>右键选中的文字</h2>
-<p>对着选中的文字右键，选区层的「复制」「摘录」排在最前，后面接整条消息与会话层的动作。 <span class="story">故事 1</span></p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/selection-context-menu-light.png" width="548" height="298" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/selection-context-menu-dark.png" width="548" height="298" alt="深色"><figcaption>深色</figcaption></figure></div>
+<section id="fidelity"><h2>3. 选中什么就是什么</h2>
+<p>页面内容还原成文字只有一套规则，复制回复、含公式的复制与摘录共用。</p>
+<div class="scroll"><table><thead><tr><th scope="col">选中的内容</th><th scope="col">复制（纯文本）</th><th scope="col">摘录</th></tr></thead><tbody>
+<tr><th scope="row">一个格子、一个列表项里的几个字</th><td>就是这几个字</td><td>就是这几个字</td></tr>
+<tr><th scope="row">跨几格、几行</th><td>保持行列</td><td>保持行列；没选列名就留空，不自动补</td></tr>
+<tr><th scope="row">跨几个列表项</th><td>保持换行</td><td>保留编号、层级与勾选</td></tr>
+<tr><th scope="row">粗体、链接、行内代码</th><td>只有字；富文本里带格式</td><td>保留，链接地址也在</td></tr>
+<tr><th scope="row">公式</th><td>一份 TeX 源文</td><td>一份完整公式；选到一部分也给完整的</td></tr>
+<tr><th scope="row">代码块</th><td>换行照原样</td><td>代码块，带语言</td></tr>
+<tr><th scope="row">可点的文件路径</th><td>路径在</td><td>路径在</td></tr>
+<tr><th scope="row">整段选全</th><td>同上</td><td>直接用原文，一字不动</td></tr>
+</tbody></table></div>
+<h3>在一个格子里选几个字</h3>
+<p>得到「120 万」，不是一整行。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/fidelity-cell-light.png" width="814" height="187" alt="表格里只选中一个格子的内容（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/fidelity-cell-dark.png" width="814" height="187" alt="表格里只选中一个格子的内容（深色）" loading="lazy"></div></div>
+<h3>跨行选</h3>
+<p>从「120 万」拖到下一行的「86 万」。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/fidelity-rows-light.png" width="814" height="187" alt="从第一行中间拖到第二行中间的选区（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/fidelity-rows-dark.png" width="814" height="187" alt="从第一行中间拖到第二行中间的选区（深色）" loading="lazy"></div></div>
+<p>摘录里每个值仍在自己的列上，没选到的格子空着。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/fidelity-rows-dialog-light.png" width="512" height="238" alt="跨行摘录的内容：列位置不变，没选的格子留空（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/fidelity-rows-dialog-dark.png" width="512" height="238" alt="跨行摘录的内容：列位置不变，没选的格子留空（深色）" loading="lazy"></div></div>
+<h3>一句话的一部分</h3>
+<p>从「回报率」拖到「npm run」，后面的「report」没有选。高亮到哪里，就取到哪里。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/fidelity-format-light.png" width="800" height="109" alt="选区包含粗体、公式、链接与行内代码（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/fidelity-format-dark.png" width="800" height="109" alt="选区包含粗体、公式、链接与行内代码（深色）" loading="lazy"></div></div>
+<p>摘录里粗体、公式、链接与行内代码都在，代码也只有选中的「npm run」。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/fidelity-format-dialog-light.png" width="512" height="174" alt="摘录保留了粗体、公式、链接与行内代码（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/fidelity-format-dialog-dark.png" width="512" height="174" alt="摘录保留了粗体、公式、链接与行内代码（深色）" loading="lazy"></div></div>
 </section>
-<section id="quote-bar"><h2><span class="n">3</span>摘录条</h2>
-<p>来自这段对话的摘录只显示原文，不标出处；来自文件、网页、终端、别的会话的才标，见 <a href="#composer-quotes">第 9 节的摘录条</a>。发给模型的始终带出处。 <span class="story">故事 6</span></p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/quote-bar-light.png" width="800" height="142" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/quote-bar-dark.png" width="800" height="142" alt="深色"><figcaption>深色</figcaption></figure></div>
+<section id="file"><h2>4. 文件与目录</h2>
+<p>交付胶囊、侧栏「产出」、对话里的文件链接、输入框与消息里的文件胶囊、下载条、目录树、预览，都是同一组动作。</p>
+<h3>交付胶囊</h3>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/deliverable-menu-light.png" width="816" height="255" alt="交付胶囊的更多菜单（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/deliverable-menu-dark.png" width="816" height="255" alt="交付胶囊的更多菜单（深色）" loading="lazy"></div></div>
+<p>「复制 ▸」可选文件本身（能粘到访达或聊天软件）、路径或文件名。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/deliverable-copy-submenu-light.png" width="816" height="259" alt="复制子菜单：文件本身、绝对路径、相对路径、文件名（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/deliverable-copy-submenu-dark.png" width="816" height="259" alt="复制子菜单：文件本身、绝对路径、相对路径、文件名（深色）" loading="lazy"></div></div>
+<h3>对话里的文件链接</h3>
+<p>「打开方式 ▸」可选文件浏览器、快速查看、系统应用。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/file-link-menu-light.png" width="816" height="370" alt="文件链接的右键菜单与打开方式子菜单（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/file-link-menu-dark.png" width="816" height="370" alt="文件链接的右键菜单与打开方式子菜单（深色）" loading="lazy"></div></div>
+<h3>侧栏「产出」</h3>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/aside-row-menu-light.png" width="364" height="326" alt="侧栏产出里一个文件的更多菜单（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/aside-row-menu-dark.png" width="364" height="326" alt="侧栏产出里一个文件的更多菜单（深色）" loading="lazy"></div></div>
+<h3>目录树</h3>
+<p>多选后，「添加到对话」与「文件本身」作用于整组并写明数量，其余只对右键的这一个。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/file-tree-menu-light.png" width="651" height="284" alt="目录树里选中两个文件后的右键菜单（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/file-tree-menu-dark.png" width="651" height="284" alt="目录树里选中两个文件后的右键菜单（深色）" loading="lazy"></div></div>
+<h3>下载条</h3>
+<p>下载完成就是一个本机文件。进行中、已取消、失败的只显示状态。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/download-bar-menu-light.png" width="647" height="229" alt="内置浏览器下载条的更多菜单（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/download-bar-menu-dark.png" width="647" height="229" alt="内置浏览器下载条的更多菜单（深色）" loading="lazy"></div></div>
+<h3>文件预览</h3>
+<p>工具栏的按钮有没有选区都添加整个文件；⌘L 在有选区时摘录，没有选区时添加整个文件。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/preview-add-file-light.png" width="647" height="88" alt="文件预览工具栏的添加整个文件到对话（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/preview-add-file-dark.png" width="647" height="88" alt="文件预览工具栏的添加整个文件到对话（深色）" loading="lazy"></div></div>
+<p>「⋯」里先是文件动作，再是大小与修改时间。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/preview-more-menu-light.png" width="280" height="286" alt="文件预览的更多菜单（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/preview-more-menu-dark.png" width="280" height="286" alt="文件预览的更多菜单（深色）" loading="lazy"></div></div>
 </section>
-<section id="deliverable"><h2><span class="n">4</span>交付胶囊的「⋯」菜单</h2>
-<p>交付的文件和别处的文件是同一组动作：添加到对话、复制 ▸、另存为、打开方式 ▸、在访达中显示；「复制」可选文件本身、绝对路径、相对路径或文件名。 <span class="story">故事 4</span></p>
-<h3>第一层菜单</h3>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/deliverable-menu-light.png" width="752" height="255" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/deliverable-menu-dark.png" width="752" height="255" alt="深色"><figcaption>深色</figcaption></figure></div>
-<h3>「复制」子菜单</h3>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/deliverable-copy-submenu-light.png" width="752" height="259" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/deliverable-copy-submenu-dark.png" width="752" height="259" alt="深色"><figcaption>深色</figcaption></figure></div>
-</section>
-<section id="lightbox"><h2><span class="n">5</span>灯箱工具栏</h2>
-<p>放大看图时，工具栏直接给复制图片、另存为、添加到对话，对应着文件时「⋯」里还有文件那一组。没有文件的图片（Agent 的网页截图、MCP 结果）另存时自动给出合法的文件名与真实扩展名。 <span class="story">故事 3</span></p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/lightbox-toolbar-light.png" width="208" height="64" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/lightbox-toolbar-dark.png" width="208" height="64" alt="深色"><figcaption>深色</figcaption></figure></div>
-</section>
-<section id="image-menu"><h2><span class="n">6</span>图片右键菜单</h2>
-<p>回复里的图片右键先给图片那一组（复制图片、另存为、作为图片添加到对话），图片对应着文件时再接文件那一组。 <span class="story">故事 3</span></p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/image-context-menu-light.png" width="647" height="625" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/image-context-menu-dark.png" width="647" height="625" alt="深色"><figcaption>深色</figcaption></figure></div>
+<section id="image"><h2>5. 图片</h2>
+<p>交付的图、工具截图、附件、回复正文与灯箱里的图，都能复制、另存、加进对话。没有对应文件的图片，另存时自动给出合法的文件名与扩展名。</p>
+<h3>右键菜单</h3>
+<p>图片动作在前；对应着文件时接着给文件动作。「作为图片」让 Agent 直接看图，「作为文件」给它路径。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/image-context-menu-light.png" width="647" height="625" alt="回复里图片的右键菜单（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/image-context-menu-dark.png" width="647" height="625" alt="回复里图片的右键菜单（深色）" loading="lazy"></div></div>
+<h3>放大后的工具栏</h3>
+<p>依次是复制图片、另存为、作为图片添加到对话、「⋯」、关闭。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/lightbox-toolbar-light.png" width="208" height="64" alt="灯箱工具栏（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/lightbox-toolbar-dark.png" width="208" height="64" alt="灯箱工具栏（深色）" loading="lazy"></div></div>
 <h3>套着链接的图片</h3>
-<p>图片本身是链接时只负责显示：点击打开链接、不放大，右键是链接的菜单。</p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/linked-image-menu-light.png" width="667" height="472" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/linked-image-menu-dark.png" width="667" height="472" alt="深色"><figcaption>深色</figcaption></figure></div>
+<p>点击打开链接、不放大，右键是链接的菜单。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/linked-image-menu-light.png" width="695" height="520" alt="链接里的图片，右键是链接的菜单（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/linked-image-menu-dark.png" width="695" height="520" alt="链接里的图片，右键是链接的菜单（深色）" loading="lazy"></div></div>
 </section>
-<section id="disabled"><h2><span class="n">7</span>用不了就不出现</h2>
-<p>摘录或添加不了时没有这一项，不置灰：选中的内容里有图片、没有打开的会话、文件属于另一个工作区。只有因为字数放不下时，浮条上写一行说明：单条最多 8,000 字，一条消息合计最多 20,000 字，超了不截断。 <span class="story">故事 2</span></p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/selection-too-long-light.png" width="329" height="68" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/selection-too-long-dark.png" width="329" height="68" alt="深色"><figcaption>深色</figcaption></figure></div>
+<section id="web"><h2>6. 网址与网页</h2>
+<h3>对话里的网址</h3>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/web-link-menu-light.png" width="816" height="293" alt="网址链接的右键菜单（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/web-link-menu-dark.png" width="816" height="293" alt="网址链接的右键菜单（深色）" loading="lazy"></div></div>
+<h3>内置浏览器的工具行</h3>
+<p>地址栏右边是「复制网址」；空白页没有网址，也就没有它。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/browser-toolbar-tooltip-light.png" width="647" height="84" alt="内置浏览器工具行的复制网址（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/browser-toolbar-tooltip-dark.png" width="647" height="84" alt="内置浏览器工具行的复制网址（深色）" loading="lazy"></div></div>
+<h3>网页里的右键</h3>
+<p>用系统原生菜单，没有截图。按点到的东西给出：</p>
+<div class="scroll"><table><thead><tr><th scope="col">点到</th><th scope="col">菜单</th></tr></thead><tbody>
+<tr><th scope="row">链接</th><td>复制链接地址、用默认浏览器打开链接</td></tr>
+<tr><th scope="row">图片</th><td>复制图片、复制图片地址</td></tr>
+<tr><th scope="row">选中的文字</th><td>复制、摘录</td></tr>
+<tr><th scope="row">输入框</th><td>剪切、复制、粘贴、全选；选中了文字时还有摘录</td></tr>
+<tr><th scope="row">其他位置</th><td>后退、前进、重新加载、复制网址</td></tr>
+</tbody></table></div>
+<p>网页里的摘录不弹批注框（会被网页画面挡住），直接进摘录条，点开可以写批注。网页不属于眼前这个会话时，提示切换过去，不会悄悄写进别的会话。</p>
 </section>
-<section id="aside"><h2><span class="n">8</span>产出侧栏的「⋯」</h2>
-<p>侧栏「产出」里的文件行悬停出现「⋯」，菜单与交付胶囊完全一致。 <span class="story">故事 4</span></p>
-<h3>悬停出现「⋯」</h3>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/aside-row-hover-light.png" width="332" height="138" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/aside-row-hover-dark.png" width="332" height="138" alt="深色"><figcaption>深色</figcaption></figure></div>
-<h3>「⋯」菜单</h3>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/aside-row-menu-light.png" width="356" height="320" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/aside-row-menu-dark.png" width="356" height="320" alt="深色"><figcaption>深色</figcaption></figure></div>
+<section id="terminal"><h2>7. 终端</h2>
+<p>交互终端与命令输出阅读器里选中文字，同样出现浮条；摘录的出处记为「终端输出」。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/terminal-selection-toolbar-light.png" width="384" height="124" alt="终端里选中一行输出，出现复制与摘录（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/terminal-selection-toolbar-dark.png" width="384" height="124" alt="终端里选中一行输出，出现复制与摘录（深色）" loading="lazy"></div></div>
+<h3>交互终端的右键菜单</h3>
+<p>比对话多粘贴、查找与「复制全部输出」。终端里的程序自己接管鼠标时，右键归那个程序。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/terminal-menu-light.png" width="286" height="264" alt="终端里选中文字后的右键菜单（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/terminal-menu-dark.png" width="286" height="264" alt="终端里选中文字后的右键菜单（深色）" loading="lazy"></div></div>
 </section>
-<section id="capsule"><h2><span class="n">9</span>输入框内的形态</h2>
-<p>各处「摘录」「添加到对话」、粘贴、拖放与「再次编辑」的内容，进到输入框后长什么样。 <span class="story">故事 4 · 故事 6 · 故事 9</span></p>
-<h3 id="composer-mixed">放在一起的样子</h3>
-<p>从上到下固定是：图片、摘录条、正文。文件、引用与 Skill 是正文里的胶囊，跟着文字走。</p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-mixed-light.png" width="760" height="290" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-mixed-dark.png" width="760" height="290" alt="深色"><figcaption>深色</figcaption></figure></div>
-<h3 id="composer-capsules">正文里的胶囊</h3>
-<p>胶囊按来源分三类：工作区（文件、指定几行、PDF 某页、目录）、本机（文件、目录）、Skill（紫色）。名称太长时从中间截断，保住扩展名与行号。</p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-capsules-light.png" width="760" height="194" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-capsules-dark.png" width="760" height="194" alt="深色"><figcaption>深色</figcaption></figure></div>
-<h3 id="composer-capsule-hover">胶囊悬停</h3>
-<p>悬停显示完整路径；点名称打开文件，点 × 移除。</p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-capsule-hover-light.png" width="760" height="194" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-capsule-hover-dark.png" width="760" height="194" alt="深色"><figcaption>深色</figcaption></figure></div>
-<h3 id="composer-capsule-menu">胶囊的右键菜单</h3>
-<p>与别处的文件是同一组动作，也可以直接拖到访达。</p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-capsule-menu-light.png" width="750" height="235" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-capsule-menu-dark.png" width="750" height="235" alt="深色"><figcaption>深色</figcaption></figure></div>
-<h3 id="composer-quotes">摘录条</h3>
-<p>每段摘录一条。前两条选自对话（回复与我的消息），只显示原文；来自别处的写明出处：文件与行号、PDF 页码、终端输出、网页站点、别的会话的名字。出处是文件、网页或别的会话时，点它回到原处；写过批注的标「带批注」。</p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-quotes-light.png" width="760" height="376" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-quotes-dark.png" width="760" height="376" alt="深色"><figcaption>深色</figcaption></figure></div>
-<h3 id="composer-quotes-child">摘录自子 Agent 的会话</h3>
-<p>在子 Agent 详情里选中它的回复，摘录条写它的名字，点名字回到那个会话；模型看到的是 <code>reply in session 501</code>，不会当成自己说的。第二条是主 Agent 写给它的任务说明，摘回主会话就是主 Agent 自己的话，不标。</p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-quotes-child-light.png" width="540" height="184" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-quotes-child-dark.png" width="540" height="184" alt="深色"><figcaption>深色</figcaption></figure></div>
-<h3 id="composer-quote-dialog">点开摘录条</h3>
-<p>看完整原文，补写或修改批注。</p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-quote-dialog-light.png" width="514" height="174" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-quote-dialog-dark.png" width="514" height="174" alt="深色"><figcaption>深色</figcaption></figure></div>
-<h3 id="composer-images">图片</h3>
-<p>完整显示、不裁切；图多时横向滚动。</p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-images-light.png" width="760" height="246" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-images-dark.png" width="760" height="246" alt="深色"><figcaption>深色</figcaption></figure></div>
-<h3 id="composer-image-hover">图片悬停</h3>
-<p>悬停显示文件名与移除按钮；点图片放大。</p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-image-hover-light.png" width="380" height="174" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-image-hover-dark.png" width="380" height="174" alt="深色"><figcaption>深色</figcaption></figure></div>
-<h3 id="composer-image-limit">超过 20 张</h3>
-<p>上限只算这一条消息里的图片，发送或移除后立即恢复。超出的跳过，并在输入框底部写明跳过几张。</p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-image-limit-light.png" width="760" height="278" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-image-limit-dark.png" width="760" height="278" alt="深色"><figcaption>深色</figcaption></figure></div>
-<h3 id="composer-unsupported">不支持的图片格式</h3>
-<p>同样在底部写明原因，已写的正文不受影响。</p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-unsupported-light.png" width="760" height="154" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-unsupported-dark.png" width="760" height="154" alt="深色"><figcaption>深色</figcaption></figure></div>
-<h3 id="edit-again-hover">已发送消息上的「再次编辑」</h3>
-<p>原消息不撤回，内容复制回输入框。</p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/edit-again-hover-light.png" width="802" height="136" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/edit-again-hover-dark.png" width="802" height="136" alt="深色"><figcaption>深色</figcaption></figure></div>
-<h3 id="composer-edit-again">「再次编辑」放回之后</h3>
-<p>摘录回到摘录条，胶囊仍是胶囊；放回的内容在前，输入框里原有的草稿在后。</p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/composer-edit-again-light.png" width="760" height="214" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/composer-edit-again-dark.png" width="760" height="214" alt="深色"><figcaption>深色</figcaption></figure></div>
+<section id="tool"><h2>8. 工具结果与文件改动</h2>
+<h3>改动卡的一行</h3>
+<p>悬停出现「打开」；右键是完整的文件菜单，整行可以拖出。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/changes-row-open-light.png" width="784" height="104" alt="文件改动卡，悬停一行出现打开（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/changes-row-open-dark.png" width="784" height="104" alt="文件改动卡，悬停一行出现打开（深色）" loading="lazy"></div></div>
+<h3>复制补丁</h3>
+<p>展开后右上角复制这个文件的完整补丁。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/changes-copy-patch-light.png" width="814" height="210" alt="展开的改动，右上角复制补丁（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/changes-copy-patch-dark.png" width="814" height="210" alt="展开的改动，右上角复制补丁（深色）" loading="lazy"></div></div>
+<h3>选中改动的几行</h3>
+<p>摘录带增删标记，不带行号。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/tool-diff-selection-light.png" width="816" height="226" alt="在改动里选中几行，出现复制与摘录（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/tool-diff-selection-dark.png" width="816" height="226" alt="在改动里选中几行，出现复制与摘录（深色）" loading="lazy"></div></div>
+<h3>其他卡片的复制按钮</h3>
+<p>命令与输出各有「复制命令」「复制输出」；代码块有「复制代码」；Agent 来信有「复制消息原文」。</p>
 </section>
-<section id="changes"><h2><span class="n">10</span>文件变更卡</h2>
-<p>改动卡每个文件行尾有「打开」，展开的 diff 右上角可「复制补丁」。 <span class="story">故事 10</span></p>
-<h3>行尾的「打开」</h3>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/changes-row-open-light.png" width="720" height="104" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/changes-row-open-dark.png" width="720" height="104" alt="深色"><figcaption>深色</figcaption></figure></div>
-<h3>diff 右上角的「复制补丁」</h3>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/changes-copy-patch-light.png" width="750" height="210" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/changes-copy-patch-dark.png" width="750" height="210" alt="深色"><figcaption>深色</figcaption></figure></div>
+<section id="composer"><h2>9. 输入框</h2>
+<p>摘录、添加到对话、粘贴与拖放进来的内容都在这里。从上到下固定是图片、摘录条、正文；文件、引用与 Skill 是正文里的胶囊，跟着文字走。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/composer-mixed-light.png" width="812" height="278" alt="图片、摘录与胶囊放在一起的输入框（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/composer-mixed-dark.png" width="812" height="278" alt="图片、摘录与胶囊放在一起的输入框（深色）" loading="lazy"></div></div>
+<h3>胶囊</h3>
+<p>分工作区、本机与 Skill 三类。名称太长时从中间截断，保住扩展名与行号。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/composer-capsules-light.png" width="812" height="182" alt="输入框里的各种胶囊（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/composer-capsules-dark.png" width="812" height="182" alt="输入框里的各种胶囊（深色）" loading="lazy"></div></div>
+<p>悬停显示完整路径；点名称打开，点 × 移除。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/composer-capsule-hover-light.png" width="824" height="194" alt="悬停胶囊显示完整路径（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/composer-capsule-hover-dark.png" width="824" height="194" alt="悬停胶囊显示完整路径（深色）" loading="lazy"></div></div>
+<p>右键是同一组文件动作。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/composer-capsule-menu-light.png" width="814" height="235" alt="输入框胶囊的右键菜单（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/composer-capsule-menu-dark.png" width="814" height="235" alt="输入框胶囊的右键菜单（深色）" loading="lazy"></div></div>
+<h3>摘录条</h3>
+<p>选自这段对话的只显示原文；来自别处的写明出处：文件与行号、PDF 页码、终端、网页站点、别的会话。文件、网页与会话的出处可以点回去。发给模型的始终带出处。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/composer-quotes-light.png" width="812" height="406" alt="七条不同来源的摘录（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/composer-quotes-dark.png" width="812" height="406" alt="七条不同来源的摘录（深色）" loading="lazy"></div></div>
+<p>点开看完整原文，补写或修改批注。原文不能改。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/composer-quote-dialog-light.png" width="512" height="172" alt="点开一条摘录：原文与批注（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/composer-quote-dialog-dark.png" width="512" height="172" alt="点开一条摘录：原文与批注（深色）" loading="lazy"></div></div>
+<h3>图片</h3>
+<p>完整显示、不裁切，多时横向滚动。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/composer-images-light.png" width="812" height="234" alt="输入框里的三张图片（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/composer-images-dark.png" width="812" height="234" alt="输入框里的三张图片（深色）" loading="lazy"></div></div>
+<p>悬停显示文件名与移除按钮，点图片放大。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/composer-image-hover-light.png" width="380" height="174" alt="悬停图片显示文件名与移除按钮（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/composer-image-hover-dark.png" width="380" height="174" alt="悬停图片显示文件名与移除按钮（深色）" loading="lazy"></div></div>
+<h3>加不进来时</h3>
+<p>超过 20 张，多出的跳过。移除或发送后立即能再加。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/composer-image-limit-light.png" width="812" height="266" alt="超过二十张图片的提示（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/composer-image-limit-dark.png" width="812" height="266" alt="超过二十张图片的提示（深色）" loading="lazy"></div></div>
+<p>格式不支持时写明原因，已写的正文不受影响。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/composer-unsupported-light.png" width="812" height="142" alt="不支持的图片格式的提示（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/composer-unsupported-dark.png" width="812" height="142" alt="不支持的图片格式的提示（深色）" loading="lazy"></div></div>
 </section>
-<section id="browser"><h2><span class="n">11</span>内置浏览器工具行</h2>
-<p>地址栏右边给「复制网址」；空白页没有网址，也就没有它。 <span class="story">故事 7</span></p>
-<h3>工具行</h3>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/browser-toolbar-light.png" width="639" height="40" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/browser-toolbar-dark.png" width="639" height="40" alt="深色"><figcaption>深色</figcaption></figure></div>
-<h3>悬停说明</h3>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/browser-toolbar-tooltip-light.png" width="647" height="84" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/browser-toolbar-tooltip-dark.png" width="647" height="84" alt="深色"><figcaption>深色</figcaption></figure></div>
+<section id="sent"><h2>10. 已发送的消息</h2>
+<p>摘录显示成引文，批注紧跟其下；文件与网页的出处仍可点回原处。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/sent-quotes-light.png" width="570" height="182" alt="已发送消息里的两段引文、一条批注与文件胶囊（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/sent-quotes-dark.png" width="570" height="182" alt="已发送消息里的两段引文、一条批注与文件胶囊（深色）" loading="lazy"></div></div>
+<h3>再次编辑</h3>
+<p>把内容复制回输入框，原消息不动。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/edit-again-hover-light.png" width="866" height="136" alt="悬停自己的消息，出现再次编辑（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/edit-again-hover-dark.png" width="866" height="136" alt="悬停自己的消息，出现再次编辑（深色）" loading="lazy"></div></div>
+<p>放回的内容在前，输入框里原有的草稿在后；摘录、批注与胶囊都原样回来。</p>
+<div class="pair"><div class="shot light"><img src="assets/object-actions/composer-edit-again-light.png" width="812" height="244" alt="再次编辑放回输入框之后（浅色）" loading="lazy"></div><div class="shot dark"><img src="assets/object-actions/composer-edit-again-dark.png" width="812" height="244" alt="再次编辑放回输入框之后（深色）" loading="lazy"></div></div>
+<h3>整条复制</h3>
+<div class="scroll"><table><thead><tr><th scope="col">动作</th><th scope="col">得到什么</th></tr></thead><tbody>
+<tr><th scope="row">复制消息</th><td>自己这条消息；胶囊粘回输入框仍是胶囊</td></tr>
+<tr><th scope="row">复制回复</th><td>渲染后的文字，带格式；不带图片。回复只有图片时没有这一项</td></tr>
+<tr><th scope="row">复制为 Markdown</th><td>Agent 写的源文，图片的写法也在</td></tr>
+</tbody></table></div>
 </section>
-<section id="terminal"><h2><span class="n">12</span>交互终端的选区浮条</h2>
-<p>在交互终端里选中输出，同样出现「复制 · 摘录 ⌘L」浮条，摘录出处记为终端输出。 <span class="story">故事 8</span></p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/terminal-selection-toolbar-light.png" width="384" height="124" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/terminal-selection-toolbar-dark.png" width="384" height="124" alt="深色"><figcaption>深色</figcaption></figure></div>
+<section id="limits"><h2>11. 拖出与刻意不做</h2>
+<h3>拖出应用</h3>
+<p>指向文件的胶囊、链接、图片、产出、下载与目录树条目，可以直接拖到访达或其他应用；拖进输入框就是添加到对话。拖动由系统绘制，没有截图。</p>
+<h3>刻意不做</h3>
+<ul><li>网页截图按钮、「添加网址到对话」：用处不大，已去掉。</li><li>扩选到整段、整行的按钮：再拖一下就行。</li><li>终端、源码与 PDF 的选字不加工：它们本来就是原样的文字。</li><li>读文件的结果不在对话里摘录：点「打开」后在文件预览里选。</li></ul>
 </section>
-<section id="preview"><h2><span class="n">13</span>文件预览的「⋯」</h2>
-<p>文件预览的「⋯」里先是这个文件的对象动作，再是大小与修改时间。文本编码自动识别，不显示也不用选。 <span class="story">故事 4</span></p>
-<div class="pair"><figure class="shot light"><img src="assets/object-actions/preview-more-menu-light.png" width="280" height="286" alt="浅色"><figcaption>浅色</figcaption></figure><figure class="shot dark"><img src="assets/object-actions/preview-more-menu-dark.png" width="280" height="286" alt="深色"><figcaption>深色</figcaption></figure></div>
-</section>
-<footer>截图都取自真实界面（macOS、2 倍像素、宿主为测试替身）。第 9 节的新图与「套着链接的图片」按 2026-12-10 的工作区代码单独截取，不在视觉回归里；其余来自视觉回归基线 <code>apps/desktop/tests/e2e/object-actions.visual.spec.ts</code>。方案见 <a href="object-actions-plan.md">object-actions-plan.md</a>。</footer>
+<footer>截图取自 2026-12-11 的工作区代码，真实界面、macOS、2 倍像素，宿主与后端为测试替身。Windows 上快捷键与「在访达中显示」的文案不同。设计依据见 <a href="object-actions-plan.md">object-actions-plan.md</a>；主要菜单与浮条由 <code>apps/desktop/tests/e2e/object-actions.visual.spec.ts</code> 做视觉回归。</footer>
 </main>
 </body>
 </html>

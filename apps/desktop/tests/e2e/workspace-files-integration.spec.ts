@@ -157,8 +157,8 @@ test("引用：文件指针打开当前文件，文件删除后入口置灰，�
     .getByRole("button", { name: "展开目录 src", exact: true })
     .click();
   await surface.getByRole("treeitem", { name: "main.py", exact: true }).click();
-  // 没有选区时「添加到对话」添加整个文件：`<ref>` 指针，不携带正文。
-  await surface.getByRole("button", { name: "添加到对话", exact: true }).click();
+  // 「添加整个文件到对话」：`<ref>` 指针，不携带正文。
+  await surface.getByRole("button", { name: "添加整个文件到对话", exact: true }).click();
   const input = page.getByLabel("消息输入");
   const capsule = input.locator("[data-workspace-reference]");
   await expect(capsule).toHaveCount(1);

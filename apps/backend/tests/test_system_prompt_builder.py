@@ -96,11 +96,26 @@ def test_output_layer_advertises_rendering_and_link_rules():
     out = spb.SystemPromptBuilder._build_output_layer("- User language: zh.")
 
     assert out.startswith("<output_layer>") and out.endswith("</output_layer>")
-    assert (
-        "- Markdown output: LaTeX math (`$$...$$`), Mermaid diagrams (including "
-        "`sequenceDiagram`), CJK-friendly formatting, and syntax-highlighted fenced "
-        "code are supported; use them when helpful."
-    ) in out
+    # 守渲染契约，不把完整措辞锁死；信息取舍与精炼程度仍需实际回答评估。
+    for capability in (
+        "tables",
+        "CJK text",
+        "syntax-highlighted fenced code",
+        "LaTeX math",
+        "sequenceDiagram",
+    ):
+        assert capability in out
+    assert "Visual-first reports" in out
+    assert "place it near the main takeaway, before detailed prose" in out
+    assert "Ground visuals in actual observations or data" in out
+    assert "Skip visuals that add nothing beyond a short sentence" in out
+    assert "`$$...$$` for inline math" in out
+    assert "each `$$` delimiter on its own line" in out
+    assert "Single `$` delimiters are not math" in out
+    assert "Outside the workspace, use absolute paths" in out
+    assert "Use paths, not `file://` URLs" in out
+    assert "`![description](path)`" in out
+    assert "Remote website images render as links, not inline images" in out
     assert "Link each target once, where it first matters" in out
     assert "Use backticks only for literal code, commands, and values" in out
     assert "`[app.ts:42](src/app.ts#L42)`" in out
@@ -240,23 +255,55 @@ def test_work_layer_carries_working_principles_not_tool_usage():
     assert out.startswith("<work_layer>") and out.endswith("</work_layer>")
     assert "say in one sentence what you are about to do" in out
     assert "Understand before you change" in out
+    assert "Treat a request to do work as authorization to carry it through" in out
+    assert "settle routine implementation choices yourself" in out
+    # 点名标签而不写「用户消息」：来信与系统通知也是 user 角色，不能当成对任务的更新。
+    assert "A new `<user_input>` that arrives while you work updates the current task" in out
     assert "hard to undo or reaches beyond this machine" in out
+    # 点名具体操作：终端沙箱挡不住工作区内的这些命令，写成「无关的改动」会漏掉用户未提交的修改。
+    assert "discarding uncommitted changes (git reset --hard, git checkout -- <path>, git clean)" in out
+    assert "deleting or overwriting files you did not create" in out
+    assert "force-pushing or rewriting history" in out
+    assert "An approval covers that action, not later ones" in out
+    assert "relevant tests within the task need no approval" in out
     assert "find the cause instead of getting around it" in out
     assert "never present unverified work as verified" in out
     assert "execute_terminal" not in out
     assert "parallel tool calls" not in out
 
 
-def test_work_layer_confirms_with_ask_user_only_when_session_has_it():
-    """能问用户的 Session 用 ask_user 确认；子 Agent 问不到用户，只能不做并汇报，不能被要求「问用户」。"""
+def test_work_layer_asks_the_user_only_when_session_has_ask_user():
+    """能问用户的 Session 用 ask_user 确认；子 Agent 问不到用户，缺批准或缺决定都只能汇报，不能被要求「问用户」。"""
 
     with_user = spb.SystemPromptBuilder._build_work_layer(["read_file", "ask_user"])
     delegated = spb.SystemPromptBuilder._build_work_layer(["read_file"])
 
     assert "Ask with ask_user." in with_user
+    assert "advance what you can and ask only for the missing decision" in with_user
     assert "do not do it; report what needs approval" not in with_user
     assert "ask_user" not in delegated
+    assert "advance what you can and report the missing decision" in delegated
+    assert "ask only for" not in delegated
     assert "If you cannot get that confirmation, do not do it; report what needs approval." in delegated
+
+
+def test_work_layer_names_only_the_closing_tools_the_session_has():
+    """收尾调用按工具裁剪：有哪个写哪个，都没有（子 Agent）就整条不写，不让模型自己判断「如果你有」。"""
+
+    build = spb.SystemPromptBuilder._build_work_layer
+    timing = "Do this before you write your answer"
+    both = build(["present_deliverables", "offer_next_step"])
+    present = build(["present_deliverables"])
+    offer = build(["offer_next_step"])
+    neither = build(["read_file"])
+
+    assert "present it with present_deliverables." in both and "offer it with offer_next_step." in both
+    assert "present_deliverables" in present and "offer_next_step" not in present
+    assert "offer_next_step" in offer and "present_deliverables" not in offer
+    assert all(out.count(timing) == 1 for out in (both, present, offer))
+    assert timing not in neither
+    assert "present_deliverables" not in neither and "offer_next_step" not in neither
+    assert all("If you have" not in out for out in (both, present, offer, neither))
 
 
 def test_build_places_work_layer_between_tool_and_global_layers(

@@ -1,21 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { fromMarkdown } from "mdast-util-from-markdown";
-import { gfmTableFromMarkdown } from "mdast-util-gfm-table";
-import { gfmTable } from "micromark-extension-gfm-table";
 
 import { excerptDocument } from "@/lib/text-selection/excerpt-document";
 import { plainTextExcerpt } from "@/lib/text-selection/selection-excerpt";
 import { sourceExcerpt } from "@/lib/workspace-files/file-selection-quote";
 
-const parse = (text: string) => fromMarkdown(text, {
-  extensions: [gfmTable()], mdastExtensions: [gfmTableFromMarkdown()],
-});
-
 describe("adversarial excerpt boundaries", () => {
   it("keeps code input literal through source and plain-text entry points", () => {
     const original = "<script>alert(1)</script>\n```\n~~~\n[link](https://example.test)\n\n    indented";
     for (const excerpt of [sourceExcerpt("source.ts", original), plainTextExcerpt(original)!]) {
-      const nodes = parse(`${excerpt}\n\nSENTINEL`).children;
+      const nodes = fromMarkdown(`${excerpt}\n\nSENTINEL`).children;
       expect(nodes[0]).toMatchObject({ type: "code", value: original });
       expect(nodes[1]).toMatchObject({ type: "paragraph", children: [{ value: "SENTINEL" }] });
     }
@@ -26,13 +20,13 @@ describe("adversarial excerpt boundaries", () => {
       { kind: "markdown", text: "```js\nconst x = 1" },
       { kind: "markdown", text: "FOLLOWING_PART" },
     ])!;
-    expect(parse(`${excerpt}\n\nSENTINEL`).children.map((node) => node.type))
+    expect(fromMarkdown(`${excerpt}\n\nSENTINEL`).children.map((node) => node.type))
       .toEqual(["code", "paragraph", "paragraph"]);
   });
 
   it("leaves later Markdown outside a finished excerpt with an unfinished fence", () => {
     const excerpt = excerptDocument([{ kind: "markdown", text: "~~~py\nprint(1)" }])!;
-    const nodes = parse(`${excerpt}\n\nSENTINEL`).children;
+    const nodes = fromMarkdown(`${excerpt}\n\nSENTINEL`).children;
     expect(nodes.map((node) => node.type)).toEqual(["code", "paragraph"]);
   });
 

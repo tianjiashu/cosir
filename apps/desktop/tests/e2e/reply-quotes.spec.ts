@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { API_ORIGIN } from "./e2e-env";
 import { completedState, seedState } from "./transport-fixtures";
-import { dragSelect, dragSelectElement, PRESS_MS, quoteSelection, submitAnnotation } from "./text-selection-helpers";
+import { dragSelect, dragSelectElement, PRESS_MS, quoteSelection, sendQuotes, submitAnnotation } from "./text-selection-helpers";
 import { appKeys } from "./app-keys";
 
 const REPLY = [
@@ -56,36 +56,22 @@ async function quote(page: Page, note: string) {
   await expect(page.locator('[data-slot="selection-toolbar"]')).toHaveCount(0);
 }
 
-type SentQuote = { text: string; note?: string; source?: string };
-const ENTITIES: [string, string][] = [["&#126;", "~"], ["&#96;", "`"], ["&#9;", "\t"], ["&#13;", "\r"], ["&#10;", "\n"], ["&quot;", '"'], ["&gt;", ">"], ["&lt;", "<"], ["&amp;", "&"]];
-const unescape = (value: string) => ENTITIES.reduce((text, [entity, raw]) => text.replaceAll(entity, raw), value);
-
-/** 点发送，从请求正文里读出摘录胶囊与其余正文（摘录的事实就是正文里的胶囊）。 */
-async function send(page: Page): Promise<{ quotes: SentQuote[]; rest: string }> {
-  const request = page.waitForRequest((req) => req.url().endsWith("/sessions/100/messages") && req.method() === "POST");
-  await page.getByRole("button", { name: "发送", exact: true }).click();
-  const text = ((await request).postDataJSON() as { message: { parts: { text: string }[] } }).message.parts[0]!.text;
-  const quotes = [...text.matchAll(/<quote ([^>]*?) \/>/g)].map((match) =>
-    Object.fromEntries([...match[1]!.matchAll(/([a-z]+)="([^"]*)"/g)].map(([, key, value]) => [key, unescape(value!)])) as SentQuote);
-  return { quotes, rest: text.replace(/<quote [^>]*? \/>\n?/g, "") };
-}
-
-test("选区跨段落与列表：没选全的段落取选中文字，列表取选中的项并保留编号；批注与原文同在一个胶囊", async ({ page }) => {
+test("选区跨段落与列表：没选全的段落保留格式，列表取选中的项并保留编号；批注与原文同在一个胶囊", async ({ page }) => {
   await select(page, "说明文字", "第二项");
   await quote(page, "这两点展开说说");
   await expect(page.locator("[data-quote-bar]")).toContainText("带批注");
-  expect((await send(page)).quotes).toEqual([{ source: "reply", text: "说明文字，包含加粗内容。\n\n1. 第一项\n2. 第二项", note: "这两点展开说说" }]);
+  expect((await sendQuotes(page)).quotes).toEqual([{ source: "reply", text: "说明文字，包含**加粗**内容。\n\n1. 第一项\n2. 第二项", note: "这两点展开说说" }]);
 });
 
-test("整块选中取 Markdown 源文；表格只选两行时带上表头重组；多条摘录按添加顺序", async ({ page }) => {
+test("整块选中取 Markdown 源文；表格只选两行时不补没选的列名；多条摘录按添加顺序", async ({ page }) => {
   await select(page, "方案", "内容。");
   await quote(page, "");
   await select(page, "回车", "关闭");
   await quote(page, "");
-  const { quotes } = await send(page);
+  const { quotes } = await sendQuotes(page);
   expect(quotes.map((item) => item.text)).toEqual([
     "## 方案\n\n第一段说明文字，包含**加粗**内容。",
-    "| 操作 | 行为 |\n|---|---|\n| 回车 | 插入 |\n| Esc | 关闭 |",
+    "| | |\n| - | - |\n| 回车 | 插入 |\n| Esc | 关闭 |",
   ]);
   expect(quotes.every((item) => item.note === undefined)).toBe(true);
 });
@@ -98,7 +84,7 @@ test("代码只选一行：保留围栏与语言", async ({ page }) => {
   await expect.poll(() => line.evaluate((element) => new Promise((settle) => setTimeout(() => settle(element.isConnected), 300)))).toBe(true);
   await dragSelectElement(page, line);
   await quote(page, "");
-  expect((await send(page)).quotes[0]?.text).toBe("```ts\nconst b = 2;\n```");
+  expect((await sendQuotes(page)).quotes[0]?.text).toBe("```ts\nconst b = 2;\n```");
 });
 
 // 目的：浮条不盖住正往下读的内容；批注可以留空。潜在缺陷：浮层出在选区下方挡住后文，或不写批注就加不进去。
@@ -112,7 +98,7 @@ test("浮条在选区第一行上方，点「摘录」后不写批注直接回�
   expect((await bar.boundingBox())!.y + (await bar.boundingBox())!.height).toBeLessThanOrEqual(firstLine!.y);
   await page.screenshot({ path: test.info().outputPath("selection-toolbar.png") });
   await quote(page, "");
-  expect((await send(page)).quotes).toEqual([{ source: "reply", text: "1. 第一项\n2. 第二项\n3. 第三项" }]);
+  expect((await sendQuotes(page)).quotes).toEqual([{ source: "reply", text: "1. 第一项\n2. 第二项\n3. 第三项" }]);
 });
 
 // 目的：浮条除了加进对话还能复制，且只复制选中的文字；潜在缺陷：复制成摘录的 Markdown 重组结果。
@@ -134,7 +120,7 @@ test("摘录自这段对话：输入框与发出后的引文都不标出处，�
   await quote(page, "");
   const bars = page.locator('[data-slot="composer-quotes"] [data-quote-bar]');
   await expect(bars).toHaveText(["“第一项”", "“给个方案”"]);
-  expect((await send(page)).quotes).toEqual([{ source: "reply", text: "1. 第一项" }, { source: "user", text: "给个方案" }]);
+  expect((await sendQuotes(page)).quotes).toEqual([{ source: "reply", text: "第一项" }, { source: "user", text: "给个方案" }]);
   const blocks = page.locator('[data-role="user"]').last().locator("[data-quote-block]");
   await expect(blocks).toHaveCount(2);
   for (const label of ["Agent 回复", "我的消息"]) await expect(blocks.filter({ hasText: label })).toHaveCount(0);
@@ -156,15 +142,15 @@ test("点摘录条在对话框里改批注、✕ 删除，都改正文；与正�
   await expect(cards).toHaveCount(1);
   await page.getByLabel("消息输入", { exact: true }).click();
   await page.keyboard.type("整体再看看");
-  const sent = await send(page);
-  expect(sent.quotes).toEqual([{ source: "reply", text: "1. 第一项", note: "新批注" }]);
+  const sent = await sendQuotes(page);
+  expect(sent.quotes).toEqual([{ source: "reply", text: "第一项", note: "新批注" }]);
   expect(sent.rest).toBe("整体再看看");
 });
 
 test("发出后气泡里是引文（原文 + 批注）；撤回后摘录与批注原样回到输入框", async ({ page }) => {
   await select(page, "回车", "关闭");
   await quote(page, "改成列表");
-  await send(page);
+  await sendQuotes(page);
 
   const bubble = page.locator('[data-role="user"]').last();
   const block = bubble.locator("[data-quote-block]");
@@ -184,7 +170,7 @@ test("发出后气泡里是引文（原文 + 批注）；撤回后摘录与批�
 test("用户消息也能摘录；跨两条消息不出浮条", async ({ page }) => {
   await dragSelect(page, page.locator('[data-role="user"]'), "给个", "方案");
   await quote(page, "");
-  expect((await send(page)).quotes[0]).toEqual({ source: "user", text: "给个方案" });
+  expect((await sendQuotes(page)).quotes[0]).toEqual({ source: "user", text: "给个方案" });
 
   await dragSelect(page, page.locator(".aui-thread-root"), "给个", "第一段");
   await expect(page.locator('[data-slot="selection-toolbar"]')).toHaveCount(0);
@@ -233,7 +219,7 @@ for (const [name, lines] of CODE_ENDINGS) {
     }
     await select(page, "第一段说明文字", "第一段说明文字");
     await quote(page, "解释一下");
-    const sent = await send(page);
+    const sent = await sendQuotes(page);
     expect(sent.quotes).toEqual([{ source: "reply", text: "第一段说明文字", note: "解释一下" }]);
     expect(sent.rest).toBe(lines.join("\n"));
   });
@@ -252,7 +238,7 @@ test("粘贴带摘录的文字进以代码结尾的正文：摘录进卡片区",
     element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }));
   });
   await expect(page.locator('[data-slot="composer-quotes"] [data-quote-bar]')).toHaveCount(1);
-  const sent = await send(page);
+  const sent = await sendQuotes(page);
   expect(sent.quotes).toEqual([{ text: "粘贴的摘录", note: "看看" }]);
   expect(sent.rest).toBe("```\nx\n```");
 });

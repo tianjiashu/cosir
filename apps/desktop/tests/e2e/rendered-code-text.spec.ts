@@ -5,7 +5,7 @@ import { completedState, seedState } from "./transport-fixtures";
 import { API_ORIGIN } from "./e2e-env";
 
 /**
- * 从页面上的代码块还原出的代码与原文逐字一致（`lib/markdown/rendered-code-text.ts`）。用库的真实渲染而不是手写 DOM：
+ * 从页面上的代码块还原出的代码与原文逐字一致（`lib/markdown/rendered-prose.ts`）。用库的真实渲染而不是手写 DOM：
  * 库怎么表示空行是它的内部写法，升级后变了要在这里失败。样例带开头的空行、单个空行与连续空行；末尾的空行
  * 库不渲染，不在其列。
  */
