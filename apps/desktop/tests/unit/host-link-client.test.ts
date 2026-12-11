@@ -52,7 +52,7 @@ const ready = (generation: number, port = 5100): BackendSnapshot => ({
 });
 
 function client(methods = new HostMethodRegistry()): HostLinkClient {
-  return new HostLinkClient({ token: "tok", host: { platform: "linux", pid: 1, version: "0.0.0" }, methods });
+  return new HostLinkClient({ token: "tok", host: { platform: "linux", pid: 1, version: "0.0.0" }, methods, tools: ["demo_greet"] });
 }
 
 async function settle(): Promise<void> {
@@ -89,7 +89,7 @@ describe("HostLinkClient", () => {
   });
 
   // 目的：首帧出示 token；潜在缺陷：后端把宿主当作未认证连接拒绝。
-  it("sends hello with the token once open", () => {
+  it("sends hello with the token and the tools it can run once open", () => {
     const link = client();
     link.follow(ready(1));
     FakeSocket.instances[0].open();
@@ -97,6 +97,7 @@ describe("HostLinkClient", () => {
       type: "hello",
       token: "tok",
       host: { platform: "linux", pid: 1, version: "0.0.0" },
+      tools: ["demo_greet"],
     });
   });
 

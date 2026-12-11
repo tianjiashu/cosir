@@ -11,9 +11,8 @@ export type StubFile =
 /**
  * 非集成 E2E 的文件接口桩：内存测试服务没有文件浏览器接口，而快照里有交付的文件时，卡片会现读 `info`、
  * 会话会订阅 `watch`。工作区（`/workspaces/:id/files/`）与本机（`/local-files/`）两个来源共用一张表：工作区文件按相对路径、
- * 工作区外的文件按绝对路径登记。这里按表回答文件信息；监听请求挂起不回，等同一条一直开着的连接，不会断线重连、
- * 刷告警。`directories` 给出工作区目录树（目录 → 子目录名）。图片资源回一张 1×1 PNG。本机来源没登记的操作（如 `entry`）
- * 照常交给测试服务。需要真实读写与监听事件的用例用 `WorkspaceFilesBackend`。
+ * 工作区外的文件按绝对路径登记。这里按表回答点击验证（`entry`）与文件信息；监听请求挂起不回，等同一条一直开着的连接，不会断线重连、
+ * 刷告警。`directories` 给出工作区目录树（目录 → 子目录名）。图片资源回一张 1×1 PNG。其余操作照常交给测试服务。需要真实读写与监听事件的用例用 `WorkspaceFilesBackend`。
  */
 export async function stubWorkspaceFiles(
   page: Page,
@@ -44,6 +43,11 @@ export async function stubWorkspaceFiles(
       return route.fulfill({ json: { path, entries, next_cursor: null, total: entries.length } });
     }
     const file = files[path];
+    if (operation === "entry") {
+      const folder = path in directories || Object.entries(directories).some(([parent, children]) => children.some((name) => (parent ? `${parent}/${name}` : name) === path));
+      if (!folder && (file === undefined || file === "missing")) return route.fulfill({ status: 404, json: { detail: { code: "FILE_NOT_FOUND", message: "文件不存在" } } });
+      return route.fulfill({ json: { path, name: path.split("/").at(-1), kind: folder ? "directory" : "file", symlink: false, hint: null } });
+    }
     if (operation === "info") {
       if (file === undefined || file === "missing") return route.fulfill({ status: 404, json: { detail: { code: "FILE_NOT_FOUND", message: "文件不存在" } } });
       if (file === "denied") return route.fulfill({ status: 403, json: { detail: { code: "FILE_ACCESS_DENIED", message: "无法访问文件：系统拒绝读取" } } });

@@ -53,6 +53,7 @@ async function routeFiles(page: Page) {
       const entries = path === "" ? [entry("docs", "directory")] : path === "docs" ? [entry(FILE, "file")] : [];
       return route.fulfill({ json: { path, entries, next_cursor: null, total: entries.length } });
     }
+    if (operation === "entry") return route.fulfill({ json: entry(path, path === "docs" ? "directory" : "file") });
     if (operation === "info") {
       if (path !== FILE) return route.fulfill({ status: 404, json: { detail: { code: "FILE_NOT_FOUND", message: "文件不存在" } } });
       return route.fulfill({ json: { path, name: "report.md", root_path: ROOT, size: 120, modified_ns: 1, version: "v1", kind: "markdown", mime: "text/markdown", width: null, height: null } });

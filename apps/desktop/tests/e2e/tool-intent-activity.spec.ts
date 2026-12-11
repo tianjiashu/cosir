@@ -68,7 +68,7 @@ test("activity row fades in the next step and eases its width", async ({ page, r
   const glyphs = feedback.locator('[data-slot="activity-icon"] > span');
   await expect(feedback).toHaveText("查看");
   // 首次出现不动画。
-  expect(await label.evaluate(el => el.getAnimations().filter(a => (a as CSSAnimation).animationName === "activity-fade-in").length)).toBe(0);
+  expect(await label.evaluate(el => el.getAnimations().filter(a => (a as CSSAnimation).animationName === "content-fade-in").length)).toBe(0);
   const labelX = await label.evaluate(el => el.getBoundingClientRect().left);
   const before = await text.evaluate(el => el.getBoundingClientRect().width);
   const second = toolCallPart("rg", "search_content", { status: "running", args: { pattern: "x", path: "src" } });
@@ -76,7 +76,7 @@ test("activity row fades in the next step and eases its width", async ({ page, r
   await expect(label).toHaveText("搜索内容");
   // 过渡途中：图标只有一层（旧的已立即消失），新图标与新文字都在淡入，文字原地不动，宽度还在途中。
   await expect(glyphs).toHaveCount(1);
-  const fading = (el: Element) => el.getAnimations().some(a => (a as CSSAnimation).animationName === "activity-fade-in");
+  const fading = (el: Element) => el.getAnimations().some(a => (a as CSSAnimation).animationName === "content-fade-in");
   expect(await glyphs.evaluate(fading)).toBe(true);
   expect(await label.evaluate(fading)).toBe(true);
   expect(await label.evaluate(el => el.getBoundingClientRect().left)).toBe(labelX);

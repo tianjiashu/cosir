@@ -21,6 +21,7 @@ from app.api.schemas.request.SearchRequest import SearchRequest
 from app.api.schemas.request.TextSearchRequest import TextSearchRequest
 from app.api.schemas.request.WatchRequest import WatchRequest
 from app.api.schemas.response.DirectoryResponse import DirectoryResponse
+from app.api.schemas.response.FileEntryResponse import FileEntryResponse
 from app.api.schemas.response.FileInfoResponse import FileInfoResponse
 from app.api.schemas.response.FileResourceResponse import FileResourceResponse
 from app.api.schemas.response.TextResponse import TextResponse
@@ -48,6 +49,13 @@ async def directory(
             request, lambda cancelled: files.directory(location, cursor, limit, cancelled)
         )
     )
+
+
+@app.get("/workspaces/{workspace_id}/files/entry")
+async def entry(workspace_id: int, request: Request, files: Files, path: str) -> FileEntryResponse:
+    """路径此刻是目录、文件还是读不了（只看元数据、不读内容）；不存在 404 ``FILE_NOT_FOUND``。"""
+    location = WorkspaceLocation(workspace_id, path)
+    return FileEntryResponse.from_domain(await run_read(lambda: files.entry(location)))
 
 
 @app.get("/workspaces/{workspace_id}/files/info")

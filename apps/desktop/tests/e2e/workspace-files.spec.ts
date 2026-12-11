@@ -39,6 +39,7 @@ async function mockFiles(page: Page) {
           total: 5,
         },
       });
+    if (operation === "entry") return route.fulfill({ json: entry(path, path === "src" ? "directory" : "file") });
     if (operation === "info")
       return route.fulfill({
         json: {
@@ -614,7 +615,7 @@ test("文件菜单开关不锁定主对话，长消息滚动位置和节点保�
   await page.goto("/sessions/42");
   await openWorkspaceFiles(page);
   const trigger = page.getByRole("button", { name: "文件浏览器更多选项" });
-  const viewport = page.locator(".aui-thread-root > div");
+  const viewport = page.locator(".aui-thread-root .overflow-y-auto").first();
   const row = page.locator('main [data-index="1"]');
   await expect(row).toContainText("第 44 次读取终端输出");
   // 没有最终回复时过程保持展开，这就是本用例要验证的长消息滚动画布。
@@ -688,7 +689,7 @@ test("链接指向不存在的文件：不打开坏页面，提到的文件名�
   await mockFiles(page);
   // session.ts 与 src/gone.ts 在工作区里不存在；main.py 先能读，之后模拟被删除。
   let mainDeleted = false;
-  await page.route("**/workspaces/*/files/info?*", async (route) => {
+  await page.route(/\/workspaces\/\d+\/files\/(?:entry|info)\?/, async (route) => {
     const path = new URL(route.request().url()).searchParams.get("path");
     if (path === "session.ts" || path === "src/gone.ts" || (path === "main.py" && mainDeleted))
       return route.fulfill({ status: 404, json: { detail: { code: "FILE_NOT_FOUND", message: "文件不存在" } } });
@@ -714,9 +715,10 @@ test("链接指向不存在的文件：不打开坏页面，提到的文件名�
   await expect(surface.getByRole("textbox", { name: "搜索文件名" })).toHaveValue("session.ts");
   await expect(surface.getByRole("navigation", { name: "文件路径" })).toHaveCount(0);
 
-  // 明确的地址不存在：提示并提供查找，不打开。
+  // 明确的地址不存在：只提示一句，不打开，链接随后显示成文字。
   await message.getByRole("link", { name: "gone" }).click();
-  await expect(page.getByText("工作区里没有 src/gone.ts")).toBeVisible();
+  await expect(page.getByText("文件不存在：src/gone.ts")).toBeVisible();
+  await expect(message.getByRole("link", { name: "gone" })).toHaveCount(0);
   await expect(surface.getByRole("navigation", { name: "文件路径" })).toHaveCount(0);
 
   // 已打开的文件被删除：中性的「文件不存在」，提供查找与关闭，不提供「重新读取」。
@@ -817,7 +819,7 @@ test("本机路径：与「文件」同一种左树右读，同根复用标签�
 
   // 不存在的路径只提示，不开标签。
   await message.getByRole("link", { name: "没了" }).click();
-  await expect(page.getByText("本机没有 /tmp/gone.md")).toBeVisible();
+  await expect(page.getByText("文件不存在：/tmp/gone.md")).toBeVisible();
   await expect(tabs.getByRole("tab")).toHaveCount(2);
 
   // 工作区里的文件（链接也一样：后端跟随链接读目标）进「文件」标签，直接显示内容。

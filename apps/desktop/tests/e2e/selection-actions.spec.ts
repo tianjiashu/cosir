@@ -41,7 +41,7 @@ const REPLY: TransportMessagePart = { type: "text", text: `${TEXT}\n\n[文档](d
 
 async function open(page: Page, parts: TransportMessagePart[] = [REPLY]) {
   await installFakeDesktopHost(page, { platform: "darwin" });
-  await stubWorkspaceFiles(page, { files: { "docs/report.md": { size: 80, kind: "markdown" }, "src/main.ts": { size: 80 } } });
+  await stubWorkspaceFiles(page, { files: { "docs/report.md": { size: 80, kind: "markdown" }, "src/main.ts": { size: 80 }, "docs/brief.pdf": { size: 900 } } });
   await page.route(/\/files\/text/, (route) => route.fulfill({ json: { text: route.request().url().includes("main.ts") ? CODE : `# 报告\n\n${TEXT}\n`, offset: 0, next_offset: null, size: 80 } }));
   await page.route(/\/files\/info\?.*brief\.pdf/, (route) => route.fulfill({ json: { path: "docs/brief.pdf", name: "brief.pdf", root_path: "/demo", size: 900, modified_ns: 1, version: "v1", kind: "pdf", mime: "application/pdf", width: null, height: null } }));
   await page.route(/\/files\/resource\?.*brief\.pdf/, (route) => route.fulfill({ body: onePagePdf("Budget is split by week and capped"), contentType: "application/pdf" }));

@@ -65,9 +65,14 @@ from app.core.tool.schemas.tool_names import (
     TOOL_READ_FILE,
     TOOL_SEARCH,
     TOOL_SEARCH_CONTENT,
+    TOOL_SESSION_LIST,
+    TOOL_SESSION_READ,
     TOOL_SESSION_SEND,
     TOOL_SKILL,
     TOOL_START_SESSION,
+    TOOL_TERMINAL_LIST,
+    TOOL_TERMINAL_READ,
+    TOOL_TERMINAL_WRITE,
     TOOL_WAIT_MESSAGES,
     TOOL_WEB_FETCH,
     TOOL_WEB_SEARCH,
@@ -142,7 +147,7 @@ class SystemPromptBuilder:
             SystemPromptBuilder._build_work_layer(tools),
             _wrap("global_layer", view.render(GLOBAL_INSTRUCTIONS)),
             _wrap("workspace_layer", view.render(WORKSPACE_INSTRUCTIONS)),
-            SystemPromptBuilder._build_output_layer(view.render(REPLY_LANGUAGE)),
+            SystemPromptBuilder._build_output_layer(tools, view.render(REPLY_LANGUAGE)),
         ]
         return SystemPrompt("\n\n".join(block for block in blocks if block), view.baseline())
 
@@ -323,6 +328,20 @@ class SystemPromptBuilder:
             TOOL_BROWSER_LOGS,
             TOOL_BROWSER_EVALUATE,
         }
+    )
+    # 结果里带会话 id 的工具（见 :meth:`_object_reference_rule`）。
+    _SESSION_ID_TOOLS = frozenset(
+        {
+            TOOL_DELEGATE_TASK,
+            TOOL_START_SESSION,
+            TOOL_SESSION_LIST,
+            TOOL_SESSION_READ,
+            TOOL_SESSION_SEND,
+        }
+    )
+    # 结果里带终端 id 的工具（同上）。
+    _TERMINAL_ID_TOOLS = frozenset(
+        {TOOL_EXECUTE_TERMINAL, TOOL_TERMINAL_LIST, TOOL_TERMINAL_READ, TOOL_TERMINAL_WRITE}
     )
     # 结果里带外部内容（网站、MCP 服务器）的工具：它们经 ``ExternalContent`` 输出 untrusted 块，规则在这里定义一次。
     # ``tool_search`` 在其中：它加载的 MCP 工具，结果来自服务器；工具描述也是服务器写的（带 ``[MCP server …]``
@@ -644,17 +663,45 @@ class SystemPromptBuilder:
             ]
         )
 
-    # --- <output_layer> 输出契约层（怎么写回答，固定文案） ---
     @staticmethod
-    def _build_output_layer(language_line: str) -> str:
+    def _object_reference_rule(available_tool_names: Collection[str]) -> str:
+        """应用内对象的引用写法：界面把它显示成带实时状态、可点开的引用（前端 ``lib/links/entity-ref`` 解析，两处写法
+        必须一致）。只列工具结果里会出现 id 的对象：没有来源的写法只会引模型编造 id。"""
+
+        forms = [
+            form
+            for tools, form in (
+                (SystemPromptBuilder._SESSION_ID_TOOLS, "a session `[fix login](#session/<session_id>)`"),
+                (
+                    SystemPromptBuilder._TERMINAL_ID_TOOLS,
+                    "a terminal or a command running in the background "
+                    "`[dev server](#terminal/<terminal_id>)`",
+                ),
+                (SystemPromptBuilder._BROWSER_TOOLS, "a browser tab `[sign-in page](#tab/<tab id>)`"),
+            )
+            if tools & frozenset(available_tool_names)
+        ]
+        if not forms:
+            return ""
+        return (
+            "  - Live objects: whenever the reply mentions one of these, make that mention a link, "
+            f"never plain words or a raw id: {', '.join(forms)}. The app shows its live status and "
+            "opens it on click. Copy the id from the tool result, never guess; repeats can stay plain.\n"
+        )
+
+    # --- <output_layer> 输出契约层（怎么写回答） ---
+    @staticmethod
+    def _build_output_layer(available_tool_names: Collection[str], language_line: str) -> str:
         """构建输出契约层：视觉内容优先，文字完整精炼，格式与桌面端渲染能力一致。
 
-        除回复语言那一行（来源 ``reply_language`` 渲染好传入）外是固定文案，不施加预算。放在系统
+        除回复语言那一行（来源 ``reply_language`` 渲染好传入）与应用内对象的引用写法（只列这个 Session 的工具
+        交得出 id 的几种）外是固定文案，不施加预算。放在系统
         提示词最后：格式要求离每轮请求最近，模型更不容易按自己的习惯漂移；用户输入里也会带一句指向
         本层的提醒（见 ``UserInputBody.text``）。工作过程与验证义务归 work_layer，这里只规定如何表达，
         不固定回答模板或字数；精简不能省掉影响理解、判断或使用结果的信息。
         """
 
+        references = SystemPromptBuilder._object_reference_rule(available_tool_names)
         lines = [
             "<output_layer>",
             "## Reply format",
@@ -706,6 +753,7 @@ class SystemPromptBuilder:
                 "File links open the current file, not a snapshot of a quoted snippet.\n"
                 "  - Web: link the supporting page with a descriptive label, not a raw URL, e.g. "
                 "`[owner/repo#123](https://github.com/owner/repo/pull/123)`.\n"
+                f"{references}"
                 "  - Images: embed local images with `![description](path)` using the same path "
                 "rules. Remote website images render as links, not inline images."
             ),

@@ -100,6 +100,8 @@ const server = http.createServer((req, res) => {
 });
 const context = { limits: { perSession: 20, total: 30 }, downloadDir: path.join(root, "downloads"), displaySessionId: 1 };
 const signal = () => new AbortController().signal;
+/** 后端给 browser_act 的时限。 */
+const ACT_TIMEOUT_MS = 330_000;
 const tab = (id: string): BrowserTab => (host as unknown as { tabs: Map<string, { tab: BrowserTab }> }).tabs.get(id)!.tab;
 const evaluate = async <T>(target: BrowserTab, expression: string): Promise<T> => {
   const result = await target.session.send<{ result: { value: T }; exceptionDetails?: unknown }>("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
@@ -212,7 +214,7 @@ void app.whenReady().then(async () => {
       assert.ok(ticker.notes.includes("the page was still changing") && ticker.notes.includes("wait_for"), ticker.notes);
       // 一次 act 里每个动作各自落定：结论汇总成一条，说明几个动作之后还在变。
       const poke = click(ref(ticker.result.snapshot, "Poke"));
-      const pokes = await host.act({ sessionId: 7, context, actions: [poke, poke, poke] }, signal());
+      const pokes = await host.act({ sessionId: 7, context, actions: [poke, poke, poke] }, signal(), ACT_TIMEOUT_MS);
       const changing = pokes.observation!.notes.filter((note) => note.includes("the page was still changing"));
       assert.equal(changing.length, 1, pokes.observation!.notes.join("\n"));
       assert.ok(changing[0].includes("after all 3 actions"), changing[0]);
@@ -229,7 +231,7 @@ void app.whenReady().then(async () => {
       assert.ok(items.snapshot.includes("ITEM_1"), items.snapshot);
       for (const page of ["ITEM_2", "ITEM_3"]) {
         const now = await host.snapshot({ sessionId: 9, tab: items.tabId, context, view: {} }, signal());
-        const more = await host.act({ sessionId: 9, context, actions: [click(ref(now.snapshot, "More"))] }, signal());
+        const more = await host.act({ sessionId: 9, context, actions: [click(ref(now.snapshot, "More"))] }, signal(), ACT_TIMEOUT_MS);
         assert.ok(more.observation?.snapshot.includes(page), `${page} missing: ${more.observation?.snapshot}`);
         assert.ok(!more.observation?.notes.some((note) => note.includes("still running")), more.observation?.notes.join("\n"));
       }
@@ -237,7 +239,7 @@ void app.whenReady().then(async () => {
       const poll = await host.navigate({ sessionId: 9, context, newTab: false, target: { url: `${origin}/poll-page` } }, signal());
       await new Promise((resolve) => setTimeout(resolve, 4_500));
       const started = Date.now();
-      const detail = await host.act({ sessionId: 9, context, actions: [click(ref(poll.snapshot, "Detail"))] }, signal());
+      const detail = await host.act({ sessionId: 9, context, actions: [click(ref(poll.snapshot, "Detail"))] }, signal(), ACT_TIMEOUT_MS);
       const ms = Date.now() - started;
       assert.ok(detail.observation?.snapshot.includes("DETAIL_OK"), detail.observation?.snapshot);
       assert.ok(!detail.observation?.notes.some((note) => note.includes("/poll")), detail.observation?.notes.join("\n"));
@@ -248,7 +250,7 @@ void app.whenReady().then(async () => {
       const gql = await host.navigate({ sessionId: 9, context, newTab: true, target: { url: `${origin}/graphql-page` } }, signal());
       // 空闲 Feed 在加载后 5 秒发出，离导航落定已超过宽限期，记为页面自己发起；它回来之前点击。
       await new Promise((resolve) => setTimeout(resolve, 5_500));
-      const load = await host.act({ sessionId: 9, context, actions: [click(ref(gql.snapshot, "Load"))] }, signal());
+      const load = await host.act({ sessionId: 9, context, actions: [click(ref(gql.snapshot, "Load"))] }, signal(), ACT_TIMEOUT_MS);
       assert.ok(load.observation?.snapshot.includes("GQL_Feed") && load.observation.snapshot.includes("GQL_User"), load.observation?.snapshot);
       host.userClose(gql.tabId);
     });
@@ -299,7 +301,7 @@ void app.whenReady().then(async () => {
       const saved = parent.snapshot;
       parent.snapshot = async () => { throw new Error("injected observation failure"); };
       try {
-        const result = await host.act({ sessionId: 1, tab: parent.tabId, context, actions: [click(ref(snapshot.snapshot, "Count"))] }, signal());
+        const result = await host.act({ sessionId: 1, tab: parent.tabId, context, actions: [click(ref(snapshot.snapshot, "Count"))] }, signal(), ACT_TIMEOUT_MS);
         assert.equal(result.execution.steps[0].status, "done"); assert.equal(result.observation, null);
         assert.match(result.observationError!.message, /injected/); assert.equal(await evaluate(parent, "window.count"), 1);
       } finally { parent.snapshot = saved; }
@@ -321,7 +323,7 @@ void app.whenReady().then(async () => {
         return result;
       };
       try {
-        const acting = host.act({ sessionId: 1, tab: parent.tabId, context, actions: [{ type: "type", ref: ref(snapshot.snapshot, "Text"), text: "abc", clear: true, submit: true, keyByKey: true }] }, cancel.signal);
+        const acting = host.act({ sessionId: 1, tab: parent.tabId, context, actions: [{ type: "type", ref: ref(snapshot.snapshot, "Text"), text: "abc", clear: true, submit: true, keyByKey: true }] }, cancel.signal, ACT_TIMEOUT_MS);
         await until(() => cancel.signal.aborted);
         const listed = host.manageTabs({ sessionId: 1, context, action: "list" }).find(t => t.tabId === parent.tabId)!;
         assert.notEqual(listed.operation, null);
@@ -335,11 +337,11 @@ void app.whenReady().then(async () => {
     });
     await check("a real dialog interrupts input and explicit dialog control releases the operation", async () => {
       const snapshot = await host.snapshot({ sessionId: 1, tab: parent.tabId, context, view: {} }, signal());
-      const result = await host.act({ sessionId: 1, tab: parent.tabId, context, actions: [click(ref(snapshot.snapshot, "Confirm")), click(ref(snapshot.snapshot, "Count"))] }, signal());
+      const result = await host.act({ sessionId: 1, tab: parent.tabId, context, actions: [click(ref(snapshot.snapshot, "Confirm")), click(ref(snapshot.snapshot, "Count"))] }, signal(), ACT_TIMEOUT_MS);
       assert.equal(result.execution.steps[0].status, "unknown");
       assert.equal(result.execution.steps[1].status, "skipped");
       const dialog = parent.dialog!; assert.ok(dialog);
-      const answered = await host.act({ sessionId: 1, tab: parent.tabId, context, actions: [{ type: "dialog", id: dialog.id, accept: true }] }, signal());
+      const answered = await host.act({ sessionId: 1, tab: parent.tabId, context, actions: [{ type: "dialog", id: dialog.id, accept: true }] }, signal(), ACT_TIMEOUT_MS);
       assert.equal(answered.execution.steps[0].status, "done");
       await until(() => parent.operation === null);
       assert.equal(await evaluate(parent, "window.count"), 2);
@@ -347,10 +349,10 @@ void app.whenReady().then(async () => {
     await check("covered, disabled and readonly targets fail before business input", async () => {
       const snapshot = await host.snapshot({ sessionId: 1, tab: parent.tabId, context, view: {} }, signal());
       for (const label of ["Covered", "Disabled"]) {
-        const result = await host.act({ sessionId: 1, tab: parent.tabId, context, actions: [click(ref(snapshot.snapshot, label))] }, signal());
+        const result = await host.act({ sessionId: 1, tab: parent.tabId, context, actions: [click(ref(snapshot.snapshot, label))] }, signal(), ACT_TIMEOUT_MS);
         assert.equal(result.execution.steps[0].status, "failed"); assert.equal(result.execution.steps[0].error!.code, "NOT_INTERACTABLE");
       }
-      const result = await host.act({ sessionId: 1, tab: parent.tabId, context, actions: [{ type: "type", ref: ref(snapshot.snapshot, "Readonly"), text: "x", clear: true, submit: false, keyByKey: false }] }, signal());
+      const result = await host.act({ sessionId: 1, tab: parent.tabId, context, actions: [{ type: "type", ref: ref(snapshot.snapshot, "Readonly"), text: "x", clear: true, submit: false, keyByKey: false }] }, signal(), ACT_TIMEOUT_MS);
       assert.equal(result.execution.steps[0].status, "failed"); assert.equal(await evaluate(parent, "document.querySelector('[readonly]').value"), "");
     });
     await check("cancelled drag releases once and sends no moves or drop after cancellation", async () => {
@@ -369,7 +371,7 @@ void app.whenReady().then(async () => {
         return result;
       };
       try {
-        const result = await host.act({ sessionId: 1, tab: parent.tabId, context, actions: [{ type: "drag", start: { x: 500, y: 500 }, end: { x: 600, y: 500 } }] }, cancel.signal);
+        const result = await host.act({ sessionId: 1, tab: parent.tabId, context, actions: [{ type: "drag", start: { x: 500, y: 500 }, end: { x: 600, y: 500 } }] }, cancel.signal, ACT_TIMEOUT_MS);
         assert.equal(result.execution.steps[0].status, "unknown");
         assert.ok(calls.some(call => call.method === "Input.setInterceptDrags" && call.params.enabled === false));
         release(); await until(() => parent.operation === null);
@@ -380,17 +382,17 @@ void app.whenReady().then(async () => {
     await check("moving targets fail before input; contenteditable accepts non-Latin text", async () => {
       await evaluate(parent, `let moving=document.createElement('button');moving.id='moving';moving.textContent='Moving';moving.style.cssText='position:absolute;top:500px;left:100px;animation:move 2s infinite linear';moving.onclick=()=>window.count++;document.body.append(moving);let style=document.createElement('style');style.textContent='@keyframes move {to{transform:translateX(200px)}}';document.head.append(style);let edit=document.createElement('div');edit.contentEditable='true';edit.role='textbox';edit.setAttribute('aria-label','Editable');edit.style.cssText='position:absolute;top:600px;width:300px;height:40px;border:1px solid';document.body.append(edit);true`);
       const snapshot = await host.snapshot({ sessionId: 1, tab: parent.tabId, context, view: {} }, signal());
-      const moving = await host.act({ sessionId: 1, tab: parent.tabId, context, actions: [click(ref(snapshot.snapshot, "Moving"))] }, signal());
+      const moving = await host.act({ sessionId: 1, tab: parent.tabId, context, actions: [click(ref(snapshot.snapshot, "Moving"))] }, signal(), ACT_TIMEOUT_MS);
       assert.equal(moving.execution.steps[0].status, "failed");
       assert.equal(moving.execution.steps[0].error!.code, "NOT_INTERACTABLE");
-      const typed = await host.act({ sessionId: 1, tab: parent.tabId, context, actions: [{ type: "type", ref: ref(snapshot.snapshot, "Editable"), text: "中文输入🙂", clear: true, submit: false, keyByKey: false }] }, signal());
+      const typed = await host.act({ sessionId: 1, tab: parent.tabId, context, actions: [{ type: "type", ref: ref(snapshot.snapshot, "Editable"), text: "中文输入🙂", clear: true, submit: false, keyByKey: false }] }, signal(), ACT_TIMEOUT_MS);
       assert.equal(typed.execution.steps[0].status, "done");
       assert.equal(await evaluate(parent, "document.querySelector('[contenteditable]').textContent"), "中文输入🙂");
     });
     await check("self-closing popup retains execution receipt", async () => {
       const popup = tab("t2");
       const snapshot = await host.snapshot({ sessionId: 1, tab: popup.tabId, context, view: {} }, signal());
-      const result = await host.act({ sessionId: 1, tab: popup.tabId, context, actions: [click(ref(snapshot.snapshot, "Close"))] }, signal());
+      const result = await host.act({ sessionId: 1, tab: popup.tabId, context, actions: [click(ref(snapshot.snapshot, "Close"))] }, signal(), ACT_TIMEOUT_MS);
       assert.equal(result.execution.steps.length, 1); assert.notEqual(result.execution.steps[0].status, "skipped");
       assert.equal(result.observation, null); assert.ok(!host.state().tabs.some(t => t.tabId === popup.tabId));
     });

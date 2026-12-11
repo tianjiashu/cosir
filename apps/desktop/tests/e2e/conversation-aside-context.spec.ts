@@ -189,7 +189,11 @@ test("占用条三档颜色：蓝、黄、红；数字始终是次要色", async
     await expect(summary).toContainText(text);
     const bar = summary.locator(`[data-occupancy="${level}"]`);
     await expect(bar).toBeVisible();
-    fills.add(await bar.locator("span").evaluate((element) => getComputedStyle(element).backgroundColor));
+    // 换色有过渡：等动画走完再取，否则取到的是半途的颜色。
+    fills.add(await bar.locator("span").evaluate(async (element) => {
+      await Promise.all(element.getAnimations().map((animation) => animation.finished));
+      return getComputedStyle(element).backgroundColor;
+    }));
     expect(await summary.evaluate((element) => getComputedStyle(element.querySelector("span")!).color)).toBe(color);
     await page.screenshot({ path: test.info().outputPath(`context-${level}.png`) });
   }

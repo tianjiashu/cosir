@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TabEvents, TabOptions } from "@/electron/main/browser/browser-tab";
-import { abortable } from "@/electron/main/browser/abortable";
+import { abortable } from "@/electron/main/abortable";
 
 vi.mock("@/electron/main/desktop-log", () => ({ logDesktopEvent: vi.fn(), appendHostLogLine: vi.fn() }));
 vi.mock("@/electron/main/browser/browser-tab", () => ({
@@ -15,7 +15,7 @@ vi.mock("@/electron/main/browser/tab-parking-window", () => ({
     close() { parked.clear(); }
   },
 }));
-import { deadlineMs, withinDeadline } from "@/electron/main/browser/deadlines";
+import { withinDeadline } from "@/electron/main/client-tools/deadline";
 import { HostMethodError } from "@/electron/main/host-link/method-registry";
 import { BrowserHost } from "@/electron/main/browser/browser-host";
 import fs from "node:fs";
@@ -78,6 +78,8 @@ class FakeTab {
 
 const context = (perSession = 2, total = 3) => ({ limits: { perSession, total }, downloadDir: "/workspace/.cosir/Download", displaySessionId: 1 });
 const limits = context();
+/** 后端给 browser_act 的时限。 */
+const ACT_TIMEOUT_MS = 330_000;
 const tab = (index = 0) => FakeTab.instances[index];
 const flush = async () => { for (let i = 0; i < 12; i += 1) await Promise.resolve(); };
 beforeEach(() => { FakeTab.instances = []; });
@@ -97,8 +99,8 @@ describe("BrowserHost execution receipt budget", () => {
       const snapshot = await tab().snapshot();
       let resolveSnapshot!: (value: typeof snapshot) => void;
       tab().snapshot.mockImplementation(() => new Promise(resolve => { resolveSnapshot = resolve; }));
-      const result = withinDeadline("browser.act", new AbortController().signal, signal => host.act({ sessionId: 1, context: limits, actions: [{ type: "wait_for", seconds: 1 }] }, signal));
-      await vi.advanceTimersByTimeAsync(deadlineMs("browser.act") - 500);
+      const result = withinDeadline("browser_act", ACT_TIMEOUT_MS, new AbortController().signal, signal => host.act({ sessionId: 1, context: limits, actions: [{ type: "wait_for", seconds: 1 }] }, signal, ACT_TIMEOUT_MS));
+      await vi.advanceTimersByTimeAsync(ACT_TIMEOUT_MS - 500);
       await expect(result).resolves.toMatchObject({ execution, observation: null, observationError: { code: "DEADLINE_EXCEEDED" } });
       resolveSnapshot(snapshot); await flush();
       expect(tab().deliver).not.toHaveBeenCalled(); expect(tab().log.digest).not.toHaveBeenCalled();
@@ -431,7 +433,7 @@ describe("回执页面事实与投影语义", () => {
       return execution;
     });
     tab().snapshot.mockRejectedValueOnce(new Error("the page is paused"));
-    const outcome = await host.act({ sessionId: 1, context: limits, actions: [{ type: "click", target: { ref: "e2" }, button: "left", clickCount: 1, repeat: 1, modifiers: [] }] }, new AbortController().signal);
+    const outcome = await host.act({ sessionId: 1, context: limits, actions: [{ type: "click", target: { ref: "e2" }, button: "left", clickCount: 1, repeat: 1, modifiers: [] }] }, new AbortController().signal, ACT_TIMEOUT_MS);
     expect(outcome).toMatchObject({ url: "https://after.example/new", title: "after", loading: false, execution, observation: null, observationError: { code: "ACTION_FAILED" } });
     host.closeAll();
   });
@@ -448,7 +450,7 @@ describe("回执页面事实与投影语义", () => {
       return execution;
     });
     tab().snapshot.mockRejectedValueOnce(new HostMethodError("TAB_NOT_FOUND", "tab t1 was closed"));
-    const outcome = await host.act({ sessionId: 1, context: limits, actions: [{ type: "click", target: { x: 1, y: 1 }, button: "left", clickCount: 1, repeat: 1, modifiers: [] }] }, new AbortController().signal);
+    const outcome = await host.act({ sessionId: 1, context: limits, actions: [{ type: "click", target: { x: 1, y: 1 }, button: "left", clickCount: 1, repeat: 1, modifiers: [] }] }, new AbortController().signal, ACT_TIMEOUT_MS);
     expect(outcome).toMatchObject({ url: "https://before.example/old", title: "before", execution, observation: null, observationError: { code: "TAB_NOT_FOUND" } });
     host.closeAll();
   });
@@ -498,7 +500,7 @@ describe("回执页面事实与投影语义", () => {
     const opening = host.userOpen(1, limits);
     tab().finish(); await opening;
     tab().url = "https://after.example/new"; tab().title = "after"; tab().act.mockResolvedValue(execution);
-    const outcome = await host.act({ sessionId: 1, context: limits, actions: [{ type: "click", target: { x: 1, y: 1 }, button: "left", clickCount: 1, repeat: 1, modifiers: [] }] }, new AbortController().signal);
+    const outcome = await host.act({ sessionId: 1, context: limits, actions: [{ type: "click", target: { x: 1, y: 1 }, button: "left", clickCount: 1, repeat: 1, modifiers: [] }] }, new AbortController().signal, ACT_TIMEOUT_MS);
     expect(outcome.observation).not.toBeNull();
     expect({ url: outcome.url, title: outcome.title, status: outcome.status, emulation: outcome.emulation })
       .toEqual({ url: outcome.observation!.url, title: outcome.observation!.title, status: outcome.observation!.status, emulation: outcome.observation!.emulation });

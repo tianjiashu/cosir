@@ -573,7 +573,8 @@ async function execute(sessionId, { initialState, chunks, finalState }) {
   if (!stillCurrent()) return;
   if (executor.cancelled) return finishCancelled();
   executors.delete(sessionId);
-  commit(sessionId, finalState);
+  // 终态在开跑前就拼好了；运行途中各步提交的上下文占用要留着，与后端一致。
+  commit(sessionId, { ...finalState, contextUsage: states.get(sessionId).contextUsage });
   telemetry.completedStreamCount += 1;
 }
 

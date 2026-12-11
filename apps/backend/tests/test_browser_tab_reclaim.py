@@ -9,8 +9,8 @@ from typing import Any
 import pytest
 
 from app.service import depends as service_depends
-from app.tools.browser_runtime.tab_reclaim import reclaim_orphan_tabs
-from app.tools.host.errors import UNAVAILABLE, HostCallError
+from app.tools.client_tools.browser.runtime.tab_reclaim import reclaim_orphan_tabs
+from app.tools.client_tools.errors import UNAVAILABLE, HostCallError
 
 
 class _Link:

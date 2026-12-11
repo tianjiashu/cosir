@@ -684,37 +684,37 @@ test("真实后端：文件地址与文件名查找分离，候选定位和字�
   await surface.getByRole("link", { name: "special", exact: true }).click();
   await expect(surface).toContainText("LITERAL_PATH");
   await message.getByRole("link", { name: "gone", exact: true }).click();
-  await expect(page.getByText("工作区里没有 docs/brand/gone.md", { exact: true })).toBeVisible();
+  await expect(page.getByText("文件不存在：docs/brand/gone.md", { exact: true })).toBeVisible();
   await expect(surface.getByRole("button", { name: /^文件路径 .*gone\.md$/ })).toHaveCount(0);
   await page.emulateMedia({ colorScheme: "dark" });
   await message.locator('[data-slot="workspace-file-mention"]').hover();
   await page.screenshot({ path: testInfo.outputPath("file-links-dark.png"), animations: "disabled" });
-  // 慢文件 info 使用真实后端响应，只延迟网络放行，验证用户后续操作的优先级。
+  // 慢文件的点击验证使用真实后端响应，只延迟网络放行，验证用户后续操作的优先级。
   let release!: () => void;
-  await page.route("**/files/info?*", async (route) => {
+  await page.route("**/files/entry?*", async (route) => {
     const file = new URL(route.request().url()).searchParams.get("path");
     if (file === "slow.md" || file === "slow-again.md") {
       await new Promise<void>((resolve) => { release = resolve; });
     }
     await route.fallback();
   });
-  const slowRequest = page.waitForRequest((r) => r.url().includes("/files/info?") && new URL(r.url()).searchParams.get("path") === "slow.md");
+  const slowRequest = page.waitForRequest((r) => r.url().includes("/files/entry?") && new URL(r.url()).searchParams.get("path") === "slow.md");
   await message.getByRole("link", { name: "slow", exact: true }).click();
   await slowRequest;
   await expect.poll(() => typeof release).toBe("function");
   // 慢文件还没确认时用户又点了别的文件：以后来的为准。
   await message.getByRole("link", { name: "root", exact: true }).click();
   await expect(surface).toContainText("ROOT_API");
-  const slowResponse = page.waitForResponse((r) => r.url().includes("/files/info?") && new URL(r.url()).searchParams.get("path") === "slow.md");
+  const slowResponse = page.waitForResponse((r) => r.url().includes("/files/entry?") && new URL(r.url()).searchParams.get("path") === "slow.md");
   release();
   await slowResponse;
   await expect(surface).toContainText("ROOT_API");
   await expect(surface.getByRole("button", { name: /^文件路径 .*slow\.md$/ })).toHaveCount(0);
-  const nextRequest = page.waitForRequest((r) => r.url().includes("/files/info?") && new URL(r.url()).searchParams.get("path") === "slow-again.md");
+  const nextRequest = page.waitForRequest((r) => r.url().includes("/files/entry?") && new URL(r.url()).searchParams.get("path") === "slow-again.md");
   await message.getByRole("link", { name: "slow-again", exact: true }).click();
   await nextRequest;
   await collapseDock(page);
-  const nextResponse = page.waitForResponse((r) => r.url().includes("/files/info?") && new URL(r.url()).searchParams.get("path") === "slow-again.md");
+  const nextResponse = page.waitForResponse((r) => r.url().includes("/files/entry?") && new URL(r.url()).searchParams.get("path") === "slow-again.md");
   release();
   await nextResponse;
   await expect(surface).toBeHidden();

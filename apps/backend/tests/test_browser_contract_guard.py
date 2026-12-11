@@ -1,11 +1,7 @@
 """浏览器工具与宿主之间的跨语言契约守卫。
 
-五份契约各有唯一来源，这里核对另一侧没有漂移：
-- 请求参数：后端参数模型 → 导出的 ``tool-args.schema.json``（宿主按它校验）；
+参数与图片上限由后端导出，归 ``test_client_tool_contract_guard.py``；来源在宿主的两份在这里核对：
 - 错误码：宿主 ``errors.ts`` 的 ``BrowserErrorCode`` ↔ 后端建议表；
-- 方法时限：宿主 ``method-deadlines.json`` → 后端镜像 ``HOST_DEADLINES``（据此定等待时限）；
-- 图片上限：后端 ``Constant.Attachment.MAX_IMAGE_SIDE_PX`` → 宿主镜像 ``image-limits.json``（宿主按它缩小截图，
-  入库不再缩，截图像素才是 browser_act 的坐标）；
 - 结果形状：宿主维护的 ``wire-samples.json``（宿主单测断言 ``wire.ts`` 的输出与它逐字相同）
   → 后端读取结果的纯函数（渲染正文、截图解码）。主要渲染分支各有一份样例，这些函数读到的字段
   改名或缺失在这里以 ``KeyError`` 暴露。
@@ -13,21 +9,17 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import re
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 import pytest
 
-from app.common.config.constant import Constant
-from app.tools.browser_runtime.deadlines import HOST_DEADLINES
-from app.tools.display.browser_display import build_browser_page_display_data
-from app.tools.host.errors import CANCELLED, INVALID_PARAMS, UNAVAILABLE, HostCallError
-from app.tools.tool_handler.browser.errors import BROWSER_ERRORS, browser_error_observation
-from app.tools.tool_handler.browser.rendering import (
+from app.tools.client_tools.browser.act import BrowserActTool
+from app.tools.client_tools.browser.errors import BROWSER_ERRORS, browser_error_observation
+from app.tools.client_tools.browser.evaluate import BrowserEvaluateTool
+from app.tools.client_tools.browser.rendering import (
     act_observation,
     act_summary,
     evaluate_text,
@@ -36,20 +28,13 @@ from app.tools.tool_handler.browser.rendering import (
     screenshot_text,
     tabs_text,
 )
-from app.tools.tool_handler.browser.screenshot import screenshot_bytes
+from app.tools.client_tools.browser.screenshot import screenshot_bytes
+from app.tools.client_tools.errors import CANCELLED, INVALID_PARAMS, UNAVAILABLE, HostCallError
+from app.tools.display.browser_display import build_browser_page_display_data
 
 _BACKEND_ROOT = Path(__file__).resolve().parents[1]
 _HOST_BROWSER = _BACKEND_ROOT.parent / "desktop" / "electron" / "main" / "browser"
-_EXPORT_SCRIPT = _BACKEND_ROOT / "scripts" / "export_browser_tool_schema.py"
 _LINK_CODES = {INVALID_PARAMS, CANCELLED, UNAVAILABLE}
-
-
-def _export_script() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("export_browser_tool_schema", _EXPORT_SCRIPT)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def _registered_codes() -> list[str]:
@@ -65,26 +50,21 @@ def samples() -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def test_exported_schema_matches_the_arg_models() -> None:
-    script = _export_script()
-    committed = script.SCHEMA_PATH.read_text(encoding="utf-8")
-    assert committed == script.render_schema(), (
-        "tool-args.schema.json 与参数模型不一致：在 apps/backend 下运行 "
-        "uv run python scripts/export_browser_tool_schema.py"
-    )
+def _host_ms(file: str, constant: str) -> int:
+    source = (_HOST_BROWSER / file).read_text(encoding="utf-8")
+    found = re.search(rf"const {constant} = ([\d_]+);", source)
+    assert found is not None, f"{file} 里找不到 {constant}"
+    return int(found.group(1))
 
 
-def test_host_deadlines_mirror_the_host_contract() -> None:
-    path = _HOST_BROWSER / "contract" / "method-deadlines.json"
-    host = json.loads(path.read_text(encoding="utf-8"))
-    assert host == HOST_DEADLINES, "HOST_DEADLINES 与宿主 method-deadlines.json 不一致：照宿主的改"
-
-
-def test_host_image_limit_mirrors_the_attachment_limit() -> None:
-    path = _HOST_BROWSER / "contract" / "image-limits.json"
-    host = json.loads(path.read_text(encoding="utf-8"))
-    assert host == {"maxSidePx": Constant.Attachment.MAX_IMAGE_SIDE_PX}, (
-        "宿主 image-limits.json 与 Constant.Attachment.MAX_IMAGE_SIDE_PX 不一致：照后端的改"
+def test_time_limits_leave_room_for_the_steps_the_host_times_itself() -> None:
+    """时限在后端定，宿主在里面另有自己的分步时限：整次时限短过它们，act 一开始就停，evaluate 报不出是脚本没跑完。"""
+    observe = _host_ms("browser-host.ts", "ACT_OBSERVE_TIMEOUT_MS")
+    drain = _host_ms("operation.ts", "OPERATION_DRAIN_MS")
+    # 除去读结果的预留，留给动作的时间不少于预留本身。
+    assert BrowserActTool.timeout_seconds * 1000 >= 2 * (observe + drain + 1_000)
+    assert BrowserEvaluateTool.timeout_seconds * 1000 > _host_ms(
+        "page-evaluate.ts", "EVALUATE_TIMEOUT_MS"
     )
 
 
@@ -164,9 +144,7 @@ def test_act_observation_failure_for_a_closed_tab_explains_the_stale_header(
         "message": "tab t3 is not open in this session",
     }
     content = act_observation("browser_act", outcome, [{"type": "click"}]).content
-    assert (
-        "the tab was closed; the header above is the page before the actions." in content
-    )
+    assert "the tab was closed; the header above is the page before the actions." in content
     assert "Pass one of this session's tab ids" in content
 
 
@@ -314,8 +292,10 @@ def test_screenshot_and_tabs_samples_render(samples: dict[str, Any]) -> None:
         "t3 (current) · Sign in · http://127.0.0.1:5173/login",
         "</tab_list>",
     ]
-    assert tabs_text(samples["tabs"]).splitlines()[4].startswith(
-        "(Text in the untrusted tags above comes from open tabs:"
+    assert (
+        tabs_text(samples["tabs"])
+        .splitlines()[4]
+        .startswith("(Text in the untrusted tags above comes from open tabs:")
     )
     # select / close 先写结论，再列操作之后的标签；关掉最后一个时说明已经没有标签（没有外部文字，也就没有收尾句）。
     assert tabs_text(samples["tabs"], "select", "t3").splitlines()[0] == "selected: t3"

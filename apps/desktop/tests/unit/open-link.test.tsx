@@ -15,15 +15,12 @@ vi.mock("@/lib/host-platform/current-platform", async () => {
   return { currentPlatform: () => HostPlatform.of(host.platform) };
 });
 vi.mock("@/lib/logging/frontend-log", () => ({ frontendLog: vi.fn() }));
-// 打开文件前会先读文件信息确认存在：src/a.ts 存在，其余路径按后端的 FILE_NOT_FOUND 返回。
-const getFileInfo = vi.hoisted(() => vi.fn());
+// 点开前先问后端它是什么（`verifyEntry`）：名字带 gone 的不存在，带 dir / out 结尾的是文件夹，其余是文件。
+const getFileEntry = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api/workspace-files", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/workspace-files")>()),
-  getFileInfo,
+  getFileEntry,
 }));
-// 打开本机路径前先问它是什么：/Users/x/out 是文件夹，/Users/x/gone.md 不存在，其余是文件。
-const getLocalEntry = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/api/local-files", () => ({ getLocalEntry }));
 const notifyInfo = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/notify", () => ({ notify: { info: notifyInfo, error: vi.fn(), success: vi.fn() } }));
 
@@ -74,18 +71,16 @@ function captureOpener(sessionId: number | null, client?: QueryClient): LinkOpen
   return opener!;
 }
 
+const entry = (path: string, kind: "file" | "directory") => ({ path, name: path.split("/").at(-1), kind, symlink: false, hint: null });
+
 const windowOpen = vi.fn();
 beforeEach(() => {
   vi.stubGlobal("window", { open: windowOpen });
   useFileBrowserStore.setState({ byKey: {} });
   useDockStore.setState({ open: false, maximized: false, bySession: {} });
-  getFileInfo.mockImplementation(async (_id: number, path: string) => {
-    if (path === "src/a.ts") return { path, name: "a.ts", kind: "text", version: "v1" };
-    throw new HttpError("文件不存在", { status: 404, code: "FILE_NOT_FOUND" });
-  });
-  getLocalEntry.mockImplementation(async (path: string) => {
-    if (path.endsWith("gone.md")) throw new HttpError("文件不存在", { status: 404, code: "FILE_NOT_FOUND" });
-    return { path, name: path.split("/").at(-1), kind: path.endsWith("/out") ? "directory" : "file", symlink: false, hint: null };
+  getFileEntry.mockImplementation(async (_scope: unknown, path: string) => {
+    if (path.includes("gone")) throw new HttpError("文件不存在", { status: 404, code: "FILE_NOT_FOUND" });
+    return entry(path, path === "" || /(?:^|\/)(?:out|dir)$/.test(path) ? "directory" : "file");
   });
 });
 afterEach(() => {
@@ -107,11 +102,50 @@ describe("useOpenLink", () => {
     const opener = captureOpener(3);
     opener.open({ kind: "filename-search", query: "session.ts", lines: { start: 42, end: 42 } });
     await vi.waitFor(() => expect(useFileBrowserStore.getState().byKey["workspace:7"]?.searchRequest?.query).toBe("session.ts"));
-    expect(getFileInfo).not.toHaveBeenCalled();
+    expect(getFileEntry).not.toHaveBeenCalled();
     expect(useFileBrowserStore.getState().byKey["workspace:7"].searchRequest?.navigation?.lines).toEqual({ start: 42, end: 42 });
     opener.open(opener.resolve("src/gone.ts")!);
-    await vi.waitFor(() => expect(notifyInfo).toHaveBeenCalledWith("工作区里没有 src/gone.ts", expect.anything()));
+    await vi.waitFor(() => expect(notifyInfo).toHaveBeenCalledWith("文件不存在：src/gone.ts"));
     expect(useFileBrowserStore.getState().byKey["workspace:7"].current).toBeNull();
+  });
+
+  // 目的：是文件还是文件夹以后端回答为准；潜在缺陷：文件夹链接末尾没写 `/`，被当成文件打开、显示读取错误。
+  it("opens a folder in the tree however the link spells it, and says so when it is gone", async () => {
+    const opener = captureOpener(3);
+    for (const href of ["src/dir", "src/dir/"]) {
+      useFileBrowserStore.setState({ byKey: {} });
+      opener.open(opener.resolve(href)!);
+      await vi.waitFor(() => expect(useFileBrowserStore.getState().byKey["workspace:7"]?.expanded, href).toContain("src/dir"));
+      expect(useFileBrowserStore.getState().byKey["workspace:7"].current).toBeNull();
+    }
+    useDockStore.setState({ open: false, maximized: false, bySession: {} });
+    opener.open(opener.resolve("src/gone-dir/")!);
+    await vi.waitFor(() => expect(notifyInfo).toHaveBeenCalledWith("文件不存在：src/gone-dir"));
+    expect(useDockStore.getState().open).toBe(false);
+  });
+
+  // 目的：不存在的本机网页不开标签；潜在缺陷：留下一个错误页标签。
+  it("verifies local pages before opening a browser tab", async () => {
+    const opener = captureOpener(3);
+    for (const [href, shown] of [["out/gone.html", "out/gone.html"], ["/Users/x/gone.html", "/Users/x/gone.html"]]) {
+      opener.open(opener.resolve(href)!);
+      await vi.waitFor(() => expect(notifyInfo).toHaveBeenCalledWith(`文件不存在：${shown}`));
+    }
+    expect(openUserTab).not.toHaveBeenCalled();
+  });
+
+  // 目的：点了才验证；潜在缺陷：一显示就挨个去问后端。
+  it("asks the backend nothing until a link is clicked, then asks every time", async () => {
+    const client = createQueryClient();
+    renderMarkdown("[a](src/a.ts) [d](src/dir/) [r](out/report.html) `src/b.ts`", { client });
+    expect(getFileEntry).not.toHaveBeenCalled();
+    const opener = captureOpener(3, client);
+    for (const count of [1, 2]) {
+      useFileBrowserStore.setState({ byKey: {} });
+      opener.open(opener.resolve("src/a.ts")!);
+      await vi.waitFor(() => expect(useFileBrowserStore.getState().byKey["workspace:7"]?.current).toBe("src/a.ts"));
+      expect(getFileEntry).toHaveBeenCalledTimes(count);
+    }
   });
 
   it("opens local servers in the session's built-in browser", async () => {
@@ -222,7 +256,7 @@ describe("useOpenLink", () => {
     opener.open({ kind: "local-path", path: "/tmp/b.md" });
     await vi.waitFor(() => expect(shown()).toMatchObject({ tabs: 2, root: "/tmp", current: "/tmp/b.md" }));
     opener.open({ kind: "local-path", path: "/Users/x/gone.md" });
-    await vi.waitFor(() => expect(notifyInfo).toHaveBeenCalledWith("本机没有 /Users/x/gone.md", expect.anything()));
+    await vi.waitFor(() => expect(notifyInfo).toHaveBeenCalledWith("文件不存在：/Users/x/gone.md"));
     expect(shown().tabs).toBe(2);
     opener.open(opener.resolveDeliverable(deliveredUrl("https://example.com/r"))!);
     await vi.waitFor(() => expect(windowOpen).toHaveBeenCalledWith("https://example.com/r", "_blank", "noopener,noreferrer"));
@@ -274,7 +308,6 @@ describe("path links end to end", () => {
     opener.open(opener.resolve("/x/../repo/src/a.ts")!);
     await vi.waitFor(() => expect(useFileBrowserStore.getState().byKey["workspace:7"]?.current).toBe("src/a.ts"));
     expect(filesShown()).toBe(true);
-    expect(getLocalEntry).not.toHaveBeenCalled();
     expect(localTabs()).toEqual([]);
   });
 
@@ -289,9 +322,8 @@ describe("path links end to end", () => {
     expect(target).toEqual({ kind: "workspace", path: "", directory: true });
     expect(opener.describe(target)).toBe("在文件浏览器打开 .");
     opener.open(target);
-    expect(filesShown()).toBe(true);
+    await vi.waitFor(() => expect(filesShown()).toBe(true));
     expect(useFileBrowserStore.getState().byKey["workspace:7"]?.expanded).toContain("");
-    expect(getLocalEntry).not.toHaveBeenCalled();
   });
 
   it("pages reached through another spelling keep the Files fallback when there is no session", () => {
@@ -301,7 +333,7 @@ describe("path links end to end", () => {
 
   it("Windows: a folder tab is reused when the drive letter or separators are spelled differently", async () => {
     host.platform = "win32";
-    getLocalEntry.mockImplementation(async (path: string) => ({ path, name: path.split("/").at(-1), kind: path.endsWith(".md") ? "file" : "directory", symlink: false, hint: null }));
+    getFileEntry.mockImplementation(async (_scope: unknown, path: string) => entry(path, path.endsWith(".md") ? "file" : "directory"));
     const opener = captureOpener(3);
     const folder = opener.resolveDeliverable(deliveredDirectory(null, String.raw`C:\Users\me\notes`))!;
     expect(folder).toEqual({ kind: "local-path", path: "C:/Users/me/notes" });
@@ -310,7 +342,7 @@ describe("path links end to end", () => {
     opener.open({ kind: "local-path", path: "c:/users/ME/notes/a.md" });
     await vi.waitFor(() => expect(localTabs()[0]?.current).toBe("C:/Users/me/notes/a.md"));
     expect(localTabs()).toHaveLength(1);
-    expect(getLocalEntry.mock.lastCall?.[0]).toBe("C:/users/ME/notes/a.md");
+    expect(getFileEntry.mock.lastCall?.[1]).toBe("C:/users/ME/notes/a.md");
     // UNC 交付记录保留服务器与共享名，以 `//server/share` 为根的写法交给本机标签。
     expect(opener.resolveDeliverable(deliveredFile(null, { absolutePath: String.raw`\\server\share\r.txt` }))).toEqual({ kind: "local-path", path: "//server/share/r.txt" });
   });
@@ -405,12 +437,17 @@ describe("paths confirmed missing", () => {
   });
 
   it("stay clickable when the failure is not about existence", async () => {
-    getFileInfo.mockRejectedValue(new HttpError("无法访问", { status: 403, code: "FILE_ACCESS_DENIED" }));
-    const client = createQueryClient();
-    const opener = captureOpener(3, client);
-    opener.open(opener.resolve("src/secret.ts")!);
-    await vi.waitFor(() => expect(useFileBrowserStore.getState().byKey["workspace:7"]?.current).toBe("src/secret.ts"));
-    expect(renderMarkdown("[s](src/secret.ts)", { client })).toContain('title="在文件浏览器打开 src/secret.ts"');
+    // 工作区整个不在时也是 404，但不是这个文件不存在：照常打开，由阅读器说明。
+    for (const error of [new HttpError("无法访问", { status: 403, code: "FILE_ACCESS_DENIED" }), new HttpError("工作区已不存在", { status: 404, code: "WORKSPACE_NOT_FOUND" })]) {
+      useFileBrowserStore.setState({ byKey: {} });
+      getFileEntry.mockRejectedValue(error);
+      const client = createQueryClient();
+      const opener = captureOpener(3, client);
+      opener.open(opener.resolve("src/secret.ts")!);
+      await vi.waitFor(() => expect(useFileBrowserStore.getState().byKey["workspace:7"]?.current).toBe("src/secret.ts"));
+      expect(renderMarkdown("[s](src/secret.ts)", { client })).toContain('title="在文件浏览器打开 src/secret.ts"');
+    }
+    expect(notifyInfo).not.toHaveBeenCalled();
   });
 
   it("local paths outside the workspace degrade the same way", async () => {
@@ -433,7 +470,7 @@ it("renders search affordances separately and treats removed reference schemes a
 
 it("discards late opens after a newer click or closing the dock", async () => {
   let finish!: () => void;
-  getFileInfo.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve({ path: "slow.ts", kind: "text" }); }));
+  getFileEntry.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve(entry("slow.ts", "file")); }));
   const opener = captureOpener(3);
   opener.open(opener.resolve("slow.ts")!);
   opener.open(opener.resolve("src/a.ts")!);
@@ -441,7 +478,7 @@ it("discards late opens after a newer click or closing the dock", async () => {
   finish();
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(useFileBrowserStore.getState().byKey["workspace:7"].current).toBe("src/a.ts");
-  getFileInfo.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve({ path: "slow.ts", kind: "text" }); }));
+  getFileEntry.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve(entry("slow.ts", "file")); }));
   opener.open(opener.resolve("slow-again.ts")!);
   useDockStore.getState().collapse();
   finish();
@@ -459,7 +496,7 @@ it("keeps code-styled explicit link labels free of nested search buttons", () =>
 it("selecting the current file again cancels an older pending link", async () => {
   useFileBrowserStore.getState().open("workspace:7", "src/a.ts");
   let finish!: () => void;
-  getFileInfo.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve({ path: "slow.ts", kind: "text" }); }));
+  getFileEntry.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve(entry("slow.ts", "file")); }));
   const opener = captureOpener(3);
   opener.open(opener.resolve("slow.ts")!);
   useFileBrowserStore.getState().open("workspace:7", "src/a.ts");

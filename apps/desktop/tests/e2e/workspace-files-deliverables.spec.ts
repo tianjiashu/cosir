@@ -47,13 +47,13 @@ test("面板关着时会话订阅工作区；文件更新后胶囊大小跟着�
   await backend.api.post("/__test__/files/delete");
   await expect(capsule).toContainText("已不存在", { timeout: 10_000 });
   await expect(capsule).toHaveAttribute("data-unavailable", "true");
-  // 侧栏「产出」读同一份现状：置灰、写明原因、不可点，点了也不弹「工作区里没有」。
+  // 侧栏「产出」读同一份现状：置灰、写明原因、不可点，点了也不弹「文件不存在」。
   const asideRow = page.locator('[data-slot="aside-output"]').filter({ hasText: "main.py" });
   await expect(asideRow).toHaveAttribute("data-unavailable", "true");
   await expect(asideRow).toContainText("已不存在");
   await expect(asideRow).toHaveAttribute("aria-disabled", "true");
   await asideRow.click({ force: true });
-  await expect(page.getByText("工作区里没有")).toHaveCount(0);
+  await expect(page.getByText("文件不存在：")).toHaveCount(0);
 
   await page.goto("/");
   await expect.poll(() => subscriptions()).toBe(0);

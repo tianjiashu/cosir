@@ -15,18 +15,17 @@ const found = (at: number): PresenceState => ({ status: "success", error: null, 
 describe("presenceKeys", () => {
   const workspace = WorkspaceFileScope.of(7, "/w");
 
-  it("工作区文件只有现读那一条；目录与非文件目标没有", () => {
-    expect(presenceKeys({ kind: "workspace", path: "a.md", directory: false }, workspace)).toEqual([queryKeys.fileInfo(workspace, "a.md")]);
-    expect(presenceKeys({ kind: "workspace", path: "src", directory: true }, workspace)).toEqual([]);
+  const keys = (scope: WorkspaceFileScope | LocalFileScope, path: string) => [queryKeys.fileEntry(scope, path), queryKeys.fileInfo(scope, path)];
+
+  it("文件、文件夹与本机网页都认点击验证与现读两条；没有存在性可查的没有", () => {
+    expect(presenceKeys({ kind: "workspace", path: "a.md", directory: false }, workspace)).toEqual(keys(workspace, "a.md"));
+    expect(presenceKeys({ kind: "workspace", path: "src", directory: true }, workspace)).toEqual(keys(workspace, "src"));
+    expect(presenceKeys({ kind: "local-path", path: "/x/a.png" }, workspace)).toEqual(keys(LocalFileScope.instance, "/x/a.png"));
+    const page = { kind: "page" as const, url: "file:///w/r.html", path: "/w/r.html" };
+    expect(presenceKeys({ ...page, workspace: { kind: "workspace", path: "r.html", directory: false } }, workspace)).toEqual(keys(workspace, "r.html"));
+    expect(presenceKeys({ ...page, workspace: null }, workspace)).toEqual(keys(LocalFileScope.instance, "/w/r.html"));
     expect(presenceKeys({ kind: "workspace", path: "a.md", directory: false }, null)).toEqual([]);
     expect(presenceKeys({ kind: "anchor", id: "x" }, workspace)).toEqual([]);
-  });
-
-  it("本机路径同时认链接的条目查询与交付物的现读", () => {
-    expect(presenceKeys({ kind: "local-path", path: "/x/a.png" }, workspace)).toEqual([
-      queryKeys.localEntry("/x/a.png"),
-      queryKeys.fileInfo(LocalFileScope.instance, "/x/a.png"),
-    ]);
   });
 });
 

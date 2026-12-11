@@ -1,7 +1,7 @@
 """宿主工具链路：认证、请求 / 应答配对、取消与时限、连接顶替与断开，以及错误到工具观察的映射。
 
-``TestClient.websocket_connect`` 扮演桌面宿主；工具侧经 ``call_host`` / ``HostLink.submit`` 在测试线程
-里调用，与生产中工具线程的用法一致。
+``TestClient.websocket_connect`` 扮演桌面宿主；工具侧经 ``call_client_tool`` /
+``call_host`` / ``HostLink.submit`` 在测试线程里调用，与生产中工具线程的用法一致。
 """
 
 from __future__ import annotations
@@ -22,9 +22,17 @@ from app.core.workflow.cancel.tool_call_cancellation_registry import (
     tool_call_cancellation_registry,
 )
 from app.service.depends import get_host_link
-from app.tools.host.errors import CANCELLED, TIMEOUT, UNAVAILABLE, HostCallError, HostCallStopped
-from app.tools.host.host_call import call_host, host_error_observation
-from app.tools.host.host_link import CLOSE_REPLACED, HOST_TOKEN_ENV, HostLink
+from app.tools.client_tools.errors import (
+    CANCELLED,
+    DEADLINE_EXCEEDED,
+    TIMEOUT,
+    TOOL_UNSUPPORTED,
+    UNAVAILABLE,
+    HostCallError,
+    HostCallStopped,
+)
+from app.tools.client_tools.host_call import call_client_tool, call_host, host_error_observation
+from app.tools.client_tools.host_link import CLOSE_REPLACED, HOST_TOKEN_ENV, HostLink
 
 TOKEN = "test-host-token"
 
@@ -43,8 +51,8 @@ def client() -> TestClient:
     return TestClient(app)
 
 
-def _hello(token: str = TOKEN) -> dict[str, object]:
-    return {"type": "hello", "token": token, "host": {"platform": "test", "pid": 1}}
+def _hello(token: str = TOKEN, tools: object = ("demo_slow",)) -> dict[str, object]:
+    return {"type": "hello", "token": token, "host": {"platform": "test", "pid": 1}, "tools": tools}
 
 
 def _wait_connected(link: HostLink, connected: bool = True) -> None:
@@ -62,6 +70,18 @@ def _context(tool_call_id: str = "call-1") -> ToolExecutionContext:
         step_id="step",
         run_id=1, turn=1,
         tool_call_id=tool_call_id,
+    )
+
+
+def _call_tool(
+    name: str, context: ToolExecutionContext | None = None, timeout_seconds: float = 5
+) -> object:
+    return call_client_tool(
+        name,
+        {"text": "hi"},
+        context={"locale": "zh"},
+        execution_context=context or _context(),
+        timeout_seconds=timeout_seconds,
     )
 
 
@@ -95,6 +115,71 @@ def test_first_frame_must_be_hello(link: HostLink, client: TestClient) -> None:
     assert exc.value.code == 1008
 
 
+@pytest.mark.parametrize("tools", [None, "demo_slow", [1]])
+def test_hello_must_list_the_tools_the_client_can_run(
+    link: HostLink, client: TestClient, tools: object
+) -> None:
+    with client.websocket_connect("/host/link") as ws:
+        ws.send_json(_hello(tools=tools))
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
+    assert exc.value.code == 1008
+
+
+def test_client_tool_call_carries_arguments_context_and_time_limit(
+    link: HostLink, client: TestClient
+) -> None:
+    with client.websocket_connect("/host/link") as ws, ThreadPoolExecutor(1) as pool:
+        ws.send_json(_hello())
+        _wait_connected(link)
+        pending = pool.submit(_call_tool, "demo_slow", timeout_seconds=12)
+        request = ws.receive_json()
+        ws.send_json({"id": request["id"], "result": "done"})
+        assert pending.result(timeout=2) == "done"
+    assert request["method"] == "tools/call"
+    assert request["params"] == {
+        "name": "demo_slow",
+        "session_id": 7,
+        "arguments": {"text": "hi"},
+        "context": {"locale": "zh"},
+        "timeout_ms": 12_000,
+    }
+    assert request["meta"] == {"session_id": 7, "tool_call_id": "call-1", "tool": "demo_slow"}
+
+
+def test_backend_outwaits_the_client_time_limit(
+    link: HostLink, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """客户端到点的答复（做到了哪一步）总能先到：过了时限、余量之内的答复仍被接住。"""
+    with client.websocket_connect("/host/link") as ws, ThreadPoolExecutor(1) as pool:
+        ws.send_json(_hello())
+        _wait_connected(link)
+        pending = pool.submit(_call_tool, "demo_slow", timeout_seconds=0.2)
+        request = ws.receive_json()
+        time.sleep(0.5)
+        ws.send_json(
+            {"id": request["id"], "error": {"code": DEADLINE_EXCEEDED, "message": "stopped"}}
+        )
+        with pytest.raises(HostCallError) as exc:
+            pending.result(timeout=2)
+    assert exc.value.code == DEADLINE_EXCEEDED
+
+
+def test_a_tool_the_client_does_not_list_is_refused_without_sending(
+    link: HostLink, client: TestClient
+) -> None:
+    with client.websocket_connect("/host/link") as ws:
+        ws.send_json(_hello())
+        _wait_connected(link)
+        with pytest.raises(HostCallError) as exc:
+            _call_tool("demo_missing")
+        assert exc.value.code == TOOL_UNSUPPORTED
+        # 没有发出过请求：客户端收到的第一帧就是后面这一条。
+        future = link.submit("demo.echo", {}, {})
+        assert ws.receive_json()["method"] == "demo.echo"
+        future.cancel()
+
+
 def test_requests_pair_with_out_of_order_replies(link: HostLink, client: TestClient) -> None:
     with client.websocket_connect("/host/link") as ws:
         ws.send_json(_hello())
@@ -125,7 +210,10 @@ def test_error_reply_surfaces_code_and_message(link: HostLink, client: TestClien
 
 def test_call_host_without_connection_is_unavailable(link: HostLink) -> None:
     with pytest.raises(HostCallError) as exc:
-        call_host("demo.echo", {}, execution_context=_context(), timeout_seconds=5)
+        call_host("demo.echo", {}, timeout_seconds=5)
+    assert exc.value.code == UNAVAILABLE
+    with pytest.raises(HostCallError) as exc:
+        _call_tool("demo_slow")
     assert exc.value.code == UNAVAILABLE
 
 
@@ -135,7 +223,7 @@ def test_cancelled_tool_call_sends_cancel_to_host(link: HostLink, client: TestCl
         ws.send_json(_hello())
         _wait_connected(link)
         pending = pool.submit(
-            call_host, "demo.slow", {}, execution_context=context, timeout_seconds=10
+            _call_tool, "demo_slow", context=context, timeout_seconds=10
         )
         request = ws.receive_json()
         tool_call_cancellation_registry.mark_cancelled(context.session_id, context.tool_call_id, StopCause.USER_STOPPED_CALL)
@@ -155,7 +243,7 @@ def test_timeout_abandons_request_and_notifies_host(link: HostLink, client: Test
         _wait_connected(link)
         with ThreadPoolExecutor(1) as pool:
             pending = pool.submit(
-                call_host, "demo.slow", {}, execution_context=None, timeout_seconds=0.3
+                call_host, "demo.slow", {}, timeout_seconds=0.3
             )
             request = ws.receive_json()
             with pytest.raises(HostCallError) as exc:
@@ -234,6 +322,8 @@ def test_notify_sends_without_waiting(link: HostLink, client: TestClient) -> Non
         (CANCELLED, "cancelled", None),
         (UNAVAILABLE, "error", "宿主不可用"),
         (TIMEOUT, "error", "宿主超时"),
+        (DEADLINE_EXCEEDED, "error", "到点停下"),
+        (TOOL_UNSUPPORTED, "error", "客户端没有这个工具"),
         ("INTERNAL", "error", "执行失败"),
     ],
 )

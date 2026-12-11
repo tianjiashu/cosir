@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import imageLimits from "@/electron/main/browser/contract/image-limits.json";
+import contract from "@/electron/main/client-tools/contract.json";
 import { click } from "@/electron/main/browser/input/pointer";
 import { captureScreenshot } from "@/electron/main/browser/page-capture";
 import { geometryOf, type LayoutMetrics } from "@/electron/main/browser/page-geometry";
@@ -74,7 +74,7 @@ describe("captureScreenshot 截区", () => {
   });
 });
 
-const MAX_SIDE = imageLimits.maxSidePx;
+const MAX_SIDE = contract.image_max_side_px;
 const LEFT_CLICK = { button: "left" as const, clickCount: 1 as const, repeat: 1, modifiers: [] };
 
 /**

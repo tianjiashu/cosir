@@ -1,6 +1,6 @@
 """``GET /sessions/{id}/browser-context``：用户在面板里新开标签前取的标签上下文。
 
-与 Agent 路径（``call_browser``）共用 ``tab_context`` 的解析；这里验证 HTTP 形状、按 Session 解析出
+与 Agent 路径（``BrowserTool.client_context``）共用 ``tab_context`` 的解析；这里验证 HTTP 形状、按 Session 解析出
 工作区下载目录与显示会话，以及 404 映射。
 """
 

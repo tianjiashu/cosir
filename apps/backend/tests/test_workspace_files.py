@@ -227,6 +227,19 @@ def test_http_contract_and_resource_range(files, workspace_root):
         missing_file = client.get("/workspaces/1/files/info", params={"path": "missing"})
         assert missing_file.status_code == 404
         assert missing_file.json()["detail"]["code"] == "FILE_NOT_FOUND"
+        # 点开前的验证：只说是文件还是文件夹；工作区不在与文件不在是两种码，前者不能被当成文件不存在。
+        (workspace_root / "folder").mkdir()
+        for path, kind in (("data.txt", "file"), ("folder", "directory"), ("", "directory")):
+            answer = client.get("/workspaces/1/files/entry", params={"path": path})
+            assert answer.json()["kind"] == kind, path
+        for workspace, code in ((1, "FILE_NOT_FOUND"), (2, "WORKSPACE_NOT_FOUND")):
+            answer = client.get(f"/workspaces/{workspace}/files/entry", params={"path": "gone"})
+            assert (answer.status_code, answer.json()["detail"]["code"]) == (404, code)
+        # 写法上就不可能存在的路径（把文件当文件夹、名字超长）也是不存在，不是读取故障。
+        for path in ("data.txt/inner.py", "x" * 300):
+            for url, full in (("/workspaces/1/files/entry", path), ("/local-files/entry", str(workspace_root / path))):
+                answer = client.get(url, params={"path": full})
+                assert (answer.status_code, answer.json()["detail"]["code"]) == (404, "FILE_NOT_FOUND"), url
         missing_workspace = client.get("/workspaces/2/files/info", params={"path": "data.txt"})
         assert missing_workspace.status_code == 404
         assert missing_workspace.json()["detail"]["code"] == "WORKSPACE_NOT_FOUND"

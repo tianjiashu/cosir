@@ -1,4 +1,4 @@
-"""浏览器工具：宿主参数组装、页面正文、错误映射、模型 schema，以及 Session 删除后的回收通知。
+"""浏览器工具：请求信封、页面正文、错误映射、模型 schema，以及 Session 删除后的回收通知。
 
 结果形状与正文渲染的跨语言样例另由 ``test_browser_contract_guard.py`` 核对。
 
@@ -30,19 +30,8 @@ from app.core.tool.schemas.model_tool_schema import strict_parameters_schema
 from app.core.tool.validation.arguments import validate_tool_arguments
 from app.service import depends as service_depends
 from app.service.session.session_service import SessionService
-from app.tools.host.errors import UNAVAILABLE, HostCallError
-from app.tools.tool_handler.browser import (
-    BrowserActTool,
-    BrowserEvaluateTool,
-    BrowserLogsTool,
-    BrowserNavigateTool,
-    BrowserScreenshotTool,
-    BrowserSnapshotTool,
-    BrowserTabsTool,
-)
-from app.tools.tool_handler.browser.errors import BROWSER_ERRORS
-from app.tools.tool_handler.browser.rendering import logs_text
-from app.tools.tool_models import (
+from app.tools.client_tools.browser.act import BrowserActTool
+from app.tools.client_tools.browser.args import (
     BrowserActArgs,
     BrowserEvaluateArgs,
     BrowserLogsArgs,
@@ -51,6 +40,15 @@ from app.tools.tool_models import (
     BrowserSnapshotArgs,
     BrowserTabsArgs,
 )
+from app.tools.client_tools.browser.errors import BROWSER_ERRORS
+from app.tools.client_tools.browser.evaluate import BrowserEvaluateTool
+from app.tools.client_tools.browser.logs import BrowserLogsTool
+from app.tools.client_tools.browser.navigate import BrowserNavigateTool
+from app.tools.client_tools.browser.rendering import logs_text
+from app.tools.client_tools.browser.screenshot import BrowserScreenshotTool
+from app.tools.client_tools.browser.snapshot import BrowserSnapshotTool
+from app.tools.client_tools.browser.tabs import BrowserTabsTool
+from app.tools.client_tools.errors import UNAVAILABLE, HostCallError
 
 PAGE: dict[str, Any] = {
     "tab_id": "t1",
@@ -97,26 +95,28 @@ TABS: list[dict[str, Any]] = [
 
 
 class FakeLink:
-    """记下每次 submit，按预设返回结果或错误；``by_method`` 按方法名给不同结果。"""
+    """记下每次工具调用（工具名、信封、日志 meta），按预设返回结果或错误。"""
 
-    def __init__(self, outcome: object, by_method: dict[str, object] | None = None) -> None:
+    def __init__(self, outcome: object) -> None:
         self.outcome = outcome
-        self.by_method = by_method or {}
         self.calls: list[tuple[str, dict[str, Any], dict[str, Any]]] = []
         self.notifications: list[tuple[str, dict[str, Any]]] = []
 
-    def submit(self, method: str, params: dict[str, Any], meta: dict[str, Any]) -> Future[Any]:
-        self.calls.append((method, params, meta))
+    def submit_tool(self, name: str, params: dict[str, Any], meta: dict[str, Any]) -> Future[Any]:
+        self.calls.append((name, params, meta))
         future: Future[Any] = Future()
-        outcome = self.by_method.get(method, self.outcome)
-        if isinstance(outcome, BaseException):
-            future.set_exception(outcome)
+        if isinstance(self.outcome, BaseException):
+            future.set_exception(self.outcome)
         else:
-            future.set_result(outcome)
+            future.set_result(self.outcome)
         return future
 
     def notify(self, method: str, params: dict[str, Any]) -> None:
         self.notifications.append((method, params))
+
+    def sent(self, index: int = 0) -> dict[str, Any]:
+        """第 ``index`` 次调用发给客户端的工具参数。"""
+        return self.calls[index][1]["arguments"]
 
 
 @pytest.fixture
@@ -131,8 +131,8 @@ def context() -> ToolExecutionContext:
     )
 
 
-def _install(monkeypatch: pytest.MonkeyPatch, outcome: object, **by_method: object) -> FakeLink:
-    link = FakeLink(outcome, {f"browser.{name}": value for name, value in by_method.items()})
+def _install(monkeypatch: pytest.MonkeyPatch, outcome: object) -> FakeLink:
+    link = FakeLink(outcome)
     monkeypatch.setattr(service_depends, "get_host_link", lambda: link)
     # 标签上下文按所有权解析显示会话；这里的会话都是侧栏会话，显示在自己页上。
     monkeypatch.setattr(
@@ -151,27 +151,39 @@ def test_navigate_sends_session_and_tab_context(
     monkeypatch.setattr(Settings, "BROWSER_MAX_TABS", 9)
 
     observation = BrowserNavigateTool().execute(
-        "https://example.com/", None, None, False, None, None, execution_context=context
+        url="https://example.com/",
+        action=None,
+        tab=None,
+        new_tab=False,
+        viewport=None,
+        color_scheme=None,
+        execution_context=context,
     )
 
     assert observation.status == "success"
-    method, params, meta = link.calls[0]
-    assert method == "browser.navigate"
-    # 参数模型的每个字段都照原样发（未给的为 null，宿主按「未给」理解，如没有 tab 即用当前
-    # 标签）：这正是导出 schema 描述的线上形状。下载目录是工作区 .cosir/Download 的绝对路径。
+    name, params, meta = link.calls[0]
+    assert name == "browser_navigate"
+    # 参数模型的每个字段都照原样发（未给的为 null，客户端按「未给」理解，如没有 tab 即用当前标签）：这正是导出契约
+    # 描述的线上形状。后端补充的事实在 context 里，不与参数混放；下载目录是工作区 .cosir/Download 的绝对路径。
     assert params == {
+        "name": "browser_navigate",
         "session_id": 42,
-        "limits": {"per_session": 3, "total": 9},
-        "download_dir": str(Path(".").resolve() / ".cosir" / "Download"),
-        "display_session_id": 42,
-        "url": "https://example.com/",
-        "action": None,
-        "tab": None,
-        "new_tab": False,
-        "viewport": None,
-        "color_scheme": None,
+        "arguments": {
+            "url": "https://example.com/",
+            "action": None,
+            "tab": None,
+            "new_tab": False,
+            "viewport": None,
+            "color_scheme": None,
+        },
+        "context": {
+            "limits": {"per_session": 3, "total": 9},
+            "download_dir": str(Path(".").resolve() / ".cosir" / "Download"),
+            "display_session_id": 42,
+        },
+        "timeout_ms": 60_000,
     }
-    assert meta == {"session_id": 42, "tool_call_id": "call-9"}
+    assert meta == {"session_id": 42, "tool_call_id": "call-9", "tool": "browser_navigate"}
     assert observation.display_data == {
         "kind": "browser-page",
         "tab_id": "t1",
@@ -194,7 +206,7 @@ def test_page_content_fences_the_snapshot_and_reports_context(
     _install(monkeypatch, page)
 
     content = (
-        BrowserSnapshotTool().execute("t1", "outline", "page", None, None, execution_context=context).content
+        BrowserSnapshotTool().execute(tab="t1", format="outline", scope="page", find=None, from_line=None, execution_context=context).content
     )
 
     assert content.startswith(
@@ -220,7 +232,7 @@ def test_host_errors_become_controlled_observations(
     _install(monkeypatch, HostCallError(code, "detail from host"))
 
     observation = BrowserNavigateTool().execute(
-        None, "reload", "t1", False, None, None, execution_context=context
+        url=None, action="reload", tab="t1", new_tab=False, viewport=None, color_scheme=None, execution_context=context
     )
 
     assert observation.status == "error"
@@ -259,7 +271,7 @@ def test_page_blocked_by_dialog_reports_it_instead_of_a_snapshot(
     _install(monkeypatch, {**PAGE, "snapshot": "", "dialog": dialog})
 
     content = (
-        BrowserSnapshotTool().execute(None, "outline", "page", None, None, execution_context=context).content
+        BrowserSnapshotTool().execute(tab=None, format="outline", scope="page", find=None, from_line=None, execution_context=context).content
     )
 
     assert "<page_snapshot" not in content
@@ -291,12 +303,12 @@ def test_snapshot_pages_from_the_given_line(
 ) -> None:
     link = _install(monkeypatch, PAGE)
 
-    BrowserSnapshotTool().execute(None, "outline", "page", None, 120, execution_context=context)
-    BrowserSnapshotTool().execute(None, "text", "viewport", "Buy", None, execution_context=context)
+    BrowserSnapshotTool().execute(tab=None, format="outline", scope="page", find=None, from_line=120, execution_context=context)
+    BrowserSnapshotTool().execute(tab=None, format="text", scope="viewport", find="Buy", from_line=None, execution_context=context)
 
-    assert (link.calls[0][1]["from_line"], link.calls[0][1]["format"]) == (120, "outline")
+    assert (link.sent()["from_line"], link.sent()["format"]) == (120, "outline")
     # 不分页时发 null：宿主按「未给」从第 1 行读；视图参数（含投影 format）原样转发。
-    sent = link.calls[1][1]
+    sent = link.sent(1)
     assert (sent["format"], sent["from_line"], sent["scope"], sent["find"]) == ("text", None, "viewport", "Buy")
 
 
@@ -346,10 +358,10 @@ def test_new_actions_reach_the_host_as_dumped(
         {"type": "wait_for", "text": None, "text_gone": "Loading", "seconds": None},
     )
 
-    BrowserActTool().execute(actions, None, execution_context=context)
+    BrowserActTool().execute(actions=actions, tab=None, execution_context=context)
 
     # 动作照 model_dump() 原样发（未填的为 null），与宿主按导出 schema 校验的形状一致。
-    assert link.calls[0][1]["actions"] == actions
+    assert link.sent()["actions"] == actions
     _assert_wire_shape(BrowserActTool.name, link.calls[0])
 
 
@@ -378,17 +390,17 @@ def test_upload_sends_absolute_paths_of_existing_files(
     )
     actions = _actions({"type": "upload", "paths": ["report.pdf", str(outside)], "ref": None})
 
-    BrowserActTool().execute(actions, None, execution_context=context)
+    BrowserActTool().execute(actions=actions, tab=None, execution_context=context)
 
-    sent = link.calls[0][1]["actions"]
+    sent = link.sent()["actions"]
     assert sent == [
         {"type": "upload", "paths": [str(tmp_path / "report.pdf"), str(outside)], "ref": None}
     ]
     _assert_wire_shape(BrowserActTool.name, link.calls[0])
 
     missing = BrowserActTool().execute(
-        _actions({"type": "click", "ref": "e1"}, {"type": "upload", "paths": ["nope.pdf"]}),
-        None,
+        actions=_actions({"type": "click", "ref": "e1"}, {"type": "upload", "paths": ["nope.pdf"]}),
+        tab=None,
         execution_context=context,
     )
     assert missing.status == "error"
@@ -421,10 +433,10 @@ def test_dialog_action_follows_the_action_that_opens_it(
         {"type": "dialog", "accept": True, "text": "Ada", "id": 7},
     )
 
-    BrowserActTool().execute(actions, None, execution_context=context)
+    BrowserActTool().execute(actions=actions, tab=None, execution_context=context)
 
     # 省略 id 时发 null：宿主据此只回答同一次调用里前面的动作弹出的弹窗。
-    assert link.calls[0][1]["actions"][1] == {
+    assert link.sent()["actions"][1] == {
         "type": "dialog",
         "accept": True,
         "text": None,
@@ -460,8 +472,8 @@ def test_act_stopped_by_a_dialog_points_to_the_dialog_action(
     content = (
         BrowserActTool()
         .execute(
-            _actions({"type": "click", "ref": "e1"}, {"type": "click", "ref": "e2"}),
-            None,
+            actions=_actions({"type": "click", "ref": "e1"}, {"type": "click", "ref": "e2"}),
+            tab=None,
             execution_context=context,
         )
         .content
@@ -500,8 +512,8 @@ def test_act_answering_the_wrong_dialog_explains_how_to_pick_it(
     content = (
         BrowserActTool()
         .execute(
-            _actions({"type": "dialog", "accept": True, "text": None, "id": 4}),
-            None,
+            actions=_actions({"type": "dialog", "accept": True, "text": None, "id": 4}),
+            tab=None,
             execution_context=context,
         )
         .content
@@ -635,8 +647,8 @@ def test_scroll_end_comes_back_with_advice(
     _install(monkeypatch, outcome)
 
     observation = BrowserActTool().execute(
-        _actions({"type": "scroll", "direction": "down", "ref": None}),
-        None,
+        actions=_actions({"type": "scroll", "direction": "down", "ref": None}),
+        tab=None,
         execution_context=context,
     )
 
@@ -644,9 +656,9 @@ def test_scroll_end_comes_back_with_advice(
     assert "failed (SCROLL_END: the page is already at the bottom)" in (observation.content)
 
 
-_HOST_SCHEMA = (
+_CONTRACT = (
     Path(__file__).resolve().parents[1].parent
-    / "desktop/electron/main/browser/contract/tool-args.schema.json"
+    / "desktop/electron/main/client-tools/contract.json"
 )
 
 
@@ -759,10 +771,10 @@ def test_every_tool_sends_exactly_the_exported_wire_shape(
     arguments: dict[str, Any],
     outcome: object,
 ) -> None:
-    """请求方向的契约：handler 实际发给宿主的参数（去掉宿主自己的三个键）必须符合导出的 schema。
+    """请求方向的契约：实际发给客户端的参数必须符合导出的契约。
 
-    导出的 schema 要求参数模型的每个字段都在；handler 漏转发一个字段，宿主只会在运行时报
-    ``INVALID_PARAMS``——这里在测试里拦下。截图要存附件，在它自己的用例里用同一个断言。
+    契约要求参数模型的每个字段都在；多一个或少一个，客户端只会在运行时报 ``INVALID_PARAMS``
+    ——这里在测试里拦下。截图要存附件，在它自己的用例里用同一个断言。
     """
 
     link = _install(monkeypatch, outcome)
@@ -771,20 +783,13 @@ def test_every_tool_sends_exactly_the_exported_wire_shape(
     _assert_wire_shape(tool.name, link.calls[0])
 
 
-# ``call_browser`` 给每个请求加的宿主键（会话与标签上下文），不属于工具参数，不按导出的 schema 校验。
-_HOST_KEYS = ("session_id", "limits", "download_dir", "display_session_id")
-
-
 def _assert_wire_shape(tool_name: str, call: tuple[str, dict[str, Any], Any]) -> None:
-    method, params, _ = call
-    schema = json.loads(_HOST_SCHEMA.read_text(encoding="utf-8"))[tool_name]
-    sent = {
-        k: v
-        for k, v in params.items()
-        if k not in _HOST_KEYS
-    }
-    errors = [error.message for error in Draft202012Validator(schema).iter_errors(sent)]
-    assert method == f"browser.{tool_name.removeprefix('browser_')}"
+    name, params, _ = call
+    schema = json.loads(_CONTRACT.read_text(encoding="utf-8"))["tools"][tool_name]
+    errors = [
+        error.message for error in Draft202012Validator(schema).iter_errors(params["arguments"])
+    ]
+    assert name == params["name"] == tool_name
     assert not errors, errors
 
 
@@ -854,11 +859,10 @@ def test_act_reports_where_it_stopped_and_returns_the_fresh_page(
     )
     assert validation.ok, validation.error
     actions = validation.arguments["actions"]
-    observation = BrowserActTool().execute(actions, None, execution_context=context)
+    observation = BrowserActTool().execute(actions=actions, tab=None, execution_context=context)
 
-    _, params, _ = link.calls[0]
     # 校验后 model_dump() 的字典原样发给宿主（每个字段都在）。
-    assert params["actions"] == actions
+    assert link.sent()["actions"] == actions
     first_line = observation.content.splitlines()[0]
     assert first_line == "actions: 1 of 2 done"
     assert "Use refs from the latest snapshot." in observation.content
@@ -904,7 +908,7 @@ def test_screenshot_is_stored_as_attachment_and_handed_to_the_model(
     element = BrowserScreenshotTool().execute(
         full_page=False, ref="e7", region=None, tab=None, execution_context=context
     )
-    assert link.calls[1][1]["ref"] == "e7"
+    assert link.sent(1)["ref"] == "e7"
     _assert_wire_shape("browser_screenshot", link.calls[1])
     assert (
         "screenshot: element e7; pixels are not browser_act coordinates (the image follows)"
@@ -916,7 +920,7 @@ def test_screenshot_is_stored_as_attachment_and_handed_to_the_model(
     region = BrowserScreenshotTool().execute(
         full_page=False, ref=None, region=box, tab=None, execution_context=context
     )
-    assert link.calls[2][1]["region"] == box
+    assert link.sent(2)["region"] == box
     _assert_wire_shape("browser_screenshot", link.calls[2])
     assert "screenshot: the given region; pixels are not browser_act coordinates" in region.content
 
@@ -983,7 +987,7 @@ def test_tabs_lists_with_the_current_tab_marked(
             },
         ],
     )
-    content = BrowserTabsTool().execute("list", None, execution_context=context).content
+    content = BrowserTabsTool().execute(action="list", tab=None, execution_context=context).content
     # 标题来自各个网站，整张列表在一个 untrusted 块里。
     assert content.startswith(
         '<tab_list source="open tabs" untrusted>\n'
@@ -1012,7 +1016,7 @@ def test_navigate_sends_emulation_before_loading(
 
     BrowserNavigateTool().execute(**arguments, execution_context=context)
 
-    params = link.calls[0][1]
+    params = link.sent()
     assert params["viewport"] == {"width": 390, "height": 844, "mobile": True}
     assert params["color_scheme"] == "dark"
     with pytest.raises(ValidationError):
@@ -1057,13 +1061,8 @@ def test_logs_sends_every_field_and_renders_entries(
 
     observation = BrowserLogsTool().execute(**arguments, execution_context=context)
 
-    method, params, _ = link.calls[0]
-    assert method == "browser.logs"
-    assert {
-        key: params[key]
-        for key in params
-        if key not in _HOST_KEYS
-    } == {
+    assert link.calls[0][0] == "browser_logs"
+    assert link.sent() == {
         "kind": "console",
         "since": None,
         "level": "warning",
@@ -1132,7 +1131,7 @@ def test_logs_body_read_renders_the_body_inside_its_boundary(
 
     observation = BrowserLogsTool().execute(**arguments, execution_context=context)
 
-    assert link.calls[0][1]["body"] == 20
+    assert link.sent()["body"] == 20
     assert observation.status == "success"
     assert "request: #20 POST http://a/api/save → 500 (Fetch, 31 ms)" in observation.content
     assert "quota exceeded" in observation.content
@@ -1160,10 +1159,10 @@ def test_evaluate_error_is_a_script_result_with_the_page_header(
     }
     link = _install(monkeypatch, result)
 
-    observation = BrowserEvaluateTool().execute("boom()", None, None, execution_context=context)
+    observation = BrowserEvaluateTool().execute(expression="boom()", ref=None, tab=None, execution_context=context)
 
-    assert link.calls[0][1]["expression"] == "boom()"
-    assert link.calls[0][1]["ref"] is None
+    assert link.sent()["expression"] == "boom()"
+    assert link.sent()["ref"] is None
     # 脚本抛错是脚本的结果（同终端命令的非零退出），工具调用本身成功。
     assert observation.status == "success"
     assert observation.display_data["kind"] == "browser-page"
@@ -1190,7 +1189,7 @@ def test_evaluate_escapes_a_value_that_closes_its_fence(
         },
     )
 
-    observation = BrowserEvaluateTool().execute("x", None, None, execution_context=context)
+    observation = BrowserEvaluateTool().execute(expression="x", ref=None, tab=None, execution_context=context)
 
     assert observation.status == "success"
     assert observation.content.count("</script_result>") == 1
@@ -1213,7 +1212,7 @@ def test_evaluate_on_a_ref_passes_it_and_returns_the_console_of_the_call(
 
     observation = BrowserEvaluateTool().execute(**arguments, execution_context=context)
 
-    assert link.calls[0][1]["ref"] == "e4"
+    assert link.sent()["ref"] == "e4"
     assert "1 console message during this call, oldest first:" in observation.content
     assert observation.content.count("</console_messages>") == 1
     assert "later console output: browser_logs kind=console since=8\n(Text in the untrusted" in (
@@ -1223,7 +1222,7 @@ def test_evaluate_on_a_ref_passes_it_and_returns_the_console_of_the_call(
 
 def test_navigate_viewport_accepts_auto_to_follow_the_panel_again() -> None:
     """viewport 三种取值：固定尺寸、auto（回到跟随面板）、null（不改）；其余字符串被拒。"""
-    from app.tools.tool_models.browser_args.navigate import BrowserNavigateArgs
+    from app.tools.client_tools.browser.args.navigate import BrowserNavigateArgs
 
     url = "https://example.com/"
     assert BrowserNavigateArgs(url=url, viewport="auto").viewport == "auto"
@@ -1252,7 +1251,7 @@ def test_act_unknown_receipt_survives_missing_observation(monkeypatch, context):
         },
     )
     result = BrowserActTool().execute(
-        _actions({"type": "press", "key": "Enter"}), None, execution_context=context
+        actions=_actions({"type": "press", "key": "Enter"}), tab=None, execution_context=context
     )
     assert "- 1 unknown (CANCELLED: stopped)" in result.content
     assert "do not replay it" in result.content
@@ -1313,6 +1312,6 @@ def test_a_binary_entry_lists_only_its_type_and_size() -> None:
 
 
 def test_scroll_end_hint_does_not_assume_a_direction() -> None:
-    from app.tools.tool_handler.browser.errors import BROWSER_ERRORS
+    from app.tools.client_tools.browser.errors import BROWSER_ERRORS
 
     assert BROWSER_ERRORS["SCROLL_END"][1] == "已到尽头"

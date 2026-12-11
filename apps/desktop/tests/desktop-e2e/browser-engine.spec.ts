@@ -262,30 +262,33 @@ type HostRequest<M extends HostMethod> = Omit<HostRequestOf<M>, Filled<M>> & Par
 /** 在 main 进程里调用 `BrowserHost` 的方法，把 `HostMethodError` 转成可序列化的结果。 */
 function call<M extends HostMethod>(method: M, request: HostRequest<M>): Promise<Outcome> {
   const defaults = (CALL_DEFAULTS as Record<string, object>)[method] ?? {};
-  return app.evaluate(async (_electron, { method, request, downloadDir }) => {
+  return app.evaluate(async (_electron, { method, request, downloadDir, timeoutMs }) => {
     const { host } = (globalThis as unknown as { browserHarness: { host: Record<string, (...args: unknown[]) => Promise<unknown>> } }).browserHarness;
     try {
       // 每个请求都带标签上下文（宿主据此刷新上限）；用例没指定时给宽松的上限。
       const withContext = { context: { limits: { perSession: 5, total: 50 }, downloadDir, displaySessionId: 1 }, ...request };
-      return { ok: true as const, value: await host[method](withContext, new AbortController().signal) as unknown as Page };
+      return { ok: true as const, value: await host[method](withContext, new AbortController().signal, timeoutMs) as unknown as Page };
     } catch (error) {
       const failure = error as { code?: string; message?: string };
       return { ok: false as const, code: failure.code ?? "UNKNOWN", message: failure.message ?? String(error) };
     }
-  }, { method, request: { ...defaults, ...(request as object) }, downloadDir: DOWNLOAD_DIR });
+  }, { method, request: { ...defaults, ...(request as object) }, downloadDir: DOWNLOAD_DIR, timeoutMs: CALL_TIMEOUT_MS });
 }
+
+/** 用例统一的调用时限：取后端给 browser_act 的时限，其余工具更短的时限由公用部分的单测覆盖。 */
+const CALL_TIMEOUT_MS = 330_000;
 
 type LinkOutcome = { ok: true; value: Record<string, unknown> } | { ok: false; code: string; message: string };
 
-/** 后端照参数模型的 `model_dump()` 发送：每个字段都在，未填的为 null。这里按方法与动作类型补齐。 */
+/** 后端照参数模型的 `model_dump()` 发送：每个字段都在，未填的为 null。这里按工具与动作类型补齐。 */
 const WIRE_DEFAULTS: Record<string, Record<string, unknown>> = {
-  "browser.navigate": { url: null, action: null, tab: null, new_tab: false, viewport: null, color_scheme: null },
-  "browser.snapshot": { tab: null, format: "outline", scope: "page", find: null, from_line: null },
-  "browser.act": { tab: null },
-  "browser.logs": { since: null, level: null, failed_only: false, pattern: null, limit: 50, body: null, tab: null },
-  "browser.evaluate": { ref: null, tab: null },
-  "browser.screenshot": { tab: null, full_page: false, ref: null, region: null },
-  "browser.tabs": { tab: null },
+  browser_navigate: { url: null, action: null, tab: null, new_tab: false, viewport: null, color_scheme: null },
+  browser_snapshot: { tab: null, format: "outline", scope: "page", find: null, from_line: null },
+  browser_act: { tab: null },
+  browser_logs: { since: null, level: null, failed_only: false, pattern: null, limit: 50, body: null, tab: null },
+  browser_evaluate: { ref: null, tab: null },
+  browser_screenshot: { tab: null, full_page: false, ref: null, region: null },
+  browser_tabs: { tab: null },
 };
 const POINT_DEFAULTS = { ref: null, x: null, y: null };
 const ACTION_DEFAULTS: Record<string, Record<string, unknown>> = {
@@ -298,8 +301,8 @@ const ACTION_DEFAULTS: Record<string, Record<string, unknown>> = {
   hover: POINT_DEFAULTS,
 };
 
-function wireParams(method: string, params: Record<string, unknown>): Record<string, unknown> {
-  const filled = { ...WIRE_DEFAULTS[method], ...params };
+function wireArguments(tool: string, args: Record<string, unknown>): Record<string, unknown> {
+  const filled = { ...WIRE_DEFAULTS[tool], ...args };
   if (Array.isArray(filled.actions)) {
     filled.actions = (filled.actions as Record<string, unknown>[]).map((action) => {
       const wire = { ...ACTION_DEFAULTS[action.type as string], ...action };
@@ -311,19 +314,20 @@ function wireParams(method: string, params: Record<string, unknown>): Record<str
   return filled;
 }
 
-/** 按后端发来的线上形状调用方法（经注册表、schema 校验与 `wire.ts`），覆盖链路两端的适配层。 */
-function link(method: string, sessionId: number, params: Record<string, unknown>): Promise<LinkOutcome> {
-  params = wireParams(method, params);
-  return app.evaluate(async (_electron, { method, sessionId, params, downloadDir }) => {
-    const { invoke } = (globalThis as unknown as { browserHarness: { invoke: (method: string, params: unknown) => Promise<unknown> } }).browserHarness;
+/** 按后端发来的信封调用工具（经注册表、契约校验、时限与 `wire.ts`），覆盖链路两端的适配层。 */
+function link(tool: string, sessionId: number, args: Record<string, unknown>): Promise<LinkOutcome> {
+  return app.evaluate(async (_electron, request) => {
+    const { callTool } = (globalThis as unknown as { browserHarness: { callTool: (params: unknown) => Promise<unknown> } }).browserHarness;
     try {
-      const value = await invoke(method, { session_id: sessionId, limits: { per_session: 5, total: 50 }, download_dir: downloadDir, display_session_id: sessionId, ...params });
-      return { ok: true as const, value: value as Record<string, unknown> };
+      return { ok: true as const, value: await callTool(request) as Record<string, unknown> };
     } catch (error) {
       const failure = error as { code?: string; message?: string };
       return { ok: false as const, code: failure.code ?? "UNKNOWN", message: failure.message ?? String(error) };
     }
-  }, { method, sessionId, params, downloadDir: DOWNLOAD_DIR });
+  }, {
+    name: tool, session_id: sessionId, arguments: wireArguments(tool, args), timeout_ms: CALL_TIMEOUT_MS,
+    context: { limits: { per_session: 5, total: 50 }, download_dir: DOWNLOAD_DIR, display_session_id: sessionId },
+  });
 }
 
 function valueOf(outcome: LinkOutcome): Record<string, unknown> {
@@ -412,10 +416,10 @@ test("opens local files by path and follows links between them", async () => {
   fs.writeFileSync(path.join(dir, "style.css"), "h1 { color: rgb(255, 0, 0) }");
   fs.writeFileSync(path.join(dir, "首页 示例.html"), `<title>本机首页</title><link rel="stylesheet" href="style.css"><h1>Home</h1><a href="next.html">Next</a>`);
   fs.writeFileSync(path.join(dir, "next.html"), `<title>Next local</title><p>Second local page</p>`);
-  const page = observedValueOf(await link("browser.navigate", 31, { url: path.join(dir, "首页 示例.html") }));
+  const page = observedValueOf(await link("browser_navigate", 31, { url: path.join(dir, "首页 示例.html") }));
   expect(page).toMatchObject({ title: "本机首页" });
   expect(String(page.url)).toMatch(/^file:\/\/.*\/%E9%A6%96%E9%A1%B5%20%E7%A4%BA%E4%BE%8B\.html$/);
-  expect(valueOf(await link("browser.evaluate", 31, { expression: "getComputedStyle(document.querySelector('h1')).color" })).value).toBe('"rgb(255, 0, 0)"');
+  expect(valueOf(await link("browser_evaluate", 31, { expression: "getComputedStyle(document.querySelector('h1')).color" })).value).toBe('"rgb(255, 0, 0)"');
   const next = refOf(String(page.snapshot), "link", "Next");
   await call("act", { sessionId: 31, actions: [clickOn(next)] });
   await expect.poll(async () => pageOf(await call("snapshot", { sessionId: 31 })).title).toBe("Next local");
@@ -429,8 +433,8 @@ test("opens local files by path and follows links between them", async () => {
 test("grants site permissions", async () => {
   await navigate(32, { url: `${origin}/second` });
   const state = (name: string) => `navigator.permissions.query({ name: "${name}" }).then((status) => status.state)`;
-  expect(valueOf(await link("browser.evaluate", 32, { expression: state("clipboard-write") })).value).toBe('"granted"');
-  expect(valueOf(await link("browser.evaluate", 32, { expression: state("geolocation") })).value).toBe('"granted"');
+  expect(valueOf(await link("browser_evaluate", 32, { expression: state("clipboard-write") })).value).toBe('"granted"');
+  expect(valueOf(await link("browser_evaluate", 32, { expression: state("geolocation") })).value).toBe('"granted"');
   await app.evaluate(() => {
     (globalThis as unknown as { browserHarness: { host: { dropSessions(ids: number[]): void } } }).browserHarness.host.dropSessions([32]);
   });
@@ -454,7 +458,7 @@ test("recovers from a renderer crash by navigating again", async () => {
 test("recovers by navigating after the page crashes during an agent operation", async () => {
   const roomyNavigate = (url: string) => call("navigate", { sessionId: 35, target: { url }, context: context(roomy) });
   const tabId = pageOf(await roomyNavigate(`${origin}/form`)).tabId;
-  const running = link("browser.evaluate", 35, { expression: "new Promise((resolve) => setTimeout(resolve, 30000))" });
+  const running = link("browser_evaluate", 35, { expression: "new Promise((resolve) => setTimeout(resolve, 30000))" });
   await app.evaluate(async (_electron, tabId) => {
     await new Promise((resolve) => setTimeout(resolve, 300));
     const { host } = (globalThis as unknown as { browserHarness: { host: { tabs: Map<string, { tab: { view: Electron.WebContentsView } }> } } }).browserHarness;
@@ -476,7 +480,7 @@ test("keeps tabs per session, enforces limits and drops a session's tabs", async
   expect(await navigate(3, { url: `${origin}/second` })).toMatchObject({ ok: true });
   expect(await navigate(4, { url: `${origin}/second` })).toMatchObject({ ok: false, code: "TAB_LIMIT" });
   // 后端在链路连上时按这份清单对账回收（删除通知丢失时的兜底）。
-  const owners = async () => (valueOf(await link("browser.sessionIds", 0, {})) as { session_ids: number[] }).session_ids;
+  const owners = async () => app.evaluate(() => (globalThis as unknown as { browserHarness: { host: { sessionIds(): number[] } } }).browserHarness.host.sessionIds());
   expect(await owners()).toEqual(expect.arrayContaining([1, 2, 3]));
 
   await app.evaluate(() => {
@@ -686,7 +690,7 @@ test("pages long snapshots with stable refs, then hovers, presses shortcuts and 
 test("scrolls the page when body is the scroll container, with and without a ref", async () => {
   const page = pageOf(await call("navigate", { sessionId: 30, target: { url: `${origin}/body-scroll` }, context: context(roomy) }));
   const top = refOf(page.snapshot, "button", "Top");
-  const scrollTop = async () => Number(valueOf(await link("browser.evaluate", 30, { expression: "document.body.scrollTop" })).value as string);
+  const scrollTop = async () => Number(valueOf(await link("browser_evaluate", 30, { expression: "document.body.scrollTop" })).value as string);
 
   const byPage = pageOf(await call("act", { sessionId: 30, actions: [{ type: "scroll", direction: "down" }] })) as ActPage;
   expect(byPage).toMatchObject({ execution: { steps: [{ status: "done" }], interruption: null } });
@@ -724,7 +728,7 @@ test("keeps scrolling when html and body are both full height", async () => {
   for (const [sessionId, pagePath] of [[31, "/height-only"], [32, "/height-only-scroll"]] as const) {
     const page = pageOf(await call("navigate", { sessionId, target: { url: `${origin}${pagePath}` }, context: context(roomy) }));
     const top = refOf(page.snapshot, "button", "Top");
-    const scrollY = async () => Number(valueOf(await link("browser.evaluate", sessionId, { expression: "window.scrollY" })).value as string);
+    const scrollY = async () => Number(valueOf(await link("browser_evaluate", sessionId, { expression: "window.scrollY" })).value as string);
 
     const byPage = pageOf(await call("act", { sessionId, actions: [{ type: "scroll", direction: "down" }] })) as ActPage;
     expect(byPage).toMatchObject({ execution: { steps: [{ status: "done" }], interruption: null } });
@@ -748,7 +752,7 @@ test("uploads through the file chooser an action opened, and opens target=_blank
   const after = pageOf(await call("act", { sessionId: 21, actions: [clickOn(upload), { type: "upload", paths: [file] }, clickOn(popup)] })) as ActPage;
   expect(after).toMatchObject({ execution: { steps: Array(3).fill({ status: "done" }), interruption: null } });
   const chosen = "(() => { const [f] = document.querySelector('input[type=file]').files; return f.name + ':' + f.size; })()";
-  expect(valueOf(await link("browser.evaluate", 21, { expression: chosen })).value).toBe('"report.txt:5"');
+  expect(valueOf(await link("browser_evaluate", 21, { expression: chosen })).value).toBe('"report.txt:5"');
   await expect.poll(async () => {
     const tabs = await call("manageTabs", { sessionId: 21, action: "list" });
     return tabs.ok ? (tabs.value as unknown as unknown[]).length : 0;
@@ -758,9 +762,9 @@ test("uploads through the file chooser an action opened, and opens target=_blank
   expect(notes).toMatch(/opened .*\/second in a new tab t\d+/);
 
   // 直接交给文件输入框（经线上形状）；宿主只收后端解析好的绝对路径。
-  const direct = observedValueOf(await link("browser.act", 21, { tab: after.tabId, actions: [{ type: "upload", paths: [file], ref: upload }] }));
+  const direct = observedValueOf(await link("browser_act", 21, { tab: after.tabId, actions: [{ type: "upload", paths: [file], ref: upload }] }));
   expect(direct).toMatchObject({ execution: { steps: Array(1).fill({ status: "done" }), interruption: null } });
-  expect(await link("browser.act", 21, { tab: after.tabId, actions: [{ type: "upload", paths: ["report.txt"], ref: upload }] })).toMatchObject({ ok: false, code: "INVALID_PARAMS" });
+  expect(await link("browser_act", 21, { tab: after.tabId, actions: [{ type: "upload", paths: ["report.txt"], ref: upload }] })).toMatchObject({ ok: false, code: "INVALID_PARAMS" });
 });
 
 // 目的：用户正在页面上操作时 Agent 不抢；潜在缺陷：Agent 的点击打断用户的登录输入。
@@ -1005,73 +1009,73 @@ test("finishes a download started by a window that then closes itself", async ()
 
 // 目的：主文档的 HTTP 状态码要报出来；潜在缺陷：404 / 500 页面按成功返回，Agent 以为页面正常。也经线上路径核对字段。
 test("reports the main document's HTTP status over the wire", async () => {
-  const missing = valueOf(await link("browser.navigate", 50, { url: `${origin}/does-not-exist` }));
+  const missing = valueOf(await link("browser_navigate", 50, { url: `${origin}/does-not-exist` }));
   expect(missing).toMatchObject({ status: 404, emulation: { width: 1280, height: 800, mobile: false, color_scheme: null } });
   // 主文档请求在导航提交前就记下，仍算这个页面的：默认读取（不给 since）就看得到它。
-  const documents = valueOf(await link("browser.logs", 50, { kind: "network", failed_only: true }));
+  const documents = valueOf(await link("browser_logs", 50, { kind: "network", failed_only: true }));
   expect(documents.entries).toMatchObject([{ url: `${origin}/does-not-exist`, status: 404, resource_type: "Document" }]);
-  const ok = valueOf(await link("browser.navigate", 50, { url: `${origin}/form` }));
+  const ok = valueOf(await link("browser_navigate", 50, { url: `${origin}/form` }));
   expect(ok).toMatchObject({ status: 200, title: "Form", new_logs: { console_errors: 0, console_warnings: 0, failed_requests: 0 } });
   // 主框架没加载成功：页面已不是上一个文档，不能沿用它的状态码。
-  expect(await link("browser.navigate", 50, { url: "http://127.0.0.1:9/" })).toMatchObject({ ok: false, code: "NAVIGATION_FAILED" });
-  expect(valueOf(await link("browser.snapshot", 50, {})).status).toBeNull();
-  expect(await link("browser.act", 50, { actions: [{ type: "click", ref: "e1", bogus: true }] })).toMatchObject({ ok: false, code: "INVALID_PARAMS" });
+  expect(await link("browser_navigate", 50, { url: "http://127.0.0.1:9/" })).toMatchObject({ ok: false, code: "NAVIGATION_FAILED" });
+  expect(valueOf(await link("browser_snapshot", 50, {})).status).toBeNull();
+  expect(await link("browser_act", 50, { actions: [{ type: "click", ref: "e1", bogus: true }] })).toMatchObject({ ok: false, code: "INVALID_PARAMS" });
 });
 
 // 目的：导航没有打开新页面（转成下载、204）时及时返回原页面并说明；潜在缺陷：加载事件一个都不来，空等满 30 秒
 // 报失败，模型重试又下载一次。
 test("returns promptly with a note when a navigation opens no new page", async () => {
-  valueOf(await link("browser.navigate", 54, { url: `${origin}/form` }));
+  valueOf(await link("browser_navigate", 54, { url: `${origin}/form` }));
   for (const target of ["/report.csv", "/no-content"]) {
     const started = Date.now();
-    const page = valueOf(await link("browser.navigate", 54, { url: `${origin}${target}` }));
+    const page = valueOf(await link("browser_navigate", 54, { url: `${origin}${target}` }));
     expect(Date.now() - started, target).toBeLessThan(5_000);
     expect(page, target).toMatchObject({ title: "Form", url: `${origin}/form`, status: 200 });
     expect((page.notes as string[]).join("\n"), target).toContain(`opening ${origin}${target} did not open a new page`);
   }
   // 页面还是原来的：日志的「当前页面」没有被那次没换文档的导航挪走。
-  const documents = valueOf(await link("browser.logs", 54, { kind: "network", pattern: "/form" }));
+  const documents = valueOf(await link("browser_logs", 54, { kind: "network", pattern: "/form" }));
   expect(documents.entries).toMatchObject([{ url: `${origin}/form`, status: 200, resource_type: "Document" }]);
 });
 
 // 目的：唯一的结束信号是加载状态结束；潜在缺陷：重定向或加载中脚本跳转时加载状态中途结束，提前返回旧页面或误报「没有打开」。
 test("follows redirects, script redirects and history to the page that ends up loaded", async () => {
-  valueOf(await link("browser.navigate", 55, { url: `${origin}/form` }));
-  const redirected = valueOf(await link("browser.navigate", 55, { url: `${origin}/moved` }));
+  valueOf(await link("browser_navigate", 55, { url: `${origin}/form` }));
+  const redirected = valueOf(await link("browser_navigate", 55, { url: `${origin}/moved` }));
   expect(redirected).toMatchObject({ title: "Responsive", url: `${origin}/responsive`, status: 200 });
-  const bounced = valueOf(await link("browser.navigate", 55, { url: `${origin}/bounce` }));
+  const bounced = valueOf(await link("browser_navigate", 55, { url: `${origin}/bounce` }));
   expect(bounced).toMatchObject({ title: "Responsive", url: `${origin}/responsive` });
   for (const page of [redirected, bounced]) expect((page.notes as string[]).join("\n")).not.toContain("did not open");
-  const back = valueOf(await link("browser.navigate", 55, { action: "back" }));
-  const forward = valueOf(await link("browser.navigate", 55, { action: "forward" }));
+  const back = valueOf(await link("browser_navigate", 55, { action: "back" }));
+  const forward = valueOf(await link("browser_navigate", 55, { action: "forward" }));
   for (const page of [back, forward]) {
     expect(page).toMatchObject({ title: "Responsive", status: 200 });
     expect((page.notes as string[]).join("\n")).not.toContain("did not open");
   }
-  const hash = valueOf(await link("browser.navigate", 55, { url: `${origin}/responsive#later` }));
+  const hash = valueOf(await link("browser_navigate", 55, { url: `${origin}/responsive#later` }));
   expect(hash).toMatchObject({ url: `${origin}/responsive#later` });
 });
 
 // 目的：编码时排查页面问题要看得到 console 与网络；潜在缺陷：异常与失败请求丢失，或读日志吞掉了页面结果的计数。
 test("captures console messages, uncaught errors and failed requests, and pages through them", async () => {
-  const page = valueOf(await link("browser.navigate", 51, { url: `${origin}/noisy` }));
+  const page = valueOf(await link("browser_navigate", 51, { url: `${origin}/noisy` }));
   await new Promise((resolve) => setTimeout(resolve, 300));
-  const errors = valueOf(await link("browser.logs", 51, { kind: "console", level: "error" }));
+  const errors = valueOf(await link("browser_logs", 51, { kind: "console", level: "error" }));
   const texts = (errors.entries as { text: string }[]).map((entry) => entry.text).join("\n");
   expect(texts).toContain("bad thing");
   expect(texts).toContain("uncaught boom");
   expect(texts).not.toContain("hello log");
   expect(texts).not.toContain("Electron Security Warning");
-  const failed = valueOf(await link("browser.logs", 51, { kind: "network", failed_only: true }));
+  const failed = valueOf(await link("browser_logs", 51, { kind: "network", failed_only: true }));
   expect(failed.entries).toMatchObject([{ method: "GET", url: `${origin}/api/missing`, status: 404, resource_type: "Fetch" }]);
   // 读日志不消费页面结果的「上次以来」：导航结果与随后快照的计数合起来恰好是全部新错误（不重复、不遗漏）。
-  const snapshot = valueOf(await link("browser.snapshot", 51, {}));
+  const snapshot = valueOf(await link("browser_snapshot", 51, {}));
   const counted = (result: Record<string, unknown>) => result.new_logs as { console_errors: number; failed_requests: number };
   expect(counted(snapshot).console_errors + counted(page).console_errors).toBe(2);
   expect(counted(snapshot).failed_requests + counted(page).failed_requests).toBe(1);
-  expect(valueOf(await link("browser.snapshot", 51, {})).new_logs).toEqual({ console_errors: 0, console_warnings: 0, failed_requests: 0 });
-  const all = valueOf(await link("browser.logs", 51, { kind: "console", since: 0 }));
-  const fresh = valueOf(await link("browser.logs", 51, { kind: "console", since: all.next as number }));
+  expect(valueOf(await link("browser_snapshot", 51, {})).new_logs).toEqual({ console_errors: 0, console_warnings: 0, failed_requests: 0 });
+  const all = valueOf(await link("browser_logs", 51, { kind: "console", since: 0 }));
+  const fresh = valueOf(await link("browser_logs", 51, { kind: "console", since: all.next as number }));
   expect(fresh.entries).toEqual([]);
 });
 
@@ -1080,9 +1084,9 @@ type WireEntry = { seq: number; url: string; status: number | null; body: { stat
 // 目的：调试自己的应用时看得到接口实际返回了什么；潜在缺陷：渲染进程不保留正文（缓冲太小）、二进制被当文本、
 // 重定向的正文串到上一跳，或换页后正文就读不到了。
 test("captures response bodies when requests end and keeps them readable after navigating", async () => {
-  await link("browser.navigate", 70, { url: `${origin}/api-calls` });
-  await expect.poll(async () => valueOf(await link("browser.snapshot", 70, {})).title).toBe("done");
-  const listed = () => link("browser.logs", 70, { kind: "network", since: 0 }).then((outcome) => valueOf(outcome).entries as WireEntry[]);
+  await link("browser_navigate", 70, { url: `${origin}/api-calls` });
+  await expect.poll(async () => valueOf(await link("browser_snapshot", 70, {})).title).toBe("done");
+  const listed = () => link("browser_logs", 70, { kind: "network", since: 0 }).then((outcome) => valueOf(outcome).entries as WireEntry[]);
   await expect.poll(async () => (await listed()).find((entry) => entry.url.endsWith("/api/save"))?.body?.state).toBe("text");
   const entries = await listed();
   const byPath = (path: string) => entries.filter((entry) => entry.url === `${origin}${path}`);
@@ -1092,74 +1096,74 @@ test("captures response bodies when requests end and keeps them readable after n
   expect(byPath("/sse")[0].body).toMatchObject({ state: "streaming" });
   await expect.poll(async () => (await listed()).find((entry) => entry.url.endsWith("/api/big"))?.body?.state).toBe("text");
   const big = (await listed()).find((entry) => entry.url.endsWith("/api/big"))!;
-  const bigBody = valueOf(await link("browser.logs", 70, { kind: "network", body: big.seq })).body as { size: number; truncated: boolean; text: string };
+  const bigBody = valueOf(await link("browser_logs", 70, { kind: "network", body: big.seq })).body as { size: number; truncated: boolean; text: string };
   expect(bigBody.truncated).toBe(true);
   expect(bigBody.size).toBeGreaterThan(300 * 1024);
   expect(Buffer.byteLength(bigBody.text)).toBeLessThanOrEqual(256 * 1024);
   const save = byPath("/api/save")[0];
-  const read = valueOf(await link("browser.logs", 70, { kind: "network", body: save.seq }));
+  const read = valueOf(await link("browser_logs", 70, { kind: "network", body: save.seq }));
   expect(read).toMatchObject({ kind: "response_body", entry: { seq: save.seq, status: 500 }, body: { state: "text", text: '{"error":"quota exceeded"}', truncated: false } });
 
-  await link("browser.navigate", 70, { url: `${origin}/second` });
-  expect(valueOf(await link("browser.logs", 70, { kind: "network", body: save.seq }))).toMatchObject({ body: { state: "text", text: '{"error":"quota exceeded"}' } });
-  expect(await link("browser.logs", 70, { kind: "network", body: 999_999 })).toMatchObject({ ok: false, code: "INVALID_PARAMS" });
+  await link("browser_navigate", 70, { url: `${origin}/second` });
+  expect(valueOf(await link("browser_logs", 70, { kind: "network", body: save.seq }))).toMatchObject({ body: { state: "text", text: '{"error":"quota exceeded"}' } });
+  expect(await link("browser_logs", 70, { kind: "network", body: 999_999 })).toMatchObject({ ok: false, code: "INVALID_PARAMS" });
 });
 
 // 目的：核心场景「拿到响应就 alert」也读得到正文；潜在缺陷：采集抢不过弹窗，被闸门拒绝后永久丢失。
 test("reads the body of a request whose response opened a dialog, once the dialog is answered", async () => {
-  await link("browser.navigate", 71, { url: `${origin}/save-fail` });
+  await link("browser_navigate", 71, { url: `${origin}/save-fail` });
   let dialog: { id: number } | null = null;
-  await expect.poll(async () => { dialog = valueOf(await link("browser.snapshot", 71, {})).dialog as { id: number } | null; return dialog; }).not.toBeNull();
+  await expect.poll(async () => { dialog = valueOf(await link("browser_snapshot", 71, {})).dialog as { id: number } | null; return dialog; }).not.toBeNull();
   // 页面停着时日志照样能读；正文这时可能已采下，也可能在等弹窗答完。
-  const paused = valueOf(await link("browser.logs", 71, { kind: "network" })).entries as WireEntry[];
+  const paused = valueOf(await link("browser_logs", 71, { kind: "network" })).entries as WireEntry[];
   const save = paused.find((entry) => entry.url.endsWith("/api/save"))!;
   expect(["text", "deferred"]).toContain(save.body?.state);
 
-  await link("browser.act", 71, { actions: [{ type: "dialog", accept: true, id: dialog!.id }] });
-  await expect.poll(async () => (valueOf(await link("browser.logs", 71, { kind: "network", body: save.seq })).body as { state: string }).state).toBe("text");
-  expect(valueOf(await link("browser.logs", 71, { kind: "network", body: save.seq }))).toMatchObject({ body: { text: '{"error":"quota exceeded"}' } });
+  await link("browser_act", 71, { actions: [{ type: "dialog", accept: true, id: dialog!.id }] });
+  await expect.poll(async () => (valueOf(await link("browser_logs", 71, { kind: "network", body: save.seq })).body as { state: string }).state).toBe("text");
+  expect(valueOf(await link("browser_logs", 71, { kind: "network", body: save.seq }))).toMatchObject({ body: { text: '{"error":"quota exceeded"}' } });
 });
 
 // 目的：执行 JS 拿到值或错误，脚本弹窗时页面停住要报出来；潜在缺陷：抛错被当作调用失败，或弹窗让调用挂到超时。
 test("evaluates expressions, reports script errors and dialogs the script opens", async () => {
-  await link("browser.navigate", 52, { url: `${origin}/form` });
+  await link("browser_navigate", 52, { url: `${origin}/form` });
   // 经 Electron 的 debugger 传回的对象键按字母序（Chromium 内部的有序字典），按 JSON 语义比较。
-  const object = valueOf(await link("browser.evaluate", 52, { expression: "({ title: document.title, n: [1, 2].length })" }));
+  const object = valueOf(await link("browser_evaluate", 52, { expression: "({ title: document.title, n: [1, 2].length })" }));
   expect(object).toMatchObject({ truncated: false, error: null, dialog: null });
   expect(JSON.parse(object.value as string)).toEqual({ title: "Form", n: 2 });
-  expect(valueOf(await link("browser.evaluate", 52, { expression: "new Promise((resolve) => setTimeout(() => resolve('later'), 50))" }))).toMatchObject({ value: "\"later\"" });
-  expect(valueOf(await link("browser.evaluate", 52, { expression: "undefined" }))).toMatchObject({ value: "undefined" });
-  const failed = valueOf(await link("browser.evaluate", 52, { expression: "missingThing.prop" }));
+  expect(valueOf(await link("browser_evaluate", 52, { expression: "new Promise((resolve) => setTimeout(() => resolve('later'), 50))" }))).toMatchObject({ value: "\"later\"" });
+  expect(valueOf(await link("browser_evaluate", 52, { expression: "undefined" }))).toMatchObject({ value: "undefined" });
+  const failed = valueOf(await link("browser_evaluate", 52, { expression: "missingThing.prop" }));
   expect(failed).toMatchObject({ value: null, dialog: null });
   expect(String(failed.error)).toContain("ReferenceError");
   // 抛出原始值（没有 Error 的描述）时报出值本身。
-  expect(String(valueOf(await link("browser.evaluate", 52, { expression: "Promise.reject('nope')" })).error)).toContain('"nope"');
-  const paused = valueOf(await link("browser.evaluate", 52, { expression: "document.title = 'answered:' + confirm('Proceed?')" }));
+  expect(String(valueOf(await link("browser_evaluate", 52, { expression: "Promise.reject('nope')" })).error)).toContain('"nope"');
+  const paused = valueOf(await link("browser_evaluate", 52, { expression: "document.title = 'answered:' + confirm('Proceed?')" }));
   expect(paused).toMatchObject({ value: null, error: null, dialog: { type: "confirm", message: "Proceed?" } });
   // 弹窗开着时再执行脚本：脚本根本没跑，整次失败，不能把这个弹窗算到新脚本头上。
-  expect(await link("browser.evaluate", 52, { expression: "1" })).toMatchObject({ ok: false, code: "DIALOG_OPEN" });
-  const answered = observedValueOf(await link("browser.act", 52, { actions: [{ type: "dialog", accept: true, id: (paused.dialog as { id: number }).id }] }));
+  expect(await link("browser_evaluate", 52, { expression: "1" })).toMatchObject({ ok: false, code: "DIALOG_OPEN" });
+  const answered = observedValueOf(await link("browser_act", 52, { actions: [{ type: "dialog", accept: true, id: (paused.dialog as { id: number }).id }] }));
   expect(answered).toMatchObject({ execution: { steps: Array(1).fill({ status: "done" }), interruption: null }, dialog: null });
-  await expect.poll(async () => valueOf(await link("browser.evaluate", 52, { expression: "document.title" })).value).toBe("\"answered:true\"");
+  await expect.poll(async () => valueOf(await link("browser_evaluate", 52, { expression: "document.title" })).value).toBe("\"answered:true\"");
   // 只在等一个不落定的 Promise 时主线程空闲：超时后不能发打断（会误杀页面接下来执行的脚本），页面照常运转。
-  await link("browser.evaluate", 52, { expression: "window.ticks = 0; setInterval(() => window.ticks++, 20); 0" });
-  const waited = valueOf(await link("browser.evaluate", 52, { expression: "new Promise(() => {})" }));
+  await link("browser_evaluate", 52, { expression: "window.ticks = 0; setInterval(() => window.ticks++, 20); 0" });
+  const waited = valueOf(await link("browser_evaluate", 52, { expression: "new Promise(() => {})" }));
   expect(String(waited.error)).toContain("waiting on a Promise");
-  expect(await link("browser.evaluate", 52, { expression: "window.ticks" })).toMatchObject({ ok: false, code: "OPERATION_UNKNOWN" });
+  expect(await link("browser_evaluate", 52, { expression: "window.ticks" })).toMatchObject({ ok: false, code: "OPERATION_UNKNOWN" });
   // 未落定的脚本不再复用该标签执行新脚本；用户仍能关闭它并恢复。
-  valueOf(await link("browser.tabs", 52, { action: "close" }));
-  await link("browser.navigate", 52, { url: `${origin}/form` });
+  valueOf(await link("browser_tabs", 52, { action: "close" }));
+  await link("browser_navigate", 52, { url: `${origin}/form` });
   // 转 JSON 卡住（getter 永不返回）同样被打断，标签还能接着用。
-  const getter = valueOf(await link("browser.evaluate", 52, { expression: "({ get x() { while (true) {} } })" }));
+  const getter = valueOf(await link("browser_evaluate", 52, { expression: "({ get x() { while (true) {} } })" }));
   expect(String(getter.error)).toContain("was stopped");
-  expect(valueOf(await link("browser.evaluate", 52, { expression: "2 + 2" })).value).toBe("4");
+  expect(valueOf(await link("browser_evaluate", 52, { expression: "2 + 2" })).value).toBe("4");
   // 死循环超时后被打断：标签还能接着用，不会一直卡在占满的主线程上。
-  const looped = valueOf(await link("browser.evaluate", 52, { expression: "while (true) {}" }));
+  const looped = valueOf(await link("browser_evaluate", 52, { expression: "while (true) {}" }));
   expect(String(looped.error)).toContain("was stopped");
-  expect(valueOf(await link("browser.evaluate", 52, { expression: "1 + 1" })).value).toBe("2");
+  expect(valueOf(await link("browser_evaluate", 52, { expression: "1 + 1" })).value).toBe("2");
   // 标签在执行途中关掉：以 TAB_NOT_FOUND 结束，不挂到时限、也不报成宿主内部错误。
-  const hanging = link("browser.evaluate", 52, { expression: "new Promise(() => {})" });
-  valueOf(await link("browser.tabs", 52, { action: "close" }));
+  const hanging = link("browser_evaluate", 52, { expression: "new Promise(() => {})" });
+  valueOf(await link("browser_tabs", 52, { action: "close" }));
   expect(await hanging).toMatchObject({ ok: false, code: "TAB_NOT_FOUND" });
 });
 
@@ -1167,7 +1171,7 @@ test("evaluates expressions, reports script errors and dialogs the script opens"
 test("emulates a viewport and colour scheme before loading, and keeps them across navigations", async () => {
   // 手机布局下，没声明 viewport meta 的页面按 980px 的桌面宽度排版（与真实手机一致），所以用声明了的页面。
   // 先挂到面板上（占位 800×800）：改视口后视图要按新长宽比重新摆放。
-  const opened = valueOf(await link("browser.navigate", 53, { url: `${origin}/responsive` }));
+  const opened = valueOf(await link("browser_navigate", 53, { url: `${origin}/responsive` }));
   const placed = () => app.evaluate((_electron, tabId) => {
     type Harness = { host: { tabs: Map<string, { tab: { view: Electron.WebContentsView } }> } };
     return (globalThis as unknown as { browserHarness: Harness }).browserHarness.host.tabs.get(tabId)!.tab.view.getBounds();
@@ -1177,25 +1181,25 @@ test("emulates a viewport and colour scheme before loading, and keeps them acros
   }, opened.tab_id as string);
   // 默认跟随面板：停稳后铺满占位区域。
   await expect.poll(placed).toEqual({ x: 0, y: 0, width: 800, height: 800 });
-  const page = valueOf(await link("browser.navigate", 53, { url: `${origin}/responsive`, viewport: { width: 390, height: 844, mobile: true }, color_scheme: "dark" }));
+  const page = valueOf(await link("browser_navigate", 53, { url: `${origin}/responsive`, viewport: { width: 390, height: 844, mobile: true }, color_scheme: "dark" }));
   expect(page.emulation).toEqual({ width: 390, height: 844, mobile: true, color_scheme: "dark", follows_panel: false });
   // 390×844 放进 800×800：高度顶满，宽 370，水平居中。
   await expect.poll(placed).toEqual({ x: 215, y: 0, width: 370, height: 800 });
   const probe = "[innerWidth, matchMedia('(prefers-color-scheme: dark)').matches, navigator.maxTouchPoints > 0]";
-  expect(valueOf(await link("browser.evaluate", 53, { expression: probe })).value).toBe("[390,true,true]");
-  await link("browser.navigate", 53, { url: `${origin}/responsive?again` });
-  expect(valueOf(await link("browser.evaluate", 53, { expression: probe })).value).toBe("[390,true,true]");
+  expect(valueOf(await link("browser_evaluate", 53, { expression: probe })).value).toBe("[390,true,true]");
+  await link("browser_navigate", 53, { url: `${origin}/responsive?again` });
+  expect(valueOf(await link("browser_evaluate", 53, { expression: probe })).value).toBe("[390,true,true]");
   const shot = await call("screenshot", { sessionId: 53, fullPage: false });
   const size = await app.evaluate(({ nativeImage }, image) => nativeImage.createFromDataURL(image).getSize(), (shot as unknown as { value: { image: string } }).value.image);
   expect(size).toEqual({ width: 390, height: 844 });
   await app.evaluate((_electron, tabId) => {
     (globalThis as unknown as { browserHarness: { host: { place(tabId: string, rect: unknown): void } } }).browserHarness.host.place(tabId, null);
   }, opened.tab_id as string);
-  const reset = valueOf(await link("browser.navigate", 53, { action: "reload", viewport: { width: 1280, height: 800 }, color_scheme: "auto" }));
+  const reset = valueOf(await link("browser_navigate", 53, { action: "reload", viewport: { width: 1280, height: 800 }, color_scheme: "auto" }));
   expect(reset.emulation).toEqual({ width: 1280, height: 800, mobile: false, color_scheme: null, follows_panel: false });
   // 不在面板上时，视图随生效的视口改尺寸（合成输入要落在视图之内）。
   expect(await placed()).toEqual({ x: 0, y: 0, width: 1280, height: 800 });
-  expect(valueOf(await link("browser.evaluate", 53, { expression: "[innerWidth, navigator.maxTouchPoints > 0]" })).value).toBe("[1280,false]");
+  expect(valueOf(await link("browser_evaluate", 53, { expression: "[innerWidth, navigator.maxTouchPoints > 0]" })).value).toBe("[1280,false]");
 });
 
 // 目的：不靠点击的动作（悬停、拖放、滚入视野、元素截图）也能用 ref 指到非交互元素；潜在缺陷：只靠脚本响应的
@@ -1222,9 +1226,9 @@ test("addresses non-interactive elements by ref for hover, drag, scroll and elem
 // 目的：只读内容时拿到小得多的正文；潜在缺陷：行内元素把段落拆碎、按钮与隐藏内容混进正文、iframe 的内容丢失或挪到页尾，
 // 或读了正文之后 act 的增量失去比对基准（正文没给 ref，不能当成交付过的大纲）。
 test("reads the page as text with paragraphs, lists and frame content in place, without refs", async () => {
-  const page = valueOf(await link("browser.navigate", 81, { url: `${origin}/reading` }));
+  const page = valueOf(await link("browser_navigate", 81, { url: `${origin}/reading` }));
   const mark = refOf(page.snapshot as string, "button", "Mark");
-  const text = valueOf(await link("browser.snapshot", 81, { format: "text" })).snapshot as string;
+  const text = valueOf(await link("browser_snapshot", 81, { format: "text" })).snapshot as string;
   expect(text.split("\n")).toEqual([
     "# Web browser",
     "A web browser, see Safari.",
@@ -1234,10 +1238,10 @@ test("reads the page as text with paragraphs, lists and frame content in place, 
     "Inside frame text",
     "After frame",
   ]);
-  const found = valueOf(await link("browser.snapshot", 81, { format: "text", find: "second item" })).snapshot as string;
+  const found = valueOf(await link("browser_snapshot", 81, { format: "text", find: "second item" })).snapshot as string;
   expect(found.split("\n").slice(1)).toEqual(["# Web browser", "- Second item"]);
 
-  const changed = observedValueOf(await link("browser.act", 81, { actions: [{ type: "click", ref: mark }] })).snapshot as string;
+  const changed = observedValueOf(await link("browser_act", 81, { actions: [{ type: "click", ref: mark }] })).snapshot as string;
   expect(changed).toMatch(/^\(changes since this tab's last browser result: 1 new or changed, 0 removed;/);
   expect(changed).toContain('"Done"');
 });
@@ -1258,15 +1262,15 @@ test("gives refs to elements that only look clickable, once per card, and shows 
 // 目的：快照里没有 ref 的地方（画布、拖放区）也能用坐标操作，右键、双击、拖放与真实输入一致；潜在缺陷：右键不触发
 // contextmenu、双击只触发 click、合成的拖动不触发 HTML5 drop。
 test("clicks, double clicks and drags at viewport coordinates", async () => {
-  valueOf(await link("browser.navigate", 61, { url: `${origin}/pointer` }));
-  const act = async (action: Record<string, unknown>) => observedValueOf(await link("browser.act", 61, { actions: [action] }));
+  valueOf(await link("browser_navigate", 61, { url: `${origin}/pointer` }));
+  const act = async (action: Record<string, unknown>) => observedValueOf(await link("browser_act", 61, { actions: [action] }));
   expect(await act({ type: "click", x: 120, y: 60, button: "right" })).toMatchObject({ execution: { interruption: null }, title: "menu 120,60" });
   expect(await act({ type: "click", x: 10, y: 10, click_count: 2, modifiers: ["Shift"] })).toMatchObject({ execution: { interruption: null }, title: "double true" });
   expect(await act({ type: "drag", start: { x: 50, y: 320 }, end: { x: 350, y: 320 } })).toMatchObject({ execution: { interruption: null }, title: "dropped a" });
   expect(await act({ type: "hover", x: 5000, y: 10 })).toMatchObject({ execution: { interruption: { code: "OUT_OF_VIEWPORT" } } });
 
   // 挂在面板上、缩放显示时也要落在终点（真实应用验收发现：拖放事件按视图坐标发会落到一半处）。
-  valueOf(await link("browser.navigate", 61, { action: "reload" }));
+  valueOf(await link("browser_navigate", 61, { action: "reload" }));
   await app.evaluate((_electron, tab) => {
     const { host } = (globalThis as unknown as { browserHarness: { host: { place(tab: string, box: object): void } } }).browserHarness;
     host.place(tab, { x: 0, y: 0, width: 640, height: 400 });
@@ -1276,61 +1280,61 @@ test("clicks, double clicks and drags at viewport coordinates", async () => {
 
 // 目的：宽表格、看板能横着滚；潜在缺陷：左右被当成上下、滚了外层整页，或滚到头时空转不报。
 test("scrolls a wide area sideways and reports its edges", async () => {
-  const page = valueOf(await link("browser.navigate", 73, { url: `${origin}/wide-table` }));
+  const page = valueOf(await link("browser_navigate", 73, { url: `${origin}/wide-table` }));
   const cell = refOf(page.snapshot as string, "button", "Col 1");
-  const scrollLeft = async () => Number(JSON.parse(valueOf(await link("browser.evaluate", 73, { expression: "document.getElementById('grid').scrollLeft" })).value as string));
-  expect(observedValueOf(await link("browser.act", 73, { actions: [{ type: "scroll", direction: "right", ref: cell }] }))).toMatchObject({ execution: { interruption: null } });
+  const scrollLeft = async () => Number(JSON.parse(valueOf(await link("browser_evaluate", 73, { expression: "document.getElementById('grid').scrollLeft" })).value as string));
+  expect(observedValueOf(await link("browser_act", 73, { actions: [{ type: "scroll", direction: "right", ref: cell }] }))).toMatchObject({ execution: { interruption: null } });
   expect(await scrollLeft()).toBeGreaterThan(0);
-  expect(valueOf(await link("browser.evaluate", 73, { expression: "scrollY" })).value).toBe("0");
-  await link("browser.act", 73, { actions: [{ type: "scroll", direction: "left", ref: cell }] });
+  expect(valueOf(await link("browser_evaluate", 73, { expression: "scrollY" })).value).toBe("0");
+  await link("browser_act", 73, { actions: [{ type: "scroll", direction: "left", ref: cell }] });
   expect(await scrollLeft()).toBe(0);
-  expect(observedValueOf(await link("browser.act", 73, { actions: [{ type: "scroll", direction: "left", ref: cell }] })))
+  expect(observedValueOf(await link("browser_act", 73, { actions: [{ type: "scroll", direction: "left", ref: cell }] })))
     .toMatchObject({ execution: { interruption: { code: "SCROLL_END", message: "this area is already at the left edge" } } });
 
-  await link("browser.navigate", 73, { url: `${origin}/locked` });
-  expect(observedValueOf(await link("browser.act", 73, { actions: [{ type: "scroll", direction: "right" }] })))
+  await link("browser_navigate", 73, { url: `${origin}/locked` });
+  expect(observedValueOf(await link("browser_act", 73, { actions: [{ type: "scroll", direction: "right" }] })))
     .toMatchObject({ execution: { interruption: { code: "SCROLL_END", message: "the page cannot scroll sideways (no scrollable area)" } } });
 });
 
 // 目的：测连点要真的连着点；潜在缺陷：连点被浏览器当成双击、提交后禁用的按钮仍被多点一次，或三击选不中整段。
 test("repeats separate clicks without pause, keeps double clicks distinct, and triple-clicks a paragraph", async () => {
-  const page = valueOf(await link("browser.navigate", 74, { url: `${origin}/clicks` }));
+  const page = valueOf(await link("browser_navigate", 74, { url: `${origin}/clicks` }));
   // 返回值是 JSON 编码过的；页面里先 stringify 成字符串，这里要解两次。
-  const counts = async () => JSON.parse(JSON.parse(valueOf(await link("browser.evaluate", 74, { expression: "JSON.stringify({ c: window.c || 0, d: window.d || 0, orders: window.orders || 0 })" })).value as string));
+  const counts = async () => JSON.parse(JSON.parse(valueOf(await link("browser_evaluate", 74, { expression: "JSON.stringify({ c: window.c || 0, d: window.d || 0, orders: window.orders || 0 })" })).value as string));
   const tap = refOf(page.snapshot as string, "button", "Tap");
-  await link("browser.act", 74, { actions: [{ type: "click", ref: tap, repeat: 2 }] });
+  await link("browser_act", 74, { actions: [{ type: "click", ref: tap, repeat: 2 }] });
   expect(await counts()).toMatchObject({ c: 2, d: 0 });
-  await link("browser.act", 74, { actions: [{ type: "click", ref: tap, click_count: 2 }] });
+  await link("browser_act", 74, { actions: [{ type: "click", ref: tap, click_count: 2 }] });
   expect(await counts()).toMatchObject({ c: 4, d: 1 });
-  await link("browser.act", 74, { actions: [{ type: "click", ref: refOf(page.snapshot as string, "button", "Place order"), repeat: 3 }] });
+  await link("browser_act", 74, { actions: [{ type: "click", ref: refOf(page.snapshot as string, "button", "Place order"), repeat: 3 }] });
   expect(await counts()).toMatchObject({ orders: 1 });
 
-  const box = JSON.parse(valueOf(await link("browser.evaluate", 74, { expression: "(() => { const r = document.getElementById('para').getBoundingClientRect(); return { x: r.x + 10, y: r.y + r.height / 2 }; })()" })).value as string);
-  await link("browser.act", 74, { actions: [{ type: "click", x: box.x, y: box.y, click_count: 3 }] });
-  expect(JSON.parse(valueOf(await link("browser.evaluate", 74, { expression: "getSelection().toString().trim()" })).value as string)).toBe("Alpha beta gamma.");
+  const box = JSON.parse(valueOf(await link("browser_evaluate", 74, { expression: "(() => { const r = document.getElementById('para').getBoundingClientRect(); return { x: r.x + 10, y: r.y + r.height / 2 }; })()" })).value as string);
+  await link("browser_act", 74, { actions: [{ type: "click", x: box.x, y: box.y, click_count: 3 }] });
+  expect(JSON.parse(valueOf(await link("browser_evaluate", 74, { expression: "getSelection().toString().trim()" })).value as string)).toBe("Alpha beta gamma.");
 });
 
 // 目的：按键盘事件工作的控件（自动补全、验证码格子）收得到每个按键；潜在缺陷：一次写入只触发 input，keyup 一个都没有；
 // 中文等键盘上没有的字符逐键时丢掉或变成别的字。
 test("types key by key so the page sees a key event per character", async () => {
-  const page = valueOf(await link("browser.navigate", 62, { url: `${origin}/keys` }));
+  const page = valueOf(await link("browser_navigate", 62, { url: `${origin}/keys` }));
   const field = refOf(page.snapshot as string, "textbox", "Code");
-  const typed = observedValueOf(await link("browser.act", 62, { actions: [{ type: "type", ref: field, text: "a1中", key_by_key: true }] }));
+  const typed = observedValueOf(await link("browser_act", 62, { actions: [{ type: "type", ref: field, text: "a1中", key_by_key: true }] }));
   expect(typed).toMatchObject({ execution: { interruption: null }, title: "3 a1中" });
   // 连按：一个动作里按 3 次，页面收到 3 个 keyup。
-  const pressed = observedValueOf(await link("browser.act", 62, { actions: [{ type: "press", key: "ArrowLeft", ref: field, repeat: 3 }] }));
+  const pressed = observedValueOf(await link("browser_act", 62, { actions: [{ type: "press", key: "ArrowLeft", ref: field, repeat: 3 }] }));
   expect(pressed).toMatchObject({ execution: { interruption: null }, title: "6 a1中" });
 });
 
 // 目的：iframe 里的元素也能看到、能操作（同源与跨站的跨进程 iframe）；潜在缺陷：只读主框架的树，嵌入的表单看不见；
 // 跨进程框架的节点 id 与主框架重号而点错元素，或框架内坐标当主视口坐标点空（iframe 在首屏之下，要先滚入视野）。
 test("reads and acts inside same-origin and cross-site iframes", async () => {
-  const page = valueOf(await link("browser.navigate", 63, { url: `${origin}/frames` }));
+  const page = valueOf(await link("browser_navigate", 63, { url: `${origin}/frames` }));
   const snapshot = page.snapshot as string;
   expect(snapshot).toMatch(/- iframe "Same"\n\s+- button "In same" \[ref=e\d+\]/);
   expect(snapshot).toMatch(/- iframe "Cross"\n\s+- textbox "Note" \[ref=e\d+\]/);
   expect(page.frames).toBe(0);
-  const act = async (actions: Record<string, unknown>[]) => observedValueOf(await link("browser.act", 63, { actions }));
+  const act = async (actions: Record<string, unknown>[]) => observedValueOf(await link("browser_act", 63, { actions }));
   expect(await act([{ type: "click", ref: refOf(snapshot, "button", "In same") }])).toMatchObject({ execution: { interruption: null }, title: "same clicked" });
   const sent = await act([
     { type: "type", ref: refOf(snapshot, "textbox", "Note"), text: "hi from frame" },
@@ -1347,15 +1351,15 @@ test("reads and acts inside same-origin and cross-site iframes", async () => {
 // 目的：脚本能拿快照里的元素执行，跨进程 iframe 里的也够得着，执行期间的 console 随结果交回；潜在缺陷：求值仍在主框架、
 // 读不到跨站框架，包装后的语法错误变成宿主故障，同步 console.log 在结果返回时还没进标签日志。
 test("evaluates on a ref inside iframes and returns the console of the call", async () => {
-  const snapshot = valueOf(await link("browser.navigate", 82, { url: `${origin}/frames` })).snapshot as string;
-  const evaluate = async (args: Record<string, unknown>) => valueOf(await link("browser.evaluate", 82, args));
+  const snapshot = valueOf(await link("browser_navigate", 82, { url: `${origin}/frames` })).snapshot as string;
+  const evaluate = async (args: Record<string, unknown>) => valueOf(await link("browser_evaluate", 82, args));
   expect((await evaluate({ expression: "el.textContent", ref: refOf(snapshot, "button", "In same") })).value).toBe('"In same"');
   // 跨站框架在另一个进程：脚本在它自己的文档里执行，主机名是 localhost 而不是主框架的 127.0.0.1。
   const cross = await evaluate({ expression: "[location.hostname, this.getAttribute('aria-label')]", ref: refOf(snapshot, "textbox", "Note") });
   expect(cross.value).toBe('["localhost","Note"]');
   const broken = await evaluate({ expression: "el.value )", ref: refOf(snapshot, "textbox", "Note") });
   expect(broken).toMatchObject({ value: null, error: expect.stringContaining("SyntaxError") });
-  expect(await link("browser.evaluate", 82, { expression: "el", ref: "e99999" })).toMatchObject({ ok: false, code: "REF_STALE" });
+  expect(await link("browser_evaluate", 82, { expression: "el", ref: "e99999" })).toMatchObject({ ok: false, code: "REF_STALE" });
 
   const printed = await evaluate({ expression: "(console.log('from script', 1), console.error('bad'), 42)" });
   expect(printed.value).toBe("42");
@@ -1363,7 +1367,7 @@ test("evaluates on a ref inside iframes and returns the console of the call", as
   expect(logged.entries.map(({ level, text }) => [level, text])).toEqual(expect.arrayContaining([["info", "from script 1"], ["error", "bad"]]));
   // 游标接得上 browser_logs：之后才打出的从这里读得到，之前的不再重复。
   await evaluate({ expression: "setTimeout(() => console.log('later'), 0)" });
-  await expect.poll(async () => (valueOf(await link("browser.logs", 82, { kind: "console", since: logged.next })).entries as { text: string }[]).map(({ text }) => text))
+  await expect.poll(async () => (valueOf(await link("browser_logs", 82, { kind: "console", since: logged.next })).entries as { text: string }[]).map(({ text }) => text))
     .toContain("later");
   await app.evaluate(() => {
     (globalThis as unknown as { browserHarness: { host: { dropSessions(ids: number[]): void } } }).browserHarness.host.dropSessions([82]);
@@ -1373,22 +1377,22 @@ test("evaluates on a ref inside iframes and returns the console of the call", as
 // 目的：长页面上只读屏幕上的部分或按关键词找；潜在缺陷：几何按 CSS 像素算（Retina 上差一倍）、忘了减滚动，列出的是
 // 另一块区域；固定定位的页头滚动后丢掉；iframe 里的内容滚到眼前也不算在视口里。
 test("reads only the viewport or the lines matching a query", async () => {
-  valueOf(await link("browser.navigate", 64, { url: `${origin}/viewport` }));
-  const viewport = async () => valueOf(await link("browser.snapshot", 64, { scope: "viewport" })).snapshot as string;
+  valueOf(await link("browser_navigate", 64, { url: `${origin}/viewport` }));
+  const viewport = async () => valueOf(await link("browser_snapshot", 64, { scope: "viewport" })).snapshot as string;
   const top = await viewport();
   expect(top).toContain('button "Fixed menu"');
   expect(top).toContain('button "Row 1"');
   expect(top).not.toContain('button "Row 20"');
   expect(top).not.toContain("In same");
 
-  valueOf(await link("browser.evaluate", 64, { expression: "scrollTo(0, document.body.scrollHeight)" }));
+  valueOf(await link("browser_evaluate", 64, { expression: "scrollTo(0, document.body.scrollHeight)" }));
   const bottom = await viewport();
   expect(bottom).toContain('button "Fixed menu"');
   expect(bottom).toContain('button "Row 60"');
   expect(bottom).toContain('button "In same"');
   expect(bottom).not.toContain('button "Row 1"');
 
-  const found = valueOf(await link("browser.snapshot", 64, { find: "row 3" })).snapshot as string;
+  const found = valueOf(await link("browser_snapshot", 64, { find: "row 3" })).snapshot as string;
   expect(found).toMatch(/^\(showing lines matching "row 3"/);
   expect(found).toContain('button "Row 3"');
   expect(found).toContain('button "Row 39"');
@@ -1398,15 +1402,15 @@ test("reads only the viewport or the lines matching a query", async () => {
 // 目的：act 之后只回传变化，省上下文；潜在缺陷：每步都回传整页（长页面几步就占满上下文），或换了页面还给增量、
 // 模型拿不到新页面的 ref。
 test("returns only what changed after an action, and the whole page after it navigates", async () => {
-  const page = valueOf(await link("browser.navigate", 65, { url: `${origin}/counter` }));
+  const page = valueOf(await link("browser_navigate", 65, { url: `${origin}/counter` }));
   const add = refOf(page.snapshot as string, "button", "Add");
-  const changed = observedValueOf(await link("browser.act", 65, { actions: [{ type: "click", ref: add }] })).snapshot as string;
+  const changed = observedValueOf(await link("browser_act", 65, { actions: [{ type: "click", ref: add }] })).snapshot as string;
   expect(changed).toMatch(/^\(changes since this tab's last browser result: 1 new or changed, 0 removed;/);
   expect(changed).toMatch(/text "1" \[ref=e\d+\] \[changed\]/);
   expect(changed).not.toContain("Item 1");
-  const still = observedValueOf(await link("browser.act", 65, { actions: [{ type: "hover", ref: add }] })).snapshot as string;
+  const still = observedValueOf(await link("browser_act", 65, { actions: [{ type: "hover", ref: add }] })).snapshot as string;
   expect(still).toBe("(nothing on the page changed since this tab's last browser result)");
-  const moved = observedValueOf(await link("browser.act", 65, { actions: [{ type: "click", ref: refOf(page.snapshot as string, "link", "Elsewhere") }] }));
+  const moved = observedValueOf(await link("browser_act", 65, { actions: [{ type: "click", ref: refOf(page.snapshot as string, "link", "Elsewhere") }] }));
   expect(moved).toMatchObject({ title: "Clickable" });
   expect(moved.snapshot as string).not.toContain("changes since");
   expect(moved.snapshot as string).toContain("[cursor=pointer]");
@@ -1414,9 +1418,9 @@ test("returns only what changed after an action, and the whole page after it nav
 
 // 目的：ref 覆盖不到的画布也能截一块放大看；潜在缺陷：区域没加滚动截到别处、小区域不放大，或越界时静默裁剪。
 test("captures a region of the viewport, enlarging small ones, and rejects one reaching outside", async () => {
-  await link("browser.navigate", 72, { url: `${origin}/chart` });
+  await link("browser_navigate", 72, { url: `${origin}/chart` });
   // 画布在首屏之下：先滚到它，区域按滚动后的视口坐标给。
-  await link("browser.evaluate", 72, { expression: "window.scrollTo(0, 1000)" });
+  await link("browser_evaluate", 72, { expression: "window.scrollTo(0, 1000)" });
   const pixelAt = (image: string, x: number, y: number) => app.evaluate(({ nativeImage }, { data, x, y }) => {
     const picture = nativeImage.createFromDataURL(data);
     const { width } = picture.getSize();
@@ -1425,7 +1429,7 @@ test("captures a region of the viewport, enlarging small ones, and rejects one r
     return { blue: bitmap[at], green: bitmap[at + 1], red: bitmap[at + 2] };
   }, { data: image, x, y });
   const sizeOf = (image: string) => app.evaluate(({ nativeImage }, data) => nativeImage.createFromDataURL(data).getSize(), image);
-  const region = async (box: { x: number; y: number; width: number; height: number }) => valueOf(await link("browser.screenshot", 72, { region: box })).image as string;
+  const region = async (box: { x: number; y: number; width: number; height: number }) => valueOf(await link("browser_screenshot", 72, { region: box })).image as string;
 
   const red = await region({ x: 20, y: 20, width: 100, height: 50 });
   // 较短边 50 放大到 160：3.2 倍。
@@ -1438,34 +1442,34 @@ test("captures a region of the viewport, enlarging small ones, and rejects one r
   expect(bluePixel.blue).toBeGreaterThan(200);
   // 判据是「截到的是蓝块不是红块」（红块的红色 > 200）：Chromium 156 的 JPEG 在纯蓝上红色约 65（实测），留出编码偏移。
   expect(bluePixel.red).toBeLessThan(100);
-  expect(await link("browser.screenshot", 72, { region: { x: 1200, y: 0, width: 500, height: 10 } })).toMatchObject({ ok: false, code: "OUT_OF_VIEWPORT" });
+  expect(await link("browser_screenshot", 72, { region: { x: 1200, y: 0, width: 500, height: 10 } })).toMatchObject({ ok: false, code: "OUT_OF_VIEWPORT" });
 });
 
 // 目的：只关心一个元素时截那个元素，图更小更清楚；潜在缺陷：截区没加滚动、跨进程 iframe 没加框架偏移而截到别处，
 // 小图标按原尺寸截看不清，或元素已不在时截了整个视口。
 test("captures a single element, enlarging small ones, also inside a cross-site iframe", async () => {
-  const page = valueOf(await link("browser.navigate", 66, { url: `${origin}/frames` }));
+  const page = valueOf(await link("browser_navigate", 66, { url: `${origin}/frames` }));
   const sizeOf = (image: string) => app.evaluate(({ nativeImage }, data) => nativeImage.createFromDataURL(data).getSize(), image);
-  const shot = async (ref: string) => sizeOf(valueOf(await link("browser.screenshot", 66, { ref })).image as string);
+  const shot = async (ref: string) => sizeOf(valueOf(await link("browser_screenshot", 66, { ref })).image as string);
   // 小按钮（加上边距约 75×37）放大到较短边 160 像素，至多 4 倍；跨进程 iframe 在首屏之下，先滚入视野再截。
   const small = await shot(refOf(page.snapshot as string, "button", "In same"));
   expect(Math.min(small.width, small.height)).toBeGreaterThan(120);
   expect(small.width).toBeLessThan(1280);
   const inFrame = await shot(refOf(page.snapshot as string, "button", "Send"));
   expect(inFrame.width).toBeLessThan(1280);
-  expect(await link("browser.screenshot", 66, { ref: "e9999" })).toMatchObject({ ok: false, code: "REF_STALE" });
+  expect(await link("browser_screenshot", 66, { ref: "e9999" })).toMatchObject({ ok: false, code: "REF_STALE" });
 });
 
 // 目的：跨站 iframe 滚到眼前时，「只看视口」要列出它里面的元素；潜在缺陷：跨进程框架的布局在子会话里，可见区域没从
 // 它的 iframe 元素推过去（或没加上框架自己的坐标系），框架明明在屏幕上，里面的内容却被当成看不见。
 test("lists a cross-site iframe's contents in the viewport once it is scrolled into view", async () => {
-  valueOf(await link("browser.navigate", 67, { url: `${origin}/frames` }));
-  const viewport = async () => valueOf(await link("browser.snapshot", 67, { scope: "viewport" })).snapshot as string;
+  valueOf(await link("browser_navigate", 67, { url: `${origin}/frames` }));
+  const viewport = async () => valueOf(await link("browser_snapshot", 67, { scope: "viewport" })).snapshot as string;
   const top = await viewport();
   expect(top).toContain("Top of the page");
   expect(top).not.toContain('textbox "Note"');
 
-  valueOf(await link("browser.evaluate", 67, { expression: "document.getElementById('cross').scrollIntoView()" }));
+  valueOf(await link("browser_evaluate", 67, { expression: "document.getElementById('cross').scrollIntoView()" }));
   const scrolled = await viewport();
   expect(scrolled).toMatch(/- iframe "Cross"\n\s+- textbox "Note" \[ref=e\d+\]/);
   expect(scrolled).toContain('button "Send"');
@@ -1474,21 +1478,21 @@ test("lists a cross-site iframe's contents in the viewport once it is scrolled i
 
 // 目的：元素藏起来后再点，报的是「看不见」而不是别的；潜在缺陷：CDP 对没有布局的节点的报错文案变了，被当成普通失败。
 test("reports a hidden element as not interactable", async () => {
-  const page = valueOf(await link("browser.navigate", 68, { url: `${origin}/act` }));
+  const page = valueOf(await link("browser_navigate", 68, { url: `${origin}/act` }));
   const button = refOf(page.snapshot as string, "button", "Search");
-  valueOf(await link("browser.evaluate", 68, { expression: "document.querySelectorAll('button').forEach((b) => { if (b.textContent.includes('Search')) b.style.display = 'none'; })" }));
-  const clicked = observedValueOf(await link("browser.act", 68, { actions: [{ type: "click", ref: button }] }));
+  valueOf(await link("browser_evaluate", 68, { expression: "document.querySelectorAll('button').forEach((b) => { if (b.textContent.includes('Search')) b.style.display = 'none'; })" }));
+  const clicked = observedValueOf(await link("browser_act", 68, { actions: [{ type: "click", ref: button }] }));
   expect(clicked).toMatchObject({ execution: { interruption: { code: "NOT_INTERACTABLE" } } });
 });
 
 // 目的：截图上的坐标在手机模拟下也点得准；潜在缺陷：没写 viewport 声明的网页按 980 宽排版、缩小显示，截图是 980 宽，
 // 越界检查却按模拟的 390 宽判断，照截图给的坐标被拒（实测）。
 test("accepts screenshot coordinates on a page laid out wider than the emulated phone", async () => {
-  valueOf(await link("browser.navigate", 69, { url: `${origin}/wide`, viewport: { width: 390, height: 844, mobile: true } }));
-  const shot = valueOf(await link("browser.screenshot", 69, {}));
+  valueOf(await link("browser_navigate", 69, { url: `${origin}/wide`, viewport: { width: 390, height: 844, mobile: true } }));
+  const shot = valueOf(await link("browser_screenshot", 69, {}));
   const size = await app.evaluate(({ nativeImage }, data) => nativeImage.createFromDataURL(data).getSize(), shot.image as string);
   expect(size.width).toBe(980);
-  const clicked = observedValueOf(await link("browser.act", 69, { actions: [{ type: "click", x: 700, y: 350 }] }));
+  const clicked = observedValueOf(await link("browser_act", 69, { actions: [{ type: "click", x: 700, y: 350 }] }));
   expect(clicked).toMatchObject({ execution: { interruption: null }, title: "hit" });
 });
 

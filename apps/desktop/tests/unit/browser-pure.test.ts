@@ -21,6 +21,7 @@ import { changesView, pageTextView, snapshotView } from "@/electron/main/browser
 import { buildPageText } from "@/electron/main/browser/snapshot/page-text";
 import { currentPlatform } from "@/electron/main/host-platform";
 
+import { TAB_CONTEXT, toolCall } from "./client-tool-fixtures";
 
 function codeOf(run: () => unknown): string {
   try {
@@ -33,10 +34,11 @@ function codeOf(run: () => unknown): string {
 }
 
 describe("params", () => {
-  const base = { session_id: 7, limits: { per_session: 5, total: 20 }, download_dir: "/ws/.cosir/Download", display_session_id: 3 };
-  // 后端照 model_dump() 原样发送：参数模型的每个字段都在，未填的为 null（导出的 schema 按这个形状校验）。
-  const navigate = (args: Record<string, unknown>) => ({ ...base, url: null, action: null, tab: null, new_tab: false, viewport: null, color_scheme: null, ...args });
-  const snapshot = (args: Record<string, unknown>) => ({ ...base, tab: null, format: "outline", scope: "page", find: null, from_line: null, ...args });
+  // 后端照 model_dump() 原样发送：参数模型的每个字段都在，未填的为 null（契约按这个形状校验）。
+  const navigate = (args: Record<string, unknown>, context: Record<string, unknown> = {}) =>
+    toolCall("browser_navigate", { url: null, action: null, tab: null, new_tab: false, viewport: null, color_scheme: null, ...args }, { ...TAB_CONTEXT, ...context });
+  const snapshotArgs = { tab: null, format: "outline", scope: "page", find: null, from_line: null };
+  const snapshot = (args: Record<string, unknown>) => toolCall("browser_snapshot", { ...snapshotArgs, ...args });
   const wire = {
     hover: (ref: string) => ({ type: "hover", ref, x: null, y: null }),
     click: (args: Record<string, unknown>) => ({ type: "click", ref: null, x: null, y: null, button: "left", click_count: 1, repeat: 1, modifiers: null, ...args }),
@@ -45,7 +47,7 @@ describe("params", () => {
     waitFor: (args: Record<string, unknown>) => ({ type: "wait_for", text: null, text_gone: null, seconds: null, ...args }),
     dialog: (args: Record<string, unknown>) => ({ type: "dialog", text: null, id: null, ...args }),
   };
-  const act = (...actions: Record<string, unknown>[]) => ({ ...base, tab: null, actions });
+  const act = (...actions: Record<string, unknown>[]) => toolCall("browser_act", { tab: null, actions });
 
   it("accepts a url or a history action, and the emulation to apply first", () => {
     expect(parseNavigate(navigate({ url: "https://example.com/a" }))).toMatchObject({ target: { url: "https://example.com/a" }, newTab: false });
@@ -63,8 +65,8 @@ describe("params", () => {
     });
     expect(parseSnapshot(snapshot({ format: "text", from_line: 40, scope: "viewport", find: "Buy" }))).toMatchObject({ view: { format: "text", scope: "viewport", find: "Buy", fromLine: 40 } });
     // 每个请求都带上下文（宿主据此刷新上限）；参数模型的字段一个都不能少。
-    expect(codeOf(() => parseSnapshot({ session_id: 7, tab: null, format: "outline", scope: "page", find: null, from_line: null }))).toBe("INVALID_PARAMS");
-    expect(codeOf(() => parseSnapshot({ ...base, tab: null }))).toBe("INVALID_PARAMS");
+    expect(codeOf(() => parseSnapshot(toolCall("browser_snapshot", snapshotArgs, {})))).toBe("INVALID_PARAMS");
+    expect(codeOf(() => parseSnapshot(toolCall("browser_snapshot", { tab: null })))).toBe("INVALID_PARAMS");
     expect(parseDropSessions({ session_ids: [1, 2] })).toEqual([1, 2]);
   });
 
@@ -78,9 +80,9 @@ describe("params", () => {
     expect(codeOf(() => parseNavigate(navigate({ url: "https://exa mple.com" })))).toBe("INVALID_PARAMS");
     expect(codeOf(() => parseNavigate(navigate({ action: "home" })))).toBe("INVALID_PARAMS");
     expect(codeOf(() => parseNavigate(navigate({ url: "https://a.b", tab: "../t1" })))).toBe("INVALID_PARAMS");
-    expect(codeOf(() => parseNavigate(navigate({ url: "https://a.b", limits: { per_session: 0, total: 1 } })))).toBe("INVALID_PARAMS");
-    expect(codeOf(() => parseNavigate(navigate({ url: "https://a.b", download_dir: "relative/dir" })))).toBe("INVALID_PARAMS");
-    expect(codeOf(() => parseNavigate(navigate({ url: "https://a.b", display_session_id: 0 })))).toBe("INVALID_PARAMS");
+    expect(codeOf(() => parseNavigate(navigate({ url: "https://a.b" }, { limits: { per_session: 0, total: 1 } })))).toBe("INVALID_PARAMS");
+    expect(codeOf(() => parseNavigate(navigate({ url: "https://a.b" }, { download_dir: "relative/dir" })))).toBe("INVALID_PARAMS");
+    expect(codeOf(() => parseNavigate(navigate({ url: "https://a.b" }, { display_session_id: 0 })))).toBe("INVALID_PARAMS");
     expect(codeOf(() => parseNavigate(navigate({ url: "https://a.b", viewport: { width: 10, height: 844, mobile: false } })))).toBe("INVALID_PARAMS");
     expect(codeOf(() => parseSnapshot(snapshot({ from_line: 0 })))).toBe("INVALID_PARAMS");
   });

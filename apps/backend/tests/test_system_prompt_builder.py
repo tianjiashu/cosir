@@ -21,6 +21,12 @@ from app.core.context.prompt_sources.source import SourceContext
 from app.core.context.prompt_sources.sources import global_instructions
 from app.core.context.prompt_sources.view import PromptSourceView
 from app.core.tool.multi_agent.delegate_task import DelegateTaskTool
+from app.core.tool.schemas import (
+    TOOL_BROWSER_NAVIGATE,
+    TOOL_DELEGATE_TASK,
+    TOOL_EXECUTE_TERMINAL,
+    TOOL_READ_FILE,
+)
 from app.core.tool.session_management.start_session import StartSessionTool
 from app.core.workflow.message_queue.session_message import MODEL_INPUT_BODIES, MessageBody
 
@@ -93,7 +99,7 @@ def test_global_instructions_preserve_the_complete_rules_over_budget(
 def test_output_layer_advertises_rendering_and_link_rules():
     """输出契约独立成层：Markdown 能力与链接格式写在这里，不再混进运行期事实。"""
 
-    out = spb.SystemPromptBuilder._build_output_layer("- User language: zh.")
+    out = spb.SystemPromptBuilder._build_output_layer(frozenset(), "- User language: zh.")
 
     assert out.startswith("<output_layer>") and out.endswith("</output_layer>")
     # 守渲染契约，不把完整措辞锁死；信息取舍与精炼程度仍需实际回答评估。
@@ -123,6 +129,23 @@ def test_output_layer_advertises_rendering_and_link_rules():
     assert "Locate a bare filename before linking; never guess." in out
     assert "`[owner/repo#123](https://github.com/owner/repo/pull/123)`" in out
     assert "- User language: " in out
+
+
+def test_output_layer_teaches_only_the_object_references_the_tools_give_ids_for():
+    """应用内对象的引用写法与前端 ``lib/links/entity-ref`` 一致；没有工具交得出 id 的对象不提，免得模型编 id。"""
+
+    def rule(*tools: str) -> str:
+        layer = spb.SystemPromptBuilder._build_output_layer(frozenset(tools), "- zh")
+        return next((line for line in layer.splitlines() if "Live objects" in line), "")
+
+    everything = rule(TOOL_EXECUTE_TERMINAL, TOOL_DELEGATE_TASK, TOOL_BROWSER_NAVIGATE)
+    for form in ("](#session/", "](#terminal/", "](#tab/"):
+        assert form in everything
+    assert "never guess" in everything
+    assert "#terminal/" in rule(TOOL_EXECUTE_TERMINAL)
+    assert "#session/" not in rule(TOOL_EXECUTE_TERMINAL)
+    assert "#tab/" not in rule(TOOL_EXECUTE_TERMINAL)
+    assert rule(TOOL_READ_FILE) == ""
 
 
 def test_runtime_context_no_longer_carries_output_rules():

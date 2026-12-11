@@ -13,6 +13,7 @@ from typing import Any
 import httpx
 import pytest
 
+from app.core.tool.handler.configuration.configuration_args import MCPServerChange
 from app.core.tool.handler.mcp_registry.install_draft import InstallDraft
 from app.core.tool.handler.mcp_registry.registry_client import MCPRegistryClient, RegistryServer
 from app.core.tool.handler.search_mcp_registry import SearchMCPRegistryTool
@@ -24,7 +25,6 @@ from app.service.configuration.mcp.configuration import (
     ScopedMCPServer,
 )
 from app.service.configuration.mcp.machine_state import MCPMachineState, MCPServerCatalog
-from app.tools.tool_models.configuration_args import MCPServerChange
 
 SEARCHES: dict[str, Any] = json.loads(
     (Path(__file__).parent / "fixtures" / "mcp_registry" / "searches_2026-12-02.json").read_text(

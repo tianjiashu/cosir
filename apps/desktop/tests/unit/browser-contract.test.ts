@@ -1,12 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import samples from "@/electron/main/browser/contract/wire-samples.json";
-import schemas from "@/electron/main/browser/contract/tool-args.schema.json";
+import contract from "@/electron/main/client-tools/contract.json";
+import type { ClientToolCall } from "@/electron/main/client-tools/client-tool-registry";
 import { isSupportedKey } from "@/electron/main/browser/input/keyboard";
 import { isSupportedModifier } from "@/electron/main/browser/input/modifiers";
 import { parseAct, parseEvaluate, parseLogs, parseNavigate, parseScreenshot, parseSnapshot, parseTabs } from "@/electron/main/browser/params";
 import { actWire, evaluateWire, logsWire, pageWire, screenshotWire, tabsWire } from "@/electron/main/browser/wire";
-import type { ActOutcome, EvaluateResult, LogsResult, PageHead, PageResult } from "@/electron/main/browser/browser-host";
+import { registerBrowserMethods } from "@/electron/main/browser/browser-methods";
+import { HostMethodRegistry } from "@/electron/main/host-link/method-registry";
+import type { ActOutcome, BrowserHost, EvaluateResult, LogsResult, PageHead, PageResult } from "@/electron/main/browser/browser-host";
+
+import { toolCall } from "./client-tool-fixtures";
+
+const schemas = contract.tools;
 
 /**
  * 宿主与后端之间的线上契约：宿主这边断言 `wire.ts` 的输出逐字等于 `contract/wire-samples.json`，后端守卫测试
@@ -148,6 +155,20 @@ describe("wire samples", () => {
   });
 });
 
+describe("tab reclaim methods", () => {
+  // 目的：后端按这两个方法名与 session_ids 键对账、回收已删除会话的标签（后端侧由 test_browser_tab_reclaim.py 断言同样的名字）；
+  // 潜在缺陷：宿主改了名字或键，回收只在日志里失败，标签一直占着上限。
+  it("report held sessions and drop deleted ones", async () => {
+    const methods = new HostMethodRegistry();
+    const dropSessions = vi.fn();
+    registerBrowserMethods(methods, { sessionIds: () => [2, 5], dropSessions } as unknown as BrowserHost);
+    const context = { signal: new AbortController().signal, meta: {} };
+    expect(await methods.get("browser.sessionIds")!({}, context)).toEqual({ session_ids: [2, 5] });
+    await methods.get("browser.dropSessions")!({ session_ids: [2] }, context);
+    expect(dropSessions).toHaveBeenCalledWith([2]);
+  });
+});
+
 describe("exported argument schema", () => {
   // 目的：按键与修饰键的词表只有后端一份；潜在缺陷：后端放开了一个键，宿主没有实现，动作执行时才报错。
   it("only names keys and modifiers the host can press", () => {
@@ -164,8 +185,7 @@ describe("exported argument schema", () => {
 describe("argument keys the host reads", () => {
   // 目的：宿主按字面键名读参数；潜在缺陷：后端改了字段名，schema 与 ajv 跟着变，宿主却读到 undefined 后静默用默认值。
   // 每个工具给一份所有字段都填了非默认值的样例：键集合必须等于 schema 的属性，解析结果里必须能找到每个值。
-  const host = { session_id: 7, limits: { per_session: 5, total: 20 }, download_dir: "/ws/.cosir/Download", display_session_id: 3 };
-  const cases: [keyof typeof schemas, (params: unknown) => unknown, Record<string, unknown>][] = [
+  const cases: [keyof typeof schemas, (call: ClientToolCall) => unknown, Record<string, unknown>][] = [
     ["browser_navigate", parseNavigate, { url: "https://example.com/z", action: null, tab: "t9", new_tab: true, viewport: { width: 391, height: 845, mobile: true }, color_scheme: "dark" }],
     ["browser_snapshot", parseSnapshot, { tab: "t9", format: "text", scope: "viewport", find: "needle", from_line: 37 }],
     ["browser_screenshot", parseScreenshot, { tab: "t9", full_page: false, ref: "e4", region: null }],
@@ -176,7 +196,7 @@ describe("argument keys the host reads", () => {
   ];
   it.each(cases)("%s", (tool, parse, args) => {
     expect(Object.keys(args).sort()).toEqual(Object.keys(schemas[tool].properties).sort());
-    const parsed = JSON.stringify(parse({ ...host, ...args }));
+    const parsed = JSON.stringify(parse(toolCall(tool, args)));
     const values = Object.values(args).flatMap((value) => (value && typeof value === "object" ? Object.values(value) : [value]));
     for (const value of values) {
       // null 是「未给」；false 是部分开关的默认值，只看它们不会被误读成别的。
@@ -189,14 +209,14 @@ describe("argument keys the host reads", () => {
   it("browser_screenshot with region", () => {
     const args = { tab: null, full_page: false, ref: null, region: { x: 11, y: 22, width: 333, height: 44 } };
     expect(Object.keys(args).sort()).toEqual(Object.keys(schemas.browser_screenshot.properties).sort());
-    expect(parseScreenshot({ ...host, ...args })).toMatchObject({ fullPage: false, region: { x: 11, y: 22, width: 333, height: 44 } });
+    expect(parseScreenshot(toolCall("browser_screenshot", args))).toMatchObject({ fullPage: false, region: { x: 11, y: 22, width: 333, height: 44 } });
   });
 
   // 目的：读正文与列一页是两种请求；潜在缺陷：给了 body 仍按列表解析，宿主读到的仍是一页日志。
   it("browser_logs with body", () => {
     const args = { kind: "network", since: null, level: null, failed_only: false, pattern: null, limit: 50, body: 20, tab: "t9" };
     expect(Object.keys(args).sort()).toEqual(Object.keys(schemas.browser_logs.properties).sort());
-    const parsed = parseLogs({ ...host, ...args });
+    const parsed = parseLogs(toolCall("browser_logs", args));
     expect(parsed).toMatchObject({ body: 20, tab: "t9" });
     expect(parsed).not.toHaveProperty("query");
   });
@@ -214,7 +234,7 @@ describe("argument keys the host reads", () => {
       select: { type: "select", ref: "e5", values: ["b"] },
       upload: { type: "upload", paths: ["/w/a.pdf"], ref: "e8" },
     };
-    const parsed = parseAct({ ...host, tab: "t9", actions: Object.values(actions) }).actions;
+    const parsed = parseAct(toolCall("browser_act", { tab: "t9", actions: Object.values(actions) })).actions;
     expect(parsed).toEqual([
       { type: "click", target: { x: 4, y: 8 }, button: "right", clickCount: 3, repeat: 1, modifiers: ["Alt"] },
       { type: "hover", target: { ref: "e6" } },

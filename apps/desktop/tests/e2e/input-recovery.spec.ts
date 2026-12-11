@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { API_ORIGIN as origin } from "./e2e-env";
-import { completedState, seedState } from "./transport-fixtures";
+import { seedState } from "./transport-fixtures";
 
 const SESSION = 42;
 const OTHER = 43;
@@ -43,23 +43,4 @@ test("发送在途时切走 Session，被拒后内容回到原 Session 的输入
   await page.getByRole("treeitem").filter({ hasText: "甲会话" }).click();
   await expect(page).toHaveURL(/\/sessions\/42$/);
   await expect(page.getByLabel("消息输入")).toContainText("这是一段写了很久的消息");
-});
-
-for (const switchAway of [false, true]) test(`缺失文件提示的「查找同名文件」${switchAway ? "切走 Session 后" : "留在原处时"}点击生效`, async ({ page, request }) => {
-  await page.route("**/workspaces/*/files/**", async (route) => {
-    const operation = new URL(route.request().url()).pathname.split("/").at(-1);
-    if (operation === "info") return route.fulfill({ status: 404, json: { detail: { code: "FILE_NOT_FOUND", message: "文件不存在" } } });
-    if (operation === "directory") return route.fulfill({ json: { path: "", entries: [], next_cursor: null, total: 0 } });
-    return route.fallback();
-  });
-  await seedState(request, SESSION, completedState(1, { id: "user-1", parts: [{ type: "text", text: "跑一下" }] }, [{ type: "text", text: "旧文件 [gone](src/gone.ts)。" }]));
-  await page.goto(`/sessions/${SESSION}`);
-  await page.getByRole("link", { name: "gone" }).click();
-  await expect(page.getByText("工作区里没有 src/gone.ts")).toBeVisible();
-  if (switchAway) {
-    await page.getByRole("treeitem").filter({ hasText: "乙会话" }).click();
-    await expect(page).toHaveURL(/\/sessions\/43$/);
-  }
-  await page.getByRole("button", { name: "查找同名文件" }).click();
-  await expect(page.getByTestId("workspace-files-surface").getByRole("textbox", { name: "搜索文件名" })).toHaveValue("gone.ts");
 });

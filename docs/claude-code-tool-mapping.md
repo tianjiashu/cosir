@@ -196,7 +196,7 @@ terminal_stop: Stop your command still running from execute_terminal (by its ter
 | 站点审批、`request_access`、远程设备离线 | cosir 没有站点审批 | 不适用 |
 | 隐私：Cookie 弹窗选最少授权；不在 URL 里放个人信息；不自动填从不可信链接进入的表单 | 无 | 暂不借：归入「安全与权限」统一设计 |
 
-参数说明改动之后，宿主校验用的 `electron/main/browser/contract/tool-args.schema.json` 已用 `scripts/export_browser_tool_schema.py` 重新导出。
+参数说明改动之后，宿主校验用的 `electron/main/client-tools/contract.json` 用 `scripts/export_client_tool_contract.py` 重新导出。
 
 **能力差距**（2026-11-15 实施）：
 

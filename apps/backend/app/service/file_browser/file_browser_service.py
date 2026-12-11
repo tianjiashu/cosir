@@ -7,6 +7,7 @@
 全部方法是同步磁盘 IO，API 经 ``run_read`` 放进工作线程；错误映射见 ``app.api.file_browser.errors``。
 """
 
+import errno
 import threading
 from collections.abc import Iterator
 from pathlib import Path
@@ -41,11 +42,19 @@ class FileBrowserService:
         不判成环（那取决于在哪棵树里看），指向上级目录的链接也是目录。
 
         异常:
-            FileNotFoundError: 路径不存在（失效的链接本身存在，算读不了）。
+            FileNotFoundError: 路径不存在（失效的链接本身存在，算读不了），包括写法上就不可能存在的：中间某一段其实是
+                文件、名字超过系统上限——模型写错的路径常是这样，不该当成读取故障。
             PermissionError: 无权查看它（如所在目录不可进入）。
         """
-        path = location.target()
-        return FileEntry.classify(path, location.display(path))
+        try:
+            path = location.target()
+            return FileEntry.classify(path, location.display(path))
+        except NotADirectoryError as exc:
+            raise FileNotFoundError(exc.errno, exc.strerror) from exc
+        except OSError as exc:
+            if exc.errno == errno.ENAMETOOLONG:
+                raise FileNotFoundError(exc.errno, exc.strerror) from exc
+            raise
 
     def directory(
         self,

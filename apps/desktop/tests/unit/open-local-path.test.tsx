@@ -4,8 +4,11 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/logging/frontend-log", () => ({ frontendLog: vi.fn() }));
 vi.mock("@/lib/notify", () => ({ notify: { info: vi.fn(), error: vi.fn(), success: vi.fn() } }));
-const getLocalEntry = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/api/local-files", () => ({ getLocalEntry }));
+const getFileEntry = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api/workspace-files", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/workspace-files")>()),
+  getFileEntry,
+}));
 // 聚焦会话在 `DockActionsProvider` 里随渲染更新，这里没有 DOM 渲染器，换成可切换的替身。
 const focus = vi.hoisted(() => ({ sessionId: 1 as number | null }));
 vi.mock("@/lib/dock/dock-actions-context", async () => {
@@ -49,11 +52,11 @@ it("等待期间切换聚焦会话：本次导航作废，任一会话的标签�
   useDockStore.getState().show(2, LocalFolderDockTab.keyOf("existing"));
   const before = useDockStore.getState().bySession;
   let answer!: () => void;
-  getLocalEntry.mockImplementation((path: string) => new Promise((resolve) => {
+  getFileEntry.mockImplementation((_scope: unknown, path: string) => new Promise((resolve) => {
     answer = () => resolve({ path, name: "a.md", kind: "file", symlink: false, hint: null });
   }));
   const opening = captureOpener()("/Users/x/a.md");
-  await vi.waitFor(() => expect(getLocalEntry).toHaveBeenCalled());
+  await vi.waitFor(() => expect(getFileEntry).toHaveBeenCalled());
   focus.sessionId = 2;
   answer();
   await expect(opening).resolves.toBe("superseded");
@@ -64,7 +67,7 @@ it("等待期间切换聚焦会话：本次导航作废，任一会话的标签�
 it("聚焦会话没变时在发起会话里复用标签", async () => {
   useFileBrowserStore.getState().create("local:existing", "/Users/x");
   useDockStore.getState().show(1, LocalFolderDockTab.keyOf("existing"));
-  getLocalEntry.mockImplementation(async (path: string) => ({ path, name: "a.md", kind: "file", symlink: false, hint: null }));
+  getFileEntry.mockImplementation(async (_scope: unknown, path: string) => ({ path, name: "a.md", kind: "file", symlink: false, hint: null }));
   await expect(captureOpener()("/Users/x/a.md")).resolves.toBe("opened");
   expect(useDockStore.getState().bySession[1]?.order).toEqual([LocalFolderDockTab.keyOf("existing")]);
   expect(useFileBrowserStore.getState().byKey["local:existing"].current).toBe("/Users/x/a.md");
