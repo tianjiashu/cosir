@@ -11,7 +11,7 @@ import { seedState } from "./transport-fixtures";
  */
 const SESSION_ID = 4401;
 const TURNS = 10;
-const ACTIVITY_OUTCOME = { status: "completed" as const, endReason: "end", error: null, usage: null, contextWindowTotal: null };
+const ACTIVITY_OUTCOME = { status: "completed" as const, endReason: "end", error: null };
 const LAUNCH = { modelConfigId: null, reasoningEffort: null };
 /** 四条产出让「产出」比「后台任务」高一倍多：卡片高度不同才能暴露拖动时的缩放。 */
 const OUTPUTS: TransportDeliverable[] = ["a.html", "b.png", "c.md", "d.txt"].map((name) => (
@@ -34,7 +34,7 @@ function longConversation(): TransportState {
   return {
     title: "滚动隔离", messages, messageOffset: 0,
     activity: { modelActivity: null, turn: TURNS, resumable: false, ...ACTIVITY_OUTCOME, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
-    queuedMessages: [], outputs: [], lineage: { startedSessions: [] },
+    queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] },
     terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
   };
 }
@@ -105,7 +105,7 @@ for (const [placement, width] of PLACEMENTS) {
     test("拖动卡片：对话不动，卡片保持原高、手柄跟着指针，放下后换位", async ({ page }) => {
       const before = await settleInMiddle(page);
       const height = (await outputs(page).boundingBox())!.height;
-      expect(await cardOrder(page)).toEqual(["background-tasks", "outputs"]);
+      expect(await cardOrder(page)).toEqual(["context", "background-tasks", "outputs"]);
 
       const upY = await dragOutputsBy(page, -85);
       // 自动滚动按定时器持续推进，停住一会儿才看得出来。
@@ -114,7 +114,7 @@ for (const [placement, width] of PLACEMENTS) {
       expect((await outputs(page).boundingBox())!.height).toBeCloseTo(height, 0);
       expect(Math.abs(await handleCenterY(page) - upY)).toBeLessThan(2);
       await page.mouse.up();
-      await expect.poll(() => cardOrder(page)).toEqual(["outputs", "background-tasks"]);
+      await expect.poll(() => cardOrder(page)).toEqual(["context", "outputs", "background-tasks"]);
 
       const downY = await dragOutputsBy(page, 80);
       await page.waitForTimeout(400);
@@ -122,7 +122,7 @@ for (const [placement, width] of PLACEMENTS) {
       expect((await outputs(page).boundingBox())!.height).toBeCloseTo(height, 0);
       expect(Math.abs(await handleCenterY(page) - downY)).toBeLessThan(2);
       await page.mouse.up();
-      await expect.poll(() => cardOrder(page)).toEqual(["background-tasks", "outputs"]);
+      await expect.poll(() => cardOrder(page)).toEqual(["context", "background-tasks", "outputs"]);
     });
 
     // 潜在缺陷：拖动中回复还在输出、对话自己往下滚，拖动库按对话的滚动量换算坐标，卡片脱离指针。
@@ -140,7 +140,7 @@ for (const [placement, width] of PLACEMENTS) {
     // 潜在缺陷：键盘排序走拖动库的另一条滚动路径，不受自动滚动开关约束，方向键把对话滚走。
     test("键盘排序：对话不动，卡片换位", async ({ page }) => {
       const before = await settleInMiddle(page);
-      for (const [key, order] of [["ArrowUp", ["outputs", "background-tasks"]], ["ArrowDown", ["background-tasks", "outputs"]]] as const) {
+      for (const [key, order] of [["ArrowUp", ["context", "outputs", "background-tasks"]], ["ArrowDown", ["context", "background-tasks", "outputs"]]] as const) {
         await handle(page).focus();
         await page.keyboard.press("Space");
         await expect(handle(page)).toHaveAttribute("aria-pressed", "true");

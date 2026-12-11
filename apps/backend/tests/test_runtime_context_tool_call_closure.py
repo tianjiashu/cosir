@@ -130,12 +130,10 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SimpleNames
         # 快照重建按 ``RunRecord`` 读取 Run 输入事实，桩必须与真实记录同形。
         return SimpleNamespace(
             id=record.id,
-            context_window_total=record.context_window_total,
             model_config_id=record.model_config_id,
             reasoning_effort=record.reasoning_effort,
             status=status,
             end_reason=None,
-            usage=None,
             # 快照重建会投影 Run 级受控错误；桩必须与真实记录的字段集保持同形。
             error=None,
             created_at=record.created_at,
@@ -815,7 +813,9 @@ def test_stream_cancelled_preview_stays_display_only_after_reload(env, monkeypat
         next_sequence=1,
     )
     draft = manager.save_model_response(
-        model_response(tool_calls=_ai_message("preview")["tool_calls"]), include_in_context=False
+        model_response(tool_calls=_ai_message("preview")["tool_calls"]),
+        context_window=128_000,
+        include_in_context=False,
     )
     events: list[object] = []
     monkeypatch.setattr(machine_module, "_message_context", lambda: manager)

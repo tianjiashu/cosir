@@ -5,8 +5,8 @@ import { expect, test, type Page } from "@playwright/test";
 import type { TransportMessagePart, TransportState } from "../../lib/assistant/contract";
 import { API_ORIGIN } from "./e2e-env";
 import { appKeys } from "./app-keys";
-import { fakeBrowserCalls, installFakeDesktopHost, pushBrowserPageAction } from "./fake-desktop-host";
-import { annotateQuote, dragSelect, PRESS_MS } from "./text-selection-helpers";
+import { fakeBrowserCalls, installFakeDesktopHost, pushBrowserPageQuote } from "./fake-desktop-host";
+import { dragSelect, PRESS_MS, quoteSelection, submitAnnotation } from "./text-selection-helpers";
 import { completedState, seedState } from "./transport-fixtures";
 import { stubWorkspaceFiles } from "./workspace-files-stubs";
 
@@ -20,7 +20,6 @@ const LAUNCH = { modelConfigId: "demo/demo-model", reasoningEffort: null };
 const CHART = path.join(__dirname, "fixtures/deliverables/chart.png");
 const SENT = '请对照 <ref path="docs/report.md" /> 修改';
 const REPLY = "第一段回复文字用于摘录。\n\n第二段回复文字。\n\n![走势图](docs/chart.png)\n\n原图在 [图表文件](docs/chart.png)。";
-const ONE_PIXEL_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 function state(userText = SENT, reply = REPLY): TransportState {
   const parts: TransportMessagePart[] = [{ type: "text", text: reply, status: "completed", finalReply: true }];
@@ -69,14 +68,14 @@ async function sentQuotes(page: Page): Promise<Record<string, string>[]> {
   return [...text.matchAll(/<quote ([^>]*?) \/>/g)].map((match) => Object.fromEntries([...match[1]!.matchAll(/([a-z]+)="([^"]*)"/g)].map(([, key, value]) => [key!, value!])));
 }
 
-// 用户故事：选中回复里的一段话，右键「添加到对话」→ 输入框上方出现摘录条，点开补批注；界面不标出处，发出去模型知道是回复里的原话。
-test("右键选区「添加到对话」再补批注：发出的胶囊带来源与批注", async ({ page }) => {
+// 用户故事：选中回复里的一段话，右键「摘录」→ 当场写批注 → 输入框上方出现摘录条；界面不标出处，发出去模型知道是回复里的原话。
+test("右键选区「摘录」并写批注：发出的胶囊带来源与批注", async ({ page }) => {
   await open(page);
   await dragSelect(page, reply(page), "第一段", "摘录");
   await rightClickSelection(page);
-  await menu(page).getByRole("menuitem", { name: /^添加到对话\s/ }).click({ delay: PRESS_MS });
+  await menu(page).getByRole("menuitem", { name: /^摘录\s/ }).click({ delay: PRESS_MS });
+  await submitAnnotation(page, "这句什么意思");
   await expect(quoteBars(page)).toHaveCount(1);
-  await annotateQuote(page, 0, "这句什么意思");
   await expect(quoteBars(page)).toContainText("第一段回复文字");
   await expect(quoteBars(page)).toContainText("带批注");
   // 选区在加入后清掉：不再留浮条。
@@ -86,12 +85,12 @@ test("右键选区「添加到对话」再补批注：发出的胶囊带来源�
   expect(quote!.text).toContain("第一段回复文字用于摘录");
 });
 
-// 反例：跨两条消息的选区说不清是谁的原话——浮条不出、右键两条消息都不给选区层的「添加到对话」、⌘L 也加不进去；
+// 反例：跨两条消息的选区说不清是谁的原话——浮条不出、右键两条消息都不给选区层的「摘录」、⌘L 也加不进去；
 // 先有一个合法选区（已认领）再拖成跨消息选区时，旧选区不能残留成可添加的状态。
 test("跨两条消息的选区：浮条、右键与 ⌘L 都不给摘录（先有合法选区再拖成跨消息也一样）", async ({ page }) => {
   await open(page);
   await dragSelect(page, reply(page), "第一段", "摘录");
-  await expect(toolbar(page).getByRole("button", { name: "添加到对话", exact: true })).toBeVisible();
+  await expect(toolbar(page).getByRole("button", { name: "摘录", exact: true })).toBeVisible();
 
   await dragSelect(page, page.locator(".aui-thread-root"), "请对照", "第一段");
   await expect(toolbar(page)).toHaveCount(0);
@@ -101,32 +100,30 @@ test("跨两条消息的选区：浮条、右键与 ⌘L 都不给摘录（先�
   for (const target of [reply(page).getByText("第一段回复文字"), page.locator('[data-role="user"]').getByText("请对照")]) {
     await target.click({ button: "right" });
     await expect(menu(page)).toBeVisible();
-    await expect(menu(page).getByRole("menuitem", { name: /^添加到对话/ })).toHaveCount(0);
+    await expect(menu(page).getByRole("menuitem", { name: /^摘录/ })).toHaveCount(0);
     await page.keyboard.press("Escape");
   }
   await expect(quoteBars(page)).toHaveCount(0);
 });
 
-// 反例：网页右键动作在用户切走之后才到（会话切到配置页、或别的会话），不能插进当前看到的输入框，也不能暗中写进原会话的草稿。
-test("会话切走后迟到的网页右键动作：只提示，不插当前会话、回到原会话也没有被暗中写入", async ({ page }) => {
+// 反例：网页右键添加的文字在用户切走之后才到（会话切到配置页、或别的会话），不能插进当前看到的输入框，也不能暗中写进原会话的草稿。
+test("会话切走后迟到的网页右键文字：只提示，不插当前会话、回到原会话也没有被暗中写入", async ({ page }) => {
   await open(page);
   await page.goto("/configuration");
   await expect(page).toHaveURL(/configuration/);
-  await pushBrowserPageAction(page, { kind: "quote", tabId: "t1", sessionId: SESSION_ID, text: "迟到的网页文字", url: "https://example.com/late", title: "迟到" });
-  await expect(page.getByText("切到网页所在的会话再添加")).toBeVisible();
+  await pushBrowserPageQuote(page, { tabId: "t1", sessionId: SESSION_ID, text: "迟到的网页文字", url: "https://example.com/late" });
+  await expect(page.getByText("切到网页所在的会话再摘录")).toBeVisible();
 
   // 切到另一个会话时到达：另一个会话的输入框不收。
   await page.goto(`/sessions/${OTHER_SESSION}`);
   await expect(input(page)).toBeEditable();
-  await pushBrowserPageAction(page, { kind: "screenshot", tabId: "t1", sessionId: SESSION_ID, dataUrl: ONE_PIXEL_PNG, url: "https://example.com/late", title: "迟到" });
-  await expect(page.getByText("切到网页所在的会话再添加").first()).toBeVisible();
+  await pushBrowserPageQuote(page, { tabId: "t1", sessionId: SESSION_ID, text: "迟到的网页文字", url: "https://example.com/late" });
+  await expect(page.getByText("切到网页所在的会话再摘录").first()).toBeVisible();
   await expect(quoteBars(page)).toHaveCount(0);
-  await expect(page.locator('[data-slot="composer-image-card"]')).toHaveCount(0);
 
   await page.goto(`/sessions/${SESSION_ID}`);
   await expect(input(page)).toBeEditable();
   await expect(quoteBars(page)).toHaveCount(0);
-  await expect(page.locator('[data-slot="composer-image-card"]')).toHaveCount(0);
 });
 
 async function openLightbox(page: Page) {
@@ -175,7 +172,7 @@ test("灯箱内右键菜单：Esc 先关菜单，灯箱留着", async ({ page })
 test("再次编辑与已有草稿、摘录合并：放回内容在前、草稿在后，摘录保留", async ({ page }) => {
   await open(page);
   await dragSelect(page, reply(page), "第二段", "段回复文字。");
-  await toolbar(page).getByRole("button", { name: "添加到对话", exact: true }).click({ delay: PRESS_MS });
+  await quoteSelection(page);
   await expect(quoteBars(page)).toHaveCount(1);
   await input(page).click();
   await page.keyboard.insertText("我的草稿");
@@ -205,33 +202,35 @@ test("再次编辑带摘录的消息：摘录回到摘录条，正文里没有�
   await expect(input(page)).not.toContainText("<quote");
 });
 
+/** 放大回复里的图，给出灯箱工具栏上的「作为图片添加到对话」：灯箱开着就能连着加。 */
+async function addImageButton(page: Page) {
+  await page.getByRole("button", { name: "预览图片 走势图" }).click();
+  return page.locator('[data-slot="lightbox-toolbar"]').getByRole("button", { name: "作为图片添加到对话" });
+}
+
 // 反例：图片「添加到对话」超过单条消息 20 张的上限，要告诉用户跳过了几张，不能静默丢弃也不能超量。
 test("图片逐张添加到对话：第 21 张提示上限并跳过", async ({ page }) => {
   await open(page);
   const cards = page.locator('[data-slot="composer-image-card"]');
+  const add = await addImageButton(page);
   for (let index = 1; index <= 20; index++) {
-    await pushBrowserPageAction(page, { kind: "screenshot", tabId: "t1", sessionId: SESSION_ID, dataUrl: ONE_PIXEL_PNG, url: "https://example.com", title: "页" });
+    await add.click();
     await expect(cards).toHaveCount(index);
   }
-  await pushBrowserPageAction(page, { kind: "screenshot", tabId: "t1", sessionId: SESSION_ID, dataUrl: ONE_PIXEL_PNG, url: "https://example.com", title: "页" });
+  await add.click();
   await expect(page.getByText(/一条消息最多 20 张图片，已跳过 1 张/)).toBeVisible();
   await expect(cards).toHaveCount(20);
 });
 
-// 反例：同一时刻连着交来 21 张（如网页右键连点、多处同时添加），每次添加各自读余量，不能因为数量还没同步就超过上限。
+// 反例：同一时刻连着交来 21 张（连点「作为图片添加到对话」），每次添加各自读余量，不能因为数量还没同步就超过上限。
 // 潜在缺陷：并发的多次添加都看到旧数量，各自放行，输入框里出现 21 张且没有任何提示。
 test("图片连发 21 张添加到对话：输入框最多 20 张并提示跳过", async ({ page }) => {
   await open(page);
-  await page.evaluate((dataUrl) => {
-    const host = window as unknown as { fakeBrowserPageAction: (action: unknown) => void };
-    for (let index = 0; index < 21; index++)
-      host.fakeBrowserPageAction({ kind: "screenshot", tabId: "t1", sessionId: 42, dataUrl, url: "https://example.com", title: "页" });
-  }, ONE_PIXEL_PNG);
+  const add = await addImageButton(page);
+  await add.evaluate((button: HTMLButtonElement) => { for (let index = 0; index < 21; index++) button.click(); });
   const cards = page.locator('[data-slot="composer-image-card"]');
-  await expect(cards.first()).toBeVisible();
-  await page.waitForTimeout(1500);
-  expect(await cards.count()).toBeLessThanOrEqual(20);
   await expect(page.getByText(/一条消息最多 20 张图片/)).toBeVisible();
+  await expect(cards).toHaveCount(20);
 });
 
 // 用户故事：把输入框里的 `<ref>` 胶囊、回复里的本地图片拖到访达，宿主收到的必须是绝对路径（相对路径在访达里没有意义）。
@@ -338,21 +337,4 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(items.filter((item) => item.ratio < 4.5), JSON.stringify(items)).toEqual([]);
   });
 
-  // 用户故事：不能添加时菜单项置灰「并写明原因」——原因是给用户读的，与正文一样至少 4.5:1（WCAG AA 正文），不随置灰淡化。
-  // 缺陷：原因写在置灰项里面（components/object-actions/object-context-menu.tsx 的 `MenuItemHint` 在 `MenuItem` 内），
-  // 置灰项整体 `data-[disabled]:opacity-50`（components/ui/menu-tokens.ts），本已是 muted 色的原因再减半，实测浅色约 1.96:1、深色约 2.68:1。
-  test(`${colorScheme === "dark" ? "深色" : "浅色"}模式下置灰「添加到对话」写的原因可读`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme });
-    await open(page);
-    // 程序化选区没有归属者：「添加到对话」置灰、写出原因（与 message-context-menu.spec.ts 同一条路径）。
-    const text = reply(page).getByText("第一段回复文字");
-    await text.selectText();
-    await text.click({ button: "right" });
-    const disabled = menu(page).getByRole("menuitem", { name: /^添加到对话\s/ });
-    await expect(disabled).toBeDisabled();
-    await expect(disabled).toContainText("没有选中可摘录的文字");
-    const hint = (await menuContrast(page)).find((item) => item.label === "没有选中可摘录的文字")!;
-    await page.screenshot({ path: test.info().outputPath(`menu-disabled-${colorScheme}.png`), animations: "disabled" });
-    expect(hint.ratio, "置灰原因的对比度").toBeGreaterThanOrEqual(4.5);
-  });
 }

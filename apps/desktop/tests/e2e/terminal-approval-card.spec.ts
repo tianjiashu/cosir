@@ -30,10 +30,9 @@ function state(approvals: TerminalApproval[]): TransportState {
         parts: [{ type: "text", text: "装一下依赖然后跑测试", status: "completed" }] },
     ],
     messageOffset: 0,
-    activity: { modelActivity: null, turn: 1, resumable: false, status: "suspended", endReason: null, error: null, usage: null,
-      contextWindowTotal: null, launch: { modelConfigId: "demo/demo-model", reasoningEffort: null }, startedAt: "2026-10-27T00:00:00.000Z" },
+    activity: { modelActivity: null, turn: 1, resumable: false, status: "suspended", endReason: null, error: null, launch: { modelConfigId: "demo/demo-model", reasoningEffort: null }, startedAt: "2026-10-27T00:00:00.000Z" },
     queuedMessages: [],
-    outputs: [], lineage: { startedSessions: [] },
+    contextUsage: null, outputs: [], lineage: { startedSessions: [] },
     terminal: { permissionMode: "request_approval", sessions: [], approvals }, background: { tasks: [], foregroundWaits: [] },
   };
 }

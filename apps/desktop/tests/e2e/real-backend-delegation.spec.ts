@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { callTool, messageText, RealConversationBackend, type ModelRequest, type ModelScript } from "./real-conversation-backend";
+import { asideCard } from "./conversation-aside-fixtures";
 
 /**
  * 真实集成：委派子 Agent 与会话间消息，从页面一路走到真实后端与脚本模型。主会话委派一个子 Agent（它停在模型里），
@@ -206,7 +207,7 @@ test("后台任务看板：委派出去的子 Agent 与命令同列；侧栏只�
   await header.getByRole("button", { name: "返回后台任务" }).click();
   await expect(childRow).toHaveAttribute("data-status", "cancelled", { timeout: 30_000 });
   // 右侧面板展开时侧栏改成浮层、默认收着：点开再看。
-  if (!await card.isVisible()) await page.getByRole("button", { name: /^会话侧栏/ }).first().click();
+  await asideCard(page, "后台任务");
   await expect(card.getByRole("button", { name: /1 已结束/ })).toBeVisible();
   await shot(page, "b3-board-child-stopped");
 });

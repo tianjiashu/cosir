@@ -1,7 +1,7 @@
 """实时快照与冷重建的差分夹具：真实 actor、workflow、SQLite、projector，只替换模型流。
 
 同一事实有实时投影与冷重建两条派生路径，它们的漂移只有跑完整链路才看得出，这里把两条路径的
-消息、活动与看板逐字段比较，不做任何豁免：缺省键与 ``False`` / ``None`` / ``{}``、耗时与用量都必须一致。
+消息、活动、上下文占用与看板逐字段比较，不做任何豁免：缺省键与 ``False`` / ``None`` / ``{}``、耗时与用量都必须一致。
 """
 
 import asyncio
@@ -58,6 +58,11 @@ def tool_call(
     }
 
 
+def step_usage(request: int) -> dict[str, Any]:
+    """第 ``request`` 次请求的厂商用量：输入随历史变大、输出逐次变小，逐项取大的合并会在这里露馅。"""
+    return {"prompt_tokens": 100 * request, "completion_tokens": max(1, 50 - 10 * request)}
+
+
 class ScriptedModel:
     """按步回放模型响应：一步是 ``(deltas, finish_reason[, 流中异常])``、异常或异步生成器工厂。"""
 
@@ -78,7 +83,9 @@ class ScriptedModel:
                 yield frame
             return
         # 流中异常替代收尾帧。
-        for index, frame in enumerate(stream_frames(step[0], finish_reason=step[1])):
+        usage = step_usage(len(self.requests))
+        frames = stream_frames(step[0], finish_reason=step[1], usage=usage)
+        for index, frame in enumerate(frames):
             if len(step) > 2 and index == len(step[0]):
                 raise step[2]
             yield frame
@@ -300,5 +307,6 @@ def normalized(state: dict[str, Any]) -> dict[str, Any]:
     return {
         "messages": messages,
         "activity": state["activity"],
+        "contextUsage": state["contextUsage"],
         "background": state["background"]["tasks"],
     }

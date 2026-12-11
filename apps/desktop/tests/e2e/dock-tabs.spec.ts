@@ -13,6 +13,7 @@ import { openedSubscriptionCount } from "./frontend-logs";
 import { seedState } from "./transport-fixtures";
 import { transportState } from "../unit/transport-fixtures";
 import { appKeys } from "./app-keys";
+import { asideCard } from "./conversation-aside-fixtures";
 
 /**
  * 右侧停靠区的顶层标签（方案 §2 用户路径 1–25）：标签按会话存放、内容常驻挂载按可见性隐藏、网页标签从宿主镜像投影。
@@ -387,11 +388,7 @@ test("路径 16–19：看板进子会话详情再返回，列表滚动保持；
 
 test("路径 20：从会话侧栏摘要卡、时间线调用行进入：展开面板、激活「后台任务」，定位命令行或进入子会话详情", async ({ page, request }) => {
   await start(page, request);
-  const card = page.getByRole("region", { name: "后台任务" });
-  // 会话侧栏按对话视口宽度摆放，量完尺寸才定下是否常驻：等开关出现后按它的按下状态决定要不要点开。
-  const railButton = page.getByRole("button", { name: /^会话侧栏/ });
-  await expect(railButton).toBeVisible();
-  if (await railButton.getAttribute("aria-pressed") !== "true") await railButton.click();
+  const card = await asideCard(page, "后台任务");
   await card.locator('[data-background-task="call-dev"]').getByRole("button", { name: "npm run dev" }).click();
   await expect(dockPanel(page)).toBeVisible();
   await expect(dockTab(page, "后台任务")).toHaveAttribute("aria-selected", "true");

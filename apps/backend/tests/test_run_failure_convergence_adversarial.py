@@ -69,14 +69,12 @@ class _RecordingRunStateService:
         *,
         end_reason: str | None = None,
         final_output: str | None = None,
-        usage_stats: object = None,
         error_message: str | None = None,
     ) -> SimpleNamespace | None:
         self.calls.append(
             {
                 "run_id": run_id,
                 "end_reason": end_reason,
-                "usage_stats": usage_stats,
                 "final_output": final_output,
                 "error_message": error_message,
             }
@@ -159,8 +157,6 @@ def _record_state() -> ConversationStateSnapshot:
         status="running",
         endReason=None,
         error=None,
-        usage=None,
-        contextWindowTotal=None,
         startedAt="2026-01-01T00:00:00+00:00",
         launch={"modelConfigId": None, "reasoningEffort": None},
     )
@@ -760,8 +756,6 @@ _ACTIVITY_REQUIRED_KEYS = {
     "resumable",
     "endReason",
     "error",
-    "usage",
-    "contextWindowTotal",
     "launch",
 }
 

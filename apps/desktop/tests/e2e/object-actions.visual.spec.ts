@@ -7,7 +7,7 @@ import type { BrowserState, BrowserTabSummary } from "@/electron/shared/host-con
 import type { TransportDeliverable, TransportMessagePart, TransportState } from "../../lib/assistant/contract";
 import { API_ORIGIN } from "./e2e-env";
 import { installFakeDesktopHost } from "./fake-desktop-host";
-import { annotateQuote, dragSelect } from "./text-selection-helpers";
+import { annotationBox, dragSelect, submitAnnotation } from "./text-selection-helpers";
 import { completedState, seedState } from "./transport-fixtures";
 import { stubWorkspaceFiles, type StubFile } from "./workspace-files-stubs";
 import { toolCallPart } from "../unit/transport-fixtures";
@@ -70,7 +70,7 @@ async function open(
     localStorage.clear();
     localStorage.setItem("cosir:theme", JSON.stringify({ state: { preference }, version: 0 }));
     // 有交付物时侧栏「产出」卡会占右列：只有侧栏用例打开它，其余用例对话列宽固定。
-    if (!asideOpen) localStorage.setItem("cosir:conversation-aside", JSON.stringify({ state: { open: false, order: ["background-tasks", "outputs"], collapsed: {} }, version: 0 }));
+    if (!asideOpen) localStorage.setItem("cosir:conversation-aside", JSON.stringify({ state: { open: false, order: ["context", "background-tasks", "outputs"], collapsed: {} }, version: 0 }));
   }, [theme, options.aside ?? false] as const);
   await installFakeDesktopHost(page, { platform: "darwin", browser: options.browser ? { state: options.browser } : undefined });
   await stubWorkspaceFiles(page, { files: STUB_FILES, images: { "docs/chart.png": CHART } });
@@ -161,7 +161,7 @@ for (const theme of ["light", "dark"] as const) {
       await request.post(`${API_ORIGIN}/__test__/seed-session`, { data: { sessionId: SESSION_ID, title: "对象动作" } });
     });
 
-    test("1 回复里选中文字：浮条「复制 · 添加到对话 ⌘L」", async ({ page }) => {
+    test("1 回复里选中文字：浮条「复制 · 摘录 ⌘L」", async ({ page }) => {
       await open(page, theme, state([reply()]));
       await dragSelect(page, replyMessage(page), "第三季度投放", "复投。");
       await expect(toolbar(page)).toContainText(/⌘L|Ctrl\+L/);
@@ -169,11 +169,11 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page).toHaveScreenshot(`selection-toolbar-${theme}.png`, { ...SHOT, clip: await clipAround(page, [toolbar(page), boxRegion(await selectionBox(page))], 16) });
     });
 
-    test("2 右键选中的文字：选区层「复制」「添加到对话」在前，接消息层", async ({ page }) => {
+    test("2 右键选中的文字：选区层「复制」「摘录」在前，接消息层", async ({ page }) => {
       await open(page, theme, state([reply()]));
       await dragSelect(page, replyMessage(page), "第三季度投放", "复投。");
       await rightClickSelection(page);
-      await expect(menus(page).getByRole("menuitem", { name: /^添加到对话\s/ })).toBeEnabled();
+      await expect(menus(page).getByRole("menuitem", { name: /^摘录\s/ })).toBeVisible();
       await expect(menus(page).getByRole("menuitem", { name: "复制回复", exact: true })).toBeVisible();
       await settled(menus(page));
       // 菜单从点击处向下展开，压在选中的那一行上；选区浮条此时仍在行上方：三者一起框进来，不留半截字或半截浮条。
@@ -183,11 +183,16 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page).toHaveScreenshot(`selection-context-menu-${theme}.png`, { ...SHOT, clip: await clipAround(page, [menus(page), toolbar(page), boxRegion(await selectionBox(page))], 16) });
     });
 
-    test("3 摘录加入后：输入框上方的摘录条，来自对话的不标出处", async ({ page }) => {
+    test("3 批注框，与加入后输入框上方的摘录条（来自对话的不标出处）", async ({ page }) => {
       await open(page, theme, state([reply()]));
       await dragSelect(page, replyMessage(page), "第三季度投放", "复投。");
-      await toolbar(page).getByRole("button", { name: "添加到对话", exact: true }).click();
-      await annotateQuote(page, 0, "这个 18% 怎么算的");
+      await toolbar(page).getByRole("button", { name: "摘录", exact: true }).click();
+      await expect(annotationBox(page)).toBeFocused();
+      await page.keyboard.insertText("这个 18% 怎么算的");
+      const annotation = page.locator('[data-slot="quote-annotation"]');
+      await settled(annotation);
+      await expect(page).toHaveScreenshot(`quote-annotation-${theme}.png`, { ...SHOT, clip: await clipAround(page, [annotation, replyMessage(page).getByText("第三季度投放")], 16) });
+      await submitAnnotation(page);
       const bar = page.locator('[data-slot="composer-quotes"] [data-quote-bar]');
       await expect(bar).toContainText("第三季度投放");
       await page.mouse.move(0, 0);
@@ -235,34 +240,12 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page).toHaveScreenshot(`image-context-menu-${theme}.png`, { ...SHOT, clip: await clipAround(page, [image, menus(page)], 16) });
     });
 
-    test("7 不能添加时置灰并写明原因：右键菜单与浏览器工具行", async ({ page }) => {
-      await open(page, theme, state([reply()]), {
-        width: 1440,
-        browser: { tabs: [browserTab("blank", "", "about:blank")], downloads: [] },
-      });
-      // 程序化选中不经过松开鼠标，没有选区归属者：「添加到对话」置灰并写出原因。
-      const text = replyMessage(page).getByText("第三季度投放");
-      await text.selectText();
-      await rightClickSelection(page);
-      const disabled = menus(page).getByRole("menuitem", { name: /^添加到对话\s/ });
-      await expect(disabled).toBeDisabled();
-      await expect(disabled).toContainText("没有选中可摘录的文字");
-      await settled(menus(page));
-      await expect(page).toHaveScreenshot(`disabled-reason-menu-${theme}.png`, { ...SHOT, clip: await clipAround(page, [menus(page), boxRegion(await selectionBox(page))], 16) });
-      await page.keyboard.press("Escape");
-      await page.evaluate(() => window.getSelection()?.removeAllRanges());
-
-      // 空白页：「添加网址到对话」置灰，悬停写明原因。
-      await page.getByRole("button", { name: "打开右侧面板" }).click();
-      await page.getByRole("tablist", { name: "右侧面板标签" }).getByRole("tab", { name: "新标签页" }).click();
-      const add = page.getByRole("button", { name: "添加网址到对话" });
-      await expect(add).toHaveAttribute("aria-disabled", "true");
-      await add.hover();
-      const tip = page.locator('[data-slot="tooltip-content"]');
-      await expect(tip).toContainText("空白页没有可添加的内容");
-      await settled(tip);
-      const row = page.getByRole("textbox", { name: "网址" }).locator("xpath=ancestor::form[1]");
-      await expect(page).toHaveScreenshot(`disabled-reason-browser-${theme}.png`, { ...SHOT, clip: await clipAround(page, [row, tip], 8) });
+    test("7 太长的选区：浮条没有「摘录」，写明字数", async ({ page }) => {
+      await open(page, theme, state([reply(`第三季度投放\n\n${"复投与新客的明细。".repeat(1000)}`)]));
+      await replyMessage(page).getByText("复投与新客").click({ clickCount: 3, position: { x: 10, y: 10 } });
+      await expect(toolbar(page)).toContainText("最多摘录 8,000 字");
+      await settled(toolbar(page));
+      await expect(page).toHaveScreenshot(`selection-too-long-${theme}.png`, { ...SHOT, clip: await clipAround(page, [toolbar(page)], 16) });
     });
 
     test("8 产出侧栏：悬停出「⋯」与它的菜单", async ({ page }) => {
@@ -336,25 +319,25 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page).toHaveScreenshot(`changes-copy-patch-${theme}.png`, { ...SHOT, clip: await clipAround(page, [card, tip], 8) });
     });
 
-    test("11 内置浏览器工具行：复制网址、网页截图添加到对话、添加网址到对话", async ({ page }) => {
+    test("11 内置浏览器工具行：复制网址", async ({ page }) => {
       await open(page, theme, state([reply("页面已打开。")]), {
         width: 1440,
         browser: { tabs: [browserTab("t1", "示例文档", "https://example.com/docs/getting-started")], downloads: [] },
       });
       await page.getByRole("button", { name: "打开右侧面板" }).click();
       await page.getByRole("tablist", { name: "右侧面板标签" }).getByRole("tab", { name: "示例文档" }).click();
-      for (const name of ["复制网址", "网页截图添加到对话", "添加网址到对话"]) await expect(page.getByRole("button", { name })).toBeVisible();
+      await expect(page.getByRole("button", { name: "复制网址" })).toBeVisible();
       const row = page.getByRole("textbox", { name: "网址" }).locator("xpath=ancestor::form[1]");
       await page.mouse.move(0, 0);
       await expect(row).toHaveScreenshot(`browser-toolbar-${theme}.png`, SHOT);
-      await page.getByRole("button", { name: "网页截图添加到对话" }).hover();
+      await page.getByRole("button", { name: "复制网址" }).hover();
       const tip = page.locator('[data-slot="tooltip-content"]');
-      await expect(tip).toContainText("网页截图添加到对话");
+      await expect(tip).toContainText("复制网址");
       await settled(tip);
       await expect(page).toHaveScreenshot(`browser-toolbar-tooltip-${theme}.png`, { ...SHOT, clip: await clipAround(page, [row, tip], 8) });
     });
 
-    test("12 交互终端选中文字：浮条「复制 · 添加到对话」", async ({ page }) => {
+    test("12 交互终端选中文字：浮条「复制 · 摘录」", async ({ page }) => {
       await open(page, theme, state([reply("好的。")]));
       await page.getByRole("button", { name: /^终端，/ }).click();
       const screen = page.locator('[data-terminal-session="term-1"] .xterm-rows');
@@ -365,7 +348,7 @@ for (const theme of ["light", "dark"] as const) {
       const first = screen.locator("> div").first();
       const box = (await first.boundingBox())!;
       await page.mouse.click(box.x + 30, box.y + box.height / 2, { clickCount: 3 });
-      await expect(toolbar(page).getByRole("button", { name: "添加到对话" })).toBeVisible();
+      await expect(toolbar(page).getByRole("button", { name: "摘录" })).toBeVisible();
       await page.mouse.move(0, 0);
       await settled(toolbar(page));
       const pane = page.locator('[data-terminal-session="term-1"]');

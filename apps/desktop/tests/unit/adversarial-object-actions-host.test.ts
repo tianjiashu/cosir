@@ -257,12 +257,11 @@ describe("网页右键：Agent 修改页面期间不执行改页面的编辑命�
       navigationHistory: { canGoBack: () => false, canGoForward: () => false },
       isDestroyed: () => false,
       getURL: () => "https://e.com/form",
-      getTitle: () => "表单",
       cut: vi.fn(), copy: vi.fn(), paste: vi.fn(), selectAll: vi.fn(), undo: vi.fn(), redo: vi.fn(),
     };
     const tab = {
       tabId: "t1", sessionId: 1, displaySessionId: 1, contents,
-      operation: null as unknown, initialized: true, dialog: null,
+      operation: null as unknown,
       userEdited: vi.fn(),
     };
     return { tab, contents };
@@ -271,7 +270,7 @@ describe("网页右键：Agent 修改页面期间不执行改页面的编辑命�
     isEditable: true, selectionText: "", editFlags: { canUndo: true, canRedo: true, canCut: true, canCopy: true, canPaste: true, canSelectAll: true },
     linkURL: "", srcURL: "", mediaType: "none", hasImageContents: false, x: 0, y: 0,
   };
-  const host = { window: () => undefined, navigate: vi.fn(async () => undefined), pageAction: vi.fn() };
+  const host = { window: () => undefined, navigate: vi.fn(async () => undefined), pageQuote: vi.fn() };
 
   it("弹出时 Agent 正在操作：粘贴置灰", () => {
     const { tab } = fakeTab();

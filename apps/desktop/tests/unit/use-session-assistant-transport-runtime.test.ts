@@ -10,10 +10,11 @@ import {
   toAddMessageCommand,
   useSessionAssistantTransportRuntime,
 } from "@/lib/assistant/transport/use-session-assistant-transport-runtime";
-import { activity, transportState } from "./transport-fixtures";
+import { activity, transportState, usage } from "./transport-fixtures";
 
 const INITIAL_STATE: TransportState = transportState({
-  activity: activity(1, "completed", { endReason: "end", contextWindowTotal: 128_000 }),
+  activity: activity(1, "completed", { endReason: "end" }),
+  contextUsage: { usage: usage({ input_tokens: 5 }), windowTotal: 128_000 },
 });
 
 const backend = vi.hoisted(() => ({ available: true }));
@@ -44,7 +45,7 @@ describe("session assistant transport runtime", () => {
   it("挂载即提供连接首帧建立的 Transport state，不经过未绑定的远程 thread", () => {
     const html = renderToStaticMarkup(createElement(RuntimeHarness));
 
-    expect(html).toContain("contextWindowTotal");
+    expect(html).toContain("windowTotal");
     expect(html).toContain("128000");
     expect(html).not.toContain(">null<");
   });

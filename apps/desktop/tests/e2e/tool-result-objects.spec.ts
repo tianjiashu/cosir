@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { API_ORIGIN } from "./e2e-env";
 import { installFakeDesktopHost } from "./fake-desktop-host";
 import { completedState, seedState } from "./transport-fixtures";
-import { dragSelect, PRESS_MS } from "./text-selection-helpers";
+import { dragSelect, quoteSelection } from "./text-selection-helpers";
 import { toolCallPart } from "../unit/transport-fixtures";
 
 /**
@@ -78,14 +78,14 @@ async function sentQuoteText(page: Page): Promise<string | undefined> {
   return raw?.replaceAll("&#10;", "\n").replaceAll("&#96;", "`").replaceAll("&quot;", '"').replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
 }
 
-test("改动卡的 diff：选中几行添加到对话是带 +/- 前缀的 diff 片段，行号与跳过行不进摘录；「复制补丁」复制补丁原文", async ({ page }) => {
+test("改动卡的 diff：选中几行摘录是带 +/- 前缀的 diff 片段，行号与跳过行不进摘录；「复制补丁」复制补丁原文", async ({ page }) => {
   const card = page.locator('[data-slot="changes-card"]');
   await card.getByRole("button", { name: /notes\.txt/ }).first().click();
   const diff = card.locator(".aui-diff-view").first();
   await expect(diff).toContainText("final");
 
   await dragSelect(page, card, "keep", "final");
-  await page.locator('[data-slot="selection-toolbar"]').getByRole("button", { name: "添加到对话", exact: true }).click({ delay: PRESS_MS });
+  await quoteSelection(page);
   expect(await sentQuoteText(page)).toBe("```text\nkeep\n-start\n+final\n```");
 
   await diff.hover();
@@ -130,7 +130,7 @@ test("网页搜索结果：一行一个可摘录块（网址作行首），「�
   await page.mouse.down();
   await page.mouse.move(title.x + title.width - 1, title.y + title.height / 2, { steps: 8 });
   await page.mouse.up();
-  await page.locator('[data-slot="selection-toolbar"]').getByRole("button", { name: "添加到对话", exact: true }).click({ delay: PRESS_MS });
+  await quoteSelection(page);
   expect(await sentQuoteText(page)).toBe("```text\nhttps://example.com/docs Example Docs\n```");
 
   await call.locator("ul").hover();

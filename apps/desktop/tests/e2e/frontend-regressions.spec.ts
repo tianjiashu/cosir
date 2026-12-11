@@ -4,7 +4,7 @@ import type { TransportState } from "../../lib/assistant/contract";
 import { readState, seedState } from "./transport-fixtures";
 import { API_ORIGIN, OUTPUT_DIR } from "./e2e-env";
 
-const emptyState = (): TransportState => ({ title: "测试对话", messages: [], messageOffset: 0, activity: null, queuedMessages: [], outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] } });
+const emptyState = (): TransportState => ({ title: "测试对话", messages: [], messageOffset: 0, activity: null, queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] } });
 
 test.beforeEach(async ({ request }) => {
   await request.post(`${API_ORIGIN}/__test__/reset`);
@@ -251,84 +251,24 @@ test("交替序列：深色主题下回合正常渲染", async ({ page, request 
   await assistant.screenshot({ path: `${SHOTS}/impl-dark.png`, animations: "disabled" });
 });
 
-test("连续 Run 的 context meter 是 Session 级且每个 Run 都保留 usage footer", async ({ page, request }) => {
-  await request.post(`${API_ORIGIN}/__test__/seed-session`, { data: { sessionId: 42, title: "用量展示回归" } });
+test("回合脚注是次要操作：最后一条常显，之前的悬停这条消息才出现，不带用量", async ({ page, request }) => {
+  await request.post(`${API_ORIGIN}/__test__/seed-session`, { data: { sessionId: 42, title: "脚注" } });
   await page.goto("/sessions/42");
   const input = page.getByLabel("消息输入");
-  const contextMeter = page.getByTestId("session-context-usage");
-  await expect(contextMeter).toHaveAttribute("aria-label", "上下文 —");
-  await contextMeter.focus();
-  await contextMeter.press("Enter");
-  const unknownProgress = page.getByRole("progressbar", { name: "上下文窗口占用" });
-  await expect(unknownProgress).not.toHaveAttribute("aria-valuenow");
-  await expect(unknownProgress).toHaveAttribute("aria-valuetext", "尚未完成有效测量");
-  await page.keyboard.press("Escape");
-  // 要测的是「从关闭状态悬停能打开」：先等弹层关完。关闭动画期间进入触发器，悬停打开会被 Base UI 吞掉
-  // （弹层卸载时清掉了触发器的驻留计时器），而正在关闭的弹层又仍算可见，下面的断言会白白通过。
-  await expect(unknownProgress).toHaveCount(0);
-  await contextMeter.hover();
-  await expect(unknownProgress).toBeVisible();
-  await page.mouse.move(10, 10);
-  await expect(unknownProgress).toBeHidden();
-
-  await input.fill("usage-regression-first");
-  await page.getByRole("button", { name: "发送", exact: true }).click();
-  // 配置行里只显示占用环，百分比在读屏名称与悬停弹层里。
-  await expect(contextMeter).toHaveAttribute("aria-label", "上下文 1%");
-  await expect(page.getByTestId("run-usage-display")).toContainText("1.5k tokens");
-  const cacheMissRow = page.locator("dt").filter({ hasText: "缓存未命中" }).locator("xpath=following-sibling::dd[1]");
-  // 用量在 Run 运行中就已显示，但脚注要到落定才插入诊断操作，用量随之横移：先等落定再悬停，不然会悬停到空处。
-  await expect(page.locator('[data-slot="turn"]').last()).toHaveAttribute("data-phase", "settled");
-  await page.getByTestId("run-usage-display").hover();
-  await expect(cacheMissRow).toHaveText("—");
-  await page.mouse.move(10, 10);
-  await expect(contextMeter).toHaveAttribute("aria-label", "上下文 1%");
-  await contextMeter.focus();
-  await expect(contextMeter).toBeFocused();
-  await contextMeter.press("Enter");
-  const contextProgress = page.getByRole("progressbar", { name: "上下文窗口占用" });
-  await expect(contextProgress).toBeVisible();
-  await expect(contextProgress).toHaveAttribute("aria-valuetext", "上下文 1%");
-  await page.keyboard.press("Escape");
-  await page.setViewportSize({ width: 360, height: 720 });
-  // 视口收窄后侧栏等响应式布局需要一帧以上才完成重排，轮询最终状态而非瞬时状态。
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-
-  // 发送按钮不再区分「发送 / 加入队列」，不能靠按钮名等上一个 Run 结束：显式等它落定再发下一条。
-  await expect(page.locator('[data-slot="turn"]').last()).toHaveAttribute("data-phase", "settled");
-  await input.fill("usage-regression-second");
-  await page.getByRole("button", { name: "发送", exact: true }).click();
-  await expect(contextMeter).toHaveAttribute("aria-label", "上下文 2%");
-  await expect(page.getByTestId("run-usage-display").last()).toContainText("2.5k tokens");
-  await expect(page.getByTestId("run-usage-display")).toHaveCount(2);
-  await expect(page.getByTestId("run-usage-display").first()).toContainText("1.5k tokens");
-  // 第二个 Run 带缓存明细：弹层多一行「缓存写入」，命中率 = 命中 ÷ 输入总量（1500 / 2000）。
-  await expect(page.locator('[data-slot="turn"]').last()).toHaveAttribute("data-phase", "settled");
-  await page.getByTestId("run-usage-display").last().hover();
-  const usageRow = (label: string) => page.locator("dt").filter({ hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::dd[1]");
-  await expect(usageRow("缓存命中")).toHaveText("1.5k");
-  await expect(usageRow("缓存写入")).toHaveText("300");
-  await expect(usageRow("缓存未命中")).toHaveText("500");
-  await expect(page.getByRole("progressbar", { name: "缓存命中率" })).toHaveAttribute("aria-valuetext", "75.0%");
-  // 进度条是一条输入总量：读缓存 75%、写缓存 15%（300 / 2000），图例与之对应。
-  const hitBar = page.getByRole("progressbar", { name: "缓存命中率" });
-  await expect(hitBar.locator('[data-slot="cache-write-share"]')).toHaveAttribute("style", /width:\s*15%/);
-  await expect(page.getByText("写入", { exact: true })).toBeVisible();
-  await expect(page.getByText("其余输入", { exact: true })).toBeVisible();
-  await page.mouse.move(10, 10);
-  await expect(page.getByRole("progressbar", { name: "缓存命中率" })).toBeHidden();
-  // 脚注是次要操作：最后一条回复常显，之前的回复悬停这条消息才出现（只改透明度，不改行高）。
+  for (const [index, text] of ["第一条", "第二条"].entries()) {
+    await input.fill(text);
+    await page.getByRole("button", { name: "发送", exact: true }).click();
+    await expect(page.locator('[data-slot="turn"]')).toHaveCount(index + 1);
+    await expect(page.locator('[data-slot="turn"]').last()).toHaveAttribute("data-phase", "settled");
+  }
+  // 只改透明度，不改行高。
   const footers = page.locator('[data-slot="turn-footer"]');
   await page.mouse.move(5, 5);
   await expect(footers.last()).toHaveCSS("opacity", "1");
   await expect(footers.first()).toHaveCSS("opacity", "0");
   await page.locator('[data-role="assistant"]').first().hover();
   await expect(footers.first()).toHaveCSS("opacity", "1");
-  await expect(page.getByTestId("run-usage-display").first()).toHaveAttribute("aria-label", "本次用量 1.5k tokens");
-  await page.reload();
-  await expect(page.getByTestId("run-usage-display")).toHaveCount(2);
-  await expect(page.getByTestId("run-usage-display").first()).toContainText("1.5k tokens");
-  await expect(page.getByTestId("run-usage-display").last()).toContainText("2.5k tokens");
+  await expect(footers.filter({ hasText: /tokens|用量/ })).toHaveCount(0);
 });
 
 test("侧栏会话列表失败时不阻塞已确认 Session 的 Assistant", async ({ page, request }) => {

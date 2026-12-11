@@ -87,3 +87,4 @@ def test_invalid_capsule_stays_text(text: str) -> None:
 
 def test_quote_limit_matches_frontend() -> None:
     assert _CASES["limits"]["quoteTextMax"] == QuoteCapsule.MAX_TEXT_LENGTH
+    assert _CASES["limits"]["quoteTotalMax"] == QuoteCapsule.MAX_TOTAL_LENGTH

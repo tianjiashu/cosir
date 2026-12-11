@@ -21,9 +21,6 @@ from app.common.config import configuration
 from app.core.tool.schemas.request_tools import RequestTools
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.run_mailbox import RunMailbox
-from app.core.workflow.execution_state.run_usage_stats import (
-    RunUsageStats,
-)
 from app.core.workflow.nodes.node_outcome import RunStopped
 from app.models.session.session_extra import SessionExtra
 from app.service import depends as service_depends
@@ -141,7 +138,6 @@ def runtime_stub(**overrides: Any) -> SimpleNamespace:
             id=2,
             session_id=1,
             execution_data=ReactExecutionState(),
-            usage=None,
             terminal_permission_mode="request_approval",
         ),
         # 默认不是侧栏会话：不触发标题支线，需要它的用例显式覆盖 session。
@@ -152,7 +148,7 @@ def runtime_stub(**overrides: Any) -> SimpleNamespace:
         agent=SimpleNamespace(
             structured_output=None,
             max_steps=10,
-            model=SimpleNamespace(model_config_id="test/m1"),
+            model=SimpleNamespace(model_config_id="test/m1", context_window_k=128),
         ),
         request_tools=admitting(),
         banned_tools=frozenset(),
@@ -169,7 +165,6 @@ def runtime_stub(**overrides: Any) -> SimpleNamespace:
         session_space=SimpleNamespace(session_tool_schemas=(), session_deferred_schemas=()),
         event_sink=lambda _event: None,
         model=None,
-        usage_stats=RunUsageStats(),
         title_branch=None,
         resume_decision=None,
         cancelled=False,

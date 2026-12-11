@@ -158,8 +158,8 @@ await frontendLog("ERROR", "http_request_failed", "前端 HTTP 请求失败", {
 |----|----------|-------------------|
 | `workspaces` | 工作区身份与根路径 | 路径越界、找不到文件、工作区切换异常 |
 | `sessions` | 会话身份、`session_type`（`user` / `user_fork` / `delegated`）、委派关系 `deriver_session_id`（只有委派子会话 `delegated` 写；侧栏挂靠与 fork 来源记在 `extra`）、`derivation_depth`、`current_run_id`、`terminal_permission_mode`（`request_approval` / `full_access`）、`extra`（严格结构：`fork` / `sidebar_parent_session_id` / `started_by` / `deriving_call_id` / `result_unread` / `recalled_through_run_id`）、创建时固化的工具面 `tool_surface` | 会话列表状态不对、委派链路、fork 来源、终端权限口径、工具面不对 |
-| `runs` | **Run 生命周期唯一事实源**：`status` / `end_reason` / `error_json` / `final_output` / `usage_json` / `context_window_total` / `agent_id` / `model_config_id`（形如「连接 id/模型名」，模型名直接读它）/ `reasoning_effort` / `extra.status_history`（状态迁移历史，只供观测页读）/ `execution_data`（执行状态：步数、下一节点、工具批次） | 一直转圈、失败原因、用量与成本、模型路由错、挂起不醒 |
-| `session_contexts` | **上下文消息**：`message_json`（OpenAI SDK 请求消息）/ `metadata_json`（按角色：user 行的 `kind`、assistant 行的 `model` / `finish_reason` / `usage`、tool 行的卡片 `status` / `error` / `background`）/ `sequence` / `turn` / `run_id`（继承来的行为空）/ `message_id`（并入时来自队列行 id）/ `include_in_context` / `project_to_transport` | Agent 回放、工具调用与结果、上下文缺口、工具状态不符、撤回 |
+| `runs` | **Run 生命周期唯一事实源**：`status` / `end_reason` / `error_json` / `final_output` / `agent_id` / `model_config_id`（形如「连接 id/模型名」，模型名直接读它）/ `reasoning_effort` / `extra.status_history`（状态迁移历史，只供观测页读）/ `execution_data`（执行状态：步数、下一节点、工具批次） | 一直转圈、失败原因、模型路由错、挂起不醒 |
+| `session_contexts` | **上下文消息**：`message_json`（OpenAI SDK 请求消息）/ `metadata_json`（按角色：user 行的 `kind`、assistant 行的 `model` / `finish_reason` / `usage`（这次请求的用量）/ `context_window`（所用模型的窗口上限）、tool 行的卡片 `status` / `error` / `background`）/ `sequence` / `turn` / `run_id`（继承来的行为空）/ `message_id`（并入时来自队列行 id）/ `include_in_context` / `project_to_transport` | Agent 回放、工具调用与结果、上下文缺口、工具状态不符、撤回、用量与上下文占用 |
 | `session_messages` | **外部队列**：还没并入上下文的消息，`kind`（`user_input` / `agent_message` / `system_notice` / `background_result` / `user_decision`）/ `delivery`（`immediate` / `next_run`）/ `payload` / `project_to_transport` | 消息发了没反应、排队不处理、汇报没到、审批决定没生效 |
 
 **模型配置不在库里**：事实源是系统级 `<数据根>/.cosir/config/models.json`（连接与模型两层，**含明文 Key，不要整份读出或贴出**）；要核对某个 Run 用的模型，看它的 `model_config_id` 再到这个文件里找同名连接与模型。
@@ -169,7 +169,7 @@ await frontendLog("ERROR", "http_request_failed", "前端 HTTP 请求失败", {
 `terminal_sessions`、`attachment_assets`（附件改为纯文件系统，落 workspace 的 `.cosir/Attachment/`）；
 以及 Task→Session 改名前的 `tasks` / `conversation_runs` / `conversation_task_contexts` / `task_messages`
 （现在是 `sessions` / `runs` / `session_contexts` / `session_messages`）；更早的
-`turn_id` / `turns` / `turn_messages` / `runtime_events`。已删 / 改名的列：`sessions.tool_schemas`（→ `tool_surface`）、
+`turn_id` / `turns` / `turn_messages` / `runtime_events`。已删 / 改名的列：`runs.usage_json` / `runs.context_window_total`（→ 响应行的 `metadata_json`）、`sessions.tool_schemas`（→ `tool_surface`）、
 `sessions.parent_task_id`（→ `deriver_session_id`）、`sessions.task_type`（→ `session_type`）、`runs.task_id`
 （→ `session_id`）、`runs.input_text`、`runs.options`（冻结配置拆进 `reasoning_effort` / `terminal_permission_mode`
 与 `extra`）、`session_contexts.task_id`（→ `session_id`）、`session_contexts.is_streaming` /

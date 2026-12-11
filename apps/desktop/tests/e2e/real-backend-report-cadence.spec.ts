@@ -4,6 +4,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 
 import { callTool, messageText, RealConversationBackend, type ModelRequest, type ModelScript } from "./real-conversation-backend";
+import { asideCard } from "./conversation-aside-fixtures";
 
 /**
  * 真实集成：停止之后的后台结论、汇报节奏与 `session_stop` 的收回，真实后端 + 真实 Terminal Worker。后台命令写成
@@ -524,8 +525,7 @@ test("D6：同样的等待链，用户在侧栏单停孙会话的后台命令：
   await expect.poll(async () => (await backend.runs(parent)).at(-1)?.status, { timeout: 30_000 }).toBe("suspended");
 
   // ★ 侧栏卡平铺叶子：子会话答完了不占行，孙会话的命令占一行、带所属会话名。
-  const card = page.getByRole("region", { name: "后台任务" });
-  if (!await card.isVisible()) await page.getByRole("button", { name: /^会话侧栏/ }).first().click();
+  const card = await asideCard(page, "后台任务", 30_000);
   const leaf = card.locator(`[data-kind="command"][data-session-id="${grand}"]`);
   await expect(leaf).toBeVisible({ timeout: 30_000 });
   await expect(leaf).toContainText("D4孙");

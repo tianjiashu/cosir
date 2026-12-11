@@ -35,7 +35,7 @@ def loop(monkeypatch):
         classmethod(lambda _cls, _id: SimpleNamespace(commands=(), sessions=())),
     )
     model = SimpleNamespace(close=AsyncMock())
-    run = SimpleNamespace(id=1, session_id=2, execution_data=ReactExecutionState(), usage=None)
+    run = SimpleNamespace(id=1, session_id=2, execution_data=ReactExecutionState())
     operations = runtime_stub(
         run=run,
         session=SimpleNamespace(id=run.session_id),
@@ -222,7 +222,6 @@ async def test_structured_output_updates_completed_run_result(loop, monkeypatch,
             runtime.run_state.transition(
                 runtime.run.id,
                 RunTransition.COMPLETE,
-                usage_stats=runtime.usage_stats,
                 final_output="自然回答",
             )
             is not None
@@ -281,7 +280,4 @@ async def test_structured_output_updates_completed_run_result(loop, monkeypatch,
         assert updates[0]["end_reason"] == "structured_output_failed"
         assert updates[0].get("final_output") is None
     assert timeline[0] == ("complete", "自然回答")
-    # 支线请求的用量并入 Run 的用量快照，随结果一起写回。
-    if outcome in {"success", "late_cancel", "truncated", "invalid", "persist_error"}:
-        assert updates[-1]["usage_stats"].to_dict()["total_tokens"] == 10
     loop.model.close.assert_awaited_once()

@@ -43,7 +43,6 @@ const run = (statuses: Array<[number, string, string?]>, patch: Partial<Observed
   end_reason: null,
   opened_by: "user",
   error_code: null,
-  usage: null,
   started_at: at(statuses[0][0]),
   updated_at: at(statuses[statuses.length - 1][0]),
   changes: statuses.map(([seconds, status, endReason], index) => ({
@@ -114,9 +113,7 @@ describe("会话观测读取投影", () => {
       row(3, { created_at: at(11) }),
     ];
     const nodes = runNodes([
-      run([[0, "running"], [3, "suspended"], [10, "running"], [20, "completed", "end"]], {
-        usage: usage({ total_tokens: 46261 }),
-      }),
+      run([[0, "running"], [3, "suspended"], [10, "running"], [20, "completed", "end"]]),
     ]);
     const shape = (ascending: boolean) =>
       mergeTimeline(ascending ? rows : [...rows].reverse(), nodes, ascending).map((item) =>
@@ -128,7 +125,7 @@ describe("会话观测读取投影", () => {
       ["由用户开出"],
       ["运行了 3 秒"],
       ["挂起了 7 秒"],
-      ["运行了 10 秒", "正常结束", "整个运行 46,261 tokens"],
+      ["运行了 10 秒", "正常结束"],
     ]);
     const stopped = runNodes([run([[0, "running"], [3600, "cancelled", "user_cancelled"], [3700, "running"]])]);
     expect(stopped.map((node) => nodeTitle(node.change))).toEqual(["运行开始", "已停止", "恢复运行"]);

@@ -67,11 +67,19 @@ export async function dragSelectElement(page: Page, element: Locator) {
  */
 export const PRESS_MS = 90;
 
-/** 给第 `index` 条摘录补写批注：点开摘录条，在对话框里写，回车完成。 */
-export async function annotateQuote(page: Page, index: number, note: string) {
-  await page.locator('[data-slot="composer-quotes"] [data-quote-bar]').nth(index).getByRole("button", { name: /^查看摘录/ }).click();
-  const box = page.getByRole("dialog").getByLabel("摘录批注");
-  await box.fill(note);
-  await box.press("Enter");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+/** 选中文字后的批注框：浮条、右键菜单与 ⌘L 的「摘录」都打开它。 */
+export const annotationBox = (page: Page) => page.locator('[data-slot="quote-annotation"]').getByLabel("写批注");
+
+/** 批注框已打开：光标就在里面，写上批注（可空）、回车加进输入框。 */
+export async function submitAnnotation(page: Page, note = "") {
+  await expect(annotationBox(page)).toBeFocused();
+  if (note) await page.keyboard.insertText(note);
+  await page.keyboard.press("Enter");
+  await expect(annotationBox(page)).toHaveCount(0);
+}
+
+/** 点浮条的「摘录」，连同批注（可空）加进输入框。 */
+export async function quoteSelection(page: Page, note = "") {
+  await page.locator('[data-slot="selection-toolbar"]').getByRole("button", { name: "摘录", exact: true }).click({ delay: PRESS_MS });
+  await submitAnnotation(page, note);
 }

@@ -13,7 +13,6 @@ from app.core.context.context_entry import ContextEntry
 from app.core.context.runtime_message_context_manager import RuntimeMessageContextManager
 from app.core.events import RunStatusChangedEvent
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
-from app.core.workflow.execution_state.run_usage_stats import RunUsageStats
 from app.core.workflow.run_failure import run_failure_message
 from app.core.workflow.run_ledger import RunLedger
 from app.models.message_context.message_metadata.system_message_metadata import (
@@ -170,7 +169,6 @@ def test_orphan_recovery_commits_run_and_tool_closure_before_return() -> None:
             allowed_statuses: tuple[str, ...],
             end_reason: str | None = None,
             final_output: str | None = None,
-            usage: object = None,
             error: object = None,
             db: object = None,
             clear_terminal_fields: bool = False,
@@ -214,12 +212,6 @@ def _creation_service(store, monkeypatch, projector):
         lambda: projector,
     )
     monkeypatch.setattr(
-        "app.core.workflow.run_ledger.get_model_config_service",
-        lambda: SimpleNamespace(
-            get_config=lambda _id: model_config_record(model_name="test", context_window_k=128)
-        ),
-    )
-    monkeypatch.setattr(
         "app.assistant_transport.service.user_input_service.get_model_config_service",
         lambda: model_configs(
             lambda _id: model_config_record(model_name="test", context_window_k=128)
@@ -246,7 +238,6 @@ def test_create_run_commits_inbox_and_current_run_before_projector(request, monk
     class Projector:
         def process(self, event):
             assert store.sessions.get(store.session.id).current_run_id == event.run_id
-            assert store.runs.get(event.run_id).context_window_total == 128000
             [queued] = SessionMessageQueue().pending_nowait(store.session.id)
             assert isinstance(queued.body, UserInputBody)
             assert queued.body.text == "hello"
@@ -276,22 +267,13 @@ def _run_record() -> SimpleNamespace:
     )
 
 
-def test_failed_run_persists_usage_and_controlled_error_before_projector() -> None:
+def test_failed_run_persists_controlled_error_before_projector() -> None:
     order: list[str] = []
     run = _run_record()
 
     class _RunCrud:
         def update_status_if_in(self, *args: Any, **kwargs: Any):
             order.append("database")
-            assert kwargs["usage"] == {
-                "input_tokens": 3,
-                "output_tokens": 2,
-                "total_tokens": 5,
-                "cache_hit_tokens": 1,
-                "cache_write_tokens": 1,
-                "cache_miss_tokens": 2,
-                "reasoning_tokens": None,
-            }
             assert kwargs["error"] == {
                 "code": "max_steps_reached",
                 "message": run_failure_message("max_steps_reached"),
@@ -319,14 +301,6 @@ def test_failed_run_persists_usage_and_controlled_error_before_projector() -> No
             11,
             RunTransition.FAIL,
             end_reason="max_steps_reached",
-            usage_stats=RunUsageStats(
-                input_tokens=3,
-                output_tokens=2,
-                total_tokens=5,
-                cache_hit_tokens=1,
-                cache_write_tokens=1,
-                cache_miss_tokens=2,
-            ),
         )
     finally:
         ledger_module.get_conversation_event_projector = ledger_getter

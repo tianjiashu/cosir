@@ -283,6 +283,19 @@ def test_quote_over_limit_is_rejected(workspace: Path, monkeypatch) -> None:
     assert error.value.code == "CAPSULE_QUOTE_TOO_LONG"
 
 
+def test_quotes_over_total_limit_are_rejected(workspace: Path, monkeypatch) -> None:
+    """每条都不超长、合计超长也拒绝；正好到上限照常收下。"""
+    workspace.mkdir()
+    service = _service(monkeypatch, workspace)
+    half = QuoteCapsule(text="字" * (QuoteCapsule.MAX_TOTAL_LENGTH // 4)).serialize()
+
+    assert _prepare(service, "\n".join([half] * 4)).text.count("<quote") == 4
+    with pytest.raises(UserInputRejectedError) as error:
+        _prepare(service, "\n".join([half] * 4 + [QuoteCapsule(text="多").serialize()]))
+
+    assert error.value.code == "CAPSULE_QUOTES_TOO_LONG"
+
+
 def test_model_sees_quote_as_block_with_original_text(workspace: Path, monkeypatch) -> None:
     """模型看到展开的 ``<quote>`` 块与原文、批注紧跟其后；转义实体只留在展示正文里。"""
     workspace.mkdir()

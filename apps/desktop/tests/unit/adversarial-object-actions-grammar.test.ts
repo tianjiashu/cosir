@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   parseCapsules,
-  QUOTE_TEXT_MAX,
   serializeCapsule,
   type QuoteCapsule,
 } from "@/lib/assistant/capsules";
-import { pageActionItem, pageAddressQuote, webQuote } from "@/lib/browser/page-to-conversation";
+import { QUOTE_TEXT_MAX } from "@/electron/shared/quote-limits";
+import { webQuote } from "@/lib/browser/web-quote";
 import { excerptDocument } from "@/lib/text-selection/excerpt-document";
 import { plainTextExcerpt } from "@/lib/text-selection/selection-excerpt";
 import { resolveLink, type LinkBase } from "@/lib/links/resolve-link";
@@ -14,12 +14,9 @@ import { FileEntryActions } from "@/lib/files/file-entry-actions";
 import { WorkspaceFileScope } from "@/lib/files/file-scope";
 
 /**
- * 对抗测试 A · 不变量 3「摘录来源语法前后端一致」与不变量 2 的「摘录 8000 字上限」「工作区引用保留 lines / page」。
+ * 对抗测试 A · 不变量 3「摘录来源语法前后端一致」与不变量 2 的「摘录不截断」「工作区引用保留 lines / page」。
 
  */
-
-/** 文本里有没有落单的 UTF-16 代理项（切断了一个 emoji）：这样的字符串发给后端会成为无法编码成 UTF-8 的 str。 */
-const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
 // 不变量 3：五种 source、url 只配 web、带 path 不带 source、非法组合整段为普通文本、空白与数字的判定前后端一致——
 // 这些跨语言用例已并入契约 `lib/assistant/capsules/contract/capsule-grammar-cases.json`（前端 `capsules.test.ts`、
@@ -34,60 +31,21 @@ describe("摘录来源语法（前端一侧）", () => {
   });
 });
 
-// 不变量 2：摘录 8000 字上限——所有产出摘录的入口都要守，超限的消息会在后端发送时被整条拒绝（CAPSULE_QUOTE_TOO_LONG）。
-describe("摘录产出方守 8000 字上限", () => {
-  it("网页选中文字：超长时裁到上限以内", () => {
-    const quote = webQuote("段落。".repeat(5000), "https://e.com/a");
-    expect(quote).not.toBeNull();
-    expect(quote!.text.length).toBeLessThanOrEqual(QUOTE_TEXT_MAX);
-    expect(quote!.source).toBe("web");
+// 不变量 2：摘录原样收下，不截断——太长的由入口整段不收（`quote-limits`）。悄悄截掉后用户会以为整段都给了模型。
+describe("摘录原文不截断", () => {
+  it("网页选中文字：再长、含 <tag> 与 emoji 都原样", () => {
+    const text = `用法：在模板里写 <div class="x"> 包住内容。\n\n${"说明文字😀。".repeat(3000)}`;
+    expect(webQuote(text, "https://docs.example.com/a")).toEqual({ kind: "quote", source: "web", url: "https://docs.example.com/a", text });
   });
 
   it("网页右键推来的空白选区不产出摘录（不加一条空摘录）", () => {
-    expect(pageActionItem({ kind: "quote", tabId: "t", sessionId: 1, url: "https://e.com", title: "", text: " \n\t " })).toBeNull();
+    expect(webQuote(" \n\t ", "https://e.com")).toBeNull();
   });
 
-  // 缺陷：面板工具栏「把网址添加到对话」把页面标题原样作摘录正文，没有经过 excerptDocument 的上限；标题可以任意长
-  // （document.title 不限长），加进输入框后整条消息在发送时被后端以 CAPSULE_QUOTE_TOO_LONG 拒绝。
-  it("网址摘录：超长页面标题也裁到上限以内", () => {
-    const quote = pageAddressQuote("https://e.com/a", "标题".repeat(6000));
-    expect(quote.text.length).toBeLessThanOrEqual(QUOTE_TEXT_MAX);
-  });
-
-  // 缺陷：网页选中的是纯文本，却按 Markdown 交给 excerptDocument；超长且含一个看起来像 HTML 的标签（技术文档里很常见）时，
-  // fitMarkdown 按「含 HTML 整段舍弃」处理，结果只剩「…（已截断）」——用户选了上万字，加进去的是一个截断记号。
-  it("网页选中文字：超长且含 <tag> 时仍保留前面的原文，不只剩截断记号", () => {
-    const text = `用法：在模板里写 <div class="x"> 包住内容。\n\n${"说明文字。".repeat(3000)}`;
-    const quote = webQuote(text, "https://docs.example.com/a");
-    expect(quote).not.toBeNull();
-    expect(quote!.text).toContain("用法");
-  });
-
-  it("纯文本摘录（终端）超长时围栏闭合且在上限内", () => {
-    const text = plainTextExcerpt("x".repeat(QUOTE_TEXT_MAX * 2));
-    expect(text!.length).toBeLessThanOrEqual(QUOTE_TEXT_MAX);
-    expect(text!.trimEnd().endsWith("```")).toBe(true);
-  });
-
-  // 缺陷：截断按 UTF-16 下标二分（excerpt-document.ts 的 `part.text.slice(0, middle)` 与 fitMarkdown 的
-  // `node.value.slice(0, middle)`），会把 emoji 的代理对切成两半；落单的代理项经 JSON 送到后端成为无法编码为 UTF-8 的
-  // str（Python sqlite3 直接写入即 UnicodeEncodeError），摘录条里也显示成乱码方块。终端、文件、对话、网页摘录都经这里。
-  it("超长代码摘录截断不切断 emoji 的代理对", () => {
-    for (const padding of ["", "a"]) {
-      const text = excerptDocument([{ kind: "code", text: padding + "😀".repeat(QUOTE_TEXT_MAX), language: "text" }]);
-      expect(text).not.toBeNull();
-      expect(text!.length).toBeLessThanOrEqual(QUOTE_TEXT_MAX);
-      expect(LONE_SURROGATE.test(text!)).toBe(false);
-    }
-  });
-
-  it("超长 Markdown 摘录截断不切断 emoji 的代理对", () => {
-    for (const padding of ["", "a"]) {
-      const text = excerptDocument([{ kind: "markdown", text: padding + "😀".repeat(QUOTE_TEXT_MAX) }]);
-      expect(text).not.toBeNull();
-      expect(text!.length).toBeLessThanOrEqual(QUOTE_TEXT_MAX);
-      expect(LONE_SURROGATE.test(text!)).toBe(false);
-    }
+  it("代码与 Markdown：内容完整、没有截断记号", () => {
+    const long = "😀a".repeat(QUOTE_TEXT_MAX);
+    expect(excerptDocument([{ kind: "markdown", text: long }])).toBe(long);
+    expect(plainTextExcerpt(long)).toBe(`\`\`\`text\n${long}\n\`\`\``);
   });
 });
 

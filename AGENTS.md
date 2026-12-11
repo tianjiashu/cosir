@@ -99,7 +99,7 @@ React 与 Electron main 只通过 preload 暴露的 `window.cosirHost` 交互。
 
 - `backend` 提供完整状态快照、重启和变化推送；前端只使用带 `generation` 的宿主快照确定后端地址，并丢弃旧代状态。`log.write` 落盘前端结构化日志，`window.setThemeSource` 同步原生外观。
 - `dialog.openDirectory` 通过原生对话框授权目录。选文件由页面的 `<input type="file">` 交给宿主的 `files.pathOf(file)` 取得本机路径；页面不自行读取工作区文件。`files` 的显示、打开、快速查看、缩略图、复制、另存为与拖出是文件出口：main 确认路径存在且为绝对路径，可运行文件打开前由宿主原生确认，平台支持项取自 `HostPlatform.fileCapabilities`。
-- `browser` 让用户在 Session 内开标签、导航、关闭、回答指定弹窗，并把一个原生标签画面摆进面板占位区域或取冻结帧；网页右键交给对话的选中文字与截图经 `onPageAction` 推回，只进标签显示会话的可见输入框。用户新开标签的上下文由后端解析后转交宿主；标签仍归该 Session，Agent 可见、可操作。标签和下载的状态以宿主为事实源，渲染侧 `lib/browser/host-state-store.ts` 只读镜像，不写入后端对话 snapshot；同一时刻只有一个标签画面被摆到面板。
+- `browser` 让用户在 Session 内开标签、导航、关闭、回答指定弹窗，并把一个原生标签画面摆进面板占位区域或取冻结帧；网页右键摘录的选中文字经 `onPageQuote` 推回，只进标签显示会话的可见输入框。用户新开标签的上下文由后端解析后转交宿主；标签仍归该 Session，Agent 可见、可操作。标签和下载的状态以宿主为事实源，渲染侧 `lib/browser/host-state-store.ts` 只读镜像，不写入后端对话 snapshot；同一时刻只有一个标签画面被摆到面板。
 
 #### 平台与窗口
 
@@ -107,7 +107,7 @@ React 与 Electron main 只通过 preload 暴露的 `window.cosirHost` 交互。
 
 #### 渲染进程边界
 
-应用渲染进程开启 `contextIsolation` 和 `sandbox`，不暴露 Node。主窗口只能导航到自身来源；站外链接不经询问交给默认浏览器（协议白名单与唯一出口在 `electron/main/external-url.ts`），新窗口拒绝。渲染会话的网页请求只允许本机回环；主窗口顶层 frame 对当前后端的直连请求由宿主加身份 capability，子 frame 与重定向不能借此提权。React 不自行管理后端进程。
+应用渲染进程开启 `contextIsolation` 和 `sandbox`，不暴露 Node。主窗口只能导航到自身来源；站外链接不经询问交给默认浏览器（协议白名单与唯一出口在 `electron/main/external-url.ts`），新窗口拒绝。渲染会话的网页请求只允许本机回环，主窗口顶层 frame 另可跨源读取本机网页的图片（后端除外）；主窗口顶层 frame 对当前后端的直连请求由宿主加身份 capability，子 frame 与重定向不能借此提权。React 不自行管理后端进程。
 
 ### 宿主工具链路（后端工具 → Electron main）
 
@@ -158,10 +158,10 @@ Assistant UI wire schema 只属于 `assistant_transport/`，不进入 workflow�
 文档与代码只用这四个词，不笼统地说「一轮」：命令说「这次命令」，调度说「推进」；task / 任务只指一件工作。
 
 - **Session（会话）**：一段对话、一个 Agent 实例，拥有上下文、外部队列、标题、派生关系及归属它的终端、浏览器标签、下载和临时目录。停止与删除命令按 Session 寻址；资源由各自运行时持有，不因此变成数据库记录。
-- **Run**：Agent 的一次运行，拥有生命周期、冻结的发起配置、执行状态、用量与结局。同一 Session 至多一个活动 Run；`RunModel.status` 是 Run 生命周期的唯一事实源，context 与 Transport 不另建状态机。
+- **Run**：Agent 的一次运行，拥有生命周期、冻结的发起配置、执行状态与结局。同一 Session 至多一个活动 Run；`RunModel.status` 是 Run 生命周期的唯一事实源，context 与 Transport 不另建状态机。
 - **驱动**：`RunDriver.drive` 对 Run 的一次推进。挂起后唤醒、取消后恢复会创建同一 Run 的新驱动；执行者由 `SessionExecution` 登记，同一 Session 至多一个。`ReactExecutionState.for_new_drive` 保留累计步骤号和已请求标题等跨驱动事实，复位节点游标、工具批次与等待状态；续跑从模型边界继续，不重放工具。
 - **回合**：行上的 `turn`，Session 内递增且不复用，展示回复、fork 切点、撤回范围与调用归属都按它算。Run 首行开启回合；已有可见内容后，可见用户输入（含带来源的任务说明）开启下一回合。Agent 来信留在当前回复内，工具结果归发起调用的回合。写入期分配归 `RuntimeMessageContextManager._opens_turn`，可见内容判定归 `core/context/turn_visibility.py`，恢复与冷重建共用。
-- 回合不跨 Run，一个 Run 可以有多个回合，一个回合可以跨多次驱动；继承来的回合没有本地 Run。Run 的用量与结局展示在最后一条回复上，仍属于整个 Run，不拆成回合事实。输入只携带开新 Run 时使用的配置；Run 不另存用户正文、图片或附件副本，也不维护独立 checkpoint。
+- 回合不跨 Run，一个 Run 可以有多个回合，一个回合可以跨多次驱动；继承来的回合没有本地 Run。Run 的结局展示在最后一条回复上，仍属于整个 Run，不拆成回合事实。输入只携带开新 Run 时使用的配置；Run 不另存用户正文、图片或附件副本，也不维护独立 checkpoint。
 
 ### 会话身份、工具面与资源归属
 
@@ -178,6 +178,7 @@ Assistant UI wire schema 只属于 `assistant_transport/`，不进入 workflow�
 - 后端拥有 Session、workspace、Run、Agent context 与配置事实。主业务库在 `<DATA_DIR>/.cosir/storage/app.sqlite3`；模型与扩展配置按各自文件持久化，日志在 `.cosir/logs/`。日志是诊断旁路，不是业务事实。
 - `session_contexts` 是 Agent context 的持久化事实源；`RuntimeMessageContextManager` 是 Session context 的唯一运行时协调入口和内存工作副本所有者。
 - 模型 SDK 聚合流式响应，同一次调用持续替换同一条 context 记录；流式期间不进入后续模型请求，完整且可用的响应才纳入上下文。中断草稿保留供展示重建，续跑不加载；不另建流式聚合缓存。工具准入与执行仍由工具链路负责。
+- token 用量与所用模型的窗口上限只记在模型响应行上，Run 不另存。Session 的上下文占用取仍在上下文里的最后一条有效响应，投影为 snapshot 顶层 `contextUsage`，每个模型步提交后更新，撤回、分叉由同一规则得出（`assistant_transport/projection/context_usage_projection.py`）。
 - `ConversationStateService` 编排 Transport snapshot 的重建与投影，`ConversationEventProjector` 投影执行事件；`SessionRuntimeSpace` 持有快照工作副本。它是展示投影缓存，不是 Agent context 的镜像或持久化事实源。
 - 快照首次物化时重建，后续复用；没有订阅者且 Run 不在运行时卸载，下次访问再重建。契约在写入侧守住，读取只裁取并复制历史窗口，不为每次读取重建或校验整份历史。
 - context 与 snapshot 允许短暂不一致，由事件投影或明确的 rebuild 边界收敛；不能为消除流式时序差异，把 Run、context、snapshot 塞进一个全局事务。inbox 变化只刷新排队投影，不覆盖正在输出的内容。
@@ -187,7 +188,7 @@ Assistant UI wire schema 只属于 `assistant_transport/`，不进入 workflow�
 
 - Fork 统一表示复制一段已了结历史给新会话；手动分叉、带上下文的委派、提议开出共用 `SessionService.copy_into`。差别只有新会话的身份/汇报对象与切点：手动按回复回合末尾切，工具发起的复制切在发起调用的模型响应之后。
 - `ForkSource.require_settled` 检查切点前已有结果行的后台命令与派生工作，未了结即拒绝（`FORK_TURN_UNSETTLED`）。分支不继承仍在运行的工作；待用户回答的占位结算为未继承，卡片与历史保留分叉时状态，行正文原样复制。
-- 各行 `turn` 随副本保留，分支与来源的回合划分一致。副本只存 context，`run_id` 为空，不克隆 Run、子会话或独立历史表；没有本地 Run 的继承行不参与审批、恢复、取消、撤回与后台结算。来源 Run 的用量、结局与耗时不复制。
+- 各行 `turn` 随副本保留，分支与来源的回合划分一致。副本只存 context，`run_id` 为空，不克隆 Run、子会话或独立历史表；没有本地 Run 的继承行不参与审批、恢复、取消、撤回与后台结算。来源 Run 的结局与耗时不复制。
 - 继承的子 Agent 仍属于来源，从分支只能只读查看。未继承事项、汇报归属、共享工作区与目标临时目录由 `ForkSource.identity_notice` 明确告知模型，并与分支同事务写入，不能让模型猜。
 - 来源信息与侧栏挂载是不同事实：删除来源只调整树关系，目标上下文与初始配置不依赖来源继续存活。
 
@@ -213,7 +214,7 @@ Assistant UI wire schema 只属于 `assistant_transport/`，不进入 workflow�
 
 - 系统提示词创建时固化；Agent 可见配置统一登记在 `core/context/prompt_sources/`。提示词和指纹基准来自同一份投影，基准取系统行或最近的 `configuration_changed` 通知；每次模型请求前对账，文档发当前全文，目录发增删改，不主动唤醒或开 Run。MCP 服务说明也是文档来源，全文始终包在带来源的 `untrusted` 块内，不能变成用户指令。
 - 配置文件是事实源；投影缓存与 Agent 注册表按文件签名重读（`common/file_signature.py`），不靠写入通知或注册表内存写入同步。指令读取保留全文并对超预算告警，配置写入预算由配置服务执行；引用文档仍须按 AGENTS.md 的阅读要求加载，不能假定链接会自动展开。
-- Session 标题只存真标题于 `sessions.title`，空标题由前端 `lib/session-title/` 显示「新会话」。每个侧栏会话 Run 首次并入用户亲手输入后，标题支线至多启动一次；该事实跨驱动保留。支线复用本 Run 的模型，成败不影响主线，用量不计入 Run，关闭模型 client 前收尾；子 Agent 标题不改写。
+- Session 标题只存真标题于 `sessions.title`，空标题由前端 `lib/session-title/` 显示「新会话」。每个侧栏会话 Run 首次并入用户亲手输入后，标题支线至多启动一次；该事实跨驱动保留。支线复用本 Run 的模型，成败不影响主线，用量不计入上下文占用，关闭模型 client 前收尾；子 Agent 标题不改写。
 - 前端 `localStorage` 仅存用户偏好，不存会话或对话事实；各领域 zustand persist store 共用 `lib/storage/preference-storage.ts`。按会话/工作区存放的界面状态由各 store 向 `lib/removal/removal-registry.ts` 登记回收，删除入口不点名 store；删除帧和现存清单驱动清理（`apps/desktop/tests/unit/removal-registration-guard.test.ts` 守卫）。
 
 ## 前端架构
@@ -227,9 +228,9 @@ Assistant UI wire schema 只属于 `assistant_transport/`，不进入 workflow�
 
 ### 内容与导航
 
-- 会话侧栏是叠在对话视口上的当前 Session 状态摘要，与对话各自滚动（滚动隔离），不放进对话滚动容器；右侧面板是按会话组织的内容标签与定位器，两者不互相承载。面板标签不拥有内容事实：网页归 Electron 宿主，文件由文件浏览服务读取，后台工作归 Session，配置提议归后端；面板 store 只保存顺序、选中项和布局偏好。打开内容经 `useDockActions` 绑定当前会话；委派会话详情进入后台任务看板。面板离开对话页时隐藏，已访问的非网页内容按所属身份保留，隐藏内容经可见性上下文停掉无意义的工作；浏览器只挂当前激活的网页内容，原生网页画面必须显式摘下，不能只靠 CSS 隐藏。
+- 会话侧栏是叠在对话视口上的当前 Session 状态摘要，对话一开始就在，不等内容到了再插入（否则推走正在读的文字）；与对话各自滚动（滚动隔离），不放进对话滚动容器；右侧面板是按会话组织的内容标签与定位器，两者不互相承载。面板标签不拥有内容事实：网页归 Electron 宿主，文件由文件浏览服务读取，后台工作归 Session，配置提议归后端；面板 store 只保存顺序、选中项和布局偏好。打开内容经 `useDockActions` 绑定当前会话；委派会话详情进入后台任务看板。面板离开对话页时隐藏，已访问的非网页内容按所属身份保留，隐藏内容经可见性上下文停掉无意义的工作；浏览器只挂当前激活的网页内容，原生网页画面必须显式摘下，不能只靠 CSS 隐藏。
 - 工作区文件和工作区外本机文件共用浏览与预览能力，来源差异收在 `FileScope` 和后端 `service/file_browser/` 的位置对象；规范化后落在工作区内的路径归工作区「文件」。本机路径的写法、比较和归属由 `LocalPath` 统一判断；打开路径经 `components/local-files/use-open-local-path.ts`。前端不自行读取工作区文件。
-- 链接分识别、解析、打开：各内容面只识别，`lib/links/resolve-link.ts` 统一解析，`components/links/use-open-link.ts` 按目标选择面板、内置浏览器或默认浏览器。可点的文件、图片、网址登记为对象（`lib/object-actions/object-targets.ts`），右键、「⋯」、灯箱与拖出的动作只来自 `ObjectActions`，各内容面不写菜单；一切「添加到对话」只经 `components/add-to-conversation/`。Markdown 的对话面与文档面由 `components/markdown/markdown-surface.tsx` 统一判定，选中文本由 `components/text-selection/` 统一处理；整文件引用与摘录保持不同语义。
+- 链接分识别、解析、打开：各内容面只识别，`lib/links/resolve-link.ts` 统一解析，`components/links/use-open-link.ts` 按目标选择面板、内置浏览器或默认浏览器。可点的文件、图片、网址登记为对象（`lib/object-actions/object-targets.ts`），右键、「⋯」、灯箱与拖出的动作只来自 `ObjectActions`，各内容面不写菜单；一切「添加到对话」只经 `components/add-to-conversation/`。Markdown 的对话面与文档面由 `components/markdown/markdown-surface.tsx` 统一判定，选中文本由 `components/text-selection/` 统一处理，能不能摘录只在那里判一次；「摘录」引用一段选中的文字，「添加到对话」交出完整的文件或图片，两者不混用，用不了就不出现、不置灰。摘录不截断，超过 `electron/shared/quote-limits.ts` 的上限就不收，后端发送时最终裁决。
 
 ## 工具 UI 渲染边界
 

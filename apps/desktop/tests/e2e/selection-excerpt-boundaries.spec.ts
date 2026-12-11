@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { fromMarkdown } from "mdast-util-from-markdown";
 
 /** Exercise real DOM Range traversal as well as the shared serializer. */
-test("selection ranges preserve literal code and a bounded multi-block document", async ({ page }) => {
+test("selection ranges preserve literal code and every block in full", async ({ page }) => {
   await page.route("**/selection-test", route => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Selection</title>" }));
   await page.goto("/selection-test");
   const results = await page.evaluate(async () => {
@@ -31,11 +31,10 @@ test("selection ranges preserve literal code and a bounded multi-block document"
       return { multi, partial, unfinished };
     } finally { host.remove(); }
   });
-  expect(results.multi.length).toBeLessThanOrEqual(8000);
-  expect(results.multi).toContain("已截断");
   const multi = fromMarkdown(`${results.multi}\n\nSENTINEL`).children;
   expect(multi.map(node => node.type)).toEqual(["code", "code", "paragraph"]);
   expect(multi[0]).toMatchObject({ value: "a".repeat(5000) });
+  expect(multi[1]).toMatchObject({ value: "b".repeat(5000) });
   expect(fromMarkdown(`${results.partial}\n\nSENTINEL`).children).toMatchObject([
     { type: "code", lang: "ts", value: "tart\n```\n# literal\nen" },
     { type: "paragraph", children: [{ value: "SENTINEL" }] },

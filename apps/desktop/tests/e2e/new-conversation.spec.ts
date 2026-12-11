@@ -173,7 +173,6 @@ test("会话页面重挂载时自动恢复未结束的 run", async ({ page, requ
   ));
   await page.goto("/sessions/42");
   await expect(page.locator('[data-role="user"]').getByText("恢复测试", { exact: true })).toBeVisible();
-  await expect(page.getByTestId("run-usage-display")).toHaveText("用量统计中…");
   await resumeResponse;
   await expect(page.getByText("resumed", { exact: true })).toBeVisible();
   await expect(page.getByText("resumed response", { exact: true })).toBeVisible();

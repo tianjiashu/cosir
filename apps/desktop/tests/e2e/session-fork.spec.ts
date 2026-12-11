@@ -13,13 +13,13 @@ const snapshot = (status: "completed" | "running" | "suspended"): TransportState
       parts: [{ type: "text" as const, text: `问题 ${turn}`, status: "completed" as const }] },
     { id: `assistant-turn-${turn}`, role: "assistant" as const, turn, inherited: false, origin: null, clientMessageId: null,
       parts: [{ type: "text" as const, text: `回答 ${turn}`, status: ended(runStatus) ? "completed" as const : "running" as const }],
-      outcome: ended(runStatus) ? { status: "completed" as const, endReason: "end", error: null, usage: null, contextWindowTotal: null, durationMs: 0 } : null },
+      outcome: ended(runStatus) ? { status: "completed" as const, endReason: "end", error: null, durationMs: 0 } : null },
   ];
   return {
     title: "测试对话",
     messages: [...exchange(1, "completed"), ...exchange(2, status)],
-    messageOffset: 0, activity: {modelActivity: null, turn: 2, resumable: false, status, endReason: null, error: null, usage: null, contextWindowTotal: null, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
-    queuedMessages: [], outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
+    messageOffset: 0, activity: {modelActivity: null, turn: 2, resumable: false, status, endReason: null, error: null, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
+    queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
   };
 };
 

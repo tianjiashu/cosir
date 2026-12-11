@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { API_ORIGIN } from "./e2e-env";
 import { completedState, seedState } from "./transport-fixtures";
-import { annotateQuote, dragSelect, dragSelectElement, PRESS_MS } from "./text-selection-helpers";
+import { dragSelect, dragSelectElement, PRESS_MS, quoteSelection, submitAnnotation } from "./text-selection-helpers";
 import { appKeys } from "./app-keys";
 
 const REPLY = [
@@ -47,14 +47,13 @@ async function select(page: Page, from: string, to: string) {
 const toolbarButton = (page: Page, name: string) =>
   page.locator('[data-slot="selection-toolbar"]').getByRole("button", { name, exact: true });
 
-/** 摘录进输入框：点「添加到对话」，输入框上方多一条摘录、浮条收起；`note` 非空时再点开这条摘录补写批注。 */
+/** 摘录进输入框：点「摘录」、在批注框里写上 `note`（可空）回车，输入框上方多一条摘录、浮条收起。 */
 async function quote(page: Page, note: string) {
   const cards = page.locator('[data-slot="composer-quotes"] [data-quote-bar]');
   const before = await cards.count();
-  await toolbarButton(page, "添加到对话").click({ delay: PRESS_MS });
+  await quoteSelection(page, note);
   await expect(cards).toHaveCount(before + 1);
   await expect(page.locator('[data-slot="selection-toolbar"]')).toHaveCount(0);
-  if (note) await annotateQuote(page, before, note);
 }
 
 type SentQuote = { text: string; note?: string; source?: string };
@@ -102,8 +101,8 @@ test("代码只选一行：保留围栏与语言", async ({ page }) => {
   expect((await send(page)).quotes[0]?.text).toBe("```ts\nconst b = 2;\n```");
 });
 
-// 目的：浮条不盖住正往下读的内容，点一下就加进输入框；潜在缺陷：浮层出在选区下方挡住后文。
-test("浮条在选区第一行上方，点「添加到对话」直接成为摘录", async ({ page }) => {
+// 目的：浮条不盖住正往下读的内容；批注可以留空。潜在缺陷：浮层出在选区下方挡住后文，或不写批注就加不进去。
+test("浮条在选区第一行上方，点「摘录」后不写批注直接回车也成为摘录", async ({ page }) => {
   await select(page, "第一项", "第三项");
   const firstLine = await page.locator('[data-role="assistant"] li').first().boundingBox();
   const bar = page.locator('[data-slot="selection-toolbar"]');
@@ -117,14 +116,14 @@ test("浮条在选区第一行上方，点「添加到对话」直接成为摘�
 });
 
 // 目的：浮条除了加进对话还能复制，且只复制选中的文字；潜在缺陷：复制成摘录的 Markdown 重组结果。
-test("浮条「复制」只写选中的原样文字，浮条留着还能添加", async ({ page, context }) => {
+test("浮条「复制」只写选中的原样文字，浮条留着还能摘录", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await select(page, "第一项", "第二项");
   const selected = await page.evaluate(() => window.getSelection()!.toString());
   await toolbarButton(page, "复制").click({ delay: PRESS_MS });
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(selected);
   expect(selected).not.toContain("1.");
-  await expect(toolbarButton(page, "添加到对话")).toBeVisible();
+  await expect(toolbarButton(page, "摘录")).toBeVisible();
 });
 
 // 目的：从眼前对话里选的不标出处，只显示原文；潜在缺陷：连给模型的 `source` 也去掉，模型分不清是自己还是用户说的。
@@ -201,12 +200,13 @@ test("右键不弹出摘录浮条", async ({ page }) => {
 });
 
 // 目的：加完摘录不用再点输入框就能写问题；潜在缺陷：光标留在原处，或加摘录把已有草稿、光标位置弄丢。
-test("Cmd/Ctrl+L 直接加摘录：光标进输入框，接在已有草稿后继续写", async ({ page }) => {
+test("Cmd/Ctrl+L 打开批注框，回车后光标进输入框，接在已有草稿后继续写", async ({ page }) => {
   const input = page.getByLabel("消息输入", { exact: true });
   await input.pressSequentially("已有草稿");
   await select(page, "第一项", "第一项");
-  await expect(toolbarButton(page, "添加到对话")).toBeVisible();
+  await expect(toolbarButton(page, "摘录")).toBeVisible();
   await page.keyboard.press((await appKeys(page)).shortcut("addToChat"));
+  await submitAnnotation(page);
   await expect(page.locator("[data-quote-bar]")).toHaveCount(1);
   await expect(input).toBeFocused();
   await page.keyboard.type("，追问");

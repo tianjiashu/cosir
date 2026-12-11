@@ -102,8 +102,6 @@ const activityOf = (turn, status, overrides = {}) => ({modelActivity: null,
   resumable: status === "cancelled" || status === "failed",
   endReason: status === "completed" ? "end" : status === "cancelled" ? "user_cancelled" : null,
   error: null,
-  usage: null,
-  contextWindowTotal: null,
   launch: DEFAULT_LAUNCH,
   startedAt: "2026-10-27T00:00:00.000Z",
   ...overrides,
@@ -113,8 +111,6 @@ const outcomeOf = (activity) => ({
   status: activity.status,
   endReason: activity.endReason,
   error: activity.error,
-  usage: activity.usage,
-  contextWindowTotal: activity.contextWindowTotal,
   durationMs: 0,
 });
 
@@ -155,7 +151,7 @@ function settle(state, status, overrides = {}) {
   const next = structuredClone(status === "completed" ? state : settleAwaiting(state, (part) => part.displayData?.kind === "user-question", (part) => ({
     ...part, status: "cancelled", awaitingUser: false, cancelReason: status === "cancelled" ? "已停止" : "未作答",
   })));
-  next.activity = { ...next.activity, ...activityOf(next.activity.turn, status), usage: next.activity.usage, contextWindowTotal: next.activity.contextWindowTotal, ...overrides };
+  next.activity = { ...next.activity, ...activityOf(next.activity.turn, status), ...overrides };
   const last = [...next.messages].reverse().find((message) => message.role === "assistant" && message.turn === next.activity.turn);
   if (last) {
     last.outcome = outcomeOf(next.activity);
@@ -184,21 +180,6 @@ function toolLifecycleParts(turn, status, toolStatus) {
     },
     { type: "text", text: status === "completed" ? "工具完成" : "", status: status === "running" ? "running" : "completed" },
   ];
-}
-
-function usageFixture(secondRun) {
-  const input = secondRun ? 2_000 : 1_000;
-  const output = 500;
-  return {
-    input_tokens: input,
-    output_tokens: output,
-    total_tokens: input + output,
-    // 第一次：厂商没给缓存明细；第二次：命中 1500、写入 300，未命中 = 输入 − 命中。
-    cache_hit_tokens: secondRun ? 1_500 : null,
-    cache_write_tokens: secondRun ? 300 : null,
-    cache_miss_tokens: secondRun ? 500 : null,
-    reasoning_tokens: secondRun ? 40 : 20,
-  };
 }
 
 function completedFixture(turn, userMessage, assistantParts) {
@@ -438,6 +419,8 @@ function wireState(sessionId, state = states.get(sessionId)) {
     messages: state.messages.slice(start),
     messageOffset: start,
     queuedMessages: state.queuedMessages ?? [],
+    // 上下文占用（后端投影自最近一条模型响应）；种子没写时为还没测到。
+    contextUsage: state.contextUsage ?? null,
     outputs: sessionOutputs(state.messages),
     // 来源关系（后端投影自 SessionExtra）；提议开出的会话（投影自被开出一方的 started_by）种子没写时为空。
     lineage: { ...state.lineage, startedSessions: state.lineage?.startedSessions ?? [] },
@@ -717,14 +700,6 @@ function handleMessage(res, body, sessionId) {
   const initialState = stateWithExchange(base, text, turn, "", "running", body.clientMessageId);
   const finalState = stateWithExchange(base, text, turn, "streaming response", "completed", body.clientMessageId);
   for (const state of [initialState, finalState]) state.activity.launch = launch;
-  if (text.startsWith("usage-regression")) {
-    const usage = usageFixture(text.includes("second"));
-    for (const state of [initialState, finalState]) {
-      state.activity.usage = usage;
-      state.activity.contextWindowTotal = 100_000;
-    }
-    finalState.messages.at(-1).outcome = outcomeOf(finalState.activity);
-  }
   void execute(sessionId, { initialState, chunks: ["stream", "ing response"], finalState });
 }
 
@@ -1109,6 +1084,14 @@ const server = createServer(async (req, res) => {
     publish(Number(sessionId), { sessionId: Number(sessionId), kind: "mutation", mutations: [
       { kind: "append-text", path: ["messages", messageIndex, "parts", partIndex, "text"], value: text },
     ] });
+    jsonResponse(res, 200, { ok: true });
+    return;
+  }
+  if (req.method === "POST" && url.pathname === "/__test__/context-usage") {
+    // 一个模型步提交：后端只推一帧上下文占用的增量，不重发快照。
+    const { sessionId, contextUsage } = await readJson(req);
+    states.get(Number(sessionId)).contextUsage = contextUsage;
+    publish(Number(sessionId), { sessionId: Number(sessionId), kind: "mutation", mutations: [{ kind: "set", path: ["contextUsage"], value: contextUsage }] });
     jsonResponse(res, 200, { ok: true });
     return;
   }

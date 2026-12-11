@@ -9,7 +9,7 @@ import {
   type ActivityTransition,
   type TransportFrameEnvelope,
 } from "@/lib/assistant/transport/transport-frame-store";
-import { activity, assignmentMessage, assistantMessage, outcome, toolCallPart, queuedMessage, transportState, userMessage } from "./transport-fixtures";
+import { activity, assignmentMessage, assistantMessage, outcome, toolCallPart, queuedMessage, transportState, usage, userMessage } from "./transport-fixtures";
 
 const streaming = (id: string, text: string): TransportMessage => (
   assistantMessage(id, 1, [{ type: "text", text, status: "running" }])
@@ -315,13 +315,13 @@ describe("TransportFrameStore", () => {
     expect(store.getSnapshot().resyncRequired).toBe(false);
   });
 
-  it("活动元数据更新不重建历史消息，活动状态变化刷新当前回复的上下文", () => {
+  it("每步的上下文占用更新不重建历史消息，活动状态变化刷新当前回复的上下文", () => {
     const store = new TransportFrameStore(running([userMessage("1", 1), streaming("assistant-1", "x")]));
     const before = store.getSnapshot();
 
-    store.applyFrame(mutation([{ kind: "set", path: ["activity", "contextWindowTotal"], value: 120_000 }]));
+    store.applyFrame(mutation([{ kind: "set", path: ["contextUsage"], value: { usage: usage({ input_tokens: 5 }), windowTotal: 120_000 } }]));
     const metadata = store.getSnapshot();
-    expect(metadata.state.activity?.contextWindowTotal).toBe(120_000);
+    expect(metadata.state.contextUsage?.windowTotal).toBe(120_000);
     expect(metadata.items[0]).toBe(before.items[0]);
 
     store.applyFrame(mutation([
@@ -389,7 +389,7 @@ describe("TransportFrameStore 一轮结束（D2）", () => {
   it("首次构造只记基线，不触发 settled", () => {
     const store = new TransportFrameStore(transportState({ activity: activity(1, "completed") }));
     const transitions = recordTransitions(store);
-    store.applyFrame(mutation([{ kind: "set", path: ["activity", "usage"], value: null }]));
+    store.applyFrame(mutation([{ kind: "set", path: ["contextUsage"], value: null }]));
     expect(transitions).toEqual([]);
   });
 

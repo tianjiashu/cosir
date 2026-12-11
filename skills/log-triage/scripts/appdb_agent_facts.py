@@ -15,8 +15,8 @@
   Run 只存 ``model_config_id``，形如「连接 id/模型名」，模型名直接从它读出，没有可 JOIN 的表。
 - 委派事实只由 ``sessions.parent_session_id`` / ``session_type`` 承载（见 :func:`list_child_sessions`）；
   Agent fork 的来源记在 ``sessions.extra.fork``，不写 ``parent_session_id``。
-- 上下文窗口与用量属于 Run（``runs.context_window_total`` / ``usage_json``），
-  Session 上不重复保存。
+- token 用量与所用模型的窗口只记在模型响应行上（``session_contexts.metadata_json`` 的 ``usage`` /
+  ``context_window``），Run 与 Session 上都没有；旧库 ``runs`` 里残留的同名列不再写入。
 """
 
 from __future__ import annotations
@@ -51,8 +51,6 @@ _RUN_COLUMNS = (
     "r.model_config_id",
     "r.end_reason",
     "r.final_output",
-    "r.context_window_total",
-    "r.usage_json",
     "r.error_json",
     "r.created_at",
     "r.updated_at",
@@ -102,8 +100,7 @@ def recent_sessions(
         contains: 可选标题 / 标识模糊搜索。
 
     返回:
-        会话行列表，每行额外含 ``current_run_status``、``current_model_config_id`` 与
-        ``current_run_usage_json``（``current_run_id`` 为空或指向缺失行时为 None）。
+        会话行列表，每行额外含 ``current_run_status`` 与 ``current_model_config_id``（``current_run_id`` 为空或指向缺失行时为 None）。
 
     异常:
         ValueError: ``sessions`` / ``runs`` 表缺失。
@@ -126,8 +123,7 @@ def recent_sessions(
     # 列名来自本模块常量，过滤值全部走占位符，无注入面。
     sql = (
         f"SELECT {', '.join(_SESSION_COLUMNS)}, "  # noqa: S608 - 列名来自本模块常量，值走占位符
-        "r.status AS current_run_status, r.model_config_id AS current_model_config_id, "
-        "r.usage_json AS current_run_usage_json "
+        "r.status AS current_run_status, r.model_config_id AS current_model_config_id "
         "FROM sessions s "
         "LEFT JOIN runs r ON r.id = s.current_run_id"
     )

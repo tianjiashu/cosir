@@ -181,6 +181,8 @@ test("代码行号：长串开头的行、四位行号与空行都与代码同�
 
 // 目的：列宽下限按内容算；潜在缺陷：写定值时短列多的小表无故横滚，没有下限时英文单词被长文本列挤得从中间断开。
 test("表格列宽：短列多的小表不滚动，与长文本同表的英文单词不拆开", async ({ page, request }) => {
+  // 看的是列宽分配，不是窄列：默认窗口里会话侧栏固定后内容列只剩约 620px。
+  await page.setViewportSize({ width: 1600, height: 900 });
   const months = ["项", ...Array.from({ length: 12 }, (_, index) => `${index + 1}月`)];
   const prose = "这一列是比较长的说明文字，会把短列往两边挤，".repeat(3);
   await seed(page, request, "问", [

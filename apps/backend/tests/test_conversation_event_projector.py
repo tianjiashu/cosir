@@ -31,7 +31,6 @@ from app.core.events import (
 )
 from app.core.tool.execute.tool_terminal_projection import terminal_event
 from app.core.tool.schemas import ToolObservation
-from app.core.workflow.execution_state.run_usage_stats import RunUsageStats
 from app.models.message_context.message_metadata.tool_message_metadata import ToolMessageMetadata
 from app.models.message_context.message_metadata.user_message_metadata import (
     InputImage,
@@ -76,9 +75,7 @@ def projector() -> tuple[ConversationEventProjector, InMemorySnapshotService]:
     return ConversationEventProjector(snapshots), snapshots
 
 
-def _init_run(
-    projector: ConversationEventProjector, context_window_total: int | None = None
-) -> None:
+def _init_run(projector: ConversationEventProjector) -> None:
     """只建立 Run 骨架；消息由用户输入投影追加。"""
 
     projector.process(
@@ -86,7 +83,6 @@ def _init_run(
             created_at=_RUN_CREATED_AT,
             session_id=1,
             run_id=1,
-            context_window_total=context_window_total,
         )
     )
 
@@ -116,10 +112,10 @@ def _consume(
     return projector.process(consumed(session_id, run_id, message_id, presentation))
 
 
-def _start(projector: ConversationEventProjector, context_window_total: int | None = None) -> None:
+def _start(projector: ConversationEventProjector) -> None:
     """建立 Run 并消费首条用户输入：之后 ``messages[1]`` 即 assistant 气泡。"""
 
-    _init_run(projector, context_window_total)
+    _init_run(projector)
     _append_user_input(projector)
 
 
@@ -422,36 +418,7 @@ def test_tool_status_change_without_part_is_skipped(
     }
 
 
-def test_run_status_usage_is_projected(
-    projector: tuple[ConversationEventProjector, InMemorySnapshotService],
-) -> None:
-    event_projector, snapshots = projector
-    _start(event_projector, context_window_total=100)
-    event_projector.process(
-        RunStatusChangedEvent(
-            changed_at=datetime(2026, 1, 1, 0, 0, 1, tzinfo=UTC),
-            session_id=1,
-            run_id=1,
-            status=RunStatus.RUNNING,
-        )
-    )
-    event_projector.process(
-        RunStatusChangedEvent(
-            changed_at=datetime(2026, 1, 1, 0, 0, 1, tzinfo=UTC),
-            session_id=1,
-            run_id=1,
-            status=RunStatus.COMPLETED,
-            usage_stats=RunUsageStats(input_tokens=10, output_tokens=4, total_tokens=14),
-        )
-    )
-    state = snapshots.states[1]
-    assert _run(state, 1)["usage"]["total_tokens"] == 14
-    assert state["activity"]["turn"] == 1
-    assert _run(state, 1)["contextWindowTotal"] == 100
-    assert _run(state, 1)["status"] == "completed"
-
-
-def test_terminal_usage_is_projected(
+def test_run_completion_is_projected_to_the_current_turn(
     projector: tuple[ConversationEventProjector, InMemorySnapshotService],
 ) -> None:
     event_projector, snapshots = projector
@@ -470,47 +437,17 @@ def test_terminal_usage_is_projected(
             session_id=1,
             run_id=1,
             status=RunStatus.COMPLETED,
-            usage_stats=RunUsageStats(input_tokens=100, output_tokens=50, total_tokens=150),
         )
     )
-    assert _run(snapshots.states[1], 1)["usage"]["total_tokens"] == 150
-
-
-def test_new_run_clears_previous_run_usage(
-    projector: tuple[ConversationEventProjector, InMemorySnapshotService],
-) -> None:
-    event_projector, snapshots = projector
-    _start(event_projector, context_window_total=100)
-    event_projector.process(
-        RunStatusChangedEvent(
-            changed_at=datetime(2026, 1, 1, 0, 0, 1, tzinfo=UTC),
-            session_id=1,
-            run_id=1,
-            status=RunStatus.RUNNING,
-        )
-    )
-    event_projector.process(
-        RunStatusChangedEvent(
-            changed_at=datetime(2026, 1, 1, 0, 0, 1, tzinfo=UTC),
-            session_id=1,
-            run_id=1,
-            status=RunStatus.COMPLETED,
-            usage_stats=RunUsageStats(input_tokens=10, output_tokens=4, total_tokens=14),
-        )
-    )
-    event_projector.process(RunInitializedEvent(created_at=_RUN_CREATED_AT, session_id=1, run_id=2))
     state = snapshots.states[1]
-    assert _run(state, 1)["usage"]["total_tokens"] == 14
-    assert _run(state, 2)["usage"] is None
-    # 上下文窗口只属于当前活动；旧 Run 的结局不带窗口上限。
-    assert _run(state, 2)["contextWindowTotal"] is None
-    assert "context_window_total" not in state
+    assert state["activity"]["turn"] == 1
+    assert _run(state, 1)["status"] == "completed"
 
 
 def test_structured_result_updates_completed_run_without_status_transition(
     projector: tuple[ConversationEventProjector, InMemorySnapshotService],
 ) -> None:
-    """支线失败原因和用量可在 completed 后更新，已有主线状态保持不变。"""
+    """支线失败原因可在 completed 后更新，已有主线状态保持不变。"""
 
     event_projector, snapshots = projector
     _start(event_projector)
@@ -535,14 +472,12 @@ def test_structured_result_updates_completed_run_without_status_transition(
             session_id=1,
             run_id=1,
             end_reason="structured_output_failed",
-            usage_stats=RunUsageStats(input_tokens=4, output_tokens=2, total_tokens=6),
         )
     )
     assert change is not None and change.mutations
     assert snapshots.states[1]["activity"]["endReason"] == "structured_output_failed"
     assert _run(snapshots.states[1], 1)["status"] == "completed"
     assert _run(snapshots.states[1], 1)["endReason"] == "structured_output_failed"
-    assert _run(snapshots.states[1], 1)["usage"]["total_tokens"] == 6
 
 
 def test_unknown_run_event_raises_and_is_not_projected(
@@ -557,7 +492,6 @@ def test_unknown_run_event_raises_and_is_not_projected(
             session_id=1,
             run_id=404,
             status=RunStatus.COMPLETED,
-            usage_stats=RunUsageStats(input_tokens=1, output_tokens=1, total_tokens=2),
         )
     )
     assert change is not None and change.mutations == ()
@@ -597,7 +531,7 @@ def _assert_reapply_changes_nothing(
 def test_idempotent_run_and_message_events_reapply_without_changing_snapshot(
     projector: tuple[ConversationEventProjector, InMemorySnapshotService],
 ) -> None:
-    """run / message / usage 级事件的 ``plan`` 自幂等：重复投递不会改变快照。"""
+    """run / message 级事件的 ``plan`` 自幂等：重复投递不会改变快照。"""
 
     event_projector, snapshots = projector
     _start(event_projector)
@@ -687,20 +621,13 @@ def _finish(
     projector: ConversationEventProjector,
     run_id: int,
     status: RunStatus,
-    total_tokens: int | None = None,
 ) -> None:
-    usage = (
-        None
-        if total_tokens is None
-        else RunUsageStats(input_tokens=1, output_tokens=1, total_tokens=total_tokens)
-    )
     projector.process(
         RunStatusChangedEvent(
             changed_at=datetime(2026, 1, 1, 0, 0, 1, tzinfo=UTC),
             session_id=1,
             run_id=run_id,
             status=status,
-            usage_stats=usage,
         )
     )
 
@@ -717,19 +644,18 @@ def test_activity_follows_latest_run(
     """A3：activity 是最新 Run 的摘要；新 Run 初始化后切换到它。"""
 
     event_projector, snapshots = projector
-    _start(event_projector, context_window_total=100)
-    _finish(event_projector, 1, RunStatus.COMPLETED, total_tokens=9)
+    _start(event_projector)
+    _finish(event_projector, 1, RunStatus.COMPLETED)
     event_projector.process(
         RunInitializedEvent(
-            created_at=_RUN_CREATED_AT, session_id=1, run_id=2, context_window_total=64
+            created_at=_RUN_CREATED_AT, session_id=1, run_id=2
         )
     )
 
     activity = snapshots.states[1]["activity"]
     # 新 Run 还没有可见回合，也不可恢复；Run 身份不上 wire。
-    assert (activity["turn"], activity["status"], activity["usage"]) == (None, "running", None)
+    assert (activity["turn"], activity["status"]) == (None, "running")
     assert activity["resumable"] is False
-    assert activity["contextWindowTotal"] == 64
 
 
 def test_terminal_status_writes_outcome_on_last_assistant_message(
@@ -739,7 +665,7 @@ def test_terminal_status_writes_outcome_on_last_assistant_message(
     最后一个可见回合（``activity.turn``）的回复上，user 消息不带。"""
 
     event_projector, snapshots = projector
-    _start(event_projector, context_window_total=100)
+    _start(event_projector)
     _consume(event_projector, 2, UserInputPresentation(text="追问"))
     assert [m["id"] for m in snapshots.states[1]["messages"]] == [
         "1",
@@ -749,7 +675,7 @@ def test_terminal_status_writes_outcome_on_last_assistant_message(
     ]
     assert all(m["outcome"] is None for m in snapshots.states[1]["messages"])
 
-    _finish(event_projector, 1, RunStatus.COMPLETED, total_tokens=7)
+    _finish(event_projector, 1, RunStatus.COMPLETED)
 
     outcomes = [(m["id"], m["outcome"]) for m in snapshots.states[1]["messages"]]
     assert [message_id for message_id, outcome in outcomes if outcome is not None] == [
@@ -757,9 +683,6 @@ def test_terminal_status_writes_outcome_on_last_assistant_message(
     ]
     outcome = snapshots.states[1]["messages"][-1]["outcome"]
     assert outcome["status"] == "completed"
-    assert outcome["usage"]["total_tokens"] == 7
-    # 窗口上限与用量同属这个 Run：取自它的 activity，不随后续 Run 变化。
-    assert outcome["contextWindowTotal"] == 100
 
 
 def test_resume_clears_outcome(

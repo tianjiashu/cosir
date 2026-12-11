@@ -14,7 +14,6 @@ from app.core.llm_provider.canonical_message import ReplayOrigin, validate_messa
 from app.core.llm_provider.model_failure import extract_model_response_message
 from app.core.llm_provider.openai.openai_messages import assistant_message
 from app.core.llm_provider.openai.openai_model import OpenAIChatModel
-from app.core.workflow.execution_state.run_usage_stats import RunUsageStats
 from app.models.enums.error_kind import ErrorKind
 from tests.model_fixtures import (
     NO_TOOLS,
@@ -447,19 +446,12 @@ def test_finish_reason_is_normalized_and_vendor_value_kept(finish_reason, stop):
     ],
 )
 def test_usage_preserves_unknown_and_explicit_zero(provider_usage, expected):
-    """厂商未返回的字段不补零；一项都没有时整份用量为 ``None``，不覆盖 Run 已有的统计。"""
-    stats = RunUsageStats()
+    """厂商未返回的字段不补零；一项都没有时整份用量为 ``None``。"""
     normalized = model_response("完成", usage=provider_usage).usage
-    stats.add(normalized)
-    result = stats.to_dict()
     if expected is None:
         assert normalized is None
-        assert result is None
-        stats.add(ModelUsage.of(input_tokens=10, output_tokens=2, total_tokens=12))
-        previous = stats.to_dict()
-        stats.add(normalized)
-        assert stats.to_dict() == previous
     else:
+        result = normalized.model_dump()
         assert {key: result[key] for key in expected} == expected
 
 
@@ -485,14 +477,12 @@ def test_usage_preserves_unknown_and_explicit_zero(provider_usage, expected):
         ({}, {"cache_hit_tokens": None, "cache_write_tokens": None, "cache_miss_tokens": None}),
     ],
 )
-def test_cache_usage_reaches_run_usage_from_either_vendor_shape(provider_usage, cache):
-    """缓存命中兼容两种厂商写法；写缓存一路进 Run 的用量快照。"""
+def test_cache_usage_is_normalized_from_either_vendor_shape(provider_usage, cache):
+    """缓存命中兼容两种厂商写法；写缓存如实带出。"""
     usage = {"prompt_tokens": 100, "completion_tokens": 5, "total_tokens": 105, **provider_usage}
     final = list(stream_frames([{"content": "x"}], usage=usage))[-1].response
-    stats = RunUsageStats()
-    stats.add(final.usage)
 
-    assert stats.to_dict() == {
+    assert final.usage.model_dump() == {
         "input_tokens": 100,
         "output_tokens": 5,
         "total_tokens": 105,
@@ -535,15 +525,13 @@ async def test_malformed_usage_details_do_not_fail_completed_response(details):
     model = _model(handler)
     try:
         result = await model.complete_json([{"role": "user", "content": "go"}], tools=NO_TOOLS)
-        stats = RunUsageStats()
-        stats.add(result.usage)
         assert result.message["content"] == "完成"
         assert result.stop == "end"
-        assert stats.total_tokens == 12
-        assert stats.cache_hit_tokens is None
-        assert stats.cache_write_tokens is None
-        assert stats.cache_miss_tokens is None
-        assert stats.reasoning_tokens is None
+        assert result.usage.total_tokens == 12
+        assert result.usage.cache_hit_tokens is None
+        assert result.usage.cache_write_tokens is None
+        assert result.usage.cache_miss_tokens is None
+        assert result.usage.reasoning_tokens is None
     finally:
         await model.close()
 

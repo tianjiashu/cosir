@@ -84,7 +84,7 @@ async function open(page: Page, theme: "light" | "dark", snapshot: TransportStat
     localStorage.clear();
     localStorage.setItem("cosir:theme", JSON.stringify({ state: { preference }, version: 0 }));
     // 胶囊与方块的基线固定对话列宽：会话有交付物时侧栏「产出」卡会出现并占右列，这些用例先关掉侧栏，侧栏卡由 V13 单独录。
-    if (!asideOpen) localStorage.setItem("cosir:conversation-aside", JSON.stringify({ state: { open: false, order: ["background-tasks", "outputs"], collapsed: {} }, version: 0 }));
+    if (!asideOpen) localStorage.setItem("cosir:conversation-aside", JSON.stringify({ state: { open: false, order: ["context", "background-tasks", "outputs"], collapsed: {} }, version: 0 }));
   }, [theme, options.aside ?? false] as const);
   if (options.host ?? true) await installFakeDesktopHost(page);
   await stubWorkspaceFiles(page, { files: STUB_FILES, images: IMAGES });

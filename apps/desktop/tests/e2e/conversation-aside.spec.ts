@@ -11,7 +11,7 @@ const rail = (page: Page) => page.getByRole("complementary", { name: "会话侧�
 const railButton = (page: Page) => page.getByRole("button", { name: /^会话侧栏/ });
 const card = (page: Page) => page.getByRole("region", { name: "后台任务" });
 
-/** 给另一个 Session 一条已结束的后台工作：侧栏只在有内容时出现，切换会话的用例要它在新视口里照样出现。 */
+/** 给另一个 Session 一条已结束的后台工作：「后台任务」卡只在有内容时出现，切换会话的用例要它在新视口里照样出现。 */
 async function seedEndedWork(request: APIRequestContext, sessionId: number) {
   await request.post(`${origin}/__test__/seed-background-tasks`, {
     data: {
@@ -214,8 +214,8 @@ test("只能按手柄拖动，键盘可拿起与取消；浮层里拖动中的 E
   await expect(rail(page)).toBeVisible();
 });
 
-// 目的：次要入口平时不占视线；潜在缺陷：只对鼠标生效，键盘用户看不到箭头。
-test("折叠箭头平时隐藏，悬停或键盘聚焦时显示，且不推动文字", async ({ page }) => {
+// 目的：折叠时箭头常显（它收着内容）、展开后才是次要入口；潜在缺陷：只对鼠标生效，键盘用户看不到箭头。
+test("折叠箭头：折叠时常显；展开后平时隐藏，悬停或键盘聚焦时显示，且不推动文字", async ({ page }) => {
   await page.mouse.move(0, 0);
   const trigger = card(page).getByRole("button", { name: "后台任务", exact: true });
   const arrow = trigger.locator("svg");
@@ -231,6 +231,11 @@ test("折叠箭头平时隐藏，悬停或键盘聚焦时显示，且不推动�
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Tab");
   await expect(trigger).toBeFocused();
+  await expect.poll(opacity).toBe("1");
+
+  await page.keyboard.press("Enter");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.evaluate((element) => (element as HTMLElement).blur());
   await expect.poll(opacity).toBe("1");
 });
 
@@ -271,15 +276,18 @@ test("右侧面板把对话区压窄时，输入框底栏按自身宽度让位�
   await page.screenshot({ path: testInfo.outputPath("narrow-composer.png") });
 });
 
-test("这个 Session 没有过后台工作时，侧栏与页头入口都不出现，对话不留空列", async ({ page, request }) => {
-  const emptySessionId = SESSION_ID + 2;
-  await request.post(`${origin}/__test__/seed-session`, { data: { sessionId: emptySessionId, title: "没有后台工作" } });
-  await page.goto(`/sessions/${emptySessionId}`);
-  await expect(page.getByLabel("消息输入")).toBeVisible();
-  await expect(rail(page)).toHaveCount(0);
-  await expect(railButton(page)).toHaveCount(0);
-
-  await page.goto(`/sessions/${SESSION_ID}`);
+test("没有后台工作和产出的对话也有侧栏，只有「上下文」一张卡；收起后不留空列", async ({ page, request }) => {
+  const quietSessionId = SESSION_ID + 2;
+  await request.post(`${origin}/__test__/seed-session`, { data: { sessionId: quietSessionId, title: "没有后台工作" } });
+  await seedState(request, quietSessionId, completedState(1, { id: "user-1", parts: [{ type: "text", text: "你好" }] }, [{ type: "text", text: "在的", status: "completed" }]));
+  await page.goto(`/sessions/${quietSessionId}`);
   await expect(rail(page)).toHaveAttribute("data-conversation-aside", "docked");
-  await expect(railButton(page)).toBeVisible();
+  await expect(rail(page).locator("[data-aside-card]")).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "上下文" })).toContainText("—");
+
+  const column = page.getByText("在的", { exact: true });
+  const docked = (await column.boundingBox())!.x;
+  await railButton(page).click();
+  await expect(rail(page)).toHaveCount(0);
+  expect((await column.boundingBox())!.x).toBeGreaterThan(docked);
 });

@@ -44,7 +44,6 @@ async def test_session_endpoint_returns_session_response_without_session_level_f
         title="run",
         extra=SessionExtra(),
         current_run_id=None,
-        context_window_total=None,
         session_type="user",
         unstarted=False,
         deriver_session_id=None,

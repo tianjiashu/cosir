@@ -27,7 +27,6 @@ const TURN_RUN = {
   end_reason: "end",
   opened_by: "user",
   error_code: null,
-  usage: { input_tokens: 1200, output_tokens: 50, total_tokens: 1250, cache_hit_tokens: 900, cache_write_tokens: 200, cache_miss_tokens: 300, reasoning_tokens: 30 },
   started_at: "2026-10-17T01:02:00.000Z",
   updated_at: "2026-10-17T01:03:00.000Z",
   changes: [
@@ -145,13 +144,13 @@ test("空状态、加载反馈、回合切换与地址边界", async ({ page }) 
 test("筛选、调用关联与范围内定位", async ({ page }) => {
   await mock(page);
   await page.goto("/session-observer?session_id=42&turn=1");
-  // 运行节点插在消息行之间：开始在最前，结局与用量挂在最后一次迁移上（要滚到列表末尾才渲染）。
+  // 运行节点插在消息行之间：开始在最前，结局挂在最后一次迁移上（要滚到列表末尾才渲染）。
   const nodes = page.getByTestId("observer-run-node");
   await expect(nodes.first()).toContainText("运行开始");
   await list(page).evaluate((node) => {
     node.scrollTop = node.scrollHeight;
   });
-  await expect(nodes.last()).toContainText("运行完成· 运行了 1 分 0 秒· 正常结束· 整个运行 1,250 tokens");
+  await expect(nodes.last()).toContainText("运行完成· 运行了 1 分 0 秒· 正常结束");
   await expect(page.getByRole("option", { name: "#101 用户输入", exact: true })).toHaveCount(0);
   await page.getByLabel("按角色筛选").selectOption("assistant");
   // 筛选出的子集里行不再相邻，不插节点。

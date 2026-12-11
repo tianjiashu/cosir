@@ -117,7 +117,7 @@ test("不在链接里、或链接打不开时，图片照常点开放大", async
   }
 });
 
-test("复制回复：链接里的图片换成说明文字，不带本机临时地址", async ({ page, context }) => {
+test("复制回复：链接里的图片不带，不留空链接", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await open(page, `前文 ${LINKED} 后文`);
   await expect(link(page).locator("img")).toBeVisible();
@@ -128,8 +128,8 @@ test("复制回复：链接里的图片换成说明文字，不带本机临时�
     const read = async (type: string) => (item?.types.includes(type) ? (await item.getType(type)).text() : "");
     return { text: await read("text/plain"), html: await read("text/html") };
   });
-  await expect.poll(async () => (await copied()).text).toBe("前文 走势图 后文");
+  await expect.poll(async () => (await copied()).text).toBe("前文 后文");
   const { html } = await copied();
-  expect(html).toContain(">走势图</a>");
+  expect(html).not.toContain("</a>");
   expect(html).not.toContain("<img");
 });

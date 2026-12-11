@@ -17,6 +17,7 @@ from app.core.events import (
     AssistantPartClosedEvent,
     AssistantTextDeltaEvent,
     InputConsumedEvent,
+    ModelResponseCommittedEvent,
     RunInitializedEvent,
     RunResultUpdatedEvent,
     RunStatusChangedEvent,
@@ -101,6 +102,17 @@ _EVENT_PAYLOADS: list[tuple[dict[str, object], type[BaseModel]]] = [
             "part": "text",
         },
         AssistantPartClosedEvent,
+    ),
+    (
+        {
+            "type": "model_response_committed",
+            "session_id": 1,
+            "run_id": 1,
+            "step_id": "step-2",
+            "usage": {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12},
+            "context_window": 128_000,
+        },
+        ModelResponseCommittedEvent,
     ),
     (
         {

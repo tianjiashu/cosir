@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { serializeCapsule, type QuoteCapsule } from "@/lib/assistant/capsules";
 import { mergeDraftText } from "@/lib/assistant/composer/edit-composer-draft";
-import { joinQuoteCards, splitQuoteCards } from "@/lib/assistant/composer/quote-cards";
+import { QUOTE_TOTAL_MAX } from "@/electron/shared/quote-limits";
+import { joinQuoteCards, quoteRoom, splitQuoteCards } from "@/lib/assistant/composer/quote-cards";
 
 const quote = (turn: number, note?: string): QuoteCapsule => ({
   kind: "quote", text: `第 ${turn} 回合\n原文`, ...(note ? { note } : {}),
@@ -43,5 +44,15 @@ describe("失败恢复时合并草稿", () => {
     expect(mergeDraftText("恢复的", "")).toBe("恢复的");
     expect(mergeDraftText("", joinQuoteCards([quote(2)], "草稿"))).toBe(joinQuoteCards([quote(2)], "草稿"));
     expect(mergeDraftText(joinQuoteCards([quote(1)], ""), "草稿")).toBe(joinQuoteCards([quote(1)], "草稿"));
+  });
+});
+
+describe("一条消息还放得下多少摘录", () => {
+  it("只算原文、不算批注，emoji 算一个字（与后端同一种数法）；已经超了（旧草稿、粘贴）按 0", () => {
+    const of = (length: number, note?: string): QuoteCapsule => ({ kind: "quote", text: "字".repeat(length), ...(note ? { note } : {}) });
+    expect(quoteRoom([])).toBe(QUOTE_TOTAL_MAX);
+    expect(quoteRoom([{ kind: "quote", text: "😀".repeat(5000) }])).toBe(QUOTE_TOTAL_MAX - 5000);
+    expect(quoteRoom([of(8000, "很长的批注"), of(8000)])).toBe(QUOTE_TOTAL_MAX - 16000);
+    expect(quoteRoom([of(8000), of(8000), of(8000)])).toBe(0);
   });
 });

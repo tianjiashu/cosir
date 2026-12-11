@@ -45,6 +45,7 @@ def test_rebuild_empty_session_returns_valid_empty_snapshot() -> None:
         "messages": [],
         "messageOffset": 0,
         "activity": None,
+        "contextUsage": None,
         "queuedMessages": [],
         "outputs": [],
         "lineage": {"startedSessions": []},
@@ -57,30 +58,24 @@ def test_rebuild_empty_session_returns_valid_empty_snapshot() -> None:
     }
 
 
-@pytest.mark.parametrize("window", [None, 64_000])
-def test_rebuild_activity_uses_latest_runs_frozen_context_window(window: int | None) -> None:
-    """重建只消费最新 Run 已冻结的窗口，历史 Run 的窗口不进 wire。"""
+def test_rebuild_activity_of_a_run_without_rows_has_no_turn() -> None:
+    """当前 Run 还没写过行：没有可见回合，completed 也不可恢复。"""
     timestamp = _timestamp()
     session = _session()
-    session.current_run_id = 2
-    runs = [
-        RunRecord(
-            id=index,
-            session_id=session.id,
-            status="completed",
-            created_at=timestamp,
-            updated_at=timestamp, ended_at=timestamp,
-            execution_data=ReactExecutionState(),
-            context_window_total=frozen,
-        )
-        for index, frozen in ((1, 128_000), (2, window))
-    ]
-    state = rebuild_snapshot(session, runs, [], {})
+    session.current_run_id = 1
+    run = RunRecord(
+        id=1,
+        session_id=session.id,
+        status="completed",
+        created_at=timestamp,
+        updated_at=timestamp,
+        ended_at=timestamp,
+        execution_data=ReactExecutionState(),
+    )
+    state = rebuild_snapshot(session, [run], [], {})
     validate_snapshot(state)
     assert state["activity"] is not None
-    # 当前 Run 还没写过行：没有可见回合，completed 也不可恢复。
     assert (state["activity"]["turn"], state["activity"]["resumable"]) == (None, False)
-    assert state["activity"]["contextWindowTotal"] == window
 
 
 def test_rebuild_session_without_current_run_has_no_activity() -> None:
@@ -100,7 +95,6 @@ def test_rebuild_writes_outcome_only_on_terminal_runs_last_assistant_message() -
             session_id=session.id,
             status="completed",
             end_reason="final_answer",
-            context_window_total=64_000,
             created_at=timestamp,
             updated_at=timestamp, ended_at=timestamp,
             execution_data=ReactExecutionState(),
@@ -139,8 +133,6 @@ def test_rebuild_writes_outcome_only_on_terminal_runs_last_assistant_message() -
     assert run_one[-1]["outcome"] is not None
     assert run_one[-1]["outcome"]["status"] == "completed"
     assert run_one[-1]["outcome"]["endReason"] == "final_answer"
-    # 冷重建同样把该 Run 冻结的窗口写进结局，与它的用量同源。
-    assert run_one[-1]["outcome"]["contextWindowTotal"] == 64_000
     assert all(m["outcome"] is None for m in run_one[:-1])
     assert all(m["outcome"] is None for m in run_two)
     assert state["activity"] is not None
@@ -162,8 +154,6 @@ def test_validate_snapshot_rejects_outcome_of_non_terminal_status() -> None:
                     "status": "running",
                     "endReason": None,
                     "error": None,
-                    "usage": None,
-                    "contextWindowTotal": None,
                     "durationMs": 0,
                 },
                 "clientMessageId": None,
@@ -172,6 +162,7 @@ def test_validate_snapshot_rejects_outcome_of_non_terminal_status() -> None:
         ],
         "messageOffset": 0,
         "activity": None,
+        "contextUsage": None,
         "queuedMessages": [],
         "outputs": [],
         "lineage": {"startedSessions": []},
@@ -201,8 +192,6 @@ def test_validate_snapshot_rejects_outcome_on_user_message() -> None:
                     "status": "completed",
                     "endReason": None,
                     "error": None,
-                    "usage": None,
-                    "contextWindowTotal": None,
                     "durationMs": 0,
                 },
                 "clientMessageId": None,
@@ -211,6 +200,7 @@ def test_validate_snapshot_rejects_outcome_on_user_message() -> None:
         ],
         "messageOffset": 0,
         "activity": None,
+        "contextUsage": None,
         "queuedMessages": [],
         "outputs": [],
         "lineage": {"startedSessions": []},

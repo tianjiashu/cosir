@@ -59,8 +59,6 @@ def _activity(run_id: int, status: str) -> dict[str, object]:
         "status": status,
         "endReason": None,
         "error": None,
-        "usage": None,
-        "contextWindowTotal": None,
         "startedAt": "2026-01-01T00:00:00+00:00",
         "launch": {"modelConfigId": None, "reasoningEffort": None},
     }
@@ -71,7 +69,6 @@ def _run(run_id: int, status: str) -> RunRecord:
     return RunRecord(
         id=run_id,
         session_id=7,
-        context_window_total=100,
         status=status,
         created_at=now,
         updated_at=now,

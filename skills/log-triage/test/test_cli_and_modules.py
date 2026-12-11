@@ -45,7 +45,7 @@ def con(tmp_path: Path) -> sqlite3.Connection:
     connection = create_app_db(tmp_path / "app.sqlite3")
     add_workspace(connection, name="ws1", root_path="/tmp/ws1")  # noqa: S108 - 测试占位路径
     add_session(connection, title="t1")
-    add_run(connection, session_id=1, end_reason="done", final_output="o", usage_json="{}")
+    add_run(connection, session_id=1, end_reason="done", final_output="o")
     connection.execute("UPDATE sessions SET current_run_id = 1 WHERE id = 1")
     connection.commit()
     yield connection

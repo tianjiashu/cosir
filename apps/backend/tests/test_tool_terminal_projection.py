@@ -1186,8 +1186,6 @@ def test_real_storage_backed_terminal_event_updates_snapshot(
         "status": "running",
         "endReason": None,
         "error": None,
-        "usage": None,
-        "contextWindowTotal": None,
         "startedAt": "2026-01-01T00:00:00+00:00",
         "launch": {"modelConfigId": None, "reasoningEffort": None},
     }

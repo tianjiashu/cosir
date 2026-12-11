@@ -36,8 +36,8 @@ async function load(platform: typeof host.platform) {
   return { FileEntryActions, LocalFileScope, workspace };
 }
 
-function sink(reason: string | null = null, fileScope: unknown = null) {
-  return { fileScope: fileScope as never, unavailableReason: vi.fn(() => reason), add: vi.fn(() => Promise.resolve()) };
+function sink(canAdd = true, fileScope: unknown = null) {
+  return { fileScope: fileScope as never, canAdd: vi.fn(() => canAdd), add: vi.fn(() => Promise.resolve()) };
 }
 
 const labels = (items: readonly { label: string }[] | undefined) => (items ?? []).map((item) => item.label);
@@ -108,31 +108,32 @@ describe("文件条目操作", () => {
       source: "test",
       selection: [{ path: "src", directory: true }, { path: "README.md", directory: false }],
     });
-    expect(actions.add).toMatchObject({ label: "添加到对话（2）", disabled: false, hint: null });
-    actions.add.run();
-    expect(conversation.unavailableReason).toHaveBeenCalledWith(7);
+    expect(actions.add!.label).toBe("添加到对话（2）");
+    actions.add!.run();
+    expect(conversation.canAdd).toHaveBeenCalledWith(7);
     expect(conversation.add).toHaveBeenCalledWith(7, [{ kind: "ref", path: "src/" }, { kind: "ref", path: "README.md" }]);
     expect(actions.copy.actions[0].label).toBe("文件夹本身（2）");
     actions.copy.actions[0].run();
     expect(transfer.copyFilesToClipboard).toHaveBeenCalledWith(["/repo/src", "/repo/README.md"], { source: "test" });
   });
 
-  it("不能添加时置灰并写出原因：通道给的原因，没有通道时说当前界面没有输入框", async () => {
+  it("不能添加时没有这一项：通道说不能，或界面没有输入框", async () => {
     const { FileEntryActions, workspace } = await load("linux");
-    const refused = FileEntryActions.of(workspace, { path: "a", directory: false }, { conversation: sink("对话属于另一个工作区"), source: "test" }).add;
-    expect(refused).toMatchObject({ disabled: true, hint: "对话属于另一个工作区" });
-    const absent = FileEntryActions.of(workspace, { path: "a", directory: false }, { conversation: null, source: "test" }).add;
-    expect(absent).toMatchObject({ disabled: true, hint: "当前界面没有对话输入框" });
+    for (const conversation of [sink(false), null]) {
+      const actions = FileEntryActions.of(workspace, { path: "a", directory: false }, { conversation, source: "test" });
+      expect(actions.add).toBeNull();
+      expect(actions.groups()[0]![0]!.id).toBe("copy");
+    }
   });
 
   it("添加到对话保留行号与页码：工作区 ref 带 lines / page；本机 `<file>` 没有位置属性", async () => {
     const { FileEntryActions, LocalFileScope, workspace } = await load("linux");
-    const conversation = sink(null, workspace);
-    FileEntryActions.forTarget({ kind: "workspace", path: "src/a.ts", directory: false, lines: { start: 12, end: 14 } }, { conversation, source: "test" })!.add.run();
+    const conversation = sink(true, workspace);
+    FileEntryActions.forTarget({ kind: "workspace", path: "src/a.ts", directory: false, lines: { start: 12, end: 14 } }, { conversation, source: "test" })!.add!.run();
     expect(conversation.add).toHaveBeenLastCalledWith(7, [{ kind: "ref", path: "src/a.ts", lines: "12-14" }]);
-    FileEntryActions.of(workspace, { path: "docs/a.pdf", directory: false, locator: { page: 3 } }, { conversation, source: "test" }).add.run();
+    FileEntryActions.of(workspace, { path: "docs/a.pdf", directory: false, locator: { page: 3 } }, { conversation, source: "test" }).add!.run();
     expect(conversation.add).toHaveBeenLastCalledWith(7, [{ kind: "ref", path: "docs/a.pdf", page: "3" }]);
-    FileEntryActions.forTarget({ kind: "local-path", path: "/tmp/a.ts", lines: { start: 3, end: 3 } }, { conversation, source: "test" })!.add.run();
+    FileEntryActions.forTarget({ kind: "local-path", path: "/tmp/a.ts", lines: { start: 3, end: 3 } }, { conversation, source: "test" })!.add!.run();
     expect(conversation.add).toHaveBeenLastCalledWith(null, [{ kind: "file", path: "/tmp/a.ts" }]);
     expect(FileEntryActions.locate({ kind: "local-path", path: "/tmp/a.ts", lines: { start: 3, end: 3 } }, null, false))
       .toEqual({ scope: LocalFileScope.instance, entry: { path: "/tmp/a.ts", directory: false, locator: { lines: { start: 3, end: 3 } } } });
@@ -142,16 +143,16 @@ describe("文件条目操作", () => {
     const { FileEntryActions, LocalFileScope } = await load("linux");
     const conversation = sink();
     const actions = FileEntryActions.of(LocalFileScope.instance, { path: "/Users/x/out", directory: true }, { conversation, source: "test" });
-    actions.add.run();
-    expect(conversation.unavailableReason).toHaveBeenCalledWith(null);
+    actions.add!.run();
+    expect(conversation.canAdd).toHaveBeenCalledWith(null);
     expect(conversation.add).toHaveBeenCalledWith(null, [{ kind: "file", path: "/Users/x/out/" }]);
     expect(labels(actions.copy.actions)).toEqual(["文件夹本身", "绝对路径", "文件夹名"]);
   });
 
-  it("读不了的条目只能复制路径：添加禁用、没有文件本身、另存、打开与显示", async () => {
+  it("读不了的条目只能复制路径：没有添加、文件本身、另存、打开与显示", async () => {
     const { FileEntryActions, workspace } = await load("darwin");
     const actions = FileEntryActions.of(workspace, { path: "broken", directory: false }, { conversation: sink(), openInFileBrowser: vi.fn(), source: "test", unavailable: true });
-    expect(actions.add.disabled).toBe(true);
+    expect(actions.add).toBeNull();
     expect(actions.saveAs).toBeNull();
     expect(actions.openWith).toBeNull();
     expect(actions.reveal).toBeNull();
@@ -161,7 +162,7 @@ describe("文件条目操作", () => {
   it("从打开目标构造：工作区路径用当前工作区、本机路径用本机来源、本机网页按所在位置；网址与锚点不是条目", async () => {
     const { FileEntryActions, workspace } = await load("linux");
     transfer.copyFiles = false;
-    const options = { conversation: sink(null, workspace), source: "test" };
+    const options = { conversation: sink(true, workspace), source: "test" };
     const pathLabels = (actions: { copy: ObjectSubmenu } | null) => labels(actions?.copy.actions as ObjectAction[] | undefined);
     expect(pathLabels(FileEntryActions.forTarget({ kind: "workspace", path: "src", directory: true }, options))).toEqual(["绝对路径", "相对路径", "文件夹名"]);
     expect(FileEntryActions.forTarget({ kind: "workspace", path: "src", directory: true }, { conversation: sink(), source: "test" })).toBeNull();

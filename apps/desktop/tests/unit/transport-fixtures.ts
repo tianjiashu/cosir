@@ -31,7 +31,7 @@ export type TransportStateOverrides = Partial<Omit<TransportState, "lineage" | "
 export function transportState(overrides: TransportStateOverrides = {}): TransportState {
   const { lineage, terminal, background, ...rest } = overrides;
   return {
-    title: "测试对话", messages: [], messageOffset: 0, queuedMessages: [], activity: null, outputs: [], ...rest,
+    title: "测试对话", messages: [], messageOffset: 0, queuedMessages: [], activity: null, contextUsage: null, outputs: [], ...rest,
     lineage: { startedSessions: [], ...lineage },
     terminal: { permissionMode: "request_approval", sessions: [], approvals: [], ...terminal },
     background: { tasks: [], foregroundWaits: [], ...background },
@@ -76,7 +76,7 @@ export function outcome(
   status: TransportTerminalRunStatus,
   overrides: Partial<TransportOutcome> = {},
 ): TransportOutcome {
-  return { status, endReason: status === "completed" ? "end" : null, error: null, usage: null, contextWindowTotal: null, durationMs: 0, ...overrides };
+  return { status, endReason: status === "completed" ? "end" : null, error: null, durationMs: 0, ...overrides };
 }
 
 /** 当前活动；第一个参数是它最后一个可见回合（当前回复所在的回合），可否恢复默认按状态。 */
@@ -91,9 +91,7 @@ export function activity(
     resumable: status === "cancelled" || status === "failed",
     endReason: null,
     error: null,
-    usage: null,
-    contextWindowTotal: null,
-    launch: EMPTY_LAUNCH,
+        launch: EMPTY_LAUNCH,
     startedAt: "2026-10-27T00:00:00.000Z",
     ...overrides,
   };

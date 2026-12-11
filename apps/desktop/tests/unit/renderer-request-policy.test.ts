@@ -42,4 +42,48 @@ describe("RendererRequestPolicy", () => {
     expect(rules.headers(request, {})[CAPABILITY_HEADER]).toBe("t");
     expect(rules.begin({ ...request, url: "https://example.com/stolen" })).toBe(false);
   });
+
+  // 目的：开发期界面从本机开发服务加载，窗口自己的首次导航也经过这里；潜在缺陷：那时页面地址还是空的，解析抛错使响应
+  // 永远不被放行，窗口停在白屏。
+  it("treats a window whose first page has not loaded yet as untrusted instead of throwing", () => {
+    const devServer = "http://127.0.0.1:5173";
+    const rules = new RendererRequestPolicy(() => identity, () => WINDOW, devServer);
+    const loading = { webContentsId: WINDOW, frame: { url: "", parent: null } };
+    const document = { ...loading, id: 5, url: `${devServer}/` };
+    const html = { "Content-Type": ["text/html"] };
+    expect(rules.begin(document)).toBe(true);
+    expect(rules.headers(document, { Accept: "text/html" })).toEqual({ Accept: "text/html" });
+    expect(rules.responseHeaders(document, 200, html)).toBe(html);
+    // 没有页面就没有身份：后端与本机图片都不因此放行。
+    expect(rules.begin({ ...loading, id: 6, url: `${identity.baseUrl}/sessions`, initiatorOrigin: devServer })).toBe(false);
+    const png = { "Content-Type": ["image/png"] };
+    expect(rules.responseHeaders({ ...loading, id: 7, url: `${devServer}/a.png`, initiatorOrigin: devServer }, 200, png)).toBe(png);
+  });
+
+  // 目的：本机网页的图片看得见就读得到（复制、另存、添加到对话）；潜在缺陷：开发服务不给跨源许可时图片动作全部失败，
+  // 或放行过宽，内嵌的不可信页面、后端接口、非图片内容也能跨源读。
+  describe("本机图片的跨源许可", () => {
+    const IMAGE = "http://127.0.0.1:5173/plot.png";
+    const png = { "Content-Type": ["image/png"] };
+    const ALLOWED = { "access-control-allow-origin": ["*"] };
+
+    it("主窗口读取本机图片与途中的跳转时放行，服务自己给的许可被换掉、不重复", () => {
+      const rules = policy();
+      expect(rules.responseHeaders(fromWindow(IMAGE), 200, png)).toEqual({ ...png, ...ALLOWED });
+      expect(rules.responseHeaders(fromWindow(IMAGE), 302, { Location: ["/a.png"] })).toEqual({ Location: ["/a.png"], ...ALLOWED });
+      expect(rules.responseHeaders(fromWindow(IMAGE), 200, { ...png, "Access-Control-Allow-Origin": ["http://localhost:3000"] })).toEqual({ ...png, ...ALLOWED });
+    });
+
+    it("非图片、后端、公网、内嵌页面与其他页面一律原样", () => {
+      const rules = policy();
+      const request = fromWindow(IMAGE);
+      const json = { "Content-Type": ["application/json"] };
+      expect(rules.responseHeaders(request, 200, json)).toBe(json);
+      expect(rules.responseHeaders(fromWindow(`${identity.baseUrl}/attachments/a/content`), 200, png)).toBe(png);
+      expect(rules.responseHeaders(fromWindow("https://example.com/a.png"), 200, png)).toBe(png);
+      expect(rules.responseHeaders({ ...request, frame: { url: "app://cosir/", parent: {} } }, 200, png)).toBe(png);
+      expect(rules.responseHeaders({ ...request, frame: { url: "http://127.0.0.1:5173/", parent: null } }, 200, png)).toBe(png);
+      expect(rules.responseHeaders({ ...request, webContentsId: 99 }, 200, png)).toBe(png);
+    });
+  });
 });

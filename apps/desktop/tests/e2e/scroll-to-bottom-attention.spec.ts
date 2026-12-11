@@ -14,7 +14,7 @@ import { API_ORIGIN as origin } from "./e2e-env";
  */
 const SESSION_ID = 4301;
 const LAUNCH = { modelConfigId: null, reasoningEffort: null };
-const DONE = { status: "completed" as const, endReason: "end", error: null, usage: null, contextWindowTotal: null, durationMs: 0 };
+const DONE = { status: "completed" as const, endReason: "end", error: null, durationMs: 0 };
 const APPROVAL: TerminalApproval = {
   id: "req-1", originSessionId: SESSION_ID, originTitle: "", toolCallId: "call-rm", command: "rm -v a.png b.png", shell: "/bin/zsh",
   cwd: "/tmp", intent: "删除刚才交付的临时截图", escalation: "in_sandbox",
@@ -39,8 +39,8 @@ function conversation(status: "running" | "suspended" | "completed" | "failed", 
     } as TransportState["messages"][number]);
   }
   return {
-    title: "提醒", messages, messageOffset: 0, queuedMessages: [], outputs: [], lineage: { startedSessions: [] },
-    activity: { modelActivity: null, turn: 12, status, resumable: status === "failed", endReason: null, error: null, usage: null, contextWindowTotal: null, launch: LAUNCH, startedAt: new Date().toISOString() },
+    title: "提醒", messages, messageOffset: 0, queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] },
+    activity: { modelActivity: null, turn: 12, status, resumable: status === "failed", endReason: null, error: null, launch: LAUNCH, startedAt: new Date().toISOString() },
     terminal: { permissionMode: "request_approval", sessions: [], approvals }, background: { tasks: [], foregroundWaits: [] },
   };
 }

@@ -27,8 +27,6 @@ def _activity(run_id: int, status: str) -> dict:
         "status": status,
         "endReason": None,
         "error": None,
-        "usage": None,
-        "contextWindowTotal": None,
         "startedAt": "2026-01-01T00:00:00+00:00",
         "launch": None,
     }

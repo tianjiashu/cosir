@@ -87,7 +87,6 @@ class _RecordingRunStateService:
         *,
         end_reason: str | None = None,
         final_output: str | None = None,
-        usage_stats: object = None,
         error_message: str | None = None,
     ) -> SimpleNamespace | None:
         """记录落定入参；``failure`` 非空时抛出，``settles`` 为假时返回 None（竞态落空）。"""
@@ -97,7 +96,6 @@ class _RecordingRunStateService:
                 "run_id": run_id,
                 "end_reason": end_reason,
                 "final_output": final_output,
-                "usage_stats": usage_stats,
                 "error_message": error_message,
             }
         )
@@ -117,8 +115,6 @@ def _running_state() -> ConversationStateSnapshot:
         resumable=False,
         endReason=None,
         error=None,
-        usage=None,
-        contextWindowTotal=None,
         startedAt="2026-01-01T00:00:00+00:00",
         launch={
             "modelConfigId": None,
@@ -255,7 +251,6 @@ async def test_run_agent_settles_failed_run_without_propagating(
             "run_id": 7,
             "end_reason": network_error_code,
             "final_output": run_failure_message(network_error_code),
-            "usage_stats": None,
             "error_message": "connection refused",
         }
     ]

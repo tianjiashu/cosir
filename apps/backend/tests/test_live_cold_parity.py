@@ -12,6 +12,7 @@ import openai
 import pytest
 
 from app.assistant_transport.service.assistant_transport_service import AssistantTransportService
+from app.core.context.runtime_message_context_manager import RuntimeMessageContextManager
 from app.core.llm_provider.base.model_response import ModelResponse
 from app.core.llm_provider.base.model_stream_frame import ModelStreamFrame
 from app.core.workflow.message_queue.session_message import NoticeBody, SessionMessage
@@ -172,12 +173,14 @@ async def test_a_failure_before_the_response_is_committed_settles_its_calls(
     backend_env, tmp_path, monkeypatch
 ):
     """流已结束、响应还是草稿时失败：调用不在上下文里，Run 的失败收尾看不到，要在节点里写成事实。"""
-    from app.core.workflow.execution_state.run_usage_stats import RunUsageStats
+    save = RuntimeMessageContextManager.save_model_response
 
-    def explode(_stats, _usage):
-        raise RuntimeError("usage broken")
+    def explode_on_commit(self, response, *, context_window, include_in_context):
+        if include_in_context:
+            raise RuntimeError("commit broken")
+        return save(self, response, context_window=context_window, include_in_context=False)
 
-    monkeypatch.setattr(RunUsageStats, "add", explode)
+    monkeypatch.setattr(RuntimeMessageContextManager, "save_model_response", explode_on_commit)
     (tmp_path / "a.txt").write_text("x")
     env = LiveColdEnv(
         tmp_path,
@@ -335,7 +338,7 @@ async def test_a_stream_without_any_frame_fails_the_run_as_an_invalid_response(
 async def test_completed_run_records_normalized_stop_and_last_request_usage(
     backend_env, tmp_path, monkeypatch
 ):
-    """Run 完成时 end_reason 记归一后的结束原因；用量取最后一次请求的快照，写缓存一路进快照。"""
+    """Run 完成时 end_reason 记归一后的结束原因；上下文占用取最后一次请求，写缓存一路进快照。"""
 
     def answer(usage):
         async def frames():
@@ -377,8 +380,7 @@ async def test_completed_run_records_normalized_stop_and_last_request_usage(
             "cache_miss_tokens": 30,
             "reasoning_tokens": 3,
         }
-        assert run.usage == expected
-        assert env.live()["activity"]["usage"] == expected
+        assert env.live()["contextUsage"]["usage"] == expected
         final = _context_rows(env.session.id)[-1]
         assert (final.metadata.stop, final.metadata.finish_reason) == ("end", "stop")
         assert final.metadata.usage.model_dump() == expected

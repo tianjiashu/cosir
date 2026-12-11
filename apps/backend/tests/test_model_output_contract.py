@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 import app.core.workflow.nodes.model_stream_state_machine as streaming_module
+from app.core.events import ModelResponseCommittedEvent
 from app.core.llm_provider.base.invalid_model_response import InvalidModelResponse
 from app.core.llm_provider.base.model_response import ModelResponse
 from app.core.llm_provider.base.model_stream_frame import ModelStreamFrame
@@ -60,7 +61,6 @@ class _ModelHarness:
         self.completed = False
         self.completion_fields: dict[str, Any] = {}
         self.failed = False
-        self.usages: list[Any] = []
         self._response = response
         # 显式传空列表表示「零帧流」，故不能写成 ``frames or [...]``（空列表会被默认值吞掉）。
         self._frames = frames if frames is not None else [{}]
@@ -70,7 +70,6 @@ class _ModelHarness:
         def transition_run(transition: RunTransition, **kwargs: Any) -> object:
             if transition is RunTransition.COMPLETE:
                 self.completed = True
-                kwargs.pop("usage_stats")
                 self.completion_fields = kwargs
             elif transition is RunTransition.FAIL:
                 self.failed = True
@@ -85,14 +84,15 @@ class _ModelHarness:
                 transition=lambda _run_id, transition, **kw: transition_run(transition, **kw)
             ),
             model=SimpleNamespace(stream=self._astream),
-            usage_stats=SimpleNamespace(add=self.usages.append, to_dict=lambda: {}),
             event_sink=self.events.append,
         )
 
         def add_message(message: Any, **_kwargs: Any) -> None:
             self.messages.append(message)
 
-        def save_model_response(response: ModelResponse, *, include_in_context: bool) -> Any:
+        def save_model_response(
+            response: ModelResponse, *, context_window: int, include_in_context: bool
+        ) -> Any:
             self.saved_responses.append((response, include_in_context))
             if include_in_context:
                 self.messages.append(response.message)
@@ -122,6 +122,7 @@ def _patch_model_runtime(monkeypatch: Any, harness: _ModelHarness) -> None:
 
     monkeypatch.setattr(streaming_module, "_message_context", lambda: harness.runtime_context)
     monkeypatch.setattr(streaming_module, "emit", harness.events.append)
+    monkeypatch.setattr(model_module, "emit", harness.events.append)
     # 停下时的提醒另有用例（test_finish_reminder）；这里只测输出契约。
     monkeypatch.setattr(model_module, "finish_reminder", lambda _rc, _context: None)
 
@@ -368,8 +369,8 @@ def test_unusable_stop_fails_run_and_keeps_response_out_of_context(
     assert harness.abandoned == [True]
 
 
-def test_response_usage_reaches_run_usage_stats(monkeypatch: Any) -> None:
-    """这一次请求的归一用量原样交给 Run 用量统计（含写缓存）。"""
+def test_committed_response_reports_its_usage_and_window(monkeypatch: Any) -> None:
+    """响应进上下文时发一次提交事件：带这次请求的归一用量（含写缓存）与所用模型的窗口。"""
 
     response = model_response(
         "完成。",
@@ -386,8 +387,9 @@ def test_response_usage_reaches_run_usage_stats(monkeypatch: Any) -> None:
 
     asyncio.run(model_module._model_node(_state()))
 
-    [usage] = harness.usages
-    assert usage.model_dump() == {
+    [committed] = [e for e in harness.events if isinstance(e, ModelResponseCommittedEvent)]
+    assert committed.context_window == 128_000
+    assert committed.usage.model_dump() == {
         "input_tokens": 10,
         "output_tokens": 2,
         "total_tokens": 12,

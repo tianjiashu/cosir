@@ -11,7 +11,7 @@ import { API_ORIGIN as origin } from "./e2e-env";
  */
 const SESSION_ID = 4301;
 const TURNS = 8;
-const ACTIVITY_OUTCOME = { status: "completed" as const, endReason: "end", error: null, usage: null, contextWindowTotal: null };
+const ACTIVITY_OUTCOME = { status: "completed" as const, endReason: "end", error: null };
 const LAUNCH = { modelConfigId: null, reasoningEffort: null };
 /** 与 FollowAfterSend 的停下边距、顶部渐隐带（h-6）同值。 */
 const CAP_MARGIN_PX = 24;
@@ -30,7 +30,7 @@ function history(): TransportState {
   return {
     title: "发送后跟随", messages, messageOffset: 0,
     activity: { modelActivity: null, turn: TURNS, resumable: false, ...ACTIVITY_OUTCOME, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
-    queuedMessages: [], outputs: [], lineage: { startedSessions: [] },
+    queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] },
     terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
   };
 }

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { QUOTE_TEXT_MAX, QUOTE_TOTAL_MAX } from "@/electron/shared/quote-limits";
 
 import fixture from "@/lib/assistant/capsules/contract/capsule-grammar-cases.json";
 import {
   capsuleTextToPlainText,
   parseCapsules,
-  QUOTE_TEXT_MAX,
   serializeCapsule,
   type CapsuleSegment,
 } from "@/lib/assistant/capsules";
@@ -36,6 +36,6 @@ describe("胶囊文本语法", () => {
   }
 
   it("摘录上限与后端同值", () => {
-    expect(QUOTE_TEXT_MAX).toBe(fixture.limits.quoteTextMax);
+    expect({ quoteTextMax: QUOTE_TEXT_MAX, quoteTotalMax: QUOTE_TOTAL_MAX }).toEqual(fixture.limits);
   });
 });

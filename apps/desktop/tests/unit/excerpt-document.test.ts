@@ -3,7 +3,6 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmTableFromMarkdown } from "mdast-util-gfm-table";
 import { gfmTable } from "micromark-extension-gfm-table";
 
-import { QUOTE_TEXT_MAX } from "@/lib/assistant/capsules";
 import { excerptDocument } from "@/lib/text-selection/excerpt-document";
 import { plainTextExcerpt } from "@/lib/text-selection/selection-excerpt";
 import { fileSelectionQuote, sourceExcerpt } from "@/lib/workspace-files/file-selection-quote";
@@ -13,10 +12,9 @@ const parse = (source: string) => fromMarkdown(source, {
 });
 
 describe("excerpt document", () => {
-  it("does not reserve a truncation marker when every part fits exactly", () => {
-    const first = "a".repeat(QUOTE_TEXT_MAX - 3);
-    expect(excerptDocument([{ kind: "markdown", text: first }, { kind: "markdown", text: "b" }]))
-      .toBe(`${first}\n\nb`);
+  it("keeps every part whole however long, separated by a blank line", () => {
+    const first = "a".repeat(20_000);
+    expect(excerptDocument([{ kind: "markdown", text: first }, { kind: "markdown", text: "b" }])).toBe(`${first}\n\nb`);
   });
   it("keeps short lists and GFM tables exactly as selected", () => {
     const text = "1. first\n2. second\n\n| A | B |\n| --- | --- |\n| x | y |";
@@ -44,27 +42,6 @@ describe("excerpt document", () => {
     const tree = parse(excerpt);
     expect(tree.children.map((node) => node.type)).toEqual(["code", "code", "paragraph"]);
     expect(tree.children[2]).toMatchObject({ children: [{ value: "sentinel" }] });
-  });
-
-  it("budgets delimiters, separators and the marker even with enormous fences", () => {
-    const backticks = "`".repeat(7995);
-    for (const excerpt of [plainTextExcerpt(backticks)!, sourceExcerpt("sample.ts", backticks)]) {
-      expect(excerpt.length).toBeLessThanOrEqual(QUOTE_TEXT_MAX);
-      const tree = parse(`${excerpt}\n\nsentinel`);
-      expect(tree.children[0]).toMatchObject({ type: "code" });
-      expect(tree.children[1]).toMatchObject({ type: "paragraph" });
-      expect(excerpt).toContain("已截断");
-    }
-  });
-
-  it("trims long Markdown by syntax and does not let the next message enter a fence", () => {
-    const excerpt = excerptDocument([
-      { kind: "markdown", text: "1. first\n2. " + "x".repeat(10000) },
-      { kind: "code", text: "later", language: "text" },
-    ])!;
-    expect(excerpt.length).toBeLessThanOrEqual(QUOTE_TEXT_MAX);
-    expect(excerpt).toContain("已截断");
-    expect(parse(`${excerpt}\n\nsentinel`).children.at(-1)).toMatchObject({ type: "paragraph" });
   });
 
   it("attaches file location without changing already serialized content", () => {

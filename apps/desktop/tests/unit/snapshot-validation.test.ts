@@ -43,14 +43,15 @@ describe("Transport snapshot validation", () => {
   it("接受 Session 视角的完整 snapshot：消息、结局、活动与排队消息", () => {
     const snapshot = transportState({
       messages: [userMessage("1", 1), assistantMessage("assistant-1", 1, undefined, outcome("completed"))],
-      activity: activity(1, "completed", { endReason: "end", contextWindowTotal: 128_000 }),
+      activity: activity(1, "completed", { endReason: "end" }),
+      contextUsage: { usage: usage({ input_tokens: 2_000, output_tokens: 10 }), windowTotal: 128_000 },
       queuedMessages: [queuedMessage("2")],
     });
     expect(parseTransportState(snapshot)).toBe(snapshot);
   });
 
   it("用量是固定的七项（含缓存写入）：缺少缓存写入的旧形状被拒绝", () => {
-    const withUsage = (value: object) => transportState({ activity: activity(1, "completed", { usage: value as never }) });
+    const withUsage = (value: object) => transportState({ contextUsage: { usage: value as never, windowTotal: 1_000 } });
     const snapshot = withUsage(usage({ input_tokens: 2_000, cache_hit_tokens: 1_500, cache_write_tokens: 300, cache_miss_tokens: 500 }));
     expect(parseTransportState(snapshot)).toBe(snapshot);
     expect(() => parseTransportState(withUsage(without(usage(), "cache_write_tokens")))).toThrow(TransportSnapshotValidationError);
@@ -144,14 +145,14 @@ describe("Transport snapshot validation", () => {
     expect(() => parseTransportState(snapshot)).toThrow("activity.status");
   });
 
-  it.each([null, 0, 128_000])("接受活动窗口值 %s，保持原快照不补字段", (contextWindowTotal) => {
-    const snapshot = transportState({ activity: activity(1, "running", { contextWindowTotal }) });
+  it.each([null, 1, 128_000])("接受上下文窗口 %s，保持原快照不补字段", (windowTotal) => {
+    const snapshot = transportState({ contextUsage: { usage: usage({ input_tokens: 5 }), windowTotal } });
     expect(parseTransportState(snapshot)).toBe(snapshot);
   });
 
-  it.each([undefined, -1, 0.5, "128000", true, NaN, Infinity])("拒绝非法活动窗口值 %s", (contextWindowTotal) => {
-    const snapshot = transportState({ activity: activity(1, "running", { contextWindowTotal: contextWindowTotal as never }) });
-    expect(() => parseTransportState(snapshot)).toThrow("activity");
+  it.each([undefined, -1, 0, 0.5, "128000", true, NaN, Infinity])("拒绝非法上下文窗口 %s", (windowTotal) => {
+    const snapshot = transportState({ contextUsage: { usage: usage({ input_tokens: 5 }), windowTotal: windowTotal as never } });
+    expect(() => parseTransportState(snapshot)).toThrow("contextUsage");
   });
 
   it("消息 id 在消息与排队消息之间唯一", () => {

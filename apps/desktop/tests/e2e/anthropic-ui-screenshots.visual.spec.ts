@@ -10,6 +10,7 @@ import { activity, assistantMessage, outcome, toolCallPart, transportState, user
 import { API_ORIGIN, OUTPUT_DIR } from "./e2e-env";
 import { contractViolations, mockModelBackend, resetContractViolations, type Connection, type Discovered } from "./model-config-backend";
 import { seedState } from "./transport-fixtures";
+import { asideCard } from "./conversation-aside-fixtures";
 
 /**
  * 接入 Anthropic 后各界面的截图册：模型配置（两种协议）、输入框的推理强度、子 Agent 表单、用量、观测页、
@@ -183,7 +184,7 @@ const observed = (sequence: number, patch: Partial<ObservedMessage>): ObservedMe
   withdrawn: false, created_at: `2026-11-30T01:02:0${sequence}.000Z`, updated_at: `2026-11-30T01:02:0${sequence}.500Z`, role: "user", kind: "user_input", content: "", ...patch,
 });
 const OBSERVED_RUN: ObservedRun = {
-  status: "completed", opened_by: "user", end_reason: "end", error_code: null, usage: USAGE,
+  status: "completed", opened_by: "user", end_reason: "end", error_code: null,
   started_at: "2026-11-30T01:02:00.000Z", updated_at: "2026-11-30T01:02:09.000Z",
   changes: [
     { at: "2026-11-30T01:02:00.000Z", status: "running", previous_status: null, previous_at: null, end_reason: null, latest: false },
@@ -327,17 +328,19 @@ for (const variant of ALL_VARIANTS) {
       await shot(page, "07-agent-form-options", variant);
     });
 
-    test("08 用量弹层：缓存写入一行与命中率", async ({ page }) => {
+    test("08 侧栏「上下文」卡展开：占用与最近一步", async ({ page }) => {
       await setup(page, variant);
       await seedSession(page, "用量");
       await seedState(page.request, SESSION_ID, transportState({
-        messages: [userMessage("u-1", 1, "把调度 tick 改成可配置"), assistantMessage("assistant-turn-1", 1, [text("已把调度间隔改为读配置项 `scheduler.tickMs`。", true)], outcome("completed", { usage: USAGE, contextWindowTotal: 1_000_000, durationMs: 9_000 }))],
-        activity: activity(1, "completed", { endReason: "end", usage: USAGE, contextWindowTotal: 1_000_000 }),
+        messages: [userMessage("u-1", 1, "把调度 tick 改成可配置"), assistantMessage("assistant-turn-1", 1, [text("已把调度间隔改为读配置项 `scheduler.tickMs`。", true)], outcome("completed", { durationMs: 9_000 }))],
+        activity: activity(1, "completed", { endReason: "end" }),
+        contextUsage: { usage: USAGE, windowTotal: 1_000_000 },
       }));
       await page.goto(`/sessions/${SESSION_ID}`);
-      await page.getByTestId("run-usage-display").hover();
-      await expect(page.getByRole("progressbar", { name: "缓存命中率" })).toBeVisible();
-      await shot(page, "08-usage-popover", variant);
+      const card = await asideCard(page, "上下文");
+      await card.getByRole("button", { name: "上下文", exact: true }).click();
+      await expect(card.getByRole("progressbar", { name: "上下文占用" })).toBeVisible();
+      await shot(page, "08-context-card", variant);
     });
 
     test("09 观测页用量页签：缓存命中、缓存写入、推理都有值", async ({ page }) => {

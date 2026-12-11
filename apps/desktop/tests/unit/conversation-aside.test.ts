@@ -8,9 +8,9 @@ describe("会话侧栏偏好", () => {
     const preferences = { open: true, order: [...CONVERSATION_ASIDE_CARD_IDS], collapsed: { "background-tasks": true } };
     expect(normalizeConversationAsidePreferences(preferences)).toEqual(preferences);
   });
-  it("缺失或非法时用默认值：显示、按登记顺序、全部展开", () => {
-    expect(normalizeConversationAsidePreferences(undefined)).toEqual({ open: true, order: [...CONVERSATION_ASIDE_CARD_IDS], collapsed: {} });
-    expect(normalizeConversationAsidePreferences({ open: "yes", order: "x", collapsed: null })).toEqual({ open: true, order: [...CONVERSATION_ASIDE_CARD_IDS], collapsed: {} });
+  it("缺失或非法时用默认值：显示、按登记顺序、只折叠「上下文」", () => {
+    expect(normalizeConversationAsidePreferences(undefined)).toEqual({ open: true, order: [...CONVERSATION_ASIDE_CARD_IDS], collapsed: { context: true } });
+    expect(normalizeConversationAsidePreferences({ open: "yes", order: "x", collapsed: null })).toEqual({ open: true, order: [...CONVERSATION_ASIDE_CARD_IDS], collapsed: { context: true } });
   });
 
   it("旧形状整体丢弃，不迁移或保留部分偏好", () => {
@@ -18,7 +18,7 @@ describe("会话侧栏偏好", () => {
       open: true,
       order: ["removed-card", "background-tasks", "background-tasks"],
       collapsed: { "background-tasks": true, "removed-card": true, other: "yes" },
-    })).toEqual({ open: true, order: [...CONVERSATION_ASIDE_CARD_IDS], collapsed: {} });
+    })).toEqual({ open: true, order: [...CONVERSATION_ASIDE_CARD_IDS], collapsed: { context: true } });
     expect(normalizeConversationAsidePreferences({ order: [] }).order).toEqual([...CONVERSATION_ASIDE_CARD_IDS]);
   });
 });

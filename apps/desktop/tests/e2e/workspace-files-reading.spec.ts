@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { API_ORIGIN } from "./e2e-env";
 import { WorkspaceFilesBackend } from "./workspace-files-backend";
 import { openWorkspaceFiles } from "./workspace-files-dock";
-import { dragSelectElement, PRESS_MS } from "./text-selection-helpers";
+import { dragSelectElement, quoteSelection } from "./text-selection-helpers";
 
 /**
  * 阅读视图（Markdown 渲染）的定位与查找（真实后端）：样本由夹具 `reading-fixture` 按需生成在 reading/ 下，
@@ -80,12 +80,12 @@ test("渲染视图查找：查找浮层盖在表格的悬浮按钮之上", async
   expect(hit).toEqual({ onTable: false, inBar: true });
 });
 
-/** 真实鼠标选中一段 → 浮条「添加到对话」：输入框上方多一条带来源的摘录。 */
-async function quoteSelection(page: Page, surface: ReturnType<Page["getByTestId"]>, text: string) {
+/** 真实鼠标选中一段 → 浮条「摘录」：输入框上方多一条带来源的摘录。 */
+async function quoteText(page: Page, surface: ReturnType<Page["getByTestId"]>, text: string) {
   const target = surface.getByText(text, { exact: true });
   await expect(target).toBeVisible();
   await dragSelectElement(page, target);
-  await page.locator('[data-slot="selection-toolbar"]').getByRole("button", { name: "添加到对话", exact: true }).click({ delay: PRESS_MS });
+  await quoteSelection(page);
   const bar = page.locator('[data-slot="composer-quotes"] [data-quote-bar]');
   await expect(bar).toHaveCount(1);
   return bar;
@@ -93,7 +93,7 @@ async function quoteSelection(page: Page, surface: ReturnType<Page["getByTestId"
 
 test("渲染视图选区摘录到对话：整篇读入的文件带源码行号", async ({ page }) => {
   const surface = await openReadingFile(page, "turkish.md");
-  const bar = await quoteSelection(page, surface, "İstanbul – budget");
+  const bar = await quoteText(page, surface, "İstanbul – budget");
   await expect(bar).toContainText("turkish.md · L3");
   await expect(bar).toContainText("İstanbul – budget");
 });
@@ -101,7 +101,7 @@ test("渲染视图选区摘录到对话：整篇读入的文件带源码行号",
 test("渲染视图选区摘录到对话：分段读取的后一段没有整篇行号，只带文件、不写段内行号", async ({ page }) => {
   const surface = await openReadingFile(page, "segmented.md");
   await surface.getByRole("button", { name: "下一段", exact: true }).click();
-  const bar = await quoteSelection(page, surface, "SegmentMarker");
+  const bar = await quoteText(page, surface, "SegmentMarker");
   await expect(bar).toContainText("segmented.md");
   await expect(bar).not.toContainText(/L\d/);
 });

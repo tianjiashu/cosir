@@ -22,7 +22,6 @@ import { addComposerFiles } from "@/components/composer/assistant-composer-attac
 import { MAX_IMAGES_PER_MESSAGE } from "@/lib/assistant/attachments/attachment-upload";
 import { FileEntryActions } from "@/lib/files/file-entry-actions";
 import { WorkspaceFileScope } from "@/lib/files/file-scope";
-import { NO_CONVERSATION_REASON } from "@/lib/object-actions/conversation-sink";
 import { ObjectAction, ObjectSubmenu, type ObjectMenuEntry } from "@/lib/object-actions/object-action";
 import { ObjectActions } from "@/lib/object-actions/object-actions";
 
@@ -172,14 +171,14 @@ describe("添加到对话：图片上限", () => {
   });
 });
 
-// 不变量 1：同一个文件经链接、文件浏览器条目、对应文件的图片出现时，「文件那一组」的项与顺序相同；不能添加时置灰写原因而不是消失。
+// 不变量 1：同一个文件经链接、文件浏览器条目、对应文件的图片出现时，「文件那一组」的项与顺序相同；不能添加时没有添加这一项，其余照常。
 describe("同一对象处处同一组动作", () => {
   const scope = WorkspaceFileScope.of(3, "/repo");
   const labels = (groups: readonly (readonly ObjectMenuEntry[])[]) =>
     groups.map((group) => group.map((entry) => (entry instanceof ObjectSubmenu ? `${entry.label}▸${entry.actions.map((item) => item.label).join("/")}` : entry.label)));
   const find = (groups: readonly (readonly ObjectMenuEntry[])[], id: string) =>
     groups.flat().flatMap((entry) => (entry instanceof ObjectSubmenu ? [entry, ...entry.actions] : [entry])).find((entry) => entry.id === id) as ObjectAction | undefined;
-  const sink = (reason: string | null = null) => ({ fileScope: scope, unavailableReason: vi.fn(() => reason), add: vi.fn(async () => undefined) });
+  const sink = (canAdd = true) => ({ fileScope: scope, canAdd: vi.fn(() => canAdd), add: vi.fn(async () => undefined) });
   const links = { canOpenInBrowser: false, open: vi.fn(), openWebIn: vi.fn() };
   const link = { kind: "workspace" as const, path: "docs/chart.png", directory: false };
 
@@ -196,24 +195,21 @@ describe("同一对象处处同一组动作", () => {
     expect(fileRest).toEqual(entryRest);
   });
 
-  it("没有输入框的界面：文件与图片的「添加到对话」都在、置灰并写原因；点了也不会加", () => {
+  it("没有输入框的界面：文件与图片都没有「添加到对话」，其余动作照常", () => {
     // 没有通道就没有当前工作区，工作区路径定位不到（设计如此，见 `ObjectActions.isActionable`）；用工作区外的本机文件。
     const local = { kind: "local-path" as const, path: "/Users/me/notes.md" };
-    const fileAdd = find(ObjectActions.forTarget({ kind: "link", target: local }, { conversation: null, links, source: "test" }).groups, "add-to-conversation")!;
-    const imageAdd = find(ObjectActions.forTarget({ kind: "image", src: "/x", name: "x.png", file: null }, { conversation: null, links, source: "test" }).groups, "add-image-to-conversation")!;
-    for (const action of [fileAdd, imageAdd]) {
-      expect(action.disabled).toBe(true);
-      expect(action.hint).toBe(NO_CONVERSATION_REASON);
-      expect(() => action.run()).not.toThrow();
-    }
+    const fileGroups = ObjectActions.forTarget({ kind: "link", target: local }, { conversation: null, links, source: "test" }).groups;
+    const imageGroups = ObjectActions.forTarget({ kind: "image", src: "/x", name: "x.png", file: null }, { conversation: null, links, source: "test" }).groups;
+    expect(find(fileGroups, "add-to-conversation")).toBeUndefined();
+    expect(find(fileGroups, "copy")).toBeDefined();
+    expect(labels(imageGroups)).toEqual([["复制图片"]]);
   });
 
-  it("输入框给出原因时：原因原样写在置灰项下", () => {
-    const conversation = sink("这个文件属于另一个工作区");
-    const add = find(ObjectActions.forTarget({ kind: "link", target: link }, { conversation, links, source: "test" }).groups, "add-to-conversation")!;
-    expect(add.disabled).toBe(true);
-    expect(add.hint).toBe("这个文件属于另一个工作区");
-    expect(conversation.unavailableReason).toHaveBeenCalledWith(3);
+  it("别的工作区的文件：没有添加这一项，按文件所在的工作区问", () => {
+    const conversation = sink(false);
+    const { groups } = ObjectActions.forTarget({ kind: "link", target: link }, { conversation, links, source: "test" });
+    expect(find(groups, "add-to-conversation")).toBeUndefined();
+    expect(conversation.canAdd).toHaveBeenCalledWith(3);
   });
 
   it("多选添加：一次交出整组胶囊，行号随各自条目保留", () => {
@@ -222,8 +218,8 @@ describe("同一对象处处同一组动作", () => {
       conversation, source: "test",
       selection: [{ path: "a.py", directory: false, locator: { lines: { start: 3, end: 5 } } }, { path: "docs/", directory: true }],
     });
-    expect(actions.add.label).toBe("添加到对话（2）");
-    actions.add.run();
+    expect(actions.add!.label).toBe("添加到对话（2）");
+    actions.add!.run();
     expect(conversation.add).toHaveBeenCalledWith(3, [{ kind: "ref", path: "a.py", lines: "3-5" }, { kind: "ref", path: "docs/" }]);
   });
 

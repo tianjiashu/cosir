@@ -10,9 +10,6 @@ from typing import Any
 import pytest
 from sqlalchemy.orm import sessionmaker
 
-from app.assistant_transport.projection.snapshot_rebuild import (
-    rebuild_snapshot,
-)
 from app.core.events import RunInitializedEvent
 from app.core.workflow.run_ledger import RunLedger
 from app.models.message_context.message_metadata.base.message_metadata_base import MessageMetadata
@@ -109,7 +106,6 @@ def test_direct_create_does_not_append_user_event_after_canonical_user_write(
     run = SimpleNamespace(
         id=11,
         session_id=7,
-        context_window_total=128_000,
         model_config_id="test/m1",
         reasoning_effort=None,
         created_at=_RUN_CREATED_AT,
@@ -143,33 +139,9 @@ def test_direct_create_does_not_append_user_event_after_canonical_user_write(
         "app.service.depends.get_conversation_event_projector",
         lambda: Projector(),
     )
-    monkeypatch.setattr(
-        "app.core.workflow.run_ledger.get_model_config_service",
-        lambda: SimpleNamespace(
-            get_config=lambda _config_id: SimpleNamespace(
-                model=SimpleNamespace(
-                    effort_levels=(),
-                    supports_image=False,
-                    context_window_k=128,
-                )
-            )
-        ),
-    )
     service.create_run(7, RunLaunch(agent_id="child_agent", model_config_id="test/m1"), RunOpener.USER)
 
     assert [getattr(event, "type", None) for event in events] == ["run_initialized"]
-
-
-def test_rebuild_reads_run_owned_context_windows_without_capability_lookup() -> None:
-    runs = [_run(11), _run(12)]
-    runs[0].context_window_total = 8192
-    runs[1].context_window_total = 16384
-    session = _session()
-    session.current_run_id = 12
-    state = rebuild_snapshot(session, runs, [], {})
-    # 只有最新 Run 的冻结窗口进入 activity；历史 Run 的窗口不进 wire。
-    assert state["activity"] is not None
-    assert state["activity"]["contextWindowTotal"] == 16384
 
 
 @pytest.fixture
@@ -195,20 +167,10 @@ def test_resume_cancelled_run_clears_terminal_fields_and_preserves_progress(
     real_run_crud: tuple[RunCrud, SessionRecord, Any],
 ) -> None:
     run_crud, session, _engine = real_run_crud
-    usage = {
-        "input_tokens": 3,
-        "output_tokens": 2,
-        "total_tokens": 5,
-        "cache_hit_tokens": 1,
-        "cache_write_tokens": 1,
-        "cache_miss_tokens": 1,
-        "reasoning_tokens": 0,
-    }
     error = {"code": "old_failure", "message": "old"}
     run = run_crud.create(
         session.id,
         status="cancelled",
-        usage=usage,
         error=error,
         db=None,
     )
@@ -225,6 +187,5 @@ def test_resume_cancelled_run_clears_terminal_fields_and_preserves_progress(
     assert resumed.status == "running"
     assert resumed.end_reason is None
     assert resumed.final_output is None
-    assert resumed.usage is None
     assert resumed.error is None
     assert resumed.execution_data == run.execution_data

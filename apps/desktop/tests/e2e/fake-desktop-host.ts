@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import type { BackendSnapshot, BackendStatus, BrowserPageAction, BrowserState, HostPlatformId } from "@/electron/shared/host-contract";
+import type { BackendSnapshot, BackendStatus, BrowserPageQuote, BrowserState, HostPlatformId } from "@/electron/shared/host-contract";
 import { API_ORIGIN } from "./e2e-env";
 
 /** 测试宿主记下的内置浏览器调用：方法名与参数，按调用顺序。 */
@@ -23,7 +23,7 @@ export type FakeBrowserCall = { method: string; args: unknown[] };
  *
  * 与系统互通（复制文件、另存为、系统拖动）也只记调用：`files.copy` / `files.startDrag` 记路径；`files.saveAs` 记来源
  * （字节来源只记 `name` 与字节数），返回 `saveAsPath`（缺省 `/home/e2e/Downloads/<建议名>`，传 null 模拟用户取消）。
- * 网页右键菜单交给对话的动作由用例经 `pushBrowserPageAction` 触发，渲染进程经 `browser.onPageAction` 收到。
+ * 网页右键菜单摘录的选中文字由用例经 `pushBrowserPageQuote` 触发，渲染进程经 `browser.onPageQuote` 收到。
  */
 export async function installFakeDesktopHost(
   page: Page,
@@ -51,7 +51,7 @@ export async function installFakeDesktopHost(
     const backendListeners = new Set<(next: typeof snapshot) => void>();
     let currentBrowserState = browserState;
     const browserListeners = new Set<(next: typeof browserState) => void>();
-    const pageActionListeners = new Set<(action: BrowserPageAction) => void>();
+    const pageQuoteListeners = new Set<(quote: BrowserPageQuote) => void>();
     const browserCalls: { method: string; args: unknown[] }[] = [];
     const record = (method: string, args: unknown[]) => {
       browserCalls.push({ method, args });
@@ -75,9 +75,9 @@ export async function installFakeDesktopHost(
       },
       // 模拟宿主推送浏览器状态（标签出现、关闭）：与真实宿主一样整份推送。
       fakeBrowserPush: pushBrowser,
-      // 模拟用户在网页右键菜单里把选中文字或网页截图交给对话。
-      fakeBrowserPageAction: (action: BrowserPageAction) => {
-        for (const listener of pageActionListeners) listener(action);
+      // 模拟用户在网页右键菜单里摘录选中的文字。
+      fakeBrowserPageQuote: (quote: BrowserPageQuote) => {
+        for (const listener of pageQuoteListeners) listener(quote);
       },
       cosirHost: {
         platform,
@@ -148,9 +148,9 @@ export async function installFakeDesktopHost(
             record("answerDialog", args);
             if (failAnswer) throw new Error("弹窗已关闭");
           },
-          onPageAction: (listener: (action: BrowserPageAction) => void) => {
-            pageActionListeners.add(listener);
-            return () => pageActionListeners.delete(listener);
+          onPageQuote: (listener: (quote: BrowserPageQuote) => void) => {
+            pageQuoteListeners.add(listener);
+            return () => pageQuoteListeners.delete(listener);
           },
         },
       },
@@ -182,7 +182,7 @@ export async function pushBackendStatus(page: Page, status: BackendStatus): Prom
   await page.evaluate((next) => (window as unknown as { fakeBackendStatus: (status: BackendStatus) => void }).fakeBackendStatus(next), status);
 }
 
-/** 模拟用户在网页右键菜单里选了交给对话的动作（选中文字、网页截图），渲染进程经 `browser.onPageAction` 收到。 */
-export async function pushBrowserPageAction(page: Page, action: BrowserPageAction): Promise<void> {
-  await page.evaluate((next) => (window as unknown as { fakeBrowserPageAction: (action: BrowserPageAction) => void }).fakeBrowserPageAction(next), action);
+/** 模拟用户在网页右键菜单里摘录选中的文字，渲染进程经 `browser.onPageQuote` 收到。 */
+export async function pushBrowserPageQuote(page: Page, quote: BrowserPageQuote): Promise<void> {
+  await page.evaluate((next) => (window as unknown as { fakeBrowserPageQuote: (quote: BrowserPageQuote) => void }).fakeBrowserPageQuote(next), quote);
 }

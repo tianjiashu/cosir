@@ -1,11 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { API_ORIGIN } from "./e2e-env";
-import { PRESS_MS } from "./text-selection-helpers";
+import { PRESS_MS, submitAnnotation } from "./text-selection-helpers";
 import { activity, assistantMessage, transportState, userMessage } from "../unit/transport-fixtures";
 
 /**
  * 对话区右键菜单（对象右键菜单面的消息用法）：按「命中的对象 → 选中的文字 → 整条消息 → 会话」分层；输入框不在任何消息里，
- * 不弹。菜单项与按钮同源：复制回复写富文本 + 纯文本，复制为 Markdown 写源文；分叉与脚注按钮同一份判断；选区的「添加到对话」
+ * 不弹。菜单项与按钮同源：复制回复写富文本 + 纯文本，复制为 Markdown 写源文；分叉与脚注按钮同一份判断；选区的「摘录」
  * 与浮条、⌘L 是同一个动作。
  */
 const REPLY = "结论见 **第 2 节**：[官网](https://example.com/docs) 与 [配置](src/app.ts#L4)。";
@@ -87,7 +87,7 @@ test("用户消息只有消息层；选中文字时多一项复制；输入框�
   await expect(menu(page)).toHaveCount(0);
 });
 
-test("选区层：复制与添加到对话；松开鼠标确定的选区可添加，加完光标进输入框", async ({ page }) => {
+test("选区层：复制与摘录；松开鼠标确定的选区可摘录，批注后光标进输入框", async ({ page }) => {
   await page.goto("/sessions/42");
   const text = page.locator('[data-role="assistant"]').getByText("结论见");
   const box = (await text.boundingBox())!;
@@ -97,24 +97,24 @@ test("选区层：复制与添加到对话；松开鼠标确定的选区可添�
   await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 5 });
   await page.mouse.up();
   await text.click({ button: "right" });
-  const quote = menu(page).getByRole("menuitem", { name: /^添加到对话\s/ });
-  await expect(quote).toBeEnabled();
+  const quote = menu(page).getByRole("menuitem", { name: /^摘录\s/ });
+  await expect(quote).toBeVisible();
   await expect(menu(page).getByRole("menuitem", { name: /^复制\s/ })).toBeVisible();
   await expect(item(page, "复制回复")).toBeVisible();
   await quote.click({ delay: PRESS_MS });
   await expect(menu(page)).toHaveCount(0);
+  // 菜单关闭不把焦点还给消息：焦点在批注框里，回车后进输入框。
+  await submitAnnotation(page);
   await expect(page.locator("[data-quote-bar]")).toHaveCount(1);
-  // 菜单关闭不把焦点还给消息。
   await expect(page.getByLabel("消息输入", { exact: true })).toBeFocused();
 });
 
-test("选区层：没有可摘录的选区时「添加到对话」置灰并写出原因", async ({ page }) => {
+test("选区层：没有可摘录的选区时只有「复制」，没有「摘录」", async ({ page }) => {
   await page.goto("/sessions/42");
   const text = page.locator('[data-role="assistant"]').getByText("结论见");
   // 程序化选中不经过松开鼠标，没有选区归属者。
   await text.selectText();
   await text.click({ button: "right" });
-  const quote = menu(page).getByRole("menuitem", { name: /^添加到对话\s/ });
-  await expect(quote).toBeDisabled();
-  await expect(quote).toContainText("没有选中可摘录的文字");
+  await expect(menu(page).getByRole("menuitem", { name: /^复制\s/ })).toBeVisible();
+  await expect(menu(page).getByRole("menuitem", { name: /^摘录/ })).toHaveCount(0);
 });

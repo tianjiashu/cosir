@@ -3,7 +3,6 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmTableFromMarkdown } from "mdast-util-gfm-table";
 import { gfmTable } from "micromark-extension-gfm-table";
 
-import { QUOTE_TEXT_MAX } from "@/lib/assistant/capsules";
 import { excerptDocument } from "@/lib/text-selection/excerpt-document";
 import { plainTextExcerpt } from "@/lib/text-selection/selection-excerpt";
 import { sourceExcerpt } from "@/lib/workspace-files/file-selection-quote";
@@ -41,37 +40,5 @@ describe("adversarial excerpt boundaries", () => {
     for (const text of ["Before <span>inside</span> after", "<div><strong>bold</strong></div>"]) {
       expect(excerptDocument([{ kind: "markdown", text }])).toBe(text);
     }
-  });
-
-  it("keeps the marker and later sentinel outside truncated nested structures", () => {
-    const sources = [
-      "1. first\n   - nested\n     - " + "x".repeat(12000),
-      "| A | B |\n| --- | --- |\n| x | " + "x".repeat(12000) + " |",
-      "# heading\n\n> [label](https://example.test/" + "a".repeat(12000) + ")",
-      "```js\n" + "x".repeat(12000),
-    ];
-    for (const source of sources) {
-      const excerpt = excerptDocument([{ kind: "markdown", text: source }])!;
-      expect(excerpt.length).toBeLessThanOrEqual(QUOTE_TEXT_MAX);
-      expect(excerpt).toContain("已截断");
-      const nodes = parse(`${excerpt}\n\nSENTINEL`).children;
-      expect(nodes.at(-1)).toMatchObject({ type: "paragraph", children: [{ value: "SENTINEL" }] });
-    }
-  });
-
-  it.each([
-    ["block", "<div><strong>" + "x".repeat(12000) + "</strong></div>"],
-    ["inline", "before <span>" + "x".repeat(12000) + "</span> after"],
-  ])("does not split paired %s HTML tags when the fragment exceeds the budget", (_name, source) => {
-    const excerpt = excerptDocument([
-      { kind: "markdown", text: "kept prefix" },
-      { kind: "markdown", text: source },
-    ])!;
-    expect(excerpt.length).toBeLessThanOrEqual(QUOTE_TEXT_MAX);
-    expect(excerpt).toContain("kept prefix");
-    expect(excerpt).toContain("已截断");
-    expect(excerpt).not.toContain("<");
-    expect(parse(`${excerpt}\n\nSENTINEL`).children.at(-1))
-      .toMatchObject({ type: "paragraph", children: [{ value: "SENTINEL" }] });
   });
 });

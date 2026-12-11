@@ -255,7 +255,7 @@ def test_save_model_response_writes_once_and_controls_context_membership(include
     manager = _manager(context_store, next_sequence=5)
     manager.current_run_id = 2
     response = model_response(content="最后收到的内容")
-    manager.save_model_response(response, include_in_context=include_in_context)
+    manager.save_model_response(response, context_window=128_000, include_in_context=include_in_context)
     assert len(context_store.appended) == 1
     assert context_store.appended[0][2]["content"] == "最后收到的内容"
     assert context_store.appended[0][4] is include_in_context
@@ -268,12 +268,12 @@ def test_stream_snapshots_replace_one_identity_until_context_admission():
     manager = _manager(context_store, next_sequence=5)
     entry = manager.save_model_response(
         model_response(content="part"),
-        include_in_context=False,
+        context_window=128_000, include_in_context=False,
     )
     identity = entry.message_id
     entry = manager.save_model_response(
         model_response(content="part tail"),
-        include_in_context=False,
+        context_window=128_000, include_in_context=False,
     )
     assert manager._message_sequence == 6
     assert manager._entries == []
@@ -284,7 +284,7 @@ def test_stream_snapshots_replace_one_identity_until_context_admission():
     assert not record.include_in_context
     manager.save_model_response(
         model_response(content="part tail"),
-        include_in_context=True,
+        context_window=128_000, include_in_context=True,
     )
     assert context_store.appended[-1][2].include_in_context
     assert manager._entries == [entry]
@@ -308,7 +308,7 @@ def test_model_response_keeps_unknown_calls_for_the_gate():
         ]
     )
 
-    entry = manager.save_model_response(response, include_in_context=True)
+    entry = manager.save_model_response(response, context_window=128_000, include_in_context=True)
 
     # 不认识的工具名不在这里过滤：随响应进上下文，由准入门禁给出错误观察。
     assert [call["id"] for call in entry.message["tool_calls"]] == ["known", "unknown"]
@@ -330,7 +330,7 @@ def test_model_response_metadata_keeps_normalized_stop_vendor_reason_and_usage()
                 "prompt_tokens_details": {"cached_tokens": 40, "cache_write_tokens": 25},
             },
         ),
-        include_in_context=True,
+        context_window=128_000, include_in_context=True,
     )
 
     assert entry.metadata == AssistantMessageMetadata(
@@ -346,6 +346,7 @@ def test_model_response_metadata_keeps_normalized_stop_vendor_reason_and_usage()
             cache_write_tokens=25,
             cache_miss_tokens=60,
         ),
+        context_window=128_000,
     )
 
 
@@ -366,21 +367,21 @@ def test_colliding_call_ids_are_frozen_in_place_on_the_response_message():
         }
 
     first = model_response(tool_calls=[call("call_0", "{"), call("fresh", "{}")], finish_reason=None)
-    entry = manager.save_model_response(first, include_in_context=False)
+    entry = manager.save_model_response(first, context_window=128_000, include_in_context=False)
     assert entry.message is first.message
     assert [c["id"] for c in first.message["tool_calls"]] == ["call_0_2", "fresh"]
 
     later = model_response(
         tool_calls=[call("call_0call_0", "{}"), call("fresh", "{}")], finish_reason="tool_calls"
     )
-    entry = manager.save_model_response(later, include_in_context=True)
+    entry = manager.save_model_response(later, context_window=128_000, include_in_context=True)
     assert entry.message is later.message
     assert [c["id"] for c in entry.message["tool_calls"]] == ["call_0_2", "fresh"]
     assert entry.message["tool_calls"][0]["function"]["arguments"] == "{}"
     # 提交后这次响应的位置记账清空：下一次响应里的同名 id 是新的调用，要再避让一次。
     again = manager.save_model_response(
         model_response(tool_calls=[call("fresh", "{}")], finish_reason="tool_calls"),
-        include_in_context=True,
+        context_window=128_000, include_in_context=True,
     )
     assert [c["id"] for c in again.message["tool_calls"]] == ["fresh_2"]
 
@@ -518,8 +519,8 @@ def test_empty_draft_becoming_visible_opens_next_input_turn():
     """同一草稿的后续帧首次带正文时，后来的用户输入必须开启下一回合。"""
     manager = _manager(_ContextStore(0), next_sequence=1)
     manager.current_run_id = 2
-    manager.save_model_response(model_response(content=""), include_in_context=False)
-    manager.save_model_response(model_response(content="visible"), include_in_context=False)
+    manager.save_model_response(model_response(content=""), context_window=128_000, include_in_context=False)
+    manager.save_model_response(model_response(content="visible"), context_window=128_000, include_in_context=False)
     assert (
         manager._turn_for_new_row({"role": "user", "content": "next"}, _user_meta("next"), True)
         == 2

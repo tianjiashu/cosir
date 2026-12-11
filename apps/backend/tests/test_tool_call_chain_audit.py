@@ -322,10 +322,8 @@ def test_t4_rebuild_snapshot_materializes_all_tool_results(
         session_id=7,
         status="completed",
         end_reason=None,
-        usage=None,
         error=None,
         text="",
-        context_window_total=None,
         model_config_id=None,
         reasoning_effort=None,
         image_paths=None,
@@ -339,7 +337,6 @@ def test_t4_rebuild_snapshot_materializes_all_tool_results(
         id=7,
         title="session",
         current_run_id=1,
-        context_window_total=None,
         extra=SessionExtra(),
         terminal_permission_mode="request_approval",
     )

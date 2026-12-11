@@ -3,6 +3,7 @@ import { completedState, readState, seedState } from "./transport-fixtures";
 import { API_ORIGIN } from "./e2e-env";
 import { dockPanel, openWorkspaceFiles } from "./workspace-files-dock";
 import { appKeys } from "./app-keys";
+import { submitAnnotation } from "./text-selection-helpers";
 
 const entry = (path: string, kind = "file") => ({
   path,
@@ -214,8 +215,8 @@ test("Markdown、图片和 PDF.js 离线阅读器", async ({ page }) => {
   await surface.getByRole("button", { name: "查看源码", exact: true }).click();
   await surface.getByRole("button", { name: "大纲", exact: true }).click();
   await page.getByRole("navigation", { name: "文档大纲" }).getByRole("button", { name: "Workspace preview" }).click();
-  // 大纲跳转只是定位，不算用户选区：「添加到对话」仍是添加整个文件。
-  await expect(surface.getByRole("button", { name: "添加到对话", exact: true })).not.toHaveAttribute("data-selection");
+  // 大纲跳转只是定位，不算用户选区：不出浮条，⌘L 仍是添加整个文件。
+  await expect(page.locator('[data-slot="selection-toolbar"]')).toHaveCount(0);
   await surface.getByRole("button", { name: "查看预览", exact: true }).click();
   // 铺满：右侧面板占满对话区、主区隐藏，够宽时目录与正文并排；「显示会话」后回到停靠宽度。
   // 铺满与还原不得卸载重挂文件内容：同一个预览节点一直在（重挂会丢阅读状态，宽度观察也会失效）。
@@ -672,9 +673,10 @@ test("对话正文的文件链接在文件浏览器打开并定位到行，外�
   const editor = page.getByRole("textbox", { name: "只读文件 main.py" });
   await expect(editor).toBeVisible();
   // 第 2–3 行被选中：Ctrl/Cmd+L 后输入框上方多一条带这个行范围的摘录。
-  await expect(page.getByRole("button", { name: "添加到对话", exact: true }).and(page.locator("[data-selection]"))).toBeVisible();
+  await expect(page.locator('[data-slot="selection-toolbar"]').getByRole("button", { name: "摘录" })).toBeVisible();
   await editor.focus();
   await page.keyboard.press((await appKeys(page)).shortcut("addToChat"));
+  await submitAnnotation(page);
   await expect(page.locator('[data-slot="composer-quotes"] [data-quote-bar]')).toContainText("main.py · L2–3");
 
   await message.getByRole("link", { name: "文档" }).click();

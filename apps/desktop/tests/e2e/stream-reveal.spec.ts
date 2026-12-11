@@ -17,8 +17,8 @@ const running: TransportState = {
     { id: "assistant-turn-1", role: "assistant", turn: 1, inherited: false, origin: null, clientMessageId: null, outcome: null, parts: [{ type: "text", text: EXISTING, status: "running" }] },
   ],
   messageOffset: 0,
-  activity: { modelActivity: null, turn: 1, resumable: false, status: "running", endReason: null, error: null, usage: null, contextWindowTotal: null, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
-  queuedMessages: [], outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
+  activity: { modelActivity: null, turn: 1, resumable: false, status: "running", endReason: null, error: null, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
+  queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
 };
 
 /** 回复正文里逐字淡入的 span：按时长分成「直接显示」与「淡入」两组，各取它们拼起来的文字。 */

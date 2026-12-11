@@ -9,7 +9,7 @@ import {
   type TransportMessageRenderContext,
 } from "@/lib/assistant/transport-message-converter";
 import type { TransportMessage, TransportQueuedMessage, TransportToolCallPart } from "@/lib/assistant/contract";
-import { activity, agentMessagePart, outcome, usage } from "./transport-fixtures";
+import { activity, agentMessagePart, outcome } from "./transport-fixtures";
 import { readToolArtifact } from "@/lib/assistant/tools/tool-artifact";
 
 /** 已到终态那一轮回复末尾的渲染上下文。 */
@@ -98,7 +98,7 @@ describe("assistant transport converter", () => {
 
   it("projects the outcome and activity onto assistant message metadata (D5)", () => {
     const message: TransportMessage = { id: "assistant-turn-7", role: "assistant", parts: [], turn: 7, inherited: false, origin: null, clientMessageId: null, outcome: null };
-    const cancelled = outcome("cancelled", { usage: usage({ total_tokens: 42 }) });
+    const cancelled = outcome("cancelled", { durationMs: 42 });
     const ended = toThreadMessage(message, { turn: 7, inherited: false, source: null, origin: null, outcome: cancelled, activity: null });
     expect(ended.metadata.custom).toMatchObject({ turn: 7, inherited: false, outcome: cancelled, activity: null });
     expect(ended.status).toEqual({ type: "incomplete", reason: "cancelled" });

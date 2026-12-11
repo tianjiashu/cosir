@@ -3,8 +3,9 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
 import type { TransportMessagePart } from "../../lib/assistant/contract";
 import { toolCallPart } from "../unit/transport-fixtures";
 import { API_ORIGIN } from "./e2e-env";
-import { dragSelect, PRESS_MS } from "./text-selection-helpers";
+import { dragSelect, quoteSelection } from "./text-selection-helpers";
 import { completedState, seedState } from "./transport-fixtures";
+import { asideCard } from "./conversation-aside-fixtures";
 
 /**
  * 摘录的出处是谁、属于哪个会话，由内容自己声明（`lib/text-selection/excerpt-origin`）。
@@ -45,7 +46,7 @@ const dockOf = (page: Page) => page.getByRole("complementary", { name: "右侧�
 async function add(page: Page, scope: Locator, from: string, to: string) {
   const before = await bars(page).count();
   await dragSelect(page, scope, from, to);
-  await page.locator('[data-slot="selection-toolbar"]').getByRole("button", { name: "添加到对话", exact: true }).click({ delay: PRESS_MS });
+  await quoteSelection(page);
   await expect(bars(page)).toHaveCount(before + 1);
 }
 
@@ -68,8 +69,7 @@ async function openChild(page: Page): Promise<Locator> {
   await page.goto(`/sessions/${MAIN}`);
   await expect(page.locator('[data-tool-call-id="delegate-ref-500"]')).toBeVisible();
   const dock = dockOf(page);
-  const card = page.getByRole("region", { name: "后台任务" });
-  if (!await card.isVisible()) await page.getByRole("button", { name: /会话侧栏/ }).first().click();
+  const card = await asideCard(page, "后台任务");
   const row = (scope: Locator) => scope.locator('[data-background-task][data-kind="session"]').filter({ hasText: "审查代码" }).getByRole("button", { name: "审查代码" });
   if (!await row(card).isVisible()) {
     await card.getByRole("button", { name: /已结束/ }).click();
@@ -139,7 +139,7 @@ test("子 Agent 详情里的命令输出（卡片与阅读器）与工具结果�
     await page.mouse.up();
     return page.locator('[data-slot="selection-toolbar"]').isVisible();
   }).toBe(true);
-  await page.locator('[data-slot="selection-toolbar"]').getByRole("button", { name: "添加到对话", exact: true }).click({ delay: PRESS_MS });
+  await quoteSelection(page);
   await expect(bars(page)).toHaveCount(4);
   await page.keyboard.press("Escape");
   await expect(page.locator("[data-terminal-reader]")).toHaveCount(0);

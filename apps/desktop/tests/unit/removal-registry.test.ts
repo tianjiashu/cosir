@@ -17,6 +17,7 @@ import { useBackgroundTasksStore } from "@/lib/background-tasks/background-tasks
 import { useBoardViewStore } from "@/lib/background-tasks/board-view-store";
 import { setItemChecked, useProposalDraftStore } from "@/lib/configuration-proposal/proposal-draft-store";
 import { useProposalMirrorStore } from "@/lib/configuration-proposal/proposal-session-mirror";
+import { useContextUsageStore } from "@/lib/context-usage/context-usage-store";
 import { useOutputsStore } from "@/lib/outputs/outputs-store";
 import { useDockStore } from "@/lib/dock/dock-store";
 import { WorkspaceFilesDockTab } from "@/lib/dock/dock-tab";
@@ -29,6 +30,7 @@ import { sessionRemoval, workspaceRemoval } from "@/lib/removal/removal-registry
 import { useSessionStatusStore } from "@/lib/session-status/session-status-store";
 import { parseSessionFeedFrame } from "@/lib/session-feed/use-session-feed";
 import { useTerminalPanelStore } from "@/lib/terminal/terminal-panel-store";
+import { usage } from "./transport-fixtures";
 
 const STATUS = { executionStatus: null, awaitingDecisions: 0, awaitingApprovals: 0, unread: false };
 
@@ -43,6 +45,7 @@ function touchSession(sessionId: number): void {
     parts: { ...state.parts, [sessionId]: null },
   }));
   useOutputsStore.getState().sync(sessionId, []);
+  useContextUsageStore.getState().sync(sessionId, { usage: usage({ input_tokens: 5 }), windowTotal: 10 });
   rememberMessageHeight(sessionId, 600, "m1", 120);
   beginCommand(sessionId, "session");
   reconcileCommands(sessionId, null);
@@ -66,6 +69,7 @@ function leftovers(sessionId: number): string[] {
     "background-tasks": [useBackgroundTasksStore.getState().sessions, useBackgroundTasksStore.getState().foregroundWaits, useBackgroundTasksStore.getState().parts]
       .some((table) => sessionId in table),
     outputs: sessionId in useOutputsStore.getState().sessions,
+    "context-usage": sessionId in useContextUsageStore.getState().sessions,
     "message-heights": rememberedMessageHeight(sessionId, 600, "m1") !== undefined,
     "command-requests": sessionId in useCommandRequests.getState().sessions,
     "proposal-drafts": sessionId in useProposalDraftStore.getState().sessions,
@@ -81,7 +85,7 @@ function leftovers(sessionId: number): string[] {
 }
 
 const ALL_OWNERS = [
-  "terminal-panel", "dock", "board-view", "background-tasks", "outputs", "message-heights", "command-requests",
+  "terminal-panel", "dock", "board-view", "background-tasks", "outputs", "context-usage", "message-heights", "command-requests",
   "proposal-drafts", "proposal-mirror", "question-drafts", "model-selection", "pinned-sessions", "disclosure",
   "composer-drafts", "session-status",
 ];

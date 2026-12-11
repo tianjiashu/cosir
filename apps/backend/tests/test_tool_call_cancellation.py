@@ -436,8 +436,6 @@ def _running_tool_state(tool_call_id: str = "call-9") -> dict[str, Any]:
             "status": "running",
             "endReason": None,
             "cancelReason": None,
-            "usage": None,
-            "contextWindowTotal": None,
             "startedAt": "2026-01-01T00:00:00+00:00",
             "launch": None,
         },

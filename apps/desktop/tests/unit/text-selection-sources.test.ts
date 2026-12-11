@@ -1,13 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { settlesSelection } from "@/components/text-selection/use-text-selection";
-import { QUOTE_TEXT_MAX } from "@/lib/assistant/capsules";
 import { activeSelection } from "@/lib/text-selection/active-selection";
 import { plainTextExcerpt } from "@/lib/text-selection/selection-excerpt";
 
 // 目的：同一时刻只有一个来源的选区有效；潜在缺陷：源码编辑器失焦不清选区，再去对话里选中时两个浮条同时出现、
 // 一次 Cmd+L 加两段摘录。
-const entry = () => ({ addToConversation: () => false, unavailableReason: () => null });
+const entry = () => ({ startAnnotation: () => false, canQuote: () => false });
 
 describe("active selection", () => {
   it("tells every other source when one claims the selection, and only once per owner", () => {
@@ -34,17 +33,17 @@ describe("active selection", () => {
     expect(seen).toEqual([a, a]);
   });
 
-  // 目的：右键菜单与浮条是同一个动作、说同一个原因；潜在缺陷：菜单走了另一个动作，或不能加时菜单项仍可点。
-  it("routes the menu entry to the current owner's action and reason, and forgets them on release", () => {
+  // 目的：右键菜单与浮条是同一个动作、同一个判断；潜在缺陷：菜单走了另一个动作，或摘录不了时菜单里仍有「摘录」。
+  it("routes the menu entry to the current owner, and forgets it on release", () => {
     const a = Symbol("a");
-    const addToConversation = vi.fn(() => true);
-    activeSelection.claim(a, { addToConversation, unavailableReason: () => "先打开一个会话" });
-    expect(activeSelection.unavailableReason()).toBe("先打开一个会话");
-    expect(activeSelection.addToConversation()).toBe(true);
-    expect(addToConversation).toHaveBeenCalledOnce();
+    const startAnnotation = vi.fn(() => true);
+    activeSelection.claim(a, { startAnnotation, canQuote: () => true });
+    expect(activeSelection.canQuote()).toBe(true);
+    expect(activeSelection.startAnnotation()).toBe(true);
+    expect(startAnnotation).toHaveBeenCalledOnce();
     activeSelection.release(a);
-    expect(activeSelection.addToConversation()).toBe(false);
-    expect(activeSelection.unavailableReason()).toBe("没有选中可摘录的文字");
+    expect(activeSelection.canQuote()).toBe(false);
+    expect(activeSelection.startAnnotation()).toBe(false);
   });
 });
 
@@ -58,17 +57,10 @@ describe("settlesSelection", () => {
   });
 });
 
-// 目的：纯文本（终端输出等）按原样进摘录；潜在缺陷：按 Markdown 渲染时吃掉换行、误认成标题，或截断后围栏不闭合。
+// 目的：纯文本（终端输出等）按原样进摘录；潜在缺陷：按 Markdown 渲染时吃掉换行、误认成标题。
 describe("plainTextExcerpt", () => {
   it("fences the text as-is, trimming only blank edges", () => {
     expect(plainTextExcerpt("\n\n  # not a heading\nerror: 1\n\n  ")).toBe("```text\n  # not a heading\nerror: 1\n```");
     expect(plainTextExcerpt("  \n ")).toBeNull();
-  });
-
-  it("truncates inside the fence and keeps the fence closed", () => {
-    const excerpt = plainTextExcerpt("x".repeat(QUOTE_TEXT_MAX * 2))!;
-    expect(excerpt.length).toBeLessThanOrEqual(QUOTE_TEXT_MAX);
-    expect(excerpt.startsWith("```text\n")).toBe(true);
-    expect(excerpt.endsWith("（已截断）\n```")).toBe(true);
   });
 });

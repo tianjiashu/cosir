@@ -111,7 +111,7 @@
 
 > When the conversation grows long, some or all of the current context is summarized; the summary, along with any remaining unsummarized context, is provided in the next context window so work can continue — you don't need to wrap up early or hand off mid-task.
 
-- **cosir 现状**：没有压缩逻辑；`context_window_total` 只用于展示用量。长任务撑满窗口会直接失败。
+- **cosir 现状**：没有压缩逻辑；响应行上的 `context_window` 只用于展示上下文占用。长任务撑满窗口会直接失败。
 - **建议**：单独出设计。context 表天然适合：写一条摘要行、把早先的行移出模型上下文但不删（与撤回同一思路），观测页照样能看全。提示词里同时告诉模型「会被压缩，不必提前收尾」，免得它为省上下文草草结束。
 
 ### 12. 跨会话记忆 ◐ P2

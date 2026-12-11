@@ -17,7 +17,6 @@ from app.core.workflow.cancel.run_cancellation_registry import (
 )
 from app.core.workflow.execution_state.react_execution_state import ReactExecutionState
 from app.core.workflow.execution_state.react_route import ReactRoute
-from app.core.workflow.execution_state.run_usage_stats import RunUsageStats
 from app.core.workflow.nodes import model_node, structured_output_node
 from app.core.workflow.nodes import model_stream_state_machine as streaming_module
 from app.core.workflow.nodes.node_outcome import RunStopped
@@ -162,7 +161,6 @@ def bind_node(monkeypatch, model):
         run=SimpleNamespace(id=7, session_id=1),
         session=SimpleNamespace(id=1, workspace_id=1),
         model=model,
-        usage_stats=RunUsageStats(),
         run_state=run_state_stub(transition=transition_run),
         session_space=SimpleNamespace(take_runtime_notices=lambda **kw: None),
     )
@@ -175,6 +173,7 @@ def bind_node(monkeypatch, model):
     monkeypatch.setattr(streaming_module, "_message_context", lambda: context)
     monkeypatch.setattr(structured_output_node, "_message_context", lambda: context)
     monkeypatch.setattr(streaming_module, "emit", lambda event: None)
+    monkeypatch.setattr(model_node, "emit", lambda event: None)
     monkeypatch.setattr(model_node, "finish_reminder", lambda _rc, _context: None)
     state = ReactExecutionState(
         step_count=0,

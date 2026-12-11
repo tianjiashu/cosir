@@ -26,7 +26,7 @@ function stateWith(...servers: string[]): TransportState {
       { id: "1", role: "user", turn: 1, inherited: false, origin: null, clientMessageId: null, outcome: null, parts: [{ type: "text", text: "帮我在 Notion 里找上周的周报", status: "completed" }] },
       {
         id: "assistant-turn-1", role: "assistant", turn: 1, inherited: false, origin: null, clientMessageId: null,
-        outcome: { status: "completed", endReason: "end", error: null, usage: null, contextWindowTotal: null, durationMs: 0 },
+        outcome: { status: "completed", endReason: "end", error: null, durationMs: 0 },
         parts: [
           ...servers.map((server, i) => failedCall(`call-${i}`, server)),
           { type: "text", text: "Notion 需要你先登录授权，用下面的按钮登录后告诉我继续。", status: "completed", finalReply: true },
@@ -34,8 +34,8 @@ function stateWith(...servers: string[]): TransportState {
       },
     ],
     messageOffset: 0,
-    activity: { modelActivity: null, turn: 1, resumable: false, status: "completed", endReason: "end", error: null, usage: null, contextWindowTotal: null, launch: LAUNCH, startedAt: "2026-12-02T00:00:00.000Z" },
-    queuedMessages: [], outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
+    activity: { modelActivity: null, turn: 1, resumable: false, status: "completed", endReason: "end", error: null, launch: LAUNCH, startedAt: "2026-12-02T00:00:00.000Z" },
+    queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
   } as TransportState;
 }
 

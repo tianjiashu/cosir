@@ -26,9 +26,9 @@ const { ObjectActions } = await import("@/lib/object-actions/object-actions");
 const { WorkspaceFileScope } = await import("@/lib/files/file-scope");
 const workspace = WorkspaceFileScope.of(3, "/repo");
 
-function context(reason: string | null = null) {
+function context(canAdd = true) {
   return {
-    conversation: { fileScope: workspace, unavailableReason: vi.fn(() => reason), add: vi.fn(() => Promise.resolve()) },
+    conversation: { fileScope: workspace, canAdd: vi.fn(() => canAdd), add: vi.fn(() => Promise.resolve()) },
     links: { canOpenInBrowser: true, open: vi.fn(), openWebIn: vi.fn() },
     source: "test",
   };
@@ -72,11 +72,10 @@ describe("对象动作：一个对象一套动作", () => {
     expect(ctx.links.open).toHaveBeenCalledWith({ kind: "workspace", path: "out/a.png", directory: false });
   });
 
-  it("不能添加时图片项置灰并写出原因；宿主没有存储对话框时没有另存为", () => {
+  it("不能添加时没有「添加到对话」；宿主没有存储对话框时没有另存为", () => {
     transfer.saveAsAvailable = false;
-    const actions = ObjectActions.forTarget({ kind: "image", src: "s", name: "a.png", file: null }, context("请先打开对话输入框"));
-    expect(outline(actions.groups)).toEqual([["复制图片", "作为图片添加到对话"]]);
-    expect(find(actions.groups, "add-image-to-conversation")).toMatchObject({ disabled: true, hint: "请先打开对话输入框" });
+    const actions = ObjectActions.forTarget({ kind: "image", src: "s", name: "a.png", file: null }, context(false));
+    expect(outline(actions.groups)).toEqual([["复制图片"]]);
   });
 
   it("网址：内置浏览器 · 默认浏览器 · 复制链接；邮件地址保持邮件应用与复制地址", () => {

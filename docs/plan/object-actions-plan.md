@@ -17,22 +17,22 @@
 | 对象登记 | `lib/context-menu/context-targets.ts` 只被对话消息菜单消费（`message-context-menu.tsx:61`） | `lib/object-actions/object-targets.ts`：全应用的「对象」登记，任何内容面的右键、悬停「⋯」、拖动都从这里取对象 |
 | 对象动作 | 文件有 `FileEntryActions`（`lib/files/file-entry-actions.ts:49`）；图片、网址动作写死在 `target-menu-items.tsx` | 一份按对象种类出动作的 `ObjectActions`（文件 / 图片 / 网址），右键菜单、下拉菜单、灯箱工具栏同一份 |
 | 右键菜单 | 每条消息一个 radix 菜单；侧栏、灯箱、预览、输入框胶囊、下载条没有；Electron 无原生菜单 | 通用的对象右键菜单面（目标层 → 选区层 → 调用方层），消息菜单是它的一个用法；可编辑区与纯文字由宿主原生菜单兜底 |
-| 添加到对话 | `ReferenceBridge`（`workspace-references/reference-bridge.tsx`）只收 file/ref/skill/quote；图片只能经输入框收 `File` 字节；不满足条件时浮条静默消失（`selection-toolbar.tsx:85`） | `components/add-to-conversation/` 一条通道：收胶囊与图片；不可加时给出原因；所有入口叫「添加到对话」 |
-| 选区 | 浮条只有「摘录」，右键选区只有「复制」；对话摘录不带来源；diff、读文件、网页、MCP 结果不可摘录 | 浮条「复制 · 添加到对话 ⌘L」；右键选区同两项；摘录带来源；工具结果正文均可摘录 |
-| 与系统互通 | 宿主只有 reveal / openExternally / quickLook / thumbnail（`host-contract.ts`） | 新增 `files.copy`（文件本身进剪贴板）、`files.saveAs`（原生存储为）、`files.startDrag`（拖到访达/其他应用），网页右键菜单与 `browser.onPageAction` |
+| 添加到对话 | `ReferenceBridge`（`workspace-references/reference-bridge.tsx`）只收 file/ref/skill/quote；图片只能经输入框收 `File` 字节；不满足条件时浮条静默消失（`selection-toolbar.tsx:85`） | `components/add-to-conversation/` 一条通道：收胶囊与图片；用不了时入口不出现；所有入口叫「添加到对话」 |
+| 选区 | 浮条只有「摘录」，右键选区只有「复制」；对话摘录不带来源；diff、读文件、网页、MCP 结果不可摘录 | 浮条「复制 · 摘录 ⌘L」；右键选区同两项；摘录带来源；工具结果正文均可摘录 |
+| 与系统互通 | 宿主只有 reveal / openExternally / quickLook / thumbnail（`host-contract.ts`） | 新增 `files.copy`（文件本身进剪贴板）、`files.saveAs`（原生存储为）、`files.startDrag`（拖到访达/其他应用），网页右键菜单与 `browser.onPageQuote` |
 
 ### 行为账
 
 - **不变**：点击打开的去处（`useOpenLink`）；文件出口的可运行文件确认；摘录 8000 字上限；工作区一致才可添加工作区引用；输入框胶囊的文本语法向后兼容（新增属性可选）。
 - **有意改变**：
-  1. 「摘录」改名「添加到对话」，浮条多一个「复制」；右键选区多「添加到对话」。三个入口（浮条、⌘L、右键）都直接把摘录加进输入框、光标随之进入；批注点开摘录条补写，不再有选中后的批注框。
-  2. 不能添加时浮条与菜单项仍出现、置灰并写明原因，不再静默消失。
+  1. 选中文字的动作叫「摘录」，浮条多一个「复制」，右键选区同两项。三个入口（浮条、⌘L、右键）都先弹批注框（可留空），回车连同批注加进输入框、光标随之进入；批注也能点开摘录条再改。
+  2. 摘录或添加不了时这一项不出现，不置灰；只有字数放不下时浮条上写一行说明（单条 8,000 字，一条消息合计 20,000 字，超了不收、不截断）。图片与文字不混在一起：选中的内容里有图片时只有「复制」，复制回复只有文字。
   3. 所有图片（交付、工具结果、用户附件、回复正文、输入框、灯箱）同一组动作：查看 · 复制图片 · 另存为 · 作为图片添加到对话· 有对应文件时再给文件那一组。
   4. 所有文件形态（交付胶囊、产出侧栏、输入框与消息里的 `<file>` / `<ref>` 胶囊、下载条、预览、文件树、工具结果路径）同一组动作：打开 · 添加到对话 · 复制 ▸（文件本身 / 绝对路径 / 相对路径 / 文件名）· 另存为 · 打开方式 ▸ · 在 Finder 中显示；可拖到访达，拖进输入框即添加到对话。
   5. 添加到对话保留行号 / 页码。
   6. 摘录带来源：是什么（回复、用户消息、工具结果、终端输出、网页）与属于哪个会话（别的会话才写编号，如 `reply in session 501`），模型都看得到。来源由内容自己声明，不按消息气泡推断（`lib/text-selection/excerpt-origin.ts`）。界面只标来自别处的：本会话的回复、我的消息、工具结果不标，别的会话写它的名字；文件、网页、别的会话可点回原处。
-  7. 内置浏览器：网页右键（复制、复制链接、复制图片、添加到对话、网页截图添加到对话、后退前进刷新）；面板工具栏可截图或把网址添加到对话；下载条用文件动作。
-  8. 交互终端：选中文字出浮条、⌘L；右键多「复制全部输出」「添加到对话」。
+  7. 内置浏览器：网页右键（复制、复制链接、复制图片、摘录、后退前进刷新）；下载条用文件动作。
+  8. 交互终端：选中文字出浮条、⌘L；右键多「复制全部输出」「摘录」。
   9. 已发送用户消息：「再次编辑」（内容复制回输入框，不撤回）、「存为常用提示词」。
   10. 工具卡：diff、读文件、网页、MCP、子 Agent 结果可复制、可摘录；回合改动卡的路径可点、有菜单。
 
@@ -48,7 +48,7 @@
 ## 【链路复用】
 
 - 直接复用：`useOpenLink`（`components/links/use-open-link.ts`）打开；`writeClipboard` / 复制图片（`lib/clipboard.ts:27,41`）；`fileExits`（`lib/desktop-host/file-exits.ts:32`）；`FileScope.entryCapsule / copyablePaths`；`useTextSelection` + `SelectionToolbar`；`ComposerImageSink`（`components/composer/assistant-composer-attachments.ts`）；`recoverComposerDraft`（再次编辑）；`browser.freeze`（截图）；收藏提示词 store。
-- 改造后复用：`ContextTarget` → `ObjectTarget`（已改名，加图片名等字段）；`FileEntryActions` 扩出复制文件、另存为、拖动路径，并与图片、网址动作合成 `ObjectActions`；`ReferenceBridge` → `AddToConversation`（已改名），`add` 接受图片项、`canAdd` 返回原因；`activeSelection` 记归属者的打开评论框入口（已加 `startComment`）。
+- 改造后复用：`ContextTarget` → `ObjectTarget`（已改名，加图片名等字段）；`FileEntryActions` 扩出复制文件、另存为、拖动路径，并与图片、网址动作合成 `ObjectActions`；`ReferenceBridge` → `AddToConversation`（已改名），`add` 接受图片项、`canAdd` 决定入口出不出现；`activeSelection` 记归属者的打开评论框入口（已加 `startComment`）。
 - 无可复用：系统文件剪贴板、存储为对话框、系统拖动、网页右键菜单——宿主里查过 `electron/main/files/file-actions.ts`、`electron/main/browser/`，均无。
 
 ## 【选定路线】
@@ -68,9 +68,9 @@
 
 | 包 | 职责 | 写入范围 |
 |---|---|---|
-| H 宿主 | `files.copy/saveAs/startDrag` 三平台实现与入参校验；主窗口原生编辑菜单；网页右键菜单与 `browserPageAction` 推送；preload；`lib/desktop-host/` 渲染侧封装；假宿主 | `electron/**`、`lib/desktop-host/**`、`tests/e2e/fake-desktop-host.ts`、宿主相关单测 |
+| H 宿主 | `files.copy/saveAs/startDrag` 三平台实现与入参校验；主窗口原生编辑菜单；网页右键菜单与 `browserPageQuote` 推送；preload；`lib/desktop-host/` 渲染侧封装；假宿主 | `electron/**`、`lib/desktop-host/**`、`tests/e2e/fake-desktop-host.ts`、宿主相关单测 |
 | O 对象动作 | `ObjectActions`、对象右键菜单面、`ObjectMenuItems`、悬停「⋯」、拖动 hook；迁移消息菜单、文件树、搜索、面包屑、交付胶囊与方块；添加到对话保留行号 | `lib/object-actions/**`、`components/object-actions/**`（新）、`lib/files/file-entry-actions.ts`、`components/files/**`、`components/conversation/context-menu/**`、`components/conversation/tools/reply-presentation/**`、相关单测与 e2e |
-| I 添加到对话与选区 | `AddToConversation` 收图片、给原因；浮条「复制 · 添加到对话」、命名统一；摘录来源（前后端语法）；文件摘录可点回；输入框接收拖入的工作区路径换 `<ref>`、接收图片项 | `components/add-to-conversation/**`、`components/text-selection/**`、`lib/text-selection/**`、`components/conversation/quotes/**`、`components/composer/**`（胶囊菜单除外，见 C）、`lib/assistant/capsules/**`、后端胶囊语法与用户输入服务、相关测试 |
+| I 添加到对话与选区 | `AddToConversation` 收图片；浮条「复制 · 摘录」与批注框；摘录来源（前后端语法）；文件摘录可点回；输入框接收拖入的工作区路径换 `<ref>`、接收图片项 | `components/add-to-conversation/**`、`components/text-selection/**`、`lib/text-selection/**`、`components/conversation/quotes/**`、`components/composer/**`（胶囊菜单除外，见 C）、`lib/assistant/capsules/**`、后端胶囊语法与用户输入服务、相关测试 |
 
 **第二批（各内容面接入，并行，依赖第一批契约）**
 
@@ -78,7 +78,7 @@
 |---|---|---|
 | G 图片 | 灯箱工具栏与右键、回复正文本地图片（灯箱 + 对象）、用户消息图片、输入框图片卡动作 | `components/image/**`、`components/ui/image-lightbox.tsx`、`components/markdown/**`、`components/conversation/thread/user-message-images.tsx` 等图片组件 |
 | T 工具卡 | diff / 读文件 / 网页 / MCP / 子 Agent 结果的复制与可摘录登记；回合改动卡路径；工具结果图片带文件 | `components/conversation/tools/**`（reply-presentation 除外）、`components/conversation/turn/**` |
-| P 面板 | 产出侧栏、预览面板内容右键与图片预览、下载条、内置浏览器面板（截图/网址加入对话、`onPageAction` 路由）、交互终端（浮条、复制全部）、文件树拖出 | `components/conversation-aside/**`、`components/outputs/**`、`components/workspace-files/**`、`components/local-files/**`、`components/browser/**`、`lib/browser/**`、`components/terminal/**`、`lib/terminal/**` |
+| P 面板 | 产出侧栏、预览面板内容右键与图片预览、下载条、内置浏览器面板（`onPageQuote` 路由）、交互终端（浮条、复制全部）、文件树拖出 | `components/conversation-aside/**`、`components/outputs/**`、`components/workspace-files/**`、`components/local-files/**`、`components/browser/**`、`lib/browser/**`、`components/terminal/**`、`lib/terminal/**` |
 | C 消息与胶囊 | 输入框与消息里的 `<file>`/`<ref>`/Skill 胶囊可打开、有菜单；已发送消息「再次编辑」「存为常用提示词」；消息里的引文块可摘录、来源可点 | `components/composer/token-chips.tsx`、`components/workspace-references/**`、`components/conversation/thread/**`（图片组件除外）、`components/conversation/context-menu/message-menu-items.tsx`（O 交付后） |
 
 **第三批**：独立对抗测试（只写测试）→ 集成回归与视觉基线重录（主 Agent）→ 典型用户角色评审（只读走查 + 截图）→ 打磨。
@@ -89,7 +89,7 @@
 |---|---|---|
 | 同一对象处处同一组动作 | `ObjectActions` 单一来源；各面只登记 `ObjectTarget` | 单测：各对象种类的动作表；守卫：点击打开对象的组件必须登记对象（扩大现有 `object-target-registration-guard` 扫描范围） |
 | 右键菜单分层 | 对象右键菜单面 | e2e：消息、侧栏、灯箱、预览、胶囊、下载条右键 |
-| 添加到对话：图片、原因、行号 | `AddToConversation.add/canAdd` → 输入框接收 | 单测 + e2e：各入口加入后输入框内容；不可加时置灰与原因 |
+| 添加到对话：图片、行号；摘录：批注、上限 | `AddToConversation.add/canAdd` → 输入框接收 | 单测 + e2e：各入口加入后输入框内容；用不了时不出现 |
 | 摘录来源前后端一致 | 胶囊语法契约 json | 前端单测 + 后端 `pytest` 的跨语言用例 |
 | 宿主新能力 | IPC 入参校验 → 平台实现 | 单测：入参校验、平台剪贴板格式；e2e：假宿主记录调用 |
 | 视觉 | 菜单、浮条、灯箱工具栏、胶囊 | `npm run test:e2e:visual`，改动处重录基线并逐张审图 |
@@ -110,6 +110,8 @@
 ## 【刻意不做】
 
 - 往当前看不到的会话里静默插入：容易插错会话；网页右键加入对话时标签所属会话不在前台，提示用户切过去，不暗中写草稿。
+- 用户的网页截图与「添加网址到对话」入口：用处不大，已去掉；Agent 的截图工具不受影响。
+- 网页里的摘录不弹批注框：网页画面盖在应用界面之上，会把它挡住；文字直接进摘录条，点开可以写批注。
 - 对外分享链接、对话内查找：与对象流转不是一件事。
 - 真实桌面窗口的冒烟（desktop-smoke）：会弹出可见窗口，需用户在场时再跑。
 - 输入框里待发图片的对象动作：那是用户刚放进来的素材，原件就在用户手里；「添加到对话」对它是重复动作，复制或另存几乎无需求。

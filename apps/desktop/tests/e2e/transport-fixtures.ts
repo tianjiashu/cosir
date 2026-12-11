@@ -13,7 +13,7 @@ export function completedState(
   assistantParts: TransportMessagePart[],
 ): TransportState {
   // `durationMs` 只属于结局；activity 是固定字段的白名单，多一个键整份快照就无效。
-  const activityOutcome = { status: "completed" as const, endReason: "end", error: null, usage: null, contextWindowTotal: null };
+  const activityOutcome = { status: "completed" as const, endReason: "end", error: null };
   const outcome = { ...activityOutcome, durationMs: 0 };
   return {
     title: "测试对话",
@@ -22,7 +22,7 @@ export function completedState(
       { id: `assistant-turn-${turn}`, role: "assistant", parts: assistantParts, turn, inherited: false, origin: null, clientMessageId: null, outcome },
     ],
     messageOffset: 0, activity: { modelActivity: null, turn, resumable: false, ...activityOutcome, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
-    queuedMessages: [], outputs: [],
+    queuedMessages: [], contextUsage: null, outputs: [],
     lineage: { startedSessions: [] },
     terminal: { permissionMode: "request_approval", sessions: [], approvals: [] },
     background: { tasks: [], foregroundWaits: [] },
@@ -30,11 +30,12 @@ export function completedState(
 }
 
 /**
- * 种子 state 可省略模拟后端会补上的事实：排队消息、交付清单与 `messageOffset`（按历史窗口裁剪），各组也可以只给
+ * 种子 state 可省略模拟后端会补上的事实：排队消息、交付清单、上下文占用（没写时还没测到）与 `messageOffset`（按历史窗口裁剪），各组也可以只给
  * 要改的字段（终端会话、看板、前台等待始终由模拟后端注入，见 test-server.mjs 的 `wireState`）。
  */
-type SeedState = Omit<TransportState, "queuedMessages" | "outputs" | "messageOffset" | "lineage" | "terminal" | "background"> & {
+type SeedState = Omit<TransportState, "queuedMessages" | "contextUsage" | "outputs" | "messageOffset" | "lineage" | "terminal" | "background"> & {
   queuedMessages?: TransportState["queuedMessages"];
+  contextUsage?: TransportState["contextUsage"];
   messageOffset?: number;
   lineage?: Partial<TransportState["lineage"]>;
   terminal?: Partial<Pick<TransportState["terminal"], "permissionMode" | "approvals">>;

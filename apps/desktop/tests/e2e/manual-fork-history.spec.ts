@@ -16,13 +16,13 @@ const parentState: TransportState = {
     },
     {
       id: "assistant-turn-1", role: "assistant", turn: 1, inherited: false, origin: null, clientMessageId: null,
-      outcome: { status: "completed", endReason: "end", error: null, usage: null, contextWindowTotal: null, durationMs: 0 },
+      outcome: { status: "completed", endReason: "end", error: null, durationMs: 0 },
       parts: [{ type: "text", text: "好的", status: "completed" }],
     },
   ],
   messageOffset: 0,
   activity: null,
-  queuedMessages: [], outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
+  queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
 };
 
 test.beforeEach(async ({ request }) => {

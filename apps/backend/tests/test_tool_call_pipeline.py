@@ -349,7 +349,6 @@ def _gate_runtime(
     runtime = SimpleNamespace(
         run=SimpleNamespace(id=4, session_id=3, terminal_permission_mode="request_approval"),
         session=SimpleNamespace(id=3, extra=SessionExtra()),
-        usage_stats=None,
         mailbox=mailbox,
         is_cancelled=lambda: cancelled,
         cancel_end_reason=lambda: "user_cancelled",

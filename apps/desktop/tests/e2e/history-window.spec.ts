@@ -11,7 +11,7 @@ import { API_ORIGIN as origin } from "./e2e-env";
  */
 const SESSION_ID = 4501;
 const PAIRS = 160;
-const OUTCOME = { status: "completed" as const, endReason: "end", error: null, usage: null, contextWindowTotal: null, durationMs: 0 };
+const OUTCOME = { status: "completed" as const, endReason: "end", error: null, durationMs: 0 };
 const LAUNCH = { modelConfigId: null, reasoningEffort: null };
 
 type SeedState = Omit<TransportState, "messageOffset" | "queuedMessages" | "outputs" | "lineage" | "terminal" | "background">;
@@ -24,8 +24,8 @@ function longConversation(pairs = PAIRS): SeedState {
     messages.push({ id: `assistant-turn-${index + 1}`, role: "assistant", turn: index + 1, inherited: false, origin: null, clientMessageId: null, outcome: OUTCOME, parts } as TransportState["messages"][number]);
   }
   // `durationMs` 只属于结局；activity 是固定字段的白名单，多一个键整份快照就无效。
-  const activity = {modelActivity: null, turn: pairs, resumable: false, status: OUTCOME.status, endReason: OUTCOME.endReason, error: null, usage: null, contextWindowTotal: null, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" };
-  return { title: "长对话", messages, activity };
+  const activity = {modelActivity: null, turn: pairs, resumable: false, status: OUTCOME.status, endReason: OUTCOME.endReason, error: null, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" };
+  return { title: "长对话", messages, activity, contextUsage: null };
 }
 
 const viewport = (page: Page) => page.locator(".aui-thread-root .overflow-y-auto").first();

@@ -10,7 +10,7 @@ import { API_ORIGIN as origin } from "./e2e-env";
  * 打开时任何隐藏容器里都不该有 Markdown。
  */
 const LAUNCH = { modelConfigId: null, reasoningEffort: null };
-const OUTCOME = { status: "completed" as const, endReason: "end", error: null, usage: null, contextWindowTotal: null };
+const OUTCOME = { status: "completed" as const, endReason: "end", error: null };
 
 const settled: TransportState = {
   title: "落定的会话",
@@ -28,7 +28,7 @@ const settled: TransportState = {
   ],
   messageOffset: 0,
   activity: { modelActivity: null, turn: 1, resumable: false, ...OUTCOME, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
-  queuedMessages: [], outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
+  queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
 };
 
 test.beforeEach(async ({ request }) => {

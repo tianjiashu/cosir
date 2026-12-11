@@ -196,9 +196,9 @@ test("Alt+Enter 换行，Shift+Enter 不换行也不提交，组合输入 Enter 
   // 换行入口只有一个：Shift+Enter 不落到编辑器自带的 HardBreak 绑定上，改成当场告诉用户键在哪。
   await input.press("Shift+Enter");
   await expect(input).toHaveText("第一行");
-  await expect(page.getByRole("status")).toContainText("换行请按");
+  await expect(page.getByRole("status").filter({ hasText: "换行请按" })).toBeVisible();
   // 提醒说完就走，不占着输入框下方那一行。
-  await expect(page.getByRole("status")).toBeHidden({ timeout: 5000 });
+  await expect(page.getByRole("status").filter({ hasText: "换行请按" })).toBeHidden({ timeout: 5000 });
   await input.press("Alt+Enter");
   await input.pressSequentially("second");
   expect(sends).toBe(0);

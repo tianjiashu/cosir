@@ -24,12 +24,10 @@ test("配置在框外，终端权限菜单带说明，切换后按钮随推送�
   await page.goto(`/sessions/${SESSION_ID}`);
   const composer = page.locator("form").filter({ has: page.getByLabel("消息输入") });
   await expect(composer).toBeVisible();
-  // 框里只装写东西的入口；配置与状态在框外。
+  // 框里只装写东西的入口；配置在框外。
   await expect(composer.getByRole("button", { name: "添加" })).toBeVisible();
   await expect(composer.getByLabel("选择模型")).toHaveCount(0);
-  await expect(composer.getByTestId("session-context-usage")).toHaveCount(0);
   await expect(page.getByLabel("选择模型")).toBeVisible();
-  await expect(page.getByTestId("session-context-usage")).toBeVisible();
 
   const trigger = page.getByRole("button", { name: "终端权限：请求批准" });
   await trigger.click();

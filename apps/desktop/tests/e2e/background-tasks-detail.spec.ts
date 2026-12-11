@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { frontendLogs, openedSubscriptionCount } from "./frontend-logs";
 import { API_ORIGIN } from "./e2e-env";
 import { completedState, seedState } from "./transport-fixtures";
+import { asideCard } from "./conversation-aside-fixtures";
 
 test.beforeEach(async ({ request }) => {
   await request.post(`${API_ORIGIN}/__test__/reset`);
@@ -21,8 +22,7 @@ async function openChild(page: Page, name: string) {
   const back = dock.getByRole("button", { name: "返回后台任务" });
   if (await back.isVisible()) await back.click();
   if (!await dock.locator('[data-slot="background-tasks-board"]').isVisible()) {
-    const card = page.getByRole("region", { name: "后台任务" });
-    if (!await card.isVisible()) await page.getByRole("button", { name: /会话侧栏/ }).first().click();
+    const card = await asideCard(page, "后台任务");
     const leaf = card.locator('[data-background-task][data-kind="session"]').filter({ hasText: name });
     if (await leaf.isVisible()) {
       await leaf.getByRole("button", { name }).click();
@@ -87,8 +87,7 @@ test("主 Thread 委派后可在看板打开子 Agent 并接收只读流", async
   await expect(row).not.toContainText("delegate_reviewer");
   await expect(row).not.toContainText("运行中");
   // 侧栏卡只做摘要：子 Agent 一行，点它进看板并定位。
-  const card = page.getByRole("region", { name: "后台任务" });
-  if (!await card.isVisible()) await page.getByRole("button", { name: /会话侧栏/ }).first().click();
+  const card = await asideCard(page, "后台任务");
   await expect(card.locator('[data-background-task][data-kind="session"]').filter({ hasText: "审查代码" })).toBeVisible();
   const detail = await openChild(page, "审查代码");
   await expect(page.getByRole("tab", { name: /后台任务/ })).toBeVisible();

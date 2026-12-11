@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { BrowserDialog, BrowserDownload, BrowserState, BrowserTabSummary } from "@/electron/shared/host-contract";
-import { fakeBrowserCalls, installFakeDesktopHost, pushBrowserPageAction, pushBrowserState } from "./fake-desktop-host";
+import { fakeBrowserCalls, installFakeDesktopHost, pushBrowserPageQuote, pushBrowserState } from "./fake-desktop-host";
 import { API_ORIGIN as api } from "./e2e-env";
 import { completedState, seedState } from "./transport-fixtures";
 
@@ -118,20 +118,11 @@ test("进行中的下载只显示进度，没有对象菜单、不可拖", async
 });
 
 const quoteBar = (page: Page) => page.locator('[data-slot="composer-quotes"] [data-quote-bar]');
-const SCREENSHOT = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==";
 
-/** 让替身宿主的 `freeze` 交回一帧真实的 JPEG（缺省是空串）：截图加入对话要取得到字节。 */
-async function freezeReturnsFrame(page: Page) {
-  await page.addInitScript((frame) => {
-    (window as unknown as { cosirHost: { browser: { freeze: () => Promise<string> } } }).cosirHost.browser.freeze = async () => frame;
-  }, SCREENSHOT);
-}
-
-// 目的：看着的网页能一键交给对话；潜在缺陷：网址当成要打开的链接、截图没有进附件、空白页也能点。
-test("工具行：复制网址、添加网址到对话（标题为正文、站点为出处）、网页截图作为图片加入；空白页置灰并说明", async ({ page, context }) => {
+// 目的：看着的网页网址能带走；潜在缺陷：空白页也给一个点了没用的按钮。
+test("工具行：复制网址；空白页没有网址，没有这个按钮", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await installFakeDesktopHost(page, { browser: { state: { tabs: [tab("t1", "示例文档", null), { ...tab("t2", "", null), url: "about:blank" }], downloads: [] } } });
-  await freezeReturnsFrame(page);
   await page.goto("/sessions/100");
   await page.getByRole("button", { name: "打开右侧面板" }).click();
   await dockTabs(page).getByRole("tab", { name: "示例文档" }).click();
@@ -139,38 +130,24 @@ test("工具行：复制网址、添加网址到对话（标题为正文、站�
   await page.getByRole("button", { name: "复制网址" }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("https://example.com/t1");
 
-  await page.getByRole("button", { name: "添加网址到对话" }).click();
-  await expect(quoteBar(page)).toContainText("示例文档");
-  await expect(quoteBar(page)).toContainText("example.com");
-
-  await page.getByRole("button", { name: "网页截图添加到对话" }).click();
-  await expect(page.getByRole("button", { name: "移除附件 网页截图.jpg" })).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath("browser-toolbar-added.png") });
-
   await dockTabs(page).getByRole("tab", { name: "新标签页" }).click();
-  await expect(page.getByRole("button", { name: "添加网址到对话" })).toHaveAttribute("aria-disabled", "true");
-  await page.getByRole("button", { name: "添加网址到对话" }).hover();
-  await expect(page.locator('[data-slot="tooltip-content"]')).toContainText("空白页没有可添加的内容");
-  await page.getByRole("button", { name: "添加网址到对话" }).click({ force: true });
-  await expect(quoteBar(page)).toHaveCount(1);
+  await expect(page.getByRole("textbox", { name: "网址" })).toHaveValue("");
+  await expect(page.getByRole("button", { name: "复制网址" })).toHaveCount(0);
 });
 
-// 目的：网页右键「添加到对话」进它所在会话的输入框；潜在缺陷：写进看不见的会话草稿。
-test("网页右键交来的选中文字与截图进可见会话的输入框；属于别的会话时只提示切过去", async ({ page, request }) => {
+// 目的：网页右键「摘录」进它所在会话的输入框；潜在缺陷：写进看不见的会话草稿。
+test("网页右键交来的选中文字进可见会话的输入框；属于别的会话时只提示切过去", async ({ page, request }) => {
   await request.post(`${api}/__test__/seed-session`, { data: { sessionId: 101, title: "另一个会话" } });
   await installFakeDesktopHost(page, { browser: { state: { tabs: [tab("t1", "甲的页面", null)], downloads: [] } } });
   await page.goto("/sessions/100");
   await expect(page.getByLabel("消息输入")).toBeVisible();
 
-  await pushBrowserPageAction(page, { kind: "quote", tabId: "t1", sessionId: 100, text: "  选中的一段网页文字  ", url: "https://example.com/t1", title: "甲的页面" });
+  await pushBrowserPageQuote(page, { tabId: "t1", sessionId: 100, text: "  选中的一段网页文字  ", url: "https://example.com/t1" });
   await expect(quoteBar(page)).toContainText("example.com");
   await expect(quoteBar(page)).toContainText("选中的一段网页文字");
 
-  await pushBrowserPageAction(page, { kind: "screenshot", tabId: "t1", sessionId: 100, dataUrl: SCREENSHOT, url: "https://example.com/t1", title: "甲的页面" });
-  await expect(page.getByRole("button", { name: "移除附件 网页截图.jpg" })).toBeVisible();
-
-  await pushBrowserPageAction(page, { kind: "quote", tabId: "t9", sessionId: 101, text: "别的会话的文字", url: "https://example.com/t9", title: "乙" });
-  await expect(page.getByText("切到网页所在的会话再添加")).toBeVisible();
+  await pushBrowserPageQuote(page, { tabId: "t9", sessionId: 101, text: "别的会话的文字", url: "https://example.com/t9" });
+  await expect(page.getByText("切到网页所在的会话再摘录")).toBeVisible();
   await expect(quoteBar(page)).toHaveCount(1);
   await page.getByRole("button", { name: "切换过去" }).click();
   await expect(page).toHaveURL(/sessions\/101$/);

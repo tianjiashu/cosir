@@ -106,16 +106,7 @@ def test_context_record_rejects_malformed_metadata_json() -> None:
         SessionContextRecord._from_model(model)
 
 
-def test_run_record_round_trips_usage_and_error() -> None:
-    usage = {
-        "input_tokens": 10,
-        "output_tokens": 4,
-        "total_tokens": 14,
-        "cache_hit_tokens": 2,
-        "cache_write_tokens": 3,
-        "cache_miss_tokens": 8,
-        "reasoning_tokens": 1,
-    }
+def test_run_record_round_trips_error() -> None:
     error = {"code": "provider_error", "message": "provider unavailable"}
     record = RunRecord(
         id=11,
@@ -123,16 +114,13 @@ def test_run_record_round_trips_usage_and_error() -> None:
         status="failed",
         created_at=_timestamp(),
         updated_at=_timestamp(), ended_at=_timestamp(),
-        usage=usage,
         error=error,
     )
 
     model = record.to_model()
     restored = RunRecord.from_model(model)
 
-    assert json.loads(model.usage_json) == usage
     assert json.loads(model.error_json) == error
-    assert restored.usage == usage
     assert restored.error == error
 
 

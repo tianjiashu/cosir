@@ -6,6 +6,7 @@ vi.mock("@/electron/main/desktop-log", () => ({ logDesktopEvent: vi.fn() }));
 import { mainWindowMenuEntries } from "@/electron/main/context-menu/main-window-menu";
 import type { EditContext, MenuEntry } from "@/electron/main/context-menu/menu-entries";
 import { pageMenuEntries, type PageMenuContext } from "@/electron/main/browser/page-context-menu";
+import { QUOTE_TEXT_MAX } from "@/electron/shared/quote-limits";
 
 const ALL_EDITS = { canUndo: true, canRedo: true, canCut: true, canCopy: true, canPaste: true, canSelectAll: true };
 
@@ -29,18 +30,19 @@ describe("主窗口的原生右键菜单", () => {
 });
 
 // 目的：网页右键像浏览器一样按右键处出一组，且不与 Agent 的修改操作冲突；潜在缺陷：Agent 正在填表时用户的粘贴插进去，
-// 只读的复制、截图却被一并禁掉；非网页协议的链接交给系统打开。
+// 只读的复制却被一并禁掉；非网页协议的链接交给系统打开。
 describe("内置浏览器网页的右键菜单", () => {
   const context = (overrides: Partial<PageMenuContext>): PageMenuContext => ({
     isEditable: false, selectionText: "", editFlags: ALL_EDITS,
-    linkURL: "", srcURL: "", mediaType: "none", hasImageContents: false,
-    canGoBack: true, canGoForward: false, agentModifying: false, canCapture: true,
+    linkURL: "", srcURL: "", pageURL: "https://example.com/", mediaType: "none", hasImageContents: false,
+    canGoBack: true, canGoForward: false, agentModifying: false,
     ...overrides,
   });
 
-  it("页面空白处：导航与整页两组；不能前进、不能截图时置灰", () => {
-    expect(shown(pageMenuEntries(context({})))).toEqual(["后退", "前进（灰）", "重新加载", "—", "复制网址", "网页截图添加到对话"]);
-    expect(shown(pageMenuEntries(context({ canCapture: false })))).toContain("网页截图添加到对话（灰）");
+  it("页面空白处：导航与复制网址两组；不能前进时置灰", () => {
+    expect(shown(pageMenuEntries(context({})))).toEqual(["后退", "前进（灰）", "重新加载", "—", "复制网址"]);
+    // 空白页没有网址可复制，与地址栏旁的按钮一致。
+    expect(shown(pageMenuEntries(context({ pageURL: "about:blank" })))).toEqual(["后退", "前进（灰）", "重新加载"]);
   });
 
   it("链接：复制地址；只有网页与邮件链接给「用默认浏览器打开链接」", () => {
@@ -56,14 +58,16 @@ describe("内置浏览器网页的右键菜单", () => {
       .toEqual(["复制图片（灰）"]);
   });
 
-  it("选中文字：复制与添加到对话", () => {
-    expect(shown(pageMenuEntries(context({ selectionText: "一段话" })))).toEqual(["复制", "添加到对话"]);
+  it("选中文字：复制与摘录；超过单条上限时没有摘录", () => {
+    expect(shown(pageMenuEntries(context({ selectionText: "一段话" })))).toEqual(["复制", "摘录"]);
+    expect(shown(pageMenuEntries(context({ selectionText: "😀".repeat(QUOTE_TEXT_MAX) })))).toEqual(["复制", "摘录"]);
+    expect(shown(pageMenuEntries(context({ selectionText: "字".repeat(QUOTE_TEXT_MAX + 1) })))).toEqual(["复制"]);
   });
 
-  it("可编辑区：Agent 修改页面时会改内容的剪切、粘贴、全选置灰，复制与添加到对话照常", () => {
-    expect(shown(pageMenuEntries(context({ isEditable: true, selectionText: "abc" })))).toEqual(["剪切", "复制", "粘贴", "全选", "添加到对话"]);
+  it("可编辑区：Agent 修改页面时会改内容的剪切、粘贴、全选置灰，复制与摘录照常", () => {
+    expect(shown(pageMenuEntries(context({ isEditable: true, selectionText: "abc" })))).toEqual(["剪切", "复制", "粘贴", "全选", "摘录"]);
     expect(shown(pageMenuEntries(context({ isEditable: true, selectionText: "abc", agentModifying: true }))))
-      .toEqual(["剪切（灰）", "复制", "粘贴（灰）", "全选（灰）", "添加到对话"]);
+      .toEqual(["剪切（灰）", "复制", "粘贴（灰）", "全选（灰）", "摘录"]);
     expect(shown(pageMenuEntries(context({ isEditable: true, editFlags: { ...ALL_EDITS, canPaste: false } })))).toEqual(["剪切", "复制", "粘贴（灰）", "全选"]);
   });
 });

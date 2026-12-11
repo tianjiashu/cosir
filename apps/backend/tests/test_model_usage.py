@@ -1,81 +1,11 @@
-"""Run 用量快照与归一用量：``ModelUsage.of`` 的校验与推导，``RunUsageStats`` 的覆盖更新。"""
+"""归一用量：``ModelUsage.of`` 的校验与推导。"""
 
 import pytest
 
 from app.core.llm_provider.base.model_usage import ModelUsage
-from app.core.workflow.execution_state.run_usage_stats import RunUsageStats
 
 
-def test_usage_replaces_previous_snapshot() -> None:
-    stats = RunUsageStats()
-    stats.add(
-        ModelUsage.of(input_tokens=100, output_tokens=10, total_tokens=110, cache_hit_tokens=30)
-    )
-    assert stats.to_dict()["cache_miss_tokens"] == 70
-    # 第二次调用以「覆盖更新」语义替换既有值，而非累加；最终生效的是最后一次请求的快照。
-    stats.add(
-        ModelUsage.of(
-            input_tokens=50,
-            output_tokens=5,
-            total_tokens=55,
-            cache_hit_tokens=10,
-            cache_write_tokens=20,
-            reasoning_tokens=3,
-        )
-    )
-    assert stats.to_dict() == {
-        "input_tokens": 50,
-        "output_tokens": 5,
-        "total_tokens": 55,
-        "cache_hit_tokens": 10,
-        "cache_write_tokens": 20,
-        "cache_miss_tokens": 40,
-        "reasoning_tokens": 3,
-    }
-    # 这次请求没给的明细不沿用上一次的值：每一项都属于同一次请求。
-    stats.add(ModelUsage.of(input_tokens=60, output_tokens=1))
-    assert stats.to_dict() == {
-        "input_tokens": 60,
-        "output_tokens": 1,
-        "total_tokens": 61,
-        "cache_hit_tokens": None,
-        "cache_write_tokens": None,
-        "cache_miss_tokens": None,
-        "reasoning_tokens": None,
-    }
-
-
-def test_missing_usage_keeps_previous_snapshot_and_unknown_stays_none() -> None:
-    stats = RunUsageStats()
-    stats.add(None)
-    # 一次用量都没有时不伪装成零用量。
-    assert stats.to_dict() is None
-    stats.add(ModelUsage.of(input_tokens=10, output_tokens=2, total_tokens=12))
-    previous = stats.to_dict()
-    stats.add(None)
-    assert stats.to_dict() == previous
-
-
-@pytest.mark.parametrize("reported_input", [0, None])
-def test_zero_or_missing_input_does_not_overwrite_a_known_input(reported_input: int | None) -> None:
-    """个别厂商在流的最后一片把输入记成零：已有的正值保留，其余项照常覆盖。"""
-    stats = RunUsageStats()
-    stats.add(ModelUsage.of(input_tokens=100, output_tokens=10, total_tokens=110))
-    stats.add(ModelUsage.of(input_tokens=reported_input, output_tokens=7, total_tokens=7))
-    assert (stats.input_tokens, stats.output_tokens, stats.total_tokens) == (100, 7, 7)
-
-    fresh = RunUsageStats()
-    fresh.add(ModelUsage.of(input_tokens=0, output_tokens=0, total_tokens=0))
-    assert (fresh.input_tokens, fresh.output_tokens) == (0, 0)
-
-
-def test_cache_miss_is_hidden_when_provider_does_not_report_cache_details() -> None:
-    stats = RunUsageStats()
-    stats.add(ModelUsage.of(input_tokens=100, output_tokens=10, total_tokens=110))
-    assert stats.to_dict()["cache_miss_tokens"] is None
-
-
-def test_invalid_provider_token_values_are_ignored_without_interrupting_run() -> None:
+def test_invalid_provider_token_values_are_ignored() -> None:
     """厂商的用量字段不可信：负值、小数、非有限数与非数值一律视为没给，一项都不剩时整份为 ``None``。"""
     usage = ModelUsage.of(
         input_tokens=-10,
@@ -86,10 +16,6 @@ def test_invalid_provider_token_values_are_ignored_without_interrupting_run() ->
         reasoning_tokens=float("nan"),
     )
     assert usage is None
-
-    stats = RunUsageStats()
-    stats.add(usage)
-    assert stats.to_dict() is None
 
 
 @pytest.mark.parametrize(

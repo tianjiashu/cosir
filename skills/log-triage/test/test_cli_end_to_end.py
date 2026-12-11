@@ -37,7 +37,7 @@ def _build_app_db(path: Path) -> None:
     con = create_app_db(path)
     add_workspace(con, name="ws1", root_path="/tmp/ws1")  # noqa: S108 - 测试占位路径
     add_session(con, title="中文会话😀")
-    add_run(con, session_id=1, end_reason="done", final_output="o", usage_json="{}")
+    add_run(con, session_id=1, end_reason="done", final_output="o")
     add_run(con, session_id=1, status="suspended")
     con.execute("UPDATE sessions SET current_run_id = 2 WHERE id = 1")
     con.commit()

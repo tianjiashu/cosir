@@ -18,7 +18,6 @@ from app.assistant_transport.stream.session_sse_stream import SessionSseStream
 from app.common.config import configuration
 from app.core.events import AssistantTextDeltaEvent
 from app.core.tool.tool_registry import ToolRegistry
-from app.core.workflow.execution_state.run_usage_stats import RunUsageStats
 from app.core.workflow.run_ledger import RunLedger
 from app.models.enums.tool_call_status import ToolCallEventStatus
 from app.models.message_context.message_metadata.system_message_metadata import (
@@ -47,15 +46,6 @@ def presentation_registry(monkeypatch):
     monkeypatch.setattr(configuration, "_TOOL_REGISTRY", ToolRegistry())
 
 
-_USAGE = {
-    "input_tokens": 10,
-    "output_tokens": 5,
-    "total_tokens": 15,
-    "cache_hit_tokens": 2,
-    "cache_write_tokens": 4,
-    "cache_miss_tokens": 8,
-    "reasoning_tokens": 1,
-}
 
 # 工具执行结果到 Transport 工具 part 的 wire 终态。
 _TOOL_WIRE_STATUS: dict[str, ToolCallEventStatus] = {
@@ -157,7 +147,6 @@ def _settle_run(store, run, status: str, end_reason: str) -> None:
         (RunStatus.RUNNING.value,),
         end_reason=end_reason,
         final_output="run summary must not become a UI message",
-        usage=_USAGE,
         error=error,
     )
     assert updated is not None
@@ -298,18 +287,15 @@ def test_post_commit_projector_failure_leaves_real_run_facts_and_cold_read_durab
         "app.service.depends.get_conversation_event_projector",
         lambda: FailingProjector(),
     )
-    stats = RunUsageStats(**_USAGE)
-    # 终态落库先于投影：投影失败由 sink 端口兜住、不向上传播，已提交的 Run 事实与用量必须完好。
+    # 终态落库先于投影：投影失败由 sink 端口兜住、不向上传播，已提交的 Run 事实必须完好。
     assert service.transition(
         run.id,
         RunTransition.COMPLETE,
         final_output="durable final summary",
-        usage_stats=stats,
     ) is not None
     persisted = store.runs.get(run.id)
     assert persisted.status == "completed"
     assert persisted.final_output == "durable final summary"
-    assert persisted.usage == _USAGE
     session_runtime_spaces.close()
     state = store.state.get_state(store.session.id)
     assert state["activity"]["status"] == "completed"

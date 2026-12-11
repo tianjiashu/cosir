@@ -4,6 +4,7 @@ import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { callTool, messageText, RealConversationBackend, type ModelRequest, type ModelScript } from "./real-conversation-backend";
+import { asideCard } from "./conversation-aside-fixtures";
 
 /**
  * 后台任务看板的验收（UAT）：真实后端 + 真实 Terminal Worker + 脚本化模型，按测试计划逐场景走一遍，每个检查点截图到
@@ -143,15 +144,8 @@ async function openSession(page: Page): Promise<number> {
   return id;
 }
 
-/** 会话侧栏的「后台任务」卡；右侧面板展开时侧栏是收着的浮层，先点开。 */
-async function card(page: Page): Promise<Locator> {
-  const region = page.getByRole("region", { name: "后台任务" });
-  // 有后台工作才有侧栏（页头入口随之出现）：先等入口出现，再看要不要点开。
-  await expect(page.getByRole("button", { name: /^会话侧栏/ }).first()).toBeVisible({ timeout: 30_000 });
-  if (!await region.isVisible()) await page.getByRole("button", { name: /^会话侧栏/ }).first().click();
-  await expect(region).toBeVisible();
-  return region;
-}
+/** 会话侧栏的「后台任务」卡：等后台工作真正开始。 */
+const card = (page: Page): Promise<Locator> => asideCard(page, "后台任务", 30_000);
 
 const dock = (page: Page) => page.getByRole("complementary", { name: "右侧面板" });
 const boardList = (page: Page) => dock(page).locator('[data-slot="background-tasks-board"]');

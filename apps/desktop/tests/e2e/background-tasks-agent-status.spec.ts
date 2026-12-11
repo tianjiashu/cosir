@@ -6,19 +6,18 @@ import { openedSubscriptionCount } from "./frontend-logs";
 const terminal = (status: string) => ["completed", "failed", "cancelled"].includes(status);
 /** Session 视角 snapshot：一轮回复 + 当前活动；终态时结局写在回复上。 */
 function snapshot(turn: number | null, status = "completed", text = "阅读内容") {
-  if (turn === null) return { title: "子 Agent", messages: [], messageOffset: 0, activity: null, queuedMessages: [], outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] } };
+  if (turn === null) return { title: "子 Agent", messages: [], messageOffset: 0, activity: null, queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] } };
   const ended = terminal(status);
   return {
     title: "子 Agent",
     messages: [{
       id: `assistant-turn-${turn}`, role: "assistant", turn, inherited: false, origin: null, clientMessageId: null,
       parts: [{ type: "text", text, status: ended ? "completed" : "running" }],
-      outcome: ended ? { status, endReason: null, error: null, usage: null, contextWindowTotal: null, durationMs: 0 } : null,
+      outcome: ended ? { status, endReason: null, error: null, durationMs: 0 } : null,
     }],
     messageOffset: 0,
-    activity: {modelActivity: null, turn, resumable: status === "cancelled" || status === "failed", status, endReason: null, error: null, usage: null, contextWindowTotal: null,
-      launch: { modelConfigId: "demo/demo-model", reasoningEffort: null }, startedAt: "2026-10-27T00:00:00.000Z" },
-    queuedMessages: [], outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
+    activity: {modelActivity: null, turn, resumable: status === "cancelled" || status === "failed", status, endReason: null, error: null, launch: { modelConfigId: "demo/demo-model", reasoningEffort: null }, startedAt: "2026-10-27T00:00:00.000Z" },
+    queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions: [] }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
   };
 }
 type Snapshot = ReturnType<typeof snapshot>;

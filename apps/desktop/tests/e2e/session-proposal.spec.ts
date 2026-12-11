@@ -29,7 +29,7 @@ function stateWith(proposals: Proposal[], startedSessions: TransportState["linea
       { id: "1", role: "user", turn: 1, inherited: false, origin: null, clientMessageId: null, outcome: null, parts: [{ type: "text", text: "主线先做着", status: "completed" }] },
       {
         id: "assistant-turn-1", role: "assistant", turn: 1, inherited: false, origin: null, clientMessageId: null,
-        outcome: { status: "completed", endReason: "end", error: null, usage: null, contextWindowTotal: null, durationMs: 0 },
+        outcome: { status: "completed", endReason: "end", error: null, durationMs: 0 },
         parts: [
           { type: "text", text: "**侧线排查**：另开一个会话查侧线。", status: "completed" },
           ...proposals.map(proposalPart),
@@ -38,8 +38,8 @@ function stateWith(proposals: Proposal[], startedSessions: TransportState["linea
       },
     ],
     messageOffset: 0,
-    activity: { modelActivity: null, turn: 1, resumable: false, status: "completed", endReason: "end", error: null, usage: null, contextWindowTotal: null, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
-    queuedMessages: [], outputs: [], lineage: { startedSessions }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
+    activity: { modelActivity: null, turn: 1, resumable: false, status: "completed", endReason: "end", error: null, launch: LAUNCH, startedAt: "2026-10-27T00:00:00.000Z" },
+    queuedMessages: [], contextUsage: null, outputs: [], lineage: { startedSessions }, terminal: { permissionMode: "request_approval", sessions: [], approvals: [] }, background: { tasks: [], foregroundWaits: [] },
   };
 }
 
