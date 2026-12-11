@@ -12,7 +12,7 @@ from fastapi import Depends, WebSocket, WebSocketDisconnect
 from app.app import app
 from app.common.config.logging.logger import log
 from app.service.depends import get_host_link
-from app.tools.host.host_link import HostLink
+from app.tools.client_tools.host_link import HostLink
 
 CLOSE_UNAUTHORIZED = 4003
 CLOSE_PROTOCOL_ERROR = 1008
@@ -23,7 +23,7 @@ async def host_link(websocket: WebSocket, link: HostLink = Depends(get_host_link
     await websocket.accept()
     try:
         hello = await websocket.receive_json()
-        host = _parse_hello(hello)
+        host, client_tools = _parse_hello(hello)
         if not link.accepts(hello.get("token")):
             log.warning(
                 "host_link_rejected",
@@ -31,7 +31,7 @@ async def host_link(websocket: WebSocket, link: HostLink = Depends(get_host_link
             )
             await websocket.close(code=CLOSE_UNAUTHORIZED, reason="invalid host token")
             return
-        await link.serve(websocket, host)
+        await link.serve(websocket, host, client_tools)
     except WebSocketDisconnect:
         pass
     except (ValueError, TypeError) as exc:  # json.JSONDecodeError 是 ValueError 子类
@@ -42,12 +42,15 @@ async def host_link(websocket: WebSocket, link: HostLink = Depends(get_host_link
         await websocket.close(code=CLOSE_PROTOCOL_ERROR, reason="host link protocol error")
 
 
-def _parse_hello(frame: object) -> dict[str, Any]:
-    """校验首帧形状并返回宿主自报信息（只进日志）。"""
+def _parse_hello(frame: object) -> tuple[dict[str, Any], frozenset[str]]:
+    """校验首帧形状，返回宿主自报信息（只进日志）与它能执行的客户端工具名。"""
 
     if not isinstance(frame, dict) or frame.get("type") != "hello":
         raise ValueError("the first host frame must be hello")
     host = frame.get("host", {})
     if not isinstance(host, dict):
         raise ValueError("hello.host must be an object")
-    return host
+    tools = frame.get("tools")
+    if not isinstance(tools, list) or not all(isinstance(name, str) for name in tools):
+        raise ValueError("hello.tools must be an array of tool names")
+    return host, frozenset(tools)

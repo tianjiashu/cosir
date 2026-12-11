@@ -767,7 +767,9 @@ class SessionService:
         workspace 闸门。
         """
         from app.service.session.session_scratch import remove_session_scratch
-        from app.tools.browser_runtime.tab_reclaim import drop_sessions as drop_browser_sessions
+        from app.tools.client_tools.browser.runtime.tab_reclaim import (
+            drop_sessions as drop_browser_sessions,
+        )
         from app.tools.tool_handler.terminal.command_results import command_results
 
         service_depends.get_terminal_session_service().delete_session_terminals(session_ids)

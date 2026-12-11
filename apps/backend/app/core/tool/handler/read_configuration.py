@@ -1,11 +1,15 @@
 """read_configuration 工具：读本机 cosir 配置（系统级 + 当前工作区），密钥只报有没有。
 
-配置是本机文件，所以在 ``app/tools``；依赖 ``app.service.configuration``：配置的事实、校验与配置页状态推导
-都归那里，这里复用 ``ConfigurationReadView``，不另写一套解析。只读、免审批（对照宿主的 ``get_settings``）。
+配置的事实、校验与配置页状态推导都归 ``app.service.configuration``，文件也由它读；这里只复用
+``ConfigurationReadView``，不碰本机文件，所以在 ``core/tool``。只读、免审批（对照宿主的 ``get_settings``）。
 """
 
 import json
 
+from app.core.tool.handler.configuration.configuration_args import (
+    ConfigurationDomain,
+    ReadConfigurationArgs,
+)
 from app.core.tool.results.tool_success import tool_success
 from app.core.tool.schemas import (
     TOOL_READ_CONFIGURATION,
@@ -18,7 +22,6 @@ from app.core.tool.tool_base import HandlerBase
 from app.service.configuration.configuration_read_view import ConfigurationReadView
 from app.service.configuration.terminal_sandbox_grants import grants_in_effect
 from app.service.depends import get_session_service
-from app.tools.tool_models.configuration_args import ConfigurationDomain, ReadConfigurationArgs
 
 
 class ReadConfigurationTool(HandlerBase):

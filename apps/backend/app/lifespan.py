@@ -62,7 +62,7 @@ from app.service.depends import (
     initialize_service_dependencies,
 )
 from app.session_runtime.session_runtime_space_registry import session_runtime_spaces
-from app.tools.browser_runtime.tab_reclaim import schedule_tab_reclaim
+from app.tools.client_tools.browser.runtime.tab_reclaim import schedule_tab_reclaim
 from app.tools.file_system.read_changes import read_changes
 from app.tools.mcp.mcp_tools import MCPExternalTools
 from app.tools.terminal_runtime.permissions.sandbox_capability import worker_sandbox

@@ -48,7 +48,7 @@ if TYPE_CHECKING:
     from app.storage.crud.session_context_crud import SessionContextCrud
     from app.storage.crud.session_crud import SessionCrud
     from app.storage.crud.workspace_crud import WorkspaceCrud
-    from app.tools.host.host_link import HostLink
+    from app.tools.client_tools.host_link import HostLink
     from app.tools.mcp.connection_pool import MCPConnectionPool
     from app.tools.terminal_runtime.session.session_service import TerminalSessionService
 
@@ -194,7 +194,7 @@ def get_mcp_connection_pool() -> MCPConnectionPool:
 def get_host_link() -> HostLink:
     """返回进程级宿主工具链路；连接由宿主主动建立，断开时未决请求随之失败，不需要关闭钩子。"""
 
-    from app.tools.host.host_link import HostLink
+    from app.tools.client_tools.host_link import HostLink
 
     return HostLink()
 

@@ -11,6 +11,14 @@
 from pydantic import TypeAdapter
 
 from app.common.config.logging.logger import log
+from app.core.tool.handler.configuration.configuration_args import (
+    ConfigurationChange,
+    DocumentChange,
+    EnvironmentChangeArg,
+    MCPServerChange,
+    ProposeConfigurationArgs,
+    SecretSlotArg,
+)
 from app.core.tool.results.tool_error import tool_error
 from app.core.tool.results.tool_success import tool_success
 from app.core.tool.schemas import (
@@ -26,14 +34,6 @@ from app.models.message_context.message_metadata.tool_message_metadata import To
 from app.service.configuration.proposal.configuration_proposal_service import RequestedItem
 from app.service.configuration.proposal.kinds.item_kind import ProposalItemError
 from app.service.depends import get_configuration_proposal_service
-from app.tools.tool_models.configuration_args import (
-    ConfigurationChange,
-    DocumentChange,
-    EnvironmentChangeArg,
-    MCPServerChange,
-    ProposeConfigurationArgs,
-    SecretSlotArg,
-)
 
 _CHANGES = TypeAdapter(list[ConfigurationChange])
 

@@ -47,7 +47,7 @@ def closed_parameters_schema(args_model: type[BaseModel]) -> FunctionParameters:
       变成模型可见文本，并与字段描述构成第二个描述源。模型可见说明只来自字段描述。
     - 判别联合（``Field(discriminator=...)``）在 pydantic 里导出成 ``oneOf`` + ``discriminator``，规整回
       ``anyOf``：OpenAI strict 不接受 ``oneOf``，``discriminator`` 映射与各分支的判别字段常量重复；
-      分支靠判别字段互斥，两种写法含义相同。宿主契约（``export_browser_tool_schema``）不经这里，原样保留。
+      分支靠判别字段互斥，两种写法含义相同。客户端工具契约（``export_client_tool_contract``）不经这里，原样保留。
     - pydantic 给每个字段和模型生成的 ``title``（字段名或类名的人读形式）不进入结果：它不带
       任何字段名之外的信息，全部工具加起来却有几千字符，每次请求都随工具定义发出。
     """
