@@ -18,26 +18,6 @@
   ]
  },
  {
-  "id": "iss-inj-2",
-  "title": {
-   "zh": "ask_user 驳回时 feedback 到不了模型",
-   "en": "ask_user feedback never reaches the model"
-  },
-  "desc": {
-   "zh": "DecisionBody.render 有 reply 时只写 reply，而 ask_user 驳回也有 reply（DECLINED_REPLY），所以请求里的 feedback 永远到不了模型；PROMPT_GUIDE 却说 feedback 若有是用户原话。ask_user 是唯一的 user_decision 工具，feedback 分支实际是死路径。",
-   "en": "DecisionBody.render writes only reply when present, and ask_user's decline also has a reply (DECLINED_REPLY), so the request's feedback never reaches the model; yet the PROMPT_GUIDE says feedback, if present, is the user's own words. With ask_user as the only user_decision tool, the feedback branch is dead."
-  },
-  "kind": "behavior",
-  "source": [
-   "apps/backend/app/core/workflow/message_queue/message_bodies/decision.py:29-48",
-   "apps/backend/app/service/conversation/tool_decision_service.py:111-114",
-   "apps/backend/app/assistant_transport/request/session_command_request.py:66"
-  ],
-  "related": [
-   "inj-user-decision"
-  ]
- },
- {
   "id": "iss-inj-3",
   "title": {
    "zh": "「在这里做」用用户口吻复述模型写的标题，且为中文",
@@ -69,7 +49,7 @@
   "kind": "prompt",
   "source": [
    "apps/backend/app/core/context/system_prompt_builder.py:281-282",
-   "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py:47, 96"
+   "apps/backend/app/core/tool/handler/propose_configuration.py:47, 96"
   ],
   "related": [
    "inj-configuration-applied",

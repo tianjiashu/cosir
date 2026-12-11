@@ -34,7 +34,7 @@
      "type": "null"
     }
    ],
-   "description": "Null by default. Escalate up front only when the command obviously needs it (installs, downloads, git fetch/push, writing outside the writable roots); otherwise run it plain and escalate only after a failure shows the sandbox blocked it (Operation not permitted, DNS or connection errors). Reading never needs escalation. 'in_sandbox' adds IP network (including localhost and listening ports) and writes anywhere except Cosir data and control directories. 'no_sandbox' runs with no sandbox: only for what 'in_sandbox' still cannot reach and the user has not granted (other apps, GUI tools such as open/osascript, Unix sockets such as ssh-agent or docker, the keychain). Each escalation interrupts the user for approval."
+   "description": "Null by default. Escalate up front only when the command obviously needs it (installs, downloads, git fetch/push, writing outside the writable roots); otherwise run it plain and escalate only after a failure shows the sandbox blocked it (Operation not permitted, DNS or connection errors). Reading never needs escalation. 'in_sandbox' adds IP network (including localhost and listening ports) and writes anywhere except Cosir data and control directories. 'no_sandbox' runs with no sandbox: only for what 'in_sandbox' still cannot reach and the user has not granted (other apps, GUI tools such as open/osascript, Unix sockets such as ssh-agent or docker, the keychain). Each escalation waits for the user's approval; a delegated session cannot get it."
   },
   "timeout": {
    "anyOf": [

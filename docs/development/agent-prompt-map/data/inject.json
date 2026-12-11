@@ -433,7 +433,7 @@
         "zh": "示例（三条 user 消息）",
         "en": "Example (three user messages)"
        },
-       "text": "[user] <system_notice time=\"2026-12-04T15:30:12+08:00\">\nInterrupted commands may have made file changes before their audit completed. The backend restarted. All interactive terminal sessions you opened before are gone, background commands were stopped, delegated child agents and forks that were still working were stopped and will not report, and unfinished tool calls were interrupted. Re-run what you still need.\nOpen items notice: the following are still open. None of them needs action from you right now; handle what just arrived and do not lose track of them.\n- Awaiting the user: ask_user (tool_call_id=call_7). Do not repeat these calls or assume their outcome; each result arrives as a separate message. You may end your turn while they are open.\nThe user did not decide on your call {tool_call_id}, so nothing was run. They sent a new message instead: treat it as their response, and do not repeat the call.\nTerminal permissions now: request_approval. Base writable root: /Users/me/proj. Your session scratch is also writable. Commands run in an OS sandbox with IP networking off. Commands can read anything except Cosir data. For more, see escalation on execute_terminal. The user can change this at any time; you are told when it changes, and it applies to your next command. Approval never automatically reruns a failed command. Check partial effects before retrying. This mode affects Agent commands only; file tools, browser, MCP and user terminals have their own boundaries.\nFiles you read have changed on disk since you last read them:\n- 'src/app.py': modified, by the user or another process\nRe-read a file before relying on or editing it; treat these changes as intentional and do not revert them. If a file keeps changing under you, stop writing it and find out who is editing it (session_send to that session, or ask the user).\n</system_notice>\n[user] <user_input time=\"2026-12-04T15:30:12+08:00\" hint=\"Follow the output_layer rules.\">直接改吧，看 <ref path=\"src/app.py\" lines=\"10-20\" />\n<quote source=\"src/app.py:12-14\">\ndef foo():\n    ...\n</quote>\n这里有问题\n</user_input>\n[user] <background_result time=\"2026-12-04T15:30:12+08:00\" tool_call_id=\"call_9\" tool_name=\"execute_terminal\">\n[exit_code=0]\n...build output...\n</background_result>"
+       "text": "[user] <system_notice time=\"2026-12-04T15:30:12+08:00\">\nInterrupted commands may have made file changes before their audit completed. The backend restarted. All interactive terminal sessions you opened before are gone, background commands were stopped, delegated child agents and forks that were still working were stopped and will not report, and unfinished tool calls were interrupted. Re-run what you still need.\nOpen items notice: the following are still open. None of them needs action from you right now; handle what just arrived and do not lose track of them.\n- Awaiting the user: ask_user (tool_call_id=call_7). Do not repeat these calls or assume their outcome; each result arrives as a separate message. You may end your turn while they are open.\nThe user did not decide on your call call_5, so nothing was run. They sent a new message instead: treat it as their response, and do not repeat the call.\nTerminal permissions now: request_approval. Base writable root: /Users/me/proj. Your session scratch is also writable. Commands run in an OS sandbox with IP networking off. Commands can read anything except Cosir data. For more, see escalation on execute_terminal. The user can change this at any time; you are told when it changes, and it applies to your next command. Approval never automatically reruns a failed command. Check partial effects before retrying. This mode affects Agent commands only; file tools, browser, MCP and user terminals have their own boundaries.\nFiles you read have changed on disk since you last read them:\n- 'src/app.py': modified, by the user or another process\nRe-read a file before relying on or editing it; treat these changes as intentional and do not revert them. If a file keeps changing under you, stop writing it and find out who is editing it (session_send to that session, or ask the user).\n</system_notice>\n[user] <user_input time=\"2026-12-04T15:30:12+08:00\" hint=\"Follow the output_layer rules.\">直接改吧，看 <ref path=\"src/app.py\" lines=\"10-20\" />\n<quote source=\"src/app.py:12-14\">\ndef foo():\n    ...\n</quote>\n这里有问题\n</user_input>\n[user] <background_result time=\"2026-12-04T15:30:12+08:00\" tool_call_id=\"call_9\" tool_name=\"execute_terminal\">\n[exit_code=0]\n...build output...\n</background_result>"
       }
      ],
      "source": [
@@ -711,8 +711,8 @@
      "id": "inj-decision-expired",
      "name": "decision_expired",
      "title": {
-      "zh": "提问没等到回答",
-      "en": "Question expired"
+      "zh": "提问或审批作废",
+      "en": "Question or approval voided"
      },
      "when": {
       "zh": "用户没答直接发新话（请求前）；或 Run 被停下、被收回、失败（落定点）",
@@ -756,6 +756,17 @@
         "en": "run_ended: Run failed"
        },
        "text": "The user did not decide on your call {tool_call_id}, so nothing was run. Your run ended; do not wait for it, and repeat it only if it is still needed."
+      },
+      {
+       "label": {
+        "zh": "用户其实答了，只是来不及生效",
+        "en": "The user did decide, but too late"
+       },
+       "text": "The user answered your call {tool_call_id}, but that came too late to take effect; nothing was run. {reason}",
+       "vars": {
+        "zh": "停下、收回或失败时，已提交的决定还没并入就一并撤掉，用这句替换前半句；{reason}：上面 run_* 各条的后半句",
+        "en": "When a Run is stopped, recalled or failed, a submitted decision not yet merged is withdrawn and this replaces the first sentence; {reason}: the second half of the run_* texts above"
+       }
       }
      ],
      "source": [
@@ -2234,7 +2245,7 @@
       "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py:33-104",
       "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py:82-101",
       "apps/backend/app/models/message_context/capsules/grammar/capsule.py:146-160",
-      "apps/backend/app/models/message_context/capsules/quote_capsule.py:47-55",
+      "apps/backend/app/models/message_context/capsules/grammar/quote_capsule.py:47-55",
       "apps/backend/app/core/tool/multi_agent/outgoing_message.py:19-26",
       "apps/backend/app/core/tool/multi_agent/delegate_task.py:161-173",
       "apps/backend/app/core/tool/session_management/session_send.py:106-118",
@@ -2378,16 +2389,16 @@
       "en": "User decision (HITL)"
      },
      "when": {
-      "zh": "用户在提问卡作答或跳过",
-      "en": "User answers or skips on the question card"
+      "zh": "用户在提问卡作答或跳过，或驳回一次审批",
+      "en": "User answers or skips a question card, or rejects an approval"
      },
-     "writer": "ToolDecisionService.decide → DecisionBody.render",
+     "writer": "ToolDecisionService.submit → DecisionBody.render",
      "tags": [
       "event"
      ],
      "desc": {
-      "zh": "需要用户决定的工具（目前只有 ask_user）首次调用只返回等待占位，用户的决定作为一条消息交给模型并唤醒挂起的 Run，并入同一事务把占位推到 completed。按调用 id 寻址；迟到的决定（占位已不在等）只确认不写入。正文只防 user_decision 同名标签。",
-      "en": "A tool needing a user decision (currently only ask_user) returns a waiting placeholder on first call; the user's decision arrives as a message, wakes the suspended Run, and the merge settles the placeholder to completed in the same transaction. Addressed by call id; a late decision (placeholder no longer waiting) is acknowledged but not written. The body only guards its own tag."
+      "zh": "调用停在等待占位上之后，用户的回答或驳回作为一条消息交给模型并唤醒挂起的 Run，并入同一事务把占位推到 completed。批准一次审批不写成这条消息：系统直接执行原调用，模型读到的是 <background_result>。用户附的话总跟在正文后。按调用 id 寻址；迟到的决定（占位已不在等）只确认不写入。正文只防 user_decision 同名标签。",
+      "en": "Once a call rests on its waiting placeholder, the user's answer or rejection reaches the model as a message, wakes the suspended Run, and the merge settles the placeholder to completed in the same transaction. Approving an action is not written as this message: the system runs the original call and the model reads a <background_result>. Any words the user adds always follow the body. Addressed by call id; a late decision (placeholder no longer waiting) is acknowledged but not written. The body only guards its own tag."
      },
      "prompts": [
       {
@@ -2397,8 +2408,8 @@
        },
        "text": "<user_decision time=\"{time}\" tool_call_id=\"{id}\" tool_name=\"{tool}\">\n{inner}\n</user_decision>",
        "vars": {
-        "zh": "{inner}：有 reply 时为 reply；否则 decision: {approve|reject} + 可选 \\nfeedback: {feedback}；ask_user 恒有 reply",
-        "en": "{inner}: reply when present; otherwise 'decision: {approve|reject}' + optional '\\nfeedback: {feedback}'; ask_user always has a reply"
+        "zh": "{inner}：回执正文（ask_user 的回答或跳过、驳回审批的固定文案）+ 可选 \\nfeedback: {feedback}",
+        "en": "{inner}: the receipt (ask_user's answer or decline, or the fixed text for a rejected approval) + optional '\\nfeedback: {feedback}'"
        }
       },
       {
@@ -2434,10 +2445,9 @@
       "apps/backend/app/core/workflow/nodes/prepare_input_node.py:148-163"
      ],
      "see": [
-      "inj-decision-expired"
-     ],
-     "issues": [
-      "iss-inj-2"
+      "inj-decision-expired",
+      "res-hitl-awaiting",
+      "res-terminal-preflight"
      ]
     },
     {
@@ -2448,16 +2458,16 @@
       "en": "Background command result"
      },
      "when": {
-      "zh": "转后台的 execute_terminal 结束或被单停",
-      "en": "A backgrounded execute_terminal finishes or is stopped individually"
+      "zh": "转后台的 execute_terminal 结束或被单停；用户批准的调用执行完",
+      "en": "A backgrounded execute_terminal finishes or is stopped individually; or a call the user approved has run"
      },
      "writer": "CommandConclusion.to_background_result",
      "tags": [
       "event"
      ],
      "desc": {
-      "zh": "后台命令的结论与前台观察给模型的正文逐字相同，只是包一层 <background_result> 并带调用 id，到达时唤醒挂起的 Run 或开新 Run；并入同一事务结算卡片。被单停的回执唤醒范围是 owed。标签属性自说明，没有 PROMPT_GUIDE。正文的组成（结束标记、改动读过文件的提醒、截断、提示句、停止原因）属于工具结果。",
-      "en": "A background command's conclusion is byte-identical to what the foreground observation would give the model, just wrapped in <background_result> with the call id; on arrival it wakes a suspended Run or opens a new one, and the merge settles the card in the same transaction. The receipt for an individually stopped command has wake scope owed. The tag attributes are self-explanatory, so there is no PROMPT_GUIDE. The body's parts (end marker, changed-reads note, truncation, hints, stop cause) belong to tool results."
+      "zh": "后台命令的结论与前台观察给模型的正文逐字相同，只是包一层 <background_result> 并带调用 id，到达时唤醒挂起的 Run 或开新 Run；并入同一事务结算卡片。被单停的回执唤醒范围是 owed。用户批准后由系统执行的调用也用这个标签交结果：它不进队列，由 observe 直接写入。标签属性自说明，没有 PROMPT_GUIDE。正文的组成（结束标记、改动读过文件的提醒、截断、提示句、停止原因）属于工具结果。",
+      "en": "A background command's conclusion is byte-identical to what the foreground observation would give the model, just wrapped in <background_result> with the call id; on arrival it wakes a suspended Run or opens a new one, and the merge settles the card in the same transaction. The receipt for an individually stopped command has wake scope owed. A call run by the system after the user approved it reports through the same tag, written directly by observe rather than queued. The tag attributes are self-explanatory, so there is no PROMPT_GUIDE. The body's parts (end marker, changed-reads note, truncation, hints, stop cause) belong to tool results."
      },
      "prompts": [
       {
@@ -2538,7 +2548,8 @@
       "apps/backend/app/tools/tool_handler/terminal/command_conclusion.py:29-206",
       "apps/backend/app/tools/terminal_runtime/command/execution_result.py:35-44",
       "apps/backend/app/core/tool/execute/tool_output_budget.py:43-71",
-      "apps/backend/app/core/tool/results/tool_cancelled.py:34"
+      "apps/backend/app/core/tool/results/tool_cancelled.py:34",
+      "apps/backend/app/core/workflow/nodes/tool_observation_projection.py:79"
      ],
      "see": [
       "res-stop-cause"

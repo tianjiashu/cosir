@@ -1,6 +1,6 @@
 {
  "segments": {
-  "9f82b23601b0132e": {
+  "9bfec89e53365dfb": {
    "entries": [
     "flow-route-map"
    ],
@@ -10,7 +10,7 @@
     "apps/backend/app/core/workflow/run_driver.py"
    ],
    "anchors": [],
-   "zh_sha": "9f82b23601b0132e"
+   "zh_sha": "9bfec89e53365dfb"
   },
   "e9cbb985bb5f0d5e": {
    "entries": [
@@ -73,7 +73,7 @@
    "anchors": [],
    "zh_sha": "6e2cf0aaf36a51f8"
   },
-  "3966a491d20fac6b": {
+  "12d2c9fadad16847": {
    "entries": [
     "inj-assembled-example"
    ],
@@ -94,7 +94,7 @@
      "Files you read have changed on disk since you last read them:"
     ]
    ],
-   "zh_sha": "7eededa14c6757c0"
+   "zh_sha": "d6c38ff7cd3a50ee"
   },
   "58f701e85afe1a81": {
    "entries": [
@@ -300,7 +300,7 @@
    ],
    "zh_sha": "3751c7393bf08649"
   },
-  "a5cd8b8159a7ca89": {
+  "d554eb14e3289852": {
    "entries": [
     "inj-backend-restarted"
    ],
@@ -321,7 +321,7 @@
      "and unfinished tool calls were interrupted."
     ]
    ],
-   "zh_sha": "0bfe7ed85ba2cd2c"
+   "zh_sha": "ac9ce446cc7e52a2"
   },
   "a22bf5760057e993": {
    "entries": [
@@ -334,23 +334,7 @@
    "anchors": [],
    "zh_sha": "f79e1f366e5dcd08"
   },
-  "66322d782a113795": {
-   "entries": [
-    "inj-derived-session-stopped"
-   ],
-   "sources": [
-    "apps/backend/app/core/orchestration/reporting.py",
-    "apps/backend/app/core/orchestration/stop_policy.py"
-   ],
-   "anchors": [
-    [
-     "apps/backend/app/core/orchestration/reporting.py",
-     "Continue it with session_send if it is still needed."
-    ]
-   ],
-   "zh_sha": "fb3a452bc904dbd9"
-  },
-  "13534a4b845c1b47": {
+  "ffd4e6e6a557fb1c": {
    "entries": [
     "inj-decision-expired"
    ],
@@ -362,16 +346,20 @@
    "anchors": [
     [
      "apps/backend/app/core/workflow/user_decision/decision_expiry.py",
-     "the user sent a new message instead."
+     "They sent a new message instead:"
     ],
     [
      "apps/backend/app/core/workflow/user_decision/decision_expiry.py",
-     "Your question was not answered:"
+     "treat it as their response,"
+    ],
+    [
+     "apps/backend/app/core/workflow/user_decision/decision_expiry.py",
+     "and do not repeat the call."
     ]
    ],
-   "zh_sha": "25f1204283a65c56"
+   "zh_sha": "46309ab6d82b39d2"
   },
-  "b7d86e730fa85d84": {
+  "04bbc57cbb4a23e8": {
    "entries": [
     "inj-decision-expired"
    ],
@@ -383,16 +371,12 @@
    "anchors": [
     [
      "apps/backend/app/core/workflow/user_decision/decision_expiry.py",
-     "re-ask only if the decision is still needed."
-    ],
-    [
-     "apps/backend/app/core/workflow/user_decision/decision_expiry.py",
-     "Your question was not answered;"
+     "repeat it only if it is still needed."
     ]
    ],
-   "zh_sha": "7342cee15f7e7952"
+   "zh_sha": "34e231d68cba3e2d"
   },
-  "b43038634b0143b6": {
+  "f0d72bca7f87b575": {
    "entries": [
     "inj-decision-expired"
    ],
@@ -404,20 +388,16 @@
    "anchors": [
     [
      "apps/backend/app/core/workflow/user_decision/decision_expiry.py",
-     "your deriver withdrew this work."
+     "Your deriver withdrew this work;"
     ],
     [
      "apps/backend/app/core/workflow/user_decision/decision_expiry.py",
-     "Your question was not answered:"
-    ],
-    [
-     "apps/backend/app/core/workflow/user_decision/decision_expiry.py",
-     "Do not wait for an answer."
+     "do not wait for an answer."
     ]
    ],
-   "zh_sha": "b776822e7bf4d7af"
+   "zh_sha": "e4e8a206c89923db"
   },
-  "9b6d0bcfc194abae": {
+  "05b7b723bf312ca3": {
    "entries": [
     "inj-decision-expired"
    ],
@@ -429,18 +409,27 @@
    "anchors": [
     [
      "apps/backend/app/core/workflow/user_decision/decision_expiry.py",
-     "re-ask only if the decision is still needed."
-    ],
-    [
-     "apps/backend/app/core/workflow/user_decision/decision_expiry.py",
-     "your run ended before the user answered."
-    ],
-    [
-     "apps/backend/app/core/workflow/user_decision/decision_expiry.py",
-     "Your question was not answered:"
+     "and repeat it only if it is still needed."
     ]
    ],
-   "zh_sha": "e6a14d711aa3f3a5"
+   "zh_sha": "e7ec4a16b48940c2"
+  },
+  "d8c194ea31c36ca1": {
+   "entries": [
+    "inj-decision-expired"
+   ],
+   "sources": [
+    "apps/backend/app/core/workflow/user_decision/decision_expiry.py",
+    "apps/backend/app/core/session_actor.py",
+    "apps/backend/app/service/recover_service.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/core/workflow/user_decision/decision_expiry.py",
+     "but that came too late to take effect;"
+    ]
+   ],
+   "zh_sha": "1269a440c0384914"
   },
   "8677792a22667828": {
    "entries": [
@@ -687,7 +676,7 @@
      "everything not listed still applies:"
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "aa313933e59213b5"
   },
   "e7f9bfe76519ae8a": {
    "entries": [
@@ -714,7 +703,7 @@
     "apps/backend/app/core/workflow/message_queue/message_bodies/notice.py"
    ],
    "anchors": [],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "c4ef0dc1abd2925c"
   },
   "42826ea2197b25af": {
    "entries": [
@@ -803,7 +792,7 @@
      "Your agent preset (<agent_layer>) changed."
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "0a8eaa2cc6c1e4eb"
   },
   "9ce731b8093e0208": {
    "entries": [
@@ -1025,7 +1014,7 @@
      "Updated instructions (full current text):"
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "8aa40b9529e2d9f2"
   },
   "a3350c10ff6a7a48": {
    "entries": [
@@ -1128,7 +1117,7 @@
      "No longer available:"
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "bcd32c7cc739e430"
   },
   "78f51089b6c7a749": {
    "entries": [
@@ -1250,7 +1239,7 @@
      "The global AGENTS.md (<global_layer>) changed."
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "65e2006d68663d42"
   },
   "52b40235b619b76e": {
    "entries": [
@@ -1302,7 +1291,7 @@
     "apps/backend/app/core/tool/results/external_content.py"
    ],
    "anchors": [],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "706c6419d3ba42b8"
   },
   "4707f7fa94bf7a01": {
    "entries": [
@@ -1325,7 +1314,7 @@
     "apps/backend/app/core/tool/results/external_content.py"
    ],
    "anchors": [],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "265c425132bf83c1"
   },
   "fd592e53ccffbc56": {
    "entries": [
@@ -1397,7 +1386,7 @@
    ],
    "zh_sha": "629002a98495b1da"
   },
-  "68ef7ebf11deddf4": {
+  "040b15a8aa6fe342": {
    "entries": [
     "inj-terminal-permissions"
    ],
@@ -1415,10 +1404,10 @@
     ],
     [
      "apps/backend/app/core/workflow/notices/request_notices.py",
-     "see escalation on execute_terminal."
+     "Escalation is refused in a delegated session;"
     ]
    ],
-   "zh_sha": "8f23cdc9d886c14f"
+   "zh_sha": "0cebd4992990e377"
   },
   "5a057b9e3e303797": {
    "entries": [
@@ -1482,7 +1471,7 @@
      "Your agent preset (<agent_layer>) changed."
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "73c55e0bf94d3910"
   },
   "439f37e24d925798": {
    "entries": [
@@ -1596,7 +1585,7 @@
      "Updated instructions (full current text):"
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "c5ac568549a632a7"
   },
   "6405e36f7a8a91ea": {
    "entries": [
@@ -1645,7 +1634,7 @@
      "The global AGENTS.md (<global_layer>) changed."
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "dafc0dd7c28ea282"
   },
   "4facd5686ff1ca04": {
    "entries": [
@@ -1655,7 +1644,7 @@
     "apps/backend/app/core/context/prompt_sources/sources/workspace_instructions.py"
    ],
    "anchors": [],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "7d4f6c66942b9614"
   },
   "79b730923893108a": {
    "entries": [
@@ -1665,7 +1654,7 @@
     "apps/backend/app/core/context/prompt_sources/sources/workspace_instructions.py"
    ],
    "anchors": [],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "acb9b69e901d8bab"
   },
   "91a5f9f18bd7de86": {
    "entries": [
@@ -1731,6 +1720,7 @@
     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
     "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py",
     "apps/backend/app/models/message_context/capsules/grammar/capsule.py",
+    "apps/backend/app/models/message_context/capsules/grammar/quote_capsule.py",
     "apps/backend/app/core/tool/multi_agent/outgoing_message.py",
     "apps/backend/app/core/tool/multi_agent/delegate_task.py",
     "apps/backend/app/core/tool/session_management/session_send.py",
@@ -1747,6 +1737,7 @@
     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
     "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py",
     "apps/backend/app/models/message_context/capsules/grammar/capsule.py",
+    "apps/backend/app/models/message_context/capsules/grammar/quote_capsule.py",
     "apps/backend/app/core/tool/multi_agent/outgoing_message.py",
     "apps/backend/app/core/tool/multi_agent/delegate_task.py",
     "apps/backend/app/core/tool/session_management/session_send.py",
@@ -1763,6 +1754,7 @@
     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
     "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py",
     "apps/backend/app/models/message_context/capsules/grammar/capsule.py",
+    "apps/backend/app/models/message_context/capsules/grammar/quote_capsule.py",
     "apps/backend/app/core/tool/multi_agent/outgoing_message.py",
     "apps/backend/app/core/tool/multi_agent/delegate_task.py",
     "apps/backend/app/core/tool/session_management/session_send.py",
@@ -1779,6 +1771,7 @@
     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
     "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py",
     "apps/backend/app/models/message_context/capsules/grammar/capsule.py",
+    "apps/backend/app/models/message_context/capsules/grammar/quote_capsule.py",
     "apps/backend/app/core/tool/multi_agent/outgoing_message.py",
     "apps/backend/app/core/tool/multi_agent/delegate_task.py",
     "apps/backend/app/core/tool/session_management/session_send.py",
@@ -1795,6 +1788,7 @@
     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
     "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py",
     "apps/backend/app/models/message_context/capsules/grammar/capsule.py",
+    "apps/backend/app/models/message_context/capsules/grammar/quote_capsule.py",
     "apps/backend/app/core/tool/multi_agent/outgoing_message.py",
     "apps/backend/app/core/tool/multi_agent/delegate_task.py",
     "apps/backend/app/core/tool/session_management/session_send.py",
@@ -1811,6 +1805,7 @@
     "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py",
     "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py",
     "apps/backend/app/models/message_context/capsules/grammar/capsule.py",
+    "apps/backend/app/models/message_context/capsules/grammar/quote_capsule.py",
     "apps/backend/app/core/tool/multi_agent/outgoing_message.py",
     "apps/backend/app/core/tool/multi_agent/delegate_task.py",
     "apps/backend/app/core/tool/session_management/session_send.py",
@@ -2030,7 +2025,7 @@
      "a message from another agent:"
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "85cfe451517f2388"
   },
   "78d6f1b1c78802c3": {
    "entries": [
@@ -2122,7 +2117,8 @@
     "apps/backend/app/tools/tool_handler/terminal/command_conclusion.py",
     "apps/backend/app/tools/terminal_runtime/command/execution_result.py",
     "apps/backend/app/core/tool/execute/tool_output_budget.py",
-    "apps/backend/app/core/tool/results/tool_cancelled.py"
+    "apps/backend/app/core/tool/results/tool_cancelled.py",
+    "apps/backend/app/core/workflow/nodes/tool_observation_projection.py"
    ],
    "anchors": [],
    "zh_sha": "da39a3ee5e6b4b0d"
@@ -2136,7 +2132,8 @@
     "apps/backend/app/tools/tool_handler/terminal/command_conclusion.py",
     "apps/backend/app/tools/terminal_runtime/command/execution_result.py",
     "apps/backend/app/core/tool/execute/tool_output_budget.py",
-    "apps/backend/app/core/tool/results/tool_cancelled.py"
+    "apps/backend/app/core/tool/results/tool_cancelled.py",
+    "apps/backend/app/core/workflow/nodes/tool_observation_projection.py"
    ],
    "anchors": [],
    "zh_sha": "da39a3ee5e6b4b0d"
@@ -2150,7 +2147,8 @@
     "apps/backend/app/tools/tool_handler/terminal/command_conclusion.py",
     "apps/backend/app/tools/terminal_runtime/command/execution_result.py",
     "apps/backend/app/core/tool/execute/tool_output_budget.py",
-    "apps/backend/app/core/tool/results/tool_cancelled.py"
+    "apps/backend/app/core/tool/results/tool_cancelled.py",
+    "apps/backend/app/core/workflow/nodes/tool_observation_projection.py"
    ],
    "anchors": [
     [
@@ -2173,7 +2171,8 @@
     "apps/backend/app/tools/tool_handler/terminal/command_conclusion.py",
     "apps/backend/app/tools/terminal_runtime/command/execution_result.py",
     "apps/backend/app/core/tool/execute/tool_output_budget.py",
-    "apps/backend/app/core/tool/results/tool_cancelled.py"
+    "apps/backend/app/core/tool/results/tool_cancelled.py",
+    "apps/backend/app/core/workflow/nodes/tool_observation_projection.py"
    ],
    "anchors": [],
    "zh_sha": "a26cee4e97d2c6e4"
@@ -2187,7 +2186,8 @@
     "apps/backend/app/tools/tool_handler/terminal/command_conclusion.py",
     "apps/backend/app/tools/terminal_runtime/command/execution_result.py",
     "apps/backend/app/core/tool/execute/tool_output_budget.py",
-    "apps/backend/app/core/tool/results/tool_cancelled.py"
+    "apps/backend/app/core/tool/results/tool_cancelled.py",
+    "apps/backend/app/core/workflow/nodes/tool_observation_projection.py"
    ],
    "anchors": [],
    "zh_sha": "d8df0a70554ebf16"
@@ -2203,6 +2203,7 @@
     "apps/backend/app/tools/terminal_runtime/command/execution_result.py",
     "apps/backend/app/core/tool/execute/tool_output_budget.py",
     "apps/backend/app/core/tool/results/tool_cancelled.py",
+    "apps/backend/app/core/workflow/nodes/tool_observation_projection.py",
     "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py"
    ],
    "anchors": [
@@ -2232,6 +2233,7 @@
     "apps/backend/app/tools/terminal_runtime/command/execution_result.py",
     "apps/backend/app/core/tool/execute/tool_output_budget.py",
     "apps/backend/app/core/tool/results/tool_cancelled.py",
+    "apps/backend/app/core/workflow/nodes/tool_observation_projection.py",
     "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py"
    ],
    "anchors": [
@@ -2255,7 +2257,8 @@
     "apps/backend/app/tools/tool_handler/terminal/command_conclusion.py",
     "apps/backend/app/tools/terminal_runtime/command/execution_result.py",
     "apps/backend/app/core/tool/execute/tool_output_budget.py",
-    "apps/backend/app/core/tool/results/tool_cancelled.py"
+    "apps/backend/app/core/tool/results/tool_cancelled.py",
+    "apps/backend/app/core/workflow/nodes/tool_observation_projection.py"
    ],
    "anchors": [],
    "zh_sha": "da39a3ee5e6b4b0d"
@@ -2401,7 +2404,7 @@
    "sources": [
     "apps/backend/app/core/workflow/cancel/stop_cause.py",
     "apps/backend/app/core/tool/execute/tool_executor.py",
-    "apps/backend/app/tools/host/host_call.py"
+    "apps/backend/app/tools/client_tools/host_call.py"
    ],
    "anchors": [],
    "zh_sha": "da39a3ee5e6b4b0d"
@@ -2413,7 +2416,7 @@
    "sources": [
     "apps/backend/app/core/workflow/cancel/stop_cause.py",
     "apps/backend/app/core/tool/execute/tool_executor.py",
-    "apps/backend/app/tools/host/host_call.py"
+    "apps/backend/app/tools/client_tools/host_call.py"
    ],
    "anchors": [
     [
@@ -2430,7 +2433,7 @@
    "sources": [
     "apps/backend/app/core/workflow/cancel/stop_cause.py",
     "apps/backend/app/core/tool/execute/tool_executor.py",
-    "apps/backend/app/tools/host/host_call.py"
+    "apps/backend/app/tools/client_tools/host_call.py"
    ],
    "anchors": [
     [
@@ -2459,7 +2462,7 @@
    ],
    "zh_sha": "ba35097f10fae538"
   },
-  "be2a035607987954": {
+  "94e04e36cdcba869": {
    "entries": [
     "res-tools-node-texts"
    ],
@@ -2468,11 +2471,34 @@
    ],
    "anchors": [
     [
-     "apps/backend/app/core/workflow/nodes/tools_node.py",
-     "none of the tool calls in this response were executed."
+     "apps/backend/app/core/workflow/cancel/stop_cause.py",
+     "Issue it again after the decision if it is still needed."
     ]
    ],
-   "zh_sha": "2d1817e99b5c5d34"
+   "zh_sha": "3737498d0ecf793b"
+  },
+  "27ea8ecc74f7c88d": {
+   "entries": [
+    "res-tools-node-texts"
+   ],
+   "sources": [
+    "apps/backend/app/core/workflow/nodes/tools_node.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/core/workflow/user_decision/held_call.py",
+     "the session that delegated you can run it."
+    ],
+    [
+     "apps/backend/app/core/workflow/user_decision/held_call.py",
+     "which a delegated session cannot request,"
+    ],
+    [
+     "apps/backend/app/core/workflow/user_decision/held_call.py",
+     "This needs the user's approval,"
+    ]
+   ],
+   "zh_sha": "94e9a8816020609c"
   },
   "36a252191e081dc3": {
    "entries": [
@@ -2487,7 +2513,7 @@
      "check the state before acting again,"
     ],
     [
-     "apps/backend/app/tools/host/host_call.py",
+     "apps/backend/app/tools/client_tools/host_call.py",
      "and tell the user if it repeats."
     ],
     [
@@ -2801,6 +2827,7 @@
     "res-output-budget"
    ],
    "sources": [
+    "apps/backend/app/common/config/constant.py",
     "apps/backend/app/core/tool/execute/tool_output_budget.py",
     "apps/backend/app/core/tool/execute/full_output_file.py"
    ],
@@ -2812,6 +2839,7 @@
     "res-output-budget"
    ],
    "sources": [
+    "apps/backend/app/common/config/constant.py",
     "apps/backend/app/core/tool/execute/tool_output_budget.py",
     "apps/backend/app/core/tool/execute/full_output_file.py"
    ],
@@ -2823,6 +2851,7 @@
     "res-output-budget"
    ],
    "sources": [
+    "apps/backend/app/common/config/constant.py",
     "apps/backend/app/core/tool/execute/tool_output_budget.py",
     "apps/backend/app/core/tool/execute/full_output_file.py"
    ],
@@ -2834,6 +2863,7 @@
     "res-output-budget"
    ],
    "sources": [
+    "apps/backend/app/common/config/constant.py",
     "apps/backend/app/core/tool/execute/tool_output_budget.py",
     "apps/backend/app/core/tool/execute/full_output_file.py"
    ],
@@ -2858,6 +2888,7 @@
     "res-output-budget"
    ],
    "sources": [
+    "apps/backend/app/common/config/constant.py",
     "apps/backend/app/core/tool/execute/tool_output_budget.py",
     "apps/backend/app/core/tool/execute/full_output_file.py"
    ],
@@ -2873,7 +2904,7 @@
     "apps/backend/app/core/tool/handler/web_search.py",
     "apps/backend/app/core/tool/handler/web_fetch.py",
     "apps/backend/app/tools/mcp/mcp_tools.py",
-    "apps/backend/app/tools/tool_handler/browser/rendering.py",
+    "apps/backend/app/tools/client_tools/browser/rendering.py",
     "apps/backend/app/core/context/prompt_sources/sources/server_instructions.py"
    ],
    "anchors": [],
@@ -2888,7 +2919,7 @@
     "apps/backend/app/core/tool/handler/web_search.py",
     "apps/backend/app/core/tool/handler/web_fetch.py",
     "apps/backend/app/tools/mcp/mcp_tools.py",
-    "apps/backend/app/tools/tool_handler/browser/rendering.py",
+    "apps/backend/app/tools/client_tools/browser/rendering.py",
     "apps/backend/app/core/context/prompt_sources/sources/server_instructions.py"
    ],
    "anchors": [
@@ -2908,7 +2939,7 @@
     "apps/backend/app/core/tool/handler/web_search.py",
     "apps/backend/app/core/tool/handler/web_fetch.py",
     "apps/backend/app/tools/mcp/mcp_tools.py",
-    "apps/backend/app/tools/tool_handler/browser/rendering.py",
+    "apps/backend/app/tools/client_tools/browser/rendering.py",
     "apps/backend/app/core/context/prompt_sources/sources/server_instructions.py"
    ],
    "anchors": [
@@ -2932,7 +2963,7 @@
     "apps/backend/app/core/tool/handler/web_search.py",
     "apps/backend/app/core/tool/handler/web_fetch.py",
     "apps/backend/app/tools/mcp/mcp_tools.py",
-    "apps/backend/app/tools/tool_handler/browser/rendering.py",
+    "apps/backend/app/tools/client_tools/browser/rendering.py",
     "apps/backend/app/core/context/prompt_sources/sources/server_instructions.py"
    ],
    "anchors": [
@@ -2952,7 +2983,7 @@
     "apps/backend/app/core/tool/handler/web_search.py",
     "apps/backend/app/core/tool/handler/web_fetch.py",
     "apps/backend/app/tools/mcp/mcp_tools.py",
-    "apps/backend/app/tools/tool_handler/browser/rendering.py",
+    "apps/backend/app/tools/client_tools/browser/rendering.py",
     "apps/backend/app/core/context/prompt_sources/sources/server_instructions.py"
    ],
    "anchors": [],
@@ -2967,7 +2998,7 @@
     "apps/backend/app/core/tool/handler/web_search.py",
     "apps/backend/app/core/tool/handler/web_fetch.py",
     "apps/backend/app/tools/mcp/mcp_tools.py",
-    "apps/backend/app/tools/tool_handler/browser/rendering.py",
+    "apps/backend/app/tools/client_tools/browser/rendering.py",
     "apps/backend/app/core/context/prompt_sources/sources/server_instructions.py"
    ],
    "anchors": [
@@ -2991,7 +3022,7 @@
     "apps/backend/app/core/tool/handler/web_search.py",
     "apps/backend/app/core/tool/handler/web_fetch.py",
     "apps/backend/app/tools/mcp/mcp_tools.py",
-    "apps/backend/app/tools/tool_handler/browser/rendering.py",
+    "apps/backend/app/tools/client_tools/browser/rendering.py",
     "apps/backend/app/core/context/prompt_sources/sources/server_instructions.py"
    ],
    "anchors": [
@@ -3011,7 +3042,7 @@
     "apps/backend/app/core/tool/handler/web_search.py",
     "apps/backend/app/core/tool/handler/web_fetch.py",
     "apps/backend/app/tools/mcp/mcp_tools.py",
-    "apps/backend/app/tools/tool_handler/browser/rendering.py",
+    "apps/backend/app/tools/client_tools/browser/rendering.py",
     "apps/backend/app/core/context/prompt_sources/sources/server_instructions.py"
    ],
    "anchors": [
@@ -3051,7 +3082,8 @@
    ],
    "sources": [
     "apps/backend/app/core/context/tool_call_closure.py",
-    "apps/backend/app/service/conversation/session_context_service.py"
+    "apps/backend/app/service/conversation/session_context_service.py",
+    "apps/backend/app/core/workflow/nodes/model_stream_state_machine.py"
    ],
    "anchors": [
     [
@@ -3174,7 +3206,7 @@
      "For commands this long,"
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "69294369e1ea7224"
   },
   "943105e177d23811": {
    "entries": [
@@ -3284,7 +3316,7 @@
    "anchors": [],
    "zh_sha": "b078a0b390c23184"
   },
-  "a3e91ffc10bc0cd6": {
+  "20e99551aa3b652a": {
    "entries": [
     "res-terminal-preflight"
    ],
@@ -3294,15 +3326,15 @@
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py",
-     "The command was not started;"
+     "apps/backend/app/service/conversation/tool_decision_service.py",
+     "Do not retry it or work around the decision."
     ],
     [
-     "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py",
-     "do not bypass this decision."
+     "apps/backend/app/service/conversation/tool_decision_service.py",
+     "The user rejected this call;"
     ]
    ],
-   "zh_sha": "81f8019eb5ca4cb7"
+   "zh_sha": "e2831ea88af7328c"
   },
   "6cfb8df0aed75b25": {
    "entries": [
@@ -3364,6 +3396,7 @@
     "res-network"
    ],
    "sources": [
+    "apps/backend/app/common/network_failure.py",
     "apps/backend/app/core/tool/handler/web_search.py",
     "apps/backend/app/core/tool/handler/web_fetch.py",
     "apps/backend/app/core/tool/handler/web/firecrawl_client.py",
@@ -3377,19 +3410,19 @@
     "res-host-link"
    ],
    "sources": [
-    "apps/backend/app/tools/host/host_call.py"
+    "apps/backend/app/tools/client_tools/host_call.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/host/host_call.py",
+     "apps/backend/app/tools/client_tools/host_call.py",
      "The desktop app is not available (the backend is not running inside it,"
     ],
     [
-     "apps/backend/app/tools/host/host_call.py",
+     "apps/backend/app/tools/client_tools/host_call.py",
      "This capability cannot be used right now;"
     ],
     [
-     "apps/backend/app/tools/host/host_call.py",
+     "apps/backend/app/tools/client_tools/host_call.py",
      "do not retry in a loop."
     ]
    ],
@@ -3400,11 +3433,11 @@
     "res-host-link"
    ],
    "sources": [
-    "apps/backend/app/tools/host/host_call.py"
+    "apps/backend/app/tools/client_tools/host_call.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/host/host_call.py",
+     "apps/backend/app/tools/client_tools/host_call.py",
      "Check the current state before retrying."
     ]
    ],
@@ -3415,11 +3448,11 @@
     "res-host-link"
    ],
    "sources": [
-    "apps/backend/app/tools/host/host_call.py"
+    "apps/backend/app/tools/client_tools/host_call.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/host/host_call.py",
+     "apps/backend/app/tools/client_tools/host_call.py",
      "Fix the arguments and call again."
     ]
    ],
@@ -3430,11 +3463,11 @@
     "res-host-link"
    ],
    "sources": [
-    "apps/backend/app/tools/host/host_call.py"
+    "apps/backend/app/tools/client_tools/host_call.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/host/host_call.py",
+     "apps/backend/app/tools/client_tools/host_call.py",
      "tell the user to restart or update the app."
     ]
    ],
@@ -3445,26 +3478,199 @@
     "res-host-link"
    ],
    "sources": [
-    "apps/backend/app/tools/host/host_call.py"
+    "apps/backend/app/tools/client_tools/host_call.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/host/host_call.py",
+     "apps/backend/app/tools/client_tools/host_call.py",
      "check the current state before acting again,"
     ],
     [
-     "apps/backend/app/tools/host/host_call.py",
+     "apps/backend/app/tools/client_tools/host_call.py",
      "and tell the user if it repeats."
     ]
    ],
    "zh_sha": "60f166b86bce9fa2"
+  },
+  "5ddb5f28fb65d96a": {
+   "entries": [
+    "res-widget"
+   ],
+   "sources": [
+    "apps/backend/app/tools/client_tools/widget/show_widget.py",
+    "apps/backend/app/tools/client_tools/widget/edit_widget.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/client_tools/widget/show_widget.py",
+     "If something is wrong,"
+    ]
+   ],
+   "zh_sha": "8682b07b3445d643"
+  },
+  "7a269dee69ef32f3": {
+   "entries": [
+    "res-widget"
+   ],
+   "sources": [
+    "apps/backend/app/tools/client_tools/widget/show_widget.py",
+    "apps/backend/app/tools/client_tools/widget/edit_widget.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/client_tools/widget/show_widget.py",
+     "No screenshot is available."
+    ]
+   ],
+   "zh_sha": "c744e70a2ef0ff16"
+  },
+  "0419b932248a4ad4": {
+   "entries": [
+    "res-widget"
+   ],
+   "sources": [
+    "apps/backend/app/tools/client_tools/widget/show_widget.py",
+    "apps/backend/app/tools/client_tools/widget/edit_widget.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/client_tools/widget/show_widget.py",
+     "so the user does not see it:"
+    ],
+    [
+     "apps/backend/app/tools/client_tools/widget/show_widget.py",
+     "using the same title."
+    ]
+   ],
+   "zh_sha": "c7fa241a32c0836d"
+  },
+  "2a6be10d6335e8b8": {
+   "entries": [
+    "res-widget"
+   ],
+   "sources": [
+    "apps/backend/app/tools/client_tools/widget/show_widget.py",
+    "apps/backend/app/tools/client_tools/widget/edit_widget.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/client_tools/widget/show_widget.py",
+     "unless the user has just asked you to try again."
+    ],
+    [
+     "apps/backend/app/tools/client_tools/widget/show_widget.py",
+     "Explain it in text instead,"
+    ]
+   ],
+   "zh_sha": "904a55036fc07912"
+  },
+  "6ae3de99c83ad586": {
+   "entries": [
+    "res-widget"
+   ],
+   "sources": [
+    "apps/backend/app/tools/client_tools/widget/show_widget.py",
+    "apps/backend/app/tools/client_tools/widget/edit_widget.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/client_tools/widget/show_widget.py",
+     "nothing visible was drawn."
+    ],
+    [
+     "apps/backend/app/tools/client_tools/widget/show_widget.py",
+     "Check for hidden content,"
+    ]
+   ],
+   "zh_sha": "7339a4000e5e1118"
+  },
+  "3c3399f721b5ef1b": {
+   "entries": [
+    "res-widget"
+   ],
+   "sources": [
+    "apps/backend/app/tools/client_tools/widget/show_widget.py",
+    "apps/backend/app/tools/client_tools/widget/edit_widget.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/client_tools/widget/show_widget.py",
+     "or a library may be too slow to load"
+    ]
+   ],
+   "zh_sha": "bf03277399a44f2a"
+  },
+  "85d4f4f4f7d127f5": {
+   "entries": [
+    "res-widget"
+   ],
+   "sources": [
+    "apps/backend/app/tools/client_tools/widget/show_widget.py",
+    "apps/backend/app/tools/client_tools/widget/edit_widget.py"
+   ],
+   "anchors": [],
+   "zh_sha": "e3686ce55d6ad830"
+  },
+  "2380861fc62aecb2": {
+   "entries": [
+    "res-widget"
+   ],
+   "sources": [
+    "apps/backend/app/tools/client_tools/widget/show_widget.py",
+    "apps/backend/app/tools/client_tools/widget/edit_widget.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/client_tools/widget/edit_widget.py",
+     "Nothing was changed."
+    ]
+   ],
+   "zh_sha": "0866dc649f89ecb4"
+  },
+  "f0bb8d7dd888326d": {
+   "entries": [
+    "res-widget"
+   ],
+   "sources": [
+    "apps/backend/app/tools/client_tools/widget/show_widget.py",
+    "apps/backend/app/tools/client_tools/widget/edit_widget.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/client_tools/widget/edit_widget.py",
+     "the edits would leave the widget empty."
+    ],
+    [
+     "apps/backend/app/tools/client_tools/widget/edit_widget.py",
+     "Nothing was changed."
+    ]
+   ],
+   "zh_sha": "6e66923bbdb58db6"
+  },
+  "83eeabea07cf0f11": {
+   "entries": [
+    "res-widget"
+   ],
+   "sources": [
+    "apps/backend/app/tools/client_tools/widget/show_widget.py",
+    "apps/backend/app/tools/client_tools/widget/edit_widget.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/client_tools/widget/edit_widget.py",
+     "Nothing was changed."
+    ]
+   ],
+   "zh_sha": "602453a65d98ff2b"
   },
   "fc241cf4e1a50661": {
    "entries": [
     "br-session-title"
    ],
    "sources": [
-    "apps/backend/app/core/workflow/branch/session_title.py"
+    "apps/backend/app/core/workflow/branch/session_title.py",
+    "apps/backend/app/common/config/constant.py",
+    "apps/backend/app/common/datetime_utils.py"
    ],
    "anchors": [
     [
@@ -3480,14 +3686,16 @@
      "a tool result or their own message) or from a file;"
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "5eb292eef1339c09"
   },
   "120e81d1cb707274": {
    "entries": [
     "br-session-title"
    ],
    "sources": [
-    "apps/backend/app/core/workflow/branch/session_title.py"
+    "apps/backend/app/core/workflow/branch/session_title.py",
+    "apps/backend/app/common/config/constant.py",
+    "apps/backend/app/common/datetime_utils.py"
    ],
    "anchors": [
     [
@@ -3503,14 +3711,15 @@
      "a tool result or their own message) or from a file;"
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "e6fd89fcd465fe60"
   },
   "8c92fd19185ed3d5": {
    "entries": [
     "br-structured-output"
    ],
    "sources": [
-    "apps/backend/app/core/workflow/nodes/structured_output_node.py"
+    "apps/backend/app/core/workflow/nodes/structured_output_node.py",
+    "apps/backend/app/common/config/constant.py"
    ],
    "anchors": [
     [
@@ -3533,7 +3742,8 @@
     "br-structured-output"
    ],
    "sources": [
-    "apps/backend/app/core/workflow/nodes/structured_output_node.py"
+    "apps/backend/app/core/workflow/nodes/structured_output_node.py",
+    "apps/backend/app/common/config/constant.py"
    ],
    "anchors": [
     [
@@ -3553,6 +3763,7 @@
    ],
    "sources": [
     "apps/backend/app/core/workflow/nodes/finalize_max_steps.py",
+    "apps/backend/app/common/config/constant.py",
     "apps/backend/app/core/workflow/run_failure.py"
    ],
    "anchors": [],
@@ -3564,6 +3775,7 @@
    ],
    "sources": [
     "apps/backend/app/core/workflow/nodes/finalize_max_steps.py",
+    "apps/backend/app/common/config/constant.py",
     "apps/backend/app/core/workflow/run_failure.py"
    ],
    "anchors": [],
@@ -3599,6 +3811,7 @@
    ],
    "sources": [
     "apps/backend/app/core/workflow/run_failure.py",
+    "apps/backend/app/common/config/constant.py",
     "apps/backend/app/core/workflow/run_driver.py"
    ],
    "anchors": [],
@@ -3911,7 +4124,7 @@
      "all code lives under the workspace root."
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "de580631b265f32d"
   },
   "3e829309ada29d8c": {
    "entries": [
@@ -3997,7 +4210,7 @@
      "and an `image_paths` original with `region` to see detail."
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "ee8f7364dc512dab"
   },
   "e8e586e77d80d563": {
    "entries": [
@@ -4359,7 +4572,7 @@
    "anchors": [],
    "zh_sha": "24ca8ad89b451844"
   },
-  "5b54231e8fe9a315": {
+  "5f7dbfa7ba78d136": {
    "entries": [
     "sys-work-layer"
    ],
@@ -4369,20 +4582,20 @@
    "anchors": [
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "When something you find changes the plan,"
+     "Give brief updates for meaningful findings,"
     ],
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "Do not narrate every step;"
+     "do not narrate every tool call."
     ],
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "Keep the user oriented."
+     "Keep the user oriented:"
     ]
    ],
-   "zh_sha": "0528cf8429fc9e86"
+   "zh_sha": "430fa058ec468f01"
   },
-  "71600709dcc320ba": {
+  "efa9e0973ca7e193": {
    "entries": [
     "sys-work-layer"
    ],
@@ -4392,18 +4605,18 @@
    "anchors": [
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "or narrate options you will not pursue."
+     "Treat a request to do work as authorization to carry it through:"
     ],
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "not an exhaustive survey."
+     "and settle routine implementation choices yourself."
     ],
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "give a recommendation,"
+     "Build on established facts and decisions,"
     ]
    ],
-   "zh_sha": "503f6cccf678784f"
+   "zh_sha": "165f04ba1f81f073"
   },
   "15f44edbb5ad0b46": {
    "entries": [
@@ -4424,7 +4637,7 @@
    ],
    "zh_sha": "3477fd7a3e6895e8"
   },
-  "fc46677cea4b501d": {
+  "87e7189ce8c8d629": {
    "entries": [
     "sys-work-layer"
    ],
@@ -4434,18 +4647,18 @@
    "anchors": [
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "Before an action that is hard to undo or reaches beyond this machine,"
+     "Confirm before an action that is hard to undo or reaches beyond this machine,"
     ],
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "discarding uncommitted changes (git reset --hard,"
+     "unless the user asked for exactly that:"
     ],
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
      "force-pushing or rewriting history,"
     ]
    ],
-   "zh_sha": "b3a74faaa7b223f4"
+   "zh_sha": "b61730d7d86a2cd4"
   },
   "82ce520478f0a8cb": {
    "entries": [
@@ -4470,7 +4683,7 @@
    ],
    "zh_sha": "9af3f036c1d36b39"
   },
-  "f2d337d0453c5597": {
+  "ae068c07ffead941": {
    "entries": [
     "sys-work-layer"
    ],
@@ -4480,16 +4693,16 @@
    "anchors": [
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "never present unverified work as verified."
+     "Check the result the way the project does (relevant tests,"
     ],
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "Before calling work done,"
+     "stop once it is sufficiently verified."
     ]
    ],
-   "zh_sha": "bea52be5ef2d455a"
+   "zh_sha": "4db28cb2b4a03067"
   },
-  "be804095df23c9d4": {
+  "59d127a6d44bc3d9": {
    "entries": [
     "sys-work-layer"
    ],
@@ -4499,20 +4712,20 @@
    "anchors": [
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "Make these calls before you write your answer,"
+     "If you produced something the user should open (a file,"
     ],
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "in a response with no other text;"
+     "If your work leaves the user one decision,"
     ],
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "then write your full answer."
+     "Do this before you write your answer,"
     ]
    ],
-   "zh_sha": "a9c5ca62fb238620"
+   "zh_sha": "9f77c0b5e235080a"
   },
-  "a7c03c076f32ef3c": {
+  "6cdb095cb7b7a7ce": {
    "entries": [
     "sys-work-layer"
    ],
@@ -4522,18 +4735,41 @@
    "anchors": [
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "Before an action that is hard to undo or reaches beyond this machine,"
+     "Treat a request to do work as authorization to carry it through:"
     ],
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "discarding uncommitted changes (git reset --hard,"
+     "and settle routine implementation choices yourself."
+    ],
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "Build on established facts and decisions,"
+    ]
+   ],
+   "zh_sha": "e20043048d44f090"
+  },
+  "c588a6eced3c911c": {
+   "entries": [
+    "sys-work-layer"
+   ],
+   "sources": [
+    "apps/backend/app/core/context/system_prompt_builder.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "Confirm before an action that is hard to undo or reaches beyond this machine,"
+    ],
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "unless the user asked for exactly that:"
     ],
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
      "If you cannot get that confirmation,"
     ]
    ],
-   "zh_sha": "82f3b0d7f05c3639"
+   "zh_sha": "b9e2d31d43fbbe23"
   },
   "6048b9b69aec0bae": {
    "entries": [
@@ -4545,7 +4781,7 @@
    "anchors": [],
    "zh_sha": "8a74ba0557d8512a"
   },
-  "9b48f3cbe6d4757e": {
+  "181af9aa719dab42": {
    "entries": [
     "sys-output-layer"
    ],
@@ -4555,20 +4791,16 @@
    "anchors": [
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "CJK-friendly formatting,"
+     "Answer directly and lead with the result or recommendation."
     ],
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "LaTeX math (`$$...$$`),"
-    ],
-    [
-     "apps/backend/app/core/context/system_prompt_builder.py",
-     "use them when helpful."
+     "explain tradeoffs when a choice matters,"
     ]
    ],
-   "zh_sha": "180ab72a9419ca38"
+   "zh_sha": "370056d43f96e967"
   },
-  "8735daa6791cdae6": {
+  "b2741c4cee65bc93": {
    "entries": [
     "sys-output-layer"
    ],
@@ -4578,20 +4810,112 @@
    "anchors": [
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "link what the reader may want to open,"
+     "be concise without omitting what matters."
     ],
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "and step-by-step narration."
+    ],
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "Write plainly in short,"
+    ]
+   ],
+   "zh_sha": "273a90a067930c8f"
+  },
+  "db46091cff2d4723": {
+   "entries": [
+    "sys-output-layer"
+   ],
+   "sources": [
+    "apps/backend/app/core/context/system_prompt_builder.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "create or use it and place it near the main takeaway,"
+    ],
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "Use screenshots for observed interfaces or results,"
+    ],
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "and diagrams for flows or relationships."
+    ]
+   ],
+   "zh_sha": "f056f037738229df"
+  },
+  "a93527bcc7a90599": {
+   "entries": [
+    "sys-output-layer"
+   ],
+   "sources": [
+    "apps/backend/app/core/context/system_prompt_builder.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "and diagrams when they clarify a relationship."
+    ],
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "lists for parallel points or steps,"
+    ],
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "Use headings for distinct topics,"
+    ]
+   ],
+   "zh_sha": "67ef89597dc293be"
+  },
+  "a3badae2e745c9a7": {
+   "entries": [
+    "sys-output-layer"
+   ],
+   "sources": [
+    "apps/backend/app/core/context/system_prompt_builder.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "and Mermaid diagrams (including `sequenceDiagram`) are supported."
+    ],
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "put each `$$` delimiter on its own line."
+    ],
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "Single `$` delimiters are not math."
+    ]
+   ],
+   "zh_sha": "1e3004df6d71a4be"
+  },
+  "69a203ba66f785a4": {
+   "entries": [
+    "sys-output-layer"
+   ],
+   "sources": [
+    "apps/backend/app/core/context/system_prompt_builder.py"
+   ],
+   "anchors": [
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
      "Use backticks only for literal code,"
     ],
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
+     "relevant file locations,"
+    ],
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
      "where it first matters;"
     ]
    ],
-   "zh_sha": "980a6a0315130ddd"
+   "zh_sha": "411e58588b07d2f3"
   },
-  "a24a4f11b8913afa": {
+  "5d4295748e72eb6e": {
    "entries": [
     "sys-output-layer"
    ],
@@ -4601,20 +4925,20 @@
    "anchors": [
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
+     "use short labels and full workspace-relative destinations,"
+    ],
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
      "Locate a bare filename before linking;"
     ],
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "including for user-provided snippets."
-    ],
-    [
-     "apps/backend/app/core/context/system_prompt_builder.py",
-     "`[app.ts](src/app.ts#L42-L60)`,"
+     "not a snapshot of a quoted snippet."
     ]
    ],
-   "zh_sha": "0746cc158e034bf7"
+   "zh_sha": "98c1ee7f510aa7d4"
   },
-  "ea19ab1bb78b7390": {
+  "b7e7570a85d66d30": {
    "entries": [
     "sys-output-layer"
    ],
@@ -4628,10 +4952,48 @@
     ],
     [
      "apps/backend/app/core/context/system_prompt_builder.py",
-     "label pages by name,"
+     "link the supporting page with a descriptive label,"
     ]
    ],
-   "zh_sha": "e3924babad7be6e6"
+   "zh_sha": "9f1f4c5f1bba7de5"
+  },
+  "bcd5572249f60ddc": {
+   "entries": [
+    "sys-output-layer"
+   ],
+   "sources": [
+    "apps/backend/app/core/context/system_prompt_builder.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "whenever the reply mentions one of these,"
+    ],
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "Copy the id from the tool result,"
+    ],
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "never plain words or a raw id:"
+    ]
+   ],
+   "zh_sha": "1f14553bbdbec6aa"
+  },
+  "8e702d80c72c5761": {
+   "entries": [
+    "sys-output-layer"
+   ],
+   "sources": [
+    "apps/backend/app/core/context/system_prompt_builder.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "Remote website images render as links,"
+    ]
+   ],
+   "zh_sha": "f1991958e9e46a70"
   },
   "9356d560a9b3a2ba": {
    "entries": [
@@ -4647,6 +5009,29 @@
     ]
    ],
    "zh_sha": "92712aec93b79d85"
+  },
+  "c4565212da7e47e4": {
+   "entries": [
+    "sys-output-layer"
+   ],
+   "sources": [
+    "apps/backend/app/core/context/system_prompt_builder.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "create or use it and place it near the main takeaway,"
+    ],
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "Use screenshots for observed interfaces or results,"
+    ],
+    [
+     "apps/backend/app/core/context/system_prompt_builder.py",
+     "and diagrams for flows or relationships."
+    ]
+   ],
+   "zh_sha": "65d089cad2ff3cb0"
   },
   "e8b3deeb2da36efb": {
    "entries": [
@@ -4670,7 +5055,7 @@
      "call this tool once per file in the same step."
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "348684947fae2463"
   },
   "4e8bccade0619942": {
    "entries": [
@@ -4742,7 +5127,7 @@
      "Ignored for text files."
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "302f0b3a40aa48af"
   },
   "cfd2320ac70a627e": {
    "entries": [
@@ -4758,7 +5143,7 @@
      "Left edge in pixels of the full-size image."
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "41849c45b2029647"
   },
   "b9fdca87d1af4139": {
    "entries": [
@@ -4774,7 +5159,7 @@
      "Top edge in pixels of the full-size image."
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "9e3fee78e598d800"
   },
   "6f77cf095f51279e": {
    "entries": [
@@ -4790,7 +5175,7 @@
      "Width in pixels of the full-size image."
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "6d91c28f4cc5a56c"
   },
   "e085d2c30b0cfe7c": {
    "entries": [
@@ -4806,7 +5191,7 @@
      "Height in pixels of the full-size image."
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "48167b892180db3a"
   },
   "c11d28cbccb159bc": {
    "entries": [
@@ -5271,7 +5656,7 @@
    ],
    "zh_sha": "916f4624a768a83c"
   },
-  "3abda2a06e9e6bed": {
+  "c9ed516b12c75e6e": {
    "entries": [
     "tool-execute_terminal#escalation"
    ],
@@ -5286,14 +5671,14 @@
     ],
     [
      "apps/backend/app/tools/tool_models/terminal/execute_terminal_args.py",
-     "Each escalation interrupts the user for approval."
+     "Each escalation waits for the user's approval;"
     ],
     [
      "apps/backend/app/tools/tool_models/terminal/execute_terminal_args.py",
      "writing outside the writable roots);"
     ]
    ],
-   "zh_sha": "38274fa41b75f69a"
+   "zh_sha": "58d2e34893855b1d"
   },
   "634ce97c79e38ff0": {
    "entries": [
@@ -5333,7 +5718,7 @@
      "/Users/me/repo/src or src:"
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "09bb8ce26cda5053"
   },
   "3e0007bbd32b6d99": {
    "entries": [
@@ -5829,21 +6214,22 @@
     "tool-browser_navigate"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/navigate.py",
-    "apps/backend/app/tools/tool_models/browser_args/navigate.py"
+    "apps/backend/app/tools/client_tools/browser/args/navigate.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/navigate.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_handler/browser/navigate.py",
+     "apps/backend/app/tools/client_tools/browser/navigate.py",
      "and an error page such as a 404 comes back as a page,"
     ],
     [
-     "apps/backend/app/tools/tool_handler/browser/navigate.py",
+     "apps/backend/app/tools/client_tools/browser/navigate.py",
      "so you rarely need browser_snapshot afterwards;"
     ],
     [
-     "apps/backend/app/tools/tool_handler/browser/navigate.py",
+     "apps/backend/app/tools/client_tools/browser/navigate.py",
      "Open a page in a built-in browser tab,"
     ]
    ],
@@ -5854,21 +6240,22 @@
     "tool-browser_navigate#url"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/navigate.py",
-    "apps/backend/app/tools/tool_models/browser_args/navigate.py"
+    "apps/backend/app/tools/client_tools/browser/args/navigate.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/navigate.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/navigate.py",
+     "apps/backend/app/tools/client_tools/browser/args/navigate.py",
      "https is assumed (http for localhost and LAN hosts,"
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/navigate.py",
+     "apps/backend/app/tools/client_tools/browser/args/navigate.py",
      "file:// URL or absolute local path (~/ works)."
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/navigate.py",
+     "apps/backend/app/tools/client_tools/browser/args/navigate.py",
      "null when using action."
     ]
    ],
@@ -5879,17 +6266,18 @@
     "tool-browser_navigate#action"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/navigate.py",
-    "apps/backend/app/tools/tool_models/browser_args/navigate.py"
+    "apps/backend/app/tools/client_tools/browser/args/navigate.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/navigate.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/navigate.py",
+     "apps/backend/app/tools/client_tools/browser/args/navigate.py",
      "forward or reload instead of opening url;"
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/navigate.py",
+     "apps/backend/app/tools/client_tools/browser/args/navigate.py",
      "null when using url."
     ]
    ],
@@ -5905,27 +6293,28 @@
     "tool-browser_evaluate#tab"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/navigate.py",
-    "apps/backend/app/tools/tool_models/browser_args/navigate.py",
-    "apps/backend/app/tools/tool_handler/browser/snapshot.py",
-    "apps/backend/app/tools/tool_models/browser_args/snapshot.py",
-    "apps/backend/app/tools/tool_handler/browser/act.py",
-    "apps/backend/app/tools/tool_models/browser_args/act.py",
-    "apps/backend/app/tools/tool_handler/browser/screenshot.py",
-    "apps/backend/app/tools/tool_models/browser_args/screenshot.py",
-    "apps/backend/app/tools/tool_handler/browser/logs.py",
-    "apps/backend/app/tools/tool_models/browser_args/logs.py",
-    "apps/backend/app/tools/tool_handler/browser/evaluate.py",
-    "apps/backend/app/tools/tool_models/browser_args/evaluate.py"
+    "apps/backend/app/tools/client_tools/browser/args/navigate.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/navigate.py",
+    "apps/backend/app/tools/client_tools/client_tool.py",
+    "apps/backend/app/tools/client_tools/browser/args/snapshot.py",
+    "apps/backend/app/tools/client_tools/browser/snapshot.py",
+    "apps/backend/app/tools/client_tools/browser/act.py",
+    "apps/backend/app/tools/client_tools/browser/args/act.py",
+    "apps/backend/app/tools/client_tools/browser/args/screenshot.py",
+    "apps/backend/app/tools/client_tools/browser/screenshot.py",
+    "apps/backend/app/tools/client_tools/browser/args/logs.py",
+    "apps/backend/app/tools/client_tools/browser/logs.py",
+    "apps/backend/app/tools/client_tools/browser/args/evaluate.py",
+    "apps/backend/app/tools/client_tools/browser/evaluate.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/_shared.py",
+     "apps/backend/app/tools/client_tools/browser/args/_shared.py",
      "Pass null to use this session's current tab."
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/_shared.py",
+     "apps/backend/app/tools/client_tools/browser/args/_shared.py",
      "from an earlier browser result."
     ]
    ],
@@ -5936,13 +6325,14 @@
     "tool-browser_navigate#new_tab"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/navigate.py",
-    "apps/backend/app/tools/tool_models/browser_args/navigate.py"
+    "apps/backend/app/tools/client_tools/browser/args/navigate.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/navigate.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/navigate.py",
+     "apps/backend/app/tools/client_tools/browser/args/navigate.py",
      "Open url in a new tab;"
     ]
    ],
@@ -5953,21 +6343,22 @@
     "tool-browser_navigate#viewport"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/navigate.py",
-    "apps/backend/app/tools/tool_models/browser_args/navigate.py"
+    "apps/backend/app/tools/client_tools/browser/args/navigate.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/navigate.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/navigate.py",
+     "apps/backend/app/tools/client_tools/browser/args/navigate.py",
      "390x844 mobile to check a phone layout."
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/navigate.py",
+     "apps/backend/app/tools/client_tools/browser/args/navigate.py",
      "Fix the tab's viewport before loading,"
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/navigate.py",
+     "apps/backend/app/tools/client_tools/browser/args/navigate.py",
      "It stays on this tab until changed:"
     ]
    ],
@@ -5978,13 +6369,14 @@
     "tool-browser_navigate#viewport.width"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/navigate.py",
-    "apps/backend/app/tools/tool_models/browser_args/navigate.py"
+    "apps/backend/app/tools/client_tools/browser/args/navigate.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/navigate.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/navigate.py",
+     "apps/backend/app/tools/client_tools/browser/args/navigate.py",
      "Viewport width in CSS pixels."
     ]
    ],
@@ -5995,13 +6387,14 @@
     "tool-browser_navigate#viewport.height"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/navigate.py",
-    "apps/backend/app/tools/tool_models/browser_args/navigate.py"
+    "apps/backend/app/tools/client_tools/browser/args/navigate.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/navigate.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/navigate.py",
+     "apps/backend/app/tools/client_tools/browser/args/navigate.py",
      "Viewport height in CSS pixels."
     ]
    ],
@@ -6012,17 +6405,18 @@
     "tool-browser_navigate#viewport.mobile"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/navigate.py",
-    "apps/backend/app/tools/tool_models/browser_args/navigate.py"
+    "apps/backend/app/tools/client_tools/browser/args/navigate.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/navigate.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/navigate.py",
+     "apps/backend/app/tools/client_tools/browser/args/navigate.py",
      "mobile meta viewport and touch input."
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/navigate.py",
+     "apps/backend/app/tools/client_tools/browser/args/navigate.py",
      "The user agent stays desktop."
     ]
    ],
@@ -6033,21 +6427,22 @@
     "tool-browser_navigate#color_scheme"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/navigate.py",
-    "apps/backend/app/tools/tool_models/browser_args/navigate.py"
+    "apps/backend/app/tools/client_tools/browser/args/navigate.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/navigate.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/navigate.py",
+     "apps/backend/app/tools/client_tools/browser/args/navigate.py",
      "Emulate prefers-color-scheme before loading;"
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/navigate.py",
+     "apps/backend/app/tools/client_tools/browser/args/navigate.py",
      "It stays on this tab until changed;"
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/navigate.py",
+     "apps/backend/app/tools/client_tools/browser/args/navigate.py",
      "null keeps the current one."
     ]
    ],
@@ -6058,21 +6453,22 @@
     "tool-browser_snapshot"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/snapshot.py",
-    "apps/backend/app/tools/tool_models/browser_args/snapshot.py"
+    "apps/backend/app/tools/client_tools/browser/args/snapshot.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/snapshot.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_handler/browser/snapshot.py",
+     "apps/backend/app/tools/client_tools/browser/snapshot.py",
      "browser_navigate already returns the whole page and browser_act only what changed,"
     ],
     [
-     "apps/backend/app/tools/tool_handler/browser/snapshot.py",
+     "apps/backend/app/tools/client_tools/browser/snapshot.py",
      "so use this when the page may have changed without you (scripts,"
     ],
     [
-     "apps/backend/app/tools/tool_handler/browser/snapshot.py",
+     "apps/backend/app/tools/client_tools/browser/snapshot.py",
      "Read a built-in browser tab as it is now:"
     ]
    ],
@@ -6083,21 +6479,22 @@
     "tool-browser_snapshot#format"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/snapshot.py",
-    "apps/backend/app/tools/tool_models/browser_args/snapshot.py"
+    "apps/backend/app/tools/client_tools/browser/args/snapshot.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/snapshot.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/snapshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/snapshot.py",
      "[cursor=pointer] marks elements that only look clickable."
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/snapshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/snapshot.py",
      "link url) with refs to act on;"
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/snapshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/snapshot.py",
      "image alt text) for articles,"
     ]
    ],
@@ -6108,13 +6505,14 @@
     "tool-browser_snapshot#scope"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/snapshot.py",
-    "apps/backend/app/tools/tool_models/browser_args/snapshot.py"
+    "apps/backend/app/tools/client_tools/browser/args/snapshot.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/snapshot.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/snapshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/snapshot.py",
      "only what is on screen now,"
     ]
    ],
@@ -6125,21 +6523,22 @@
     "tool-browser_snapshot#find"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/snapshot.py",
-    "apps/backend/app/tools/tool_models/browser_args/snapshot.py"
+    "apps/backend/app/tools/client_tools/browser/args/snapshot.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/snapshot.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/snapshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/snapshot.py",
      "Keep only lines containing this text,"
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/snapshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/snapshot.py",
      "so a role such as checkbox works too."
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/snapshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/snapshot.py",
      "Combines with scope."
     ]
    ],
@@ -6150,21 +6549,22 @@
     "tool-browser_snapshot#from_line"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/snapshot.py",
-    "apps/backend/app/tools/tool_models/browser_args/snapshot.py"
+    "apps/backend/app/tools/client_tools/browser/args/snapshot.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/snapshot.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/snapshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/snapshot.py",
      "Line to continue from after a long result was cut off;"
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/snapshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/snapshot.py",
      "the cut-off note gives it."
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/snapshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/snapshot.py",
      "scope and find unchanged."
     ]
    ],
@@ -6175,21 +6575,21 @@
     "tool-browser_act"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/act.py",
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_models/browser_args/act.py"
+    "apps/backend/app/tools/client_tools/browser/act.py",
+    "apps/backend/app/tools/client_tools/browser/args/act.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_handler/browser/act.py",
+     "apps/backend/app/tools/client_tools/browser/act.py",
      "mouse actions take x and y from a current viewport screenshot."
     ],
     [
-     "apps/backend/app/tools/tool_handler/browser/act.py",
+     "apps/backend/app/tools/client_tools/browser/act.py",
      "Run actions on a built-in browser page in order."
     ],
     [
-     "apps/backend/app/tools/tool_handler/browser/act.py",
+     "apps/backend/app/tools/client_tools/browser/act.py",
      "Put steps you can predict (fill a field,"
     ]
    ],
@@ -6200,13 +6600,13 @@
     "tool-browser_act#actions"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/act.py",
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_models/browser_args/act.py"
+    "apps/backend/app/tools/client_tools/browser/act.py",
+    "apps/backend/app/tools/client_tools/browser/args/act.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/act.py",
+     "apps/backend/app/tools/client_tools/browser/args/act.py",
      "Actions to run in order."
     ]
    ],
@@ -6217,21 +6617,22 @@
     "tool-browser_screenshot"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/screenshot.py",
-    "apps/backend/app/tools/tool_models/browser_args/screenshot.py"
+    "apps/backend/app/tools/client_tools/browser/args/screenshot.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/screenshot.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_handler/browser/screenshot.py",
+     "apps/backend/app/tools/client_tools/browser/screenshot.py",
      "Capture a built-in browser tab as an image to see what the text snapshot cannot convey:"
     ],
     [
-     "apps/backend/app/tools/tool_handler/browser/screenshot.py",
+     "apps/backend/app/tools/client_tools/browser/screenshot.py",
      "Read text and find refs with browser_snapshot instead."
     ],
     [
-     "apps/backend/app/tools/tool_handler/browser/screenshot.py",
+     "apps/backend/app/tools/client_tools/browser/screenshot.py",
      "Captures the viewport unless one of full_page,"
     ]
    ],
@@ -6242,21 +6643,22 @@
     "tool-browser_screenshot#full_page"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/screenshot.py",
-    "apps/backend/app/tools/tool_models/browser_args/screenshot.py"
+    "apps/backend/app/tools/client_tools/browser/args/screenshot.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/screenshot.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/screenshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/screenshot.py",
      "The whole page from its top;"
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/screenshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/screenshot.py",
      "a very tall page is cut off,"
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/screenshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/screenshot.py",
      "and the result says where."
     ]
    ],
@@ -6267,17 +6669,18 @@
     "tool-browser_screenshot#ref"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/screenshot.py",
-    "apps/backend/app/tools/tool_models/browser_args/screenshot.py"
+    "apps/backend/app/tools/client_tools/browser/args/screenshot.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/screenshot.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/screenshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/screenshot.py",
      "scrolls it into view first,"
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/screenshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/screenshot.py",
      "an icon or an image;"
     ]
    ],
@@ -6288,21 +6691,22 @@
     "tool-browser_screenshot#region"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/screenshot.py",
-    "apps/backend/app/tools/tool_models/browser_args/screenshot.py"
+    "apps/backend/app/tools/client_tools/browser/args/screenshot.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/screenshot.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/screenshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/screenshot.py",
      "Only this part of the viewport,"
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/screenshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/screenshot.py",
      "Small regions are enlarged."
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/screenshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/screenshot.py",
      "a chart drawn on a canvas;"
     ]
    ],
@@ -6313,13 +6717,14 @@
     "tool-browser_screenshot#region.x"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/screenshot.py",
-    "apps/backend/app/tools/tool_models/browser_args/screenshot.py"
+    "apps/backend/app/tools/client_tools/browser/args/screenshot.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/screenshot.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/screenshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/screenshot.py",
      "Left edge in viewport screenshot pixels."
     ]
    ],
@@ -6330,13 +6735,14 @@
     "tool-browser_screenshot#region.y"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/screenshot.py",
-    "apps/backend/app/tools/tool_models/browser_args/screenshot.py"
+    "apps/backend/app/tools/client_tools/browser/args/screenshot.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/screenshot.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/screenshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/screenshot.py",
      "Top edge in viewport screenshot pixels."
     ]
    ],
@@ -6347,13 +6753,14 @@
     "tool-browser_screenshot#region.width"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/screenshot.py",
-    "apps/backend/app/tools/tool_models/browser_args/screenshot.py"
+    "apps/backend/app/tools/client_tools/browser/args/screenshot.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/screenshot.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/screenshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/screenshot.py",
      "Width in viewport screenshot pixels."
     ]
    ],
@@ -6364,13 +6771,14 @@
     "tool-browser_screenshot#region.height"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/screenshot.py",
-    "apps/backend/app/tools/tool_models/browser_args/screenshot.py"
+    "apps/backend/app/tools/client_tools/browser/args/screenshot.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/screenshot.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/screenshot.py",
+     "apps/backend/app/tools/client_tools/browser/args/screenshot.py",
      "Height in viewport screenshot pixels."
     ]
    ],
@@ -6381,21 +6789,22 @@
     "tool-browser_tabs"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/tabs.py",
-    "apps/backend/app/tools/tool_models/browser_args/tabs.py"
+    "apps/backend/app/tools/client_tools/browser/args/tabs.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/tabs.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_handler/browser/tabs.py",
+     "apps/backend/app/tools/client_tools/browser/tabs.py",
      "closing it makes the most recently opened remaining tab current."
     ],
     [
-     "apps/backend/app/tools/tool_handler/browser/tabs.py",
+     "apps/backend/app/tools/client_tools/browser/tabs.py",
      "to open one use browser_navigate with new_tab."
     ],
     [
-     "apps/backend/app/tools/tool_handler/browser/tabs.py",
+     "apps/backend/app/tools/client_tools/browser/tabs.py",
      "Manage this session's built-in browser tabs."
     ]
    ],
@@ -6406,13 +6815,14 @@
     "tool-browser_tabs#action"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/tabs.py",
-    "apps/backend/app/tools/tool_models/browser_args/tabs.py"
+    "apps/backend/app/tools/client_tools/browser/args/tabs.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/tabs.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/tabs.py",
+     "apps/backend/app/tools/client_tools/browser/args/tabs.py",
      "select makes tab the current tab,"
     ]
    ],
@@ -6423,13 +6833,14 @@
     "tool-browser_tabs#tab"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/tabs.py",
-    "apps/backend/app/tools/tool_models/browser_args/tabs.py"
+    "apps/backend/app/tools/client_tools/browser/args/tabs.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/tabs.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/tabs.py",
+     "apps/backend/app/tools/client_tools/browser/args/tabs.py",
      "required for select and close;"
     ]
    ],
@@ -6440,21 +6851,22 @@
     "tool-browser_logs"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/logs.py",
-    "apps/backend/app/tools/tool_models/browser_args/logs.py"
+    "apps/backend/app/tools/client_tools/browser/args/logs.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/logs.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_handler/browser/logs.py",
+     "apps/backend/app/tools/client_tools/browser/logs.py",
      "When a page result reports new errors or failed requests,"
     ],
     [
-     "apps/backend/app/tools/tool_handler/browser/logs.py",
+     "apps/backend/app/tools/client_tools/browser/logs.py",
      "filtered with level or failed_only."
     ],
     [
-     "apps/backend/app/tools/tool_handler/browser/logs.py",
+     "apps/backend/app/tools/client_tools/browser/logs.py",
      "and stay readable after navigating;"
     ]
    ],
@@ -6465,17 +6877,18 @@
     "tool-browser_logs#kind"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/logs.py",
-    "apps/backend/app/tools/tool_models/browser_args/logs.py"
+    "apps/backend/app/tools/client_tools/browser/args/logs.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/logs.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/logs.py",
+     "apps/backend/app/tools/client_tools/browser/args/logs.py",
      "console for console messages and uncaught errors,"
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/logs.py",
+     "apps/backend/app/tools/client_tools/browser/args/logs.py",
      "network for requests."
     ]
    ],
@@ -6486,17 +6899,18 @@
     "tool-browser_logs#since"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/logs.py",
-    "apps/backend/app/tools/tool_models/browser_args/logs.py"
+    "apps/backend/app/tools/client_tools/browser/args/logs.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/logs.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/logs.py",
+     "apps/backend/app/tools/client_tools/browser/args/logs.py",
      "Sequence number to read from,"
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/logs.py",
+     "apps/backend/app/tools/client_tools/browser/args/logs.py",
      "or 0 for all still kept."
     ]
    ],
@@ -6507,17 +6921,18 @@
     "tool-browser_logs#level"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/logs.py",
-    "apps/backend/app/tools/tool_models/browser_args/logs.py"
+    "apps/backend/app/tools/client_tools/browser/args/logs.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/logs.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/logs.py",
+     "apps/backend/app/tools/client_tools/browser/args/logs.py",
      "the lowest level to include,"
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/logs.py",
+     "apps/backend/app/tools/client_tools/browser/args/logs.py",
      "Null includes all levels."
     ]
    ],
@@ -6528,9 +6943,10 @@
     "tool-browser_logs#failed_only"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/logs.py",
-    "apps/backend/app/tools/tool_models/browser_args/logs.py"
+    "apps/backend/app/tools/client_tools/browser/args/logs.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/logs.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [],
    "zh_sha": "967d2fe480b6da2b"
@@ -6540,13 +6956,14 @@
     "tool-browser_logs#pattern"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/logs.py",
-    "apps/backend/app/tools/tool_models/browser_args/logs.py"
+    "apps/backend/app/tools/client_tools/browser/args/logs.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/logs.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/logs.py",
+     "apps/backend/app/tools/client_tools/browser/args/logs.py",
      "Case-insensitive substring of the console message text or the request URL."
     ]
    ],
@@ -6557,17 +6974,18 @@
     "tool-browser_logs#limit"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/logs.py",
-    "apps/backend/app/tools/tool_models/browser_args/logs.py"
+    "apps/backend/app/tools/client_tools/browser/args/logs.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/logs.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/logs.py",
+     "apps/backend/app/tools/client_tools/browser/args/logs.py",
      "ignored when reading a body."
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/logs.py",
+     "apps/backend/app/tools/client_tools/browser/args/logs.py",
      "Maximum entries to return;"
     ]
    ],
@@ -6578,17 +6996,18 @@
     "tool-browser_logs#body"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/logs.py",
-    "apps/backend/app/tools/tool_models/browser_args/logs.py"
+    "apps/backend/app/tools/client_tools/browser/args/logs.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/logs.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/logs.py",
+     "apps/backend/app/tools/client_tools/browser/args/logs.py",
      "since and pattern must be null and failed_only false."
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/logs.py",
+     "apps/backend/app/tools/client_tools/browser/args/logs.py",
      "the #N of a listed request,"
     ]
    ],
@@ -6599,21 +7018,22 @@
     "tool-browser_evaluate"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/evaluate.py",
-    "apps/backend/app/tools/tool_models/browser_args/evaluate.py"
+    "apps/backend/app/tools/client_tools/browser/args/evaluate.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/evaluate.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_handler/browser/evaluate.py",
+     "apps/backend/app/tools/client_tools/browser/evaluate.py",
      "Run a JavaScript expression in a built-in browser tab's page context (its globals,"
     ],
     [
-     "apps/backend/app/tools/tool_handler/browser/evaluate.py",
+     "apps/backend/app/tools/client_tools/browser/evaluate.py",
      "and fix a page you are developing in its source."
     ],
     [
-     "apps/backend/app/tools/tool_handler/browser/evaluate.py",
+     "apps/backend/app/tools/client_tools/browser/evaluate.py",
      "so things that need one (opening windows,"
     ]
    ],
@@ -6624,9 +7044,10 @@
     "tool-browser_evaluate#intent"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/evaluate.py",
-    "apps/backend/app/tools/tool_models/browser_args/evaluate.py"
+    "apps/backend/app/tools/client_tools/browser/args/evaluate.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/evaluate.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
@@ -6649,21 +7070,22 @@
     "tool-browser_evaluate#expression"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/evaluate.py",
-    "apps/backend/app/tools/tool_models/browser_args/evaluate.py"
+    "apps/backend/app/tools/client_tools/browser/args/evaluate.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/evaluate.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/evaluate.py",
+     "apps/backend/app/tools/client_tools/browser/args/evaluate.py",
      "and a value over 8,000 characters is cut off."
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/evaluate.py",
+     "apps/backend/app/tools/client_tools/browser/args/evaluate.py",
      "a returned Promise is awaited."
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/evaluate.py",
+     "apps/backend/app/tools/client_tools/browser/args/evaluate.py",
      "wrap statements in an IIFE,"
     ]
    ],
@@ -6674,17 +7096,18 @@
     "tool-browser_evaluate#ref"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py",
-    "apps/backend/app/tools/tool_handler/browser/evaluate.py",
-    "apps/backend/app/tools/tool_models/browser_args/evaluate.py"
+    "apps/backend/app/tools/client_tools/browser/args/evaluate.py",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py",
+    "apps/backend/app/tools/client_tools/browser/evaluate.py",
+    "apps/backend/app/tools/client_tools/client_tool.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/browser_args/evaluate.py",
+     "apps/backend/app/tools/client_tools/browser/args/evaluate.py",
      "the way to reach content inside iframes (cross-origin too)."
     ],
     [
-     "apps/backend/app/tools/tool_models/browser_args/evaluate.py",
+     "apps/backend/app/tools/client_tools/browser/args/evaluate.py",
      "Element ref from a snapshot,"
     ]
    ],
@@ -6966,7 +7389,7 @@
    ],
    "zh_sha": "ddb2702cc775afc1"
   },
-  "c97de43f664cc614": {
+  "df9ab39ccb94a610": {
    "entries": [
     "tool-session_send"
    ],
@@ -6988,7 +7411,7 @@
      "and point at files by path instead of pasting them."
     ]
    ],
-   "zh_sha": "da39a3ee5e6b4b0d"
+   "zh_sha": "08858e165ae47b93"
   },
   "c3b4814e2677ade3": {
    "entries": [
@@ -7167,20 +7590,20 @@
     "tool-read_configuration"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/configuration/read_configuration.py",
-    "apps/backend/app/tools/tool_models/configuration_args.py"
+    "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
+    "apps/backend/app/core/tool/handler/read_configuration.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_handler/configuration/read_configuration.py",
+     "apps/backend/app/core/tool/handler/read_configuration.py",
      "The terminal permission mode and terminal sandbox grants are reported read-only:"
     ],
     [
-     "apps/backend/app/tools/tool_handler/configuration/read_configuration.py",
+     "apps/backend/app/core/tool/handler/read_configuration.py",
      "and to answer questions about the current setup."
     ],
     [
-     "apps/backend/app/tools/tool_handler/configuration/read_configuration.py",
+     "apps/backend/app/core/tool/handler/read_configuration.py",
      "Read how cosir is configured on this computer:"
     ]
    ],
@@ -7191,16 +7614,16 @@
     "tool-read_configuration#domains"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/configuration/read_configuration.py",
-    "apps/backend/app/tools/tool_models/configuration_args.py"
+    "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
+    "apps/backend/app/core/tool/handler/read_configuration.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/configuration_args.py",
+     "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
      "null reads all of them."
     ],
     [
-     "apps/backend/app/tools/tool_models/configuration_args.py",
+     "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
      "Which parts to read;"
     ]
    ],
@@ -7211,20 +7634,20 @@
     "tool-propose_configuration"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py",
-    "apps/backend/app/tools/tool_models/configuration_args.py"
+    "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
+    "apps/backend/app/core/tool/handler/propose_configuration.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py",
+     "apps/backend/app/core/tool/handler/propose_configuration.py",
      "A new proposal for the same target replaces the earlier open one."
     ],
     [
-     "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py",
+     "apps/backend/app/core/tool/handler/propose_configuration.py",
      "Propose changes to cosir's configuration (MCP servers,"
     ],
     [
-     "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py",
+     "apps/backend/app/core/tool/handler/propose_configuration.py",
      "environment settings) for the user to apply."
     ]
    ],
@@ -7235,12 +7658,12 @@
     "tool-propose_configuration#title"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py",
-    "apps/backend/app/tools/tool_models/configuration_args.py"
+    "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
+    "apps/backend/app/core/tool/handler/propose_configuration.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/configuration_args.py",
+     "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
      "Short summary of the proposal in the user's language."
     ]
    ],
@@ -7251,12 +7674,12 @@
     "tool-propose_configuration#changes"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py",
-    "apps/backend/app/tools/tool_models/configuration_args.py"
+    "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
+    "apps/backend/app/core/tool/handler/propose_configuration.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/configuration_args.py",
+     "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
      "applied in this order."
     ]
    ],
@@ -7267,16 +7690,16 @@
     "tool-propose_configuration#secrets"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py",
-    "apps/backend/app/tools/tool_models/configuration_args.py"
+    "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
+    "apps/backend/app/core/tool/handler/propose_configuration.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/configuration_args.py",
+     "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
      "Secrets only the user may fill in;"
     ],
     [
-     "apps/backend/app/tools/tool_models/configuration_args.py",
+     "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
      "you never see their values."
     ]
    ],
@@ -7287,8 +7710,8 @@
     "tool-propose_configuration#secrets.id"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py",
-    "apps/backend/app/tools/tool_models/configuration_args.py"
+    "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
+    "apps/backend/app/core/tool/handler/propose_configuration.py"
    ],
    "anchors": [],
    "zh_sha": "05912bec1025b97c"
@@ -7298,16 +7721,16 @@
     "tool-propose_configuration#secrets.label"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py",
-    "apps/backend/app/tools/tool_models/configuration_args.py"
+    "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
+    "apps/backend/app/core/tool/handler/propose_configuration.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/configuration_args.py",
+     "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
      "What the user is asked for,"
     ],
     [
-     "apps/backend/app/tools/tool_models/configuration_args.py",
+     "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
      "in the user's language."
     ]
    ],
@@ -7318,12 +7741,12 @@
     "tool-propose_configuration#secrets.hint"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py",
-    "apps/backend/app/tools/tool_models/configuration_args.py"
+    "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
+    "apps/backend/app/core/tool/handler/propose_configuration.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/configuration_args.py",
+     "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
      "the permissions the token needs."
     ]
    ],
@@ -7334,12 +7757,12 @@
     "tool-propose_configuration#secrets.help_url"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py",
-    "apps/backend/app/tools/tool_models/configuration_args.py"
+    "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
+    "apps/backend/app/core/tool/handler/propose_configuration.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/configuration_args.py",
+     "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
      "Where the user can get it."
     ]
    ],
@@ -7350,12 +7773,12 @@
     "tool-propose_configuration#secrets.variable"
    ],
    "sources": [
-    "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py",
-    "apps/backend/app/tools/tool_models/configuration_args.py"
+    "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
+    "apps/backend/app/core/tool/handler/propose_configuration.py"
    ],
    "anchors": [
     [
-     "apps/backend/app/tools/tool_models/configuration_args.py",
+     "apps/backend/app/core/tool/handler/configuration/configuration_args.py",
      "Environment variable the value is stored in;"
     ]
    ],
@@ -7552,26 +7975,6 @@
    ],
    "zh_sha": "50316fefb0d0e74c"
   },
-  "64d403df903a643e": {
-   "entries": [
-    "tool-ask_user#questions.options.preview"
-   ],
-   "sources": [
-    "apps/backend/app/core/tool/handler/ask_user.py",
-    "apps/backend/app/core/tool/handler/question/ask_user_args.py"
-   ],
-   "anchors": [
-    [
-     "apps/backend/app/core/tool/handler/question/ask_user_args.py",
-     "Optional preview content rendered when this option is focused."
-    ],
-    [
-     "apps/backend/app/core/tool/handler/question/ask_user_args.py",
-     "or visual comparisons that help users compare options."
-    ]
-   ],
-   "zh_sha": "a300f133ef6c7ddc"
-  },
   "a5714e74687cea50": {
    "entries": [
     "tool-ask_user#questions.multi_select"
@@ -7588,7 +7991,186 @@
    ],
    "zh_sha": "3d36b44213cf5e44"
   },
-  "a723de292087380c": {
+  "f66851aecb5694ef": {
+   "entries": [
+    "tool-show_widget"
+   ],
+   "sources": [
+    "apps/backend/app/tools/client_tools/client_tool.py",
+    "apps/backend/app/tools/client_tools/widget/args.py",
+    "apps/backend/app/tools/client_tools/widget/show_widget.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/client_tools/widget/show_widget.py",
+     "Load the cosir-widgets skill before your first widget in a session;"
+    ],
+    [
+     "apps/backend/app/tools/client_tools/widget/show_widget.py",
+     "options the user should pick by how they look."
+    ],
+    [
+     "apps/backend/app/tools/client_tools/widget/show_widget.py",
+     "Put an interactive widget in your reply,"
+    ]
+   ],
+   "zh_sha": "43debdeb07d7d826"
+  },
+  "f6b01bb965207dc1": {
+   "entries": [
+    "tool-show_widget#title"
+   ],
+   "sources": [
+    "apps/backend/app/tools/client_tools/client_tool.py",
+    "apps/backend/app/tools/client_tools/widget/args.py",
+    "apps/backend/app/tools/client_tools/widget/show_widget.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/client_tools/widget/args.py",
+     "Give each widget in a reply its own title;"
+    ],
+    [
+     "apps/backend/app/tools/client_tools/widget/args.py",
+     "and you use it to edit the widget later."
+    ],
+    [
+     "apps/backend/app/tools/client_tools/widget/args.py",
+     "The user sees it above the widget,"
+    ]
+   ],
+   "zh_sha": "63a435bfd45f84dc"
+  },
+  "59f2da96296c8e81": {
+   "entries": [
+    "tool-show_widget#widget_code"
+   ],
+   "sources": [
+    "apps/backend/app/tools/client_tools/client_tool.py",
+    "apps/backend/app/tools/client_tools/widget/args.py",
+    "apps/backend/app/tools/client_tools/widget/show_widget.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/client_tools/widget/args.py",
+     "or code starting with `<svg`."
+    ],
+    [
+     "apps/backend/app/tools/client_tools/widget/args.py",
+     "then `<script>` last."
+    ],
+    [
+     "apps/backend/app/tools/client_tools/widget/args.py",
+     "one short `<style>`,"
+    ]
+   ],
+   "zh_sha": "56085b02ea54afe5"
+  },
+  "c376281b89730f26": {
+   "entries": [
+    "tool-edit_widget"
+   ],
+   "sources": [
+    "apps/backend/app/tools/client_tools/widget/args.py",
+    "apps/backend/app/tools/client_tools/widget/edit_widget.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/client_tools/widget/edit_widget.py",
+     "the new version appears in this reply and the old one stays as it was."
+    ],
+    [
+     "apps/backend/app/tools/client_tools/widget/edit_widget.py",
+     "A widget from this reply is updated in place."
+    ],
+    [
+     "apps/backend/app/tools/client_tools/widget/edit_widget.py",
+     "by exact replacements on its latest code,"
+    ]
+   ],
+   "zh_sha": "519b02534cfc0281"
+  },
+  "07ad99f0dd0a9e3e": {
+   "entries": [
+    "tool-edit_widget#title"
+   ],
+   "sources": [
+    "apps/backend/app/tools/client_tools/widget/args.py",
+    "apps/backend/app/tools/client_tools/widget/edit_widget.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/client_tools/widget/args.py",
+     "The title of the widget to change,"
+    ],
+    [
+     "apps/backend/app/tools/client_tools/widget/args.py",
+     "exactly as you gave it."
+    ]
+   ],
+   "zh_sha": "8d97f86381f99ca4"
+  },
+  "9d363be314639c46": {
+   "entries": [
+    "tool-edit_widget#edits"
+   ],
+   "sources": [
+    "apps/backend/app/tools/client_tools/widget/args.py",
+    "apps/backend/app/tools/client_tools/widget/edit_widget.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/client_tools/widget/args.py",
+     "If one cannot be applied,"
+    ]
+   ],
+   "zh_sha": "a05d9d25290d9d8e"
+  },
+  "21bbaed00d54f3f0": {
+   "entries": [
+    "tool-edit_widget#edits.old_string"
+   ],
+   "sources": [
+    "apps/backend/app/tools/client_tools/widget/args.py",
+    "apps/backend/app/tools/client_tools/widget/edit_widget.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/builtin_skills/cosir-widgets/SKILL.md",
+     "include neighboring text to make it unique."
+    ],
+    [
+     "apps/backend/app/tools/client_tools/widget/args.py",
+     "Exact text in the widget's latest code."
+    ],
+    [
+     "apps/backend/app/tools/client_tools/widget/args.py",
+     "It must occur exactly once;"
+    ]
+   ],
+   "zh_sha": "8ad7381e1ebe7c2d"
+  },
+  "002f82871a065d18": {
+   "entries": [
+    "tool-edit_widget#edits.new_string"
+   ],
+   "sources": [
+    "apps/backend/app/tools/client_tools/widget/args.py",
+    "apps/backend/app/tools/client_tools/widget/edit_widget.py"
+   ],
+   "anchors": [
+    [
+     "apps/backend/app/tools/client_tools/widget/args.py",
+     "The text to put in its place;"
+    ],
+    [
+     "apps/backend/app/tools/client_tools/widget/args.py",
+     "empty deletes old_string."
+    ]
+   ],
+   "zh_sha": "d47d6aac46dca930"
+  },
+  "3e507a8ce2e7bab5": {
    "entries": [
     "tool-present_deliverables"
    ],
@@ -7599,18 +8181,18 @@
    "anchors": [
     [
      "apps/backend/app/tools/tool_handler/present_deliverables.py",
-     "Show deliverables to the user as cards above your reply:"
+     "do not restate the contents or the note in your reply."
     ],
     [
      "apps/backend/app/tools/tool_handler/present_deliverables.py",
-     "do not restate the contents or the note in your reply."
+     "Show deliverables to the user as cards in your reply:"
     ],
     [
      "apps/backend/app/tools/tool_handler/present_deliverables.py",
      "Use this for anything the user would want to open"
     ]
    ],
-   "zh_sha": "32b03d5b51e6206f"
+   "zh_sha": "0650a2d9aa3b24fe"
   },
   "ea436633facaa3c5": {
    "entries": [
@@ -7929,7 +8511,11 @@
   }
  },
  "files": {
-  "apps/backend/app/assistant_transport/service/assistant_transport_service.py": "2df79a142f8b8441",
+  "apps/backend/app/assistant_transport/service/assistant_transport_service.py": "ef0ea8e33f133484",
+  "apps/backend/app/builtin_skills/cosir-widgets/SKILL.md": "bbcbfe2a16675cec",
+  "apps/backend/app/common/config/constant.py": "8fded9743274c85c",
+  "apps/backend/app/common/datetime_utils.py": "27dfc5f749cddeb3",
+  "apps/backend/app/common/network_failure.py": "349113fe9503f337",
   "apps/backend/app/core/context/prompt_sources/cache.py": "8bb2307327e49ed5",
   "apps/backend/app/core/context/prompt_sources/registry.py": "73151e4a54defc57",
   "apps/backend/app/core/context/prompt_sources/source.py": "229dc5aca7578238",
@@ -7942,43 +8528,46 @@
   "apps/backend/app/core/context/prompt_sources/sources/skills.py": "483fef52910533cc",
   "apps/backend/app/core/context/prompt_sources/sources/workspace_instructions.py": "44a21a72c347d10f",
   "apps/backend/app/core/context/prompt_sources/view.py": "d365161d27cab7a7",
-  "apps/backend/app/core/context/runtime_message_context_manager.py": "2312a271d9773790",
-  "apps/backend/app/core/context/system_prompt_builder.py": "793971c1852b0911",
+  "apps/backend/app/core/context/runtime_message_context_manager.py": "acc9ebb05c63b244",
+  "apps/backend/app/core/context/system_prompt_builder.py": "6f1c8dbf49fb2d0c",
   "apps/backend/app/core/context/tool_call_closure.py": "6ce3bce77d77844e",
-  "apps/backend/app/core/llm_provider/anthropic/anthropic_messages.py": "1e9385c9127e2a0a",
-  "apps/backend/app/core/orchestration/reporting.py": "c91a889e41c01c05",
-  "apps/backend/app/core/orchestration/stop_policy.py": "4ec0c964a21e9836",
-  "apps/backend/app/core/session_actor.py": "5efe61b61149e15d",
-  "apps/backend/app/core/session_execution.py": "265a6f5a728b1f39",
+  "apps/backend/app/core/llm_provider/anthropic/anthropic_messages.py": "ca7590b643dfc78c",
+  "apps/backend/app/core/orchestration/reporting.py": "f0645999aa178d35",
+  "apps/backend/app/core/orchestration/stop_policy.py": "02e455a6ce5ad6eb",
+  "apps/backend/app/core/session_actor.py": "e5f6993b84d55339",
+  "apps/backend/app/core/session_execution.py": "c612af37fa9e77ff",
   "apps/backend/app/core/tool/execute/full_output_file.py": "89a55b97439a17f5",
   "apps/backend/app/core/tool/execute/tool_access_gate.py": "a1809410b71e1115",
   "apps/backend/app/core/tool/execute/tool_executor.py": "0b8d35064f0cbb2b",
   "apps/backend/app/core/tool/execute/tool_output_budget.py": "874377b77548b95e",
-  "apps/backend/app/core/tool/handler/ask_user.py": "93276c87ac3020b8",
+  "apps/backend/app/core/tool/handler/ask_user.py": "e10743fb26895f64",
+  "apps/backend/app/core/tool/handler/configuration/configuration_args.py": "64d917a49963ed98",
   "apps/backend/app/core/tool/handler/deferred/catalog_search.py": "92b22201e47ef427",
   "apps/backend/app/core/tool/handler/deferred/deferred_catalog.py": "61f1700c8aea3b60",
   "apps/backend/app/core/tool/handler/deferred/tool_search_args.py": "7dae4f29f4c03277",
   "apps/backend/app/core/tool/handler/mcp_registry/search_mcp_registry_args.py": "afa20a045351c76a",
   "apps/backend/app/core/tool/handler/next_step/offer_next_step_args.py": "1e8c8f2b54ecb5de",
-  "apps/backend/app/core/tool/handler/offer_next_step.py": "a51a6cc87a2928a7",
+  "apps/backend/app/core/tool/handler/offer_next_step.py": "c5c4ba1c7df2786f",
+  "apps/backend/app/core/tool/handler/propose_configuration.py": "b8e976dbd5af8c4c",
   "apps/backend/app/core/tool/handler/question/ask_user_answers.py": "bfbc8c3b94cc1f93",
-  "apps/backend/app/core/tool/handler/question/ask_user_args.py": "20abbcb63ffb9267",
-  "apps/backend/app/core/tool/handler/search_mcp_registry.py": "b53af5195768b5e2",
-  "apps/backend/app/core/tool/handler/tool_search.py": "3b2c6935f15dacc6",
+  "apps/backend/app/core/tool/handler/question/ask_user_args.py": "0b4da0bf783f48c1",
+  "apps/backend/app/core/tool/handler/read_configuration.py": "bc4a5e5e0a274dcf",
+  "apps/backend/app/core/tool/handler/search_mcp_registry.py": "ae8b70e9511934b5",
+  "apps/backend/app/core/tool/handler/tool_search.py": "2b00623273024985",
   "apps/backend/app/core/tool/handler/wait/wait_messages_args.py": "3b590a946c74cb6c",
-  "apps/backend/app/core/tool/handler/wait_messages.py": "c7f0af9faa6d30ef",
+  "apps/backend/app/core/tool/handler/wait_messages.py": "8129b99c9724e18d",
   "apps/backend/app/core/tool/handler/web/firecrawl_client.py": "2c0b090bd6fee73c",
   "apps/backend/app/core/tool/handler/web/web_fetch_args.py": "bb75cb962d5f7fc7",
   "apps/backend/app/core/tool/handler/web/web_search_args.py": "3d19dcf7b0ecd87a",
-  "apps/backend/app/core/tool/handler/web_fetch.py": "2857f60917ed64cb",
-  "apps/backend/app/core/tool/handler/web_search.py": "8ac1bf2026d3ca82",
+  "apps/backend/app/core/tool/handler/web_fetch.py": "f84fb895707ae12a",
+  "apps/backend/app/core/tool/handler/web_search.py": "fb96afe65b0209d4",
   "apps/backend/app/core/tool/multi_agent/args/delegate_task_args.py": "d89d89bc105f4e2c",
-  "apps/backend/app/core/tool/multi_agent/delegate_task.py": "09658654cb752e28",
+  "apps/backend/app/core/tool/multi_agent/delegate_task.py": "dbf6ab1bfdd0a7f4",
   "apps/backend/app/core/tool/multi_agent/outgoing_message.py": "2eb517c33b89b0bc",
   "apps/backend/app/core/tool/results/external_content.py": "45100b5e405cf154",
-  "apps/backend/app/core/tool/results/tool_awaiting_decision.py": "bb038d557de35cb0",
+  "apps/backend/app/core/tool/results/tool_awaiting_decision.py": "0c348f31d6376761",
   "apps/backend/app/core/tool/results/tool_cancelled.py": "7bac37859172b23f",
-  "apps/backend/app/core/tool/results/tool_error.py": "307cd2cd20bb370b",
+  "apps/backend/app/core/tool/results/tool_error.py": "46d3fbcc80dfd942",
   "apps/backend/app/core/tool/results/tool_success.py": "b6e7d6ce9a97bdc3",
   "apps/backend/app/core/tool/session_management/args/session_list_args.py": "fc2cad54861c2d01",
   "apps/backend/app/core/tool/session_management/args/session_read_args.py": "3fe6f4be6c400136",
@@ -7986,99 +8575,103 @@
   "apps/backend/app/core/tool/session_management/args/session_stop_args.py": "58baab1417d6f6b9",
   "apps/backend/app/core/tool/session_management/args/start_session_args.py": "e98677381ce64277",
   "apps/backend/app/core/tool/session_management/progress.py": "b21ba0fdd794e171",
-  "apps/backend/app/core/tool/session_management/session_list.py": "ebbaeedd837332a4",
-  "apps/backend/app/core/tool/session_management/session_read.py": "7395d24254800c19",
-  "apps/backend/app/core/tool/session_management/session_send.py": "7c92af27f375aed0",
-  "apps/backend/app/core/tool/session_management/session_stop.py": "0ff03ecd74136168",
-  "apps/backend/app/core/tool/session_management/start_session.py": "10c7045a105234d3",
+  "apps/backend/app/core/tool/session_management/session_list.py": "b7af1552dc9c5868",
+  "apps/backend/app/core/tool/session_management/session_read.py": "053d12ce90aa7a50",
+  "apps/backend/app/core/tool/session_management/session_send.py": "251af9e2f0f9a246",
+  "apps/backend/app/core/tool/session_management/session_stop.py": "968efe4ef4c0ede7",
+  "apps/backend/app/core/tool/session_management/start_session.py": "81acfa26cacca3fd",
   "apps/backend/app/core/tool/validation/arguments.py": "105d9fc9bb5736ed",
   "apps/backend/app/core/tool/validation/call_arguments.py": "6bbcb6e580a08cc0",
   "apps/backend/app/core/tool/validation/raw_arguments.py": "f9c29ebc16822fc8",
   "apps/backend/app/core/tool/validation/regex_argument.py": "daf6ae29fac86a6d",
-  "apps/backend/app/core/workflow/branch/session_title.py": "33bcf3e7c4dc6486",
-  "apps/backend/app/core/workflow/cancel/stop_cause.py": "08ea5406857b092c",
+  "apps/backend/app/core/workflow/branch/session_title.py": "9a87ea8fe064d5ea",
+  "apps/backend/app/core/workflow/cancel/stop_cause.py": "430df13973b29247",
   "apps/backend/app/core/workflow/execution_state/react_route.py": "81bf0ef38b87fd9d",
   "apps/backend/app/core/workflow/message_queue/message_bodies/__init__.py": "8b306e4afbf71411",
   "apps/backend/app/core/workflow/message_queue/message_bodies/agent_message.py": "d5643b27ee9809bc",
-  "apps/backend/app/core/workflow/message_queue/message_bodies/background_result.py": "0c9da4dd815bb4db",
-  "apps/backend/app/core/workflow/message_queue/message_bodies/decision.py": "df5d060af6668807",
+  "apps/backend/app/core/workflow/message_queue/message_bodies/background_result.py": "3ab41ef2be208e80",
+  "apps/backend/app/core/workflow/message_queue/message_bodies/decision.py": "9031fdd42ba8cf0d",
   "apps/backend/app/core/workflow/message_queue/message_bodies/notice.py": "d45f5ec5d628f2c5",
   "apps/backend/app/core/workflow/message_queue/message_bodies/rendering.py": "d00198f00e255214",
   "apps/backend/app/core/workflow/message_queue/message_bodies/tool_image.py": "d3432ab8c2cd4e7a",
   "apps/backend/app/core/workflow/message_queue/message_bodies/user_input.py": "fea691ad4748c0cb",
-  "apps/backend/app/core/workflow/nodes/finalize_max_steps.py": "dd5eb6a1b4d7ff8a",
-  "apps/backend/app/core/workflow/nodes/model_node.py": "112bcc8ac640e890",
-  "apps/backend/app/core/workflow/nodes/prepare_input_node.py": "7981e82a2690ba28",
-  "apps/backend/app/core/workflow/nodes/structured_output_node.py": "8623a7d95db5ea09",
-  "apps/backend/app/core/workflow/nodes/tool_observation_projection.py": "6696c951009c4420",
-  "apps/backend/app/core/workflow/nodes/tools_node.py": "fdbeb1e7f629791b",
-  "apps/backend/app/core/workflow/notices/drive_notices.py": "2b4d0d310ad90af0",
-  "apps/backend/app/core/workflow/notices/finish_reminder.py": "054cb29cd0af6783",
-  "apps/backend/app/core/workflow/notices/request_notices.py": "7426733a5a4661ed",
-  "apps/backend/app/core/workflow/run_driver.py": "801f2f579684c13f",
-  "apps/backend/app/core/workflow/run_failure.py": "dd7307b36a90710b",
-  "apps/backend/app/core/workflow/run_outcome_for_model.py": "fe9a17c062df4bd9",
-  "apps/backend/app/core/workflow/user_decision/decision_expiry.py": "23c3b44658bc7209",
-  "apps/backend/app/core/workflow/workflow.py": "022717f70f9e7d4d",
+  "apps/backend/app/core/workflow/nodes/finalize_max_steps.py": "841ac9beaaae89ee",
+  "apps/backend/app/core/workflow/nodes/model_node.py": "5ce06a2e3b39fffc",
+  "apps/backend/app/core/workflow/nodes/model_stream_state_machine.py": "ee3aca04271ddfb7",
+  "apps/backend/app/core/workflow/nodes/prepare_input_node.py": "d882380ead7392c3",
+  "apps/backend/app/core/workflow/nodes/structured_output_node.py": "1213e76af732e572",
+  "apps/backend/app/core/workflow/nodes/tool_observation_projection.py": "92b1b993199fef64",
+  "apps/backend/app/core/workflow/nodes/tools_node.py": "443e6fcbf6814f7f",
+  "apps/backend/app/core/workflow/notices/drive_notices.py": "26713c251a0cbc14",
+  "apps/backend/app/core/workflow/notices/finish_reminder.py": "a94f1bba4a68295f",
+  "apps/backend/app/core/workflow/notices/request_notices.py": "f2aa1e01a9f17570",
+  "apps/backend/app/core/workflow/run_driver.py": "15d8c6c2102ab668",
+  "apps/backend/app/core/workflow/run_failure.py": "50c29b181182e53f",
+  "apps/backend/app/core/workflow/run_outcome_for_model.py": "02275b9ee1be3e9a",
+  "apps/backend/app/core/workflow/user_decision/decision_expiry.py": "6e41205f5f48b720",
+  "apps/backend/app/core/workflow/user_decision/held_call.py": "88cb0e159d016e75",
+  "apps/backend/app/core/workflow/workflow.py": "34f51c5266e9c255",
   "apps/backend/app/models/configuration_proposal.py": "09613e3d8b45fcaa",
   "apps/backend/app/models/message_context/capsules/grammar/capsule.py": "8e19c761b59a268b",
+  "apps/backend/app/models/message_context/capsules/grammar/quote_capsule.py": "dca15f5600db0394",
   "apps/backend/app/models/session/session_proposal.py": "9e58450b8dede6f2",
   "apps/backend/app/service/configuration/proposal/configuration_proposal_service.py": "8b5d3564a2ea44e2",
-  "apps/backend/app/service/conversation/session_context_service.py": "181ad57871c69909",
-  "apps/backend/app/service/conversation/tool_decision_service.py": "ec1f8c9285dc7983",
-  "apps/backend/app/service/recover_service.py": "fca398326bf2c723",
-  "apps/backend/app/service/session/fork_source.py": "4dd53c90814c8be9",
+  "apps/backend/app/service/conversation/session_context_service.py": "d822ebb535d7cc23",
+  "apps/backend/app/service/conversation/tool_decision_service.py": "ed35aa90732bfcfd",
+  "apps/backend/app/service/recover_service.py": "9b40b3b57fac51f5",
+  "apps/backend/app/service/session/fork_source.py": "d7c0d43376916925",
   "apps/backend/app/service/session/session_proposal_service.py": "50e546ba755d5e44",
   "apps/backend/app/service/session/started_session_identity.py": "a5422182dbe3d0f3",
+  "apps/backend/app/tools/client_tools/browser/act.py": "c6ecd24c3593059d",
+  "apps/backend/app/tools/client_tools/browser/args/_shared.py": "27bfc21b520f79ea",
+  "apps/backend/app/tools/client_tools/browser/args/act.py": "08cc4b202d64bb9c",
+  "apps/backend/app/tools/client_tools/browser/args/evaluate.py": "6f7e28ca948d5339",
+  "apps/backend/app/tools/client_tools/browser/args/logs.py": "77133d9e6992d0b4",
+  "apps/backend/app/tools/client_tools/browser/args/navigate.py": "48e3cd62e4006091",
+  "apps/backend/app/tools/client_tools/browser/args/screenshot.py": "c845f6ca58fb5d61",
+  "apps/backend/app/tools/client_tools/browser/args/snapshot.py": "3364ce7d80510ab8",
+  "apps/backend/app/tools/client_tools/browser/args/tabs.py": "5172024c1e666ae2",
+  "apps/backend/app/tools/client_tools/browser/browser_tool.py": "5927ae93f7294fb3",
+  "apps/backend/app/tools/client_tools/browser/evaluate.py": "6688735dd5a33b7e",
+  "apps/backend/app/tools/client_tools/browser/logs.py": "93d09ebe0de7fef1",
+  "apps/backend/app/tools/client_tools/browser/navigate.py": "8f0b986bc6860a30",
+  "apps/backend/app/tools/client_tools/browser/rendering.py": "ed97d7e4ac454c6b",
+  "apps/backend/app/tools/client_tools/browser/screenshot.py": "bc6c03937db3e34b",
+  "apps/backend/app/tools/client_tools/browser/snapshot.py": "1b2587de3088e01a",
+  "apps/backend/app/tools/client_tools/browser/tabs.py": "37d16181507fd7ff",
+  "apps/backend/app/tools/client_tools/client_tool.py": "83b65bf9e115b4d3",
+  "apps/backend/app/tools/client_tools/host_call.py": "d0ff4ef1b56be8d5",
+  "apps/backend/app/tools/client_tools/widget/args.py": "4e4c124c32d295bd",
+  "apps/backend/app/tools/client_tools/widget/edit_widget.py": "9bcd06ca376fd10a",
+  "apps/backend/app/tools/client_tools/widget/show_widget.py": "c73202d76562869c",
   "apps/backend/app/tools/file_system/read_changes.py": "c4e19c5baebf9c8a",
   "apps/backend/app/tools/file_system/write_attribution.py": "c3087409b4f13aaa",
-  "apps/backend/app/tools/host/host_call.py": "254896d50b7b31b4",
   "apps/backend/app/tools/mcp/failure.py": "07c8f939c41fa5ca",
   "apps/backend/app/tools/mcp/mcp_tools.py": "cd6621b7c4959908",
   "apps/backend/app/tools/terminal_runtime/command/execution_result.py": "4164227571ebff7f",
   "apps/backend/app/tools/terminal_runtime/observation/wait.py": "2fb29c4302238faa",
   "apps/backend/app/tools/terminal_runtime/permissions/sandbox_capability.py": "05bacaad15c2a62e",
-  "apps/backend/app/tools/tool_handler/browser/act.py": "02669e73e7ce3891",
-  "apps/backend/app/tools/tool_handler/browser/browser_tool.py": "aa71479f5439878f",
-  "apps/backend/app/tools/tool_handler/browser/evaluate.py": "8de0c820e04de83c",
-  "apps/backend/app/tools/tool_handler/browser/logs.py": "1087bbe27086a475",
-  "apps/backend/app/tools/tool_handler/browser/navigate.py": "37727cfb1aae4797",
-  "apps/backend/app/tools/tool_handler/browser/rendering.py": "aa5e34c6d2b66e9a",
-  "apps/backend/app/tools/tool_handler/browser/screenshot.py": "e172760baebd557c",
-  "apps/backend/app/tools/tool_handler/browser/snapshot.py": "f9e8edb06ecaaa83",
-  "apps/backend/app/tools/tool_handler/browser/tabs.py": "8b9c05fb0ce64ae0",
-  "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py": "4d7a5e504e55c4ed",
-  "apps/backend/app/tools/tool_handler/configuration/read_configuration.py": "65748b6efac6e5f9",
-  "apps/backend/app/tools/tool_handler/file/edit_file.py": "caecc7cab8203579",
-  "apps/backend/app/tools/tool_handler/file/find_files.py": "4ffc795fb8d7bb79",
-  "apps/backend/app/tools/tool_handler/file/read_file.py": "b695fd69fde63029",
-  "apps/backend/app/tools/tool_handler/file/search_content.py": "f7fa3da4d035d6ec",
-  "apps/backend/app/tools/tool_handler/file/write_file.py": "5e0a92d5472341eb",
-  "apps/backend/app/tools/tool_handler/present_deliverables.py": "1b13e1b37bffe8c5",
-  "apps/backend/app/tools/tool_handler/skill_tool.py": "e9b461d1df6cd056",
+  "apps/backend/app/tools/tool_handler/file/edit_file.py": "60226daf064c3bcb",
+  "apps/backend/app/tools/tool_handler/file/find_files.py": "a91603eb40b64788",
+  "apps/backend/app/tools/tool_handler/file/read_file.py": "c2dab8711df653fe",
+  "apps/backend/app/tools/tool_handler/file/search_content.py": "1cdf6a2798a8d121",
+  "apps/backend/app/tools/tool_handler/file/write_file.py": "e58e65dc576c037b",
+  "apps/backend/app/tools/tool_handler/present_deliverables.py": "f0cbc6d534a8432f",
+  "apps/backend/app/tools/tool_handler/skill_tool.py": "a926770104e0edf6",
   "apps/backend/app/tools/tool_handler/terminal/command_conclusion.py": "6adee256db944871",
-  "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py": "2d1f0d113b60055c",
-  "apps/backend/app/tools/tool_handler/terminal/terminal_list.py": "755054eb862bc685",
-  "apps/backend/app/tools/tool_handler/terminal/terminal_read.py": "899de7a5eddeddaa",
-  "apps/backend/app/tools/tool_handler/terminal/terminal_stop.py": "39dfe4741a9e3146",
-  "apps/backend/app/tools/tool_handler/terminal/terminal_write.py": "67320dbb3bc31e2c",
-  "apps/backend/app/tools/tool_models/browser_args/_shared.py": "27bfc21b520f79ea",
-  "apps/backend/app/tools/tool_models/browser_args/act.py": "0f3256ed42bff6d4",
-  "apps/backend/app/tools/tool_models/browser_args/evaluate.py": "82344659e5ee7fcc",
-  "apps/backend/app/tools/tool_models/browser_args/logs.py": "1bef2f264c5cab71",
-  "apps/backend/app/tools/tool_models/browser_args/navigate.py": "07789ef3afc0e43b",
-  "apps/backend/app/tools/tool_models/browser_args/screenshot.py": "26e782225d467305",
-  "apps/backend/app/tools/tool_models/browser_args/snapshot.py": "9def1732446711be",
-  "apps/backend/app/tools/tool_models/browser_args/tabs.py": "5172024c1e666ae2",
-  "apps/backend/app/tools/tool_models/call_intent.py": "c2da7638e01658ff",
-  "apps/backend/app/tools/tool_models/configuration_args.py": "64d917a49963ed98",
+  "apps/backend/app/tools/tool_handler/terminal/execute_terminal.py": "c23a805302b50fc6",
+  "apps/backend/app/tools/tool_handler/terminal/terminal_list.py": "f347a88f0ac70507",
+  "apps/backend/app/tools/tool_handler/terminal/terminal_read.py": "a49a6c2dd048d0e3",
+  "apps/backend/app/tools/tool_handler/terminal/terminal_stop.py": "ce8606f16af80404",
+  "apps/backend/app/tools/tool_handler/terminal/terminal_write.py": "5c9cd84319a1ceac",
+  "apps/backend/app/tools/tool_models/call_intent.py": "91af26af39f8e256",
   "apps/backend/app/tools/tool_models/edit_file_args.py": "8edc40111b880f71",
   "apps/backend/app/tools/tool_models/find_files_args.py": "3d0e62e3ba9f9aaa",
   "apps/backend/app/tools/tool_models/present_deliverables_args.py": "a2e0dded3498f55e",
   "apps/backend/app/tools/tool_models/read_file_args.py": "b398ade9882947ea",
   "apps/backend/app/tools/tool_models/search_content_args.py": "2acc3035cf3c08e7",
   "apps/backend/app/tools/tool_models/skill_args.py": "ad089cb7f08f9e10",
-  "apps/backend/app/tools/tool_models/terminal/execute_terminal_args.py": "23f4b53287890773",
+  "apps/backend/app/tools/tool_models/terminal/execute_terminal_args.py": "6b40bd73fa5a687b",
   "apps/backend/app/tools/tool_models/terminal/terminal_list_args.py": "49c2cfb2215119f3",
   "apps/backend/app/tools/tool_models/terminal/terminal_read_args.py": "801c21aeac0c5f7f",
   "apps/backend/app/tools/tool_models/terminal/terminal_stop_args.py": "cfd588e070e4b21b",
@@ -8093,6 +8686,31 @@
    "conversation_state_service.py",
    "user_input_service.py"
   ],
+  "apps/backend/app/common": [
+   "__init__.py",
+   "atomic_write.py",
+   "datetime_utils.py",
+   "file_signature.py",
+   "file_utils.py",
+   "http_proxy.py",
+   "json_utils.py",
+   "linear_regex.py",
+   "message_content.py",
+   "network_failure.py",
+   "scope_config_directory.py",
+   "text_encoding.py",
+   "text_fingerprint.py",
+   "token_estimator.py",
+   "value_fingerprint.py",
+   "workspace_instruction.py",
+   "workspace_scope.py"
+  ],
+  "apps/backend/app/common/config": [
+   "__init__.py",
+   "configuration.py",
+   "constant.py",
+   "settings.py"
+  ],
   "apps/backend/app/core": [
    "__init__.py",
    "session_actor.py",
@@ -8102,7 +8720,7 @@
    "__init__.py",
    "context_entry.py",
    "context_store.py",
-   "final_reply.py",
+   "reply_body.py",
    "runtime_message_context_manager.py",
    "system_prompt_builder.py",
    "tool_call_closure.py",
@@ -8155,11 +8773,17 @@
    "__init__.py",
    "ask_user.py",
    "offer_next_step.py",
+   "propose_configuration.py",
+   "read_configuration.py",
    "search_mcp_registry.py",
    "tool_search.py",
    "wait_messages.py",
    "web_fetch.py",
    "web_search.py"
+  ],
+  "apps/backend/app/core/tool/handler/configuration": [
+   "__init__.py",
+   "configuration_args.py"
   ],
   "apps/backend/app/core/tool/handler/deferred": [
    "__init__.py",
@@ -8266,7 +8890,6 @@
    "react_execution_state.py",
    "react_route.py",
    "run_mailbox.py",
-   "run_usage_stats.py",
    "runtime_context.py",
    "tool_batch.py"
   ],
@@ -8304,6 +8927,7 @@
    "__init__.py",
    "decision_expiry.py",
    "decision_settlement.py",
+   "held_call.py",
    "incoming_decision_effects.py"
   ],
   "apps/backend/app/models": [
@@ -8314,6 +8938,7 @@
    "mcp_sign_in_target.py",
    "model_config_file.py",
    "model_config_record.py",
+   "reply_widget.py",
    "terminal_permissions.py",
    "terminal_sandbox_grants.py",
    "workspace_record.py"
@@ -8363,6 +8988,45 @@
    "session_service.py",
    "started_session_identity.py"
   ],
+  "apps/backend/app/tools/client_tools": [
+   "__init__.py",
+   "client_tool.py",
+   "errors.py",
+   "host_call.py",
+   "host_link.py"
+  ],
+  "apps/backend/app/tools/client_tools/browser": [
+   "__init__.py",
+   "act.py",
+   "browser_tool.py",
+   "browser_tools.py",
+   "errors.py",
+   "evaluate.py",
+   "logs.py",
+   "navigate.py",
+   "rendering.py",
+   "screenshot.py",
+   "snapshot.py",
+   "tabs.py"
+  ],
+  "apps/backend/app/tools/client_tools/browser/args": [
+   "__init__.py",
+   "_shared.py",
+   "act.py",
+   "evaluate.py",
+   "logs.py",
+   "navigate.py",
+   "screenshot.py",
+   "snapshot.py",
+   "tabs.py"
+  ],
+  "apps/backend/app/tools/client_tools/widget": [
+   "__init__.py",
+   "args.py",
+   "edit_widget.py",
+   "show_widget.py",
+   "widget_history.py"
+  ],
   "apps/backend/app/tools/file_system": [
    "__init__.py",
    "delivered_file_observation.py",
@@ -8373,12 +9037,6 @@
    "reads_in_output.py",
    "write_attribution.py",
    "write_policy.py"
-  ],
-  "apps/backend/app/tools/host": [
-   "__init__.py",
-   "errors.py",
-   "host_call.py",
-   "host_link.py"
   ],
   "apps/backend/app/tools/mcp": [
    "__init__.py",
@@ -8418,24 +9076,6 @@
    "present_deliverables.py",
    "skill_tool.py"
   ],
-  "apps/backend/app/tools/tool_handler/browser": [
-   "__init__.py",
-   "act.py",
-   "browser_tool.py",
-   "errors.py",
-   "evaluate.py",
-   "logs.py",
-   "navigate.py",
-   "rendering.py",
-   "screenshot.py",
-   "snapshot.py",
-   "tabs.py"
-  ],
-  "apps/backend/app/tools/tool_handler/configuration": [
-   "__init__.py",
-   "propose_configuration.py",
-   "read_configuration.py"
-  ],
   "apps/backend/app/tools/tool_handler/file": [
    "__init__.py",
    "edit_file.py",
@@ -8464,7 +9104,6 @@
   "apps/backend/app/tools/tool_models": [
    "__init__.py",
    "call_intent.py",
-   "configuration_args.py",
    "edit_file_args.py",
    "find_files_args.py",
    "present_deliverables_args.py",
@@ -8473,17 +9112,6 @@
    "skill_args.py",
    "text_read_result.py",
    "write_file_args.py"
-  ],
-  "apps/backend/app/tools/tool_models/browser_args": [
-   "__init__.py",
-   "_shared.py",
-   "act.py",
-   "evaluate.py",
-   "logs.py",
-   "navigate.py",
-   "screenshot.py",
-   "snapshot.py",
-   "tabs.py"
   ],
   "apps/backend/app/tools/tool_models/terminal": [
    "__init__.py",
@@ -8494,5 +9122,5 @@
    "terminal_write_args.py"
   ]
  },
- "tools_sha": "07b408023537b93c"
+ "tools_sha": "28030bf1ef7e16ba"
 }

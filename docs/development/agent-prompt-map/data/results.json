@@ -300,7 +300,7 @@
      "source": [
       "apps/backend/app/core/workflow/cancel/stop_cause.py:55-101",
       "apps/backend/app/core/tool/execute/tool_executor.py:75-92",
-      "apps/backend/app/tools/host/host_call.py:69-75"
+      "apps/backend/app/tools/client_tools/host_call.py:69-75"
      ],
      "see": [
       "res-terminal-result",
@@ -333,8 +333,8 @@
       "per-step"
      ],
      "desc": {
-      "zh": "三句不经工具本身、由 tools 节点直接写的结果：让位给新用户输入时的取消；需要用户决定的工具与其他调用同批时整批拒绝（每个调用都得同一句）；执行链本身抛异常时的内部错误，明说不是参数的错、可能跑了也可能没跑。",
-      "en": "Three results written by the tools node itself rather than by tools: the cancel when yielding to new user input; rejecting the whole batch when a user-decision tool shares it with other calls (each call gets the same sentence); and the internal error when the execution chain itself throws, stating it isn't the arguments' fault and may or may not have run."
+      "zh": "四句由 tools 节点直接写的结果：让位给新用户输入时的取消；同批前面的调用在等用户决定、后面的没执行；子 Agent 的调用需要审批时的拒绝，说清该写进汇报交给上级；执行链本身抛异常时的内部错误，明说不是参数的错、可能跑了也可能没跑。",
+      "en": "Four results written by the tools node itself: the cancel when yielding to new user input; calls skipped because an earlier one in the batch awaits the user; the refusal when a sub-agent's call needs approval, telling it to put the call in its report; and the internal error when the execution chain itself throws, stating it isn't the arguments' fault and may or may not have run."
      },
      "prompts": [
       {
@@ -750,7 +750,7 @@
       ]
      },
      "source": [
-      "apps/backend/app/config/constant.py:353-361",
+      "apps/backend/app/common/config/constant.py:353-361",
       "apps/backend/app/core/tool/execute/tool_output_budget.py:60-75",
       "apps/backend/app/core/tool/execute/tool_output_budget.py:165-220",
       "apps/backend/app/core/tool/execute/full_output_file.py:25-85"
@@ -901,7 +901,7 @@
       "apps/backend/app/core/tool/handler/web_search.py:55-70",
       "apps/backend/app/core/tool/handler/web_fetch.py:95-133",
       "apps/backend/app/tools/mcp/mcp_tools.py:200-256",
-      "apps/backend/app/tools/tool_handler/browser/rendering.py:27-35",
+      "apps/backend/app/tools/client_tools/browser/rendering.py:27-35",
       "apps/backend/app/core/context/prompt_sources/sources/server_instructions.py:68-94"
      ]
     },
@@ -992,7 +992,7 @@
      "source": [
       "apps/backend/app/core/context/tool_call_closure.py:140-151",
       "apps/backend/app/service/conversation/session_context_service.py:257",
-      "apps/backend/app/core/workflow/model_stream_state_machine.py:164"
+      "apps/backend/app/core/workflow/nodes/model_stream_state_machine.py:164"
      ],
      "see": [
       "flow-run-driver"
@@ -1006,8 +1006,8 @@
       "en": "Awaiting-decision placeholder"
      },
      "when": {
-      "zh": "需要用户决定的工具（ask_user）首次调用",
-      "en": "First call of a user-decision tool (ask_user)"
+      "zh": "提问（ask_user），或这一次调用需要用户审批（如越权的终端命令）",
+      "en": "A question (ask_user), or a call that needs the user's approval this time (e.g. a terminal command beyond its permissions)"
      },
      "writer": "tool_awaiting_decision",
      "tags": [
@@ -1015,8 +1015,8 @@
       "user-facing-only"
      ],
      "desc": {
-      "zh": "需要用户决定的工具首次调用只登记待决事项、返回这句成功占位，并让 Agent 挂起（AwaitDecision）。用户决定之后作为一条 <user_decision> user 消息送达并唤醒 Run，同一事务把占位推到 completed。",
-      "en": "A user-decision tool's first call only registers the pending decision and returns this success placeholder, suspending the agent (AwaitDecision). After the user decides, the decision arrives as a <user_decision> user message that wakes the run, and the placeholder moves to completed in the same transaction."
+      "zh": "提问与审批共用这句占位：登记等待、挂起 Run，审批时操作还没执行。用户回答或驳回，作为 <user_decision> 送达，占位推到 completed；用户批准，则由系统照原参数执行一次，结果以 <background_result> 追加，占位只更新卡片。子 Agent 没有用户可问，占位写下之前就换成拒绝。",
+      "en": "Questions and approvals share this placeholder: it registers the wait and suspends the Run; for an approval, nothing has run yet. An answer or a rejection arrives as <user_decision> and the placeholder moves to completed; on approval the system runs the call once with its original arguments and appends the result as <background_result>, the placeholder only updating its card. A sub-agent has no user to ask, so the placeholder is replaced by a refusal before it is written."
      },
      "prompts": [
       {
@@ -1033,7 +1033,10 @@
      ],
      "see": [
       "flow-observe",
-      "flow-prepare-input"
+      "flow-prepare-input",
+      "inj-user-decision",
+      "inj-background-result",
+      "res-tools-node-texts"
      ]
     },
     {
@@ -1433,7 +1436,7 @@
       ]
      },
      "source": [
-      "apps/backend/app/utils/network_failure.py:103-127",
+      "apps/backend/app/common/network_failure.py:103-127",
       "apps/backend/app/core/tool/handler/web_search.py:61-62",
       "apps/backend/app/core/tool/handler/web_fetch.py:99",
       "apps/backend/app/core/tool/handler/web/firecrawl_client.py:127",
@@ -1451,16 +1454,16 @@
       "en": "Host link errors"
      },
      "when": {
-      "zh": "后端经宿主工具链路调用桌面能力（浏览器）失败时",
-      "en": "When a backend call to a desktop capability (browser) over the host link fails"
+      "zh": "后端经宿主工具链路调用桌面能力（浏览器、卡片试画）失败时",
+      "en": "When a backend call to a desktop capability (browser, widget rendering) over the host link fails"
      },
-     "writer": "tools/host/host_call.host_error_observation",
+     "writer": "tools/client_tools/host_call.host_error_observation",
      "tags": [
       "per-step"
      ],
      "desc": {
-      "zh": "链路层失败按错误码转成观察：宿主不在或在重连时别循环重试；超时可能已生效，先核对状态；参数无效改了再调；方法不存在说明版本不一致、让用户重启或更新；其余按「可能已生效」处理。宿主主动停下按取消处理（见停止原因句）。",
-      "en": "Link-level failures map to observations by code: host absent or reconnecting → don't retry in a loop; timeout may have taken effect → check state first; invalid params → fix and retry; method not found → version mismatch, ask the user to restart or update; anything else → may have taken effect. A host-initiated stop is a cancellation (see stop-cause sentences)."
+      "zh": "链路层失败按错误码转成观察：宿主不在或在重连时别循环重试；超时可能已生效，先核对状态；参数无效改了再调；客户端没有这个工具说明版本不一致、让用户重启或更新；其余按「可能已生效」处理。宿主主动停下按取消处理（见停止原因句）。",
+      "en": "Link-level failures map to observations by code: host absent or reconnecting → don't retry in a loop; timeout may have taken effect → check state first; invalid params → fix and retry; tool not provided by the client → version mismatch, ask the user to restart or update; anything else → may have taken effect. A host-initiated stop is a cancellation (see stop-cause sentences)."
      },
      "prompts": [
       {
@@ -1472,8 +1475,8 @@
       },
       {
        "label": {
-        "zh": "TIMEOUT",
-        "en": "TIMEOUT"
+        "zh": "TIMEOUT / DEADLINE_EXCEEDED",
+        "en": "TIMEOUT / DEADLINE_EXCEEDED"
        },
        "text": "The desktop app did not respond in time ({message}); the action may still have taken effect. Check the current state before retrying.",
        "vars": {
@@ -1494,8 +1497,8 @@
       },
       {
        "label": {
-        "zh": "METHOD_NOT_FOUND",
-        "en": "METHOD_NOT_FOUND"
+        "zh": "TOOL_UNSUPPORTED",
+        "en": "TOOL_UNSUPPORTED"
        },
        "text": "The desktop app does not support this action (the app and its backend may be different versions). Do not retry; tell the user to restart or update the app."
       },
@@ -1508,10 +1511,140 @@
       }
      ],
      "source": [
-      "apps/backend/app/tools/host/host_call.py:60-112"
+      "apps/backend/app/tools/client_tools/host_call.py:60-112"
      ],
      "see": [
       "res-stop-cause"
+     ]
+    },
+    {
+     "id": "res-widget",
+     "name": "show_widget / edit_widget",
+     "title": {
+      "zh": "卡片试画的结果",
+      "en": "Widget render results"
+     },
+     "when": {
+      "zh": "show_widget / edit_widget 试画结束，或 edit_widget 的替换对不上时",
+      "en": "When a show_widget / edit_widget trial render ends, or an edit_widget replacement does not match"
+     },
+     "writer": "ShowWidgetTool.render / render_error，EditWidgetTool._apply",
+     "tags": [
+      "per-step"
+     ],
+     "desc": {
+      "zh": "程序能判断的问题（报错、空白、超时）在这里拦下并说明原因，判断不了的（被裁、重叠、看不清）靠截图让模型自己核对；截图经 <tool_image> 交给模型。没画出来按失败返回，用户看不到；同一标题连续失败到第 3 次就劝它改用文字，免得用户干等。",
+      "en": "Problems code can detect (errors, blank, timeout) are stopped here with their reasons; the rest (clipped, overlapping, unreadable) is left to the model through the screenshot, delivered as <tool_image>. A failed render returns an error and the user sees nothing; from the third failed attempt in a row on the same title the advice is to use text instead, so the user is not left waiting."
+     },
+     "prompts": [
+      {
+       "label": {
+        "zh": "画出来了",
+        "en": "Rendered"
+       },
+       "text": "The widget \"{title}\" is in your reply ({size} px). The screenshot shows what the user sees. If something is wrong, fix it with edit_widget; otherwise continue without describing the check.",
+       "vars": {
+        "zh": "{size}：宽x高，如 720x410",
+        "en": "{size}: width x height, e.g. 720x410"
+       }
+      },
+      {
+       "label": {
+        "zh": "画出来了，但截图没存下",
+        "en": "Rendered, but no screenshot saved"
+       },
+       "text": "The widget \"{title}\" is in your reply ({size} px). No screenshot is available."
+      },
+      {
+       "label": {
+        "zh": "没画出来",
+        "en": "Did not render"
+       },
+       "text": "The widget \"{title}\" did not render, so the user does not see it:\n- {problem}\nFix the cause with edit_widget, using the same title.",
+       "vars": {
+        "zh": "{problem}：每个原因一行，最多 8 条、每条 300 字符，带行号；多出的写 {n} more errors",
+        "en": "{problem}: one line per cause, at most 8 of 300 characters each, with line numbers; the rest become {n} more errors"
+       }
+      },
+      {
+       "label": {
+        "zh": "没画出来 · 同一标题连续第 3 次起",
+        "en": "Did not render · from the third failure in a row"
+       },
+       "text": "This is failed attempt {attempts}. Explain it in text instead, unless the user has just asked you to try again.",
+       "vars": {
+        "zh": "替换上一条的最后一句",
+        "en": "Replaces the last sentence of the previous one"
+       }
+      },
+      {
+       "label": {
+        "zh": "原因：空白",
+        "en": "Cause: blank"
+       },
+       "text": "it is blank: nothing visible was drawn. Check for hidden content, and give areas that a script fills an explicit height"
+      },
+      {
+       "label": {
+        "zh": "原因：超时",
+        "en": "Cause: timeout"
+       },
+       "text": "it did not finish rendering within {seconds} seconds. A script may never end, or a library may be too slow to load",
+       "vars": {
+        "zh": "{seconds}：25",
+        "en": "{seconds}: 25"
+       }
+      },
+      {
+       "label": {
+        "zh": "edit_widget：没有这个标题",
+        "en": "edit_widget: no such title"
+       },
+       "text": "there is no widget titled \"{title}\" (existing: {known}). Create it with show_widget.",
+       "vars": {
+        "zh": "{known}：已有标题，逗号分隔；没有则 none",
+        "en": "{known}: existing titles, comma-separated; none if there are none"
+       }
+      },
+      {
+       "label": {
+        "zh": "edit_widget：替换对不上",
+        "en": "edit_widget: replacement does not match"
+       },
+       "text": "edit {number} could not be applied: {reason}. Nothing was changed.",
+       "vars": {
+        "zh": "{reason}：its old_string is not in the widget's latest code，或 its old_string occurs {found} times; include neighboring text to make it unique",
+        "en": "{reason}: its old_string is not in the widget's latest code, or its old_string occurs {found} times; include neighboring text to make it unique"
+       }
+      },
+      {
+       "label": {
+        "zh": "edit_widget：改完是空的",
+        "en": "edit_widget: result is empty"
+       },
+       "text": "the edits would leave the widget empty. Nothing was changed."
+      },
+      {
+       "label": {
+        "zh": "edit_widget：改完太长",
+        "en": "edit_widget: result is too long"
+       },
+       "text": "the edited widget would be {length} characters, over the {max} limit. Nothing was changed.",
+       "vars": {
+        "zh": "{max}：60000",
+        "en": "{max}: 60000"
+       }
+      }
+     ],
+     "source": [
+      "apps/backend/app/tools/client_tools/widget/show_widget.py:63-185",
+      "apps/backend/app/tools/client_tools/widget/edit_widget.py:43-84"
+     ],
+     "see": [
+      "inj-tool-image",
+      "res-host-link",
+      "tool-show_widget",
+      "tool-edit_widget"
      ]
     }
    ]

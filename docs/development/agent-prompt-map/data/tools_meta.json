@@ -100,6 +100,8 @@
    },
    "tools": [
     "ask_user",
+    "show_widget",
+    "edit_widget",
     "present_deliverables",
     "offer_next_step"
    ]
@@ -276,8 +278,8 @@
     "en": "To run a non-interactive command or script (build, test, move/delete files, git)."
    },
    "desc": {
-    "zh": "每次新起 shell、无 stdin 无终端；长任务用 background=true，结论稍后以 <background_result> 回投，等待用 wait_messages 而不是轮询。终端输出不算读过文件；末尾 # Git 段约束提交与 @ 提及。strict 工具，参数约束被挪进描述括号；参数 schema 按平台收敛（shell 枚举是本机探测结果）。",
-    "en": "Each call is a fresh shell with no stdin and no terminal. Long jobs use background=true and their result comes back later as <background_result>; waiting uses wait_messages, not polling. Output never counts as reading a file; the trailing # Git section governs commits and @-mentions. It is strict, so constraints move into description parentheses, and its schema is narrowed per platform (the shell enum is what this host has)."
+    "zh": "每次新起 shell、无 stdin 无终端；长任务用 background=true，结论稍后以 <background_result> 回投，等待用 wait_messages 而不是轮询。终端输出不算读过文件；末尾 # Git 段约束提交与 @ 提及。strict 工具，参数约束被挪进描述括号；参数 schema 按平台收敛（shell 枚举是本机探测结果）。需要审批时命令先不执行、Run 挂起，批准后由系统照原参数执行一次；子 Agent 申请不了，当场被拒。",
+    "en": "Each call is a fresh shell with no stdin and no terminal. Long jobs use background=true and their result comes back later as <background_result>; waiting uses wait_messages, not polling. Output never counts as reading a file; the trailing # Git section governs commits and @-mentions. It is strict, so constraints move into description parentheses, and its schema is narrowed per platform (the shell enum is what this host has). When approval is needed the command is not run and the Run suspends; once approved the system runs it once with the original arguments. Sub-agents cannot ask and are refused at once."
    },
    "sessions": {
     "sidebar": true,
@@ -538,8 +540,8 @@
     "readonly": false
    },
    "source": [
-    "apps/backend/app/tools/tool_handler/browser/navigate.py:23",
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py:40"
+    "apps/backend/app/tools/client_tools/browser/navigate.py:23",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py:40"
    ]
   },
   "browser_snapshot": {
@@ -561,8 +563,8 @@
     "readonly": false
    },
    "source": [
-    "apps/backend/app/tools/tool_handler/browser/snapshot.py:21",
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py:40"
+    "apps/backend/app/tools/client_tools/browser/snapshot.py:21",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py:40"
    ]
   },
   "browser_act": {
@@ -584,8 +586,8 @@
     "readonly": false
    },
    "source": [
-    "apps/backend/app/tools/tool_handler/browser/act.py:33",
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py:40"
+    "apps/backend/app/tools/client_tools/browser/act.py:33",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py:40"
    ],
    "dynamics": [
     {
@@ -616,8 +618,8 @@
     "readonly": false
    },
    "source": [
-    "apps/backend/app/tools/tool_handler/browser/screenshot.py:34",
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py:40"
+    "apps/backend/app/tools/client_tools/browser/screenshot.py:34",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py:40"
    ]
   },
   "browser_tabs": {
@@ -639,8 +641,8 @@
     "readonly": false
    },
    "source": [
-    "apps/backend/app/tools/tool_handler/browser/tabs.py:22",
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py:40"
+    "apps/backend/app/tools/client_tools/browser/tabs.py:22",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py:40"
    ]
   },
   "browser_logs": {
@@ -662,8 +664,8 @@
     "readonly": false
    },
    "source": [
-    "apps/backend/app/tools/tool_handler/browser/logs.py:24",
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py:40"
+    "apps/backend/app/tools/client_tools/browser/logs.py:24",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py:40"
    ]
   },
   "browser_evaluate": {
@@ -685,8 +687,8 @@
     "readonly": false
    },
    "source": [
-    "apps/backend/app/tools/tool_handler/browser/evaluate.py:28",
-    "apps/backend/app/tools/tool_handler/browser/browser_tool.py:40"
+    "apps/backend/app/tools/client_tools/browser/evaluate.py:28",
+    "apps/backend/app/tools/client_tools/browser/browser_tool.py:40"
    ]
   },
   "delegate_task": {
@@ -933,8 +935,8 @@
     "readonly": false
    },
    "source": [
-    "apps/backend/app/tools/tool_handler/configuration/read_configuration.py:26",
-    "apps/backend/app/tools/tool_handler/configuration/read_configuration.py:55"
+    "apps/backend/app/core/tool/handler/read_configuration.py:26",
+    "apps/backend/app/core/tool/handler/read_configuration.py:55"
    ]
   },
   "propose_configuration": {
@@ -956,8 +958,8 @@
     "readonly": false
    },
    "source": [
-    "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py:43",
-    "apps/backend/app/tools/tool_handler/configuration/propose_configuration.py:138"
+    "apps/backend/app/core/tool/handler/propose_configuration.py:43",
+    "apps/backend/app/core/tool/handler/propose_configuration.py:138"
    ]
   },
   "search_mcp_registry": {
@@ -993,8 +995,8 @@
     "en": "When blocked on a decision that is genuinely the user's and cannot be inferred."
    },
    "desc": {
-    "zh": "唯一的 HITL 工具：登记等待并挂起 Run，用户作答后以决定消息继续。描述强调少用、有惯例默认就自己选；问题卡可能单独显示，每个问题要自包含。strict 工具，长度约束在参数描述里与自动括号重复出现。",
-    "en": "The only HITL tool: it registers a wait and suspends the run; the answer resumes it as a decision message. The description stresses restraint (pick conventional defaults yourself) and self-contained questions, since the card may show alone. Strict, so length limits appear both in prose and in auto-generated parentheses."
+    "zh": "登记等待并挂起 Run，用户作答后以决定消息继续；终端审批走同一条等待链路，只是批准后由系统执行原命令。描述强调少用、有惯例默认就自己选；问题卡可能单独显示，每个问题要自包含。strict 工具，长度约束在参数描述里与自动括号重复出现。",
+    "en": "Registers a wait and suspends the run; the answer resumes it as a decision message. Terminal approvals share this waiting path, except that once approved the system runs the original command. The description stresses restraint (pick conventional defaults yourself) and self-contained questions, since the card may show alone. Strict, so length limits appear both in prose and in auto-generated parentheses."
    },
    "sessions": {
     "sidebar": true,
@@ -1020,8 +1022,8 @@
     "en": "When finished output the user would want to open (report, diagram, document, site, local page) is ready."
    },
    "desc": {
-    "zh": "以卡片显示在回复上方，属于最终回复的一部分；要在单独一条无正文的响应里先调用，再写回答且不复述。不展示中间产物与改动过的文件（已在改动记录里）。",
-    "en": "Shows cards above the reply and counts as part of the final reply; call it in a response with no other text, then answer without restating. Not for intermediate files or edited files (already in the change record)."
+    "zh": "以卡片放在回复里调用它的位置，与正文按顺序排；想让卡片打头就在写回答前先调用。note 说明这组是什么，展示后不复述内容。不展示中间产物与改动过的文件（已在改动记录里）。",
+    "en": "Cards appear in the reply where the call is made, in order with the text; call it before the answer to lead with them. `note` says what the set is, and the contents are not restated afterwards. Not for intermediate files or edited files (already in the change record)."
    },
    "sessions": {
     "sidebar": true,
@@ -1066,8 +1068,8 @@
     "en": "When this turn's work is done and leaves the user a decision or obvious follow-up (most replies need none)."
    },
    "desc": {
-    "zh": "在回复下方放回顾与按钮，点按钮即把标签原文作为用户下一条消息；不挂起、不等待。与 ask_user 分工：不能继续时才用 ask_user。同 present_deliverables 一样要在无正文的响应里先调用。",
-    "en": "Puts a recap and buttons under the reply; clicking sends the label as the user's next message. It neither pauses nor waits. Division of labor: ask_user only when it cannot continue. Like present_deliverables, it is called first in a response with no text."
+    "zh": "在回复下方放回顾与按钮，点按钮即把标签原文作为用户下一条消息；不挂起、不等待。与 ask_user 分工：不能继续时才用 ask_user。要在无正文的响应里先调用，再写回答。",
+    "en": "Puts a recap and buttons under the reply; clicking sends the label as the user's next message. It neither pauses nor waits. Division of labor: ask_user only when it cannot continue. It is called first in a response with no text, before the answer."
    },
    "sessions": {
     "sidebar": true,
@@ -1160,10 +1162,62 @@
     "iss-tool-3",
     "iss-tool-7"
    ]
+  },
+  "show_widget": {
+   "title": {
+    "zh": "展示卡片",
+    "en": "Show widget"
+   },
+   "when": {
+    "zh": "画出来或能操作比文字更清楚时：图表、可一步步看的机制、计算器、要看着样子挑的方案。",
+    "en": "When seeing or operating something beats prose: a chart, a steppable mechanism, a calculator, options picked by looks."
+   },
+   "desc": {
+    "zh": "模型写一段 HTML 或 SVG，宿主先在看不见的窗口试画：画不出来用户看不到、原因交回模型；画得出来才按调用位置放进回复，并附截图让模型自己核对。会话里第一次用前要先加载 cosir-widgets Skill；同一条回复里标题相同即替换。",
+    "en": "The model writes HTML or SVG and the host renders it off screen first: on failure the user sees nothing and the reasons go back to the model; on success it appears where the call was made, with a screenshot for the model to check. The cosir-widgets skill must be loaded before the first widget in a session; reusing a title within a reply replaces that widget."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": false,
+    "readonly": false
+   },
+   "source": [
+    "apps/backend/app/tools/client_tools/widget/show_widget.py:37",
+    "apps/backend/app/tools/client_tools/widget/args.py:18"
+   ],
+   "issues": [
+    "iss-tool-4"
+   ]
+  },
+  "edit_widget": {
+   "title": {
+    "zh": "修改卡片",
+    "en": "Edit widget"
+   },
+   "when": {
+    "zh": "修正截图里看到的问题，或用户要改之前那张卡片时；大改用 show_widget 以同一标题重写。",
+    "en": "To fix a problem seen in the screenshot, or when the user wants an earlier widget changed; for a broad rewrite use show_widget with the same title."
+   },
+   "desc": {
+    "zh": "在最近一版代码上做精确替换，每处原文须恰好出现一次，有一处对不上就整批不改；替换完走 show_widget 同一条试画与结果。本回复里的卡片原位更新，更早回复里的保持原样、新版本出现在这条回复里。",
+    "en": "Exact replacements on the latest code; each old string must occur exactly once, and if one fails none is applied. The result then goes through the same trial render and outcomes as show_widget. A widget from this reply updates in place; one from an earlier reply stays as it was and the new version appears here."
+   },
+   "sessions": {
+    "sidebar": true,
+    "general": false,
+    "readonly": false
+   },
+   "source": [
+    "apps/backend/app/tools/client_tools/widget/edit_widget.py:27",
+    "apps/backend/app/tools/client_tools/widget/args.py:44"
+   ],
+   "issues": [
+    "iss-tool-4"
+   ]
   }
  },
  "summary": {
-  "zh": "35 个内置工具的描述与参数描述，逐字导出自真实注册表；外加 MCP 外部工具的定义。工具面在会话创建时按 Agent 名单与 Session 类型过滤后固化；延迟工具不进基础列表，模型先在系统提示词里看名字目录，再经 `tool_search` 取回完整定义（返回原文在数据流图上）。",
-  "en": "Descriptions and parameter descriptions of the 35 built-in tools, exported verbatim from the live registry, plus how MCP tool definitions are built. The tool surface is filtered by the Agent's allow-list and the Session type, then frozen when the Session is created; deferred tools stay out of the base list — the model sees a name catalog in the system prompt and fetches full definitions via `tool_search` (result text on the flow map)."
+  "zh": "36 个内置工具的描述与参数描述，逐字导出自真实注册表；外加 MCP 外部工具的定义。工具面在会话创建时按 Agent 名单与 Session 类型过滤后固化；延迟工具不进基础列表，模型先在系统提示词里看名字目录，再经 `tool_search` 取回完整定义（返回原文在数据流图上）。",
+  "en": "Descriptions and parameter descriptions of the 36 built-in tools, exported verbatim from the live registry, plus how MCP tool definitions are built. The tool surface is filtered by the Agent's allow-list and the Session type, then frozen when the Session is created; deferred tools stay out of the base list — the model sees a name catalog in the system prompt and fetches full definitions via `tool_search` (result text on the flow map)."
  }
 }

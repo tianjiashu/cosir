@@ -27,8 +27,8 @@
    "en": "Forked child agents see UI tools they cannot call"
   },
   "desc": {
-   "zh": "分叉与 context=fork 委派原样复制工具面，ask_user、offer_next_step、present_deliverables、start_session、terminal_write、propose_configuration 的完整描述仍在其请求里，只靠准入拒绝与工具准入通知兜住。这是为保缓存的有意设计，但这些描述仍可能影响 fork 子 Agent 的行为。",
-   "en": "Forks and context=fork delegation copy the tool surface verbatim, so the full descriptions of ask_user, offer_next_step, present_deliverables, start_session, terminal_write and propose_configuration remain in the child's requests, held back only by admission denial and the availability notice. Deliberate (for caching), but the descriptions may still sway a forked child's behavior."
+   "zh": "分叉与 context=fork 委派原样复制工具面，ask_user、offer_next_step、present_deliverables、show_widget、edit_widget、start_session、terminal_write、propose_configuration 的完整描述仍在其请求里，只靠准入拒绝与工具准入通知兜住。这是为保缓存的有意设计，但这些描述仍可能影响 fork 子 Agent 的行为。",
+   "en": "Forks and context=fork delegation copy the tool surface verbatim, so the full descriptions of ask_user, offer_next_step, present_deliverables, show_widget, edit_widget, start_session, terminal_write and propose_configuration remain in the child's requests, held back only by admission denial and the availability notice. Deliberate (for caching), but the descriptions may still sway a forked child's behavior."
   },
   "kind": "behavior",
   "source": [
@@ -39,6 +39,8 @@
    "tool-ask_user",
    "tool-offer_next_step",
    "tool-present_deliverables",
+   "tool-show_widget",
+   "tool-edit_widget",
    "tool-start_session",
    "tool-terminal_write"
   ]

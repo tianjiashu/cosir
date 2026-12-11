@@ -93,7 +93,7 @@
   },
   "kind": "docstring",
   "source": [
-   "apps/backend/app/utils/host_platform.py:26-29"
+   "apps/backend/app/common/host_platform/host_platform.py:26-29"
   ],
   "related": [
    "sys-runtime-context"
@@ -130,7 +130,7 @@
   "kind": "prompt",
   "source": [
    "apps/backend/app/core/context/prompt_sources/sources/skills.py",
-   "apps/backend/app/config/constant.py:193-198"
+   "apps/backend/app/common/config/constant.py:193-198"
   ],
   "related": [
    "sys-var-skills",
