@@ -6,6 +6,12 @@
 
 from app.core.tool.handler.ask_user import build_ask_user_definition
 from app.core.tool.handler.offer_next_step import build_offer_next_step_definition
+from app.core.tool.handler.propose_configuration import (
+    build_propose_configuration_definition,
+)
+from app.core.tool.handler.read_configuration import (
+    build_read_configuration_definition,
+)
 from app.core.tool.handler.search_mcp_registry import build_search_mcp_registry_definition
 from app.core.tool.handler.tool_search import build_tool_search_definition
 from app.core.tool.handler.wait_messages import build_wait_messages_definition
@@ -20,13 +26,8 @@ from app.core.tool.session_management.session_send import (
 from app.core.tool.session_management.session_stop import build_session_stop_definition
 from app.core.tool.session_management.start_session import build_start_session_definition
 from app.core.tool.tool_registry import ToolRegistry
-from app.tools.tool_handler.browser import build_browser_definitions
-from app.tools.tool_handler.configuration.propose_configuration import (
-    build_propose_configuration_definition,
-)
-from app.tools.tool_handler.configuration.read_configuration import (
-    build_read_configuration_definition,
-)
+from app.tools.client_tools.browser.browser_tools import BROWSER_TOOLS
+from app.tools.client_tools.client_tool import ClientTool
 from app.tools.tool_handler.file.edit_file import build_edit_file_definition
 from app.tools.tool_handler.file.find_files import build_find_files_definition
 from app.tools.tool_handler.file.read_file import build_read_file_definition
@@ -36,6 +37,9 @@ from app.tools.tool_handler.present_deliverables import build_present_deliverabl
 from app.tools.tool_handler.skill_tool import build_skill_definition
 from app.tools.tool_handler.terminal import build_terminal_definitions
 from app.tools.tool_handler.terminal.execute_terminal import build_execute_terminal_definition
+
+# 全部客户端工具：注册与参数契约导出（``scripts/export_client_tool_contract.py``）都取自这里。
+CLIENT_TOOLS: tuple[ClientTool, ...] = BROWSER_TOOLS
 
 
 def build_tool_registry() -> ToolRegistry:
@@ -56,8 +60,8 @@ def build_tool_registry() -> ToolRegistry:
         registry.register(definition)
     registry.register(build_web_search_definition())
     registry.register(build_web_fetch_definition())
-    for definition in build_browser_definitions():
-        registry.register(definition)
+    for client_tool in CLIENT_TOOLS:
+        registry.register(client_tool.to_definition())
     registry.register(build_delegate_task_definition())
     registry.register(build_start_session_definition())
     registry.register(build_session_send_definition())
